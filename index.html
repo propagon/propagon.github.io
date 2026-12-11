@@ -80,7 +80,7 @@ nav .btn{min-height:40px;padding:0 18px;font-size:12px}
 /* roadmap */
 .road{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:48px;position:relative}
 .road::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
-.road::after{content:"";position:absolute;left:0;width:20%;top:7px;height:2px;background:#fff}
+.road::after{content:"";position:absolute;left:0;width:37%;top:7px;height:2px;background:#fff}
 .road>div{padding-right:24px;position:relative}
 .road i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;background:#000;margin-bottom:22px;position:relative;z-index:1}
 .road .on i{background:#fff}
@@ -115,6 +115,17 @@ footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
 .pw b{color:#fff;font-weight:600}
 .badge{display:inline-flex;align-items:center;gap:10px;border:1px solid #ffffff40;padding:10px 16px;margin-top:26px;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#d5dae1}
 .badge b{color:#fff}
+.status table{border-collapse:collapse;width:100%;font-size:15.5px}
+.status th,.status td{border-bottom:1px solid var(--line);padding:12px 14px 12px 0;text-align:left;vertical-align:top}
+.status th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:500}
+.status td:nth-child(3){color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.pill::before{content:"";width:9px;height:9px;border-radius:50%;border:2px solid #fff}
+.pill.done::before{background:#0aac23;border-color:#0aac23}
+.pill.wip::before{border-color:#fbb315;border-style:dashed}
+.pill.plan::before{border-color:#5d6670}
+.bar{height:6px;background:var(--line);margin-top:28px;max-width:560px}
+.bar i{display:block;height:100%;background:#fff}
 </style>
 </head>
 <body>
@@ -124,7 +135,7 @@ footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
   <a class="logo" href="#top" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg>Propagon</a>
   <div class="links">
-    <a href="#thz">Technology</a><a href="#quickstart">Quick start</a><a href="#roadmap">Roadmap</a><a href="#docs">Docs</a><a href="#cite">Publications</a>
+    <a href="#thz">Technology</a><a href="#progress">Progress</a><a href="demos/">Demos</a><a href="docs/">Docs</a><a href="#cite">Publications</a>
   </div>
   <a class="btn" href="#join">Early access</a>
 </nav>
@@ -275,21 +286,51 @@ footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
     <div>
       <span class="cap">Quick start</span>
       <h2 style="margin-top:12px">Ten lines to a 6G channel</h2>
-      <p>A Python successor to the QuaDRiGa approach: scenarios as config, results as NumPy arrays, ready for PyTorch and JAX. Preview of the planned API; names may change.</p>
+      <p>A Python successor to the QuaDRiGa approach: 3GPP scenarios built in, users that move through a consistent scene, results as NumPy arrays. This code runs today with version 0.1.0.</p>
+      <p style="margin-top:22px;display:flex;gap:14px;flex-wrap:wrap"><a class="btn" href="demos/">Run it in your browser</a><a class="btn" href="docs/">Read the docs</a></p>
     </div>
     <div class="code">
       <div class="codebar"><span class="cap">quickstart.py</span><button class="btn" style="min-height:36px;padding:0 14px;font-size:12px" type="button" id="codecopy">Copy</button></div>
 <pre id="code"><span class="k">import</span> propagon <span class="k">as</span> pg
 
-scene = pg.Scenario(<span class="s">"3GPP_38.901_UMi"</span>, fc=140e9, bandwidth=2e9)
-bs  = scene.add_tx(pg.Array.upa(64, 64), position=(0, 0, 10))
-ris = scene.add_ris(pg.RIS(32, 32), position=(40, 25, 8))
-ue  = scene.add_rx(track=pg.Track.linear(speed=30, duration=2.0))
+sim = pg.Simulation(<span class="s">"UMa"</span>, fc=3.5e9, seed=7)
+bs  = pg.Transmitter([0, 0, 25], pg.AntennaArray(4, 4, <span class="s">"X"</span>, <span class="s">"3gpp"</span>),
+                     orientation=(0, 10, 0))
+ue  = pg.Receiver(pg.Track.linear([120, 40, 1.5], heading=90,
+                                  distance=10, speed=3, spacing=0.02))
 
-ris.steer(source=bs, target=ue)
-H = scene.channel(near_field=<span class="k">True</span>)   <span class="c"># (time, rx, tx, freq)</span>
-pg.plot.power_delay_profile(H)</pre>
+ch = sim.run(bs, ue)                      <span class="c"># drifting GSCM channel</span>
+H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)</span></pre>
     </div>
+  </div>
+</section>
+
+<!-- progress -->
+<section class="band" id="progress">
+  <div class="wrap">
+    <span class="cap">Progress · updated 11 Dec 2026</span>
+    <h2 style="margin-top:12px">Where we are</h2>
+    <p style="color:var(--mute);font-size:18px;margin-top:18px;max-width:760px">Milestone 1, the 3GPP TR 38.901 core, is built and validated against the 3GPP calibration data. Every finished module gets a demo you can run here in the browser.</p>
+    <div class="bar" role="img" aria-label="6 of 14 modules done"><i style="width:43%"></i></div>
+    <p class="cap" style="margin-top:10px">6 of 14 modules done · milestone 1 complete</p>
+    <div class="status" style="overflow-x:auto;margin-top:36px"><table>
+      <thead><tr><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
+      <tbody>
+        <tr><td>Scenarios (TR 38.901)</td><td><span class="pill done">Done</span></td><td>UMa, UMi, RMa, InH office: LOS probability, path loss, O2I loss, parameter tables</td><td><a href="demos/#pathloss" style="text-decoration:underline">Path loss demo</a></td></tr>
+        <tr><td>Spatial consistency</td><td><span class="pill done">Done</span></td><td>Correlated random fields for LOS state, shadowing and large-scale parameters</td><td><a href="demos/#drive" style="text-decoration:underline">Drive test</a></td></tr>
+        <tr><td>Clusters and rays</td><td><span class="pill done">Done</span></td><td>Delays, powers, angles, sub-clusters, XPR (Sec. 7.5)</td><td><a href="demos/#drive" style="text-decoration:underline">Drive test</a></td></tr>
+        <tr><td>Antennas and arrays</td><td><span class="pill done">Done</span></td><td>38.901 element, planar arrays, polarisation, electrical tilt</td><td><a href="demos/#antenna" style="text-decoration:underline">Antenna demo</a></td></tr>
+        <tr><td>Channel engine and drifting</td><td><span class="pill done">Done</span></td><td>Moving users, geometric Doppler, spherical waves, OFDM response</td><td><a href="demos/#drive" style="text-decoration:underline">Drive test</a></td></tr>
+        <tr><td>3GPP calibration</td><td><span class="pill done">Done</span></td><td>TR 38.901 Sec. 7.8.1; coupling loss within 1.7 dB of 3GPP</td><td><a href="demos/#calibration" style="text-decoration:underline">Calibration demo</a></td></tr>
+        <tr><td>Indoor angle-spread fix, InF factory</td><td><span class="pill wip">Next</span></td><td>Close the InH spread gap, add InF scenarios</td><td></td></tr>
+        <tr><td>Segments, multi-frequency, dual mobility</td><td><span class="pill plan">Planned</span></td><td>Long tracks with LSP transitions, consistent channels across bands, moving TX and RX</td><td></td></tr>
+        <tr><td>Sub-THz and 7-24 GHz (FR3)</td><td><span class="pill plan">Planned</span></td><td>TR 38.901 Rel-19 updates, molecular absorption, up to 300 GHz</td><td></td></tr>
+        <tr><td>RIS</td><td><span class="pill plan">Planned</span></td><td>Reconfigurable surfaces as steerable scatterers</td><td></td></tr>
+        <tr><td>Near-field and XL-MIMO</td><td><span class="pill plan">Planned</span></td><td>Spatial non-stationarity and visibility regions</td><td></td></tr>
+        <tr><td>NTN (TR 38.811)</td><td><span class="pill plan">Planned</span></td><td>Satellite orbits, Doppler, NTN scenarios</td><td></td></tr>
+        <tr><td>ISAC</td><td><span class="pill plan">Planned</span></td><td>Sensing targets and monostatic/bistatic channels</td><td></td></tr>
+        <tr><td>GPU backend, PyPI 1.0</td><td><span class="pill plan">Planned</span></td><td>JAX/PyTorch acceleration, frozen API</td><td></td></tr>
+      </tbody></table></div>
   </div>
 </section>
 
@@ -299,8 +340,8 @@ pg.plot.power_delay_profile(H)</pre>
     <span class="cap">Roadmap</span>
     <h2 style="margin-top:12px">Path to version 1.0</h2>
     <div class="road">
-      <div class="on"><i></i><span class="cap">Now</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
-      <div><i></i><span class="cap">Alpha</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, InH and RMa, arrays and spatial consistency.</p></div>
+      <div class="on"><i></i><span class="cap">Done</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
+      <div class="on"><i></i><span class="cap">Now · v0.1</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, InH and RMa, arrays and spatial consistency. Built and calibrated; InF and fixes next.</p></div>
       <div><i></i><span class="cap">Beta</span><h3>6G extensions</h3><p>Sub-THz, RIS, near-field XL-MIMO and the NTN module.</p></div>
       <div><i></i><span class="cap">1.0</span><h3>Stable</h3><p>ISAC, GPU backend, measurement validation and a frozen API.</p></div>
     </div>
@@ -313,9 +354,9 @@ pg.plot.power_delay_profile(H)</pre>
     <span class="cap">Resources</span>
     <h2 style="margin-top:12px">Docs and downloads</h2>
     <div class="res">
-      <div><h3>Documentation</h3><ul><li>Install guide</li><li>Notebook tutorials</li><li>Model reference and equations</li><li>API reference</li></ul></div>
-      <div><h3>Downloads</h3><ul><li>PyPI package and release notes</li><li>Scenario and antenna library</li><li>3GPP calibration datasets</li><li>Notes for QuaDRiGa users</li></ul></div>
-      <div><h3>Community</h3><ul><li>GitHub source and issues</li><li>Discussion forum</li><li>Contribution guide</li></ul></div>
+      <div><h3>Documentation</h3><ul><li><a href="docs/#install" style="text-decoration:underline">Install guide</a></li><li><a href="demos/" style="text-decoration:underline">Live browser demos</a></li><li><a href="docs/#concepts" style="text-decoration:underline">Model reference and equations</a></li><li><a href="docs/#simulation" style="text-decoration:underline">API reference</a></li></ul></div>
+      <div><h3>Downloads</h3><ul><li>PyPI package and release notes</li><li>Scenario and antenna library</li><li><a href="docs/#calibration" style="text-decoration:underline">3GPP calibration results</a></li><li><a href="docs/#quadriga" style="text-decoration:underline">Notes for QuaDRiGa users</a></li></ul></div>
+      <div><h3>Community</h3><ul><li><a href="https://github.com/propagon/propagon" style="text-decoration:underline">GitHub source and issues</a></li><li>Discussion forum</li><li>Contribution guide</li></ul></div>
     </div>
   </div>
 </section>
@@ -356,7 +397,7 @@ pg.plot.power_delay_profile(H)</pre>
 <footer>
   <div class="foot">
     <nav aria-label="Footer">
-      <a href="#thz">Technology</a><a href="#roadmap">Roadmap</a><a href="#docs">Docs</a><a href="#cite">Publications</a><a href="#join">Contact</a>
+      <a href="#thz">Technology</a><a href="#progress">Progress</a><a href="demos/">Demos</a><a href="docs/">Docs</a><a href="#cite">Publications</a><a href="#join">Contact</a>
     </nav>
     <div class="pw"><span>Propagon © 2026</span><span>·</span><span>Powered by <b>JuliaSpace LLC</b></span></div>
   </div>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Docs · Propagon</title>
+<meta name="description" content="Documentation for Propagon, the open-source Python channel model simulator for 6G: install, concepts, scenarios, antennas, API and 3GPP calibration. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cpath d='M6 25 L16 7 L26 25' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header>
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg>Propagon</a>
+  <div class="links">
+    <a href="../#thz">Technology</a><a href="../#progress">Progress</a><a href="../demos/">Demos</a><a href="../docs/">Docs</a><a href="../#cite">Publications</a>
+  </div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Documentation · v0.1.0 (milestone 1)</span>
+  <h1 style="margin-top:12px">Propagon docs</h1>
+  <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
+  <div class="layout" style="margin-top:56px">
+    <nav class="toc" aria-label="Contents">
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+    </nav>
+    <article class="doc">
+      <h2 id="install">Install</h2>
+      <p>Propagon needs Python 3.10 or newer and NumPy. Until the first PyPI release, install it from GitHub:</p>
+<pre><code>git clone https://github.com/propagon/propagon
+cd propagon
+pip install -e ".[test]"
+pytest -q</code></pre>
+
+      <h2 id="quick">Quick start</h2>
+<pre><code>import propagon as pg
+
+sim = pg.Simulation("UMa", fc=3.5e9, seed=7)
+bs = pg.Transmitter([0, 0, 25], pg.AntennaArray(4, 4, "X", "3gpp"), orientation=(0, 10, 0))
+ue = pg.Receiver(pg.Track.linear([120, 40, 1.5], heading=90, distance=10, speed=3, spacing=0.02),
+                 pg.AntennaArray(1, 2, "X", "omni"))
+
+ch = sim.run(bs, ue)                    # ch.coeff: (time, rx, tx, path), ch.delays: (time, path)
+H = ch.frequency_response(100e6, 273)   # (time, subcarrier, rx, tx)
+print(ch.state, ch.rms_delay_spread())</code></pre>
+
+      <h2 id="concepts">Concepts</h2>
+      <p>Propagon implements the geometry-based stochastic channel model of 3GPP TR 38.901 and extends it the way QuaDRiGa does: parameters are spatially consistent, and small-scale fading follows the user's movement through the scene.</p>
+      <h3>Coordinate system</h3>
+      <p>Global coordinates of TR 38.901 Sec. 7.1: z points up, zenith angle θ is 0° straight up and 90° at the horizon, azimuth φ is counter-clockwise from +x. Array orientations are <code>(bearing, downtilt, slant)</code> in degrees. A positive downtilt points the boresight down.</p>
+      <h3>Pipeline for one link</h3>
+      <ol>
+        <li><b>LOS state.</b> LOS if Φ(g(x)) &lt; P<sub>LOS</sub>(d<sub>2D,out</sub>), where g is a spatially correlated Gaussian field. Users close to each other share the state.</li>
+        <li><b>Large-scale parameters.</b> SF, K, DS, ASD, ASA, ZSD and ZSA each come from their own field with the 38.901 decorrelation distance, and are cross-correlated with the square root of the 38.901 correlation matrix. Shadow fading is evaluated at every snapshot.</li>
+        <li><b>Path loss.</b> Table 7.4.1-1 (with the UMa effective environment height) and the Sec. 7.4.3 O2I building loss.</li>
+        <li><b>Clusters and rays.</b> Sec. 7.5 steps 5 to 10: delays, powers, angles, ray offsets and coupling, sub-clusters for the two strongest clusters, XPR and initial phases.</li>
+        <li><b>Drifting.</b> Each ray is anchored to a last-bounce scatterer on its arrival direction, at the distance that makes the single-bounce path length match the ray's delay. As the user moves, delay, arrival angle, phase and Doppler follow from geometry. Departure angles stay fixed for a static base station.</li>
+        <li><b>Coefficients.</b> Polarimetric sum of eq. (7.5-28) with antenna fields rotated into global coordinates, plane-wave or exact spherical-wave array phases, a Ricean LOS path, then path loss and shadowing. Rays of a (sub-)cluster are combined into one path.</li>
+      </ol>
+      <h3>Spatially consistent random fields</h3>
+      <p>Fields are sums of 512 sinusoids, f(x) = √(2/N) Σ cos(k<sub>n</sub>·x + φ<sub>n</sub>), with wavenumbers drawn from the 2-D spectrum of exp(−r/d). The autocorrelation is exactly exponential in expectation and the field can be evaluated at any position, so tracks of any length are consistent at no extra cost.</p>
+
+      <h2 id="scenarios">Scenarios</h2>
+      <table><thead><tr><th>Name</th><th>Environment</th><th>Default BS height</th><th>States</th></tr></thead><tbody>
+        <tr><td><code>"UMa"</code></td><td>Urban macro</td><td>25 m</td><td>LOS, NLOS, O2I</td></tr>
+        <tr><td><code>"UMi"</code></td><td>Urban micro, street canyon</td><td>10 m</td><td>LOS, NLOS, O2I</td></tr>
+        <tr><td><code>"RMa"</code></td><td>Rural macro (h = 5 m, W = 20 m)</td><td>35 m</td><td>LOS, NLOS, O2I</td></tr>
+        <tr><td><code>"InH-Office-Mixed"</code>, <code>"InH-Office-Open"</code></td><td>Indoor office</td><td>3 m</td><td>LOS, NLOS</td></tr>
+      </tbody></table>
+      <p>Every scenario exposes <code>los_probability(d2d_out, h_ut)</code>, <code>pathloss(d2d, d3d, h_bs, h_ut, fc_ghz, los)</code> returning the mean path loss and shadowing standard deviation, and <code>params(state, fc_ghz, d2d, h_ut, h_bs)</code> returning all large- and small-scale parameters.</p>
+<pre><code>sc = pg.get_scenario("UMi")
+pl, sigma = sc.pathloss(100.0, 100.4, 10.0, 1.5, 28.0, los=False)</code></pre>
+
+      <h2 id="antennas">Antennas</h2>
+      <p><code>AntennaArray(rows, cols, polarization, element, v_spacing=0.5, h_spacing=0.5, electrical_tilt=None)</code> is a uniform planar array with boresight along local +x.</p>
+      <ul>
+        <li><b>polarization</b>: <code>"V"</code>, <code>"H"</code>, <code>"VH"</code> (co-located) or <code>"X"</code> (±45°).</li>
+        <li><b>element</b>: <code>"3gpp"</code> (Table 7.3-1, 8 dBi, 65° beamwidths), <code>"dipole"</code>, <code>"omni"</code>.</li>
+        <li><b>electrical_tilt</b>: zenith angle of the beam in degrees. Each column is combined into one port with the 38.901 weights, so a 10×1 array with tilt 102° becomes one port, as in the calibration setup.</li>
+      </ul>
+      <p><code>array_gain_db(array, theta, phi, orientation)</code> returns the gain towards any direction.</p>
+
+      <h2 id="layout">Tracks and nodes</h2>
+<pre><code>pg.Track.linear(start, heading=0, distance=10, speed=1, spacing=0.1)
+pg.Track.from_waypoints([[0,0,1.5], [50,0,1.5], [50,30,1.5]], speed=3, spacing=0.05)
+pg.Track.static(position)
+
+pg.Transmitter(position, array, orientation=(bearing, downtilt, slant))
+pg.Receiver(track, array, indoor=False, high_loss=False, d2d_in=None)</code></pre>
+      <p>Tracks can turn the UE array to face the direction of travel. Indoor receivers get the O2I parameters and building loss; their indoor distance is drawn per 38.901 unless given.</p>
+
+      <h2 id="simulation">Simulation</h2>
+      <p><code>Simulation(scenario, fc, seed=None, spherical_waves=False)</code>. The same seed and layout always give the same channels. <code>run(tx, rx)</code> returns a <code>Channel</code>; <code>run_many(txs, rxs)</code> returns one per pair. <code>large_scale(tx, rx)</code> returns only the LOS state, parameters and loss, which is fast enough for system-level drops. Set <code>spherical_waves=True</code> for exact element-wise path lengths (near field, very large arrays).</p>
+
+      <h2 id="channel">Channel</h2>
+      <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td><code>coeff</code></td><td>Complex path coefficients, shape (time, rx ports, tx ports, paths). Includes path loss, shadowing, antenna patterns and polarisation.</td></tr>
+        <tr><td><code>delays</code></td><td>Absolute path delays in seconds, shape (time, paths).</td></tr>
+        <tr><td><code>frequency_response(bandwidth, n)</code></td><td>OFDM channel, shape (time, subcarrier, rx, tx).</td></tr>
+        <tr><td><code>impulse_response(fs, n_taps)</code></td><td>Band-limited tapped delay line.</td></tr>
+        <tr><td><code>rms_delay_spread()</code>, <code>received_power_db()</code></td><td>Quick metrics.</td></tr>
+        <tr><td><code>state</code>, <code>los</code>, <code>lsp</code>, <code>loss_db</code>, <code>path_info</code></td><td>Link state, large-scale parameters, loss per snapshot, path angles and powers.</td></tr>
+        <tr><td><code>save(path)</code></td><td>Writes a compressed NumPy file.</td></tr>
+      </tbody></table>
+
+      <h2 id="calibration">Calibration</h2>
+      <p><code>propagon.calibration.run_calibration(scenario, fc, n_ue)</code> reproduces the TR 38.901 Sec. 7.8.1 calibration: 19 sites with 3 sectors and wrap-around for UMa (ISD 500 m) and UMi (200 m), 12 ceiling sites for the indoor open office, 80 % indoor users, 10-element tilted BS columns. The 3GPP reference curves ship with the package. Medians below, Propagon / 3GPP average, from 2,000 users per case:</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Scenario</th><th>Carrier</th><th>Coupling loss (dB)</th><th>Geometry (dB)</th><th>DS (ns)</th><th>ASD (°)</th><th>ASA (°)</th><th>ZSD (°)</th><th>ZSA (°)</th></tr></thead><tbody>
+<tr><td>UMa</td><td>6 GHz</td><td>-119.4 / -120.3</td><td>7.9 / 8.6</td><td>223.3 / 230.9</td><td>19.3 / 20.2</td><td>61.7 / 62.8</td><td>2.6 / 1.9</td><td>12.0 / 12.9</td></tr>
+<tr><td>UMa</td><td>30 GHz</td><td>-138.9 / -140.1</td><td>7.9 / 8.6</td><td>209.5 / 224.1</td><td>18.9 / 20.2</td><td>56.7 / 60.2</td><td>2.6 / 1.9</td><td>11.0 / 12.0</td></tr>
+<tr><td>UMa</td><td>70 GHz</td><td>-155.5 / -156.6</td><td>7.9 / 8.5</td><td>205.3 / 220.6</td><td>18.7 / 19.9</td><td>54.9 / 57.6</td><td>2.6 / 1.9</td><td>10.5 / 11.5</td></tr>
+<tr><td>UMi</td><td>6 GHz</td><td>-110.5 / -112.2</td><td>6.8 / 7.3</td><td>181.9 / 196.6</td><td>19.2 / 19.7</td><td>58.5 / 60.3</td><td>0.9 / 0.9</td><td>9.2 / 11.1</td></tr>
+<tr><td>UMi</td><td>30 GHz</td><td>-130.7 / -132.4</td><td>6.9 / 7.5</td><td>177.9 / 195.0</td><td>18.0 / 19.2</td><td>56.8 / 60.4</td><td>0.9 / 0.9</td><td>9.4 / 10.8</td></tr>
+<tr><td>UMi</td><td>70 GHz</td><td>-147.5 / -149.1</td><td>6.9 / 7.5</td><td>178.0 / 196.1</td><td>18.0 / 18.8</td><td>57.1 / 59.8</td><td>0.9 / 0.9</td><td>9.3 / 10.7</td></tr>
+<tr><td>InH</td><td>6 GHz</td><td>-60.3 / -59.3</td><td>2.6 / 3.0</td><td>19.4 / 15.8</td><td>28.8 / 35.3</td><td>28.7 / 46.2</td><td>8.4 / 11.2</td><td>13.5 / 11.8</td></tr>
+<tr><td>InH</td><td>30 GHz</td><td>-74.3 / -73.3</td><td>2.6 / 3.1</td><td>18.6 / 16.0</td><td>28.9 / 35.8</td><td>23.2 / 35.4</td><td>1.1 / 1.5</td><td>10.4 / 8.1</td></tr>
+<tr><td>InH</td><td>70 GHz</td><td>-81.7 / -80.7</td><td>2.5 / 3.1</td><td>18.5 / 15.3</td><td>28.8 / 36.0</td><td>20.4 / 30.3</td><td>0.3 / 0.5</td><td>8.8 / 6.4</td></tr>
+      </tbody></table></div>
+      <p>Coupling loss and geometry match within 1.7 dB everywhere. Delay and angle spreads match within about 10 % for UMa and UMi. Known gaps, scheduled for milestone 2: indoor azimuth spreads are 20 to 35 % low, and UMa ZSD is about 0.7° high.</p>
+
+      <h2 id="quadriga">For QuaDRiGa users</h2>
+      <table><thead><tr><th>QuaDRiGa</th><th>Propagon</th></tr></thead><tbody>
+        <tr><td><code>qd_simulation_parameters</code></td><td><code>Simulation(scenario, fc, seed, spherical_waves)</code></td></tr>
+        <tr><td><code>qd_arrayant('3gpp-3d', ...)</code></td><td><code>AntennaArray(rows, cols, "X", "3gpp", electrical_tilt=...)</code></td></tr>
+        <tr><td><code>qd_track('linear', ...)</code></td><td><code>Track.linear(...)</code>, <code>Track.from_waypoints(...)</code></td></tr>
+        <tr><td><code>qd_layout</code> + <code>get_channels</code></td><td><code>Transmitter</code>, <code>Receiver</code>, <code>sim.run</code> / <code>run_many</code></td></tr>
+        <tr><td><code>qd_channel.fr</code></td><td><code>Channel.frequency_response</code></td></tr>
+        <tr><td>Config files (<code>*.conf</code>)</td><td>Scenario classes in <code>propagon.scenarios</code></td></tr>
+      </tbody></table>
+      <p>Propagon is an independent implementation written from the 3GPP specifications and the literature. It contains no QuaDRiGa code. Segment merging, dual mobility, multi-frequency consistency and satellite links are on the roadmap.</p>
+    </article>
+  </div>
+</div>
+</main>
+<footer>
+  <div class="foot">
+    <nav aria-label="Footer">
+      <a href="../#progress">Progress</a><a href="../demos/">Demos</a><a href="../docs/">Docs</a><a href="https://github.com/propagon/propagon">GitHub</a><a href="../#join">Contact</a>
+    </nav>
+    <div class="pw"><span>Propagon © 2026</span><span>·</span><span>Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+</body>
+</html>
