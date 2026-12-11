@@ -88,15 +88,43 @@ class Track:
 
 @dataclass
 class Transmitter:
-    """A static node, usually a base station sector."""
+    """A base station sector, or any transmitting node.
 
-    position: np.ndarray
+    Give ``track`` instead of a fixed ``position`` for a moving transmitter
+    (dual mobility, e.g. vehicle-to-vehicle). A moving transmitter's track
+    must have one snapshot per receiver snapshot.
+    """
+
+    position: np.ndarray | None = None
     array: AntennaArray = field(default_factory=AntennaArray.omni)
     orientation: tuple = (0.0, 0.0, 0.0)  # bearing, downtilt, slant [deg]
     name: str = "tx"
+    track: Track | None = None
 
     def __post_init__(self):
-        self.position = np.asarray(self.position, dtype=float)
+        if self.track is None:
+            if self.position is None:
+                raise ValueError("give a position or a track")
+            self.position = np.asarray(self.position, dtype=float)
+        else:
+            self.position = self.track.positions[0]
+
+    @property
+    def moving(self) -> bool:
+        return self.track is not None and self.track.n_snapshots > 1
+
+    def positions(self, n: int) -> np.ndarray:
+        """Positions for ``n`` snapshots, shape ``(n, 3)``."""
+        if not self.moving:
+            return np.repeat(self.position[None], n, axis=0)
+        if self.track.n_snapshots != n:
+            raise ValueError("a moving transmitter needs as many snapshots as the receiver")
+        return self.track.positions
+
+    def orientations(self, n: int) -> np.ndarray:
+        if not self.moving:
+            return np.repeat(np.asarray(self.orientation, dtype=float)[None], n, axis=0)
+        return self.track.orientations
 
     @property
     def key(self):

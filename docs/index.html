@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v0.2.0 (milestone 2)</span>
+  <span class="cap">Documentation · v0.3.0 (milestone 3)</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -109,11 +109,30 @@ pg.Track.from_waypoints([[0,0,1.5], [50,0,1.5], [50,30,1.5]], speed=3, spacing=0
 pg.Track.static(position)
 
 pg.Transmitter(position, array, orientation=(bearing, downtilt, slant))
+pg.Transmitter(array=array, track=tx_track)        # moving transmitter
 pg.Receiver(track, array, indoor=False, high_loss=False, d2d_in=None)</code></pre>
       <p>Tracks can turn the UE array to face the direction of travel. Indoor receivers get the O2I parameters and building loss; their indoor distance is drawn per 38.901 unless given.</p>
 
       <h2 id="simulation">Simulation</h2>
       <p><code>Simulation(scenario, fc, seed=None, spherical_waves=False)</code>. The same seed and layout always give the same channels. <code>run(tx, rx)</code> returns a <code>Channel</code>; <code>run_many(txs, rxs)</code> returns one per pair. <code>large_scale(tx, rx)</code> returns only the LOS state, parameters and loss, which is fast enough for system-level drops. Set <code>spherical_waves=True</code> for exact element-wise path lengths (near field, very large arrays).</p>
+
+      <h2 id="segments">Long tracks and segments</h2>
+      <p><code>run(tx, rx, segment_length=20.0, overlap=0.5)</code>. A track longer than 1.5 &times; <code>segment_length</code> metres (measured relative to the transmitter) is split into segments that start every <code>segment_length</code> metres. Each segment draws its own LOS state, large-scale parameters and clusters at its start point. The LOS state and parameters come from the spatially consistent random fields, so nearby segments agree. Neighbouring segments overlap by <code>overlap &times; segment_length</code> metres; across the overlap the old segment's power falls as cos&sup2; and the new one's rises as sin&sup2;, so the total power has no jumps. <code>segment_length=None</code> turns segmentation off.</p>
+<pre><code>ch = sim.run(bs, ue)                  # a 300 m drive gives 15 segments
+for s in ch.segments:
+    print(s["start"], s["stop"], s["state"])   # snapshot range and LOS/NLOS
+# s["weight"] is the crossfade power weight; s["lsp"] the segment's parameters</code></pre>
+      <p>The output stacks even and odd segments in two path banks, so <code>coeff</code> has the paths of two segments side by side and one of them is zero outside its range. Try it in the <a href="../demos/#longdrive" style="text-decoration:underline">long drive demo</a>.</p>
+
+      <h2 id="multifreq">Multi-frequency</h2>
+<pre><code>chs = sim.run_multifrequency(bs, ue, [3.5e9, 28e9, 70e9])</code></pre>
+      <p>Returns one <code>Channel</code> per carrier. All carriers share the LOS state, the random fields and the random draws behind clusters and rays, so scatterers stay in the same places. The frequency-dependent means and spreads of TR 38.901 change the delay and angle spreads and the path loss from band to band, in the spirit of Sec. 7.6.5.</p>
+
+      <h2 id="dual">Dual mobility</h2>
+<pre><code>car_a = pg.Track.linear([0, 0, 1.5], heading=0, distance=20, speed=20, spacing=0.05)
+car_b = pg.Track.linear([100, 4, 1.5], heading=180, distance=20, speed=20, spacing=0.05)
+ch = sim.run(pg.Transmitter(track=car_a), pg.Receiver(car_b))</code></pre>
+      <p>A moving transmitter needs as many snapshots as the receiver. Each scattered ray gets a first-bounce scatterer near the transmitter and a last-bounce scatterer near the receiver, so departure angles, path lengths, phases and Doppler follow from both movements. The LOS ray uses both instantaneous positions; its Doppler is the closing speed divided by the wavelength. See the <a href="../demos/#v2v" style="text-decoration:underline">vehicle-to-vehicle demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
@@ -123,6 +142,7 @@ pg.Receiver(track, array, indoor=False, high_loss=False, d2d_in=None)</code></pr
         <tr><td><code>impulse_response(fs, n_taps)</code></td><td>Band-limited tapped delay line.</td></tr>
         <tr><td><code>rms_delay_spread()</code>, <code>received_power_db()</code></td><td>Quick metrics.</td></tr>
         <tr><td><code>state</code>, <code>los</code>, <code>lsp</code>, <code>loss_db</code>, <code>path_info</code></td><td>Link state, large-scale parameters, loss per snapshot, path angles and powers.</td></tr>
+        <tr><td><code>segments</code></td><td>List of segments with snapshot range, state, parameters and crossfade weight.</td></tr>
         <tr><td><code>save(path)</code></td><td>Writes a compressed NumPy file.</td></tr>
       </tbody></table>
 
@@ -154,7 +174,7 @@ pg.Receiver(track, array, indoor=False, high_loss=False, d2d_in=None)</code></pr
         <tr><td><code>qd_channel.fr</code></td><td><code>Channel.frequency_response</code></td></tr>
         <tr><td>Config files (<code>*.conf</code>)</td><td>Scenario classes in <code>propagon.scenarios</code></td></tr>
       </tbody></table>
-      <p>Propagon is an independent implementation written from the 3GPP specifications and the literature. It contains no QuaDRiGa code. Segment merging, dual mobility, multi-frequency consistency and satellite links are on the roadmap.</p>
+      <p>Propagon is an independent implementation written from the 3GPP specifications and the literature. It contains no QuaDRiGa code. Segments with smooth transitions (similar in purpose to QuaDRiGa merging), dual mobility and multi-frequency consistency are in v0.3; satellite links are on the roadmap.</p>
     </article>
   </div>
 </div>

@@ -61,6 +61,7 @@ class Channel:
     lsp: dict
     path_info: dict = field(default_factory=dict)
     clusters: ClusterSet | None = None
+    segments: list = field(default_factory=list)
 
     @property
     def n_snapshots(self):
@@ -153,15 +154,22 @@ class Simulation:
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
 
-    def large_scale(self, tx: Transmitter, rx: Receiver, rng=None) -> dict:
-        """LOS state, link parameters, LSPs and total loss along the track."""
+    def large_scale(self, tx: Transmitter, rx: Receiver, rng=None, idx=None) -> dict:
+        """LOS state, link parameters, LSPs and total loss along (part of) the track.
+
+        ``idx`` selects snapshots (default: all); the state and the
+        parameters are taken at the first selected snapshot.
+        """
         sc = self.scenario
         rng = rng or self._link_rng(tx, rx)
-        P = rx.track.positions
-        d = tx.position[None] - P
+        T_all = rx.track.n_snapshots
+        idx = np.arange(T_all) if idx is None else np.asarray(idx)
+        P = rx.track.positions[idx]
+        Ptx = tx.positions(T_all)[idx]
+        d = Ptx - P
         d2d = np.hypot(d[:, 0], d[:, 1])
         d3d = np.linalg.norm(d, axis=1)
-        h_bs = float(tx.position[2])
+        h_bs = Ptx[:, 2]
         h_ut = P[:, 2]
 
         indoor = bool(rx.indoor) and not sc.indoor
@@ -173,11 +181,11 @@ class Simulation:
         else:
             d_in = 0.0
         d2d_out0 = max(d2d[0] - d_in, 0.0)
-        p_los = float(sc.los_probability(d2d_out0, h_ut[0], h_bs=h_bs))
+        p_los = float(sc.los_probability(d2d_out0, h_ut[0], h_bs=h_bs[0]))
         g = self.fields.get(("los", tx.key), sc.los_corr_dist)(P[0])
         los = bool(_norm_cdf(g) < p_los)
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
-        params = sc.params(state, self.fc_ghz, float(d2d[0]), float(h_ut[0]), h_bs)
+        params = sc.params(state, self.fc_ghz, float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
 
         xi = np.stack([self.fields.get(("lsp", tx.key, state, n), params.corr_dist[n])(P)
                        for n in LSP_NAMES], axis=-1)
@@ -204,15 +212,110 @@ class Simulation:
                     o2i=indoor)
 
     # ------------------------------------------------------------------ #
-    def run(self, tx: Transmitter, rx: Receiver, max_chunk: int = 4_000_000) -> Channel:
-        """Generate the channel between ``tx`` and ``rx`` over the whole track."""
-        rng = self._link_rng(tx, rx)
-        ls = self.large_scale(tx, rx, rng)
-        params: LinkParams = ls["params"]
+    def run(self, tx: Transmitter, rx: Receiver, segment_length: float | None = 20.0,
+            overlap: float = 0.5, max_chunk: int = 4_000_000) -> Channel:
+        """Generate the channel between ``tx`` and ``rx`` over the whole track.
+
+        Tracks longer than 1.5 x ``segment_length`` metres are split into
+        segments. Each segment draws its own LOS state, large-scale parameters
+        and clusters at its start position (spatially consistent through the
+        random fields), and consecutive segments are cross-faded over
+        ``overlap x segment_length`` metres so the channel changes smoothly,
+        e.g. when the user walks from LOS into NLOS. ``segment_length=None``
+        disables segmentation.
+        """
+        T = rx.track.n_snapshots
         P = rx.track.positions
+        Ptx = tx.positions(T)
+        rel = P - Ptx  # segmentation by distance travelled relative to the TX
+        s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(rel, axis=0), axis=1))])
+        if segment_length is None or s[-1] <= 1.5 * segment_length:
+            seg = self._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk)
+            seg["channel"].segments = [dict(start=0, stop=T, state=seg["ls"]["state"],
+                                            lsp=seg["ls"]["lsp"], weight=np.ones(T))]
+            return seg["channel"]
+
+        ovl = overlap * segment_length
+        starts = np.arange(0.0, s[-1] - 0.5 * segment_length, segment_length)
+        segs = []
+        for k, s0 in enumerate(starts):
+            s1 = starts[k + 1] + ovl if k + 1 < len(starts) else s[-1] + 1e-9
+            idx = np.flatnonzero((s >= s0 - 1e-9) & (s <= s1))
+            w = np.ones(idx.size)
+            if k > 0:  # fade in
+                u = np.clip((s[idx] - s0) / ovl, 0, 1)
+                w *= np.sin(0.5 * np.pi * u) ** 2
+            if k + 1 < len(starts):  # fade out
+                u = np.clip((s[idx] - starts[k + 1]) / ovl, 0, 1)
+                w *= np.cos(0.5 * np.pi * u) ** 2
+            rng = self._link_rng(tx, rx) if k == 0 else self._segment_rng(tx, rx, k)
+            out = self._segment(tx, rx, idx, rng, max_chunk)
+            segs.append((idx, w, out))
+
+        # two path banks: even segments use bank A, odd segments bank B
+        nA = max(o["channel"].n_paths for k, (_, _, o) in enumerate(segs) if k % 2 == 0)
+        nB = max([o["channel"].n_paths for k, (_, _, o) in enumerate(segs) if k % 2 == 1] or [0])
+        ch0 = segs[0][2]["channel"]
+        Ur, Sr = ch0.coeff.shape[1:3]
+        coeff = np.zeros((T, Ur, Sr, nA + nB), dtype=complex)
+        delays = np.zeros((T, nA + nB))
+        lin = np.zeros(T)
+        for k, (idx, w, out) in enumerate(segs):
+            c = out["channel"]
+            off = 0 if k % 2 == 0 else nA
+            sl = slice(off, off + c.n_paths)
+            coeff[idx, :, :, sl] += np.sqrt(w)[:, None, None, None] * c.coeff
+            delays[idx, sl] = np.where(w[:, None] > 0, c.delays, delays[idx, sl])
+            # hold delays of a bank before/after its active range at the edge value
+            delays[: idx[0], sl] = np.where(delays[: idx[0], sl] == 0, c.delays[0], delays[: idx[0], sl])
+            lin[idx] += w * 10 ** (-c.loss_db / 10)
+        for b0, nb in ((0, nA), (nA, nB)):  # fill remaining zeros with the last valid delay
+            for p in range(b0, b0 + nb):
+                col = delays[:, p]
+                good = col > 0
+                if good.any():
+                    delays[:, p] = np.interp(np.arange(T), np.flatnonzero(good), col[good])
+        ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times,
+                     rx_positions=P, tx_position=tx.position, state=ch0.state, los=ch0.los,
+                     loss_db=-10 * np.log10(lin + 1e-300), lsp=ch0.lsp,
+                     path_info=ch0.path_info, clusters=ch0.clusters)
+        ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1, state=o["ls"]["state"],
+                            lsp=o["ls"]["lsp"], weight=w) for idx, w, o in segs]
+        return ch
+
+    def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies, **kw):
+        """Channels of one link at several carriers with shared randomness.
+
+        All carriers use the same LOS state, the same random fields and the
+        same random draws for clusters, so delays and angles scale with the
+        frequency-dependent spreads while the scatterers stay put
+        (TR 38.901 Sec. 7.6.5). Returns a list of :class:`Channel`.
+        """
+        out = []
+        for f in frequencies:
+            sim = Simulation(self.scenario, fc=f, seed=self.seed,
+                             spherical_waves=self.spherical_waves)
+            sim.fields = self.fields
+            out.append(sim.run(tx, rx, **kw))
+        return out
+
+    def _segment_rng(self, tx, rx, k):
+        keys = [zlib.crc32(repr(tx.key).encode()),
+                zlib.crc32(repr(tuple(np.round(rx.track.positions[0], 3))).encode()),
+                zlib.crc32(rx.name.encode()), 1000 + k]
+        return np.random.default_rng(np.random.SeedSequence(
+            [0 if self.seed is None else self.seed] + keys))
+
+    def _segment(self, tx: Transmitter, rx: Receiver, idx, rng, max_chunk) -> dict:
+        ls = self.large_scale(tx, rx, rng, idx)
+        params: LinkParams = ls["params"]
+        T_all = rx.track.n_snapshots
+        P = rx.track.positions[idx]
+        Ptx = tx.positions(T_all)[idx]
         T = len(P)
-        p0 = P[0]
-        dvec = tx.position - p0
+        moving_tx = tx.moving
+        p0, t0p = P[0], Ptx[0]
+        dvec = t0p - p0
         tz, tp = angles_of(-dvec)  # departure (tx -> rx)
         rz, rp = angles_of(dvec)   # arrival (rx -> tx)
         los_angles = dict(aod=np.rad2deg(tp), zod=np.rad2deg(tz),
@@ -224,35 +327,40 @@ class Simulation:
         k0 = 2 * np.pi / lam
         tx_arr: AntennaArray = tx.array.with_fc(self.fc)
         rx_arr: AntennaArray = rx.array.with_fc(self.fc)
-        R_tx = rotation_matrix(*tx.orientation)
-        R_rx = rotation_matrix(*rx.track.orientations.T)  # (T, 3, 3)
-        E_tx = tx_arr.positions_gcs(R_tx)                 # (S, 3)
-        E_rx = rx_arr.positions_gcs(R_rx)                 # (T, U, 3)
+        R_tx = rotation_matrix(*tx.orientations(T_all)[idx].T)   # (T, 3, 3)
+        R_rx = rotation_matrix(*rx.track.orientations[idx].T)    # (T, 3, 3)
+        E_tx = tx_arr.positions_gcs(R_tx)                        # (T, S, 3)
+        E_rx = rx_arr.positions_gcs(R_rx)                        # (T, U, 3)
         U, S = rx_arr.n_elements, tx_arr.n_elements
 
         # ---- NLOS rays: scatterer geometry ---------------------------------
         n, M = cl.aod.shape
         R = n * M
         uA0 = unit_vector(np.deg2rad(cl.zoa), np.deg2rad(cl.aoa)).reshape(R, 3)
-        uD = unit_vector(np.deg2rad(cl.zod), np.deg2rad(cl.aod)).reshape(R, 3)
+        uD0 = unit_vector(np.deg2rad(cl.zod), np.deg2rad(cl.aod)).reshape(R, 3)
         tau_r = cl.ray_delays.reshape(R)
         d0 = np.linalg.norm(dvec)
         L = d0 + SPEED_OF_LIGHT * tau_r
-        r = (L ** 2 - d0 ** 2) / (2 * np.maximum(L - uA0 @ dvec, 1e-9))
-        r = np.clip(r, self.scenario.r_min_scatterer, None)
-        scat = p0[None] + r[:, None] * uA0                 # (R, 3) last-bounce scatterers
+        rmin = self.scenario.r_min_scatterer
+        r = np.clip((L ** 2 - d0 ** 2) / (2 * np.maximum(L - uA0 @ dvec, 1e-9)), rmin, None)
+        scat = p0[None] + r[:, None] * uA0                 # last-bounce scatterers
+        r_tx = np.clip((L ** 2 - d0 ** 2) / (2 * np.maximum(L + uD0 @ dvec, 1e-9)), rmin, None)
+        scat_tx = t0p[None] + r_tx[:, None] * uD0          # first-bounce scatterers
         group = cl.ray_group.reshape(R)
-        amp_r = np.sqrt(cl.ray_powers().reshape(R))
         k_lin = cl.k_factor
-        amp_r = amp_r * np.sqrt(1.0 / (k_lin + 1.0))
-
-        # Tx side (time invariant)
-        ftt, ftp = tx_arr.field_gcs(uD, R_tx)              # (R, S)
-        tx_ph = np.exp(1j * k0 * uD @ E_tx.T)              # (R, S)
+        amp_r = np.sqrt(cl.ray_powers().reshape(R)) * np.sqrt(1.0 / (k_lin + 1.0))
         ph = np.exp(1j * cl.phases.reshape(R, 4))
         ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
-        g_t = (ph[:, 0, None] * ftt + ik[:, None] * ph[:, 1, None] * ftp) * tx_ph
-        g_p = (ik[:, None] * ph[:, 2, None] * ftt + ph[:, 3, None] * ftp) * tx_ph
+
+        def tx_terms(uD, Rt, Et):
+            ftt, ftp = tx_arr.field_gcs(uD, Rt)
+            tx_ph = np.exp(1j * k0 * np.einsum("...rk,...sk->...rs", uD, Et))
+            g_t = (ph[:, 0, None] * ftt + ik[:, None] * ph[:, 1, None] * ftp) * tx_ph
+            g_p = (ik[:, None] * ph[:, 2, None] * ftt + ph[:, 3, None] * ftp) * tx_ph
+            return g_t, g_p
+
+        if not moving_tx:
+            g_t0, g_p0 = tx_terms(uD0, R_tx[0], E_tx[0])  # (R, S)
 
         n_p = cl.n_paths + (1 if k_lin > 0 else 0)
         off = 1 if k_lin > 0 else 0
@@ -260,45 +368,56 @@ class Simulation:
         delays = np.zeros((T, n_p))
         members = [np.flatnonzero(group == p) for p in range(cl.n_paths)]
 
-        step = max(1, int(max_chunk // max(R * U * (3 if self.spherical_waves else 1), 1)))
+        per_t = R * (U * (3 if self.spherical_waves else 1) + (S if moving_tx else 0))
+        step = max(1, int(max_chunk // max(per_t, 1)))
         for t0 in range(0, T, step):
             ts = slice(t0, min(T, t0 + step))
             v = scat[None] - P[ts, None, :]                # (t, R, 3)
             dist = np.linalg.norm(v, axis=-1)
             uA = v / dist[..., None]
-            drift = dist - r[None]                         # path length change
+            drift = dist - r[None]                         # path length change, RX side
+            if moving_tx:
+                vt = scat_tx[None] - Ptx[ts, None, :]
+                dist_t = np.linalg.norm(vt, axis=-1)
+                drift = drift + dist_t - r_tx[None]
+                g_t, g_p = tx_terms(vt / dist_t[..., None], R_tx[ts, None], E_tx[ts])
+                sub = "tru,trs->tus"
+            else:
+                g_t, g_p = g_t0, g_p0
+                sub = "tru,rs->tus"
             frt, frp = rx_arr.field_gcs(uA, R_rx[ts, None])   # (t, R, U)
             if self.spherical_waves:
-                du = np.linalg.norm(v[:, :, None, :] - E_rx[ts, None], axis=-1)  # (t,R,U)
+                du = np.linalg.norm(v[:, :, None, :] - E_rx[ts, None], axis=-1)
                 rx_ph = np.exp(-1j * k0 * (du - dist[..., None]))
             else:
                 rx_ph = np.exp(1j * k0 * np.einsum("trk,tuk->tru", uA, E_rx[ts]))
             common = (amp_r[None] * np.exp(-1j * k0 * drift))[..., None] * rx_ph
             a_t = frt * common
             a_p = frp * common
-            for p, idx in enumerate(members):
-                coeff[ts, :, :, p + off] = (np.einsum("tru,rs->tus", a_t[:, idx], g_t[idx])
-                                            + np.einsum("tru,rs->tus", a_p[:, idx], g_p[idx]))
-                delays[ts, p + off] = (d0 + SPEED_OF_LIGHT * tau_r[idx][None]
-                                       + drift[:, idx]).mean(axis=1) / SPEED_OF_LIGHT
+            for p, ids in enumerate(members):
+                gt = g_t[:, ids] if moving_tx else g_t[ids]
+                gp = g_p[:, ids] if moving_tx else g_p[ids]
+                coeff[ts, :, :, p + off] = (np.einsum(sub, a_t[:, ids], gt)
+                                            + np.einsum(sub, a_p[:, ids], gp))
+                delays[ts, p + off] = (d0 + SPEED_OF_LIGHT * tau_r[ids][None]
+                                       + drift[:, ids]).mean(axis=1) / SPEED_OF_LIGHT
 
         # ---- LOS path -------------------------------------------------------
         if k_lin > 0:
-            v = tx.position[None] - P                        # (T, 3)
+            v = Ptx - P                                      # (T, 3)
             dist = np.linalg.norm(v, axis=1)
             uA = v / dist[:, None]
             frt, frp = rx_arr.field_gcs(uA, R_rx)            # (T, U)
             ftt_l, ftp_l = tx_arr.field_gcs(-uA, R_tx)       # (T, S)
             pol = frt[:, :, None] * ftt_l[:, None] - frp[:, :, None] * ftp_l[:, None]
             if self.spherical_waves:
-                pt = tx.position[None, None, None] + E_tx[None, None]       # (1,1,S,3)
-                pr = P[:, None, None] + E_rx[:, :, None]                    # (T,U,1,3)
-                lens = np.linalg.norm(pt - pr, axis=-1)                    # (T,U,S)
-                phase = np.exp(-1j * k0 * lens)
+                pt = Ptx[:, None, None] + E_tx[:, None]                   # (T,1,S,3)
+                pr = P[:, None, None] + E_rx[:, :, None]                  # (T,U,1,3)
+                phase = np.exp(-1j * k0 * np.linalg.norm(pt - pr, axis=-1))
             else:
                 phase = (np.exp(-1j * k0 * dist)[:, None, None]
                          * np.exp(1j * k0 * np.einsum("tk,tuk->tu", uA, E_rx))[:, :, None]
-                         * np.exp(1j * k0 * np.einsum("tk,sk->ts", -uA, E_tx))[:, None, :])
+                         * np.exp(1j * k0 * np.einsum("tk,tsk->ts", -uA, E_tx))[:, None, :])
             coeff[..., 0] = np.sqrt(k_lin / (k_lin + 1.0)) * pol * phase
             delays[:, 0] = dist / SPEED_OF_LIGHT
 
@@ -311,13 +430,13 @@ class Simulation:
             coeff = np.einsum("tusp,ua->tasp", coeff, W_rx)
 
         # ---- path metadata at the reference position ----------------------
-        pw = np.array([cl.ray_powers().reshape(R)[idx].sum() for idx in members]) / (k_lin + 1)
+        pw = np.array([cl.ray_powers().reshape(R)[ids].sum() for ids in members]) / (k_lin + 1)
         info = dict(
             power=pw,
-            aoa=np.array([_circ_mean(cl.aoa.reshape(R)[idx]) for idx in members]),
-            aod=np.array([_circ_mean(cl.aod.reshape(R)[idx]) for idx in members]),
-            zoa=np.array([cl.zoa.reshape(R)[idx].mean() for idx in members]),
-            zod=np.array([cl.zod.reshape(R)[idx].mean() for idx in members]),
+            aoa=np.array([_circ_mean(cl.aoa.reshape(R)[ids]) for ids in members]),
+            aod=np.array([_circ_mean(cl.aod.reshape(R)[ids]) for ids in members]),
+            zoa=np.array([cl.zoa.reshape(R)[ids].mean() for ids in members]),
+            zod=np.array([cl.zod.reshape(R)[ids].mean() for ids in members]),
             scatterers=scat,
         )
         if k_lin > 0:
@@ -325,10 +444,11 @@ class Simulation:
                              ("aod", los_angles["aod"]), ("zoa", los_angles["zoa"]),
                              ("zod", los_angles["zod"])):
                 info[key] = np.concatenate([[val], info[key]])
-        return Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times,
-                       rx_positions=P, tx_position=tx.position, state=ls["state"],
-                       los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
-                       path_info=info, clusters=cl)
+        ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times[idx],
+                     rx_positions=P, tx_position=t0p, state=ls["state"],
+                     los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
+                     path_info=info, clusters=cl)
+        return dict(channel=ch, ls=ls)
 
     def run_many(self, txs, rxs):
         """Channels for every TX-RX pair: ``result[i_rx][i_tx]``."""

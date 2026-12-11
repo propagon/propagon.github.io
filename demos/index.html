@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Live demos · Propagon</title>
-<meta name="description" content="Run the Propagon 6G channel simulator in your browser: path loss, drive test with drifting, antenna arrays and 3GPP TR 38.901 calibration. Powered by JuliaSpace LLC.">
+<meta name="description" content="Run the Propagon 6G channel simulator in your browser: path loss, drive test with drifting, long drives with segments, vehicle-to-vehicle, antenna arrays and 3GPP TR 38.901 calibration. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -24,7 +24,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Live demos · milestone 1</span>
+  <span class="cap">Live demos · milestone 3</span>
   <h1 style="margin-top:12px">Run Propagon in your browser</h1>
   <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -96,6 +96,47 @@
       <div class="card"><h4>Line of sight to the serving BS (1 = LOS)</h4><div id="fa-c2"></div></div>
       <div class="card"><h4>Geometry (SIR) map</h4><div id="fa-c3"></div></div>
       <div class="card"><h4>Geometry CDF</h4><div id="fa-c4"></div></div>
+    </div>
+  </section>
+
+  <!-- 6 long drive -->
+  <section class="demo" id="longdrive">
+    <div class="demo-head"><div><span class="cap">Module · Segments and multi-frequency</span><h2 style="margin-top:8px">Long drive past a base station</h2>
+      <p>A straight drive past the base station. Propagon splits the track into overlapping segments. Each segment has its own LOS state, large-scale parameters and clusters, and neighbours fade into each other, so the link moves smoothly between LOS and NLOS. Up to three carriers run with the same scatterers.</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="ld-scen"><option selected>UMi</option><option>UMa</option><option>RMa</option></select></label>
+      <label>Carriers (GHz)<input id="ld-fc" type="text" value="3.5, 28" size="12"></label>
+      <label>Track length (m)<input id="ld-len" type="number" value="300" min="40" max="1000" step="20"></label>
+      <label>Offset from BS (m)<input id="ld-off" type="number" value="30" min="10" max="500" step="5"></label>
+      <label>Segment length (m)<input id="ld-seg" type="number" value="20" min="5" max="100" step="5"></label>
+      <label>Seed<input id="ld-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="ld-run">Run</button>
+    </div>
+    <div class="kpis" id="ld-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Wideband received power (0 dBm TX, omni antennas)</h4><div id="ld-c1"></div></div>
+      <div class="card"><h4>Weight of LOS segments (crossfade between LOS and NLOS)</h4><div id="ld-c2"></div></div>
+      <div class="card"><h4>RMS delay spread</h4><div id="ld-c3"></div></div>
+      <div class="card"><h4>Segments</h4><div id="ld-seg-list" class="seglist"></div></div>
+    </div>
+  </section>
+
+  <!-- 7 v2v -->
+  <section class="demo" id="v2v">
+    <div class="demo-head"><div><span class="cap">Module · Dual mobility</span><h2 style="margin-top:8px">Vehicle to vehicle</h2>
+      <p>Two cars drive towards each other on neighbouring lanes. With both ends moving, every path gets Doppler from the transmitter and from the receiver, so the spectrum spreads to (v<sub>TX</sub> + v<sub>RX</sub>) / λ. The comparison case keeps the transmitter parked.</p></div></div>
+    <div class="controls">
+      <label>Carrier (GHz)<input id="vv-fc" type="number" value="5.9" min="0.5" max="100" step="0.1"></label>
+      <label>TX speed (m/s)<input id="vv-vt" type="number" value="20" min="0" max="70" step="1"></label>
+      <label>RX speed (m/s)<input id="vv-vr" type="number" value="20" min="0" max="70" step="1"></label>
+      <label>Gap (m)<input id="vv-gap" type="number" value="100" min="10" max="1000" step="10"></label>
+      <label>Seed<input id="vv-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="vv-run">Run</button>
+    </div>
+    <div class="kpis" id="vv-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Doppler spectrum</h4><div id="vv-c1"></div></div>
+      <div class="card"><h4>Narrowband received power over time</h4><div id="vv-c2"></div></div>
     </div>
   </section>
 

@@ -8,4 +8,4 @@ from .layout import Receiver, Track, Transmitter, hex_sites  # noqa: F401
 from .scenarios import SCENARIOS, get_scenario  # noqa: F401
 from .simulation import Channel, Simulation  # noqa: F401
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
