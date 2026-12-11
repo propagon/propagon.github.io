@@ -48,3 +48,13 @@ runner('ca-run', async () => {
   cdf('ca-c1', 'coupling_loss', 'Coupling loss (dB)'); cdf('ca-c2', 'geometry', 'Geometry (dB)');
   cdf('ca-c3', 'ds', 'Delay spread (ns)'); cdf('ca-c4', 'asa', 'ASA (deg)');
 });
+
+runner('fa-run', async () => {
+  const r = await pgCall('factory', { variant: $('fa-v').value, fc_ghz: num('fa-fc'), seed: num('fa-seed') });
+  kpi('fa-kpi', [[(100 * r.los_fraction).toFixed(0) + ' %', 'of the floor has LOS to its server'], [r.median_power + ' dBm', 'median best-server power'], [r.geom_cdf[9].toFixed(1) + ' dB', 'median geometry'], [r.h_bs + ' m', 'BS height'], [(100 * r.r).toFixed(0) + ' % / ' + r.d_clutter + ' m / ' + r.h_c + ' m', 'clutter density / size / height']]);
+  const pts = { x: r.bs_x, y: r.bs_y, name: 'Base station' };
+  heatmap($('fa-c1'), { z: r.power, x: r.x, y: r.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dBm', floor: 40, points: pts });
+  heatmap($('fa-c2'), { z: r.los_map, x: r.x, y: r.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: '', points: pts });
+  heatmap($('fa-c3'), { z: r.geometry, x: r.x, y: r.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dB', points: pts });
+  lineChart($('fa-c4'), { xLabel: 'Geometry (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'InF-' + $('fa-v').value, x: r.geom_cdf, y: r.geom_cdf.map((_, i) => (i + 1) * 0.05) }] });
+});

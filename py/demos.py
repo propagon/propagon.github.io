@@ -96,3 +96,40 @@ def calibration(scenario="UMa", fc_ghz=6, n_ue=300, seed=1):
         out[m] = dict(propagon=_f(r.percentiles(m), 2), ref=None if ref is None else _f(ref, 2))
     out["los_fraction"] = round(r.los_fraction, 3)
     return out
+
+
+def factory(variant="SL", fc_ghz=28.0, seed=1, step=2.0):
+    """InF coverage map: 18 ceiling/low BSs on a 20 m grid in a 120 x 60 m hall."""
+    from propagon.random_fields import GaussianField
+
+    sc = pg.get_scenario(f"InF-{variant}")
+    rng = np.random.default_rng(int(seed))
+    h_bs, h_ut = sc.h_bs_default, 1.5
+    bs = np.array([(x, y) for y in (-20.0, 0.0, 20.0) for x in np.arange(-50, 51, 20.0)])
+    xs = np.arange(-60 + step / 2, 60, step)
+    ys = np.arange(-30 + step / 2, 30, step)
+    X, Y = np.meshgrid(xs, ys)
+    pts = np.stack([X.ravel(), Y.ravel()], 1)
+    d2d = np.linalg.norm(pts[:, None] - bs[None], axis=-1)
+    d3d = np.maximum(np.hypot(d2d, h_bs - h_ut), 1.0)
+    p_los = sc.los_probability(d2d, h_ut, h_bs=h_bs)
+    u = np.stack([0.5 * (1 + np.vectorize(__import__("math").erf)(
+        GaussianField(sc.los_corr_dist, rng)(pts) / np.sqrt(2))) for _ in bs], 1)
+    los = u < p_los
+    sf_std_l, sf_std_n = 4.3, sc._nlos[sc.variant][3]
+    sf = np.stack([GaussianField(10.0, rng)(pts) for _ in bs], 1)
+    pl, _ = sc.pathloss(d2d, d3d, h_bs, h_ut, fc_ghz, los)
+    rx = -pl + np.where(los, sf_std_l, sf_std_n) * sf          # dB, 0 dBi antennas
+    lin = 10 ** (rx / 10)
+    best = lin.max(1)
+    geom = 10 * np.log10(best / (lin.sum(1) - best))
+    serving_los = los[np.arange(len(pts)), lin.argmax(1)]
+    shp = X.shape
+    return dict(x=_f(xs, 1), y=_f(ys, 1), bs_x=_f(bs[:, 0], 1), bs_y=_f(bs[:, 1], 1),
+                power=[_f(r, 1) for r in (10 * np.log10(best)).reshape(shp)],
+                geometry=[_f(r, 1) for r in geom.reshape(shp)],
+                los_map=[_f(r, 0) for r in serving_los.reshape(shp).astype(float)],
+                geom_cdf=_f(np.percentile(geom, np.arange(5, 100, 5)), 2),
+                los_fraction=round(float(serving_los.mean()), 3),
+                median_power=round(float(np.median(10 * np.log10(best))), 1),
+                h_bs=h_bs, r=sc.r, d_clutter=sc.d_clutter, h_c=sc.h_c)

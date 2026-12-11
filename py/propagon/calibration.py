@@ -111,8 +111,19 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
 
     u_env = rng.random((2,) + d2d.shape)
     pl, sf_sig = sc.pathloss(d2d, d3d, h_bs, h_ut[:, None], f, los, u_env=u_env)
-    sf = sf_sig * rng.standard_normal(d2d.shape)
-    loss = pl + sf
+    # Correlated LSP vector per link (SF, K, DS, ASD, ASA, ZSD, ZSA). The same draw sets the
+    # shadowing used for cell selection and the serving link's spreads, so the SF-LSP
+    # correlations bias the serving links as they do in a real network.
+    state = np.where(indoor[:, None], 2, np.where(los, 0, 1))   # 0 LOS, 1 NLOS, 2 O2I
+    names = ("LOS", "NLOS", "O2I") if not sc.indoor else ("LOS", "NLOS", "NLOS")
+    sq = [psd_sqrt(sc.params(nm, f, 100.0, 1.5, h_bs).corr) for nm in names]
+    z = rng.standard_normal(d2d.shape + (len(LSP_NAMES),))
+    xs = np.zeros_like(z)
+    for k in range(3):
+        m = state == k
+        xs[m] = z[m] @ sq[k].T
+    sf = sf_sig * xs[..., 0]
+    loss = pl - sf  # SF is a power gain in 38.901 (its LSP correlations assume that)
     o2i = np.where(indoor[:, None], o2i_loss(f, high_loss[:, None] & np.ones((1, n_site), bool),
                                              d_in, rng), 0.0)
     loss = loss + o2i
@@ -140,7 +151,7 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
         si = s_site[u]
         st = "O2I" if indoor[u] else ("LOS" if los[u, si] else "NLOS")
         p = sc.params(st, f, float(d2d[u, si]), float(h_ut[u]), h_bs)
-        x = psd_sqrt(p.corr) @ rng.standard_normal(len(LSP_NAMES))
+        x = xs[u, si]
         lsp = {}
         for i, nme in enumerate(LSP_NAMES[2:], start=2):
             v = 10 ** (p.mu[nme] + p.sigma[nme] * x[i])

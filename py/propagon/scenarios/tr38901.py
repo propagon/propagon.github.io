@@ -66,7 +66,7 @@ class Scenario:
     r_min_scatterer = 10.0  # minimum last-bounce distance used by the drifting model
     indoor = False
 
-    def los_probability(self, d2d_out, h_ut):
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
         raise NotImplementedError
 
     def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
@@ -128,7 +128,7 @@ class UMa(Scenario):
     los_corr_dist = 50.0
     r_min_scatterer = 10.0
 
-    def los_probability(self, d2d_out, h_ut):
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.maximum(np.asarray(d2d_out, dtype=float), 1e-3)
         h = np.asarray(h_ut, dtype=float)
         c = np.where(h <= 13, 0.0, ((np.maximum(h, 13) - 13) / 10) ** 1.5)
@@ -218,7 +218,7 @@ class UMi(Scenario):
     los_corr_dist = 50.0
     r_min_scatterer = 5.0
 
-    def los_probability(self, d2d_out, h_ut):
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.maximum(np.asarray(d2d_out, dtype=float), 1e-3)
         p = 18 / d + np.exp(-d / 36) * (1 - 18 / d)
         return np.where(d <= 18, 1.0, p)
@@ -288,7 +288,7 @@ class RMa(Scenario):
     h_building = 5.0
     street_width = 20.0
 
-    def los_probability(self, d2d_out, h_ut):
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.asarray(d2d_out, dtype=float)
         return np.where(d <= 10, 1.0, np.exp(-(d - 10) / 1000))
 
@@ -376,7 +376,7 @@ class InH(Scenario):
             raise ValueError("variant must be 'mixed' or 'open'")
         self.variant = variant
 
-    def los_probability(self, d2d_out, h_ut):
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.asarray(d2d_out, dtype=float)
         if self.variant == "open":
             return np.where(d <= 5, 1.0, np.where(d <= 49, np.exp(-(d - 5) / 70.8),
@@ -426,6 +426,108 @@ class InH(Scenario):
         )
 
 
+# --------------------------------------------------------------------------- #
+# InF - Indoor factory (Sec. 7.2, Tables 7.2-4, 7.4.1-1, 7.4.2-1, 7.5-6 part 3)
+# --------------------------------------------------------------------------- #
+
+
+class InF(Scenario):
+    """Indoor factory.
+
+    ``variant`` selects the sub-scenario: ``"SL"`` (sparse clutter, low BS),
+    ``"DL"`` (dense clutter, low BS), ``"SH"`` (sparse, high BS), ``"DH"``
+    (dense, high BS) or ``"HH"`` (BS and UE above the clutter, always LOS).
+    ``hall`` is (length, width, height) in metres; the default is the
+    120 x 60 x 10 m hall of TR 38.901 Table 7.8-7. ``clutter_density`` (r),
+    ``clutter_size`` (d_clutter) and ``clutter_height`` (h_c) default to the
+    Table 7.8-7 values for the variant.
+    """
+
+    name = "InF"
+    indoor = True
+    r_min_scatterer = 1.0
+    _defaults = {  # r, d_clutter [m], h_c [m], h_BS [m]
+        "SL": (0.2, 10.0, 2.0, 1.5),
+        "DL": (0.6, 2.0, 6.0, 1.5),
+        "SH": (0.2, 10.0, 2.0, 8.0),
+        "DH": (0.6, 2.0, 6.0, 8.0),
+        "HH": (0.2, 10.0, 2.0, 8.0),
+    }
+    _nlos = {  # path-loss A, B, C and SF std (Table 7.4.1-1)
+        "SL": (33.0, 25.5, 20.0, 5.7),
+        "DL": (18.6, 35.7, 20.0, 7.2),
+        "SH": (32.4, 23.0, 20.0, 5.9),
+        "DH": (33.63, 21.9, 20.0, 4.0),
+        "HH": (31.84, 21.50, 19.0, 4.3),
+    }
+
+    def __init__(self, variant="SL", hall=(120.0, 60.0, 10.0), clutter_density=None,
+                 clutter_size=None, clutter_height=None):
+        variant = variant.upper()
+        if variant not in self._defaults:
+            raise ValueError("variant must be one of SL, DL, SH, DH, HH")
+        r, dc, hc, hbs = self._defaults[variant]
+        self.variant = variant
+        self.name = f"InF-{variant}"
+        self.r = r if clutter_density is None else clutter_density
+        self.d_clutter = dc if clutter_size is None else clutter_size
+        self.h_c = hc if clutter_height is None else clutter_height
+        self.h_bs_default = hbs
+        L, W, H = hall
+        self.volume = L * W * H
+        self.surface = 2 * (L * W + L * H + W * H)
+        self.los_corr_dist = self.d_clutter / 2
+
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
+        d = np.asarray(d2d_out, dtype=float)
+        if self.variant == "HH":
+            return np.ones_like(d)
+        k = -self.d_clutter / np.log(1 - self.r)
+        if self.variant in ("SH", "DH"):
+            hb = self.h_bs_default if h_bs is None else h_bs
+            k = k * (self.h_c - np.asarray(h_ut, dtype=float)) / (hb - np.asarray(h_ut, dtype=float))
+        return np.exp(-d / k)
+
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
+        d3d = np.asarray(d3d, dtype=float)
+        pl_los = 31.84 + 21.50 * _lg(d3d) + 19.00 * _lg(fc)
+        a, b, c, sf = self._nlos[self.variant]
+        pl_n = a + b * _lg(d3d) + c * _lg(fc)
+        pl_n = np.maximum(pl_n, pl_los)
+        if self.variant == "DL":
+            sa, sb, sc_, _ = self._nlos["SL"]
+            pl_n = np.maximum(pl_n, sa + sb * _lg(d3d) + sc_ * _lg(fc))
+        if self.variant == "HH":
+            pl_n = pl_los
+        return np.where(los, pl_los, pl_n), np.where(los, 4.3, sf)
+
+    def params(self, state, fc, d2d, h_ut, h_bs):
+        l1 = _lg(1 + fc)
+        vs = self.volume / self.surface
+        cd = dict(DS=10, ASD=10, ASA=10, SF=10, K=10, ZSA=10, ZSD=10)
+        if state == "LOS":
+            return LinkParams(
+                state="LOS",
+                mu=dict(DS=_lg(26 * vs + 14) - 9.35, ASD=1.56, ASA=-0.18 * l1 + 1.78,
+                        ZSA=-0.2 * l1 + 1.5, ZSD=1.35, K=7.0),
+                sigma=dict(DS=0.15, ASD=0.25, ASA=0.12 * l1 + 0.2, ZSA=0.35, ZSD=0.35,
+                           K=8.0, SF=4.3),
+                corr=_corr(asd_k=-0.5, ds_k=-0.7),
+                corr_dist=cd, r_tau=2.7, xpr_mu=12.0, xpr_sigma=6.0, n_clusters=25,
+                n_rays=20, c_ds=3.91e-9, c_asd=5.0, c_asa=8.0, c_zsa=9.0, zeta=4.0,
+            )
+        return LinkParams(
+            state="NLOS",
+            mu=dict(DS=_lg(30 * vs + 32) - 9.44, ASD=1.57, ASA=1.72,
+                    ZSA=-0.13 * l1 + 1.45, ZSD=1.2, K=-np.inf),
+            sigma=dict(DS=0.19, ASD=0.2, ASA=0.3, ZSA=0.45, ZSD=0.55, K=0.0,
+                       SF=self._nlos[self.variant][3]),
+            corr=np.eye(len(LSP_NAMES)),
+            corr_dist=cd, r_tau=3.0, xpr_mu=11.0, xpr_sigma=6.0, n_clusters=25,
+            n_rays=20, c_ds=3.91e-9, c_asd=5.0, c_asa=8.0, c_zsa=9.0, zeta=3.0,
+        )
+
+
 SCENARIOS = {
     "UMa": UMa,
     "UMi": UMi,
@@ -435,6 +537,12 @@ SCENARIOS = {
     "InH-Office": InH,
     "InH-Office-Mixed": lambda: InH("mixed"),
     "InH-Office-Open": lambda: InH("open"),
+    "InF": InF,
+    "InF-SL": lambda: InF("SL"),
+    "InF-DL": lambda: InF("DL"),
+    "InF-SH": lambda: InF("SH"),
+    "InF-DH": lambda: InF("DH"),
+    "InF-HH": lambda: InF("HH"),
 }
 
 

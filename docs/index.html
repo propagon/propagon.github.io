@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v0.1.0 (milestone 1)</span>
+  <span class="cap">Documentation · v0.2.0 (milestone 2)</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -73,10 +73,26 @@ print(ch.state, ch.rms_delay_spread())</code></pre>
         <tr><td><code>"UMi"</code></td><td>Urban micro, street canyon</td><td>10 m</td><td>LOS, NLOS, O2I</td></tr>
         <tr><td><code>"RMa"</code></td><td>Rural macro (h = 5 m, W = 20 m)</td><td>35 m</td><td>LOS, NLOS, O2I</td></tr>
         <tr><td><code>"InH-Office-Mixed"</code>, <code>"InH-Office-Open"</code></td><td>Indoor office</td><td>3 m</td><td>LOS, NLOS</td></tr>
+        <tr><td><code>"InF-SL"</code>, <code>"InF-DL"</code>, <code>"InF-SH"</code>, <code>"InF-DH"</code>, <code>"InF-HH"</code></td><td>Indoor factory, sparse/dense clutter, low/high BS</td><td>1.5 m (low), 8 m (high)</td><td>LOS, NLOS</td></tr>
       </tbody></table>
       <p>Every scenario exposes <code>los_probability(d2d_out, h_ut)</code>, <code>pathloss(d2d, d3d, h_bs, h_ut, fc_ghz, los)</code> returning the mean path loss and shadowing standard deviation, and <code>params(state, fc_ghz, d2d, h_ut, h_bs)</code> returning all large- and small-scale parameters.</p>
 <pre><code>sc = pg.get_scenario("UMi")
 pl, sigma = sc.pathloss(100.0, 100.4, 10.0, 1.5, 28.0, los=False)</code></pre>
+
+      <h2 id="inf">Indoor factory (InF)</h2>
+      <p>The five TR 38.901 factory sub-scenarios differ in clutter (machines, shelves) and antenna heights. Clutter is described by its density <i>r</i>, typical size <i>d</i><sub>clutter</sub> and height <i>h</i><sub>c</sub>; the hall by its volume and surface area.</p>
+      <table><thead><tr><th>Variant</th><th>Clutter r / d<sub>clutter</sub> / h<sub>c</sub></th><th>BS height</th><th>LOS probability</th><th>NLOS path loss</th></tr></thead><tbody>
+        <tr><td>SL</td><td>20 % / 10 m / 2 m</td><td>1.5 m</td><td>exp(−d / k), k = −d<sub>clutter</sub> / ln(1 − r)</td><td>33 + 25.5 log d + 20 log f, σ 5.7 dB</td></tr>
+        <tr><td>DL</td><td>60 % / 2 m / 6 m</td><td>1.5 m</td><td>as SL</td><td>18.6 + 35.7 log d + 20 log f, σ 7.2 dB</td></tr>
+        <tr><td>SH</td><td>20 % / 10 m / 2 m</td><td>8 m</td><td>k scaled by (h<sub>c</sub> − h<sub>UT</sub>) / (h<sub>BS</sub> − h<sub>UT</sub>)</td><td>32.4 + 23 log d + 20 log f, σ 5.9 dB</td></tr>
+        <tr><td>DH</td><td>60 % / 2 m / 6 m</td><td>8 m</td><td>as SH</td><td>33.63 + 21.9 log d + 20 log f, σ 4 dB</td></tr>
+        <tr><td>HH</td><td>BS and UE above clutter</td><td>8 m</td><td>always LOS</td><td>LOS model</td></tr>
+      </tbody></table>
+      <p>LOS path loss is 31.84 + 21.5 log d + 19 log f (σ 4.3 dB) for all variants. The delay spread scales with the hall: lgDS = log10(26 V/S + 14) − 9.35 in LOS and log10(30 V/S + 32) − 9.44 in NLOS. The LOS state decorrelates over d<sub>clutter</sub>/2, so blocked areas form patches. Custom halls and clutter are one line:</p>
+<pre><code>from propagon.scenarios import InF
+sc = InF("DH", hall=(300, 150, 10), clutter_density=0.5, clutter_size=3, clutter_height=5)
+sim = pg.Simulation(sc, fc=28e9, seed=1)</code></pre>
+      <p>Try it in the <a href="../demos/#factory" style="text-decoration:underline">factory coverage demo</a>.</p>
 
       <h2 id="antennas">Antennas</h2>
       <p><code>AntennaArray(rows, cols, polarization, element, v_spacing=0.5, h_spacing=0.5, electrical_tilt=None)</code> is a uniform planar array with boresight along local +x.</p>
@@ -113,17 +129,21 @@ pg.Receiver(track, array, indoor=False, high_loss=False, d2d_in=None)</code></pr
       <h2 id="calibration">Calibration</h2>
       <p><code>propagon.calibration.run_calibration(scenario, fc, n_ue)</code> reproduces the TR 38.901 Sec. 7.8.1 calibration: 19 sites with 3 sectors and wrap-around for UMa (ISD 500 m) and UMi (200 m), 12 ceiling sites for the indoor open office, 80 % indoor users, 10-element tilted BS columns. The 3GPP reference curves ship with the package. Medians below, Propagon / 3GPP average, from 2,000 users per case:</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Scenario</th><th>Carrier</th><th>Coupling loss (dB)</th><th>Geometry (dB)</th><th>DS (ns)</th><th>ASD (°)</th><th>ASA (°)</th><th>ZSD (°)</th><th>ZSA (°)</th></tr></thead><tbody>
-<tr><td>UMa</td><td>6 GHz</td><td>-119.4 / -120.3</td><td>7.9 / 8.6</td><td>223.3 / 230.9</td><td>19.3 / 20.2</td><td>61.7 / 62.8</td><td>2.6 / 1.9</td><td>12.0 / 12.9</td></tr>
-<tr><td>UMa</td><td>30 GHz</td><td>-138.9 / -140.1</td><td>7.9 / 8.6</td><td>209.5 / 224.1</td><td>18.9 / 20.2</td><td>56.7 / 60.2</td><td>2.6 / 1.9</td><td>11.0 / 12.0</td></tr>
-<tr><td>UMa</td><td>70 GHz</td><td>-155.5 / -156.6</td><td>7.9 / 8.5</td><td>205.3 / 220.6</td><td>18.7 / 19.9</td><td>54.9 / 57.6</td><td>2.6 / 1.9</td><td>10.5 / 11.5</td></tr>
-<tr><td>UMi</td><td>6 GHz</td><td>-110.5 / -112.2</td><td>6.8 / 7.3</td><td>181.9 / 196.6</td><td>19.2 / 19.7</td><td>58.5 / 60.3</td><td>0.9 / 0.9</td><td>9.2 / 11.1</td></tr>
-<tr><td>UMi</td><td>30 GHz</td><td>-130.7 / -132.4</td><td>6.9 / 7.5</td><td>177.9 / 195.0</td><td>18.0 / 19.2</td><td>56.8 / 60.4</td><td>0.9 / 0.9</td><td>9.4 / 10.8</td></tr>
-<tr><td>UMi</td><td>70 GHz</td><td>-147.5 / -149.1</td><td>6.9 / 7.5</td><td>178.0 / 196.1</td><td>18.0 / 18.8</td><td>57.1 / 59.8</td><td>0.9 / 0.9</td><td>9.3 / 10.7</td></tr>
-<tr><td>InH</td><td>6 GHz</td><td>-60.3 / -59.3</td><td>2.6 / 3.0</td><td>19.4 / 15.8</td><td>28.8 / 35.3</td><td>28.7 / 46.2</td><td>8.4 / 11.2</td><td>13.5 / 11.8</td></tr>
-<tr><td>InH</td><td>30 GHz</td><td>-74.3 / -73.3</td><td>2.6 / 3.1</td><td>18.6 / 16.0</td><td>28.9 / 35.8</td><td>23.2 / 35.4</td><td>1.1 / 1.5</td><td>10.4 / 8.1</td></tr>
-<tr><td>InH</td><td>70 GHz</td><td>-81.7 / -80.7</td><td>2.5 / 3.1</td><td>18.5 / 15.3</td><td>28.8 / 36.0</td><td>20.4 / 30.3</td><td>0.3 / 0.5</td><td>8.8 / 6.4</td></tr>
+<tr><td>UMa</td><td>6 GHz</td><td>-119.3 / -120.3</td><td>8.1 / 8.6</td><td>198.4 / 230.9</td><td>20.4 / 20.2</td><td>62.2 / 62.8</td><td>2.8 / 1.9</td><td>12.2 / 12.9</td></tr>
+<tr><td>UMa</td><td>30 GHz</td><td>-139.0 / -140.1</td><td>8.1 / 8.6</td><td>191.8 / 224.1</td><td>20.2 / 20.2</td><td>58.0 / 60.2</td><td>2.8 / 1.9</td><td>11.2 / 12.0</td></tr>
+<tr><td>UMa</td><td>70 GHz</td><td>-155.7 / -156.6</td><td>8.1 / 8.5</td><td>187.4 / 220.6</td><td>19.8 / 19.9</td><td>55.5 / 57.6</td><td>2.8 / 1.9</td><td>10.7 / 11.5</td></tr>
+<tr><td>UMi</td><td>6 GHz</td><td>-110.7 / -112.2</td><td>7.0 / 7.3</td><td>154.7 / 196.6</td><td>19.2 / 19.7</td><td>57.5 / 60.3</td><td>0.9 / 0.9</td><td>10.1 / 11.1</td></tr>
+<tr><td>UMi</td><td>30 GHz</td><td>-130.7 / -132.4</td><td>7.1 / 7.5</td><td>145.3 / 195.0</td><td>18.7 / 19.2</td><td>57.4 / 60.4</td><td>0.9 / 0.9</td><td>10.0 / 10.8</td></tr>
+<tr><td>UMi</td><td>70 GHz</td><td>-147.9 / -149.1</td><td>7.1 / 7.5</td><td>149.8 / 196.1</td><td>18.4 / 18.8</td><td>56.5 / 59.8</td><td>0.9 / 0.9</td><td>9.9 / 10.7</td></tr>
+<tr><td>InH</td><td>6 GHz</td><td>-59.7 / -59.3</td><td>3.0 / 3.0</td><td>16.5 / 15.8</td><td>27.2 / 35.3</td><td>26.4 / 46.2</td><td>9.2 / 11.2</td><td>13.7 / 11.8</td></tr>
+<tr><td>InH</td><td>30 GHz</td><td>-73.8 / -73.3</td><td>3.0 / 3.1</td><td>16.4 / 16.0</td><td>27.2 / 35.8</td><td>20.4 / 35.4</td><td>1.3 / 1.5</td><td>10.6 / 8.1</td></tr>
+<tr><td>InH</td><td>70 GHz</td><td>-81.2 / -80.7</td><td>3.0 / 3.1</td><td>16.1 / 15.3</td><td>27.2 / 36.0</td><td>17.7 / 30.3</td><td>0.4 / 0.5</td><td>9.2 / 6.4</td></tr>
       </tbody></table></div>
-      <p>Coupling loss and geometry match within 1.7 dB everywhere. Delay and angle spreads match within about 10 % for UMa and UMi. Known gaps, scheduled for milestone 2: indoor azimuth spreads are 20 to 35 % low, and UMa ZSD is about 0.7° high.</p>
+      <p>Coupling loss matches within 2 dB and geometry within 0.6 dB everywhere. Angle spreads match within about 10 % for UMa and UMi, and the indoor delay spread now matches within 1 ns.</p>
+      <h3>What changed in v0.2</h3>
+      <p>Shadow fading is now applied as a power gain, which is how the 3GPP correlation tables define it (a strong link has a small delay spread). The calibration also draws each link's large-scale parameters once and uses the same draw for cell selection and for the serving link, so stronger cells bring their correlated spreads with them. This fixed the indoor delay spread.</p>
+      <h3>Known differences</h3>
+      <p>Indoor azimuth spreads stay below the 3GPP averages (ASA 26° vs 46° at 6 GHz). The serving link is selected for high shadowing, which correlates with a high K-factor in InH (+0.5), and a 7 dB K-factor caps the achievable spread. The QuaDRiGa team reports the same effect for its own 38.901 calibration, so we treat it as a property of the parameter tables, not a bug. Outdoor delay spreads are 14 to 25 % below the average (most users are indoor, where delay spread and shadowing are correlated at −0.5, so the selected cells tend to have shorter delay spreads), and UMa ZSD is about 0.8° above it. We are tracking both.</p>
 
       <h2 id="quadriga">For QuaDRiGa users</h2>
       <table><thead><tr><th>QuaDRiGa</th><th>Propagon</th></tr></thead><tbody>
