@@ -1,0 +1,98 @@
+"""Functions behind the in-browser demos on propagon.github.io.
+
+Each returns plain Python lists/dicts so the page can plot them. They run the
+real Propagon package (loaded into Pyodide) - nothing is precomputed.
+"""
+import numpy as np
+
+import propagon as pg
+from propagon.calibration import reference, run_calibration
+
+
+def _f(x, nd=3):
+    return [round(float(v), nd) for v in np.asarray(x).ravel()]
+
+
+def pathloss(scenario="UMa", fc_ghz=3.5, h_ut=1.5):
+    sc = pg.get_scenario(scenario)
+    h_bs = sc.h_bs_default
+    dmax = 150.0 if sc.indoor else (5000.0 if sc.name == "RMa" else 1000.0)
+    d = np.geomspace(1.0 if sc.indoor else 10.0, dmax, 160)
+    d3 = np.hypot(d, h_bs - h_ut)
+    los, _ = sc.pathloss(d, d3, h_bs, h_ut, fc_ghz, True)
+    nlos, _ = sc.pathloss(d, d3, h_bs, h_ut, fc_ghz, False)
+    fs = 20 * np.log10(4 * np.pi * d3 * fc_ghz * 1e9 / pg.SPEED_OF_LIGHT)
+    return dict(d=_f(d, 2), los=_f(los, 2), nlos=_f(nlos, 2), fspl=_f(fs, 2),
+                p_los=_f(sc.los_probability(d, h_ut), 4), h_bs=h_bs)
+
+
+def drive(scenario="UMa", fc_ghz=3.5, speed=10.0, distance=2.0, start=150.0, seed=1,
+          n_sc=64, bandwidth=20e6):
+    sc = pg.get_scenario(scenario)
+    sim = pg.Simulation(sc, fc=fc_ghz * 1e9, seed=int(seed))
+    lam = pg.wavelength(fc_ghz * 1e9)
+    spacing = max(lam / 8, distance / 800)
+    bs = pg.Transmitter([0, 0, sc.h_bs_default], pg.AntennaArray(1, 1, "V", "3gpp"))
+    tr = pg.Track.linear([start, -distance / 2, 1.5 if not sc.indoor else 1.0], heading=90,
+                         distance=distance, speed=speed, spacing=spacing, face_heading=False)
+    ch = sim.run(bs, pg.Receiver(tr, pg.AntennaArray(1, 1, "V", "omni")))
+    H = ch.frequency_response(bandwidth, n_sc)[:, :, 0, 0]          # (T, F)
+    s = np.linspace(0, distance, ch.n_snapshots)
+    nb = 10 * np.log10(np.abs(H[:, n_sc // 2]) ** 2 + 1e-30)
+    wb = 10 * np.log10(np.mean(np.abs(H) ** 2, axis=1) + 1e-30)
+    step = max(1, ch.n_snapshots // 400)
+    hm = 10 * np.log10(np.abs(H[::step]) ** 2 + 1e-30)
+    p = ch.path_powers(0)
+    tau = (ch.delays[0] - ch.delays[0].min()) * 1e9
+    order = np.argsort(tau)
+    # Doppler spectrum of the centre subcarrier
+    x = H[:, n_sc // 2] * np.hanning(len(H))
+    dt = spacing / speed
+    spec = np.fft.fftshift(np.abs(np.fft.fft(x, 1024)) ** 2)
+    fd = np.fft.fftshift(np.fft.fftfreq(1024, dt))
+    keep = np.abs(fd) <= 1.5 * speed / lam
+    return dict(s=_f(s, 3), narrowband=_f(nb, 2), wideband=_f(wb, 2),
+                heatmap=[_f(r, 1) for r in hm], hm_s=_f(s[::step], 3),
+                f_mhz=_f((np.arange(n_sc) - n_sc / 2) * bandwidth / n_sc / 1e6, 3),
+                pdp_tau=_f(tau[order], 1), pdp_db=_f(10 * np.log10(p[order] / p.max()), 2),
+                doppler_hz=_f(fd[keep], 1),
+                doppler_db=_f(10 * np.log10(spec[keep] / spec.max() + 1e-12), 2),
+                fd_max=round(speed / lam, 1), state=ch.state, los=bool(ch.los),
+                ds_ns=round(ch.rms_delay_spread() * 1e9, 1), loss_db=round(float(ch.loss_db[0]), 1),
+                n_paths=int(ch.n_paths), n_snap=int(ch.n_snapshots))
+
+
+def antenna(rows=8, cols=1, tilt=102.0, element="3gpp", spacing=0.5):
+    a = pg.AntennaArray(int(rows), int(cols), "V", element, v_spacing=spacing, h_spacing=spacing,
+                        fc=3.5e9, electrical_tilt=None if tilt is None else float(tilt))
+    th = np.linspace(0, 180, 361)
+    ph = np.linspace(-180, 180, 361)
+    if cols > 1:  # steer columns broadside by summing all ports
+        def gain(t, p):
+            d = pg.geometry.unit_vector(np.deg2rad(t), np.deg2rad(p))
+            ft, fp = a.field_gcs(d, (0, 0, 0))
+            pos = a.positions_gcs((0, 0, 0))
+            k = 2 * np.pi / pg.wavelength(3.5e9)
+            phs = np.exp(1j * k * np.einsum("...k,ek->...e", d, pos))
+            W = a.port_weights()
+            W = (np.eye(a.n_elements) if W is None else W).sum(axis=1) / np.sqrt(a.n_ports)
+            gt, gp = (ft * phs) @ W, (fp * phs) @ W
+            return 10 * np.log10(np.abs(gt) ** 2 + np.abs(gp) ** 2 + 1e-30)
+    else:
+        def gain(t, p):
+            return pg.array_gain_db(a, t, p)
+    t_peak = 90.0 if tilt is None else float(tilt)
+    el = gain(th, 0.0)
+    az = gain(t_peak, ph)
+    return dict(theta=_f(th, 1), elevation=_f(np.maximum(el, -40), 2), phi=_f(ph, 1),
+                azimuth=_f(np.maximum(az, -40), 2), peak=round(float(max(el.max(), az.max())), 2))
+
+
+def calibration(scenario="UMa", fc_ghz=6, n_ue=300, seed=1):
+    r = run_calibration(scenario, fc_ghz * 1e9, n_ue=int(n_ue), seed=int(seed))
+    out = dict(percentiles=list(range(5, 100, 5)))
+    for m in ("coupling_loss", "geometry", "ds", "asa"):
+        ref = reference(scenario, fc_ghz, m)
+        out[m] = dict(propagon=_f(r.percentiles(m), 2), ref=None if ref is None else _f(ref, 2))
+    out["los_fraction"] = round(r.los_fraction, 3)
+    return out

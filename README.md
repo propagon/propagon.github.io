@@ -16,3 +16,11 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
 - `index.html`: the whole site (no build step)
 - `404.html`: not-found page
 - `.nojekyll`: serve files as-is
+
+## Docs and live demos
+- `docs/`: documentation for the finished modules.
+- `demos/`: in-browser demos. They load Pyodide + NumPy from the jsDelivr CDN and run the
+  real Propagon package from `py/` (a copy of `propagon/` from github.com/propagon/propagon
+  plus `py/demos.py`). After a simulator release, copy the package into `py/propagon/` and
+  update `py/manifest.json`.
+- `assets/`: shared stylesheet, chart helpers and the Pyodide loader.

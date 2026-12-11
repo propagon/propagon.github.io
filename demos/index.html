@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Live demos · Propagon</title>
+<meta name="description" content="Run the Propagon 6G channel simulator in your browser: path loss, drive test with drifting, antenna arrays and 3GPP TR 38.901 calibration. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cpath d='M6 25 L16 7 L26 25' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header>
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg>Propagon</a>
+  <div class="links">
+    <a href="../#thz">Technology</a><a href="../#progress">Progress</a><a href="../demos/">Demos</a><a href="../docs/">Docs</a><a href="../#cite">Publications</a>
+  </div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Live demos · milestone 1</span>
+  <h1 style="margin-top:12px">Run Propagon in your browser</h1>
+  <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module.</p>
+  <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
+
+  <!-- 1 path loss -->
+  <section class="demo" id="pathloss">
+    <div class="demo-head"><div><span class="cap">Module · Scenarios</span><h2 style="margin-top:8px">Path loss and LOS probability</h2>
+      <p>TR 38.901 Table 7.4.1-1 path loss for line-of-sight and non-line-of-sight, with free space for reference, and the Table 7.4.2-1 LOS probability.</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="pl-scen"><option>UMa</option><option>UMi</option><option>RMa</option><option value="InH-Office-Mixed">InH office (mixed)</option><option value="InH-Office-Open">InH office (open)</option></select></label>
+      <label>Carrier (GHz)<input id="pl-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>UE height (m)<input id="pl-h" type="number" value="1.5" min="1" max="22.5" step="0.5"></label>
+      <button class="btn" type="button" id="pl-run">Run</button>
+    </div>
+    <div class="grid2"><div class="card"><h4>Path loss</h4><div id="pl-c1"></div></div><div class="card"><h4>LOS probability</h4><div id="pl-c2"></div></div></div>
+  </section>
+
+  <!-- 2 drive test -->
+  <section class="demo" id="drive">
+    <div class="demo-head"><div><span class="cap">Module · Channel engine and drifting</span><h2 style="margin-top:8px">Drive test</h2>
+      <p>A user moves past a base station. Every ray is tied to a scatterer in the scene, so fading, delays and Doppler evolve smoothly along the track. You see narrowband and wideband power, the time-frequency channel, the power-delay profile and the Doppler spectrum.</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="dr-scen"><option>UMa</option><option>UMi</option><option>RMa</option><option value="InH-Office-Mixed">InH office</option></select></label>
+      <label>Carrier (GHz)<input id="dr-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>Speed (m/s)<input id="dr-v" type="number" value="10" min="0.5" max="120" step="0.5"></label>
+      <label>Track length (m)<input id="dr-len" type="number" value="2" min="1" max="200" step="1"></label>
+      <label>Distance to BS (m)<input id="dr-d" type="number" value="150" min="5" max="2000" step="5"></label>
+      <label>Seed<input id="dr-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="dr-run">Run</button>
+    </div>
+    <div class="kpis" id="dr-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Received power along the track</h4><div id="dr-c1"></div></div>
+      <div class="card"><h4>Time-frequency channel |H|² (20 MHz)</h4><div id="dr-c2"></div></div>
+      <div class="card"><h4>Power-delay profile at the start</h4><div id="dr-c3"></div></div>
+      <div class="card"><h4>Doppler spectrum (centre subcarrier)</h4><div id="dr-c4"></div></div>
+    </div>
+  </section>
+
+  <!-- 3 antennas -->
+  <section class="demo" id="antenna">
+    <div class="demo-head"><div><span class="cap">Module · Antennas</span><h2 style="margin-top:8px">Antenna arrays</h2>
+      <p>Gain of a planar array of TR 38.901 elements (Table 7.3-1) with electrical downtilt, cut in elevation and in azimuth through the beam peak.</p></div></div>
+    <div class="controls">
+      <label>Rows<input id="an-r" type="number" value="8" min="1" max="32" step="1"></label>
+      <label>Columns<input id="an-c" type="number" value="1" min="1" max="32" step="1"></label>
+      <label>Element<select id="an-e"><option value="3gpp">3GPP 38.901</option><option value="dipole">Dipole</option><option value="omni">Isotropic</option></select></label>
+      <label>Beam zenith (deg)<input id="an-t" type="number" value="102" min="60" max="140" step="1"></label>
+      <label>Spacing (λ)<input id="an-s" type="number" value="0.5" min="0.25" max="2" step="0.05"></label>
+      <button class="btn" type="button" id="an-run">Run</button>
+    </div>
+    <div class="kpis" id="an-kpi"></div>
+    <div class="grid2"><div class="card"><h4>Elevation cut (azimuth 0°)</h4><div id="an-c1"></div></div><div class="card"><h4>Azimuth cut (through the peak)</h4><div id="an-c2"></div></div></div>
+  </section>
+
+  <!-- 4 calibration -->
+  <section class="demo" id="calibration">
+    <div class="demo-head"><div><span class="cap">Module · Calibration</span><h2 style="margin-top:8px">3GPP calibration</h2>
+      <p>Drops users in the TR 38.901 Sec. 7.8.1 calibration layout (19 sites, 57 sectors with wrap-around, or 12 indoor sites) and compares the result with the average of the 3GPP companies (dashed).</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="ca-scen"><option>UMa</option><option>UMi</option><option>InH</option></select></label>
+      <label>Carrier<select id="ca-fc"><option value="6">6 GHz</option><option value="30">30 GHz</option><option value="70">70 GHz</option></select></label>
+      <label>Users<input id="ca-n" type="number" value="400" min="50" max="3000" step="50"></label>
+      <button class="btn" type="button" id="ca-run">Run</button>
+    </div>
+    <div class="kpis" id="ca-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Coupling loss CDF</h4><div id="ca-c1"></div></div>
+      <div class="card"><h4>Geometry CDF</h4><div id="ca-c2"></div></div>
+      <div class="card"><h4>Delay spread CDF</h4><div id="ca-c3"></div></div>
+      <div class="card"><h4>Azimuth spread of arrival CDF</h4><div id="ca-c4"></div></div>
+    </div>
+  </section>
+</div>
+</main>
+<footer>
+  <div class="foot">
+    <nav aria-label="Footer">
+      <a href="../#progress">Progress</a><a href="../demos/">Demos</a><a href="../docs/">Docs</a><a href="https://github.com/propagon/propagon">GitHub</a><a href="../#join">Contact</a>
+    </nav>
+    <div class="pw"><span>Propagon © 2026</span><span>·</span><span>Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js"></script>
+<script src="../assets/runtime.js"></script>
+<script src="demos.js"></script>
+</body>
+</html>
