@@ -133,3 +133,78 @@ def factory(variant="SL", fc_ghz=28.0, seed=1, step=2.0):
                 los_fraction=round(float(serving_los.mean()), 3),
                 median_power=round(float(np.median(10 * np.log10(best))), 1),
                 h_bs=h_bs, r=sc.r, d_clutter=sc.d_clutter, h_c=sc.h_c)
+
+
+def long_drive(scenario="UMi", offset=30.0, distance=300.0, seed=1, segment_length=20.0,
+               carriers="3.5, 28"):
+    """A drive past the BS: segments with LOS/NLOS changes, at several carriers."""
+    sc = pg.get_scenario(scenario)
+    fcs = [float(f) * 1e9 for f in str(carriers).replace(";", ",").split(",") if f.strip()][:3]
+    sim = pg.Simulation(sc, fc=fcs[0], seed=int(seed))
+    spacing = max(0.25, distance / 1200)
+    bs = pg.Transmitter([0, 0, sc.h_bs_default], pg.AntennaArray(1, 1, "V", "omni"))
+    tr = pg.Track.linear([offset, -distance / 2, 1.5], heading=90, distance=distance,
+                         speed=10.0, spacing=spacing)
+    ue = pg.Receiver(tr, pg.AntennaArray(1, 1, "V", "omni"))
+    chs = sim.run_multifrequency(bs, ue, fcs, segment_length=float(segment_length))
+    s = np.linspace(-distance / 2, distance / 2, tr.n_snapshots)
+    step = max(1, tr.n_snapshots // 300)
+    power, ds = [], []
+    for ch in chs:
+        p = np.sum(np.abs(ch.coeff[:, 0, 0, :]) ** 2, axis=-1)
+        power.append(_f(10 * np.log10(p[::step] + 1e-30), 2))
+        d = ch.delays[::step] - ch.delays[::step].min(1, keepdims=True)
+        pp = np.abs(ch.coeff[::step, 0, 0, :]) ** 2
+        pp = pp / pp.sum(1, keepdims=True)
+        m = (pp * d).sum(1)
+        ds.append(_f(np.sqrt(np.maximum((pp * d ** 2).sum(1) - m ** 2, 0)) * 1e9, 1))
+    ch = chs[0]
+    los_w = np.zeros(tr.n_snapshots)
+    for sg in ch.segments:
+        if sg["state"] == "LOS":
+            los_w[sg["start"]:sg["stop"]] += sg["weight"]
+    states = [dict(start=round(float(s[sg["start"]]), 1), stop=round(float(s[sg["stop"] - 1]), 1),
+                   state=sg["state"]) for sg in ch.segments]
+    return dict(s=_f(s[::step], 2), fc_ghz=[round(f / 1e9, 2) for f in fcs], power=power,
+                ds_ns=ds, los_weight=_f(los_w[::step], 3), segments=states,
+                n_segments=len(ch.segments), los_segments=sum(x["state"] == "LOS" for x in states),
+                n_snap=int(tr.n_snapshots))
+
+
+def v2v(fc_ghz=5.9, v_tx=20.0, v_rx=20.0, gap=100.0, seed=1, scenario="UMi"):
+    """Two vehicles approaching on parallel lanes; Doppler with both ends moving."""
+    sc = pg.get_scenario(scenario)
+    fc = fc_ghz * 1e9
+    lam = pg.wavelength(fc)
+    n, dt = 1024, 2.5e-4
+    T = (n - 1) * dt
+    tx_tr = pg.Track.linear([0, 0, 1.5], heading=0, distance=max(v_tx * T, 1e-6), speed=max(v_tx, 1e-6),
+                            n_snapshots=n)
+    rx_tr = pg.Track.linear([gap, 4, 1.5], heading=180, distance=max(v_rx * T, 1e-6),
+                            speed=max(v_rx, 1e-6), n_snapshots=n)
+    arr = pg.AntennaArray(1, 1, "V", "omni")
+    sim = pg.Simulation(sc, fc=fc, seed=int(seed))
+    both = sim.run(pg.Transmitter(array=arr, track=tx_tr), pg.Receiver(rx_tr, arr),
+                   segment_length=None)
+    fixed = pg.Track.linear([0, 0, 1.5], heading=0, distance=1e-6, speed=1.0, n_snapshots=n)
+    one = sim.run(pg.Transmitter(array=arr, track=fixed), pg.Receiver(rx_tr, arr),
+                  segment_length=None)
+    fd = np.fft.fftshift(np.fft.fftfreq(n, dt))
+    fmax = (v_tx + v_rx) / lam
+    keep = np.abs(fd) <= 1.3 * max(fmax, 1.0)
+
+    def spec(ch):
+        h = ch.coeff[:, 0, 0, :].sum(-1) * np.hanning(n)
+        p = np.fft.fftshift(np.abs(np.fft.fft(h)) ** 2)
+        return p
+
+    pb, po = spec(both), spec(one)
+    ref = max(pb.max(), po.max())
+    t = np.arange(n) * dt
+    step = 4
+    pw = lambda ch: _f(10 * np.log10(np.abs(ch.coeff[::step, 0, 0, :].sum(-1)) ** 2 + 1e-30), 2)
+    return dict(fd=_f(fd[keep], 1), both_db=_f(10 * np.log10(pb[keep] / ref + 1e-12), 2),
+                one_db=_f(10 * np.log10(po[keep] / ref + 1e-12), 2),
+                t_ms=_f(t[::step] * 1e3, 2), both_pw=pw(both), one_pw=pw(one),
+                fd_max=round(fmax, 1), fd_rx=round(v_rx / lam, 1), state=both.state,
+                n_paths=int(both.n_paths), loss_db=round(float(both.loss_db[0]), 1))

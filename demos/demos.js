@@ -58,3 +58,23 @@ runner('fa-run', async () => {
   heatmap($('fa-c3'), { z: r.geometry, x: r.x, y: r.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dB', points: pts });
   lineChart($('fa-c4'), { xLabel: 'Geometry (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'InF-' + $('fa-v').value, x: r.geom_cdf, y: r.geom_cdf.map((_, i) => (i + 1) * 0.05) }] });
 });
+
+runner('ld-run', async () => {
+  const r = await pgCall('long_drive', { scenario: $('ld-scen').value, carriers: $('ld-fc').value, distance: num('ld-len'), offset: num('ld-off'), segment_length: num('ld-seg'), seed: num('ld-seed') });
+  kpi('ld-kpi', [[r.n_segments, 'segments'], [r.los_segments, 'LOS segments'], [r.fc_ghz.join(' / ') + ' GHz', 'carriers'], [r.n_snap, 'snapshots']]);
+  const ser = (k) => r.fc_ghz.map((f, i) => ({ name: f + ' GHz', x: r.s, y: r[k][i] }));
+  lineChart($('ld-c1'), { xLabel: 'Position along the road (m)', yLabel: 'Power (dBm)', unit: 'dBm', series: ser('power') });
+  lineChart($('ld-c2'), { xLabel: 'Position along the road (m)', yLabel: 'LOS weight', yRange: [0, 1.02], series: [{ name: 'LOS weight', x: r.s, y: r.los_weight }] });
+  lineChart($('ld-c3'), { xLabel: 'Position along the road (m)', yLabel: 'Delay spread (ns)', unit: 'ns', series: ser('ds_ns') });
+  $('ld-seg-list').innerHTML = '<table><thead><tr><th>#</th><th>From (m)</th><th>To (m)</th><th>State</th></tr></thead><tbody>' +
+    r.segments.map((g, i) => `<tr><td>${i + 1}</td><td>${g.start}</td><td>${g.stop}</td><td class="${g.state === 'LOS' ? 'los' : ''}">${g.state}</td></tr>`).join('') + '</tbody></table>';
+});
+
+runner('vv-run', async () => {
+  const r = await pgCall('v2v', { fc_ghz: num('vv-fc'), v_tx: num('vv-vt'), v_rx: num('vv-vr'), gap: num('vv-gap'), seed: num('vv-seed') });
+  kpi('vv-kpi', [[r.state, 'link state'], [r.fd_max + ' Hz', 'max Doppler, both moving'], [r.fd_rx + ' Hz', 'max Doppler, TX parked'], [r.n_paths, 'paths'], [r.loss_db + ' dB', 'path loss + shadowing']]);
+  lineChart($('vv-c1'), { xLabel: 'Doppler frequency (Hz)', yLabel: 'Relative power (dB)', unit: 'dB', yRange: [-50, 2], series: [
+    { name: 'Both moving', x: r.fd, y: r.both_db }, { name: 'TX parked', x: r.fd, y: r.one_db }] });
+  lineChart($('vv-c2'), { xLabel: 'Time (ms)', yLabel: 'Power (dBm)', unit: 'dBm', series: [
+    { name: 'Both moving', x: r.t_ms, y: r.both_pw }, { name: 'TX parked', x: r.t_ms, y: r.one_pw }] });
+});
