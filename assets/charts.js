@@ -5,7 +5,7 @@
 const PG_COLORS = ['#338ced', '#e76624', '#00a888'];
 const NS = 'http://www.w3.org/2000/svg';
 const el = (t, a = {}, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
-const fmt = v => Math.abs(v) >= 1e5 || (Math.abs(v) < 0.01 && v !== 0) ? v.toPrecision(3) : Math.abs(v) >= 1000 ? Math.round(v).toString() : (+v.toFixed(2)).toString();
+const fmt = v => Math.abs(v) >= 1e5 || (Math.abs(v) < 0.01 && v !== 0) ? (+v.toPrecision(3)).toString() : Math.abs(v) >= 1000 ? Math.round(v).toString() : (+v.toFixed(2)).toString();
 
 function niceTicks(lo, hi, n = 5) {
   const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
@@ -31,12 +31,13 @@ function lineChart(host, o) {
   const xs = o.series.flatMap(s => s.x), ys = o.series.flatMap(s => s.y).filter(v => isFinite(v));
   let [x0, x1] = o.xRange || [Math.min(...xs), Math.max(...xs)];
   let [y0, y1] = o.yRange || [Math.min(...ys), Math.max(...ys)];
-  if (!o.yRange) { const pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad; }
+  if (!o.yRange && !o.yLog) { const pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad; }
   const X = o.xLog ? v => m.l + (Math.log10(v) - Math.log10(x0)) / (Math.log10(x1) - Math.log10(x0)) * (W - m.l - m.r)
                    : v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r);
-  const Y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const Y = o.yLog ? v => H - m.b - (Math.log10(v) - Math.log10(y0)) / (Math.log10(y1) - Math.log10(y0)) * (H - m.t - m.b)
+                   : v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
   const g = el('g', {}, svg);
-  for (const t of niceTicks(y0, y1)) { el('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, g); el('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, g).textContent = fmt(t); }
+  for (const t of (o.yLog ? logTicks(y0, y1).filter(v => /^1/.test(v.toExponential())) : niceTicks(y0, y1))) { el('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, g); el('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, g).textContent = fmt(t); }
   for (const t of (o.xLog ? logTicks(x0, x1) : niceTicks(x0, x1, 6))) { el('line', { x1: X(t), x2: X(t), y1: H - m.b, y2: H - m.b + 5, class: 'axis' }, g); el('text', { x: X(t), y: H - m.b + 18, 'text-anchor': 'middle', class: 'tick' }, g).textContent = fmt(t); }
   el('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'axis' }, g);
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, g).textContent = o.xLabel || '';

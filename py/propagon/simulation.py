@@ -8,17 +8,23 @@ continuously and geometrically while the terminal moves along its track.
 from __future__ import annotations
 
 import math
+import warnings
 import zlib
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from .absorption import STANDARD_ATMOSPHERE, specific_attenuation
 from .antenna import AntennaArray
 from .clusters import ClusterSet, generate_clusters
 from .geometry import SPEED_OF_LIGHT, angles_of, rotation_matrix, unit_vector, wavelength
 from .layout import Receiver, Transmitter
 from .random_fields import FieldBank
 from .scenarios.tr38901 import LSP_NAMES, LinkParams, Scenario, get_scenario, o2i_loss
+
+class ExtrapolationWarning(UserWarning):
+    """A model is used outside the frequency range it was specified for."""
+
 
 _erf = np.frompyfunc(math.erf, 1, 1)
 
@@ -132,14 +138,37 @@ class Simulation:
     spherical_waves: use exact element-wise path lengths at the receiver
         (and for the LOS path at both ends) instead of the plane-wave
         approximation. Needed for near-field / extremely large arrays.
+    atmosphere: gaseous absorption (ITU-R P.676) applied to every path over
+        its own length. ``"standard"`` (default) is sea level, 15 deg C and
+        7.5 g/m^3 water vapour; pass a dict with ``pressure_hpa``,
+        ``temperature_k`` and ``humidity_gm3`` for other weather, or
+        ``None`` to switch absorption off (as in the 38.901 calibration).
+
+    TR 38.901 covers 0.5-100 GHz. Above 100 GHz (a warning says so) the
+    delay/angle-spread tables are held at their 100 GHz values, the path-loss
+    formulas keep their frequency term, and molecular absorption is
+    modelled line by line.
     """
 
     def __init__(self, scenario="UMa", fc: float = 3.5e9, seed: int | None = None,
-                 spherical_waves: bool = False):
+                 spherical_waves: bool = False, atmosphere="standard"):
         self.scenario: Scenario = get_scenario(scenario)
         self.fc = float(fc)
+        if not 0.5e9 <= self.fc <= 1e12:
+            raise ValueError("fc must be between 0.5 GHz and 1 THz")
+        if self.fc > 100e9:
+            warnings.warn(f"{self.fc / 1e9:g} GHz is above the 100 GHz range of TR 38.901; "
+                          "spreads use the 100 GHz tables, path loss is extrapolated", ExtrapolationWarning,
+                          stacklevel=2)
         self.seed = seed
         self.spherical_waves = spherical_waves
+        if isinstance(atmosphere, str):
+            if atmosphere != "standard":
+                raise ValueError("atmosphere must be 'standard', a dict or None")
+            atmosphere = dict(STANDARD_ATMOSPHERE)
+        self.atmosphere = atmosphere
+        self.gamma_db_per_m = (0.0 if atmosphere is None else
+                               float(specific_attenuation(self.fc_ghz, **atmosphere)) / 1e3)
         self.fields = FieldBank(seed)
 
     @property
@@ -185,7 +214,8 @@ class Simulation:
         g = self.fields.get(("los", tx.key), sc.los_corr_dist)(P[0])
         los = bool(_norm_cdf(g) < p_los)
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
-        params = sc.params(state, self.fc_ghz, float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
+        # above 100 GHz the LSP tables are held at their 100 GHz values
+        params = sc.params(state, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
 
         xi = np.stack([self.fields.get(("lsp", tx.key, state, n), params.corr_dist[n])(P)
                        for n in LSP_NAMES], axis=-1)
@@ -293,8 +323,11 @@ class Simulation:
         """
         out = []
         for f in frequencies:
-            sim = Simulation(self.scenario, fc=f, seed=self.seed,
-                             spherical_waves=self.spherical_waves)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", ExtrapolationWarning)
+                sim = Simulation(self.scenario, fc=f, seed=self.seed,
+                                 spherical_waves=self.spherical_waves,
+                                 atmosphere=self.atmosphere)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -421,8 +454,10 @@ class Simulation:
             coeff[..., 0] = np.sqrt(k_lin / (k_lin + 1.0)) * pol * phase
             delays[:, 0] = dist / SPEED_OF_LIGHT
 
-        # ---- large-scale fading and port mapping ---------------------------
+        # ---- large-scale fading, gaseous absorption and port mapping ------
         coeff *= (10 ** (-ls["loss_db"] / 20))[:, None, None, None]
+        if self.gamma_db_per_m > 0:  # each path is absorbed over its own length
+            coeff *= (10 ** (-self.gamma_db_per_m * SPEED_OF_LIGHT * delays / 20))[:, None, None, :]
         W_tx, W_rx = tx_arr.port_weights(), rx_arr.port_weights()
         if W_tx is not None:
             coeff = np.einsum("tusp,sb->tubp", coeff, W_tx)
