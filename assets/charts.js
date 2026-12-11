@@ -89,7 +89,7 @@ function rampColor(t) {
 
 function heatmap(host, o) {
   host.innerHTML = '';
-  const W = 640, H = 340, m = { l: 58, r: 92, t: 16, b: 46 };
+  const W = 640, H = o.height || 340, m = { l: 58, r: 92, t: 16, b: 46 };
   const wrap = document.createElement('div'); wrap.style.position = 'relative'; host.appendChild(wrap);
   const cv = document.createElement('canvas'); cv.width = o.z[0].length; cv.height = o.z.length; cv.className = 'hm';
   const flat = o.z.flat(), hi = Math.max(...flat), lo = o.floor != null ? hi - o.floor : Math.min(...flat);
@@ -106,6 +106,9 @@ function heatmap(host, o) {
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.xLabel;
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.yLabel;
   for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
+  if (o.points) o.points.x.forEach((px, i) => { const cx = X(px), cy = Y(o.points.y[i]);
+    el('circle', { cx, cy, r: 4.5, fill: '#0a0c0f', stroke: '#fff', 'stroke-width': 2 }, svg); });
+  if (o.points && o.points.name) el('text', { x: m.l, y: H - m.b + 34, class: 'tick' }, svg).textContent = '○ ' + o.points.name;
   el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(hi) + ' ' + (o.unit || '');
   el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(lo);
   const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);

@@ -173,7 +173,7 @@ class Simulation:
         else:
             d_in = 0.0
         d2d_out0 = max(d2d[0] - d_in, 0.0)
-        p_los = float(sc.los_probability(d2d_out0, h_ut[0]))
+        p_los = float(sc.los_probability(d2d_out0, h_ut[0], h_bs=h_bs))
         g = self.fields.get(("los", tx.key), sc.los_corr_dist)(P[0])
         los = bool(_norm_cdf(g) < p_los)
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
@@ -196,7 +196,7 @@ class Simulation:
         pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
         sf = sf_sigma * x[:, 0]
         lsp["SF"] = float(sf[0])
-        loss = pl + sf
+        loss = pl - sf  # SF is a power gain: positive SF means a stronger link
         if indoor:
             loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng)
         return dict(state=state, los=los, params=params, lsp=lsp, loss_db=np.asarray(loss),
