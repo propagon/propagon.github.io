@@ -78,3 +78,13 @@ runner('vv-run', async () => {
   lineChart($('vv-c2'), { xLabel: 'Time (ms)', yLabel: 'Power (dBm)', unit: 'dBm', series: [
     { name: 'Both moving', x: r.t_ms, y: r.both_pw }, { name: 'TX parked', x: r.t_ms, y: r.one_pw }] });
 });
+
+runner('st-run', async () => {
+  const r = await pgCall('subthz', { humidity: num('st-h'), temperature_c: num('st-t'), carriers: $('st-fc').value, scenario: $('st-scen').value, max_distance: num('st-d') });
+  kpi('st-kpi', [[r.peak60 + ' dB/km', 'at 60 GHz (oxygen)'], [r.peak183 + ' dB/km', 'at 183 GHz (water)'], ...r.budget.map(b => [b.gamma + ' dB/km', 'at ' + b.fc + ' GHz'])]);
+  lineChart($('st-c1'), { xLog: true, yLog: true, xLabel: 'Frequency (GHz)', yLabel: 'Attenuation (dB/km)', unit: 'dB/km', yRange: [1e-3, 100], series: [
+    { name: 'Total', x: r.f, y: r.total }, { name: 'Oxygen', x: r.f, y: r.oxygen }, { name: 'Water vapour', x: r.f, y: r.water }] });
+  const C = ['#338ced', '#e76624', '#00a888'];
+  lineChart($('st-c2'), { xLog: true, xLabel: '2-D distance (m)', yLabel: 'Received power (dBm)', unit: 'dBm', series: r.budget.flatMap((b, i) => [
+    { name: b.fc + ' GHz', x: r.d, y: b.with_abs, color: C[i] }, { name: b.fc + ' GHz, no absorption', x: r.d, y: b.no_abs, color: C[i], dash: true }]) });
+});

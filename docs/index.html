@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v0.3.0 (milestone 3)</span>
+  <span class="cap">Documentation · v0.4.0 (milestone 4)</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -133,6 +133,15 @@ for s in ch.segments:
 car_b = pg.Track.linear([100, 4, 1.5], heading=180, distance=20, speed=20, spacing=0.05)
 ch = sim.run(pg.Transmitter(track=car_a), pg.Receiver(car_b))</code></pre>
       <p>A moving transmitter needs as many snapshots as the receiver. Each scattered ray gets a first-bounce scatterer near the transmitter and a last-bounce scatterer near the receiver, so departure angles, path lengths, phases and Doppler follow from both movements. The LOS ray uses both instantaneous positions; its Doppler is the closing speed divided by the wavelength. See the <a href="../demos/#v2v" style="text-decoration:underline">vehicle-to-vehicle demo</a>.</p>
+
+      <h2 id="absorption">Sub-THz and absorption</h2>
+<pre><code>pg.specific_attenuation(140)                 # dB/km, standard atmosphere
+pg.specific_attenuation(140, humidity_gm3=20, split=True)   # (oxygen, water)
+sim = pg.Simulation("InH", fc=140e9, atmosphere=dict(pressure_hpa=1013.25,
+                    temperature_k=298.15, humidity_gm3=20.0))
+sim = pg.Simulation("UMa", fc=6e9, atmosphere=None)          # switch absorption off</code></pre>
+      <p>Gaseous absorption follows ITU-R P.676-12 Annex 1: 44 oxygen and 35 water-vapour lines plus the dry-air continuum, valid from 1 GHz to 1 THz. It agrees with an independent implementation to one part in a million. Every path is absorbed over its own length, so late echoes lose more than the direct path. The default is the standard atmosphere (1013.25 hPa, 15 °C, 7.5 g/m³).</p>
+      <p>TR 38.901 is specified from 0.5 to 100 GHz. Above 100 GHz Propagon raises an <code>ExtrapolationWarning</code>, holds the delay and angle spread tables at their 100 GHz values, and keeps the frequency term of the path-loss formulas. The <code>Channel.loss_db</code> member excludes absorption; it is inside <code>coeff</code>. See the <a href="../demos/#subthz" style="text-decoration:underline">sub-THz demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>

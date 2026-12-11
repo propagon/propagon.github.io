@@ -208,3 +208,30 @@ def v2v(fc_ghz=5.9, v_tx=20.0, v_rx=20.0, gap=100.0, seed=1, scenario="UMi"):
                 t_ms=_f(t[::step] * 1e3, 2), both_pw=pw(both), one_pw=pw(one),
                 fd_max=round(fmax, 1), fd_rx=round(v_rx / lam, 1), state=both.state,
                 n_paths=int(both.n_paths), loss_db=round(float(both.loss_db[0]), 1))
+
+
+def subthz(humidity=7.5, temperature_c=15.0, carriers="28, 140, 300", scenario="InH",
+           max_distance=100.0):
+    """Absorption spectrum 1-400 GHz and LOS link budget with and without absorption."""
+    import warnings
+    T = 273.15 + float(temperature_c)
+    atm = dict(pressure_hpa=1013.25, temperature_k=T, humidity_gm3=float(humidity))
+    f = np.unique(np.concatenate([np.geomspace(1, 400, 700), [22.235, 60, 118.75, 183.31, 325.15]]))
+    o, w = pg.specific_attenuation(f, split=True, **atm)
+    sc = pg.get_scenario(scenario)
+    fcs = [float(x) for x in str(carriers).replace(";", ",").split(",") if x.strip()][:3]
+    d = np.geomspace(2, float(max_distance), 120)
+    h_bs, h_ut = sc.h_bs_default, 1.0 if sc.indoor else 1.5
+    d3 = np.hypot(d, h_bs - h_ut)
+    budget = []
+    for fc in fcs:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            pl, _ = sc.pathloss(d, d3, h_bs, h_ut, fc, True)
+        gas = pg.gaseous_loss_db(fc, d3, **atm)
+        budget.append(dict(fc=fc, no_abs=_f(-pl, 2), with_abs=_f(-pl - gas, 2),
+                           gamma=round(float(pg.specific_attenuation(fc, **atm)), 3)))
+    return dict(f=_f(f, 3), oxygen=_f(np.maximum(o, 1e-4), 5), water=_f(np.maximum(w, 1e-4), 5),
+                total=_f(np.maximum(o + w, 1e-4), 5), d=_f(d, 2), budget=budget,
+                peak60=round(float(pg.specific_attenuation(60.0, **atm)), 2),
+                peak183=round(float(pg.specific_attenuation(183.31, **atm)), 2))
