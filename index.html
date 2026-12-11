@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propagon launch site</title>
+<meta name="claude:search" content="Coming-soon launch website for Propagon, an open-source Python channel model simulator for 6G networks. Dark, minimal, full-screen panels with large illustrated scenes of Earth, satellites, signal beams and reflecting surfaces, short headlines and outlined buttons, in the style of an aerospace company site. Covers features, quick start, roadmap, docs, citation and early-access signup, powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon is an open-source Python channel model simulator for 6G: sub-THz, RIS, near-field XL-MIMO, satellite NTN and ISAC, with 3GPP TR 38.901 scenarios. Powered by JuliaSpace LLC.">
+<meta property="og:title" content="Propagon: the open channel simulator for 6G">
+<meta property="og:description" content="Open-source Python channel modelling from sub-6 GHz to sub-THz. Coming soon. Powered by JuliaSpace LLC.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cpath d='M6 25 L16 7 L26 25' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#f2f4f7;--mute:#9aa3ae;--line:#24282e;--blue:#3d7bff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16.5px/1.6 Barlow,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-weight:600;line-height:1.05;margin:0;text-transform:uppercase;letter-spacing:.01em}
+h1{font-size:clamp(38px,6vw,64px)}
+h2{font-size:clamp(32px,4.6vw,52px)}
+h3{font-size:20px}
+p{margin:0 0 12px}
+.cap{text-transform:uppercase;letter-spacing:.14em;font-size:13px;font-weight:500;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 30px;border:2px solid #fff;color:#fff;background:transparent;font:600 14px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.14em;cursor:pointer;position:relative;overflow:hidden;transition:color .25s}
+.btn::before{content:"";position:absolute;inset:0;background:#fff;transform:translateY(101%);transition:transform .25s;z-index:-1}
+.btn{z-index:0}
+.btn:hover{color:#000}.btn:hover::before{transform:none}
+.btn:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+
+header{position:fixed;inset:0 0 auto;z-index:10;background:linear-gradient(#000c,#0000)}
+nav{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:28px;padding:16px max(4vw,16px)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;letter-spacing:.32em;text-transform:uppercase}
+.links{display:flex;gap:26px;margin-left:auto}
+.links a{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;padding:10px 0;border-bottom:2px solid transparent}
+.links a:hover{border-color:#fff}
+@media(max-width:860px){.links{display:none}nav .btn{margin-left:auto}}
+nav .btn{min-height:40px;padding:0 18px;font-size:12px}
+
+/* full-screen panels */
+.panel{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:flex-end;overflow:hidden;isolation:isolate}
+.panel>svg.bg{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.panel::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#000d 0%,#0006 45%,#0000 75%),linear-gradient(0deg,#000c,#0000 40%)}
+.pin{width:100%;max-width:1400px;margin:0 auto;padding:0 max(4vw,16px) clamp(64px,12vh,120px)}
+.pin>div{max-width:560px}
+.pin p{color:#d5dae1;font-size:18px;margin:16px 0 28px}
+.pin .cap{margin-bottom:12px;display:block}
+.right .pin>div{margin-left:auto}
+.right::after{background:linear-gradient(270deg,#000d 0%,#0006 45%,#0000 75%),linear-gradient(0deg,#000c,#0000 40%)}
+@media(max-width:760px){.right .pin>div{margin-left:0}.panel::after,.right::after{background:linear-gradient(0deg,#000 15%,#0008 55%,#0002)}}
+.scroll-cue{position:absolute;left:50%;bottom:22px;width:2px;height:34px;background:linear-gradient(#fff,#0000);animation:cue 2s infinite}
+@keyframes cue{0%,100%{opacity:.2}50%{opacity:1}}
+.pip{display:flex;align-items:center;gap:12px;border:1px solid #ffffff40;padding:8px 8px 8px 16px;max-width:380px;margin-top:22px;font:14px "JetBrains Mono",monospace;background:#0008}
+.pip code{flex:1;white-space:nowrap;overflow-x:auto}
+.pip button{min-height:36px;padding:0 12px;border:0;background:#ffffff1a;color:#fff;font:600 12px Barlow,sans-serif;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+
+.band{padding:clamp(64px,10vw,130px) max(4vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;border-top:1px solid var(--line);padding-top:36px}
+.stats b{display:block;font-size:clamp(32px,4.4vw,56px);font-weight:300;line-height:1}
+.stats span{display:block;margin-top:10px}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* quick start */
+.qs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(28px,5vw,80px);align-items:center}
+@media(max-width:900px){.qs{grid-template-columns:minmax(0,1fr)}}
+.qs p{color:var(--mute);font-size:18px;margin-top:18px}
+.code{border:1px solid var(--line);background:#0a0c0f}
+.codebar{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line)}
+.code pre{margin:0;padding:20px;overflow-x:auto;font:14px/1.7 "JetBrains Mono",monospace;color:#d5dae1}
+.k{color:#8ab4ff}.s{color:#e8c37a}.c{color:#5d6670}
+
+/* roadmap */
+.road{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:48px;position:relative}
+.road::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
+.road::after{content:"";position:absolute;left:0;width:20%;top:7px;height:2px;background:#fff}
+.road>div{padding-right:24px;position:relative}
+.road i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;background:#000;margin-bottom:22px;position:relative;z-index:1}
+.road .on i{background:#fff}
+.road h3{margin:8px 0 10px}
+.road p{color:var(--mute);margin:0}
+@media(max-width:760px){.road{grid-template-columns:minmax(0,1fr);gap:28px}.road::before,.road::after{display:none}.road>div{padding-left:28px;border-left:2px solid var(--line)}.road i{position:absolute;left:-9px;top:0}}
+
+/* resources */
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);margin-top:48px}
+@media(max-width:900px){.res{grid-template-columns:minmax(0,1fr)}}
+.res>div{padding:32px 32px 32px 0;border-bottom:1px solid var(--line)}
+.res ul{list-style:none;padding:0;margin:16px 0 0;color:var(--mute)}
+.res li{padding:6px 0}
+.bib{font:13.5px/1.6 "JetBrains Mono",monospace;color:#d5dae1;border:1px solid var(--line);padding:20px;overflow-x:auto;margin:0}
+.cite{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+@media(max-width:900px){.cite{grid-template-columns:minmax(0,1fr)}}
+
+/* signup */
+form{display:flex;flex-wrap:wrap;gap:0;margin-top:28px;max-width:560px}
+form input{flex:1 1 240px;min-height:52px;padding:0 18px;background:transparent;border:2px solid #fff;border-right:0;color:#fff;font:16px Barlow,sans-serif}
+form input::placeholder{color:#8a929c}
+form .btn{min-height:52px}
+@media(max-width:520px){form input{border-right:2px solid #fff}form .btn{flex:1 1 100%;margin-top:10px}}
+#msg{min-height:1.6em;margin-top:12px;color:#d5dae1}
+
+footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
+.foot{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px 36px;align-items:center}
+.foot nav{all:unset;display:flex;flex-wrap:wrap;gap:8px 28px}
+.foot nav a{font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding:8px 0}
+.foot nav a:hover{color:#fff}
+.pw{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.pw b{color:#fff;font-weight:600}
+.badge{display:inline-flex;align-items:center;gap:10px;border:1px solid #ffffff40;padding:10px 16px;margin-top:26px;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#d5dae1}
+.badge b{color:#fff}
+</style>
+</head>
+<body>
+
+<header>
+<nav aria-label="Main">
+  <a class="logo" href="#top" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg>Propagon</a>
+  <div class="links">
+    <a href="#thz">Technology</a><a href="#quickstart">Quick start</a><a href="#roadmap">Roadmap</a><a href="#docs">Docs</a><a href="#cite">Publications</a>
+  </div>
+  <a class="btn" href="#join">Early access</a>
+</nav>
+</header>
+
+<main id="top">
+
+<!-- HERO: Earth limb at night with constellation and beams -->
+<section class="panel" aria-labelledby="h-hero">
+  <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="earth" cx=".5" cy="1.55" r="1.1"><stop offset=".55" stop-color="#0a1a33"/><stop offset=".68" stop-color="#0b1f40"/><stop offset=".7" stop-color="#3d7bff"/><stop offset=".715" stop-color="#9cc4ff" stop-opacity=".6"/><stop offset=".76" stop-color="#000" stop-opacity="0"/></radialGradient>
+      <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bcd5ff" stop-opacity=".55"/><stop offset="1" stop-color="#3d7bff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <rect width="1600" height="1000" fill="#000"/>
+    <g fill="#fff"><circle cx="120" cy="90" r="1.2"/><circle cx="340" cy="210" r="1"/><circle cx="560" cy="60" r="1.4"/><circle cx="820" cy="150" r="1"/><circle cx="1010" cy="80" r="1.2"/><circle cx="1240" cy="190" r="1"/><circle cx="1480" cy="70" r="1.3"/><circle cx="1380" cy="300" r=".9"/><circle cx="220" cy="340" r=".9"/><circle cx="700" cy="300" r="1"/><circle cx="1120" cy="330" r=".8"/><circle cx="1560" cy="420" r="1"/><circle cx="60" cy="480" r=".9"/></g>
+    <rect width="1600" height="1000" fill="url(#earth)"/>
+    <path d="M-100 1000 Q800 520 1700 1000" fill="none" stroke="#5f95ff" stroke-width="2" opacity=".7"/>
+    <!-- city lights -->
+    <g fill="#ffcf7a" opacity=".8"><circle cx="760" cy="840" r="2"/><circle cx="790" cy="860" r="1.5"/><circle cx="820" cy="835" r="2.2"/><circle cx="1050" cy="880" r="1.6"/><circle cx="1080" cy="900" r="2"/><circle cx="500" cy="900" r="1.6"/><circle cx="1240" cy="930" r="1.6"/><circle cx="1210" cy="915" r="1.2"/></g>
+    <!-- orbit -->
+    <ellipse cx="800" cy="1180" rx="1050" ry="620" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-dasharray="3 9"/>
+    <!-- beams -->
+    <path d="M1010 610 L940 870 L1110 870Z" fill="url(#beam)"/>
+    <path d="M1330 700 L1280 930 L1420 930Z" fill="url(#beam)" opacity=".7"/>
+    <path d="M690 600 L620 860 L770 860Z" fill="url(#beam)" opacity=".5"/>
+    <!-- satellites -->
+    <g fill="#e8ecf2">
+      <g transform="translate(1010 605) rotate(-8)"><rect x="-40" y="-6" width="30" height="12" fill="#3d7bff"/><rect x="10" y="-6" width="30" height="12" fill="#3d7bff"/><rect x="-10" y="-9" width="20" height="18" rx="2"/></g>
+      <g transform="translate(1330 695) rotate(12) scale(.7)"><rect x="-40" y="-6" width="30" height="12" fill="#3d7bff"/><rect x="10" y="-6" width="30" height="12" fill="#3d7bff"/><rect x="-10" y="-9" width="20" height="18" rx="2"/></g>
+      <g transform="translate(690 597) rotate(-16) scale(.6)"><rect x="-40" y="-6" width="30" height="12" fill="#3d7bff"/><rect x="10" y="-6" width="30" height="12" fill="#3d7bff"/><rect x="-10" y="-9" width="20" height="18" rx="2"/></g>
+    </g>
+    <!-- link between satellites -->
+    <path d="M700 597 Q850 560 1000 603 M1022 607 Q1180 630 1318 692" fill="none" stroke="#9cc4ff" stroke-width="1.2" stroke-dasharray="6 6" opacity=".8"/>
+  </svg>
+  <div class="pin"><div>
+    <span class="cap">Coming soon · Open source</span>
+    <h1 id="h-hero">The channel simulator for 6G</h1>
+    <p>Propagon models the radio channel from sub-6 GHz to sub-THz, across terrestrial, satellite and reflective-surface links, in Python.</p>
+    <a class="btn" href="#join">Get early access</a>
+    <div class="pip"><code id="pipcmd">pip install propagon</code><button type="button" id="pipcopy">Copy</button></div>
+    <div class="badge">Powered by <b>JuliaSpace LLC</b></div>
+  </div></div>
+  <span class="scroll-cue" aria-hidden="true"></span>
+</section>
+
+<!-- SUB-THZ -->
+<section class="panel" id="thz" aria-labelledby="h-thz">
+  <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#071226"/></linearGradient></defs>
+    <rect width="1600" height="1000" fill="url(#g2)"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M820 500 C900 380 960 620 1040 500 S1180 380 1260 500 S1400 620 1480 500 S1600 420 1640 500" stroke="#3d7bff" stroke-width="3" opacity=".35"/>
+      <path d="M820 500 C860 440 880 560 920 500 S980 440 1020 500 S1080 560 1120 500 S1180 440 1220 500 S1280 560 1320 500 S1380 440 1420 500 S1480 560 1520 500 S1580 440 1620 500" stroke="#9cc4ff" stroke-width="2.5"/>
+      <path d="M820 500 C835 478 845 522 860 500 S885 478 900 500 S925 522 940 500 S965 478 980 500 S1005 522 1020 500 S1045 478 1060 500 S1085 522 1100 500 S1125 478 1140 500 S1165 522 1180 500 S1205 478 1220 500" stroke="#fff" stroke-width="2"/>
+    </g>
+    <g fill="#fff" opacity=".5"><circle cx="1260" cy="470" r="3"/><circle cx="1290" cy="530" r="2"/><circle cx="1330" cy="480" r="2.5"/><circle cx="1360" cy="520" r="2"/><circle cx="1400" cy="490" r="3"/></g>
+    <rect x="760" y="430" width="60" height="140" rx="6" fill="#1a2230"/><rect x="760" y="430" width="14" height="140" fill="#2a3446"/>
+    <text x="1230" y="420" fill="#9aa3ae" font-family="Barlow" font-size="18" letter-spacing="3">MOLECULAR ABSORPTION</text>
+  </svg>
+  <div class="pin"><div>
+    <span class="cap">Sub-THz and THz</span>
+    <h2 id="h-thz">Beyond 100 GHz</h2>
+    <p>Molecular absorption, diffuse scattering and rough-surface loss for D-band and beyond, alongside FR1 and FR3 in one model.</p>
+    <a class="btn" href="#roadmap">Learn more</a>
+  </div></div>
+</section>
+
+<!-- RIS -->
+<section class="panel right" id="ris" aria-labelledby="h-ris">
+  <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect width="1600" height="1000" fill="#050608"/>
+    <g transform="translate(300 260) skewY(-8)">
+      <rect width="380" height="380" fill="#11151c"/>
+      <g id="cells"></g>
+    </g>
+    <g fill="none" stroke-width="3">
+      <path d="M-40 140 L480 450" stroke="#fff" opacity=".7"/>
+      <path d="M480 450 L1000 900" stroke="#ffc14d"/>
+      <path d="M480 450 L1100 760" stroke="#ffc14d" opacity=".35"/>
+    </g>
+    <circle cx="480" cy="450" r="8" fill="#ffc14d"/>
+  </svg>
+  <div class="pin"><div>
+    <span class="cap">Reconfigurable surfaces</span>
+    <h2 id="h-ris">Steer the environment</h2>
+    <p>RIS and holographic surfaces are first-class scene objects, with per-element phase profiles and cascaded channels.</p>
+    <a class="btn" href="#quickstart">See the API</a>
+  </div></div>
+</section>
+
+<!-- NEAR FIELD / XL-MIMO -->
+<section class="panel" id="xl" aria-labelledby="h-xl">
+  <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect width="1600" height="1000" fill="#000"/>
+    <g fill="none" stroke="#3d7bff">
+      <circle cx="1650" cy="500" r="200" opacity=".9" stroke-width="2"/><circle cx="1650" cy="500" r="320" opacity=".7" stroke-width="2"/><circle cx="1650" cy="500" r="440" opacity=".55" stroke-width="2"/><circle cx="1650" cy="500" r="560" opacity=".4" stroke-width="2"/><circle cx="1650" cy="500" r="680" opacity=".28" stroke-width="2"/><circle cx="1650" cy="500" r="800" opacity=".18" stroke-width="2"/>
+    </g>
+    <g fill="#e8ecf2"><rect x="1530" y="140" width="10" height="720"/></g>
+    <g fill="#3d7bff"><rect x="1520" y="160" width="6" height="22"/><rect x="1520" y="220" width="6" height="22"/><rect x="1520" y="280" width="6" height="22"/><rect x="1520" y="340" width="6" height="22"/><rect x="1520" y="400" width="6" height="22"/><rect x="1520" y="460" width="6" height="22"/><rect x="1520" y="520" width="6" height="22"/><rect x="1520" y="580" width="6" height="22"/><rect x="1520" y="640" width="6" height="22"/><rect x="1520" y="700" width="6" height="22"/><rect x="1520" y="760" width="6" height="22"/><rect x="1520" y="820" width="6" height="22"/></g>
+    <circle cx="1060" cy="420" r="10" fill="#fff"/><text x="1080" y="412" fill="#9aa3ae" font-family="Barlow" font-size="18" letter-spacing="3">USER IN NEAR FIELD</text>
+  </svg>
+  <div class="pin"><div>
+    <span class="cap">Near-field and XL-MIMO</span>
+    <h2 id="h-xl">Spherical waves, real apertures</h2>
+    <p>Extremely large arrays with spherical wavefronts and spatial non-stationarity, so thousands of elements behave as they do in the field.</p>
+    <a class="btn" href="#roadmap">Learn more</a>
+  </div></div>
+</section>
+
+<!-- ISAC + mobility -->
+<section class="panel right" id="isac" aria-labelledby="h-isac">
+  <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0e13"/><stop offset="1" stop-color="#151a22"/></linearGradient></defs>
+    <rect width="1600" height="1000" fill="#030406"/>
+    <path d="M0 640 L1600 560 V1000 H0Z" fill="url(#road)"/>
+    <path d="M0 800 L1600 720" stroke="#ffffff30" stroke-width="4" stroke-dasharray="60 40"/>
+    <g fill="none" stroke="#fff"><path d="M280 520 a140 140 0 0 1 0 -280" stroke-width="2" opacity=".2" transform="rotate(90 280 380)"/>
+      <path d="M200 420 a200 200 0 0 1 300 -60" stroke-width="2.5" opacity=".7"/><path d="M200 420 a280 280 0 0 1 420 -84" stroke-width="2.5" opacity=".45"/><path d="M200 420 a360 360 0 0 1 540 -108" stroke-width="2.5" opacity=".25"/></g>
+    <rect x="186" y="420" width="28" height="240" fill="#2a3240"/><rect x="176" y="400" width="48" height="26" fill="#e8ecf2"/>
+    <g transform="translate(560 270)"><rect x="-30" y="-5" width="60" height="10" rx="5" fill="#e8ecf2"/><path d="M-44 -14 H-16 M16 -14 H44" stroke="#e8ecf2" stroke-width="4"/></g>
+    <g transform="translate(700 690)"><path d="M-80 20 V0 Q-74 -18 -48 -20 L-26 -44 H32 L56 -20 Q80 -18 80 0 V20Z" fill="#e8ecf2"/><circle cx="-44" cy="22" r="15" fill="#000"/><circle cx="44" cy="22" r="15" fill="#000"/></g>
+    <path d="M560 290 L230 410" stroke="#ff5a4e" stroke-width="2" stroke-dasharray="8 8"/>
+  </svg>
+  <div class="pin"><div>
+    <span class="cap">Sensing and mobility</span>
+    <h2 id="h-isac">Communicate and sense</h2>
+    <p>Target echoes and bistatic geometry from the same scene as the link, with spatially consistent tracks for V2X, rail and drones.</p>
+    <a class="btn" href="#roadmap">Learn more</a>
+  </div></div>
+</section>
+
+<!-- stats -->
+<section class="band" aria-label="Specifications">
+  <div class="wrap">
+    <div class="stats">
+      <div><b>0.5–300</b><span class="cap">GHz target range</span></div>
+      <div><b>38.901</b><span class="cap">3GPP scenarios built in</span></div>
+      <div><b>38.811</b><span class="cap">NTN satellite profiles</span></div>
+      <div><b>pip</b><span class="cap">Pure Python install</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- quick start -->
+<section class="band" id="quickstart" style="padding-top:0">
+  <div class="wrap qs">
+    <div>
+      <span class="cap">Quick start</span>
+      <h2 style="margin-top:12px">Ten lines to a 6G channel</h2>
+      <p>A Python successor to the QuaDRiGa approach: scenarios as config, results as NumPy arrays, ready for PyTorch and JAX. Preview of the planned API; names may change.</p>
+    </div>
+    <div class="code">
+      <div class="codebar"><span class="cap">quickstart.py</span><button class="btn" style="min-height:36px;padding:0 14px;font-size:12px" type="button" id="codecopy">Copy</button></div>
+<pre id="code"><span class="k">import</span> propagon <span class="k">as</span> pg
+
+scene = pg.Scenario(<span class="s">"3GPP_38.901_UMi"</span>, fc=140e9, bandwidth=2e9)
+bs  = scene.add_tx(pg.Array.upa(64, 64), position=(0, 0, 10))
+ris = scene.add_ris(pg.RIS(32, 32), position=(40, 25, 8))
+ue  = scene.add_rx(track=pg.Track.linear(speed=30, duration=2.0))
+
+ris.steer(source=bs, target=ue)
+H = scene.channel(near_field=<span class="k">True</span>)   <span class="c"># (time, rx, tx, freq)</span>
+pg.plot.power_delay_profile(H)</pre>
+    </div>
+  </div>
+</section>
+
+<!-- roadmap -->
+<section class="band" id="roadmap" style="background:#07080a">
+  <div class="wrap">
+    <span class="cap">Roadmap</span>
+    <h2 style="margin-top:12px">Path to version 1.0</h2>
+    <div class="road">
+      <div class="on"><i></i><span class="cap">Now</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
+      <div><i></i><span class="cap">Alpha</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, InH and RMa, arrays and spatial consistency.</p></div>
+      <div><i></i><span class="cap">Beta</span><h3>6G extensions</h3><p>Sub-THz, RIS, near-field XL-MIMO and the NTN module.</p></div>
+      <div><i></i><span class="cap">1.0</span><h3>Stable</h3><p>ISAC, GPU backend, measurement validation and a frozen API.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- docs -->
+<section class="band" id="docs">
+  <div class="wrap">
+    <span class="cap">Resources</span>
+    <h2 style="margin-top:12px">Docs and downloads</h2>
+    <div class="res">
+      <div><h3>Documentation</h3><ul><li>Install guide</li><li>Notebook tutorials</li><li>Model reference and equations</li><li>API reference</li></ul></div>
+      <div><h3>Downloads</h3><ul><li>PyPI package and release notes</li><li>Scenario and antenna library</li><li>3GPP calibration datasets</li><li>Notes for QuaDRiGa users</li></ul></div>
+      <div><h3>Community</h3><ul><li>GitHub source and issues</li><li>Discussion forum</li><li>Contribution guide</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- cite -->
+<section class="band" id="cite" style="background:#07080a">
+  <div class="wrap cite">
+    <div>
+      <span class="cap">Publications</span>
+      <h2 style="margin-top:12px">Cite Propagon</h2>
+      <p style="color:var(--mute);font-size:18px;margin-top:18px">The reference paper and work that uses Propagon will be listed here. Until then, cite the software release.</p>
+    </div>
+<pre class="bib">@software{propagon,
+  title  = {Propagon: An Open-Source Channel
+            Model Simulator for 6G Networks},
+  author = {{JuliaSpace LLC}},
+  year   = {2026},
+  note   = {Pre-release}
+}</pre>
+  </div>
+</section>
+
+<!-- join -->
+<section class="band" id="join">
+  <div class="wrap">
+    <span class="cap">Early access</span>
+    <h2 style="margin-top:12px">Be first to run it</h2>
+    <form id="signup" novalidate>
+      <label for="email" style="position:absolute;left:-9999px">Email address</label>
+      <input id="email" type="email" placeholder="Email address" autocomplete="email" required>
+      <button class="btn" type="submit">Notify me</button>
+    </form>
+    <p id="msg" role="status"></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="foot">
+    <nav aria-label="Footer">
+      <a href="#thz">Technology</a><a href="#roadmap">Roadmap</a><a href="#docs">Docs</a><a href="#cite">Publications</a><a href="#join">Contact</a>
+    </nav>
+    <div class="pw"><span>Propagon © 2026</span><span>·</span><span>Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+
+<script>
+{
+  const cells = document.getElementById('cells');
+  let out = '';
+  for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) {
+    const v = (Math.sin(r * .9 + c * .55) + 1) / 2;
+    out += `<rect x="${c*38+3}" y="${r*38+3}" width="32" height="32" fill="#ffc14d" opacity="${(.15 + v*.85).toFixed(2)}"/>`;
+  }
+  cells.innerHTML = out;
+
+  const copy = (btn, get) => btn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(get()); btn.textContent = 'Copied'; }
+    catch (e) { btn.textContent = 'Select to copy'; }
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+  });
+  copy(document.getElementById('pipcopy'), () => document.getElementById('pipcmd').textContent);
+  copy(document.getElementById('codecopy'), () => document.getElementById('code').textContent);
+
+  const msg = document.getElementById('msg');
+  document.getElementById('signup').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = document.getElementById('email').value.trim();
+    msg.textContent = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)
+      ? 'Thanks for your interest. Email signup opens with the alpha release.'
+      : 'Please enter a valid email address.';
+  });
+}
+</script>
+</body>
+</html>
