@@ -241,3 +241,21 @@ runner('nw-run', async () => {
   lineChart($('nw-c2'), { xLabel: 'Distance driven (m)', yLabel: 'Received power (dBm)', series: ser });
   $('nw-seg').textContent = 'Segments: ' + r.segs.map(g => g.start + ' m ' + g.scenario + ' ' + g.state).join(' · ');
 });
+
+runner('sa-run', async () => {
+  const r = await pgCall('satellites', { constellation: $('sa-c').value, lat: num('sa-lat'), lon: num('sa-lon'), min_el: num('sa-el'), minutes: num('sa-min'), fc_ghz: num('sa-fc'), case: Number($('sa-case').value) });
+  kpi('sa-kpi', [[r.n_sat, 'satellites, ' + r.altitude_km + ' km'], [r.period_min + ' min', 'orbit period'], [r.visible, 'above the mask in the window'], [r.coverage + ' %', 'time with a satellite'], [r.handovers, 'handovers'], ['±' + r.max_fd + ' kHz', 'max Doppler, serving'], ['v' + r.version, 'Propagon']]);
+  const nan = a => a.map(v => v === null ? NaN : v);
+  // all visible satellites as one series (gaps between passes), the serving one on top
+  const sx = [], sy = [];
+  r.el.forEach(e => { sx.push(...r.t, r.t[r.t.length - 1]); sy.push(...nan(e.y), NaN); });
+  const ser = [{ name: r.el.length + ' visible satellites', x: sx, y: sy },
+               { name: 'serving', x: r.t, y: nan(r.serv_el), color: '#ffffff' }];
+  lineChart($('sa-c1'), { xLabel: 'Time (min)', yLabel: 'Elevation (deg)', yRange: [0, 90], series: ser });
+  lineChart($('sa-c2'), { xLabel: 'Time (min)', yLabel: 'Doppler (kHz)', series: [{ name: 'serving', x: r.t, y: nan(r.serv_fd) }] });
+  const cdf = (id, m, lab) => lineChart($(id), { xLabel: lab, yLabel: 'CDF', yRange: [0, 1], series: [
+    { name: 'Propagon', x: r.cdf[m].x, y: r.cdf[m].y },
+    { name: '3GPP avg.', x: r.cdf[m].ref, y: [0.05, 0.5, 0.95], markers: true, dash: '2 4' }] });
+  cdf('sa-c3', 'coupling_loss', 'Coupling loss (dB), case ' + r.case.n);
+  cdf('sa-c4', 'sinr', 'Geometry SINR (dB), case ' + r.case.n);
+});

@@ -42,8 +42,11 @@ MILESTONES = [
      "with 36.104 MIMO correlation, TR 36.873 3D-UMa/UMi, TR 37.885 V2X urban/highway with NLOSv and vehicle "
      "antennas, measured industrial-hall tables",
      '<a href="demos/#linklevel" style="text-decoration:underline">Link-level demo</a>'),
-    ("1.9", "Satellites, meshes, calibration", "wip",
-     "Orbits (TLE, Walker), mesh-based blockage and diffraction, analysis helpers, 36.873 / 38.821 calibrations. Parity complete", ""),
+    ("1.9", "Satellites, meshes, calibration", "done",
+     "Keplerian orbits with J2 drift, Walker/GSO/TLE constellations as transmitter tracks, all-hit mesh "
+     "intersections, Fresnel-zone diffraction and penetration loss, analysis helpers (angle estimation, "
+     "XPR, fits), TR 36.873 and TR 38.821 calibrations. Parity milestones complete",
+     '<a href="demos/#satellites" style="text-decoration:underline">Satellite demo</a>'),
 ]
 LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}
 ST = {"present": ("done", "Present"), "partial": ("wip", "Partial"), "missing": ("plan", "Missing")}

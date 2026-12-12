@@ -1018,10 +1018,14 @@ def read_ply(path):
 
 def from_mesh(path, material="concrete", scale: float = 1.0, offset=(0.0, 0.0, 0.0),
               z_up: bool = True, origin=None) -> Scene:
-    """Scene from an OBJ or PLY mesh in metres. ``z_up=False`` converts a
+    """Scene from an OBJ, PLY or STL mesh in metres. ``z_up=False`` converts a
     Y-up model (common in Blender/glTF exports) to Z-up."""
     p = Path(path)
-    v, f = read_ply(p) if p.suffix.lower() == ".ply" else read_obj(p)
+    if p.suffix.lower() == ".stl":
+        from .mesh import read_stl
+        v, f = read_stl(p)
+    else:
+        v, f = read_ply(p) if p.suffix.lower() == ".ply" else read_obj(p)
     if not z_up:
         v = v[:, [0, 2, 1]] * np.array([1, -1, 1])
     v = v * scale + np.asarray(offset, float)

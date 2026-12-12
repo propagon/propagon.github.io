@@ -26,6 +26,8 @@ class Material:
     c: float
     d: float
     f_range_ghz: tuple = (0.001, 1000.0)
+    thickness: float = 0.2       # m, used for transmission through a wall or object
+    permeability: float = 1.0    # relative permeability mu_r
 
     def relative_permittivity(self, fc: float) -> float:
         return float(self.a * (fc / 1e9) ** self.b)
@@ -41,6 +43,24 @@ class Material:
             warnings.warn(f"{self.name}: Table 7.6.8-1 gives this material for {lo:g}-{hi:g} GHz; "
                           f"{f:g} GHz is extrapolated", stacklevel=2)
         return complex(self.relative_permittivity(fc), -self.conductivity(fc) / (2 * np.pi * fc * EPS0))
+
+    def transmission_loss_db(self, fc: float, thickness: float | None = None,
+                             incidence_deg: float = 0.0) -> float:
+        """Loss (dB) of a plane wave passing a homogeneous slab of this
+        material (ITU-R P.2040 Sec. 3.4 single-layer slab, multiple internal
+        reflections included). Normal incidence; ``incidence_deg`` lengthens
+        the path through the slab by 1 / cos of the refraction angle."""
+        d = self.thickness if thickness is None else thickness
+        eps = self.permittivity(fc, warn=False)
+        mu = self.permeability
+        n = np.sqrt(eps * mu)
+        eta = np.sqrt(mu / eps)
+        g = (eta - 1) / (eta + 1)
+        st = np.sin(np.deg2rad(incidence_deg)) / n
+        d_eff = d / np.real(np.sqrt(1 - st ** 2))
+        q = 2 * np.pi * fc / 299792458.0 * n * d_eff
+        t = (1 - g ** 2) * np.exp(-1j * q) / (1 - g ** 2 * np.exp(-2j * q))
+        return float(-20 * np.log10(max(abs(t), 1e-30)))
 
 
 # TR 38.901 V19.5.0 Table 7.6.8-1

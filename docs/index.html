@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -411,6 +411,29 @@ sim = pg.Simulation("V2X-Urban", fc=5.9e9)   # TR 37.885 LOS / NLOS / NLOSv (als
 sim = pg.Simulation("Jaeckel2019_Industrial", fc=5.4e9)   # measured factory halls, 2-6 GHz
 car = pg.arrayant.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)</code></pre>
       <p>The tables are extracted from the 3GPP Word files (TR 38.901 V19.5.0, TS 36.104 V19.2.0, TR 36.873 V12.7.0, TR 37.885 V15.3.0). The angle scale factors reproduce Table 7.7.5.1-1. V2X links in the same street are LOS or, with the probability of Table 6.2-1, NLOSv with the vehicle blockage loss of Sec. 6.2.1; links between different streets are NLOS. The industrial-hall tables come from the published measurement paper (arXiv:1906.12145). Try it: <a href="../demos/#linklevel">link-level demo</a>.</p>
+
+      <h2 id="orbits">Satellite orbits, mesh diffraction, analysis and calibrations (v1.9)</h2>
+      <p>The last QuaDRiGa-parity milestone. <code>propagon.orbit</code> moves satellites on Keplerian orbits around the rotating Earth, with the J2 drift of the orbital planes (or station keeping), and turns them into transmitter tracks seen from a user anywhere on the globe:</p>
+      <pre><code>leo = pg.Constellation.walker_delta(550e3, 53, n_planes=24, sats_per_plane=22, phasing=1,
+                                    epoch="2026-12-12T08:00:00Z")
+geo = pg.Constellation.gso(3, longitude_deg=19.2)
+iss = pg.Constellation.from_tle(open("stations.tle").read())   # two-line elements
+v = leo.ue_perspective(41.87, -87.62, 0, times, min_elevation_deg=25)   # el, az, range, Doppler
+best = leo.serving(41.87, -87.62, times)
+tracks = leo.tracks(41.87, -87.62, times, min_elevation_deg=25)
+ch = sim.run(pg.Transmitter(track=tracks[0], array=pg.ntn.satellite_antenna()), rx)
+
+loss = pg.mesh.diffraction_loss(scene, tx, rx, fc=3.5e9)          # Fresnel-zone ray bundle
+hits = pg.mesh.intersect(scene, tx, rx)                           # every crossing
+att = pg.mesh.penetration_loss(scene, tx, rx, fc=3.5e9)           # ITU-R P.2040 slabs
+
+from propagon import analysis as A
+A.estimate_angles(ch, rx_array); A.calc_xpr(ch.clusters); A.log2dfit(d, f, ds)
+A.angular_spreads_sphere(az, el, p); A.acdf(samples); A.regression(X, y)
+
+pg.ntn_calibration.run_ntn_calibration(case=6)                      # TR 38.821, 30 cases
+pg.calibration_36873.run_calibration_36873("3D-UMa", phase=2)       # TR 36.873 phase 1 / 2</code></pre>
+      <p>The diffraction model follows the Fresnel-Kirchhoff integral over the part of the Fresnel zone that is not blocked: a single screen gives the ITU-R P.526 knife-edge loss (6 dB at grazing incidence). The TR 38.821 calibration reproduces the 3GPP medians of all 30 cases within 0.3 dB; the TR 36.873 phase-1 curves match within about 1 dB. Try it: <a href="../demos/#satellites">satellite demo</a>.</p>
 
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>

@@ -67,9 +67,9 @@
   },
   {
    "section": "2. Antennas (`qd_arrayant`)",
-   "present": 30,
+   "present": 32,
    "partial": 2,
-   "missing": 3,
+   "missing": 1,
    "total": 35,
    "items": [
     {
@@ -154,8 +154,8 @@
     },
     {
      "feature": "parabolic reflector (radius, sidelobe floor, V/H/LHCP/RHCP/dual, multi-beam per 38.821)",
-     "status": "partial",
-     "note": "(v1.6: aperture, sidelobe floor, all 5 polarizations; multi-beam with the 38.821 calibration in v1.9)"
+     "status": "present",
+     "note": "(v1.6 aperture, sidelobe floor, 5 polarizations; v1.9 multi-beam layouts of TR 38.821 with the Bessel aperture pattern, `ntn_calibration`)"
     },
     {
      "feature": "xpol (two ideal \u00b190\u00b0 elements)",
@@ -169,8 +169,8 @@
     },
     {
      "feature": "testarray (sphere-sampling array for angle/XPR estimation)",
-     "status": "missing",
-     "note": ""
+     "status": "partial",
+     "note": "(v1.9 `analysis.estimate_angles` works with any array; no dedicated sphere test array)"
     },
     {
      "feature": "ula2 / ula4 / ula8",
@@ -224,8 +224,8 @@
     },
     {
      "feature": "`calc_element_position` (phase-centre estimation from measured patterns)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.phase_center`, least squares on neighbouring phase differences)"
     },
     {
      "feature": "`import_pattern` (measured fV/fH \u2192 array)",
@@ -360,8 +360,8 @@
   },
   {
    "section": "4. Layouts (`qd_layout`)",
-   "present": 8,
-   "partial": 5,
+   "present": 9,
+   "partial": 4,
    "missing": 3,
    "total": 16,
    "items": [
@@ -417,8 +417,8 @@
     },
     {
      "feature": "`set_satellite_pos` (lat, el, az, height \u2192 TX position)",
-     "status": "partial",
-     "note": "`ntn.satellite_position` (flat geometry)"
+     "status": "present",
+     "note": "`orbit.satellite_from_ue` (globe, orbit through the point) and `ntn.satellite_position` (v1.9)"
     },
     {
      "feature": "`kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas)",
@@ -449,9 +449,9 @@
   },
   {
    "section": "5. Meshes and site geometry (`qd_mesh`, `qext`)",
-   "present": 5,
-   "partial": 2,
-   "missing": 10,
+   "present": 14,
+   "partial": 0,
+   "missing": 3,
    "total": 17,
    "items": [
     {
@@ -461,8 +461,8 @@
     },
     {
      "feature": "Material EM properties (\u03b5', \u03c3, \u03bc) and thickness",
-     "status": "partial",
-     "note": "`materials.py` ITU-R P.2040 \u03b5/\u03c3; no thickness, no permeability"
+     "status": "present",
+     "note": "`Material(thickness=, permeability=)`, `transmission_loss_db` (ITU-R P.2040 slab) (v1.9)"
     },
     {
      "feature": "`read_obj` (incl. MTL Kd colour, Ni \u2192 permittivity)",
@@ -471,8 +471,8 @@
     },
     {
      "feature": "`read_stl` (ASCII/binary)",
-     "status": "missing",
-     "note": "(PLY supported instead)"
+     "status": "present",
+     "note": "`mesh.read_stl`, `from_mesh(*.stl)` (v1.9)"
     },
     {
      "feature": "`read_par` / `write_par` (RtOpteriX)",
@@ -486,23 +486,23 @@
     },
     {
      "feature": "`intersect_mesh` (LOS flag, number of crossings, first/last interaction points, hit index, all hit fractions)",
-     "status": "partial",
-     "note": "`Scene.cast` / `is_los` (first hit only)"
+     "status": "present",
+     "note": "`mesh.intersect` (all hits, first/last points, triangles, fractions) (v1.9)"
     },
     {
      "feature": "`diff_trans` (diffraction + transmission loss over Fresnel-ellipsoid ray bundle)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`mesh.diffraction_loss(transmission=)`: Fresnel-zone ray bundle with Huygens-Fresnel weights, reproduces the P.526 knife edge (v1.9)"
     },
     {
      "feature": "`simplify`, `split_objects`, `shift`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`mesh.weld`, `split_objects`, `shift` (v1.9)"
     },
     {
      "feature": "`obj_att_par` (in-object attenuation)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`mesh.penetration_loss` (per crossing with material slabs, or dB per metre inside objects) (v1.9)"
     },
     {
      "feature": "`visualize`",
@@ -516,18 +516,18 @@
     },
     {
      "feature": "`qext.icosphere` (geodesic ray launching sphere)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`mesh.icosphere` (v1.9)"
     },
     {
      "feature": "`qext.mesh_subdivide`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`mesh.subdivide(max_edge=)` (v1.9)"
     },
     {
      "feature": "`qext.mesh_reduce_size` (cull mesh to ray bounding box)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`mesh.reduce_to_rays` (v1.9)"
     },
     {
      "feature": "`qext.ray_mesh_intersect` (M\u00f6ller-Trumbore, multi-hit)",
@@ -543,70 +543,70 @@
   },
   {
    "section": "6. Satellites (`qd_satellite`)",
-   "present": 1,
-   "partial": 3,
-   "missing": 11,
+   "present": 14,
+   "partial": 1,
+   "missing": 0,
    "total": 15,
    "items": [
     {
      "feature": "Keplerian orbital elements (a, e, i, \u03a9, \u03c9, \u03bd), epoch",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`orbit.Constellation` (v1.9)"
     },
     {
      "feature": "`orbit_predictor` (ITU-R S.1503: inertial/rotating frames, lat/lon, J2 drift)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Constellation.eci/ecef/ground_track` with first-order J2 secular drift and Earth rotation (GMST) (v1.9)"
     },
     {
      "feature": "`station_keeping`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Constellation(station_keeping=True)` (v1.9)"
     },
     {
      "feature": "constellation 'custom'",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Constellation.custom` (v1.9)"
     },
     {
      "feature": "constellation 'gso' (equally spaced GEO)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Constellation.gso` (v1.9)"
     },
     {
      "feature": "constellation 'walker-delta'",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Constellation.walker_delta` (v1.9)"
     },
     {
      "feature": "`read_tle` (two-line elements)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Constellation.from_tle` (mean elements with J2 propagation, not SGP4; ~6 km from SGP4 at epoch) (v1.9)"
     },
     {
      "feature": "`ue_perspective` (local ENU positions, visibility, satellite attitude)",
-     "status": "partial",
-     "note": "`ntn.satellite_pass` (circular overhead pass, flat Earth)"
+     "status": "present",
+     "note": "`Constellation.ue_perspective` (ENU, elevation, azimuth, range, radial velocity, visibility), `serving` (v1.9)"
     },
     {
      "feature": "`init_tracks` (satellite tracks as moving TX for a UE lat/lon)",
-     "status": "partial",
-     "note": "`satellite_pass` \u2192 `Track`"
+     "status": "present",
+     "note": "`Constellation.tracks` \u2192 `Track` per satellite, Earth-fixed or nadir pointing (v1.9)"
     },
     {
      "feature": "`set_satellite_pos` (from lat, el, az, height)",
-     "status": "partial",
-     "note": "`satellite_position`"
+     "status": "present",
+     "note": "`orbit.satellite_from_ue` (v1.9)"
     },
     {
      "feature": "`visualize_earth`, `visualize_lonlat` (ground track), `visualize_orbit`",
-     "status": "missing",
-     "note": ""
+     "status": "partial",
+     "note": "`ground_track`, `ecef` give the data; no plotting (v1.9)"
     },
     {
      "feature": "`orbit_period`",
-     "status": "missing",
-     "note": "`orbital_speed` only"
+     "status": "present",
+     "note": "`orbit.orbit_period`, `Constellation.orbit_period` (v1.9)"
     },
     {
      "feature": "Doppler from orbital motion",
@@ -615,21 +615,21 @@
     },
     {
      "feature": "multi-beam satellite antenna (38.821)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "19-beam UV-plane layouts with wrap-around tiers and reuse 1/3/4 in `ntn_calibration` (v1.9)"
     },
     {
      "feature": "UTC clock-time support",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "epochs and times as UTC `datetime`/ISO strings, GMST (v1.9)"
     }
    ]
   },
   {
    "section": "7. Channel builder (`qd_builder`)",
-   "present": 20,
+   "present": 22,
    "partial": 9,
-   "missing": 6,
+   "missing": 4,
    "total": 35,
    "items": [
     {
@@ -684,8 +684,8 @@
     },
     {
      "feature": "`check_los` (LOS/GR detection states \u22122..3)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`analysis.check_los` (LOS / LOS+GR / GR-only states, path indices, LOS power share) (v1.9)"
     },
     {
      "feature": "`check_dual_mobility`",
@@ -694,8 +694,8 @@
     },
     {
      "feature": "`get_los_channels` (fast LOS-only preview, 'coeff'/'raw', TX mask)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`analysis.los_channels` (with or without free-space loss); `Freespace`/`LOSonly` scenarios (v1.9)"
     },
     {
      "feature": "`get_lsp_map` (8 LSP maps on x/y/z grid)",
@@ -811,9 +811,9 @@
   },
   {
    "section": "8. Random generators (`qd_sos`)",
-   "present": 3,
-   "partial": 4,
-   "missing": 4,
+   "present": 8,
+   "partial": 3,
+   "missing": 0,
    "total": 11,
    "items": [
     {
@@ -823,13 +823,13 @@
     },
     {
      "feature": "3-D positions (x, y, z)",
-     "status": "missing",
-     "note": "2-D only (height ignored)"
+     "status": "present",
+     "note": "`SoS` in 1, 2 or 3 dimensions, `Simulation(sos_dims=3)` (v1.4)"
     },
     {
      "feature": "ACF types: Exponential, Gaussian, Combined (Gauss near 0, exp tail)",
-     "status": "missing",
-     "note": "exponential only"
+     "status": "present",
+     "note": "`SoS(acf=\"exp\" | \"gauss\" | \"comb\")` (v1.4)"
     },
     {
      "feature": "Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`)",
@@ -848,8 +848,8 @@
     },
     {
      "feature": "`remove_bias`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`SoS.remove_bias` (v1.9)"
     },
     {
      "feature": "`acf_estimate`, `acf_2d`, `acfi`",
@@ -858,8 +858,8 @@
     },
     {
      "feature": "`save` / `load` coefficients",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`SoS.save` / `SoS.load` (.npz) (v1.9)"
     },
     {
      "feature": "`map` (evaluate on grid)",
@@ -868,8 +868,8 @@
     },
     {
      "feature": "`init(use_same)` re-randomize phases",
-     "status": "partial",
-     "note": "via seed"
+     "status": "present",
+     "note": "`SoS.reinit_phases` (v1.9)"
     }
    ]
   },
@@ -969,15 +969,15 @@
   },
   {
    "section": "10. Helper functions (`qf`)",
-   "present": 2,
+   "present": 11,
    "partial": 2,
-   "missing": 9,
+   "missing": 0,
    "total": 13,
    "items": [
     {
      "feature": "`calc_angles` (estimate path angles + Jones vectors from coefficients with a test array)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.estimate_angles`, beam scan + refinement, both polarizations)"
     },
     {
      "feature": "`calc_angular_spreads` (wrapped, power-weighted, quantize)",
@@ -986,8 +986,8 @@
     },
     {
      "feature": "`calc_angular_spreads_sphere` (spherical wrapping, bank angle)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.angular_spreads_sphere`)"
     },
     {
      "feature": "`calc_delay_spread` (threshold, granularity)",
@@ -996,8 +996,8 @@
     },
     {
      "feature": "`calc_xpr` (linear/circular XPR and CPR from Jones matrix)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.calc_xpr`)"
     },
     {
      "feature": "`calc_ant_rotation` (polarimetric rotation matrix)",
@@ -1006,28 +1006,28 @@
     },
     {
      "feature": "`acdf` (CDF with mean/std over repetitions)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.acdf`)"
     },
     {
      "feature": "`log2dfit` (two-variable log fit, as used to derive parameter tables)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.log2dfit`)"
     },
     {
      "feature": "`regression` (N-variable linear regression with \u03c3 model)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.regression`)"
     },
     {
      "feature": "`pack_sphere` (equidistributed sphere points)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.pack_sphere`)"
     },
     {
      "feature": "`slerp`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.slerp`)"
     },
     {
      "feature": "`interp` (fast 2-D linear interpolation)",
@@ -1036,16 +1036,16 @@
     },
     {
      "feature": "`xcorrcoeff`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9 `analysis.xcorrcoeff`)"
     }
    ]
   },
   {
    "section": "11. Parameter table and path-loss models",
-   "present": 10,
+   "present": 11,
    "partial": 3,
-   "missing": 2,
+   "missing": 1,
    "total": 15,
    "items": [
     {
@@ -1080,8 +1080,8 @@
     },
     {
      "feature": "`GR_enabled`, `GR_epsilon`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "table keys `GR_enabled`, `GR_epsilon` switch on the 7.6.8 ground path (v1.5)"
     },
     {
      "feature": "`absTOA_mu/sigma/lambda` (ATOA 7.6.9)",
@@ -1271,9 +1271,9 @@
   },
   {
    "section": "13. Model physics (manual chapter 3)",
-   "present": 15,
+   "present": 17,
    "partial": 5,
-   "missing": 2,
+   "missing": 0,
    "total": 22,
    "items": [
     {
@@ -1288,8 +1288,8 @@
     },
     {
      "feature": "3.1.2 3-D ACF approximation (Exp/Gauss/Comb)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`propagon.sos.SoS` exp/gauss/comb in 1-3 D (v1.4)"
     },
     {
      "feature": "3.1.3 D2D extension (6-D, reciprocal TX\u2194RX)",
@@ -1368,8 +1368,8 @@
     },
     {
      "feature": "3.10 Satellite orbital motion (Kepler, Earth rotation)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`propagon.orbit` (v1.9)"
     },
     {
      "feature": "ATOA (3GPP 7.6.9)",
@@ -1390,9 +1390,9 @@
   },
   {
    "section": "14. Data exchange formats",
-   "present": 2,
+   "present": 3,
    "partial": 3,
-   "missing": 1,
+   "missing": 0,
    "total": 6,
    "items": [
     {
@@ -1422,16 +1422,16 @@
     },
     {
      "feature": "TLE satellite elements",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v1.9)"
     }
    ]
   },
   {
    "section": "15. Tutorials and calibration",
-   "present": 11,
-   "partial": 4,
-   "missing": 4,
+   "present": 15,
+   "partial": 3,
+   "missing": 1,
    "total": 19,
    "items": [
     {
@@ -1501,18 +1501,18 @@
     },
     {
      "feature": "T15 site-specific: LOS detection and diffraction on Madrid grid",
-     "status": "partial",
-     "note": "example 11/12 (LOS only, no diffraction)"
+     "status": "present",
+     "note": "example 11/12 (LOS), example 19 (diffraction over a building) (v1.9)"
     },
     {
      "feature": "36.873 phase-1 calibration",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`calibration_36873` phase 1 vs R1-143469 (within ~1 dB) (v1.9)"
     },
     {
      "feature": "36.873 phase-2 calibration",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`calibration_36873` phase 2 (SINR, ZSD/ZSA, eigenvalues, CL); X-pol eigenvalues ~3 dB below the 3GPP median (v1.9)"
     },
     {
      "feature": "38.901 large-scale calibration (7.8.1)",
@@ -1526,17 +1526,17 @@
     },
     {
      "feature": "38.821 NTN calibration",
-     "status": "missing",
-     "note": "(38.811 model present, no 38.821 SLS calibration)"
+     "status": "present",
+     "note": "`ntn_calibration`: all 30 cases of Table 6.1.1.1-9 vs Table 6.1.1.2-1 (medians within 0.3 dB) (v1.9)"
     }
    ]
   }
  ],
  "total": {
-  "present": 168,
-  "partial": 49,
-  "missing": 62,
+  "present": 217,
+  "partial": 42,
+  "missing": 20,
   "total": 279,
-  "score": 69.0
+  "score": 85.3
  }
 }

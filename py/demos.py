@@ -964,3 +964,59 @@ def linklevel(model="CDL-C", ds_ns=100.0, asa=0.0, k_db=99.0, speed_kmh=30.0, fc
                  p=_f(10 * np.log10(cdl.powers), 2)),
         f=_f(f, 2), H=[_f(g[i], 2) for i in (0, 20, 40)], t=[0.0, 10.0, 20.0],
         shape=list(ch.coeff.shape), version=pg.__version__)
+
+
+def satellites(constellation="walker-550", lat=48.14, lon=11.58, min_el=25.0, minutes=20.0,
+               fc_ghz=2.0, case=6, epoch="2026-12-12T08:00:00Z"):
+    """v1.9: satellite orbits seen from a user (elevation and Doppler of the
+    visible satellites, serving satellite) and the TR 38.821 calibration."""
+    import warnings
+    warnings.simplefilter("ignore")
+    from propagon import ntn_calibration as NC
+    C = pg.Constellation
+    if constellation == "walker-550":
+        con = C.walker_delta(550e3, 53.0, 24, 22, 1, epoch=epoch)
+    elif constellation == "walker-1200":
+        con = C.walker_delta(1200e3, 87.9, 18, 36, 1, epoch=epoch)
+    elif constellation == "walker-600-polar":
+        con = C.walker_delta(600e3, 97.8, 12, 20, 1, raan_spread=180.0, epoch=epoch)
+    else:
+        con = C.gso(6, longitude_deg=-30.0, spacing_deg=20.0, epoch=epoch)
+    t = np.arange(0.0, float(minutes) * 60 + 1, 10.0)
+    v = con.ue_perspective(float(lat), float(lon), 0.0, t, min_elevation_deg=float(min_el))
+    serv = con.serving(float(lat), float(lon), t, min_elevation_deg=float(min_el))
+    vis = np.nonzero(v["visible"].any(1))[0]
+    # most visible satellites first (time above the mask)
+    vis = vis[np.argsort(-v["visible"][vis].sum(1))][:6]
+    tm = t / 60
+    el = [dict(name=con.names[k], y=_f(np.where(v["elevation"][k] > 0, v["elevation"][k], np.nan), 2))
+          for k in vis]
+    fd = -v["radial_velocity"] / 299792458.0 * float(fc_ghz) * 1e9 / 1e3       # kHz
+    s_fd = np.array([fd[k, i] if k >= 0 else np.nan for i, k in enumerate(serv)])
+    s_el = np.array([v["elevation"][k, i] if k >= 0 else np.nan for i, k in enumerate(serv)])
+    handovers = int(np.sum((serv[1:] != serv[:-1]) & (serv[1:] >= 0) & (serv[:-1] >= 0)))
+    lat_g, lon_g, _ = con.ground_track(t[::6])
+    r = NC.run_ntn_calibration(int(case), ue_per_beam=60, seed=1)
+    cs = NC.tables()["cases"][str(int(case))]
+    cdf = {}
+    for m in ("coupling_loss", "sinr"):
+        x = np.sort(getattr(r, m))
+        q = np.linspace(0, 1, len(x))
+        cdf[m] = dict(x=_f(x[:: max(1, len(x) // 120)], 2), y=_f(q[:: max(1, len(x) // 120)], 3),
+                      ref=_f(NC.reference(int(case), m), 1),
+                      sim=_f(r.percentiles(m), 2))
+    def nn(a):   # JSON has no NaN: gaps become null
+        return [None if not np.isfinite(x) else x for x in a]
+
+    el = [dict(name=e["name"], y=nn(e["y"])) for e in el]
+    return dict(n_sat=con.n_sat, period_min=round(float(con.orbit_period()[0]) / 60, 1),
+                altitude_km=round(float(con.altitude[0]) / 1e3),
+                visible=int(v["visible"].any(1).sum()), handovers=handovers,
+                coverage=round(100 * float(np.mean(serv >= 0)), 1),
+                t=_f(tm, 3), el=el, serv_el=nn(_f(s_el, 2)), serv_fd=nn(_f(s_fd, 3)),
+                max_fd=round(float(np.nanmax(np.abs(s_fd))) if np.isfinite(s_fd).any() else 0.0, 1),
+                ground=dict(lat=[_f(a, 2) for a in lat_g[vis]], lon=[_f(a, 2) for a in lon_g[vis]],
+                            names=[con.names[k] for k in vis]),
+                case=dict(n=int(case), orbit=cs["orbit"], band=cs["band"], terminal=cs["terminal"],
+                          reuse=cs["reuse_option"]),
+                cdf=cdf, version=pg.__version__)

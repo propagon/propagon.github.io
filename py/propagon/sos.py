@@ -219,6 +219,48 @@ class SoS:
         self.phase = rng.random((F, N)) * 2 * np.pi
         self.scale = math.sqrt(2.0 / N)
 
+    # -- persistence ---------------------------------------------------------
+    def save(self, path):
+        """Write the generator (wave vectors, phases, bias correction) to a
+        ``.npz`` file, so the same field can be evaluated again later."""
+        np.savez(path, k=self.k, phase=self.phase, scale=self.scale,
+                 corr_dist=self.corr_dist, dims=self.dims,
+                 acf=self.acf if isinstance(self.acf, str) else "custom",
+                 offset=getattr(self, "offset", 0.0), gain=getattr(self, "gain", 1.0))
+
+    @classmethod
+    def load(cls, path) -> SoS:
+        """Read a generator written by :meth:`save`."""
+        d = np.load(path, allow_pickle=False)
+        obj = cls.__new__(cls)
+        obj.k, obj.phase, obj.scale = d["k"], d["phase"], float(d["scale"])
+        obj.corr_dist, obj.dims, obj.acf = float(d["corr_dist"]), int(d["dims"]), str(d["acf"])
+        obj.n_fields, obj.n_sinusoids = obj.k.shape[0], obj.k.shape[1]
+        obj.offset, obj.gain = np.asarray(d["offset"]), np.asarray(d["gain"])
+        return obj
+
+    def reinit_phases(self, rng=None) -> SoS:
+        """New random phases with the same wave vectors (an independent
+        realisation of the same ACF)."""
+        rng = rng if isinstance(rng, np.random.Generator) else np.random.default_rng(rng)
+        self.phase = rng.random(self.phase.shape) * 2 * np.pi
+        return self
+
+    def remove_bias(self, extent: float | None = None, n_pos: int = 20000, rng=None) -> SoS:
+        """Make the field zero-mean with unit variance over a region of size
+        ``extent`` (default 20 decorrelation distances): a finite sum of
+        sinusoids has a small random mean and variance error per
+        realisation; this estimates both from ``n_pos`` random positions and
+        corrects them in all later evaluations."""
+        rng = rng if isinstance(rng, np.random.Generator) else np.random.default_rng(rng)
+        ext = 20 * self.corr_dist if extent is None else extent
+        self.offset, self.gain = 0.0, 1.0
+        pos = rng.uniform(-ext / 2, ext / 2, (n_pos, 3))
+        v = self.normal(pos)
+        self.offset = v.mean(axis=0)
+        self.gain = 1.0 / np.maximum(v.std(axis=0), 1e-12)
+        return self
+
     # -- evaluation --------------------------------------------------------
     def _arg(self, pos):
         pos = np.asarray(pos, dtype=float)
@@ -231,6 +273,7 @@ class SoS:
         """Standard-normal values at ``pos`` (..., >= dims); shape ``(..., n_fields)``,
         or ``(...)`` when ``n_fields == 1``."""
         v = self.scale * np.cos(self._arg(pos)).sum(axis=-1)
+        v = (v - getattr(self, "offset", 0.0)) * getattr(self, "gain", 1.0)
         return v[..., 0] if self.n_fields == 1 else v
 
     __call__ = normal
