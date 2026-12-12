@@ -1170,3 +1170,65 @@ def terrain(fc_ghz=3.5, mast_h=30.0, rx_h=1.5, k_factor=1.333, res=31, rx_x=1500
                 t_tm=_f(20 * np.log10(np.maximum(np.abs(ttm), 1e-12)), 2),
                 wall=wall, wall_band=list(w._fit(fc)[4:6]), n_itu=len(itu_materials()),
                 version=pg.__version__, attribution=dem["attribution"])
+
+
+def coverage(engine="raytrace", fc_ghz=3.5, power_dbm=40.0, tilt=10.0, n_new=3, objective="coverage",
+             threshold=-80.0, bandwidth_mhz=100.0, radius=200.0, res=22, n_cand=6):
+    """2.0 coverage and site planning on the Chicago scene: a three-sector site on
+    JuliaSpace's roof at 1130 S Michigan Ave, its received-power, best-server and
+    SINR maps, then greedy placement of extra rooftop sites."""
+    import time
+    from propagon import scene as S
+    from propagon.coverage import Site, coverage_map, plan_sites, roof_candidates
+
+    sc_map = S.from_geojson("/home/pyodide/data/chicago_south_loop.geojson", center=HOME, radius_m=float(radius))
+    home = next((k for k, bd in enumerate(sc_map.buildings) if bd.name == "1130 South Michigan"), None)
+    hb = sc_map.buildings[home]
+    c = hb.footprint.mean(0)
+    pos = [float(c[0]), float(c[1]), float(hb.top + 3.0)]
+    sites = Site.tri_sector(pos, power_dbm=float(power_dbm), downtilt_deg=float(tilt), name="JuliaSpace")
+    n = int(res)
+    x = np.linspace(-float(radius), float(radius), n)
+    fc = float(fc_ghz) * 1e9
+    kw = dict(n_rays=3000, max_tiles=100, max_depth=2) if engine == "raytrace" else {}
+    cands = [p for p in roof_candidates(sc_map, min_height=15.0, max_sites=int(n_cand) + 1)
+             if np.hypot(p[0] - pos[0], p[1] - pos[1]) > 5][: int(n_cand)]
+    cand_sites = [Site(p, power_dbm=float(power_dbm), name=f"roof {i + 1}") for i, p in enumerate(cands)]
+    t0 = time.perf_counter()
+    allmap = coverage_map(sites + cand_sites, x, x, fc=fc, scene=sc_map, method=engine,
+                          bandwidth=float(bandwidth_mhz) * 1e6, **kw)
+    t_ms = round(1e3 * (time.perf_counter() - t0))
+    base = allmap.subset([0, 1, 2])
+    plan = plan_sites(cand_sites, x, x, n_sites=int(n_new), existing=sites, objective=objective,
+                      rx_dbm=float(threshold), sinr_db=0.0, candidate_map=allmap)
+    after = plan.coverage
+
+    def grid(a):
+        return [[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in a]
+    bs = base.best_server.astype(float)
+    bs[bs < 0] = np.nan
+    s0, s1 = base.sinr_db, after.sinr_db
+
+    def cdf(a):
+        a = np.sort(a[np.isfinite(a)])
+        if not len(a):
+            return [], []
+        q = np.linspace(0, 1, 60)
+        return _f(np.quantile(a, q), 2), _f(q, 3)
+    c0x, cq = cdf(s0)
+    c1x, _ = cdf(s1)
+    hist = [base.coverage(rx_dbm=float(threshold)) if objective == "coverage" else
+            base.coverage(sinr_db=0.0) if objective == "sinr" else float(np.nanmean(base.spectral_efficiency()))]
+    hist += list(plan.history)
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc_map.buildings]
+    sm0, sm1 = base.summary(rx_dbm=float(threshold)), after.summary(rx_dbm=float(threshold))
+    picked = [cands[k] for k in plan.selected]
+    return dict(x=_f(x, 1), rx=grid(base.best_rx_dbm), server=grid(bs), sinr=grid(s0), sinr_after=grid(s1),
+                polys=polys, site=_f(pos, 1), cands=[_f(p, 1) for p in cands], picked=[_f(p, 1) for p in picked],
+                cdf0=c0x, cdf1=c1x, q=cq, hist=_f(hist, 4), objective=objective,
+                cov0=round(100 * sm0["coverage_rx"], 1), cov1=round(100 * sm1["coverage_rx"], 1),
+                sinr_med0=round(sm0["median_sinr_db"], 1), sinr_med1=round(sm1["median_sinr_db"], 1),
+                noise=round(sm0["noise_dbm"], 1), t_ms=t_ms, n_sites=len(sites) + len(cand_sites),
+                n_pts=int((~base.indoor).sum()), engine=engine, version=pg.__version__,
+                attribution=S.ATTRIBUTION["overture"])
