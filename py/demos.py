@@ -379,3 +379,55 @@ def fr3(scenario="UMa", fc_ghz=12.0, vegetation="sparse", h_ut=1.5, seed=1, n_li
                 ds_cdf=_f(np.sort(dss), 2), cdf=_f(np.arange(1, len(dss) + 1) / len(dss), 4),
                 median_ds=round(float(np.median(dss)), 1), los_share=round(states_out.count("LOS") / len(states_out), 2),
                 o2i=o2i, version=pg.__version__)
+
+
+def ntn(environment="urban", band="S", altitude_km=600.0, max_elevation=90.0, seed=3,
+        step_s=2.0):
+    """TR 38.811: a LEO pass over a user (channel gain, state, Doppler, delay) plus the
+    elevation-dependent path-loss budget and LOS probability."""
+    from propagon import ntn as N
+    fc = 2e9 if band == "S" else 20e9
+    h = float(altitude_km) * 1e3
+    ue = (0.0, 0.0, 1.5)
+    # pass window: elevation >= 10 deg
+    tt = np.arange(-1500.0, 1500.0, 1.0)
+    el_all = N.elevation_of(N.satellite_pass(h, tt, float(max_elevation), ue_position=ue).positions, ue)
+    vis = tt[el_all >= 10.0]
+    if vis.size == 0:
+        raise ValueError("the satellite never rises above 10 deg")
+    t = np.arange(vis[0], vis[-1] + 1e-9, float(step_s))
+    trk = N.satellite_pass(h, t, float(max_elevation), ue_position=ue)
+    sat = pg.Transmitter(track=trk, array=N.satellite_antenna(10.0))
+    rx = pg.Receiver(pg.Track(np.tile(ue, (t.size, 1)), t), pg.AntennaArray.omni())
+    sc = N.NTN(environment, band=band)
+    sim = pg.Simulation(sc, fc=fc, seed=int(seed))
+    ch = sim.run(sat, rx)
+    gain = 10 * np.log10((np.abs(ch.coeff) ** 2).sum(axis=(1, 2, 3)) + 1e-30)
+    el = N.elevation_of(trk.positions, ue)
+    r = np.linalg.norm(trk.positions - np.asarray(ue), axis=1)
+    dop = -np.gradient(r, t) / pg.SPEED_OF_LIGHT * fc
+    state = np.zeros(t.size)
+    for s in ch.segments:
+        state[s["start"]:s["stop"]] = 1.0 if s["state"] == "LOS" else 0.0
+    # budget vs elevation (table steps)
+    e = np.arange(10.0, 90.01, 1.0)
+    d = N.slant_range(e, h)
+    fs = N.free_space_loss_db(d, fc / 1e9)
+    gas = pg.absorption.slant_path_loss_db(fc / 1e9, e)
+    sci = N.scintillation_loss_db(fc / 1e9, e)
+    t811 = N.tables()
+    key = "suburban_rural" if sc.environment in ("suburban", "rural") else sc.environment
+    cl = np.asarray(t811["sf_cl"][key][band]["cl_nlos"])[N.elevation_index(e)]
+    plos = {k: _f(np.asarray(v)[N.elevation_index(e)], 3) for k, v in t811["los_probability"].items()}
+    gmax = 10 * np.log10((2 * np.pi * 10) ** 2)
+    return dict(t=_f(t, 1), el=_f(el, 2), gain=_f(gain, 2), los=_f(state, 0),
+                doppler=_f(dop / 1e3, 3), delay=_f(r / pg.SPEED_OF_LIGHT * 1e3, 4),
+                e=_f(e, 0), fspl=_f(fs, 2), los_pl=_f(fs + gas + sci, 2),
+                nlos_pl=_f(fs + gas + sci + cl, 2), plos=plos,
+                max_doppler=round(float(np.abs(dop).max() / 1e3), 1),
+                doppler_rate=round(float(np.abs(np.gradient(dop, t)).max()), 1),
+                duration=round(float(t[-1] - t[0]) / 60, 1),
+                faraday=round(N.faraday_rotation_deg(fc / 1e9), 2),
+                gas_zenith=round(float(pg.absorption.zenith_attenuation_db(fc / 1e9)), 3),
+                peak_gain=round(float(gmax), 1), segments=len(ch.segments),
+                speed=round(N.orbital_speed(h) / 1e3, 2), version=pg.__version__)

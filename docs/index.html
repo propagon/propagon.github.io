@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -185,6 +185,30 @@ hand = pg.Receiver(position=(200, 0, 1.5), array=pg.AntennaArray(1, 4, "V", "han
         <tr><td>Hand and head grip losses at a handheld UT; handheld element pattern</td><td>7.6.14.2, Table 7.3-2</td><td><code>grip_attenuation_db</code>, <code>element_loss_db</code>, <code>"handheld"</code></td></tr>
       </tbody></table>
       <p>Frequency ranges: SMa parameters are specified up to 24 GHz and its path loss up to 37 GHz; RMa parameters up to 7 GHz and path loss up to 30 GHz. Propagon warns when you go beyond them. As written in the spec, the SMa NLOS path loss has no max() against the LOS value. See the <a href="../demos/#fr3" style="text-decoration:underline">FR3 demo</a>.</p>
+
+      <h2 id="ntn">Satellites and HAPS (NTN, TR 38.811)</h2>
+<pre><code>from propagon import ntn
+sim = pg.Simulation("NTN-Urban", fc=2e9)               # or NTN-DenseUrban, -Suburban, -Rural, NTN-HAPS-*
+t = np.arange(-120, 120, 0.5)                          # seconds around closest approach
+sat = pg.Transmitter(track=ntn.satellite_pass(600e3, t, max_elevation_deg=90),
+                     array=ntn.satellite_antenna(radius_wavelengths=10))
+ue = pg.Receiver(pg.Track(np.tile((0, 0, 1.5), (t.size, 1)), t))
+ch = sim.run(sat, ue)                                   # delay and Doppler from the orbit
+geo = ntn.satellite_transmitter(30, 0, 35786e3)         # static platform at 30 deg elevation
+tdl = ntn.ntn_tdl("NTN-TDL-C", 50e-9, fc=2e9, times=t, elevation_deg=50, altitude_m=600e3)</code></pre>
+      <p>All tables come from TR 38.811 V15.4.0 and are extracted from the official 3GPP Word file. Every parameter depends on the elevation of the platform seen from the user, which Propagon takes from the link geometry; as in the spec, the nearest of the 10, 20, ..., 90 deg reference elevations is used. The S-band tables are used below 6 GHz and the Ka-band tables above.</p>
+      <table><thead><tr><th>Feature</th><th>TR 38.811 clause</th><th>How to use it</th></tr></thead><tbody>
+        <tr><td>LOS probability, clutter loss and shadow fading (dense urban, urban, suburban, rural; S and Ka band)</td><td>6.6.1, 6.6.2</td><td><code>"NTN-Urban"</code>, <code>NTN(environment, platform, band)</code></td></tr>
+        <tr><td>Gaseous absorption on the slant path (P.676 Annex 1 through the P.835 reference atmosphere)</td><td>6.6.4</td><td>automatic; <code>NTN(gas=False)</code> to switch off</td></tr>
+        <tr><td>Ionospheric (below 6 GHz) and tropospheric scintillation</td><td>6.6.6</td><td><code>NTN(scintillation=, latitude_deg=)</code></td></tr>
+        <tr><td>Building entry loss (ITU-R P.2109), traditional or thermally efficient</td><td>6.6.3</td><td><code>Receiver(indoor=True, high_loss=...)</code></td></tr>
+        <tr><td>Fast fading with 2-4 clusters; zero departure spread for satellites, tabulated for HAPS</td><td>6.7.2</td><td>automatic</td></tr>
+        <tr><td>Reflector antenna with a circular aperture (Bessel pattern)</td><td>6.4.1</td><td><code>ntn.satellite_antenna</code></td></tr>
+        <tr><td>Time-varying Doppler from satellite and user motion</td><td>6.8.1</td><td><code>ntn.satellite_pass</code> as a moving transmitter</td></tr>
+        <tr><td>Faraday rotation, psi = 108/f<sup>2</sup> deg</td><td>6.8.2</td><td>on for satellites; <code>faraday_rotation=</code></td></tr>
+        <tr><td>NTN-TDL-A..D and NTN-CDL-A..D with delay, K-factor and elevation scaling</td><td>6.9</td><td><code>ntn.ntn_tdl</code>, <code>ntn.ntn_cdl</code></td></tr>
+      </tbody></table>
+      <p>Checks: the overhead-pass Doppler equals the Sec. 6.9.2 formula; at 600 km and 2 GHz the orbit gives &plusmn;46.1 kHz and -581 Hz/s against the &plusmn;48 kHz and -544 Hz/s summary of Table 5.3.4.3.2-7 (the Earth's rotation is not modelled). The zenith absorption matches the full P.676 method to about 1 %. Not modelled: the ITU-R P.681 two-state flat-fading model (its parameters are not in TR 38.811) and rain and cloud attenuation (the baseline is clear sky). See the <a href="../demos/#ntn" style="text-decoration:underline">satellite demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
