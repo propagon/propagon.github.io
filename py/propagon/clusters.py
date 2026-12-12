@@ -56,6 +56,7 @@ class ClusterSet:
     phases: np.ndarray        # (N, M, 4) initial phases (tt, tp, pt, pp) [rad]
     k_factor: float           # linear Ricean K (0 for NLOS)
     n_paths: int
+    eta: np.ndarray | None = None  # (N, M, 4) polarization powers (Sec. 7.6.16) or None
 
     @property
     def n_clusters(self):
@@ -70,8 +71,23 @@ class ClusterSet:
         return np.repeat(self.powers[:, None] / self.n_rays, self.n_rays, axis=1)
 
 
+def polarization_powers(kappa: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Polarization power variability eta (TR 38.901 eqs. 7.6-61, 7.6-62).
+
+    ``kappa`` is the linear XPR per ray; returns (..., 4) powers for the
+    (theta-theta, theta-phi, phi-theta, phi-phi) components, normalised so the
+    expected ray power is unchanged.
+    """
+    q = 3.0 * rng.standard_normal(np.shape(kappa) + (4,))
+    e = 10 ** (q / 10)
+    ik = 1.0 / np.asarray(kappa)
+    norm = (2 + 2 * ik) / (e[..., 0] + e[..., 3] + e[..., 1] * ik + e[..., 2] * ik)
+    return e * norm[..., None]
+
+
 def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i: bool,
-                      rng: np.random.Generator) -> ClusterSet:
+                      rng: np.random.Generator,
+                      polarization_variability: bool = False) -> ClusterSet:
     """Draw clusters and rays.
 
     ``lsp`` holds linear values ``DS`` [s], ``ASD``, ``ASA``, ``ZSD``, ``ZSA``
@@ -171,7 +187,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     # Step 9-10: XPR and initial phases
     xpr = 10 ** ((p.xpr_mu + p.xpr_sigma * rng.standard_normal((n, M))) / 10)
     phases = rng.uniform(-np.pi, np.pi, size=(n, M, 4))
+    eta = polarization_powers(xpr, rng) if polarization_variability else None
 
     return ClusterSet(delays=tau, powers=pw, ray_delays=ray_delays, ray_group=group,
                       aod=aod, aoa=aoa, zod=zod, zoa=zoa, xpr=xpr, phases=phases,
-                      k_factor=k_lin, n_paths=gid)
+                      k_factor=k_lin, n_paths=gid, eta=eta)

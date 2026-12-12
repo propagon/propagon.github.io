@@ -16,7 +16,7 @@ def _f(x, nd=3):
 def pathloss(scenario="UMa", fc_ghz=3.5, h_ut=1.5):
     sc = pg.get_scenario(scenario)
     h_bs = sc.h_bs_default
-    dmax = 150.0 if sc.indoor else (5000.0 if sc.name == "RMa" else 1000.0)
+    dmax = 150.0 if sc.indoor else (5000.0 if sc.name in ("RMa", "SMa") else 1000.0)
     d = np.geomspace(1.0 if sc.indoor else 10.0, dmax, 160)
     d3 = np.hypot(d, h_bs - h_ut)
     los, _ = sc.pathloss(d, d3, h_bs, h_ut, fc_ghz, True)
@@ -88,11 +88,13 @@ def antenna(rows=8, cols=1, tilt=102.0, element="3gpp", spacing=0.5):
                 azimuth=_f(np.maximum(az, -40), 2), peak=round(float(max(el.max(), az.max())), 2))
 
 
-def calibration(scenario="UMa", fc_ghz=6, n_ue=300, seed=1):
-    r = run_calibration(scenario, fc_ghz * 1e9, n_ue=int(n_ue), seed=int(seed))
+def calibration(scenario="UMa", fc_ghz=6, n_ue=300, seed=1, release=18):
+    """``release=18``: original 38.901 campaign; ``release=19``: R1-2506406 (7 GHz, SMa)."""
+    release = int(release)
+    r = run_calibration(scenario, fc_ghz * 1e9, n_ue=int(n_ue), seed=int(seed), release=release)
     out = dict(percentiles=list(range(5, 100, 5)))
     for m in ("coupling_loss", "geometry", "ds", "asa"):
-        ref = reference(scenario, fc_ghz, m)
+        ref = reference(scenario, fc_ghz, m, release=release)
         out[m] = dict(propagon=_f(r.percentiles(m), 2), ref=None if ref is None else _f(ref, 2))
     out["los_fraction"] = round(r.los_fraction, 3)
     return out
@@ -335,3 +337,45 @@ def _beam_depth(r, g):
     g = np.asarray(g)
     ok = r[g >= g.max() - 3]
     return [round(float(ok.min()), 1), round(float(ok.max()), 1)]
+
+
+def fr3(scenario="UMa", fc_ghz=12.0, vegetation="sparse", h_ut=1.5, seed=1, n_links=150):
+    """TR 38.901 Rel-19 in 7-24 GHz: Rel-18 vs Rel-19 spreads, SMa LOS probability,
+    and simulated delay spreads at one carrier."""
+    import warnings
+    f = np.linspace(7.0, 24.0, 35)
+    states = ("LOS", "NLOS")
+    curves = {}
+    for rel in ((18, 19) if scenario in ("UMa", "UMi") else (19,)):
+        sc = pg.get_scenario(scenario, rel if scenario in ("UMa", "UMi") else None)
+        for st in states:
+            ds = [1e9 * 10 ** sc.params(st, x, 300.0, 1.5, sc.h_bs_default).mu["DS"] for x in f]
+            asa = [10 ** sc.params(st, x, 300.0, 1.5, sc.h_bs_default).mu["ASA"] for x in f]
+            curves[f"{st} Rel-{rel}"] = dict(ds=_f(ds, 2), asa=_f(asa, 2))
+    d = np.geomspace(10.0, 5000.0, 120)
+    plos = {v: _f(pg.scenarios.SMa(v).los_probability(d, float(h_ut), 35.0), 4)
+            for v in ("none", "sparse", "dense")}
+    # simulated links at fc with the Rel-19 options switched on
+    sc = pg.scenarios.SMa(vegetation) if scenario == "SMa" else pg.get_scenario(scenario)
+    rng = np.random.default_rng(int(seed))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sim = pg.Simulation(sc, fc=float(fc_ghz) * 1e9, seed=int(seed), atmosphere=None,
+                            n_clusters="random" if scenario != "SMa" else None,
+                            polarization_variability=True)
+    tx = pg.Transmitter([0, 0, sc.h_bs_default])
+    dss, losses, states_out = [], [], []
+    for k in range(int(n_links)):
+        r_, a = rng.uniform(50, 1000 if scenario != "UMi" else 400), rng.uniform(0, 2 * np.pi)
+        ch = sim.run(tx, pg.Receiver(position=(r_ * np.cos(a), r_ * np.sin(a), float(h_ut)),
+                                     name=f"u{k}"))
+        dss.append(ch.rms_delay_spread() * 1e9)
+        losses.append(float(ch.loss_db[0]))
+        states_out.append(ch.state)
+    o2i = {m: round(float(np.mean(pg.scenarios.o2i_loss(fc_ghz, False, np.zeros(2000),
+                                                          np.random.default_rng(0), model=m))), 1)
+           for m in ("low", "high", "low-A")}
+    return dict(f=_f(f, 2), curves=curves, d=_f(d, 1), plos=plos,
+                ds_cdf=_f(np.sort(dss), 2), cdf=_f(np.arange(1, len(dss) + 1) / len(dss), 4),
+                median_ds=round(float(np.median(dss)), 1), los_share=round(states_out.count("LOS") / len(states_out), 2),
+                o2i=o2i, version=pg.__version__)
