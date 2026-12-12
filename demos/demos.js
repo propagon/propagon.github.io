@@ -88,3 +88,10 @@ runner('st-run', async () => {
   lineChart($('st-c2'), { xLog: true, xLabel: '2-D distance (m)', yLabel: 'Received power (dBm)', unit: 'dBm', series: r.budget.flatMap((b, i) => [
     { name: b.fc + ' GHz', x: r.d, y: b.with_abs, color: C[i] }, { name: b.fc + ' GHz, no absorption', x: r.d, y: b.no_abs, color: C[i], dash: true }]) });
 });
+
+runner('ri-run', async () => {
+  const r = await pgCall('ris', { n: num('ri-n'), fc_ghz: num('ri-fc'), profile: $('ri-p').value, bits: num('ri-b'), target_x: num('ri-x'), target_y: num('ri-y'), blocked: $('ri-blk').value === '1' });
+  kpi('ri-kpi', [[r.target_power + ' dBm', 'at the target through the RIS'], [r.cells, 'cells'], [r.size_cm + ' cm', 'surface size'], [r.fraunhofer + ' m', 'far-field distance'], [r.d_bs + ' / ' + r.d_ue + ' m', 'BS-RIS / RIS-target']]);
+  heatmap($('ri-c1'), { z: r.power, x: r.x, y: r.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dBm', floor: 40, points: { x: r.marks.x, y: r.marks.y, name: 'BS, RIS and target' } });
+  lineChart($('ri-c2'), { xLabel: 'x (m)', yLabel: 'Power (dBm)', unit: 'dBm', yRange: [Math.max(...r.cuts['Focused']) - 50, Math.max(...r.cuts['Focused']) + 3], series: Object.keys(r.cuts).map(k => ({ name: k, x: r.cut_x, y: r.cuts[k] })) });
+});

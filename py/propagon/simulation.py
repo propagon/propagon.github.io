@@ -485,6 +485,61 @@ class Simulation:
                      path_info=info, clusters=cl)
         return dict(channel=ch, ls=ls)
 
+    def run_ris(self, tx: Transmitter, rx: Receiver, ris, include_direct: bool = True,
+                **kw) -> Channel:
+        """Channel with one or more reconfigurable intelligent surfaces.
+
+        Each RIS adds one path (the coherent sum over its cells, computed with
+        exact spherical distances; see :mod:`propagon.ris`) after the paths of
+        the direct channel. ``include_direct=False`` returns the RIS paths
+        only. Extra keyword arguments go to :meth:`run`.
+        """
+        surfaces = ris if isinstance(ris, (list, tuple)) else [ris]
+        T = rx.track.n_snapshots
+        Ptx, Prx = tx.positions(T), rx.track.positions
+        R_tx = rotation_matrix(*tx.orientations(T).T)
+        R_rx = rotation_matrix(*rx.track.orientations.T)
+        tx_arr, rx_arr = tx.array.with_fc(self.fc), rx.array.with_fc(self.fc)
+        E_tx, E_rx = tx_arr.positions_gcs(R_tx), rx_arr.positions_gcs(R_rx)
+        k0 = 2 * np.pi / wavelength(self.fc)
+        coeffs, delays = [], []
+        for srf in surfaces:
+            g, length = srf.cascade(Ptx, Prx, self.fc)                    # (T, M)
+            p = srf.cell_positions()
+            ut = p[None] - Ptx[:, None]
+            ut /= np.linalg.norm(ut, axis=-1, keepdims=True)              # tx -> cell
+            ua = p[None] - Prx[:, None]
+            ua /= np.linalg.norm(ua, axis=-1, keepdims=True)              # rx -> cell
+            ftt, ftp = tx_arr.field_gcs(ut, R_tx[:, None])                 # (T, M, S)
+            frt, frp = rx_arr.field_gcs(ua, R_rx[:, None])                 # (T, M, U)
+            at = np.exp(1j * k0 * np.einsum("tmk,tsk->tms", ut, E_tx))
+            ar = np.exp(1j * k0 * np.einsum("tmk,tuk->tmu", ua, E_rx))
+            h = (np.einsum("tm,tmu,tms->tus", g, frt * ar, ftt * at)
+                 + np.einsum("tm,tmu,tms->tus", g, frp * ar, ftp * at))
+            d = np.linalg.norm(srf.position - Ptx, axis=1) + np.linalg.norm(Prx - srf.position, axis=1)
+            if self.gamma_db_per_m > 0:
+                h *= (10 ** (-self.gamma_db_per_m * d / 20))[:, None, None]
+            coeffs.append(h)
+            delays.append(d / SPEED_OF_LIGHT)
+        c_ris = np.stack(coeffs, -1)
+        W_tx, W_rx = tx_arr.port_weights(), rx_arr.port_weights()
+        if W_tx is not None:
+            c_ris = np.einsum("tusp,sb->tubp", c_ris, W_tx)
+        if W_rx is not None:
+            c_ris = np.einsum("tusp,ua->tasp", c_ris, W_rx)
+        d_ris = np.stack(delays, -1)
+        if include_direct:
+            ch = self.run(tx, rx, **kw)
+            ch.coeff = np.concatenate([ch.coeff, c_ris], -1)
+            ch.delays = np.concatenate([ch.delays, d_ris], -1)
+        else:
+            ch = Channel(coeff=c_ris, delays=d_ris, fc=self.fc, times=rx.track.times,
+                         rx_positions=Prx, tx_position=tx.position, state="RIS", los=True,
+                         loss_db=np.zeros(T), lsp={}, path_info={})
+        ch.path_info = dict(ch.path_info, ris_paths=list(range(ch.coeff.shape[-1] - len(surfaces),
+                                                                 ch.coeff.shape[-1])))
+        return ch
+
     def run_many(self, txs, rxs):
         """Channels for every TX-RX pair: ``result[i_rx][i_tx]``."""
         return [[self.run(tx, rx) for tx in txs] for rx in rxs]
