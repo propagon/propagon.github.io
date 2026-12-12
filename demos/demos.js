@@ -134,7 +134,9 @@ async function overpassFetch(lat, lon, radius) {
   return await res.text();
 }
 runner('sm-run', async () => {
-  const src = $('sm-src').value, kw = { source: src, bs_h: num('sm-h'), fc_ghz: num('sm-fc'), scenario: $('sm-sc').value, res: num('sm-res'), seed: num('sm-seed') };
+  let src = $('sm-src').value;
+  if (src.startsWith('city:')) { const [la, lo] = src.slice(5).split(',').map(Number); $('sm-lat').value = la; $('sm-lon').value = lo; src = 'live'; }
+  const kw = { source: src, bs_h: num('sm-h'), fc_ghz: num('sm-fc'), scenario: $('sm-sc').value, res: num('sm-res'), seed: num('sm-seed') };
   if (src === 'live') { kw.lat = num('sm-lat'); kw.lon = num('sm-lon'); kw.osm_text = await overpassFetch(kw.lat, kw.lon, num('sm-rad')); }
   const r = await pgCall('sitemap', kw);
   kpi('sm-kpi', [[r.n_buildings, 'buildings'], [r.n_tri, 'triangles'], [r.los_pct + ' %', 'outdoor area in LOS'], [r.in_pct + ' %', 'area inside buildings'], [r.mean_h + ' m', 'mean building height'], [r.t_ms + ' ms', 'map + ' + r.n_rays + ' LOS rays'], ['v' + r.version, 'Propagon']]);
