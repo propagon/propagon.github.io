@@ -770,3 +770,52 @@ def consistency(acf="comb", scenario="UMa", fc_ghz=3.5, walk=40.0, step=1.0, see
 def ssf_corr_dist_safe(sc):
     from propagon.consistency import ssf_corr_dist
     return ssf_corr_dist(sc, "NLOS") or 0.0
+
+
+def ground(ground="medium-dry-ground", fc_ghz=3.5, h_tx=10.0, h_rx=1.5, scenario="UMa",
+           seed=2, n_dist=600):
+    """v1.5: two-ray fading with the TR 38.901 Sec. 7.6.8 ground reflection, Fresnel
+    coefficients of the ground, and the Sec. 7.6.5.1 multi-frequency method."""
+    from propagon.geometry import SPEED_OF_LIGHT as C
+    from propagon.materials import get_material
+    fc = float(fc_ghz) * 1e9
+    arr = pg.AntennaArray.omni("VH")
+    tx = pg.Transmitter([0, 0, float(h_tx)], array=arr)
+    d = np.geomspace(5.0, 1000.0, int(n_dist))
+    sim = pg.Simulation("TwoRayGR", fc=fc, seed=int(seed), ground_reflection=ground)
+    vv, hh = [], []
+    eps = None
+    for x in d:
+        ch = sim.run(tx, pg.Receiver(position=[x, 0, float(h_rx)], array=arr))
+        h = ch.coeff[0].sum(-1)                         # (U, S) narrowband
+        fs = (C / (4 * np.pi * fc * np.hypot(x, h_tx - h_rx))) ** 2
+        vv.append(10 * np.log10(abs(h[0, 0]) ** 2 / fs + 1e-12))
+        hh.append(10 * np.log10(abs(h[1, 1]) ** 2 / fs + 1e-12))
+        eps = ch.path_info.get("ground_permittivity", eps)
+    # Fresnel coefficients against the grazing angle
+    e = complex(eps) if ground == "random" else get_material(ground).permittivity(fc, warn=False)
+    g = np.linspace(0.1, 90, 180)
+    ct = -np.sin(np.radians(g))                        # cos of the zenith angle of the incident ray
+    root = np.sqrt(e - (1 - ct ** 2))
+    r_par = np.abs((e * ct + root) / (e * ct - root))
+    r_per = np.abs((ct + root) / (ct - root))
+    brewster = float(g[np.argmin(r_par)])
+    # alternative multi-frequency method: one set of clusters, three carriers
+    freqs = [2e9, 6e9, 28e9]
+    chs = pg.Simulation(scenario, fc=3.5e9, seed=int(seed)).run_multifrequency(
+        pg.Transmitter([0, 0, 25.0]), pg.Receiver(position=[180, 60, 1.5]), freqs,
+        method="alternative")
+    pdp = []
+    for c in chs:
+        t, p = c.clusters.delays, c.clusters.powers
+        o = np.argsort(t)
+        ds = float(np.sqrt((p * t ** 2).sum() - (p * t).sum() ** 2))
+        pdp.append(dict(f=round(c.fc / 1e9, 1), t=_f(t[o] * 1e9, 1),
+                        p=_f(10 * np.log10(np.maximum(p[o], 1e-6)), 2),
+                        ds=round(ds * 1e9, 1), ds_target=round(float(c.lsp["DS"]) * 1e9, 1)))
+    lam = C / fc
+    return dict(d=_f(d, 2), vv=_f(vv, 2), hh=_f(hh, 2), grazing=_f(g, 2), r_par=_f(r_par, 4),
+                r_per=_f(r_per, 4), brewster=round(brewster, 1),
+                eps=[round(e.real, 2), round(e.imag, 2)],
+                breakpoint=round(4 * h_tx * h_rx / lam, 0), pdp=pdp, state=chs[0].state,
+                version=pg.__version__)

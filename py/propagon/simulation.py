@@ -8,6 +8,7 @@ continuously and geometrically while the terminal moves along its track.
 from __future__ import annotations
 
 import math
+import copy
 import warnings
 import zlib
 from dataclasses import dataclass, field
@@ -223,7 +224,8 @@ class Simulation:
                  n_sinusoids: int = 512, sos_dims: int = 2, ssf_consistency: bool = False,
                  absolute_toa: bool = False, subpath_method: str | None = None,
                  bandwidth: float | None = None, drifting: str = "single",
-                 scatterer_min_distance: float | None = None):
+                 scatterer_min_distance: float | None = None, ground_reflection=None,
+                 polarization: str = "3gpp", anchor_fc: float | None = None):
         self.scenario: Scenario = get_scenario(scenario, release)
         if autocorrelation not in ("exp", "gauss", "comb") and not callable(autocorrelation):
             raise ValueError("autocorrelation must be 'exp', 'gauss', 'comb' or a callable")
@@ -244,6 +246,12 @@ class Simulation:
         self.bandwidth = bandwidth
         self.drifting = drifting
         self.scatterer_min_distance = scatterer_min_distance
+        self.ground_reflection = ground_reflection
+        if polarization not in ("3gpp", "geometric"):
+            raise ValueError("polarization must be '3gpp' or 'geometric'")
+        self.polarization = polarization
+        self.anchor_fc = None if anchor_fc is None else float(anchor_fc)
+        self._anchor_sim = None
         self.use_3gpp_baseline = bool(use_3gpp_baseline)
         self.absolute_delays = bool(absolute_delays)
         self.random_initial_phase = bool(random_initial_phase)
@@ -313,7 +321,8 @@ class Simulation:
                 "polarization_variability", "faraday_rotation", "use_3gpp_baseline",
                 "absolute_delays", "random_initial_phase", "sample_density", "autocorrelation",
                 "n_sinusoids", "sos_dims", "ssf_consistency", "absolute_toa", "subpath_method",
-                "bandwidth", "drifting", "scatterer_min_distance")
+                "bandwidth", "drifting", "scatterer_min_distance", "ground_reflection",
+                "polarization", "anchor_fc")
         s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
                   getattr(self.scenario, "release", None), repr(self.atmosphere),
                   repr(self.visibility)])
@@ -542,14 +551,25 @@ class Simulation:
                             lsp=o["ls"]["lsp"], weight=w) for idx, w, o in segs]
         return ch
 
-    def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies, **kw):
+    def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies,
+                           method: str = "3gpp", anchor_fc: float | None = None, **kw):
         """Channels of one link at several carriers with shared randomness.
 
         All carriers use the same LOS state, the same random fields and the
-        same random draws for clusters, so delays and angles scale with the
-        frequency-dependent spreads while the scatterers stay put
-        (TR 38.901 Sec. 7.6.5). Returns a list of :class:`Channel`.
+        same large-scale draws (TR 38.901 Sec. 7.6.5). ``method="3gpp"``
+        reuses the random draws of Steps 5-7, so delays and angles scale with
+        the frequency-dependent spreads while the scatterers stay put.
+        ``method="alternative"`` uses the alternative channel generation
+        method of Sec. 7.6.5.1: delays and angles come from the spreads at
+        ``anchor_fc`` (default: the lowest frequency) and are identical at
+        every carrier; only cluster powers (and per-cluster shadowing, ray
+        coupling, XPR and phases) differ. Returns a list of :class:`Channel`.
         """
+        if method not in ("3gpp", "alternative"):
+            raise ValueError("method must be '3gpp' or 'alternative'")
+        frequencies = [float(f) for f in np.atleast_1d(frequencies)]
+        if method == "alternative" and anchor_fc is None:
+            anchor_fc = min(frequencies)
         out = []
         for f in frequencies:
             with warnings.catch_warnings():
@@ -570,7 +590,10 @@ class Simulation:
                                  absolute_toa=self.absolute_toa,
                                  subpath_method=self.subpath_method, bandwidth=self.bandwidth,
                                  drifting=self.drifting,
-                                 scatterer_min_distance=self.scatterer_min_distance)
+                                 scatterer_min_distance=self.scatterer_min_distance,
+                                 ground_reflection=self.ground_reflection,
+                                 polarization=self.polarization,
+                                 anchor_fc=anchor_fc if method == "alternative" else self.anchor_fc)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -617,7 +640,8 @@ class Simulation:
                                polarization_variability=self.polarization_variability,
                                random_phase=self.random_initial_phase,
                                subpath_method=self.subpath_method, wideband=wb,
-                               full_draws=full)
+                               full_draws=full, polarization=self.polarization,
+                               alt=self._alt_inputs(tx, rx, idx, rng, ls))
 
         lam = wavelength(self.fc)
         k0 = 2 * np.pi / lam
@@ -667,10 +691,14 @@ class Simulation:
         k_lin = cl.k_factor
         f_los, f_nlos = _ricean_split(k_lin)
         amp_r = np.sqrt(cl.ray_powers().reshape(R)) * np.sqrt(f_nlos)
-        ph = np.exp(1j * cl.phases.reshape(R, 4))
+        if cl.jones is not None:  # geometric polarization: complete Jones matrix per ray
+            ph = cl.jones.reshape(R, 4)
+            ik = np.ones(R)
+        else:
+            ph = np.exp(1j * cl.phases.reshape(R, 4))
+            ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
         if cl.eta is not None:  # polarization power variability (Sec. 7.6.16)
             ph = ph * np.sqrt(cl.eta.reshape(R, 4))
-        ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
 
         if self.faraday_rotation:  # TR 38.811 eq. (6.8-1): F_r post-multiplies the TX field
             psi = np.deg2rad(108.0 / self.fc_ghz ** 2)
@@ -795,6 +823,13 @@ class Simulation:
             else:
                 vis = self.visibility.mask(tx_arr, cl.n_paths, vrng)
                 coeff[..., off:] *= vis.T[None, None]          # (S, paths)
+        # ---- explicit ground reflection, TR 38.901 Sec. 7.6.8 -------------
+        gr_eps = self._ground_permittivity(tx, rx, P[0]) if k_lin > 0 else None
+        if gr_eps is not None:
+            g_coeff, g_delay, g_ang = self._ground_path(P, Ptx, R_rx, R_tx, E_rx, E_tx, rx_arr,
+                                                        tx_field, gr_eps, k0)
+            coeff = np.concatenate([coeff, (np.sqrt(f_los) * g_coeff)[..., None]], axis=-1)
+            delays = np.concatenate([delays, g_delay[:, None]], axis=-1)
         if rx.element_loss_db is not None:
             el = np.asarray(rx.element_loss_db, dtype=float)
             if el.shape != (U,):
@@ -826,6 +861,12 @@ class Simulation:
                              ("aod", los_angles["aod"]), ("zoa", los_angles["zoa"]),
                              ("zod", los_angles["zod"])):
                 info[key] = np.concatenate([[val], info[key]])
+        if gr_eps is not None:
+            info["power"] = np.concatenate([info["power"], [f_los * g_ang["power"]]])
+            for key in ("aoa", "aod", "zoa", "zod"):
+                info[key] = np.concatenate([info[key], [g_ang[key]]])
+            info["ground_reflection"] = n_p        # column index of the ground path
+            info["ground_permittivity"] = gr_eps
         if self.absolute_toa and ls["state"] != "LOS":
             # TR 38.901 Sec. 7.6.9: NLOS paths arrive later by a lognormal excess delay
             from .consistency import atoa_delay, atoa_params
@@ -843,6 +884,71 @@ class Simulation:
                      los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
                      path_info=info, clusters=cl)
         return dict(channel=ch, ls=ls)
+
+    def _alt_inputs(self, tx, rx, idx, rng, ls):
+        """Anchor-frequency spreads for TR 38.901 Sec. 7.6.5.1 (or None)."""
+        if self.anchor_fc is None:
+            return None
+        if self._anchor_sim is None or self._anchor_sim.fields is not self.fields:
+            a = copy.copy(self)
+            a.fc, a.anchor_fc, a._anchor_sim = self.anchor_fc, None, None
+            self._anchor_sim = a
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ExtrapolationWarning)
+            ls0 = self._anchor_sim.large_scale(tx, rx, copy.deepcopy(rng), idx,
+                                               force_state=ls["state"])
+        out = {k + "0": float(ls0["lsp"][k]) for k in ("DS", "ASD", "ASA", "ZSD", "ZSA")}
+        out["key"] = int(round(self.fc / 1e3)) & 0x7FFFFFFF
+        return out
+
+    def _ground_permittivity(self, tx, rx, p0):
+        """Complex relative permittivity of the ground for this link, or None."""
+        g = self.ground_reflection
+        if g is None:
+            tab = getattr(self.scenario, "table", None)
+            if tab is None or not float(tab("LOS").get("GR_enabled", 0) or 0):
+                return None
+            eps = float(tab("LOS").get("GR_epsilon", 0) or 0)
+            g = complex(eps) if eps else "random"
+        if g is False:
+            return None
+        if isinstance(g, (complex, float, int)) and not isinstance(g, bool):
+            return complex(g)
+        from .materials import get_material
+        if isinstance(g, str) and g == "random":   # spatially consistent choice of ground type
+            u = float(np.ravel(_norm_cdf(self.fields.get(("ground", tx.key), 50.0)(p0)))[0])
+            g = ("very-dry-ground", "medium-dry-ground", "wet-ground")[min(int(u * 3), 2)]
+        return get_material(g).permittivity(self.fc, warn=False)
+
+    def _ground_path(self, P, Ptx, R_rx, R_tx, E_rx, E_tx, rx_arr, tx_field, eps, k0):
+        """Ground-reflected path (eqs. 7.6-32 to 7.6-40), flat ground at z = 0."""
+        img_rx = P * np.array([1.0, 1.0, -1.0])                 # receiver mirrored in the ground
+        img_tx = Ptx * np.array([1.0, 1.0, -1.0])
+        vt = img_rx - Ptx
+        d_gr = np.linalg.norm(vt, axis=1)
+        u_d = vt / d_gr[:, None]                                # TX -> reflection point
+        vr = img_tx - P
+        u_a = vr / np.linalg.norm(vr, axis=1)[:, None]          # RX -> reflection point
+        d_3d = np.linalg.norm(Ptx - P, axis=1)
+        cos_t = u_d[:, 2]                                       # cos(theta_GR,ZOD) <= 0
+        root = np.sqrt(eps - (1.0 - cos_t ** 2) + 0j)
+        r_par = (eps * cos_t + root) / (eps * cos_t - root)
+        r_per = (cos_t + root) / (cos_t - root)
+        frt, frp = rx_arr.field_gcs(u_a, R_rx)                  # (T, U)
+        ftt, ftp = tx_field(u_d, R_tx)                          # (T, S)
+        pol = (frt[:, :, None] * (r_par[:, None, None] * ftt[:, None])
+               - frp[:, :, None] * (r_per[:, None, None] * ftp[:, None]))
+        phase = (np.exp(-1j * k0 * d_gr)[:, None, None]
+                 * np.exp(1j * k0 * np.einsum("tk,tuk->tu", u_a, E_rx))[:, :, None]
+                 * np.exp(1j * k0 * np.einsum("tk,tsk->ts", u_d, E_tx))[:, None, :])
+        coeff = (d_3d / d_gr)[:, None, None] * pol * phase
+        za, aa = angles_of(u_a[:1])
+        zd, ad = angles_of(u_d[:1])
+        rr = 0.5 * abs(r_par[0]) ** 2 + 0.5 * abs(r_per[0]) ** 2
+        ang = dict(aoa=float(np.rad2deg(aa[0])), zoa=float(np.rad2deg(za[0])),
+                   aod=float(np.rad2deg(ad[0])), zod=float(np.rad2deg(zd[0])),
+                   power=float(rr * (d_3d[0] / d_gr[0]) ** 2))
+        return coeff, d_gr / SPEED_OF_LIGHT, ang
 
     def run_ris(self, tx: Transmitter, rx: Receiver, ris, include_direct: bool = True,
                 **kw) -> Channel:

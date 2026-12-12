@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -327,6 +327,27 @@ maps = pg.lsp_map(sim, tx, x, y)              # DS, ASD, ASA, ZSD, ZSA, K, SF, l
         <li><strong>Multi-bounce drifting.</strong> Each ray gets a first-bounce scatterer on its departure direction and a last-bounce scatterer on its arrival direction, with the path length kept. Rays that cannot be split fall back to a single bounce.</li>
       </ul>
       <p>Try it: <a href="../demos/#consistency">spatial consistency demo</a>.</p>
+
+      <h2 id="ground">Ground reflection, polarization and multi-frequency (v1.5, QuaDRiGa parity)</h2>
+      <p>Three switches on the simulation cover the remaining physics of the model core:</p>
+<pre><code>sim = pg.Simulation("UMi", fc=28e9,
+                    ground_reflection="wet-ground",   # TR 38.901 Sec. 7.6.8 (or a Material, a complex
+                                                      # permittivity, "random", False; None = table)
+                    polarization="geometric")         # Jones matrix per ray ("3gpp" = default)
+ch = sim.run(tx, rx)
+ch.path_info["ground_reflection"]                     # column of the ground path (LOS links)
+
+pg.Simulation("TwoRayGR", fc=28e9).run(tx, rx)        # direct path + ground bounce only
+
+chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
+                             method="alternative",    # Sec. 7.6.5.1: shared delays and angles
+                             anchor_fc=2e9)           # default: lowest frequency</code></pre>
+      <ul>
+        <li><strong>Ground reflection.</strong> A path from the mirror image of the receiver in flat ground, with the Fresnel coefficients for parallel and perpendicular polarization and the complex permittivity of the ground (ITU-R P.2040 very-dry, medium-dry and wet ground). Its amplitude relative to the direct path is d<sub>3D</sub>/d<sub>GR</sub>, inside the LOS share of the K-factor. <code>"random"</code> picks the ground type from a spatially consistent field.</li>
+        <li><strong>Geometric polarization.</strong> Each ray gets a power-preserving Jones matrix: a rotation by arccot(&radic;XPR) for the linear cross-polarization, a per-cluster elliptic phase, and one random phase. XPRs scatter around a per-link value from the table. The 3GPP model with four random phases stays the default.</li>
+        <li><strong>Multi-frequency.</strong> <code>method="3gpp"</code> reuses every random draw, so delays and angles scale with the spreads at each carrier (Sec. 7.6.5). <code>method="alternative"</code> keeps the delays and angles of the anchor frequency at every carrier and changes only the cluster powers (Sec. 7.6.5.1), so the same scatterers are seen at every band.</li>
+      </ul>
+      <p>Try it: <a href="../demos/#ground">ground reflection and multi-frequency demo</a>.</p>
 
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>

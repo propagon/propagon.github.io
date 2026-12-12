@@ -25,9 +25,11 @@ MILESTONES = [
      "3-D sum-of-sinusoids fields (exponential, Gaussian, combined), spatially consistent small-scale fading, "
      "absolute time of arrival, sub-path methods, multi-bounce drifting, scatterer channels, path mixing, LSP maps", 
      '<a href="demos/#consistency" style="text-decoration:underline">Spatial consistency demo</a>'),
-    ("1.5", "Polarization, ground reflection, multi-frequency", "wip",
-     "Geometric polarization (Jones), ground-reflection path, two-ray scenarios, frequency-dependent small-scale fading", ""),
-    ("1.6", "Antenna toolbox", "plan",
+    ("1.5", "Polarization, ground reflection, multi-frequency", "done",
+     "Geometric polarization (Jones matrices), TR 38.901 ground-reflection path with ground materials, "
+     "TwoRayGR scenario, alternative multi-frequency method (shared delays and angles)",
+     '<a href="demos/#ground" style="text-decoration:underline">Ground reflection demo</a>'),
+    ("1.6", "Antenna toolbox", "wip",
      "Built-in element and array types, pattern import/export, rotation, combining, sub-arrays, file format", ""),
     ("1.7", "Tracks, layouts and channel tools", "plan",
      "Track generators, network layouts, channel merging, interpolation, quantisation, export, KML", ""),

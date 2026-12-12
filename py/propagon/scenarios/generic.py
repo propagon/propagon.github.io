@@ -193,7 +193,14 @@ def _null():
         PL_model="constant", PL_A=math.inf), name="Null", source="no channel")
 
 
-UTILITY = {"Freespace": _freespace, "LOSonly": _losonly, "Null": _null}
+def _tworay():
+    t = _freespace()
+    t.values.update(ShortName="2R", GR_enabled=1)
+    t.name, t.source = "TwoRayGR", "free-space LOS path plus the TR 38.901 Sec. 7.6.8 ground reflection"
+    return t
+
+
+UTILITY = {"Freespace": _freespace, "LOSonly": _losonly, "Null": _null, "TwoRayGR": _tworay}
 
 
 def utility_scenario(name: str) -> GenericScenario:

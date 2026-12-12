@@ -92,6 +92,7 @@ class ClusterSet:
     n_paths: int
     eta: np.ndarray | None = None  # (N, M, 4) polarization powers (Sec. 7.6.16) or None
     ray_weights: np.ndarray | None = None  # (N, M) power share of each ray in its cluster
+    jones: np.ndarray | None = None  # (N, M, 4) complex polarization matrix (tt, tp, pt, pp)
 
     @property
     def n_clusters(self):
@@ -126,7 +127,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
                       rng: np.random.Generator,
                       polarization_variability: bool = False,
                       random_phase: bool = True, subpath_method: str | None = None,
-                      wideband: dict | None = None, full_draws: bool = False) -> ClusterSet:
+                      wideband: dict | None = None, full_draws: bool = False,
+                      polarization: str = "3gpp", alt: dict | None = None) -> ClusterSet:
     """Draw clusters and rays.
 
     ``lsp`` holds linear values ``DS`` [s], ``ASD``, ``ASA``, ``ZSD``, ``ZSA``
@@ -140,6 +142,20 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     unequal ray powers; ``wideband`` gives ``bandwidth``, ``d_h``, ``d_v``,
     ``wavelength`` and optionally ``m_max`` for the ray count of eq. 7.6-8).
     Default: the table's ``SubpathMethod`` or ``"legacy"``.
+
+    ``polarization``: ``"3gpp"`` (Sec. 7.5 step 10: four random phases and the
+    per-ray XPR) or ``"geometric"`` (Jones-calculus model: a rotation by
+    gamma = arccot(sqrt(XPR)) per ray for the linear XPR, a phase shift
+    kappa = arccot(sqrt(XPR)) per cluster for the elliptic part and a reflection,
+    with one random phase per ray; XPRs drawn around a per-link XPR value
+    (Jaeckel et al., IEEE TAP 2012). Polarization power is preserved.
+
+    ``alt`` switches to the alternative channel generation method for
+    multi-frequency simulations (TR 38.901 Sec. 7.6.5.1, Steps 5'-7'): a dict
+    with the anchor-frequency spreads ``DS0``, ``ASD0``, ``ASA0``, ``ZSD0``,
+    ``ZSA0`` and an integer ``key`` for the per-frequency random draws
+    (cluster shadowing and Steps 8-11). Delays and angles then do not depend
+    on the frequency; only the powers do.
 
     ``full_draws`` draws every per-cluster random variable for all clusters
     before weak clusters are removed, so each variable keeps its index (used for
@@ -169,72 +185,80 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     k_db = lsp["K"] if los else -np.inf
     k_lin = 10 ** (k_db / 10) if los else 0.0
 
-    # Step 5: delays
-    x = rng.random(N)
-    tau = -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
-    order = np.argsort(tau, kind="stable")   # variables stay with their cluster when sorted
-    tau = np.sort(tau - tau.min())
+    if alt is not None:   # TR 38.901 Sec. 7.6.5.1: Steps 5'-7' (multi-frequency)
+        tau, pw, aoa_c, aod_c, zoa_c, zod_c, rng = _alternative_steps(p, lsp, alt, los, k_lin,
+                                                                      los_angles, rng, N)
+        n, full_draws = N, False
 
-    # Step 6: powers
-    z = rng.standard_normal(N)
-    z = (z[order] if full_draws else z) * p.zeta
-    pw = np.exp(-tau * (p.r_tau - 1) / (p.r_tau * ds)) * 10 ** (-z / 10)
-    pw = pw / pw.sum()
-    if los:
-        p_ang = pw / (k_lin + 1)
-        p_ang[0] += k_lin / (k_lin + 1)
-        c_tau = 0.7705 - 0.0433 * k_db + 0.0002 * k_db ** 2 + 0.000017 * k_db ** 3
-        tau = tau / c_tau
+        def draw(fn, *shape):
+            return fn((n,) + shape)
     else:
-        p_ang = pw.copy()
+        # Step 5: delays
+        x = rng.random(N)
+        tau = -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
+        order = np.argsort(tau, kind="stable")   # variables stay with their cluster when sorted
+        tau = np.sort(tau - tau.min())
 
-    keep = p_ang >= p_ang.max() * 10 ** (-25 / 10)
-    if los:
-        keep[0] = True
-    tau, pw, p_ang = tau[keep], pw[keep], p_ang[keep]
-    pw = pw / pw.sum()
-    n = tau.size
-
-    def draw(fn, *shape):
-        """rng draw for the n kept clusters (all N first with full_draws)."""
-        if full_draws:
-            return fn((N,) + shape)[order][keep_idx]
-        return fn((n,) + shape)
-
-    keep_idx = np.flatnonzero(keep)
-
-    # Step 7: angles
-    c_phi = _table(_C_PHI, N)
-    c_theta = _table(_C_THETA, N)
-    if los:
-        c_phi *= 1.1035 - 0.028 * k_db - 0.002 * k_db ** 2 + 0.0001 * k_db ** 3
-        c_theta *= 1.3086 + 0.0339 * k_db - 0.0077 * k_db ** 2 + 0.0002 * k_db ** 3
-    rel = np.maximum(p_ang / p_ang.max(), 1e-12)
-
-    def azimuth(spread, centre):
-        phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
-        xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
-        ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
-        a = xs * phi_p + ys
+        # Step 6: powers
+        z = rng.standard_normal(N)
+        z = (z[order] if full_draws else z) * p.zeta
+        pw = np.exp(-tau * (p.r_tau - 1) / (p.r_tau * ds)) * 10 ** (-z / 10)
+        pw = pw / pw.sum()
         if los:
-            a = a - a[0]
-        return a + centre
+            p_ang = pw / (k_lin + 1)
+            p_ang[0] += k_lin / (k_lin + 1)
+            c_tau = 0.7705 - 0.0433 * k_db + 0.0002 * k_db ** 2 + 0.000017 * k_db ** 3
+            tau = tau / c_tau
+        else:
+            p_ang = pw.copy()
 
-    def zenith(spread, centre, offset=0.0):
-        th_p = -spread * np.log(rel) / c_theta
-        xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
-        ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
-        a = xs * th_p + ys
+        keep = p_ang >= p_ang.max() * 10 ** (-25 / 10)
         if los:
-            a = a - a[0]
+            keep[0] = True
+        tau, pw, p_ang = tau[keep], pw[keep], p_ang[keep]
+        pw = pw / pw.sum()
+        n = tau.size
+
+        def draw(fn, *shape):
+            """rng draw for the n kept clusters (all N first with full_draws)."""
+            if full_draws:
+                return fn((N,) + shape)[order][keep_idx]
+            return fn((n,) + shape)
+
+        keep_idx = np.flatnonzero(keep)
+
+        # Step 7: angles
+        c_phi = _table(_C_PHI, N)
+        c_theta = _table(_C_THETA, N)
+        if los:
+            c_phi *= 1.1035 - 0.028 * k_db - 0.002 * k_db ** 2 + 0.0001 * k_db ** 3
+            c_theta *= 1.3086 + 0.0339 * k_db - 0.0077 * k_db ** 2 + 0.0002 * k_db ** 3
+        rel = np.maximum(p_ang / p_ang.max(), 1e-12)
+
+        def azimuth(spread, centre):
+            phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
+            xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
+            ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
+            a = xs * phi_p + ys
+            if los:
+                a = a - a[0]
             return a + centre
-        return a + centre + offset
 
-    aoa_c = azimuth(lsp["ASA"], los_angles["aoa"])
-    aod_c = azimuth(lsp["ASD"], los_angles["aod"])
-    zoa_centre = 90.0 if o2i else los_angles["zoa"]
-    zoa_c = zenith(lsp["ZSA"], zoa_centre)
-    zod_c = zenith(lsp["ZSD"], los_angles["zod"], p.zod_offset)
+        def zenith(spread, centre, offset=0.0):
+            th_p = -spread * np.log(rel) / c_theta
+            xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
+            ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
+            a = xs * th_p + ys
+            if los:
+                a = a - a[0]
+                return a + centre
+            return a + centre + offset
+
+        aoa_c = azimuth(lsp["ASA"], los_angles["aoa"])
+        aod_c = azimuth(lsp["ASD"], los_angles["aod"])
+        zoa_centre = 90.0 if o2i else los_angles["zoa"]
+        zoa_c = zenith(lsp["ZSA"], zoa_centre)
+        zod_c = zenith(lsp["ZSD"], los_angles["zod"], p.zod_offset)
 
     # Rays, step 8: random coupling within each cluster
     c_zsd = (p.extra or {}).get("c_zsd")
@@ -291,10 +315,73 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     if not random_phase:
         phases[:] = 0.0
     eta = polarization_powers(xpr, rng) if polarization_variability else None
+    jones = None
+    if polarization == "geometric":
+        xpr_lsp = p.xpr_mu + p.xpr_sigma * float(np.ravel(rng.standard_normal(1))[0])
+        x_ray = 10 ** ((xpr_lsp + p.xpr_sigma * draw(lambda sh: rng.standard_normal(sh), M)) / 10)
+        x_cl = 10 ** ((xpr_lsp + p.xpr_sigma * draw(lambda sh: rng.standard_normal(sh))) / 10)
+        g = np.arctan(1.0 / np.sqrt(x_ray))                     # arccot(sqrt(XPR))
+        kap = np.arctan(1.0 / np.sqrt(x_cl))[:, None]
+        e_p, e_m = np.exp(1j * kap), np.exp(-1j * kap)
+        c0 = np.exp(1j * phases[..., 0])                        # one random phase per ray
+        jones = np.stack([np.cos(g) * e_p, np.sin(g) * e_m, np.sin(g) * e_p,
+                          -np.cos(g) * e_m], axis=-1) * c0[..., None]
+        xpr = x_ray
+    elif polarization != "3gpp":
+        raise ValueError("polarization must be '3gpp' or 'geometric'")
 
     return ClusterSet(delays=tau, powers=pw, ray_delays=ray_delays, ray_group=group,
                       aod=aod, aoa=aoa, zod=zod, zoa=zoa, xpr=xpr, phases=phases,
-                      k_factor=k_lin, n_paths=gid, eta=eta, ray_weights=weights)
+                      k_factor=k_lin, n_paths=gid, eta=eta, ray_weights=weights, jones=jones)
+
+
+ALT_R = 1.5   # proportionality factor r of TR 38.901 Sec. 7.6.5.1
+
+
+def _alternative_steps(p, lsp, alt, los, k_lin, los_angles, rng, N):
+    """Steps 5'-7' of TR 38.901 Sec. 7.6.5.1.
+
+    The nominal delays and angles use the anchor-frequency spreads and the
+    shared random draws; cluster shadowing and the later steps use a
+    frequency-specific generator. Returns delays, powers, cluster angles and
+    that generator."""
+    r = ALT_R
+    ds0, asd0, asa0, zsd0, zsa0 = (float(alt[k]) for k in ("DS0", "ASD0", "ASA0", "ZSD0", "ZSA0"))
+    ds, asd, asa, zsd, zsa = (float(lsp[k]) for k in ("DS", "ASD", "ASA", "ZSD", "ZSA"))
+    # Step 5': nominal delays and angles (eqs. in 7.6.5.1)
+    x = np.maximum(rng.random(N), 1e-12)
+    y = rng.standard_normal(N)
+    z = rng.standard_normal(N)
+    v = rng.random(N)
+    w = rng.random(N)
+    tau = -r * ds0 * np.log(x)
+    aod = wrap_deg(-r * asd0 * y)
+    aoa = wrap_deg(-r * asa0 * z)
+
+    def lap(u, spread):
+        return wrap_deg(-r * spread * np.sign(u - 0.5) * np.log(1 - 2 * np.abs(u - 0.5)) / np.sqrt(2))
+
+    zod, zoa = lap(v, zsd0), lap(w, zsa0)
+    if los:
+        tau[0] = aod[0] = aoa[0] = zod[0] = zoa[0] = 0.0
+    # frequency-specific generator: same base draw, different carrier
+    rng_f = np.random.default_rng([int(np.ravel(rng.integers(0, 2 ** 31, size=1))[0]),
+                                   int(alt.get("key", 0)) & 0x7FFFFFFF])
+    # Step 6': cluster powers (7.6.30a-h)
+    g_ds = max(r * ds0 - ds, 0.0) / (ds * r * ds0)
+    g_asd = np.sqrt(max((r * asd0) ** 2 - asd ** 2, 0.0)) / (asd * r * asd0)
+    g_asa = np.sqrt(max((r * asa0) ** 2 - asa ** 2, 0.0)) / (asa * r * asa0)
+    g_zsd = max(r * zsd0 - zsd, 0.0) / (zsd * r * zsd0)
+    g_zsa = max(r * zsa0 - zsa, 0.0) / (zsa * r * zsa0)
+    q = rng_f.standard_normal(N) * p.zeta
+    pw = np.exp(-tau * g_ds - (aod * g_asd / np.sqrt(2)) ** 2 - (aoa * g_asa / np.sqrt(2)) ** 2
+                - np.sqrt(2) * np.abs(zod) * g_zsd - np.sqrt(2) * np.abs(zoa) * g_zsa) * 10 ** (-q / 10)
+    pw = pw / pw.sum()
+    # Step 7': delays and angles (7.6.30i-m)
+    s_t = np.sqrt(1 + k_lin / 2) if los else 1.0
+    s_a = np.sqrt(1 + k_lin) if los else 1.0
+    return (tau * s_t, pw, aoa * s_a + los_angles["aoa"], aod * s_a + los_angles["aod"],
+            zoa * s_a + los_angles["zoa"], zod * s_a + los_angles["zod"], rng_f)
 
 
 def _subclusters(M: int):

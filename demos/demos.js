@@ -194,3 +194,13 @@ runner('sc-run', async () => {
   lineChart($('sc-c3'), { xLabel: 'Distance (m), decorrelation distance 10 m', yLabel: 'Correlation', series: [{ name: 'target', x: r.acf.d, y: r.acf.target }, { name: 'this realisation', x: r.acf.d, y: r.acf.realised, dash: true }, { name: 'estimated from samples', x: r.acf.est_d, y: r.acf.est }] });
   heatmap($('sc-c4'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: '', height: 380 });
 });
+
+runner('gr-run', async () => {
+  const r = await pgCall('ground', { ground: $('gr-g').value, fc_ghz: num('gr-fc'), h_tx: num('gr-ht'), h_rx: num('gr-hr'), scenario: $('gr-sc').value, seed: num('gr-seed') });
+  const eps = r.eps[0] + (r.eps[1] < 0 ? ' − j' : ' + j') + Math.abs(r.eps[1]);
+  kpi('gr-kpi', [[eps, 'ground permittivity'], [r.brewster + '°', 'Brewster angle (grazing)'], [(r.breakpoint / 1000).toFixed(r.breakpoint < 1e4 ? 2 : 0) + ' km', 'two-ray breakpoint 4 h_BS h_UE / λ'], ['v' + r.version, 'Propagon']]);
+  lineChart($('gr-c1'), { xLabel: 'Distance (m)', yLabel: 'Relative to free space (dB)', xLog: true, series: [{ name: 'vertical (V-V)', x: r.d, y: r.vv }, { name: 'horizontal (H-H)', x: r.d, y: r.hh }] });
+  lineChart($('gr-c2'), { xLabel: 'Grazing angle (deg)', yLabel: '|R|', series: [{ name: 'parallel (vertical)', x: r.grazing, y: r.r_par }, { name: 'perpendicular (horizontal)', x: r.grazing, y: r.r_per }] });
+  lineChart($('gr-c3'), { xLabel: 'Cluster delay (ns)', yLabel: 'Cluster power (dB)', series: r.pdp.map(p => ({ name: p.f + ' GHz', x: p.t, y: p.p, markers: true })) });
+  lineChart($('gr-c4'), { xLabel: 'Carrier (GHz)', yLabel: 'Delay spread (ns)', series: [{ name: 'target (LSP)', x: r.pdp.map(p => p.f), y: r.pdp.map(p => p.ds_target), markers: true }, { name: 'realised from clusters', x: r.pdp.map(p => p.f), y: r.pdp.map(p => p.ds), dash: true, markers: true }] });
+});
