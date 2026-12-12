@@ -819,3 +819,61 @@ def ground(ground="medium-dry-ground", fc_ghz=3.5, h_tx=10.0, h_rx=1.5, scenario
                 eps=[round(e.real, 2), round(e.imag, 2)],
                 breakpoint=round(4 * h_tx * h_rx / lam, 0), pdp=pdp, state=chs[0].state,
                 version=pg.__version__)
+
+
+def toolbox(kind="3gpp-3d", hpbw_az=65.0, hpbw_el=30.0, rear_db=-20.0, tilt=6.0, M=4, N=4,
+            steer_az=20.0, fc_ghz=3.5, res=2.0):
+    """v1.6 antenna toolbox: pattern of a generated array, steered beam, cuts,
+    directivity and beamwidths, and the QDANT text of the element."""
+    from propagon import arrayant as aa
+    fc = float(fc_ghz) * 1e9
+    M, N = int(M), int(N)
+    if kind == "3gpp-3d":
+        a = aa.generate("3gpp-3d", M=M, N=N, fc=fc, pol=1, res_deg=res)
+    elif kind == "3gpp-mmw":
+        a = aa.generate("3gpp-mmw", M=M, N=N, fc=fc, pol=1, Mg=1, Ng=2, res_deg=res)
+    elif kind == "custom":
+        a = aa.generate("custom", hpbw_az_deg=hpbw_az, hpbw_el_deg=hpbw_el,
+                        rear_gain=10 ** (rear_db / 10), res_deg=res, fc=fc)
+    elif kind == "3gpp-macro":
+        a = aa.generate("3gpp-macro", hpbw_az_deg=hpbw_az, hpbw_el_deg=max(hpbw_el, 2.0),
+                        front_back_db=-rear_db, tilt_deg=tilt, res_deg=res, fc=fc)
+    elif kind == "multi":
+        a = aa.generate("multi", n=M, tilt_deg=tilt, fc=fc, res_deg=res)
+    elif kind == "parabolic":
+        a = aa.generate("parabolic", radius_m=max(hpbw_az, 1.0) / 100.0, fc=fc, res_deg=res)
+    else:
+        a = aa.generate(kind, res_deg=res, fc=fc)
+    a.fc = fc
+    comb = a.combine() if (a.n_elements > 1 or a.coupling is not None) else a
+    E, A = np.meshgrid(comb.elevation, comb.azimuth, indexing="ij")
+    if comb.n_patterns > 1:   # steer: conjugate weights towards (steer_az, -tilt)
+        ft0, fp0 = comb.field_local(np.pi / 2 + np.deg2rad(tilt), np.deg2rad(steer_az))
+        w = np.conj(ft0) / np.linalg.norm(ft0)
+        ft = np.einsum("pea,p->ea", comb.e_theta, w)
+        fp = np.einsum("pea,p->ea", comb.e_phi, w)
+    else:
+        ft, fp = comb.e_theta[0], comb.e_phi[0]
+    P = np.abs(ft) ** 2 + np.abs(fp) ** 2
+    beam = aa.PatternArray(ft[None], fp[None], comb.elevation, comb.azimuth, fc=fc)
+    w_s = beam._solid_weights()
+    dir_dbi = 10 * np.log10(P.max() / ((P * w_s).sum() / (4 * np.pi)))
+    G = 10 * np.log10(P / ((P * w_s).sum() / (4 * np.pi)) + 1e-12)
+    bw = beam.beamwidth()
+    i = int(np.argmin(np.abs(comb.elevation - np.deg2rad(bw["pointing"][1]))))
+    j = int(np.argmin(np.abs(comb.azimuth - np.deg2rad(bw["pointing"][0]))))
+    import tempfile
+    small = a.sub_array([0]).set_grid(res_deg=15)
+    small.coupling = None
+    with tempfile.NamedTemporaryFile("r", suffix=".qdant", delete=False) as fh:
+        pass
+    aa.write_qdant(fh.name, small)
+    qd = open(fh.name).read()
+    step = max(1, int(round(4 / res)))
+    return dict(az=_f(np.rad2deg(comb.azimuth), 1), el=_f(np.rad2deg(comb.elevation), 1),
+                cut_az=_f(np.maximum(G[i], -40), 2), cut_el=_f(np.maximum(G[:, j], -40), 2),
+                map=dict(x=_f(np.rad2deg(comb.azimuth[::step]), 1), y=_f(np.rad2deg(comb.elevation[::step]), 1),
+                         z=[_f(np.maximum(r, -30), 1) for r in G[::step, ::step]]),
+                directivity=round(float(dir_dbi), 2), hpbw_az=round(bw["azimuth"], 1),
+                hpbw_el=round(bw["elevation"], 1), pointing=bw["pointing"],
+                elements=a.n_elements, ports=a.n_ports, qdant=qd[:4000], version=pg.__version__)

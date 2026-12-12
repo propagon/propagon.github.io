@@ -29,9 +29,11 @@ MILESTONES = [
      "Geometric polarization (Jones matrices), TR 38.901 ground-reflection path with ground materials, "
      "TwoRayGR scenario, alternative multi-frequency method (shared delays and angles)",
      '<a href="demos/#ground" style="text-decoration:underline">Ground reflection demo</a>'),
-    ("1.6", "Antenna toolbox", "wip",
-     "Built-in element and array types, pattern import/export, rotation, combining, sub-arrays, file format", ""),
-    ("1.7", "Tracks, layouts and channel tools", "plan",
+    ("1.6", "Antenna toolbox", "done",
+     "Pattern-based arrays (any pattern, position and coupling), 19 generators, rotation, combining, "
+     "sub-arrays, gain and beamwidth analysis, measured-pattern import, QDANT files",
+     '<a href="demos/#toolbox" style="text-decoration:underline">Antenna toolbox demo</a>'),
+    ("1.7", "Tracks, layouts and channel tools", "wip",
      "Track generators, network layouts, channel merging, interpolation, quantisation, export, KML", ""),
     ("1.8", "Scenario library and TDL/CDL", "plan",
      "36.873, 37.885, mmMAGIC, WINNER, MIMOSA, NTN and measurement-based tables; TDL/CDL generation", ""),

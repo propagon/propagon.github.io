@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -348,6 +348,24 @@ chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
         <li><strong>Multi-frequency.</strong> <code>method="3gpp"</code> reuses every random draw, so delays and angles scale with the spreads at each carrier (Sec. 7.6.5). <code>method="alternative"</code> keeps the delays and angles of the anchor frequency at every carrier and changes only the cluster powers (Sec. 7.6.5.1), so the same scatterers are seen at every band.</li>
       </ul>
       <p>Try it: <a href="../demos/#ground">ground reflection and multi-frequency demo</a>.</p>
+
+      <h2 id="toolbox">Antenna toolbox (v1.6, QuaDRiGa parity)</h2>
+      <p><code>PatternArray</code> describes an antenna by sampled far-field patterns (theta and phi components on an elevation by azimuth grid), element positions anywhere in 3-D and a coupling matrix from elements to ports. It works wherever the analytic <code>AntennaArray</code> does:</p>
+<pre><code>from propagon import arrayant as aa
+bs = aa.generate("3gpp-mmw", M=4, N=4, Mg=2, Ng=2, fc=28e9,
+                 pol=6, tilt_deg=6)            # TR 38.901 multi-panel, K = M sub-arrays
+macro = aa.generate("3gpp-macro", tilt_deg=8)   # TR 36.814 sector antenna
+beam = aa.generate("custom", hpbw_az_deg=40, hpbw_el_deg=20, rear_gain=1e-3)
+ue = aa.generate("lhcp-rhcp-dipole")            # circular polarization, two ports
+dish = aa.generate("parabolic", radius_m=0.3, fc=20e9, pol=5)
+meas = aa.import_pattern(f_theta, f_phi, az, el, fc=3.5e9)   # measured patterns
+
+a = bs.rotate(z_deg=30)                         # also usage="pattern" / "polarization"
+a.combine(); a.append(ue); a.sub_array([0, 1]); a.set_grid(res_deg=2)
+a.directivity_dbi(); a.gain_dbi(); a.beamwidth(); a.normalize_gain()
+pg.write_qdant("bs.qdant", a); arrays, layout = pg.read_qdant("bs.qdant")
+tx = pg.Transmitter([0, 0, 25], array=a)</code></pre>
+      <p>Generators: omni, short and half-wave dipoles, patch, custom, parametric, multi (stacked column with electrical tilt), 3gpp-macro, 3gpp-3d (six polarization options of TR 36.873), 3gpp-mmw, parabolic (V, H, LHCP, RHCP, dual), xpol, LHCP/RHCP crossed dipoles, ula2/4/8. Fields between grid points are interpolated linearly or with SLERP (amplitude linear, phase on the shortest arc). Try it: <a href="../demos/#toolbox">antenna toolbox demo</a>.</p>
 
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>

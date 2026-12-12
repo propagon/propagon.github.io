@@ -204,3 +204,20 @@ runner('gr-run', async () => {
   lineChart($('gr-c3'), { xLabel: 'Cluster delay (ns)', yLabel: 'Cluster power (dB)', series: r.pdp.map(p => ({ name: p.f + ' GHz', x: p.t, y: p.p, markers: true })) });
   lineChart($('gr-c4'), { xLabel: 'Carrier (GHz)', yLabel: 'Delay spread (ns)', series: [{ name: 'target (LSP)', x: r.pdp.map(p => p.f), y: r.pdp.map(p => p.ds_target), markers: true }, { name: 'realised from clusters', x: r.pdp.map(p => p.f), y: r.pdp.map(p => p.ds), dash: true, markers: true }] });
 });
+
+let tb2Xml = '';
+runner('tb2-run', async () => {
+  const r = await pgCall('toolbox', { kind: $('tb2-k').value, hpbw_az: num('tb2-az'), hpbw_el: num('tb2-el'), rear_db: num('tb2-rear'), tilt: num('tb2-tilt'), M: num('tb2-m'), N: num('tb2-n'), steer_az: num('tb2-st') });
+  kpi('tb2-kpi', [[r.directivity + ' dBi', 'directivity'], [r.hpbw_az + '° / ' + r.hpbw_el + '°', 'half-power width, az / el'], [r.pointing[0].toFixed(0) + '°, ' + r.pointing[1].toFixed(0) + '°', 'beam direction, az / el'], [r.elements + ' / ' + r.ports, 'elements / ports'], ['v' + r.version, 'Propagon']]);
+  lineChart($('tb2-c1'), { xLabel: 'Azimuth (deg)', yLabel: 'Gain (dBi)', series: [{ name: 'gain', x: r.az, y: r.cut_az }] });
+  lineChart($('tb2-c2'), { xLabel: 'Elevation (deg)', yLabel: 'Gain (dBi)', series: [{ name: 'gain', x: r.el, y: r.cut_el }] });
+  heatmap($('tb2-c3'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'Azimuth (deg)', yLabel: 'Elevation (deg)', unit: 'dBi' });
+  tb2Xml = r.qdant;
+  $('tb2-xml').textContent = r.qdant.replace(/></g, '>\n<');
+});
+$('tb2-dl').addEventListener('click', () => {
+  if (!tb2Xml) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([tb2Xml], { type: 'application/xml' }));
+  a.download = 'propagon-element.qdant'; a.click(); URL.revokeObjectURL(a.href);
+});
