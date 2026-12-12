@@ -115,3 +115,14 @@ runner('f3-run', async () => {
   lineChart($('f3-c3'), { xLog: true, xLabel: '2-D distance (m)', yLabel: 'P(LOS)', yRange: [0, 1.02], series: Object.keys(r.plos).map(k => ({ name: 'Vegetation: ' + k, x: r.d, y: r.plos[k] })) });
   lineChart($('f3-c4'), { xLabel: 'Delay spread (ns)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: $('f3-scen').value + ' at ' + num('f3-fc') + ' GHz', x: r.ds_cdf, y: r.cdf }] });
 });
+
+runner('nt-run', async () => {
+  const r = await pgCall('ntn', { environment: $('nt-env').value, band: $('nt-band').value, altitude_km: num('nt-alt'), max_elevation: num('nt-el'), seed: num('nt-seed') });
+  const losShare = r.los.reduce((a, b) => a + b, 0) / r.los.length;
+  kpi('nt-kpi', [['±' + r.max_doppler + ' kHz', 'max Doppler (above 10 deg)'], [r.doppler_rate + ' Hz/s', 'max Doppler rate'], [r.duration + ' min', 'pass above 10 deg'], [(100 * losShare).toFixed(0) + ' %', 'time in LOS'], [r.faraday + ' deg', 'Faraday rotation'], ['v' + r.version, 'Propagon']]);
+  lineChart($('nt-c1'), { xLabel: 'Time from closest approach (s)', yLabel: 'Gain (dB)', unit: 'dB', series: [{ name: 'channel gain', x: r.t, y: r.gain }] });
+  lineChart($('nt-c2'), { xLabel: 'Time from closest approach (s)', yLabel: 'Doppler (kHz)', unit: 'kHz', series: [{ name: 'Doppler', x: r.t, y: r.doppler }] });
+  lineChart($('nt-c3'), { xLabel: 'Elevation (deg)', yLabel: 'Path loss (dB)', unit: 'dB', series: [{ name: 'free space', x: r.e, y: r.fspl, dash: true }, { name: 'LOS (+gas, scint.)', x: r.e, y: r.los_pl }, { name: 'NLOS (+clutter)', x: r.e, y: r.nlos_pl }] });
+  const nm = { dense_urban: 'Dense urban', urban: 'Urban', suburban_rural: 'Suburban / rural' };
+  lineChart($('nt-c4'), { xLabel: 'Elevation (deg)', yLabel: 'P(LOS)', yRange: [0, 1.02], series: Object.keys(r.plos).map(k => ({ name: nm[k], x: r.e, y: r.plos[k] })) });
+});

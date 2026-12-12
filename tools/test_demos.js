@@ -1,0 +1,43 @@
+// Runs every demo on /demos/ in headless Chromium with the real Pyodide runtime.
+//
+// The page loads Pyodide from cdn.jsdelivr.net; this script serves those files from a
+// local copy instead, so it also works where the CDN is unreachable:
+//   curl -L https://github.com/pyodide/pyodide/releases/download/0.29.5/pyodide-0.29.5.tar.bz2 \
+//     | tar xjf - -C /tmp/pyodist --wildcards 'pyodide/numpy-*' 'pyodide/pyodide.*' \
+//       'pyodide/python_stdlib.zip' 'pyodide/pyodide-lock.json' 'pyodide/package.json'
+//   python -m http.server 8765        # from the repository root
+//   PYODIDE_DIR=/tmp/pyodist/pyodide node tools/test_demos.js [button ids...]
+// Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors.
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1300, height: 900 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push('pageerror ' + e.message));
+  await page.route('https://cdn.jsdelivr.net/pyodide/v0.29.5/full/**', async route => {
+    const f = path.join(DIST, new URL(route.request().url()).pathname.split('/full/')[1]);
+    if (!fs.existsSync(f)) { console.log('missing', f); return route.abort(); }
+    const ct = f.endsWith('.wasm') ? 'application/wasm' : f.endsWith('.js') || f.endsWith('.mjs') ? 'application/javascript' : f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
+    route.fulfill({ body: fs.readFileSync(f), contentType: ct, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto('http://localhost:8765/demos/');
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.$$eval('button[id$="-run"]', bs => bs.map(b => b.id));
+  for (const id of ids) {
+    const pre = id.split('-')[0];
+    const t0 = Date.now();
+    await page.click('#' + id);
+    try {
+      await page.waitForFunction(p => { const c = document.querySelector('#' + p + '-c1') || document.querySelector('[id^="' + p + '-c"]'); return c && c.querySelector('svg'); }, pre, { timeout: 240000 });
+      const kpi = await page.$eval('#' + pre + '-kpi', e => e.innerText).catch(() => '');
+      console.log('OK', id, ((Date.now() - t0) / 1000).toFixed(1) + 's', kpi.replace(/\n/g, ' | ').slice(0, 300));
+    } catch (e) { console.log('FAIL', id, e.message.split('\n')[0]); }
+    const st = await page.$eval('[data-runtime-status]', e => e.textContent);
+    if (/error|Error/.test(st)) console.log('status:', st);
+  }
+  if (ids.includes('nt-run')) { const el = await page.$('#ntn'); await el.screenshot({ path: 'ntn.png' }); }
+  console.log('errors:', errors.slice(0, 10));
+  await browser.close();
+})();

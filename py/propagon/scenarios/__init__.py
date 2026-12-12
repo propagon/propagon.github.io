@@ -15,3 +15,6 @@ from .tr38901 import (  # noqa: F401
     get_scenario,
     o2i_loss,
 )
+from .tr38811 import NTN, NTN_SCENARIOS  # noqa: F401,E402
+
+SCENARIOS.update(NTN_SCENARIOS)

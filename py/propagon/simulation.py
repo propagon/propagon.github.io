@@ -175,6 +175,13 @@ class Simulation:
         d2 = s_UE L with s from Table 7.6-13-1 (UMa, UMi, InH, InF).
     polarization_variability: apply the per-ray polarization power
         variability of TR 38.901 Sec. 7.6.16 (N(0, 3^2) dB per component).
+    faraday_rotation: rotate the polarization of every path by the Faraday
+        angle psi = 108 / f^2 deg (TR 38.811 Sec. 6.8.2). ``None`` (default)
+        turns it on for satellite (NTN) scenarios only.
+
+    NTN scenarios (TR 38.811, e.g. ``"NTN-Urban"``) take their gaseous
+    absorption on the slant path from the scenario (eq. 6.6-8) instead of
+    per metre of path, and their indoor users get the building entry loss.
 
     TR 38.901 covers 0.5-100 GHz. Above 100 GHz (a warning says so) the
     delay/angle-spread tables are held at their 100 GHz values, the path-loss
@@ -185,7 +192,8 @@ class Simulation:
     def __init__(self, scenario="UMa", fc: float = 3.5e9, seed: int | None = None,
                  spherical_waves: bool = False, atmosphere="standard", visibility=None,
                  release: int | None = None, n_clusters=None,
-                 polarization_variability: bool = False, near_field: str = "geometric"):
+                 polarization_variability: bool = False, near_field: str = "geometric",
+                 faraday_rotation=None):
         self.scenario: Scenario = get_scenario(scenario, release)
         self.fc = float(fc)
         if not 0.5e9 <= self.fc <= 1e12:
@@ -218,8 +226,12 @@ class Simulation:
                 raise ValueError("atmosphere must be 'standard', a dict or None")
             atmosphere = dict(STANDARD_ATMOSPHERE)
         self.atmosphere = atmosphere
-        self.gamma_db_per_m = (0.0 if atmosphere is None else
+        slant = getattr(self.scenario, "slant_path", False)
+        self.gamma_db_per_m = (0.0 if atmosphere is None or slant else
                                float(specific_attenuation(self.fc_ghz, **atmosphere)) / 1e3)
+        if faraday_rotation is None:
+            faraday_rotation = bool(getattr(self.scenario, "faraday", False))
+        self.faraday_rotation = bool(faraday_rotation)
         self.fields = FieldBank(seed)
 
     @property
@@ -253,6 +265,9 @@ class Simulation:
         h_ut = P[:, 2]
 
         indoor = bool(rx.indoor) and not sc.indoor
+        bel = indoor and getattr(sc, "o2i_mode", None) == "bel"
+        if bel:  # NTN: outdoor LOS/NLOS state plus building entry loss
+            indoor = False
         if indoor:
             d_in = rx.d2d_in
             if d_in is None:
@@ -293,6 +308,9 @@ class Simulation:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
             loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
                                    release=getattr(sc, "release", 19), model=model)
+        elif bel:
+            el = float(np.rad2deg(np.arctan2(h_bs[0] - h_ut[0], d2d[0])))
+            loss = loss + sc.entry_loss(self.fc_ghz, el, rng, thermally_efficient=rx.high_loss)
         elif rx.in_car is not None:
             loss = loss + car_loss(rng, rx.in_car == "metallized")
         return dict(state=state, los=los, params=params, lsp=lsp, loss_db=np.asarray(loss),
@@ -335,8 +353,18 @@ class Simulation:
         T = rx.track.n_snapshots
         P = rx.track.positions
         Ptx = tx.positions(T)
-        rel = P - Ptx  # segmentation by distance travelled relative to the TX
-        s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(rel, axis=0), axis=1))])
+        if getattr(self.scenario, "slant_path", False):
+            # NTN: the LSPs live at the user, and the platform's motion only changes the
+            # elevation; start a new segment every 5 deg of elevation change (Tables 6.7.2
+            # are given every 10 deg) or every segment_length metres the user travels.
+            s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+            d = Ptx - P
+            el = np.rad2deg(np.arctan2(d[:, 2], np.hypot(d[:, 0], d[:, 1])))
+            s = s + (segment_length or 0.0) / 5.0 * np.concatenate(
+                [[0.0], np.cumsum(np.abs(np.diff(el)))])
+        else:
+            rel = P - Ptx  # segmentation by distance travelled relative to the TX
+            s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(rel, axis=0), axis=1))])
         if segment_length is None or s[-1] <= 1.5 * segment_length:
             seg = self._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk)
             seg["channel"].segments = [dict(start=0, stop=T, state=seg["ls"]["state"],
@@ -349,40 +377,60 @@ class Simulation:
         for k, s0 in enumerate(starts):
             s1 = starts[k + 1] + ovl if k + 1 < len(starts) else s[-1] + 1e-9
             idx = np.flatnonzero((s >= s0 - 1e-9) & (s <= s1))
-            w = np.ones(idx.size)
+            f_in = np.ones(idx.size)
+            f_out = np.ones(idx.size)
             if k > 0:  # fade in
                 u = np.clip((s[idx] - s0) / ovl, 0, 1)
-                w *= np.sin(0.5 * np.pi * u) ** 2
+                f_in = np.sin(0.5 * np.pi * u) ** 2
             if k + 1 < len(starts):  # fade out
                 u = np.clip((s[idx] - starts[k + 1]) / ovl, 0, 1)
-                w *= np.cos(0.5 * np.pi * u) ** 2
+                f_out = np.cos(0.5 * np.pi * u) ** 2
             rng = self._link_rng(tx, rx) if k == 0 else self._segment_rng(tx, rx, k)
             out = self._segment(tx, rx, idx, rng, max_chunk)
-            segs.append((idx, w, out))
+            segs.append((idx, f_in * f_out, out, f_in, f_out))
+        # Paths of neighbouring segments are independent and are cross-faded in power
+        # (amplitude sqrt(w)). The LOS path is the same deterministic path in two LOS
+        # segments, so there it is cross-faded in amplitude (w) to keep its power flat.
+        los = [o["channel"].state == "LOS" for _, _, o, _, _ in segs]
+        los_amp = []
+        for k, (_, _, _, f_in, f_out) in enumerate(segs):
+            a_in = f_in if k > 0 and los[k - 1] else np.sqrt(f_in)
+            a_out = f_out if k + 1 < len(segs) and los[k + 1] else np.sqrt(f_out)
+            los_amp.append(a_in * a_out)
+        segs = [(idx, w, o) for idx, w, o, _, _ in segs]
 
-        # two path banks: even segments use bank A, odd segments bank B
-        nA = max(o["channel"].n_paths for k, (_, _, o) in enumerate(segs) if k % 2 == 0)
-        nB = max([o["channel"].n_paths for k, (_, _, o) in enumerate(segs) if k % 2 == 1] or [0])
+        # Column 0 holds the LOS path (if any segment is LOS), so the same deterministic
+        # path stays one path through the cross-fades. The NLOS paths use two banks:
+        # even segments bank A, odd segments bank B.
+        has_los = [o["channel"].state == "LOS" for _, _, o in segs]
+        L = 1 if any(has_los) else 0
+        n_nlos = [o["channel"].n_paths - (1 if h else 0) for (_, _, o), h in zip(segs, has_los)]
+        nA = max(n for k, n in enumerate(n_nlos) if k % 2 == 0)
+        nB = max([n for k, n in enumerate(n_nlos) if k % 2 == 1] or [0])
         ch0 = segs[0][2]["channel"]
         Ur, Sr = ch0.coeff.shape[1:3]
-        coeff = np.zeros((T, Ur, Sr, nA + nB), dtype=complex)
-        delays = np.zeros((T, nA + nB))
+        coeff = np.zeros((T, Ur, Sr, L + nA + nB), dtype=complex)
+        delays = np.zeros((T, L + nA + nB))
         lin = np.zeros(T)
         for k, (idx, w, out) in enumerate(segs):
             c = out["channel"]
-            off = 0 if k % 2 == 0 else nA
-            sl = slice(off, off + c.n_paths)
-            coeff[idx, :, :, sl] += np.sqrt(w)[:, None, None, None] * c.coeff
-            delays[idx, sl] = np.where(w[:, None] > 0, c.delays, delays[idx, sl])
+            first = 1 if has_los[k] else 0
+            if has_los[k]:
+                coeff[idx, :, :, 0] += los_amp[k][:, None, None] * c.coeff[..., 0]
+                delays[idx, 0] = np.where(w > 0, c.delays[:, 0], delays[idx, 0])
+            off = L + (0 if k % 2 == 0 else nA)
+            sl = slice(off, off + n_nlos[k])
+            coeff[idx, :, :, sl] += np.sqrt(w)[:, None, None, None] * c.coeff[..., first:]
+            delays[idx, sl] = np.where(w[:, None] > 0, c.delays[:, first:], delays[idx, sl])
             # hold delays of a bank before/after its active range at the edge value
-            delays[: idx[0], sl] = np.where(delays[: idx[0], sl] == 0, c.delays[0], delays[: idx[0], sl])
+            delays[: idx[0], sl] = np.where(delays[: idx[0], sl] == 0, c.delays[0, first:],
+                                            delays[: idx[0], sl])
             lin[idx] += w * 10 ** (-c.loss_db / 10)
-        for b0, nb in ((0, nA), (nA, nB)):  # fill remaining zeros with the last valid delay
-            for p in range(b0, b0 + nb):
-                col = delays[:, p]
-                good = col > 0
-                if good.any():
-                    delays[:, p] = np.interp(np.arange(T), np.flatnonzero(good), col[good])
+        for p in range(L + nA + nB):  # fill remaining zeros with the last valid delay
+            col = delays[:, p]
+            good = col > 0
+            if good.any():
+                delays[:, p] = np.interp(np.arange(T), np.flatnonzero(good), col[good])
         ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times,
                      rx_positions=P, tx_position=tx.position, state=ch0.state, los=ch0.los,
                      loss_db=-10 * np.log10(lin + 1e-300), lsp=ch0.lsp,
@@ -407,7 +455,8 @@ class Simulation:
                                  spherical_waves=self.spherical_waves,
                                  atmosphere=self.atmosphere, visibility=self.visibility,
                                  n_clusters=self.n_clusters, near_field=self.near_field,
-                                 polarization_variability=self.polarization_variability)
+                                 polarization_variability=self.polarization_variability,
+                                 faraday_rotation=self.faraday_rotation)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -480,8 +529,18 @@ class Simulation:
             ph = ph * np.sqrt(cl.eta.reshape(R, 4))
         ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
 
+        if self.faraday_rotation:  # TR 38.811 eq. (6.8-1): F_r post-multiplies the TX field
+            psi = np.deg2rad(108.0 / self.fc_ghz ** 2)
+            c_f, s_f = np.cos(psi), np.sin(psi)
+
+            def tx_field(u, Rt):
+                a, b = tx_arr.field_gcs(u, Rt)
+                return c_f * a - s_f * b, s_f * a + c_f * b
+        else:
+            tx_field = tx_arr.field_gcs
+
         def tx_terms(uD, Rt, Et, origin=None, rt=None):
-            ftt, ftp = tx_arr.field_gcs(uD, Rt)
+            ftt, ftp = tx_field(uD, Rt)
             if self.spherical_waves:  # exact distance from each TX element to its scatterer
                 if origin.ndim == 1:                                  # static TX
                     de = np.linalg.norm(scat_tx[:, None] - (origin + Et)[None], axis=-1)
@@ -546,7 +605,7 @@ class Simulation:
             dist = np.linalg.norm(v, axis=1)
             uA = v / dist[:, None]
             frt, frp = rx_arr.field_gcs(uA, R_rx)            # (T, U)
-            ftt_l, ftp_l = tx_arr.field_gcs(-uA, R_tx)       # (T, S)
+            ftt_l, ftp_l = tx_field(-uA, R_tx)               # (T, S)
             pol = frt[:, :, None] * ftt_l[:, None] - frp[:, :, None] * ftp_l[:, None]
             if self.spherical_waves:
                 pt = Ptx[:, None, None] + E_tx[:, None]                   # (T,1,S,3)
