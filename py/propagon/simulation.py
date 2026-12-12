@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import backend as _backend
+
 from .absorption import STANDARD_ATMOSPHERE, specific_attenuation
 from .antenna import AntennaArray
 from .clusters import ClusterSet, generate_clusters
@@ -96,20 +98,21 @@ class Channel:
         return self.coeff.shape
 
     def frequency_response(self, bandwidth: float, n_subcarriers: int, snapshots=None,
-                           excess_delay: bool = True):
+                           excess_delay: bool = True, as_numpy: bool = True):
         """Frequency response ``(T, F, n_rx, n_tx)`` over ``n_subcarriers`` across ``bandwidth``.
 
         With ``excess_delay`` the propagation delay of the first path is
-        removed (sets the timing reference to the earliest arrival).
+        removed (sets the timing reference to the earliest arrival). Runs on
+        the active compute backend (see :func:`propagon.set_backend`); with
+        ``as_numpy=False`` the backend array is returned and stays on the device.
         """
         sel = slice(None) if snapshots is None else snapshots
         c = self.coeff[sel]
         tau = self.delays[sel]
         if excess_delay:
             tau = tau - tau.min(axis=-1, keepdims=True)
-        f = (np.arange(n_subcarriers) - n_subcarriers / 2) * bandwidth / n_subcarriers
-        ph = np.exp(-2j * np.pi * f[None, :, None] * tau[:, None, :])  # (T, F, P)
-        return np.einsum("tusp,tfp->tfus", c, ph)
+        f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
+        return _backend.frequency_response(c, tau, f, as_numpy=as_numpy)
 
     def path_powers(self, snapshot: int = 0):
         """Power per path summed over all antenna pairs, linear."""
@@ -127,12 +130,13 @@ class Channel:
         m = np.sum(p * t)
         return float(np.sqrt(np.sum(p * (t - m) ** 2)))
 
-    def impulse_response(self, sample_rate: float, n_taps: int, snapshot: int = 0):
+    def impulse_response(self, sample_rate: float, n_taps: int, snapshot: int = 0,
+                         as_numpy: bool = True):
         """Band-limited (sinc) tapped delay line ``(n_rx, n_tx, n_taps)``."""
-        tau = self.delays[snapshot] - self.delays[snapshot].min()
-        k = np.arange(n_taps)
-        s = np.sinc(k[None, :] - tau[:, None] * sample_rate)  # (P, taps)
-        return np.einsum("usp,pk->usk", self.coeff[snapshot], s)
+        h = _backend.impulse_response(self.coeff[snapshot:snapshot + 1],
+                                      self.delays[snapshot:snapshot + 1], sample_rate, n_taps,
+                                      as_numpy=as_numpy)
+        return h[0]
 
     def save(self, path: str):
         np.savez_compressed(path, coeff=self.coeff, delays=self.delays, fc=self.fc,

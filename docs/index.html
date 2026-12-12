@@ -29,14 +29,18 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
-      <p>Propagon needs Python 3.10 or newer and NumPy. Until the first PyPI release, install it from GitHub:</p>
+      <p>Propagon needs Python 3.10 or newer and NumPy. Version 1.0 is packaged for PyPI:</p>
+<pre><code>pip install propagon                # NumPy only
+pip install "propagon[torch]"       # + GPU backend via PyTorch (CUDA, Apple MPS or CPU)
+pip install "propagon[cupy]"        # + GPU backend via CuPy (CUDA 12)</code></pre>
+      <p>If <code>pip install propagon</code> does not find the package yet, the PyPI release is still being published; install from GitHub instead:</p>
 <pre><code>git clone https://github.com/propagon/propagon
 cd propagon
-pip install -e ".[test]"
+pip install -e ".[dev]"
 pytest -q</code></pre>
 
       <h2 id="quick">Quick start</h2>
@@ -236,6 +240,30 @@ rng, dop, rd = mono.range_doppler(400e6, 512)          # range-Doppler map</code
       <p>The 3GPP campaign used the 38.901 tables from before the 7-24 GHz update, so the calibration runs with <code>release=18</code>.</p>
       <p><b>Not modelled yet.</b> UAV targets and aerial UEs (TR 36.777), Highway, Urban grid and HST (TR 37.885), spatial consistency between sensing links, low-power clusters and blockage by targets.</p>
       <p>See the <a href="../demos/#isac" style="text-decoration:underline">sensing demo</a>.</p>
+
+      <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
+      <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>
+<pre><code>import propagon as pg
+pg.available_backends()                      # e.g. {'numpy': ['cpu'], 'torch': ['cpu', 'cuda:0']}
+pg.set_backend("torch", device="cuda", precision="single")   # "numpy" | "torch" | "cupy"
+
+H  = ch.frequency_response(400e6, 3300)                  # on the GPU, returned as NumPy
+Ht = ch.frequency_response(400e6, 3300, as_numpy=False)  # torch.Tensor kept on the GPU
+h  = ch.impulse_response(491.52e6, 256)
+Hb = pg.batch_frequency_response(channels, 100e6, 273)   # many links in one call
+
+with pg.use_backend("numpy"):                            # temporary switch
+    H64 = ch.frequency_response(400e6, 3300)</code></pre>
+      <ul>
+        <li><strong>Backends.</strong> NumPy (default), PyTorch on CUDA, Apple MPS or CPU, and CuPy on CUDA. <code>device</code> defaults to the best one available.</li>
+        <li><strong>Precision.</strong> <code>"double"</code> (complex128) or <code>"single"</code> (complex64). Phases are formed in float64 even in single precision, keeping the result within about 3&times;10<sup>-7</sup> of double precision. Apple MPS has no float64 and always runs in single precision.</li>
+        <li><strong>Where it applies.</strong> <code>Channel.frequency_response</code>, <code>Channel.impulse_response</code>, <code>ISACChannel.frequency_response</code> and <code>range_doppler</code>, and <code>batch_frequency_response</code>.</li>
+        <li><strong>Speed.</strong> The new engine is about 6&times; faster than the plain <code>einsum</code> formula on NumPy (CPU), and about 2.5&times; faster again with PyTorch on a 4-core CPU (example <code>examples/10_gpu.py</code>, 21 &times; 3300 &times; 4 &times; 64 response). We have not yet benchmarked CUDA hardware; the GPU path is covered by the same tests as the CPU path.</li>
+      </ul>
+      <p>Try it: <a href="../demos/#gpu">wideband massive MIMO demo</a>.</p>
+
+      <h2 id="api">API stability</h2>
+      <p>From 1.0.0 Propagon follows semantic versioning. The public API is every name exported from the top-level <code>propagon</code> package and the documented functions of <code>ntn</code>, <code>isac</code>, <code>ris</code>, <code>xlmimo</code>, <code>absorption</code>, <code>backend</code> and <code>calibration</code>. Within 1.x they keep their signatures and meaning; new options arrive as keyword arguments with backwards-compatible defaults. Fixes that change numbers are listed in the changelog. Names that start with an underscore are internal.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>

@@ -506,3 +506,57 @@ def isac(scenario="UMi", target="human", mode="TRP-mono", speed=1.5, wall=False,
                 doppler_hz=round(float(ch.doppler[i]), 1), n_paths=int(ch.n_paths),
                 los=bool(ch.info["links"][0]["los_tx"]), fc=fc / 1e9, mode=ch.mode,
                 version=pg.__version__)
+
+
+def gpu(bandwidth_mhz=400.0, n_sc=1650, rows=4, cols=8, precision="double", seed=1):
+    """v1.0 compute backend: wideband massive-MIMO frequency response with the chunked
+    batched-matrix engine, timed against the plain einsum formula and checked for the
+    single-precision error. In the browser only the NumPy backend exists; on a PC the
+    same call runs on PyTorch or CuPy GPUs."""
+    import time
+    from propagon import backend as B
+
+    sim = pg.Simulation("UMa", fc=3.5e9, seed=int(seed))
+    bs = pg.Transmitter([0, 0, 25], pg.AntennaArray(int(rows), int(cols), "X", "3gpp"))
+    ue = pg.Receiver(pg.Track.linear([80, 40, 1.5], heading=0.0, distance=0.2, speed=3,
+                                     spacing=0.01), pg.AntennaArray(1, 2, "X", "omni"))
+    ch = sim.run(bs, ue)
+    bw, n = bandwidth_mhz * 1e6, int(n_sc)
+    tau = ch.delays - ch.delays.min(axis=-1, keepdims=True)
+    f = B.subcarrier_frequencies(bw, n)
+
+    def best(fn, k=2):
+        out, dt = None, 1e9
+        for _ in range(k):
+            t0 = time.perf_counter()
+            out = fn()
+            dt = min(dt, time.perf_counter() - t0)
+        return out, dt
+
+    def plain():
+        ph = np.exp(-2j * np.pi * f[None, :, None] * tau[:, None, :])
+        return np.einsum("tusp,tfp->tfus", ch.coeff, ph)
+
+    ref, t_einsum = best(plain)
+    with pg.use_backend("numpy", precision="double"):
+        h64 = ch.frequency_response(bw, n)
+    with pg.use_backend("numpy", precision=precision):
+        h, t_sel = best(lambda: ch.frequency_response(bw, n))
+    err = np.abs(h - ref).max(axis=(0, 2, 3)) / np.abs(ref).max()
+    step = max(1, n // 300)
+    fk = f[::step] / 1e6
+    mag = 20 * np.log10(np.abs(h64[:, ::step, 0, 0]) + 1e-30)
+    p_port = 10 * np.log10(np.mean(np.abs(h64[:, ::step]) ** 2, axis=(0, 2)) + 1e-30)  # (F', S)
+    mid = h64[0, n // 2]                                                                # (U, S)
+    sv = np.linalg.svd(mid, compute_uv=False)
+    return dict(
+        shape=list(h.shape), n_paths=int(ch.n_paths), ports=int(ch.coeff.shape[2]),
+        t_einsum=round(t_einsum * 1e3, 1), t_sel=round(t_sel * 1e3, 1),
+        speedup=round(t_einsum / t_sel, 1), precision=precision,
+        max_err=float(f"{float(np.max(np.abs(h64 - ref)) / np.abs(ref).max()):.2e}"),
+        sel_err=float(f"{float(err.max()):.2e}"),
+        f=_f(fk, 2), t=_f(ch.times, 3), mag=[_f(r, 2) for r in mag],
+        port=[_f(p_port[:, s], 2) for s in range(min(4, p_port.shape[1]))],
+        err=_f(np.log10(err[::step] + 1e-16), 2),
+        sv=_f(20 * np.log10(sv / sv.max()), 2),
+        backends=pg.available_backends(), version=pg.__version__)
