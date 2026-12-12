@@ -12,5 +12,7 @@ from .xlmimo import StochasticSNS, Visibility, grip_attenuation_db, rayleigh_dis
 from .absorption import gaseous_loss_db, specific_attenuation, zenith_attenuation_db  # noqa: F401
 from . import absorption, ntn  # noqa: F401
 from .scenarios.tr38811 import NTN  # noqa: F401
+from . import isac  # noqa: F401
+from .isac import ISACChannel, ISACSimulation, SensingNode, SensingTarget, Wall  # noqa: F401
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"

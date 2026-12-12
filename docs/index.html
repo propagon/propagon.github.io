@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -209,6 +209,33 @@ tdl = ntn.ntn_tdl("NTN-TDL-C", 50e-9, fc=2e9, times=t, elevation_deg=50, altitud
         <tr><td>NTN-TDL-A..D and NTN-CDL-A..D with delay, K-factor and elevation scaling</td><td>6.9</td><td><code>ntn.ntn_tdl</code>, <code>ntn.ntn_cdl</code></td></tr>
       </tbody></table>
       <p>Checks: the overhead-pass Doppler equals the Sec. 6.9.2 formula; at 600 km and 2 GHz the orbit gives &plusmn;46.1 kHz and -581 Hz/s against the &plusmn;48 kHz and -544 Hz/s summary of Table 5.3.4.3.2-7 (the Earth's rotation is not modelled). The zenith absorption matches the full P.676 method to about 1 %. Not modelled: the ITU-R P.681 two-state flat-fading model (its parameters are not in TR 38.811) and rain and cloud attenuation (the baseline is clear sky). See the <a href="../demos/#ntn" style="text-decoration:underline">satellite demo</a>.</p>
+
+      <h2 id="isac">Integrated sensing and communication (ISAC, TR 38.901 Clause 7.9)</h2>
+<pre><code>from propagon import ISACSimulation, SensingNode, SensingTarget, Wall
+sim = ISACSimulation("UMi", fc=30e9, walls=[Wall((-50, 30), (50, 30))])   # UMa, UMi, RMa, InH, InF-*
+trp = SensingNode([0, 0, 10], "trp")                    # or "ue"; array=, orientation=, velocity=
+ue = SensingNode([70, 20, 1.5], "ue")
+person = SensingTarget([15, 5, 0], "human", velocity=(-1.5, 0, 0))
+car = SensingTarget([40, -5, 0], "vehicle-5", velocity=(0, 10, 0), orientation=(90, 0, 0))
+mono = sim.run(trp, None, [person], times=t)          # monostatic: same node transmits and receives
+bi = sim.run(trp, ue, [person, car])                    # bistatic
+mono.power_db(0), mono.power_db(-1)                     # target 0 / background
+rng, dop, rd = mono.range_doppler(400e6, 512)          # range-Doppler map</code></pre>
+      <table><thead><tr><th>Feature</th><th>TR 38.901 clause</th><th>Propagon</th></tr></thead><tbody>
+        <tr><td>Sensing targets: human, child, UAV, vehicle, AGV; RCS model 1 and model 2 with one or five scattering points</td><td>7.9.2.1</td><td><code>SensingTarget(kind=)</code>, <code>isac.rcs_db</code></td></tr>
+        <tr><td>Target cross-polarisation matrix (XPR per target type)</td><td>7.9.2.2</td><td>automatic</td></tr>
+        <tr><td>Reference links: TRP-UE, TRP-TRP and UE-UE (TR 38.858 Annex A.3)</td><td>7.9.3</td><td>automatic per node type</td></tr>
+        <tr><td>Target channel: ray coupling (options 1 and 2), RCS-weighted path power, absolute delay, Doppler, reciprocal monostatic channel</td><td>7.9.4.1</td><td><code>coupling="option2"</code></td></tr>
+        <tr><td>Background: bistatic link, or three monostatic reference points</td><td>7.9.4.2</td><td><code>background=True</code></td></tr>
+        <tr><td>Type-2 environment objects (walls): specular rays, LOS blocking</td><td>7.9.5.2</td><td><code>Wall(start, end, z, material)</code></td></tr>
+        <tr><td>Mobile scatterers</td><td>7.9.5.4</td><td><code>mobile_scatterers=(p, v)</code></td></tr>
+        <tr><td>Calibration against the 3GPP campaign (R1-2509126)</td><td>7.9.6</td><td><code>isac_calibration.run_isac_calibration</code></td></tr>
+      </tbody></table>
+      <p><b>Checks.</b> The large-scale coupling loss of TRP monostatic and TRP-TRP sensing is within 1 dB of the 3GPP median for people in UMa and UMi, and the monostatic background is within 2 dB. In the full calibration, the UMa TRP monostatic angle spreads are within about 15 %.</p>
+      <p>Modes with UEs differ by 1 to 10 dB. The companies themselves spread by up to 27 dB there.</p>
+      <p>The 3GPP campaign used the 38.901 tables from before the 7-24 GHz update, so the calibration runs with <code>release=18</code>.</p>
+      <p><b>Not modelled yet.</b> UAV targets and aerial UEs (TR 36.777), Highway, Urban grid and HST (TR 37.885), spatial consistency between sensing links, low-power clusters and blockage by targets.</p>
+      <p>See the <a href="../demos/#isac" style="text-decoration:underline">sensing demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
