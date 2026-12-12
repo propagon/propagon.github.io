@@ -366,6 +366,42 @@
     <p class="tick" style="margin-top:10px">Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
   </section>
 
+  <section class="demo" id="coverage">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · coverage and site planning</span><h2 style="margin-top:8px">Where is the signal, and where should the next mast go?</h2>
+      <p>The fourth 2.0 module turns channels into network maps. A three-sector site stands on JuliaSpace's roof at 1130 S Michigan Ave, Chicago. Propagon then picks extra rooftop sites one at a time, each time taking the roof that improves the goal most:
+      <ul>
+        <li><b>Engines:</b> the ray tracer, or the 3GPP UMa formulas with line of sight taken from the real buildings. The ray tracer is slower but sees reflections and shadows.</li>
+        <li><b>Maps:</b> received power of the best server, which sector or site serves each spot, and SINR before and after planning. SINR counts every other site as interference plus thermal noise.</li>
+        <li><b>Planning goals:</b> share of locations above a power threshold, share with SINR above 0 dB, or mean spectral efficiency.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Engine<select id="cv-e"><option value="raytrace" selected>Ray tracer</option><option value="3gpp">3GPP UMa with map LOS (fast)</option></select></label>
+      <label>Carrier (GHz)<input id="cv-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>Power per sector (dBm)<input id="cv-p" type="number" value="40" min="0" max="60" step="1"></label>
+      <label>Downtilt (deg)<input id="cv-t" type="number" value="10" min="0" max="45" step="1"></label>
+      <label>Bandwidth (MHz)<input id="cv-bw" type="number" value="100" min="5" max="400" step="5"></label>
+      <label>Sites to add<input id="cv-n" type="number" value="3" min="0" max="6" step="1"></label>
+      <label>Goal<select id="cv-o"><option value="coverage" selected>Power above threshold</option><option value="sinr">SINR above 0 dB</option><option value="rate">Mean spectral efficiency</option></select></label>
+      <label>Power threshold (dBm)<input id="cv-th" type="number" value="-80" min="-130" max="-30" step="1"></label>
+      <label>Map resolution<input id="cv-res" type="number" value="22" min="12" max="50" step="2"></label>
+      <button class="btn" type="button" id="cv-run">Run</button>
+    </div>
+    <div class="kpis" id="cv-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Best-server received power, JuliaSpace site only (dBm)</h4><div id="cv-c1"></div></div>
+      <div class="card"><h4>Serving sector (1-3), JuliaSpace site only</h4><div id="cv-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>SINR before planning (dB)</h4><div id="cv-c3"></div></div>
+      <div class="card"><h4>SINR after adding the chosen roofs (dB)</h4><div id="cv-c4"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Goal after each added site</h4><div id="cv-c5"></div></div>
+      <div class="card"><h4>SINR distribution over outdoor locations</h4><div id="cv-c6"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © OpenStreetMap contributors (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

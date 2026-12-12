@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#coverage">Coverage and planning</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -297,6 +297,21 @@ pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</cod
         <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
       <p>See the <a href="../demos/#raytrace" style="text-decoration:underline">ray tracing demo</a>.</p>
+
+      <h2 id="coverage">Coverage and site planning (v1.12, fourth module of 2.0)</h2>
+      <p><code>coverage_map</code> computes received power, best server, SINR, spectral efficiency, line of sight, delay spread and angular spread for any number of sites on a grid of receiver locations. It runs on the ray tracer or on the 3GPP path-loss formulas. With the formulas, line of sight is taken from the map when a scene is given. <code>plan_sites</code> adds base stations one at a time from candidate positions, taking each time the one that improves the goal most.</p>
+<pre><code>import propagon as pg
+
+sites = pg.Site.tri_sector([12, -20, 25], power_dbm=40, downtilt_deg=8)   # TR 38.901 sector antennas
+cov = pg.coverage_map(sites, x, y, fc=3.5e9, scene=scene, method="raytrace",  # or method="3gpp"
+                      bandwidth=100e6, noise_figure_db=7)
+cov.best_rx_dbm, cov.best_server, cov.sinr_db, cov.spectral_efficiency()
+cov.serving("delay_spread"), cov.coverage(rx_dbm=-90), cov.summary()
+
+plan = pg.plan_sites(pg.roof_candidates(scene), x, y, n_sites=3, fc=28e9, scene=scene,
+                     objective="coverage", rx_dbm=-70, existing=sites)
+plan.selected, plan.history, plan.coverage.sinr_db</code></pre>
+      <p>SINR counts every other site on the carrier as a full-load interferer plus thermal noise (-174 dBm/Hz + 10 log10 B + noise figure). Goals for planning are <code>"coverage"</code> (share above a power threshold), <code>"sinr"</code> (share above an SINR threshold) and <code>"rate"</code> (mean spectral efficiency). For the coverage goal the greedy choice is provably within 1 - 1/e of the best set. <a href="../demos/#coverage" style="text-decoration:underline">Run the coverage demo</a>.</p>
 
       <h2 id="terrain">Materials and terrain (v1.11, third module of 2.0)</h2>
       <p>All 38 rows of ITU-R P.2040-4 Table 3 are built in as <code>itu-*</code> materials (concrete, brick, glass, wood, plasterboard, metal, grounds and more, 1 MHz to 450 GHz). The band that contains the carrier is used. Outside every band Propagon uses the nearest one and warns. Walls can be made of several layers. Reflection and transmission come from the characteristic matrix of each layer, so thin glass and boards show their resonances.</p>

@@ -189,6 +189,21 @@ runner('tr-run', async () => {
     { name: 'transmission TE', x: r.ang, y: r.t_te, dash: true }, { name: 'transmission TM', x: r.ang, y: r.t_tm, dash: true, color: '#c8a24a' }] });
 });
 
+runner('cv-run', async () => {
+  const r = await pgCall('coverage', { engine: $('cv-e').value, fc_ghz: num('cv-fc'), power_dbm: num('cv-p'), tilt: num('cv-t'), bandwidth_mhz: num('cv-bw'), n_new: num('cv-n'), objective: $('cv-o').value, threshold: num('cv-th'), res: num('cv-res') });
+  kpi('cv-kpi', [[r.cov0 + ' % → ' + r.cov1 + ' %', 'locations above the power threshold'], [r.sinr_med0 + ' → ' + r.sinr_med1 + ' dB', 'median SINR'], [r.picked.length, 'rooftop sites added'], [r.noise + ' dBm', 'noise power'], [r.t_ms + ' ms', r.n_sites + ' sites x ' + r.n_pts + ' locations'], ['v' + r.version, 'Propagon']]);
+  const site = { x: [r.site[0]], y: [r.site[1]], name: 'JuliaSpace site' };
+  const all = { x: [r.site[0]].concat(r.picked.map(p => p[0])), y: [r.site[1]].concat(r.picked.map(p => p[1])), name: 'JuliaSpace site and added roofs' };
+  const hm = (id, z, unit, pts) => heatmap($(id), { z, x: r.x, y: r.x, xLabel: 'East (m)', yLabel: 'North (m)', unit, polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 380 });
+  hm('cv-c1', r.rx, 'dBm', site);
+  hm('cv-c2', r.server.map(row => row.map(v => v == null ? null : v + 1)), '', site);
+  hm('cv-c3', r.sinr, 'dB', site);
+  hm('cv-c4', r.sinr_after, 'dB', all);
+  const yl = { coverage: 'Share above threshold', sinr: 'Share with SINR > 0 dB', rate: 'Mean bit/s/Hz' }[r.objective];
+  lineChart($('cv-c5'), { xLabel: 'Added rooftop sites', yLabel: yl, series: [{ name: 'greedy plan', x: r.hist.map((_, i) => i), y: r.hist, markers: true }] });
+  lineChart($('cv-c6'), { xLabel: 'SINR (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'JuliaSpace site only', x: r.cdf0, y: r.q }, { name: 'with added roofs', x: r.cdf1, y: r.q }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);

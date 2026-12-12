@@ -675,7 +675,10 @@ class RayTracer:
             if not len(idx):
                 break
             t, tri = self.scene.cast(o[idx], d[idx])
-            face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)], -1)
+            if len(self.faces.tri_face):
+                face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)], -1)
+            else:                                                     # empty scene
+                face = np.full(len(tri), -1)
             if self.use_ground:
                 with np.errstate(divide="ignore", invalid="ignore"):
                     tg = (self.scene.ground_z - o[idx, 2]) / d[idx, 2]
