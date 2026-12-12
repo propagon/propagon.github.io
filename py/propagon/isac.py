@@ -72,7 +72,7 @@ def tables() -> dict:
     """The Clause 7.9 tables (RCS, XPR, background reference points, Table 7.6.9-1)."""
     global _TABLES
     if _TABLES is None:
-        _TABLES = json.loads((Path(__file__).parent / "data" / "tr38901_isac_tables.json").read_text())
+        _TABLES = json.loads((Path(__file__).parent / "data" / "tr38901_isac_tables.json").read_text(encoding="utf-8"))
     return _TABLES
 
 

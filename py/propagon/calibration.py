@@ -59,7 +59,7 @@ def reference(scenario: str, fc_ghz: float, metric: str, release: int = 18):
 
     ``release=19`` reads the Rel-19 campaign (cases ``UMa``/``UMi`` at 6 and
     7 GHz, ``SMa`` and ``SMa-1732`` at 7 GHz)."""
-    ref = json.loads((DATA_R19 if release >= 19 else DATA).read_text())
+    ref = json.loads((DATA_R19 if release >= 19 else DATA).read_text(encoding="utf-8"))
     key = f"{scenario}/{fc_ghz:g}/{metric}"
     return None if key not in ref else np.asarray(ref[key])
 

@@ -39,7 +39,7 @@ _ALIASES = {"denseurban": "dense_urban", "dense urban": "dense_urban", "dense-ur
 def tables() -> dict:
     """The TR 38.811 tables (parsed from the 3GPP Word file)."""
     path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "tr38811_tables.json")
-    with open(path) as fh:
+    with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 

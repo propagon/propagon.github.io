@@ -47,7 +47,7 @@ CASES = {
 def reference(case: str, kind: str, sheet: str, metric: str):
     """Reference 5..95 percentiles, e.g. ``reference("Human-UMa", "LS",
     "TRPmo(t)-6GHz", "coupling_loss")``, or ``None``."""
-    ref = json.loads(DATA.read_text())
+    ref = json.loads(DATA.read_text(encoding="utf-8"))
     v = ref.get(f"{case}/{kind}/{sheet}/{metric}")
     return None if v is None else np.asarray(v)
 
