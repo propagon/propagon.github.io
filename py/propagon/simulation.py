@@ -189,6 +189,19 @@ class Simulation:
         distance is its distance to the nearest wall. Path loss, spreads and
         clusters still follow the scenario's statistics; ray-traced paths
         come with the 2.0 ray tracer.
+    use_3gpp_baseline: strict TR 38.901 baseline mode. Path angles, delays,
+        path loss and shadowing stay at their values at the start of each
+        segment; only the phases rotate with the Doppler shift of each ray
+        (Sec. 7.5 step 11), and array phases use plane waves. Meant for short
+        tracks (a warning is raised beyond 10 m). Default ``False`` uses
+        Propagon's geometric drifting.
+    absolute_delays: ``True`` (default) returns absolute path delays; ``False``
+        removes the LOS delay so the direct path arrives at 0 s.
+    random_initial_phase: ``False`` starts every ray with zero phase
+        (deterministic tests); default ``True`` draws them uniformly.
+    sample_density: samples per half wavelength used by
+        :attr:`samples_per_meter` / :meth:`set_speed` to size tracks
+        (1 is the spatial sampling limit; 2 or more allows interpolation).
 
     NTN scenarios (TR 38.811, e.g. ``"NTN-Urban"``) take their gaseous
     absorption on the slant path from the scenario (eq. 6.6-8) instead of
@@ -204,11 +217,20 @@ class Simulation:
                  spherical_waves: bool = False, atmosphere="standard", visibility=None,
                  release: int | None = None, n_clusters=None,
                  polarization_variability: bool = False, near_field: str = "geometric",
-                 faraday_rotation=None, scene=None):
+                 faraday_rotation=None, scene=None, use_3gpp_baseline: bool = False,
+                 absolute_delays: bool = True, random_initial_phase: bool = True,
+                 sample_density: float = 2.5):
         self.scenario: Scenario = get_scenario(scenario, release)
+        self.use_3gpp_baseline = bool(use_3gpp_baseline)
+        self.absolute_delays = bool(absolute_delays)
+        self.random_initial_phase = bool(random_initial_phase)
+        self.sample_density = float(sample_density)
+        if self.use_3gpp_baseline and spherical_waves:
+            raise ValueError("spherical_waves is not part of the 3GPP baseline model")
         self.scene = scene
         self.fc = float(fc)
-        if not 0.5e9 <= self.fc <= 1e12:
+        fmin = getattr(self.scenario, "fc_min", 0.5) * 1e9
+        if not min(0.5e9, fmin) <= self.fc <= 1e12:
             raise ValueError("fc must be between 0.5 GHz and 1 THz")
         if self.fc > 100e9:
             warnings.warn(f"{self.fc / 1e9:g} GHz is above the 100 GHz range of TR 38.901; "
@@ -249,6 +271,28 @@ class Simulation:
     @property
     def fc_ghz(self):
         return self.fc / 1e9
+
+    @property
+    def samples_per_meter(self) -> float:
+        """Track samples per metre for :attr:`sample_density` samples per half wavelength."""
+        return 2.0 * self.fc * self.sample_density / SPEED_OF_LIGHT
+
+    def set_speed(self, speed_kmh: float, sampling_rate_s: float) -> float:
+        """Choose the sample density so that a terminal at ``speed_kmh`` sampled every
+        ``sampling_rate_s`` seconds gets one snapshot per sample; returns it."""
+        v = speed_kmh / 3.6
+        self.sample_density = SPEED_OF_LIGHT / (2.0 * self.fc * v * sampling_rate_s)
+        return self.sample_density
+
+    def checksum(self) -> int:
+        """Checksum of the simulation settings (changes when any setting changes)."""
+        keys = ("fc", "seed", "spherical_waves", "near_field", "n_clusters",
+                "polarization_variability", "faraday_rotation", "use_3gpp_baseline",
+                "absolute_delays", "random_initial_phase", "sample_density")
+        s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
+                  getattr(self.scenario, "release", None), repr(self.atmosphere),
+                  repr(self.visibility)])
+        return zlib.crc32(s.encode())
 
     # ------------------------------------------------------------------ #
     def _link_rng(self, tx: Transmitter, rx: Receiver) -> np.random.Generator:
@@ -320,6 +364,9 @@ class Simulation:
         u_env = rng.random(2)
         pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
         sf = sf_sigma * x[:, 0]
+        if self.use_3gpp_baseline:  # large-scale parameters frozen at the reference position
+            pl = np.full_like(np.asarray(pl, dtype=float), np.asarray(pl).ravel()[0])
+            sf = np.full_like(sf, sf[0])
         lsp["SF"] = float(sf[0])
         loss = pl - sf  # SF is a power gain: positive SF means a stronger link
         if indoor:
@@ -373,6 +420,11 @@ class Simulation:
         T = rx.track.n_snapshots
         P = rx.track.positions
         Ptx = tx.positions(T)
+        if self.use_3gpp_baseline:
+            moved = max(np.ptp(P, axis=0).max(), np.ptp(Ptx, axis=0).max()) if T > 1 else 0.0
+            if moved > 10.0:
+                warnings.warn("the 3GPP baseline model is meant for movements up to about 10 m; "
+                              f"this track spans {moved:.0f} m", UserWarning, stacklevel=2)
         if getattr(self.scenario, "slant_path", False):
             # NTN: the LSPs live at the user, and the platform's motion only changes the
             # elevation; start a new segment every 5 deg of elevation change (Tables 6.7.2
@@ -476,7 +528,11 @@ class Simulation:
                                  atmosphere=self.atmosphere, visibility=self.visibility,
                                  n_clusters=self.n_clusters, near_field=self.near_field,
                                  polarization_variability=self.polarization_variability,
-                                 faraday_rotation=self.faraday_rotation)
+                                 faraday_rotation=self.faraday_rotation,
+                                 use_3gpp_baseline=self.use_3gpp_baseline,
+                                 absolute_delays=self.absolute_delays,
+                                 random_initial_phase=self.random_initial_phase,
+                                 sample_density=self.sample_density)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -504,7 +560,8 @@ class Simulation:
                           aoa=np.rad2deg(rp), zoa=np.rad2deg(rz))
         cl = generate_clusters(params, ls["lsp"], ls["state"] == "LOS", los_angles,
                                ls["o2i"], rng,
-                               polarization_variability=self.polarization_variability)
+                               polarization_variability=self.polarization_variability,
+                               random_phase=self.random_initial_phase)
 
         lam = wavelength(self.fc)
         k0 = 2 * np.pi / lam
@@ -543,7 +600,8 @@ class Simulation:
         scat_tx = t0p[None] + r_tx[:, None] * uD0          # first-bounce scatterers
         group = cl.ray_group.reshape(R)
         k_lin = cl.k_factor
-        amp_r = np.sqrt(cl.ray_powers().reshape(R)) * np.sqrt(1.0 / (k_lin + 1.0))
+        f_los, f_nlos = _ricean_split(k_lin)
+        amp_r = np.sqrt(cl.ray_powers().reshape(R)) * np.sqrt(f_nlos)
         ph = np.exp(1j * cl.phases.reshape(R, 4))
         if cl.eta is not None:  # polarization power variability (Sec. 7.6.16)
             ph = ph * np.sqrt(cl.eta.reshape(R, 4))
@@ -561,7 +619,7 @@ class Simulation:
 
         def tx_terms(uD, Rt, Et, origin=None, rt=None):
             ftt, ftp = tx_field(uD, Rt)
-            if self.spherical_waves:  # exact distance from each TX element to its scatterer
+            if self.spherical_waves and not self.use_3gpp_baseline:  # exact distance from each TX element to its scatterer
                 if origin.ndim == 1:                                  # static TX
                     de = np.linalg.norm(scat_tx[:, None] - (origin + Et)[None], axis=-1)
                 else:                                                 # moving: (t, R, S)
@@ -591,7 +649,18 @@ class Simulation:
             dist = np.linalg.norm(v, axis=-1)
             uA = v / dist[..., None]
             drift = dist - r[None]                         # path length change, RX side
-            if moving_tx:
+            if self.use_3gpp_baseline:  # fixed angles, phases rotate with the Doppler shift
+                uA = np.broadcast_to(uA0[None], uA.shape)
+                drift = -np.einsum("rk,tk->tr", uA0, P[ts] - p0)
+                if moving_tx:
+                    drift = drift - np.einsum("rk,tk->tr", uD0, Ptx[ts] - t0p)
+                    g_t, g_p = tx_terms(np.broadcast_to(uD0[None], (len(P[ts]), R, 3)),
+                                        R_tx[ts, None], E_tx[ts], Ptx[ts], r_tx[None])
+                    sub = "tru,trs->tus"
+                else:
+                    g_t, g_p = g_t0, g_p0
+                    sub = "tru,rs->tus"
+            elif moving_tx:
                 vt = scat_tx[None] - Ptx[ts, None, :]
                 dist_t = np.linalg.norm(vt, axis=-1)
                 drift = drift + dist_t - r_tx[None]
@@ -615,8 +684,9 @@ class Simulation:
                 gp = g_p[:, ids] if moving_tx else g_p[ids]
                 coeff[ts, :, :, p + off] = (np.einsum(sub, a_t[:, ids], gt)
                                             + np.einsum(sub, a_p[:, ids], gp))
+                dd = 0.0 if self.use_3gpp_baseline else drift[:, ids]  # baseline: fixed delays
                 delays[ts, p + off] = (d0 + SPEED_OF_LIGHT * tau_r[ids][None]
-                                       + drift[:, ids]).mean(axis=1) / SPEED_OF_LIGHT
+                                       + dd).mean(axis=1) / SPEED_OF_LIGHT
 
 
         # ---- LOS path -------------------------------------------------------
@@ -624,10 +694,14 @@ class Simulation:
             v = Ptx - P                                      # (T, 3)
             dist = np.linalg.norm(v, axis=1)
             uA = v / dist[:, None]
+            if self.use_3gpp_baseline:  # LOS direction fixed, Doppler phase only
+                u0 = dvec / np.linalg.norm(dvec)
+                uA = np.broadcast_to(u0, v.shape)
+                dist = d0 + np.einsum("k,tk->t", u0, (Ptx - t0p) - (P - p0))
             frt, frp = rx_arr.field_gcs(uA, R_rx)            # (T, U)
             ftt_l, ftp_l = tx_field(-uA, R_tx)               # (T, S)
             pol = frt[:, :, None] * ftt_l[:, None] - frp[:, :, None] * ftp_l[:, None]
-            if self.spherical_waves:
+            if self.spherical_waves and not self.use_3gpp_baseline:
                 pt = Ptx[:, None, None] + E_tx[:, None]                   # (T,1,S,3)
                 pr = P[:, None, None] + E_rx[:, :, None]                  # (T,U,1,3)
                 phase = np.exp(-1j * k0 * np.linalg.norm(pt - pr, axis=-1))
@@ -635,8 +709,8 @@ class Simulation:
                 phase = (np.exp(-1j * k0 * dist)[:, None, None]
                          * np.exp(1j * k0 * np.einsum("tk,tuk->tu", uA, E_rx))[:, :, None]
                          * np.exp(1j * k0 * np.einsum("tk,tsk->ts", -uA, E_tx))[:, None, :])
-            coeff[..., 0] = np.sqrt(k_lin / (k_lin + 1.0)) * pol * phase
-            delays[:, 0] = dist / SPEED_OF_LIGHT
+            coeff[..., 0] = np.sqrt(f_los) * pol * phase
+            delays[:, 0] = (d0 if self.use_3gpp_baseline else dist) / SPEED_OF_LIGHT
 
         # ---- spatial non-stationarity at the TX array -----------------------
         if self.visibility is not None and cl.n_paths:
@@ -673,7 +747,7 @@ class Simulation:
             coeff = np.einsum("tusp,ua->tasp", coeff, W_rx)
 
         # ---- path metadata at the reference position ----------------------
-        pw = np.array([cl.ray_powers().reshape(R)[ids].sum() for ids in members]) / (k_lin + 1)
+        pw = np.array([cl.ray_powers().reshape(R)[ids].sum() for ids in members]) * f_nlos
         info = dict(
             power=pw,
             aoa=np.array([_circ_mean(cl.aoa.reshape(R)[ids]) for ids in members]),
@@ -683,10 +757,15 @@ class Simulation:
             scatterers=scat,
         )
         if k_lin > 0:
-            for key, val in (("power", k_lin / (k_lin + 1)), ("aoa", los_angles["aoa"]),
+            for key, val in (("power", f_los), ("aoa", los_angles["aoa"]),
                              ("aod", los_angles["aod"]), ("zoa", los_angles["zoa"]),
                              ("zod", los_angles["zod"])):
                 info[key] = np.concatenate([[val], info[key]])
+        if not self.absolute_delays:  # LOS delay -> 0
+            d_los = np.linalg.norm(Ptx - P, axis=1)
+            if self.use_3gpp_baseline:  # delays are frozen: remove the first LOS delay only
+                d_los = np.full_like(d_los, d_los[0])
+            delays = delays - (d_los / SPEED_OF_LIGHT)[:, None]
         ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times[idx],
                      rx_positions=P, tx_position=t0p, state=ls["state"],
                      los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
@@ -748,9 +827,39 @@ class Simulation:
                                                                  ch.coeff.shape[-1])))
         return ch
 
-    def run_many(self, txs, rxs):
-        """Channels for every TX-RX pair: ``result[i_rx][i_tx]``."""
-        return [[self.run(tx, rx) for tx in txs] for rx in rxs]
+    def run_many(self, txs, rxs, progress: bool = False, **kw):
+        """Channels for every TX-RX pair: ``result[i_rx][i_tx]``.
+
+        ``progress=True`` prints a progress bar on stderr; extra keyword
+        arguments go to :meth:`run`.
+        """
+        total = len(txs) * len(rxs)
+        out, done = [], 0
+        for rx in rxs:
+            row = []
+            for tx in txs:
+                row.append(self.run(tx, rx, **kw))
+                done += 1
+                if progress:
+                    _progress(done, total)
+            out.append(row)
+        return out
+
+
+def _ricean_split(k_lin):
+    """Power fractions (LOS, NLOS) for a linear K-factor (K = inf: LOS only)."""
+    if np.isinf(k_lin):
+        return 1.0, 0.0
+    return k_lin / (k_lin + 1.0), 1.0 / (k_lin + 1.0)
+
+
+def _progress(done, total, width=40):
+    import sys
+    n = int(width * done / max(total, 1))
+    sys.stderr.write(f"\r[{'#' * n}{'.' * (width - n)}] {done}/{total}")
+    if done >= total:
+        sys.stderr.write("\n")
+    sys.stderr.flush()
 
 
 def _circ_mean(deg):

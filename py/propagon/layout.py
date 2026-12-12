@@ -38,6 +38,35 @@ class Track:
     def n_snapshots(self) -> int:
         return len(self.positions)
 
+    @property
+    def distances(self) -> np.ndarray:
+        """Distance of each snapshot from the start of the track [m]."""
+        steps = np.linalg.norm(np.diff(self.positions, axis=0), axis=1)
+        return np.concatenate([[0.0], np.cumsum(steps)])
+
+    @property
+    def length(self) -> float:
+        """Track length [m]."""
+        return float(self.distances[-1])
+
+    def resample(self, samples_per_meter: float) -> "Track":
+        """Equally spaced positions along the track at ``samples_per_meter``
+        (e.g. :attr:`Simulation.samples_per_meter`). Times and orientations are
+        interpolated linearly (angles unwrapped)."""
+        s = self.distances
+        if s[-1] <= 0:
+            return Track(self.positions.copy(), self.times.copy(), self.orientations.copy())
+        n = int(np.ceil(s[-1] * samples_per_meter)) + 1
+        si = np.linspace(0.0, s[-1], n)
+        keep = np.concatenate([[True], np.diff(s) > 0])
+        s_k = s[keep]
+        pos = np.stack([np.interp(si, s_k, self.positions[keep, i]) for i in range(3)], axis=1)
+        times = np.interp(si, s_k, self.times[keep])
+        ori_u = np.unwrap(np.deg2rad(self.orientations[keep]), axis=0)
+        ori = np.rad2deg(np.stack([np.interp(si, s_k, ori_u[:, i]) for i in range(3)], axis=1))
+        ori = (ori + 180.0) % 360.0 - 180.0
+        return Track(pos, times, ori)
+
     @classmethod
     def static(cls, position, orientation=(0.0, 0.0, 0.0)):
         return cls(np.asarray(position, dtype=float)[None], np.zeros(1),

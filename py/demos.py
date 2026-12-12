@@ -3,6 +3,8 @@
 Each returns plain Python lists/dicts so the page can plot them. They run the
 real Propagon package (loaded into Pyodide) - nothing is precomputed.
 """
+import warnings
+
 import numpy as np
 
 import propagon as pg
@@ -644,3 +646,73 @@ def sitemap(source="chicago", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=2
                 t_ms=round(1e3 * (t_load + t_los)), n_rays=int(out.sum()),
                 scenario=scenario, version=pg.__version__, home=home,
                 attribution=S.ATTRIBUTION["overture" if source == "chicago" else "osm"])
+
+
+def tables(family="3GPP_38.901_UMa", fc_ghz=3.5, ds_shift=0.15, sf_sigma=8.0, pl_offset=3.0,
+           pl_model="table", n_links=120, seed=1):
+    """v1.3 parameter tables: edit a bundled 38.901 table, compare it with the original,
+    export it as text, and compare the enhanced model with the 3GPP baseline mode."""
+    from propagon.scenarios.generic import bundled_scenario, bundled_table
+    fc = fc_ghz * 1e9
+    base = bundled_scenario(family)
+    los, nlos = bundled_table(family + "_LOS"), bundled_table(family + "_NLOS").copy()
+    nlos.name = family.replace("3GPP_38.901_", "My") + "_NLOS"
+    nlos["DS_mu"] += float(ds_shift)
+    nlos["SF_sigma"] = float(sf_sigma)
+    if pl_model != "table":
+        nlos["PL_model"] = pl_model
+        if pl_model == "logdist":
+            nlos["PL_A"], nlos["PL_B"], nlos["PL_C"] = 35.3, 22.4, 21.3
+    key = "PL_Bn" if nlos.pathloss.get("model") == "nlos" else "PL_B"
+    nlos[key] = nlos.get(key) + float(pl_offset)
+    tabs = {"LOS": los, "NLOS": nlos}
+    try:
+        tabs["O2I"] = bundled_table(family + "_O2I")
+    except ValueError:
+        pass
+    mine = pg.GenericScenario(tabs, los_probability=base._p_los,
+                              name="My " + family.rsplit("_", 1)[-1], h_bs_default=base.h_bs_default,
+                              indoor=base.indoor)
+    h_bs, h_ut = base.h_bs_default, 1.5
+    d = np.geomspace(5.0 if base.indoor else 20.0, 120.0 if base.indoor else 1000.0, 120)
+    d3 = np.hypot(d, h_bs - h_ut)
+    pl = {}
+    for nm, sc in (("bundled", base), ("edited", mine)):
+        for st in (True, False):
+            pl[nm + ("_los" if st else "_nlos")] = _f(sc.pathloss(d, d3, h_bs, h_ut, fc_ghz, st)[0], 2)
+    fs = 20 * np.log10(4 * np.pi * d3 * fc / pg.SPEED_OF_LIGHT)
+
+    rng = np.random.default_rng(int(seed))
+    rmax = 60.0 if base.indoor else 500.0
+    pos = [(r * np.cos(a), r * np.sin(a)) for r, a in
+           zip(rng.uniform(10 if base.indoor else 35, rmax, int(n_links)), rng.uniform(0, 2 * np.pi, int(n_links)))]
+    tx = pg.Transmitter([0, 0, h_bs])
+    cdf = {}
+    for nm, sc in (("bundled", base), ("edited", mine)):
+        sim = pg.Simulation(sc, fc=fc, seed=int(seed))
+        ds, loss = [], []
+        for k, (x, y) in enumerate(pos):
+            ch = sim.run(tx, pg.Receiver(position=[x, y, h_ut], name=f"u{k}"))
+            ds.append(ch.lsp["DS"] * 1e9)
+            loss.append(ch.loss_db[0])
+        cdf[nm] = dict(ds=_f(np.sort(ds), 1), loss=_f(np.sort(loss), 2),
+                       ds_med=round(float(np.median(ds))), loss_med=round(float(np.median(loss)), 1))
+    q = _f((np.arange(int(n_links)) + 0.5) / int(n_links), 4)
+
+    start = 30.0 if base.indoor else 120.0
+    track = pg.Track.linear([start, 0, h_ut], heading=90, distance=20.0, spacing=0.25)
+    drift, top = {}, None
+    for nm, bl in (("enhanced", False), ("baseline", True)):
+        sim = pg.Simulation(mine, fc=fc, seed=int(seed) + 7, use_3gpp_baseline=bl, absolute_delays=False)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ch = sim.run(tx, pg.Receiver(track=track, name="walk"))
+        if top is None:  # same paths (same random draws) in both modes
+            p = np.mean(np.abs(ch.coeff[:, 0, 0, :]) ** 2, axis=0)
+            top = np.argsort(p)[::-1][:3]
+        drift[nm] = [_f(ch.delays[:, i] * 1e9, 2) for i in top]
+    conf = nlos.write_conf(reference="Propagon web demo")
+    lines = [ln for ln in conf.splitlines() if ln.strip()]
+    return dict(d=_f(d, 2), pl=pl, fspl=_f(fs, 2), q=q, cdf=cdf, s=_f(track.distances, 2),
+                drift=drift, conf="\n".join(lines[:40]), n_keys=len(nlos.values),
+                pl_model=nlos.pathloss.get("model"), version=pg.__version__)

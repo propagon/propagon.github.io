@@ -1,0 +1,126 @@
+"""Build the QuaDRiGa-parity checklist page (parity/index.html) and the parity block of
+the home-page progress section from the simulator's docs/quadriga-parity.json.
+
+Usage: python tools/build_parity.py [../propagon/docs/quadriga-parity.json]
+Edit MILESTONES below when a parity milestone changes state, then rerun.
+"""
+import html
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+INDEX = ROOT / "index.html"
+PAGE = ROOT / "parity" / "index.html"
+
+# (version, title, status: done | wip | plan, what it covers, demo link or "")
+MILESTONES = [
+    ("1.3", "Parameter tables and simulation settings", "done",
+     "About 140-parameter scenario tables (JSON or key = value text), path-loss model library, "
+     "Freespace / LOSonly / Null, 3GPP baseline mode, relative delays, sample density, progress, checksum",
+     '<a href="demos/#tables" style="text-decoration:underline">Parameter-table demo</a>'),
+    ("1.4", "Spatial consistency and path generation", "wip",
+     "3-D sum-of-sinusoids fields (exponential, Gaussian, combined), spatially consistent small-scale fading, "
+     "per-cluster angular spreads, sub-path methods, multi-bounce drifting, custom paths", ""),
+    ("1.5", "Polarization, ground reflection, multi-frequency", "plan",
+     "Geometric polarization (Jones), ground-reflection path, two-ray scenarios, frequency-dependent small-scale fading", ""),
+    ("1.6", "Antenna toolbox", "plan",
+     "Built-in element and array types, pattern import/export, rotation, combining, sub-arrays, file format", ""),
+    ("1.7", "Tracks, layouts and channel tools", "plan",
+     "Track generators, network layouts, channel merging, interpolation, quantisation, export, KML", ""),
+    ("1.8", "Scenario library and TDL/CDL", "plan",
+     "36.873, 37.885, mmMAGIC, WINNER, MIMOSA, NTN and measurement-based tables; TDL/CDL generation", ""),
+    ("1.9", "Satellites, meshes, calibration", "plan",
+     "Orbits (TLE, Walker), mesh-based blockage and diffraction, analysis helpers, 36.873 / 38.821 calibrations. Parity complete", ""),
+]
+LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}
+ST = {"present": ("done", "Present"), "partial": ("wip", "Partial"), "missing": ("plan", "Missing")}
+
+
+def md(s):
+    s = html.escape(s, quote=False)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
+
+
+def progress_block(d):
+    t = d["total"]
+    done = sum(m[2] == "done" for m in MILESTONES)
+    rows = "\n".join(
+        f'        <tr><td>v{v} · {html.escape(ti)}</td><td><span class="pill {st}">{LABEL[st]}</span></td>'
+        f"<td>{html.escape(what)}</td><td>{link or '<a href=\"parity/\" style=\"text-decoration:underline\">Checklist</a>'}</td></tr>"
+        for v, ti, st, what, link in MILESTONES)
+    return f"""<details class="ver" open>
+      <summary><span class="vt">QuaDRiGa parity · versions 1.3 to 1.9</span><span class="pill wip">In progress</span><span class="vn">{done} of {len(MILESTONES)} releases · {t['score']:.0f} % parity</span></summary>
+      <div class="bar" role="img" aria-label="{t['score']:.0f} percent of {d['reference']} features"><i style="width:{t['score']}%"></i></div>
+      <p style="color:var(--mute);margin-top:14px">Before more 2.0 features, Propagon is matching {d['reference']} feature for feature. {t['present']} of {t['total']} features are present, {t['partial']} partial and {t['missing']} still to build (partial counts half). Every item is on the <a href="parity/" style="text-decoration:underline">parity checklist</a>. Propagon is written from the 3GPP specifications and the published papers; it contains no QuaDRiGa code.</p>
+      <div class="status" style="overflow-x:auto;margin-top:24px"><table>
+      <thead><tr><th>Release</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
+      <tbody>
+{rows}
+      </tbody></table></div>
+    </details>"""
+
+
+def page(d):
+    tpl = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    head = tpl[:tpl.index("<main")]
+    foot = tpl[tpl.index("</main>") + len("</main>"):]
+    head = head.replace("<title>Docs · Propagon</title>", "<title>QuaDRiGa parity · Propagon</title>")
+    head = re.sub(r'<meta name="description" content="[^"]*">',
+                  '<meta name="description" content="Feature-by-feature checklist of Propagon against QuaDRiGa v2.8.1. Powered by JuliaSpace LLC.">', head)
+    css = """<style>
+details.ver{border-top:1px solid var(--line);padding:18px 0;margin-top:0}
+details.ver:last-of-type{border-bottom:1px solid var(--line)}
+details.ver>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+details.ver>summary::-webkit-details-marker{display:none}
+details.ver>summary::before{content:"+";font:300 24px/1 Barlow,sans-serif;width:18px;color:#fff}
+details.ver[open]>summary::before{content:"\\2212"}
+details.ver .vt{font-size:18px;font-weight:600}
+details.ver .vn{color:var(--mute);font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.status td:nth-child(3){color:var(--mute)}
+</style>
+</head>"""
+    head = head.replace("</head>", css, 1)
+    t = d["total"]
+    secs = []
+    for s in d["sections"]:
+        rows = "".join(
+            f'<tr><td>{md(i["feature"])}</td><td><span class="pill {ST[i["status"]][0]}">{ST[i["status"]][1]}</span></td><td>{md(i["note"])}</td></tr>'
+            for i in s["items"])
+        secs.append(f'''    <details class="ver"{' open' if s is d["sections"][0] else ''}>
+      <summary><span class="vt">{md(s["section"])}</span><span class="vn">{s["present"]} present · {s["partial"]} partial · {s["missing"]} missing</span></summary>
+      <div class="status" style="overflow-x:auto;margin-top:16px"><table><thead><tr><th>{d["reference"]} feature</th><th>Status</th><th>Propagon</th></tr></thead><tbody>{rows}</tbody></table></div>
+    </details>''')
+    body = f'''<main class="band page">
+<div class="wrap">
+  <span class="cap">QuaDRiGa parity · generated from the simulator's docs/quadriga-parity.md</span>
+  <h1 style="margin-top:12px">QuaDRiGa parity checklist</h1>
+  <p class="lead">Every class, method, option, scenario, antenna model and documented behaviour of {d["reference"]}, and where Propagon stands on it. Releases 1.3 to 1.9 close the gaps; 2.0 work resumes after that.</p>
+  <div class="kpis" style="margin-top:32px"><span><b>{t["score"]:.0f} %</b>parity (partial counts half)</span><span><b>{t["present"]}</b>present</span><span><b>{t["partial"]}</b>partial</span><span><b>{t["missing"]}</b>missing</span><span><b>{t["total"]}</b>features audited</span></div>
+  <div class="bar" role="img" aria-label="{t["score"]:.0f} percent" style="margin-top:20px"><i style="width:{t["score"]}%"></i></div>
+  <div style="margin-top:40px">
+{chr(10).join(secs)}
+  </div>
+  <p style="color:var(--mute);margin-top:40px">QuaDRiGa is developed by Fraunhofer HHI and licensed for non-commercial use. Propagon is an independent implementation written from the 3GPP specifications and the published literature, and contains no QuaDRiGa code or configuration files. See the <a href="../#progress" style="text-decoration:underline">release plan</a>.</p>
+</div>
+</main>'''
+    return head + body + foot
+
+
+def main(src):
+    d = json.loads(Path(src).read_text(encoding="utf-8"))
+    shutil.copy(src, ROOT / "data" / "quadriga-parity.json")
+    PAGE.write_text(page(d), encoding="utf-8")
+    s = INDEX.read_text(encoding="utf-8")
+    a = s.index("<!-- parity:start -->") + len("<!-- parity:start -->")
+    b = s.index("<!-- parity:end -->")
+    s = s[:a] + "\n    " + progress_block(d) + "\n    " + s[b:]
+    INDEX.write_text(s, encoding="utf-8")
+    print(json.dumps(d["total"]))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else str(ROOT.parent / "propagon" / "docs" / "quadriga-parity.json"))

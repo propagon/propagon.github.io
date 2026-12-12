@@ -71,7 +71,7 @@ def _bs_array(scenario_name, fc):
 
 def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
                     seed: int = 0, antenna_weighting: bool = False,
-                    release: int = 19) -> CalibrationResult:
+                    release: int = 19, scenario_object=None) -> CalibrationResult:
     """Run one calibration case.
 
     ``scenario`` is ``"UMa"``, ``"UMi"``, ``"InH"``, ``"SMa"`` (ISD 1299 m) or
@@ -82,11 +82,16 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
     weighted by the serving BS beam pattern; by default they are computed from
     the propagation channel alone, which is what the 3GPP reference curves
     correspond to.
+
+    ``scenario_object`` runs the same layout with another scenario model, for
+    example a :class:`~propagon.scenarios.generic.GenericScenario` built from
+    parameter tables, to check it against the built-in one.
     """
     rng = np.random.default_rng(seed)
     sma = scenario.startswith("SMa")
     name = {"InH": "InH-Office-Open", "SMa-1732": "SMa"}.get(scenario, scenario)
-    sc = get_scenario(name, None if sma else release)
+    sc = get_scenario(name, None if sma else release) if scenario_object is None else \
+        get_scenario(scenario_object)
     f = fc / 1e9
     o2i_model = None
     in_car = np.zeros(n_ue, bool)

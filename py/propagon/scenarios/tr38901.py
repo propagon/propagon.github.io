@@ -778,10 +778,27 @@ def get_scenario(name, release: int | None = None) -> Scenario:
     scenarios whose tables changed in Rel-19 (UMa, UMi, InH)."""
     if isinstance(name, Scenario):
         return name
+    from . import generic
+    from ..params import ScenarioParameters
+    if isinstance(name, (ScenarioParameters, dict)):
+        return generic.GenericScenario(name)
+    if isinstance(name, (list, tuple)):
+        return generic.from_file(name)
+    if isinstance(name, str) and name in generic.UTILITY:
+        return generic.utility_scenario(name)
+    if isinstance(name, str) and name in generic.list_families():
+        return generic.bundled_scenario(name)
+    if isinstance(name, str) and name in generic.list_tables():
+        return generic.GenericScenario(generic.bundled_table(name), name=name)
+    if not isinstance(name, str) or (name not in SCENARIOS and str(name).lower().endswith(
+            (".json", ".conf"))):
+        return generic.from_file(name)
     try:
         sc = SCENARIOS[name]()
     except KeyError:
-        raise ValueError(f"unknown scenario {name!r}; choose from {sorted(SCENARIOS)}") from None
+        raise ValueError(f"unknown scenario {name!r}; choose from "
+                         f"{sorted(SCENARIOS) + sorted(generic.UTILITY)} "
+                         "or give a .json/.conf parameter file") from None
     if release is not None:
         sc.release = _check_release(release)
     return sc
