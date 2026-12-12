@@ -355,6 +355,172 @@
     <div class="card" style="margin-top:20px"><h4>Edited NLOS table (first 40 lines)</h4><pre id="tb-conf" style="margin:0;max-height:320px;overflow:auto;font:13px/1.6 'JetBrains Mono',monospace;color:#d5dae1">Press Run.</pre></div>
   </section>
 
+  <section class="demo" id="consistency">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Spatial consistency, v1.4</span><h2 style="margin-top:8px">Users next to each other see the same clusters</h2>
+      <p>In the plain 3GPP model every user draws its clusters independently, so two phones a metre apart can see completely different multipath. With <code>ssf_consistency=True</code> every cluster delay, power, angle, coupling, XPR and phase comes from its own spatially consistent random field (TR 38.901 Sec. 7.6.3.1):
+      <ul>
+        <li>The first chart walks a user along a street and plots the delays of the first clusters. Independent draws jump at every step; consistent ones move smoothly and decorrelate over the scenario's correlation distance.</li>
+        <li>The fields are sums of sinusoids. Choose the autocorrelation shape: exponential (TR 38.901), Gaussian, or combined (Gaussian close in, exponential further out), and compare the target with what one realisation delivers.</li>
+        <li>The map shows the delay spread of the same scenario over a 300 m square, from the same generators.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Autocorrelation<select id="sc-acf"><option value="comb" selected>Combined</option><option value="exp">Exponential</option><option value="gauss">Gaussian</option></select></label>
+      <label>Scenario<select id="sc-sc"><option value="UMa" selected>UMa</option><option value="UMi">UMi</option><option value="RMa">RMa</option></select></label>
+      <label>Carrier (GHz)<input id="sc-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>Walk (m)<input id="sc-w" type="number" value="40" min="10" max="150" step="10"></label>
+      <label>Step (m)<input id="sc-st" type="number" value="1" min="0.25" max="5" step="0.25"></label>
+      <label>Seed<input id="sc-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="sc-run">Run</button>
+    </div>
+    <div class="kpis" id="sc-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Cluster delays along the walk, independent draws</h4><div id="sc-c1"></div></div>
+      <div class="card"><h4>Cluster delays along the walk, spatially consistent</h4><div id="sc-c2"></div></div>
+      <div class="card"><h4>Autocorrelation: target, realisation, estimate</h4><div id="sc-c3"></div></div>
+      <div class="card"><h4>Delay spread map, log10(DS / 1 s), NLOS</h4><div id="sc-c4"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="ground">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Ground reflection and multi-frequency, v1.5</span><h2 style="margin-top:8px">The ground bounce, and one set of clusters at three carriers</h2>
+      <p>With <code>ground_reflection=</code> every LOS link gets a second path from the mirror image of the receiver in the ground (TR 38.901 Sec. 7.6.8). Its strength follows the Fresnel coefficients of the ground material, which differ for vertical and horizontal polarization:
+      <ul>
+        <li>The first chart moves a receiver away from a mast in the <code>TwoRayGR</code> scenario and plots the received power relative to free space, for vertical and horizontal antennas. The ground path interferes with the direct one and produces deep nulls.</li>
+        <li>The second chart shows the size of the two reflection coefficients against the grazing angle. Vertical polarization has a minimum at the Brewster angle.</li>
+        <li>The third chart uses the alternative multi-frequency method (Sec. 7.6.5.1, <code>run_multifrequency(method="alternative")</code>): the cluster delays and angles are the same at 2, 6 and 28 GHz, and only the cluster powers change with the delay spread at each carrier. The last chart compares the target delay spread with the one the clusters give: one draw can be off by a few tens of percent, but on average they agree within a few percent.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Ground<select id="gr-g"><option value="medium-dry-ground" selected>Medium-dry</option><option value="very-dry-ground">Very dry</option><option value="wet-ground">Wet</option><option value="random">Random (spatially consistent)</option></select></label>
+      <label>Carrier (GHz)<input id="gr-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>BS height (m)<input id="gr-ht" type="number" value="10" min="2" max="100" step="1"></label>
+      <label>UE height (m)<input id="gr-hr" type="number" value="1.5" min="0.5" max="20" step="0.5"></label>
+      <label>Multi-frequency scenario<select id="gr-sc"><option value="UMa" selected>UMa</option><option value="UMi">UMi</option><option value="RMa">RMa</option></select></label>
+      <label>Seed<input id="gr-seed" type="number" value="2" min="0" step="1"></label>
+      <button class="btn" type="button" id="gr-run">Run</button>
+    </div>
+    <div class="kpis" id="gr-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Two-ray fading: power relative to free space</h4><div id="gr-c1"></div></div>
+      <div class="card"><h4>Ground reflection coefficients</h4><div id="gr-c2"></div></div>
+      <div class="card"><h4>Cluster powers at three carriers (same delays)</h4><div id="gr-c3"></div></div>
+      <div class="card"><h4>Delay spread: target and realised, per carrier</h4><div id="gr-c4"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="toolbox">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Antenna toolbox, v1.6</span><h2 style="margin-top:8px">Build an antenna, steer it, export it</h2>
+      <p>Antennas in Propagon can now be defined by sampled patterns: any element pattern, any element position, any coupling between elements and ports. Pick one of the built-in generators below:
+      <ul>
+        <li>The charts show the horizontal and vertical cuts through the beam and the full pattern over azimuth and elevation, in dBi.</li>
+        <li>For arrays, the beam is steered towards the chosen azimuth and down by the tilt angle with conjugate weights.</li>
+        <li>The box at the bottom holds the first element in the QDANT XML format that QuaDRiGa also reads (15° grid to keep it short). Download it, or load your own files with <code>pg.read_qdant</code>.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Antenna<select id="tb2-k">
+        <option value="3gpp-3d" selected>TR 38.901 panel (M x N)</option><option value="3gpp-mmw">TR 38.901 two panels</option>
+        <option value="3gpp-macro">TR 36.814 macro sector</option><option value="custom">Custom beam</option>
+        <option value="multi">Stacked column (multi)</option><option value="patch">Patch</option>
+        <option value="half-wave-dipole">Half-wave dipole</option><option value="parabolic">Parabolic dish</option>
+        <option value="lhcp-dipole">LHCP crossed dipoles</option></select></label>
+      <label>Az. beamwidth (deg) / dish radius (cm)<input id="tb2-az" type="number" value="65" min="5" max="180" step="5"></label>
+      <label>El. beamwidth (deg)<input id="tb2-el" type="number" value="30" min="2" max="180" step="2"></label>
+      <label>Rear gain (dB)<input id="tb2-rear" type="number" value="-20" min="-40" max="-4" step="1"></label>
+      <label>Tilt (deg)<input id="tb2-tilt" type="number" value="6" min="-30" max="30" step="1"></label>
+      <label>Rows M<input id="tb2-m" type="number" value="4" min="1" max="16" step="1"></label>
+      <label>Columns N<input id="tb2-n" type="number" value="4" min="1" max="16" step="1"></label>
+      <label>Steer azimuth (deg)<input id="tb2-st" type="number" value="20" min="-60" max="60" step="5"></label>
+      <button class="btn" type="button" id="tb2-run">Run</button>
+    </div>
+    <div class="kpis" id="tb2-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Horizontal cut through the beam</h4><div id="tb2-c1"></div></div>
+      <div class="card"><h4>Vertical cut through the beam</h4><div id="tb2-c2"></div></div>
+      <div class="card"><h4>Pattern over azimuth and elevation (dBi)</h4><div id="tb2-c3"></div></div>
+      <div class="card"><h4>QDANT file (first element) <button class="btn" type="button" id="tb2-dl" style="margin-left:12px;padding:4px 10px">Download</button></h4><pre id="tb2-xml" style="margin:0;max-height:330px;overflow:auto;font:12px/1.5 'JetBrains Mono',monospace;color:#d5dae1;white-space:pre-wrap;word-break:break-all">Press Run.</pre></div>
+    </div>
+  </section>
+
+  <section class="demo" id="network">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Tracks and layouts, v1.7</span><h2 style="margin-top:8px">A network, and a drive through it</h2>
+      <p>A <code>Layout</code> holds many base stations and users. This one is a hexagonal network with three sectors per site:
+      <ul>
+        <li>The map shows the strongest received power at every point (46 dBm per sector, path loss, shadow fading and the sector antenna pattern), computed with <code>Layout.power_map</code>.</li>
+        <li>The white line is a car driving through a street grid (<code>Track.street</code>). Its route is split into segments with different scenarios and LOS states (<code>Track.set_scenario</code>), and the channel cross-fades from one segment to the next.</li>
+        <li>The second chart shows the power the car receives from its serving sector, coloured by the LOS state of each segment.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Inter-site distance (m)<input id="nw-isd" type="number" value="300" min="100" max="1000" step="50"></label>
+      <label>Sites<select id="nw-n"><option value="7" selected>7</option><option value="19">19</option></select></label>
+      <label>Scenario<select id="nw-sc"><option value="UMa" selected>UMa</option><option value="UMi">UMi</option><option value="RMa">RMa</option></select></label>
+      <label>Carrier (GHz)<input id="nw-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>Downtilt (deg)<input id="nw-tilt" type="number" value="8" min="0" max="20" step="1"></label>
+      <label>Map<select id="nw-kind"><option value="sf" selected>With shadow fading</option><option value="quick">Path loss only</option></select></label>
+      <label>Drive (m)<input id="nw-d" type="number" value="400" min="100" max="1500" step="50"></label>
+      <label>Seed<input id="nw-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="nw-run">Run</button>
+    </div>
+    <div class="kpis" id="nw-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Best-server received power (dBm)</h4><div id="nw-c1"></div></div>
+      <div class="card"><h4>Power along the drive, serving sector</h4><div id="nw-c2"></div><p id="nw-seg" style="color:var(--mute);font-size:13px;margin-top:8px"></p></div>
+    </div>
+  </section>
+
+  <section class="demo" id="linklevel">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Link-level models, v1.8</span><h2 style="margin-top:8px">CDL and TDL models for link-level simulation</h2>
+      <p>The clustered and tapped delay line models of TR 38.901 Sec. 7.7, plus the V2X CDLs of TR 37.885:
+      <ul>
+        <li>The first chart shows the cluster powers over delay (stems), scaled to the delay spread you choose, and the TDL that a beam of the given width at the base station sees (spatial filter, Sec. 7.7.4).</li>
+        <li>The second chart shows the arrival angles of the clusters, as tabulated and after scaling to the azimuth arrival spread you ask for (Sec. 7.7.5.1; leave 0 to keep the model). For CDL-D and CDL-E you can also set the K-factor.</li>
+        <li>The third chart is the channel gain over a 20 MHz carrier between the base station array and a 2-port UE, at three moments 10 ms apart, with the UE moving.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Model<select id="ll-m"><option>CDL-A</option><option>CDL-B</option><option selected>CDL-C</option><option>CDL-D</option><option>CDL-E</option><option value="V2X-Urban-LOS">V2X Urban LOS</option><option value="V2X-Urban-NLOS">V2X Urban NLOS</option><option value="V2X-Urban-NLOSv">V2X Urban NLOSv</option><option value="V2X-Highway-LOS">V2X Highway LOS</option><option value="V2X-Highway-NLOSv">V2X Highway NLOSv</option></select></label>
+      <label>Delay spread (ns)<input id="ll-ds" type="number" value="100" min="10" max="1000" step="10"></label>
+      <label>AOA spread (deg, 0 = model)<input id="ll-asa" type="number" value="45" min="0" max="80" step="5"></label>
+      <label>K-factor (dB, D/E)<input id="ll-k" type="number" value="99" min="-10" max="99" step="1"></label>
+      <label>Beam width (deg)<input id="ll-bw" type="number" value="60" min="5" max="360" step="5"></label>
+      <label>BS array<select id="ll-bs"><option value="4x4 X 3gpp" selected>4x4 dual-pol, 3GPP element</option><option value="omni">1 omni element</option></select></label>
+      <label>Speed (km/h)<input id="ll-v" type="number" value="30" min="0" max="300" step="5"></label>
+      <label>Carrier (GHz)<input id="ll-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>Seed<input id="ll-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="ll-run">Run</button>
+    </div>
+    <div class="kpis" id="ll-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Power delay profile (dB)</h4><div id="ll-c1"></div></div>
+      <div class="card"><h4>Cluster arrival angles (dB)</h4><div id="ll-c2"></div></div>
+      <div class="card"><h4>Channel gain over the carrier, first UE port (dB)</h4><div id="ll-c3"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="satellites">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Satellites and calibration, v1.9</span><h2 style="margin-top:8px">Satellite constellations seen from the ground</h2>
+      <p>Real orbits for non-terrestrial links: Keplerian orbits with the Earth's rotation and J2 drift, Walker constellations, geostationary satellites and TLE files.
+      <ul>
+        <li>The first chart shows the elevation of the satellites that rise above the mask during the window (up to six of them), seen from the place you choose. The white line follows the serving (highest) satellite, so you can see the handovers.</li>
+        <li>The second chart is the Doppler shift of the serving satellite at the carrier frequency. Each jump is a handover.</li>
+        <li>The third chart is the TR 38.821 system-level calibration: a satellite with 19 beams, interference from the other beams, and the 3GPP company-average 5 %, 50 % and 95 % points as dots.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Constellation<select id="sa-c"><option value="walker-550" selected>Walker 550 km, 53°, 24 x 22</option><option value="walker-1200">Walker 1200 km, 87.9°, 18 x 36</option><option value="walker-600-polar">Polar 600 km, 97.8°, 12 x 20</option><option value="gso">Geostationary, 6 satellites</option></select></label>
+      <label>Latitude (°)<input id="sa-lat" type="number" value="41.87" min="-90" max="90" step="0.01"></label>
+      <label>Longitude (°)<input id="sa-lon" type="number" value="-87.62" min="-180" max="180" step="0.01"></label>
+      <label>Min. elevation (°)<input id="sa-el" type="number" value="25" min="0" max="80" step="5"></label>
+      <label>Window (min)<input id="sa-min" type="number" value="20" min="2" max="120" step="2"></label>
+      <label>Carrier (GHz)<input id="sa-fc" type="number" value="2" min="0.5" max="40" step="0.5"></label>
+      <label>38.821 case<select id="sa-case"><option value="1">1: GEO, Ka, VSAT, reuse 1</option><option value="4">4: GEO, S, handheld, reuse 1</option><option value="6" selected>6: LEO-600, Ka, VSAT, reuse 1</option><option value="7">7: LEO-600, Ka, VSAT, reuse 3</option><option value="9">9: LEO-600, S, handheld, reuse 1</option><option value="14">14: LEO-1200, S, handheld, reuse 1</option><option value="21">21: LEO-600 set 2, Ka, VSAT</option></select></label>
+      <button class="btn" type="button" id="sa-run">Run</button>
+    </div>
+    <div class="kpis" id="sa-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Elevation of the visible satellites (°)</h4><div id="sa-c1"></div></div>
+      <div class="card"><h4>Doppler of the serving satellite (kHz)</h4><div id="sa-c2"></div></div>
+      <div class="card"><h4>TR 38.821 calibration: coupling loss (dB)</h4><div id="sa-c3"></div></div>
+      <div class="card"><h4>TR 38.821 calibration: geometry SINR (dB)</h4><div id="sa-c4"></div></div>
+    </div>
+  </section>
+
   <!-- 4 calibration -->
   <section class="demo" id="calibration">
     <div class="demo-head"><div><span class="cap">Module · Calibration</span><h2 style="margin-top:8px">3GPP calibration</h2>

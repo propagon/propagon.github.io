@@ -8,6 +8,7 @@ continuously and geometrically while the terminal moves along its track.
 from __future__ import annotations
 
 import math
+import copy
 import warnings
 import zlib
 from dataclasses import dataclass, field
@@ -84,6 +85,13 @@ class Channel:
     path_info: dict = field(default_factory=dict)
     clusters: ClusterSet | None = None
     segments: list = field(default_factory=list)
+    version: str = ""
+    name: str = ""
+
+    def __post_init__(self):
+        if not self.version:
+            from . import __version__
+            self.version = __version__
 
     @property
     def n_snapshots(self):
@@ -97,21 +105,27 @@ class Channel:
     def shape(self):
         return self.coeff.shape
 
-    def frequency_response(self, bandwidth: float, n_subcarriers: int, snapshots=None,
-                           excess_delay: bool = True, as_numpy: bool = True):
+    def frequency_response(self, bandwidth: float, n_subcarriers: int = 0, snapshots=None,
+                           excess_delay: bool = True, as_numpy: bool = True, carriers=None):
         """Frequency response ``(T, F, n_rx, n_tx)`` over ``n_subcarriers`` across ``bandwidth``.
 
-        With ``excess_delay`` the propagation delay of the first path is
-        removed (sets the timing reference to the earliest arrival). Runs on
-        the active compute backend (see :func:`propagon.set_backend`); with
-        ``as_numpy=False`` the backend array is returned and stays on the device.
+        ``carriers`` (optional) gives arbitrary carrier positions instead, as
+        fractions of ``bandwidth`` relative to the centre frequency (e.g.
+        ``[-0.5, 0, 0.25]``). With ``excess_delay`` the propagation delay of the
+        first path is removed (sets the timing reference to the earliest
+        arrival). Runs on the active compute backend (see
+        :func:`propagon.set_backend`); with ``as_numpy=False`` the backend array
+        is returned and stays on the device.
         """
         sel = slice(None) if snapshots is None else snapshots
         c = self.coeff[sel]
         tau = self.delays[sel]
         if excess_delay:
             tau = tau - tau.min(axis=-1, keepdims=True)
-        f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
+        if carriers is not None:
+            f = np.asarray(carriers, float) * bandwidth
+        else:
+            f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
         return _backend.frequency_response(c, tau, f, as_numpy=as_numpy)
 
     def path_powers(self, snapshot: int = 0):
@@ -139,9 +153,232 @@ class Channel:
         return h[0]
 
     def save(self, path: str):
+        """Save to a compressed ``.npz`` file (read back with :meth:`load`)."""
+        extra = {}
+        for k, v in self.path_info.items():
+            if isinstance(v, np.ndarray) and v.dtype != object:
+                extra["pi_" + k] = v
         np.savez_compressed(path, coeff=self.coeff, delays=self.delays, fc=self.fc,
                             times=self.times, rx_positions=self.rx_positions,
-                            tx_position=self.tx_position, loss_db=self.loss_db)
+                            tx_position=self.tx_position, loss_db=self.loss_db,
+                            state=self.state, los=self.los, version=self.version,
+                            name=self.name, **extra)
+
+    @classmethod
+    def load(cls, path, snapshots=None) -> "Channel":
+        """Read a channel saved with :meth:`save`; ``snapshots`` (index or slice)
+        loads part of it."""
+        z = np.load(path, allow_pickle=False)
+        sel = slice(None) if snapshots is None else snapshots
+        tx = z["tx_position"]
+        info = {k[3:]: z[k] for k in z.files if k.startswith("pi_")}
+        return cls(coeff=z["coeff"][sel], delays=z["delays"][sel], fc=float(z["fc"]),
+                   times=z["times"][sel], rx_positions=z["rx_positions"][sel],
+                   tx_position=tx[sel] if tx.ndim == 2 else tx,
+                   state=str(z["state"]) if "state" in z.files else "",
+                   los=bool(z["los"]) if "los" in z.files else False,
+                   loss_db=np.atleast_1d(z["loss_db"])[sel] if np.ndim(z["loss_db"]) else z["loss_db"],
+                   lsp={}, path_info=info,
+                   version=str(z["version"]) if "version" in z.files else "",
+                   name=str(z["name"]) if "name" in z.files else "")
+
+    def copy(self) -> "Channel":
+        import copy as _c
+        return _c.deepcopy(self)
+
+    def _subset(self, rx=None, tx=None, snap=None) -> "Channel":
+        new = self.copy()
+        t = slice(None) if snap is None else snap
+        new.coeff = self.coeff[t]
+        if rx is not None:
+            new.coeff = new.coeff[:, rx]
+        if tx is not None:
+            new.coeff = new.coeff[:, :, tx]
+        if snap is not None:
+            new.delays = self.delays[t]
+            new.times = self.times[t]
+            new.rx_positions = self.rx_positions[t]
+            if np.ndim(self.loss_db):
+                new.loss_db = np.asarray(self.loss_db)[t]
+            if np.ndim(self.tx_position) == 2:
+                new.tx_position = self.tx_position[t]
+        return new
+
+    def split_rx(self, groups) -> list:
+        """One channel per group of receive antennas (lists of indices)."""
+        return [self._subset(rx=np.asarray(g, int)) for g in groups]
+
+    def split_tx(self, groups) -> list:
+        """One channel per group of transmit antennas (lists of indices)."""
+        return [self._subset(tx=np.asarray(g, int)) for g in groups]
+
+    def split_snapshots(self, groups) -> list:
+        """One channel per group of snapshots (lists of indices or slices)."""
+        return [self._subset(snap=g if isinstance(g, slice) else np.asarray(g, int)) for g in groups]
+
+    def swap_tx_rx(self) -> "Channel":
+        """Reverse link (uplink <-> downlink): antennas, positions and angles
+        swapped (valid for a static transmitter)."""
+        new = self.copy()
+        new.coeff = np.swapaxes(self.coeff, 1, 2)
+        tx = np.asarray(self.tx_position, float)
+        new.tx_position = self.rx_positions[0].copy() if tx.ndim == 1 else self.rx_positions.copy()
+        new.rx_positions = np.broadcast_to(tx, self.rx_positions.shape).copy()
+        info = dict(self.path_info)
+        for a, b in (("aoa", "aod"), ("zoa", "zod"), ("scatterers", "first_bounce")):
+            if a in info or b in info:
+                info[a], info[b] = self.path_info.get(b), self.path_info.get(a)
+        new.path_info = info
+        return new
+
+    def interpolate(self, positions=None, times=None, method: str = "linear") -> "Channel":
+        """Channel at other points along the track: ``positions`` are distances
+        [m] from the track start, or ``times`` [s]. Delays and path amplitudes
+        are interpolated linearly, phases along their unwrapped trajectory
+        (``method="linear"``) or with a cubic spline of the unwrapped phase
+        (``"cubic"``). Times are first mapped to distances along the track, so
+        stops hold the channel. The input needs at least about four samples per
+        wavelength. Used for variable speed and sample-rate changes."""
+        if (positions is None) == (times is None):
+            raise ValueError("give positions (distances) or times")
+        dist = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(self.rx_positions, axis=0), axis=1))])
+        if times is not None:   # map times to distances, then interpolate along the track
+            t_out = np.asarray(times, float)
+            kt = np.concatenate([[True], np.diff(self.times) > 0])
+            dst = np.interp(t_out, self.times[kt], dist[kt])
+        else:
+            t_out = None
+            dst = np.asarray(positions, float)
+        src = dist
+        keep = np.concatenate([[True], np.diff(src) > 0])
+        src = src[keep]
+        c = self.coeff[keep]
+        T, U, S, P = c.shape
+
+        def lin(y):   # interpolate along axis 0
+            y2 = y.reshape(y.shape[0], -1)
+            return np.stack([np.interp(dst, src, y2[:, i]) for i in range(y2.shape[1])], 1) \
+                .reshape((dst.size,) + y.shape[1:])
+        amp = np.abs(c)
+        ph = np.unwrap(np.angle(c), axis=0)
+        if method == "cubic" and src.size >= 4:
+            ph_i = _cubic(src, ph.reshape(ph.shape[0], -1), dst).reshape((dst.size,) + ph.shape[1:])
+        elif method in ("linear", "cubic"):
+            ph_i = lin(ph)
+        else:
+            raise ValueError("method must be 'linear' or 'cubic'")
+        new = self.copy()
+        new.coeff = lin(amp) * np.exp(1j * ph_i)
+        new.delays = lin(self.delays[keep])
+        new.rx_positions = lin(self.rx_positions[keep])
+        new.times = np.interp(dst, src, self.times[keep]) if t_out is None else t_out
+        if np.ndim(self.loss_db):
+            new.loss_db = np.interp(dst, src, np.asarray(self.loss_db)[keep])
+        if np.ndim(self.tx_position) == 2:
+            new.tx_position = lin(self.tx_position[keep])
+        return new
+
+    def quantize_delays(self, sample_rate: float, max_taps: int | None = None,
+                        merge: bool = True) -> "Channel":
+        """Put the paths on the sampling grid of ``sample_rate``: each path is
+        split over the two neighbouring taps with amplitude weights (1 - f)
+        and f, f its fractional delay. ``merge`` adds paths that land on the
+        same tap; ``max_taps`` keeps the strongest taps. Delays become shared
+        by all snapshots (the union of the taps used)."""
+        dt = 1.0 / sample_rate
+        k = np.floor(self.delays / dt + 1e-9).astype(int)          # (T, P)
+        f = self.delays / dt - k
+        taps = np.unique(np.concatenate([k.ravel(), (k + 1).ravel()]))
+        if not merge:
+            new = self.copy()
+            new.coeff = np.concatenate([self.coeff * (1 - f)[:, None, None, :],
+                                        self.coeff * f[:, None, None, :]], -1)
+            new.delays = np.concatenate([k, k + 1], -1) * dt
+            return new
+        T, U, S, P = self.coeff.shape
+        pos = {t: i for i, t in enumerate(taps)}
+        out = np.zeros((T, U, S, taps.size), complex)
+        for p in range(P):
+            i0 = np.vectorize(pos.get)(k[:, p])
+            i1 = np.vectorize(pos.get)(k[:, p] + 1)
+            for t in range(T):
+                out[t, :, :, i0[t]] += self.coeff[t, :, :, p] * (1 - f[t, p])
+                out[t, :, :, i1[t]] += self.coeff[t, :, :, p] * f[t, p]
+        used = np.abs(out).sum((0, 1, 2)) > 0
+        out, taps = out[..., used], taps[used]
+        if max_taps is not None and taps.size > max_taps:
+            strongest = np.sort(np.argsort((np.abs(out) ** 2).sum((0, 1, 2)))[::-1][:max_taps])
+            out, taps = out[..., strongest], taps[strongest]
+        new = self.copy()
+        new.coeff = out
+        new.delays = np.broadcast_to(taps * dt, (T, taps.size)).copy()
+        new.path_info = {}
+        return new
+
+
+def combine_channels(channels, axis: str = "tx") -> Channel:
+    """Join channels of one receiver from several transmitters (``axis="tx"``)
+    or of several receivers on one track from one transmitter (``"rx"``) into
+    one channel: antennas are stacked and the paths of each input occupy
+    their own columns (zeros elsewhere). Snapshots must match."""
+    chs = list(channels)
+    T = chs[0].n_snapshots
+    if any(c.n_snapshots != T for c in chs):
+        raise ValueError("channels need the same number of snapshots")
+    ax = 2 if axis == "tx" else 1
+    sizes = [c.coeff.shape[ax] for c in chs]
+    P = sum(c.n_paths for c in chs)
+    other = chs[0].coeff.shape[1 if ax == 2 else 2]
+    if any(c.coeff.shape[1 if ax == 2 else 2] != other for c in chs):
+        raise ValueError("the other antenna dimension must match")
+    shape = (T, sum(sizes), other, P) if ax == 1 else (T, other, sum(sizes), P)
+    coeff = np.zeros(shape, complex)
+    delays = np.zeros((T, P))
+    a0, p0 = 0, 0
+    for c, n in zip(chs, sizes):
+        sl = slice(p0, p0 + c.n_paths)
+        if ax == 1:
+            coeff[:, a0:a0 + n, :, sl] = c.coeff
+        else:
+            coeff[:, :, a0:a0 + n, sl] = c.coeff
+        delays[:, sl] = c.delays
+        a0, p0 = a0 + n, p0 + c.n_paths
+    new = chs[0].copy()
+    new.coeff, new.delays, new.path_info, new.clusters = coeff, delays, {}, None
+    return new
+
+
+def _cubic(x, y, xi):
+    """Natural cubic spline through (x, y[:, m]) evaluated at xi (Thomas
+    algorithm, vectorised over the columns of y; numpy only)."""
+    y = np.asarray(y, float)
+    one = y.ndim == 1
+    y = y.reshape(y.shape[0], -1)
+    n = x.size
+    h = np.diff(x)
+    lo = np.zeros(n)
+    di = np.ones(n)
+    up = np.zeros(n)
+    r = np.zeros_like(y)
+    lo[1:-1], di[1:-1], up[1:-1] = h[:-1], 2 * (h[:-1] + h[1:]), h[1:]
+    r[1:-1] = 3 * ((y[2:] - y[1:-1]) / h[1:, None] - (y[1:-1] - y[:-2]) / h[:-1, None])
+    cp = np.zeros(n)
+    dp = np.zeros_like(y)
+    cp[0], dp[0] = up[0] / di[0], r[0] / di[0]
+    for i in range(1, n):
+        m = di[i] - lo[i] * cp[i - 1]
+        cp[i] = up[i] / m
+        dp[i] = (r[i] - lo[i] * dp[i - 1]) / m
+    c = np.zeros_like(y)
+    c[-1] = dp[-1]
+    for i in range(n - 2, -1, -1):
+        c[i] = dp[i] - cp[i] * c[i + 1]
+    b = (y[1:] - y[:-1]) / h[:, None] - h[:, None] * (2 * c[:-1] + c[1:]) / 3
+    d = (c[1:] - c[:-1]) / (3 * h[:, None])
+    j = np.clip(np.searchsorted(x, xi, side="right") - 1, 0, n - 2)
+    t = (xi - x[j])[:, None]
+    out = y[j] + b[j] * t + c[j] * t ** 2 + d[j] * t ** 3
+    return out[:, 0] if one else out
 
 
 # --------------------------------------------------------------------------- #
@@ -219,8 +456,38 @@ class Simulation:
                  polarization_variability: bool = False, near_field: str = "geometric",
                  faraday_rotation=None, scene=None, use_3gpp_baseline: bool = False,
                  absolute_delays: bool = True, random_initial_phase: bool = True,
-                 sample_density: float = 2.5):
+                 sample_density: float = 2.5, autocorrelation: str = "exp",
+                 n_sinusoids: int = 512, sos_dims: int = 2, ssf_consistency: bool = False,
+                 absolute_toa: bool = False, subpath_method: str | None = None,
+                 bandwidth: float | None = None, drifting: str = "single",
+                 scatterer_min_distance: float | None = None, ground_reflection=None,
+                 polarization: str = "3gpp", anchor_fc: float | None = None):
         self.scenario: Scenario = get_scenario(scenario, release)
+        if autocorrelation not in ("exp", "gauss", "comb") and not callable(autocorrelation):
+            raise ValueError("autocorrelation must be 'exp', 'gauss', 'comb' or a callable")
+        if sos_dims not in (2, 3):
+            raise ValueError("sos_dims must be 2 (horizontal plane) or 3")
+        if drifting not in ("single", "multi"):
+            raise ValueError("drifting must be 'single' or 'multi'")
+        self.autocorrelation = autocorrelation
+        self.n_sinusoids = int(n_sinusoids)
+        self.sos_dims = int(sos_dims)
+        self.ssf_consistency = bool(ssf_consistency)
+        self.absolute_toa = bool(absolute_toa)
+        if self.absolute_toa:
+            from .consistency import atoa_params
+            if atoa_params(self.scenario) is None:
+                raise ValueError(f"{self.scenario.name} has no absolute-time-of-arrival parameters")
+        self.subpath_method = subpath_method
+        self.bandwidth = bandwidth
+        self.drifting = drifting
+        self.scatterer_min_distance = scatterer_min_distance
+        self.ground_reflection = ground_reflection
+        if polarization not in ("3gpp", "geometric"):
+            raise ValueError("polarization must be '3gpp' or 'geometric'")
+        self.polarization = polarization
+        self.anchor_fc = None if anchor_fc is None else float(anchor_fc)
+        self._anchor_sim = None
         self.use_3gpp_baseline = bool(use_3gpp_baseline)
         self.absolute_delays = bool(absolute_delays)
         self.random_initial_phase = bool(random_initial_phase)
@@ -266,7 +533,7 @@ class Simulation:
         if faraday_rotation is None:
             faraday_rotation = bool(getattr(self.scenario, "faraday", False))
         self.faraday_rotation = bool(faraday_rotation)
-        self.fields = FieldBank(seed)
+        self.fields = FieldBank(seed, autocorrelation, self.n_sinusoids, self.sos_dims)
 
     @property
     def fc_ghz(self):
@@ -288,7 +555,10 @@ class Simulation:
         """Checksum of the simulation settings (changes when any setting changes)."""
         keys = ("fc", "seed", "spherical_waves", "near_field", "n_clusters",
                 "polarization_variability", "faraday_rotation", "use_3gpp_baseline",
-                "absolute_delays", "random_initial_phase", "sample_density")
+                "absolute_delays", "random_initial_phase", "sample_density", "autocorrelation",
+                "n_sinusoids", "sos_dims", "ssf_consistency", "absolute_toa", "subpath_method",
+                "bandwidth", "drifting", "scatterer_min_distance", "ground_reflection",
+                "polarization", "anchor_fc")
         s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
                   getattr(self.scenario, "release", None), repr(self.atmosphere),
                   repr(self.visibility)])
@@ -302,11 +572,13 @@ class Simulation:
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
 
-    def large_scale(self, tx: Transmitter, rx: Receiver, rng=None, idx=None) -> dict:
+    def large_scale(self, tx: Transmitter, rx: Receiver, rng=None, idx=None,
+                    force_state: str | None = None) -> dict:
         """LOS state, link parameters, LSPs and total loss along (part of) the track.
 
         ``idx`` selects snapshots (default: all); the state and the
-        parameters are taken at the first selected snapshot.
+        parameters are taken at the first selected snapshot. ``force_state``
+        (``"LOS"`` or ``"NLOS"``) overrides the drawn LOS state of an outdoor link.
         """
         sc = self.scenario
         rng = rng or self._link_rng(tx, rx)
@@ -334,7 +606,10 @@ class Simulation:
                 d_in = self.scene.depth_inside(P[0])
             if d_in is None:
                 dmax = 10.0 if (sc.name == "SMa" and rx.building == "residential") else sc.d_in_max
-                d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
+                if hasattr(sc, "draw_d_in"):     # e.g. TR 36.873: U(0, 25 m)
+                    d_in = sc.draw_d_in(rng, dmax)
+                else:
+                    d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
         else:
             d_in = 0.0
         d2d_out0 = max(d2d[0] - d_in, 0.0)
@@ -343,9 +618,18 @@ class Simulation:
         los = bool(_norm_cdf(g) < p_los)
         if self.scene is not None and not indoor and not sc.indoor:
             los = bool(self.scene.is_los(Ptx[0], P[0]))   # LOS state from the map geometry
+        if force_state is not None and not indoor:
+            if force_state not in ("LOS", "NLOS"):
+                raise ValueError("force_state must be 'LOS' or 'NLOS'")
+            los = force_state == "LOS"
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
+        # a LOS link may have a sub-state with its own table and extra loss
+        # (TR 37.885 NLOSv: LOS path blocked by vehicles)
+        pstate, extra_loss = state, 0.0
+        if state == "LOS" and hasattr(sc, "los_substate"):
+            pstate, extra_loss = sc.los_substate(float(d3d[0]), float(h_ut[0]), float(h_bs[0]), rng)
         # above 100 GHz the LSP tables are held at their 100 GHz values
-        params = sc.params(state, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
+        params = sc.params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
         params = self._cluster_count(params, state, rng)
 
         xi = np.stack([self.fields.get(("lsp", tx.key, state, n), params.corr_dist[n])(P)
@@ -363,6 +647,9 @@ class Simulation:
 
         u_env = rng.random(2)
         pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
+        if indoor and getattr(sc, "o2i_sf_sigma", None):
+            sf_sigma = sc.o2i_sf_sigma
+        pl = pl + extra_loss
         sf = sf_sigma * x[:, 0]
         if self.use_3gpp_baseline:  # large-scale parameters frozen at the reference position
             pl = np.full_like(np.asarray(pl, dtype=float), np.asarray(pl).ravel()[0])
@@ -373,8 +660,11 @@ class Simulation:
             model = rx.o2i_model
             if model is not None and model not in sc.o2i_models:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
-            loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
-                                   release=getattr(sc, "release", 19), model=model)
+            if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss
+                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx)
+            else:
+                loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
+                                       release=getattr(sc, "release", 19), model=model)
         elif bel:
             el = float(np.rad2deg(np.arctan2(h_bs[0] - h_ut[0], d2d[0])))
             loss = loss + sc.entry_loss(self.fc_ghz, el, rng, thermally_efficient=rx.high_loss)
@@ -382,7 +672,7 @@ class Simulation:
             loss = loss + car_loss(rng, rx.in_car == "metallized")
         return dict(state=state, los=los, params=params, lsp=lsp, loss_db=np.asarray(loss),
                     pathloss_db=np.asarray(pl), d2d=d2d, d3d=d3d, d2d_in=d_in, p_los=p_los,
-                    o2i=indoor)
+                    o2i=indoor, substate=pstate, extra_loss_db=extra_loss)
 
     def _cluster_count(self, params: LinkParams, state: str, rng) -> LinkParams:
         """Apply the number-of-clusters variability model (Sec. 7.6.15)."""
@@ -437,28 +727,41 @@ class Simulation:
         else:
             rel = P - Ptx  # segmentation by distance travelled relative to the TX
             s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(rel, axis=0), axis=1))])
-        if segment_length is None or s[-1] <= 1.5 * segment_length:
-            seg = self._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk)
+        user = rx.track.segments
+        if user and len(user) > 1:   # segments (and scenarios) given on the track
+            starts = s[[d["index"] for d in user]]
+            ends = np.append(starts[1:], s[-1])
+            ovls = overlap * np.maximum(ends[1:] - starts[1:], 1e-9)   # per boundary
+            specs = user
+        elif segment_length is None or s[-1] <= 1.5 * segment_length:
+            spec = (user or [{}])[0]
+            sim = self._segment_sim(spec.get("scenario"))
+            seg = sim._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk,
+                               force_state=spec.get("state"))
             seg["channel"].segments = [dict(start=0, stop=T, state=seg["ls"]["state"],
-                                            lsp=seg["ls"]["lsp"], weight=np.ones(T))]
+                                            lsp=seg["ls"]["lsp"], weight=np.ones(T),
+                                            scenario=sim.scenario.name)]
             return seg["channel"]
-
-        ovl = overlap * segment_length
-        starts = np.arange(0.0, s[-1] - 0.5 * segment_length, segment_length)
-        segs = []
+        else:
+            starts = np.arange(0.0, s[-1] - 0.5 * segment_length, segment_length)
+            ovls = np.full(max(len(starts) - 1, 0), overlap * segment_length)
+            specs = [(user or [{}])[0]] * len(starts)
+        segs, seg_sc = [], []
         for k, s0 in enumerate(starts):
-            s1 = starts[k + 1] + ovl if k + 1 < len(starts) else s[-1] + 1e-9
+            s1 = starts[k + 1] + ovls[k] if k + 1 < len(starts) else s[-1] + 1e-9
             idx = np.flatnonzero((s >= s0 - 1e-9) & (s <= s1))
             f_in = np.ones(idx.size)
             f_out = np.ones(idx.size)
             if k > 0:  # fade in
-                u = np.clip((s[idx] - s0) / ovl, 0, 1)
+                u = np.clip((s[idx] - s0) / ovls[k - 1], 0, 1)
                 f_in = np.sin(0.5 * np.pi * u) ** 2
             if k + 1 < len(starts):  # fade out
-                u = np.clip((s[idx] - starts[k + 1]) / ovl, 0, 1)
+                u = np.clip((s[idx] - starts[k + 1]) / ovls[k], 0, 1)
                 f_out = np.cos(0.5 * np.pi * u) ** 2
             rng = self._link_rng(tx, rx) if k == 0 else self._segment_rng(tx, rx, k)
-            out = self._segment(tx, rx, idx, rng, max_chunk)
+            sim = self._segment_sim(specs[k].get("scenario"))
+            out = sim._segment(tx, rx, idx, rng, max_chunk, force_state=specs[k].get("state"))
+            seg_sc.append(sim.scenario.name)
             segs.append((idx, f_in * f_out, out, f_in, f_out))
         # Paths of neighbouring segments are independent and are cross-faded in power
         # (amplitude sqrt(w)). The LOS path is the same deterministic path in two LOS
@@ -508,17 +811,29 @@ class Simulation:
                      loss_db=-10 * np.log10(lin + 1e-300), lsp=ch0.lsp,
                      path_info=ch0.path_info, clusters=ch0.clusters)
         ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1, state=o["ls"]["state"],
-                            lsp=o["ls"]["lsp"], weight=w) for idx, w, o in segs]
+                            lsp=o["ls"]["lsp"], weight=w, scenario=sc)
+                       for (idx, w, o), sc in zip(segs, seg_sc)]
         return ch
 
-    def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies, **kw):
+    def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies,
+                           method: str = "3gpp", anchor_fc: float | None = None, **kw):
         """Channels of one link at several carriers with shared randomness.
 
         All carriers use the same LOS state, the same random fields and the
-        same random draws for clusters, so delays and angles scale with the
-        frequency-dependent spreads while the scatterers stay put
-        (TR 38.901 Sec. 7.6.5). Returns a list of :class:`Channel`.
+        same large-scale draws (TR 38.901 Sec. 7.6.5). ``method="3gpp"``
+        reuses the random draws of Steps 5-7, so delays and angles scale with
+        the frequency-dependent spreads while the scatterers stay put.
+        ``method="alternative"`` uses the alternative channel generation
+        method of Sec. 7.6.5.1: delays and angles come from the spreads at
+        ``anchor_fc`` (default: the lowest frequency) and are identical at
+        every carrier; only cluster powers (and per-cluster shadowing, ray
+        coupling, XPR and phases) differ. Returns a list of :class:`Channel`.
         """
+        if method not in ("3gpp", "alternative"):
+            raise ValueError("method must be '3gpp' or 'alternative'")
+        frequencies = [float(f) for f in np.atleast_1d(frequencies)]
+        if method == "alternative" and anchor_fc is None:
+            anchor_fc = min(frequencies)
         out = []
         for f in frequencies:
             with warnings.catch_warnings():
@@ -532,7 +847,17 @@ class Simulation:
                                  use_3gpp_baseline=self.use_3gpp_baseline,
                                  absolute_delays=self.absolute_delays,
                                  random_initial_phase=self.random_initial_phase,
-                                 sample_density=self.sample_density)
+                                 sample_density=self.sample_density,
+                                 autocorrelation=self.autocorrelation,
+                                 n_sinusoids=self.n_sinusoids, sos_dims=self.sos_dims,
+                                 ssf_consistency=self.ssf_consistency,
+                                 absolute_toa=self.absolute_toa,
+                                 subpath_method=self.subpath_method, bandwidth=self.bandwidth,
+                                 drifting=self.drifting,
+                                 scatterer_min_distance=self.scatterer_min_distance,
+                                 ground_reflection=self.ground_reflection,
+                                 polarization=self.polarization,
+                                 anchor_fc=anchor_fc if method == "alternative" else self.anchor_fc)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -544,8 +869,27 @@ class Simulation:
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
 
-    def _segment(self, tx: Transmitter, rx: Receiver, idx, rng, max_chunk) -> dict:
-        ls = self.large_scale(tx, rx, rng, idx)
+    def _segment_sim(self, scenario):
+        """Simulation used for a track segment (``self``, or a copy with another
+        scenario and its own random fields)."""
+        if scenario is None:
+            return self
+        key = scenario if isinstance(scenario, str) else id(scenario)
+        cache = self.__dict__.setdefault("_scenario_sims", {})
+        if key not in cache:
+            sim = copy.copy(self)
+            sim.scenario = get_scenario(scenario, getattr(self.scenario, "release", None)) \
+                if isinstance(scenario, str) else scenario
+            seed = None if self.seed is None else (int(self.seed) * 1000003
+                                                   + zlib.crc32(str(key).encode())) % (2 ** 31)
+            sim.fields = FieldBank(seed, self.autocorrelation, self.n_sinusoids, self.sos_dims)
+            sim._scenario_sims, sim._anchor_sim = {}, None
+            cache[key] = sim
+        return cache[key]
+
+    def _segment(self, tx: Transmitter, rx: Receiver, idx, rng, max_chunk,
+                 force_state: str | None = None) -> dict:
+        ls = self.large_scale(tx, rx, rng, idx, force_state=force_state)
         params: LinkParams = ls["params"]
         T_all = rx.track.n_snapshots
         P = rx.track.positions[idx]
@@ -558,10 +902,29 @@ class Simulation:
         rz, rp = angles_of(dvec)   # arrival (rx -> tx)
         los_angles = dict(aod=np.rad2deg(tp), zod=np.rad2deg(tz),
                           aoa=np.rad2deg(rp), zoa=np.rad2deg(rz))
+        cl_rng, full = rng, False
+        if self.ssf_consistency:   # TR 38.901 Sec. 7.6.3.1: spatially consistent SSF draws
+            from .consistency import ssf_corr_dist
+            from .random_fields import SpatialRNG
+            lam = ssf_corr_dist(self.scenario, ls["state"])
+            if lam:
+                cl_rng = SpatialRNG(self.fields, ("ssf", tx.key, ls["state"]), p0, lam, rng,
+                                    pos_b=t0p if moving_tx else None)
+                full = True
+        wb = None
+        if (self.subpath_method or (params.extra or {}).get("subpath_method")) == "wideband":
+            lam0 = wavelength(self.fc)
+            ep = np.asarray(tx.array.with_fc(self.fc).element_positions(), dtype=float)
+            d_h = float(np.ptp(np.hypot(ep[:, 0], ep[:, 1]))) if ep.shape[0] > 1 else 0.0
+            d_v = float(np.ptp(ep[:, 2])) if ep.shape[0] > 1 else 0.0
+            wb = dict(bandwidth=self.bandwidth or 100e6, d_h=d_h, d_v=d_v, wavelength=lam0)
         cl = generate_clusters(params, ls["lsp"], ls["state"] == "LOS", los_angles,
-                               ls["o2i"], rng,
+                               ls["o2i"], cl_rng,
                                polarization_variability=self.polarization_variability,
-                               random_phase=self.random_initial_phase)
+                               random_phase=self.random_initial_phase,
+                               subpath_method=self.subpath_method, wideband=wb,
+                               full_draws=full, polarization=self.polarization,
+                               alt=self._alt_inputs(tx, rx, idx, rng, ls))
 
         lam = wavelength(self.fc)
         k0 = 2 * np.pi / lam
@@ -596,16 +959,29 @@ class Simulation:
             s_ue[strong] = 1.0
             r_tx = np.maximum(np.repeat(s_trp, M) * L, 1.0)
             r = np.maximum(np.repeat(s_ue, M) * L, 1.0)
+        if self.drifting == "multi" and self.near_field != "3gpp" and not self.use_3gpp_baseline:
+            from .drifting import multi_bounce
+            dmin = self.scatterer_min_distance or rmin
+            r, r_tx, _c, single = multi_bounce(p0, t0p, uA0, uD0, L, dmin)
+            if np.any(single):  # single-bounce fallback: FBS = LBS, departure direction follows
+                lbs = p0[None] + r[single, None] * uA0[single]
+                v_s = lbs - t0p[None]
+                uD0 = uD0.copy()
+                uD0[single] = v_s / np.linalg.norm(v_s, axis=1, keepdims=True)
         scat = p0[None] + r[:, None] * uA0                 # last-bounce scatterers
         scat_tx = t0p[None] + r_tx[:, None] * uD0          # first-bounce scatterers
         group = cl.ray_group.reshape(R)
         k_lin = cl.k_factor
         f_los, f_nlos = _ricean_split(k_lin)
         amp_r = np.sqrt(cl.ray_powers().reshape(R)) * np.sqrt(f_nlos)
-        ph = np.exp(1j * cl.phases.reshape(R, 4))
+        if cl.jones is not None:  # geometric polarization: complete Jones matrix per ray
+            ph = cl.jones.reshape(R, 4)
+            ik = np.ones(R)
+        else:
+            ph = np.exp(1j * cl.phases.reshape(R, 4))
+            ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
         if cl.eta is not None:  # polarization power variability (Sec. 7.6.16)
             ph = ph * np.sqrt(cl.eta.reshape(R, 4))
-        ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
 
         if self.faraday_rotation:  # TR 38.811 eq. (6.8-1): F_r post-multiplies the TX field
             psi = np.deg2rad(108.0 / self.fc_ghz ** 2)
@@ -730,6 +1106,13 @@ class Simulation:
             else:
                 vis = self.visibility.mask(tx_arr, cl.n_paths, vrng)
                 coeff[..., off:] *= vis.T[None, None]          # (S, paths)
+        # ---- explicit ground reflection, TR 38.901 Sec. 7.6.8 -------------
+        gr_eps = self._ground_permittivity(tx, rx, P[0]) if k_lin > 0 else None
+        if gr_eps is not None:
+            g_coeff, g_delay, g_ang = self._ground_path(P, Ptx, R_rx, R_tx, E_rx, E_tx, rx_arr,
+                                                        tx_field, gr_eps, k0)
+            coeff = np.concatenate([coeff, (np.sqrt(f_los) * g_coeff)[..., None]], axis=-1)
+            delays = np.concatenate([delays, g_delay[:, None]], axis=-1)
         if rx.element_loss_db is not None:
             el = np.asarray(rx.element_loss_db, dtype=float)
             if el.shape != (U,):
@@ -754,13 +1137,29 @@ class Simulation:
             aod=np.array([_circ_mean(cl.aod.reshape(R)[ids]) for ids in members]),
             zoa=np.array([cl.zoa.reshape(R)[ids].mean() for ids in members]),
             zod=np.array([cl.zod.reshape(R)[ids].mean() for ids in members]),
-            scatterers=scat,
+            scatterers=scat, first_bounce=scat_tx,
         )
+        if ls.get("substate", ls["state"]) != ls["state"]:   # e.g. TR 37.885 NLOSv
+            info["substate"] = ls["substate"]
+            info["extra_loss_db"] = ls.get("extra_loss_db", 0.0)
         if k_lin > 0:
             for key, val in (("power", f_los), ("aoa", los_angles["aoa"]),
                              ("aod", los_angles["aod"]), ("zoa", los_angles["zoa"]),
                              ("zod", los_angles["zod"])):
                 info[key] = np.concatenate([[val], info[key]])
+        if gr_eps is not None:
+            info["power"] = np.concatenate([info["power"], [f_los * g_ang["power"]]])
+            for key in ("aoa", "aod", "zoa", "zod"):
+                info[key] = np.concatenate([info[key], [g_ang[key]]])
+            info["ground_reflection"] = n_p        # column index of the ground path
+            info["ground_permittivity"] = gr_eps
+        if self.absolute_toa and ls["state"] != "LOS":
+            # TR 38.901 Sec. 7.6.9: NLOS paths arrive later by a lognormal excess delay
+            from .consistency import atoa_delay, atoa_params
+            lam = atoa_params(self.scenario)["corr_dist"]
+            g = float(np.ravel(self.fields.get(("atoa", tx.key), lam)(P[0]))[0])
+            delays = delays + atoa_delay(self.scenario, g)
+            info["atoa_delay"] = atoa_delay(self.scenario, g)
         if not self.absolute_delays:  # LOS delay -> 0
             d_los = np.linalg.norm(Ptx - P, axis=1)
             if self.use_3gpp_baseline:  # delays are frozen: remove the first LOS delay only
@@ -771,6 +1170,71 @@ class Simulation:
                      los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
                      path_info=info, clusters=cl)
         return dict(channel=ch, ls=ls)
+
+    def _alt_inputs(self, tx, rx, idx, rng, ls):
+        """Anchor-frequency spreads for TR 38.901 Sec. 7.6.5.1 (or None)."""
+        if self.anchor_fc is None:
+            return None
+        if self._anchor_sim is None or self._anchor_sim.fields is not self.fields:
+            a = copy.copy(self)
+            a.fc, a.anchor_fc, a._anchor_sim = self.anchor_fc, None, None
+            self._anchor_sim = a
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ExtrapolationWarning)
+            ls0 = self._anchor_sim.large_scale(tx, rx, copy.deepcopy(rng), idx,
+                                               force_state=ls["state"])
+        out = {k + "0": float(ls0["lsp"][k]) for k in ("DS", "ASD", "ASA", "ZSD", "ZSA")}
+        out["key"] = int(round(self.fc / 1e3)) & 0x7FFFFFFF
+        return out
+
+    def _ground_permittivity(self, tx, rx, p0):
+        """Complex relative permittivity of the ground for this link, or None."""
+        g = self.ground_reflection
+        if g is None:
+            tab = getattr(self.scenario, "table", None)
+            if tab is None or not float(tab("LOS").get("GR_enabled", 0) or 0):
+                return None
+            eps = float(tab("LOS").get("GR_epsilon", 0) or 0)
+            g = complex(eps) if eps else "random"
+        if g is False:
+            return None
+        if isinstance(g, (complex, float, int)) and not isinstance(g, bool):
+            return complex(g)
+        from .materials import get_material
+        if isinstance(g, str) and g == "random":   # spatially consistent choice of ground type
+            u = float(np.ravel(_norm_cdf(self.fields.get(("ground", tx.key), 50.0)(p0)))[0])
+            g = ("very-dry-ground", "medium-dry-ground", "wet-ground")[min(int(u * 3), 2)]
+        return get_material(g).permittivity(self.fc, warn=False)
+
+    def _ground_path(self, P, Ptx, R_rx, R_tx, E_rx, E_tx, rx_arr, tx_field, eps, k0):
+        """Ground-reflected path (eqs. 7.6-32 to 7.6-40), flat ground at z = 0."""
+        img_rx = P * np.array([1.0, 1.0, -1.0])                 # receiver mirrored in the ground
+        img_tx = Ptx * np.array([1.0, 1.0, -1.0])
+        vt = img_rx - Ptx
+        d_gr = np.linalg.norm(vt, axis=1)
+        u_d = vt / d_gr[:, None]                                # TX -> reflection point
+        vr = img_tx - P
+        u_a = vr / np.linalg.norm(vr, axis=1)[:, None]          # RX -> reflection point
+        d_3d = np.linalg.norm(Ptx - P, axis=1)
+        cos_t = u_d[:, 2]                                       # cos(theta_GR,ZOD) <= 0
+        root = np.sqrt(eps - (1.0 - cos_t ** 2) + 0j)
+        r_par = (eps * cos_t + root) / (eps * cos_t - root)
+        r_per = (cos_t + root) / (cos_t - root)
+        frt, frp = rx_arr.field_gcs(u_a, R_rx)                  # (T, U)
+        ftt, ftp = tx_field(u_d, R_tx)                          # (T, S)
+        pol = (frt[:, :, None] * (r_par[:, None, None] * ftt[:, None])
+               - frp[:, :, None] * (r_per[:, None, None] * ftp[:, None]))
+        phase = (np.exp(-1j * k0 * d_gr)[:, None, None]
+                 * np.exp(1j * k0 * np.einsum("tk,tuk->tu", u_a, E_rx))[:, :, None]
+                 * np.exp(1j * k0 * np.einsum("tk,tsk->ts", u_d, E_tx))[:, None, :])
+        coeff = (d_3d / d_gr)[:, None, None] * pol * phase
+        za, aa = angles_of(u_a[:1])
+        zd, ad = angles_of(u_d[:1])
+        rr = 0.5 * abs(r_par[0]) ** 2 + 0.5 * abs(r_per[0]) ** 2
+        ang = dict(aoa=float(np.rad2deg(aa[0])), zoa=float(np.rad2deg(za[0])),
+                   aod=float(np.rad2deg(ad[0])), zod=float(np.rad2deg(zd[0])),
+                   power=float(rr * (d_3d[0] / d_gr[0]) ** 2))
+        return coeff, d_gr / SPEED_OF_LIGHT, ang
 
     def run_ris(self, tx: Transmitter, rx: Receiver, ris, include_direct: bool = True,
                 **kw) -> Channel:

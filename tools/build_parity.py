@@ -21,19 +21,32 @@ MILESTONES = [
      "About 140-parameter scenario tables (JSON or key = value text), path-loss model library, "
      "Freespace / LOSonly / Null, 3GPP baseline mode, relative delays, sample density, progress, checksum",
      '<a href="demos/#tables" style="text-decoration:underline">Parameter-table demo</a>'),
-    ("1.4", "Spatial consistency and path generation", "wip",
+    ("1.4", "Spatial consistency and path generation", "done",
      "3-D sum-of-sinusoids fields (exponential, Gaussian, combined), spatially consistent small-scale fading, "
-     "per-cluster angular spreads, sub-path methods, multi-bounce drifting, custom paths", ""),
-    ("1.5", "Polarization, ground reflection, multi-frequency", "plan",
-     "Geometric polarization (Jones), ground-reflection path, two-ray scenarios, frequency-dependent small-scale fading", ""),
-    ("1.6", "Antenna toolbox", "plan",
-     "Built-in element and array types, pattern import/export, rotation, combining, sub-arrays, file format", ""),
-    ("1.7", "Tracks, layouts and channel tools", "plan",
-     "Track generators, network layouts, channel merging, interpolation, quantisation, export, KML", ""),
-    ("1.8", "Scenario library and TDL/CDL", "plan",
-     "36.873, 37.885, mmMAGIC, WINNER, MIMOSA, NTN and measurement-based tables; TDL/CDL generation", ""),
-    ("1.9", "Satellites, meshes, calibration", "plan",
-     "Orbits (TLE, Walker), mesh-based blockage and diffraction, analysis helpers, 36.873 / 38.821 calibrations. Parity complete", ""),
+     "absolute time of arrival, sub-path methods, multi-bounce drifting, scatterer channels, path mixing, LSP maps", 
+     '<a href="demos/#consistency" style="text-decoration:underline">Spatial consistency demo</a>'),
+    ("1.5", "Polarization, ground reflection, multi-frequency", "done",
+     "Geometric polarization (Jones matrices), TR 38.901 ground-reflection path with ground materials, "
+     "TwoRayGR scenario, alternative multi-frequency method (shared delays and angles)",
+     '<a href="demos/#ground" style="text-decoration:underline">Ground reflection demo</a>'),
+    ("1.6", "Antenna toolbox", "done",
+     "Pattern-based arrays (any pattern, position and coupling), 19 generators, rotation, combining, "
+     "sub-arrays, gain and beamwidth analysis, measured-pattern import, QDANT files",
+     '<a href="demos/#toolbox" style="text-decoration:underline">Antenna toolbox demo</a>'),
+    ("1.7", "Tracks, layouts and channel tools", "done",
+     "Circular and street tracks, movement profiles, segments with scenario changes, network layouts "
+     "with pairing and power maps, channel interpolation, delay quantisation, split/combine/swap, KML",
+     '<a href="demos/#network" style="text-decoration:underline">Network demo</a>'),
+    ("1.8", "Scenario library and TDL/CDL", "done",
+     "TR 38.901 CDL-A..E / TDL-A..E with delay, K-factor and angle scaling and spatial filters, LTE EPA/EVA/ETU "
+     "with 36.104 MIMO correlation, TR 36.873 3D-UMa/UMi, TR 37.885 V2X urban/highway with NLOSv and vehicle "
+     "antennas, measured industrial-hall tables",
+     '<a href="demos/#linklevel" style="text-decoration:underline">Link-level demo</a>'),
+    ("1.9", "Satellites, meshes, calibration", "done",
+     "Keplerian orbits with J2 drift, Walker/GSO/TLE constellations as transmitter tracks, all-hit mesh "
+     "intersections, Fresnel-zone diffraction and penetration loss, analysis helpers (angle estimation, "
+     "XPR, fits), TR 36.873 and TR 38.821 calibrations. Parity milestones complete",
+     '<a href="demos/#satellites" style="text-decoration:underline">Satellite demo</a>'),
 ]
 LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}
 ST = {"present": ("done", "Present"), "partial": ("wip", "Partial"), "missing": ("plan", "Missing")}

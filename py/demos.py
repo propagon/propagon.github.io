@@ -716,3 +716,307 @@ def tables(family="3GPP_38.901_UMa", fc_ghz=3.5, ds_shift=0.15, sf_sigma=8.0, pl
     return dict(d=_f(d, 2), pl=pl, fspl=_f(fs, 2), q=q, cdf=cdf, s=_f(track.distances, 2),
                 drift=drift, conf="\n".join(lines[:40]), n_keys=len(nlos.values),
                 pl_model=nlos.pathloss.get("model"), version=pg.__version__)
+
+
+def consistency(acf="comb", scenario="UMa", fc_ghz=3.5, walk=40.0, step=1.0, seed=1,
+                grid=16, extent=150.0, n_sinusoids=150):
+    """v1.4 spatial consistency: cluster delays along a walk with independent and
+    spatially consistent small-scale draws, the generator's ACF, and an LSP map."""
+    from propagon.builder import lsp_map
+    from propagon.sos import SoS
+    sc = pg.get_scenario(scenario)
+    h_bs = sc.h_bs_default
+    tx = pg.Transmitter([0, 0, h_bs])
+    start = 40.0 if sc.indoor else 150.0
+    xs = np.arange(0.0, float(walk) + 1e-9, float(step))
+    out = dict(x=_f(xs, 2))
+    for nm, on in (("independent", False), ("consistent", True)):
+        sim = pg.Simulation(scenario, fc=fc_ghz * 1e9, seed=int(seed), ssf_consistency=on,
+                            autocorrelation=acf, sos_dims=3, n_sinusoids=int(n_sinusoids))
+        rows = []
+        for i, x in enumerate(xs):
+            rx = pg.Receiver(position=[start, x, 1.5], name=f"w{i}")
+            ls = sim.large_scale(tx, rx, force_state="NLOS")
+            rng = sim._link_rng(tx, rx)
+            from propagon.clusters import generate_clusters
+            from propagon.random_fields import SpatialRNG
+            from propagon.consistency import ssf_corr_dist
+            p0 = rx.track.positions[0]
+            r = SpatialRNG(sim.fields, ("ssf", tx.key, "NLOS"), p0, ssf_corr_dist(sc, "NLOS"), rng) if on else rng
+            d = p0 - tx.position
+            el = np.degrees(np.arctan2(d[2], np.hypot(d[0], d[1])))
+            az = np.degrees(np.arctan2(d[1], d[0]))
+            ang = dict(aod=az, zod=90 - el, aoa=az + 180, zoa=90 + el)
+            cl = generate_clusters(ls["params"], ls["lsp"], False, ang, False, r, full_draws=on)
+            top = np.sort(cl.delays)[:6] * 1e9
+            rows.append(np.pad(top, (0, 6 - top.size), constant_values=np.nan))
+        out[nm] = [_f(c, 1) for c in np.array(rows).T]
+    s = SoS(10.0, acf, int(n_sinusoids), 3, rng=int(seed))
+    d = np.linspace(0, 40, 41)
+    de, re = s.acf_estimate(2000, d=d[::4], rng=0)
+    out["acf"] = dict(d=_f(d, 1), target=_f(s.target_acf(d), 4), realised=_f(s.acf_approx(d), 4),
+                      est_d=_f(de, 1), est=_f(re, 3))
+    g = np.linspace(-float(extent), float(extent), int(grid))
+    sim = pg.Simulation(scenario, fc=fc_ghz * 1e9, seed=int(seed), autocorrelation=acf, sos_dims=3,
+                        n_sinusoids=int(n_sinusoids))
+    m = lsp_map(sim, tx, g, g, state="NLOS")
+    ds = np.log10(m["DS"])
+    out["map"] = dict(x=_f(g, 1), y=_f(g, 1), z=[_f(row, 3) for row in ds])
+    out["corr"] = round(float(ssf_corr_dist_safe(sc)), 1)
+    out["version"] = pg.__version__
+    return out
+
+
+def ssf_corr_dist_safe(sc):
+    from propagon.consistency import ssf_corr_dist
+    return ssf_corr_dist(sc, "NLOS") or 0.0
+
+
+def ground(ground="medium-dry-ground", fc_ghz=3.5, h_tx=10.0, h_rx=1.5, scenario="UMa",
+           seed=2, n_dist=600):
+    """v1.5: two-ray fading with the TR 38.901 Sec. 7.6.8 ground reflection, Fresnel
+    coefficients of the ground, and the Sec. 7.6.5.1 multi-frequency method."""
+    from propagon.geometry import SPEED_OF_LIGHT as C
+    from propagon.materials import get_material
+    fc = float(fc_ghz) * 1e9
+    arr = pg.AntennaArray.omni("VH")
+    tx = pg.Transmitter([0, 0, float(h_tx)], array=arr)
+    d = np.geomspace(5.0, 1000.0, int(n_dist))
+    sim = pg.Simulation("TwoRayGR", fc=fc, seed=int(seed), ground_reflection=ground)
+    vv, hh = [], []
+    eps = None
+    for x in d:
+        ch = sim.run(tx, pg.Receiver(position=[x, 0, float(h_rx)], array=arr))
+        h = ch.coeff[0].sum(-1)                         # (U, S) narrowband
+        fs = (C / (4 * np.pi * fc * np.hypot(x, h_tx - h_rx))) ** 2
+        vv.append(10 * np.log10(abs(h[0, 0]) ** 2 / fs + 1e-12))
+        hh.append(10 * np.log10(abs(h[1, 1]) ** 2 / fs + 1e-12))
+        eps = ch.path_info.get("ground_permittivity", eps)
+    # Fresnel coefficients against the grazing angle
+    e = complex(eps) if ground == "random" else get_material(ground).permittivity(fc, warn=False)
+    g = np.linspace(0.1, 90, 180)
+    ct = -np.sin(np.radians(g))                        # cos of the zenith angle of the incident ray
+    root = np.sqrt(e - (1 - ct ** 2))
+    r_par = np.abs((e * ct + root) / (e * ct - root))
+    r_per = np.abs((ct + root) / (ct - root))
+    brewster = float(g[np.argmin(r_par)])
+    # alternative multi-frequency method: one set of clusters, three carriers
+    freqs = [2e9, 6e9, 28e9]
+    chs = pg.Simulation(scenario, fc=3.5e9, seed=int(seed)).run_multifrequency(
+        pg.Transmitter([0, 0, 25.0]), pg.Receiver(position=[180, 60, 1.5]), freqs,
+        method="alternative")
+    pdp = []
+    for c in chs:
+        t, p = c.clusters.delays, c.clusters.powers
+        o = np.argsort(t)
+        ds = float(np.sqrt((p * t ** 2).sum() - (p * t).sum() ** 2))
+        pdp.append(dict(f=round(c.fc / 1e9, 1), t=_f(t[o] * 1e9, 1),
+                        p=_f(10 * np.log10(np.maximum(p[o], 1e-6)), 2),
+                        ds=round(ds * 1e9, 1), ds_target=round(float(c.lsp["DS"]) * 1e9, 1)))
+    lam = C / fc
+    return dict(d=_f(d, 2), vv=_f(vv, 2), hh=_f(hh, 2), grazing=_f(g, 2), r_par=_f(r_par, 4),
+                r_per=_f(r_per, 4), brewster=round(brewster, 1),
+                eps=[round(e.real, 2), round(e.imag, 2)],
+                breakpoint=round(4 * h_tx * h_rx / lam, 0), pdp=pdp, state=chs[0].state,
+                version=pg.__version__)
+
+
+def toolbox(kind="3gpp-3d", hpbw_az=65.0, hpbw_el=30.0, rear_db=-20.0, tilt=6.0, M=4, N=4,
+            steer_az=20.0, fc_ghz=3.5, res=2.0):
+    """v1.6 antenna toolbox: pattern of a generated array, steered beam, cuts,
+    directivity and beamwidths, and the QDANT text of the element."""
+    from propagon import arrayant as aa
+    fc = float(fc_ghz) * 1e9
+    M, N = int(M), int(N)
+    if kind == "3gpp-3d":
+        a = aa.generate("3gpp-3d", M=M, N=N, fc=fc, pol=1, res_deg=res)
+    elif kind == "3gpp-mmw":
+        a = aa.generate("3gpp-mmw", M=M, N=N, fc=fc, pol=1, Mg=1, Ng=2, res_deg=res)
+    elif kind == "custom":
+        a = aa.generate("custom", hpbw_az_deg=hpbw_az, hpbw_el_deg=hpbw_el,
+                        rear_gain=10 ** (rear_db / 10), res_deg=res, fc=fc)
+    elif kind == "3gpp-macro":
+        a = aa.generate("3gpp-macro", hpbw_az_deg=hpbw_az, hpbw_el_deg=max(hpbw_el, 2.0),
+                        front_back_db=-rear_db, tilt_deg=tilt, res_deg=res, fc=fc)
+    elif kind == "multi":
+        a = aa.generate("multi", n=M, tilt_deg=tilt, fc=fc, res_deg=res)
+    elif kind == "parabolic":
+        a = aa.generate("parabolic", radius_m=max(hpbw_az, 1.0) / 100.0, fc=fc, res_deg=res)
+    else:
+        a = aa.generate(kind, res_deg=res, fc=fc)
+    a.fc = fc
+    comb = a.combine() if (a.n_elements > 1 or a.coupling is not None) else a
+    E, A = np.meshgrid(comb.elevation, comb.azimuth, indexing="ij")
+    if comb.n_patterns > 1:   # steer: conjugate weights towards (steer_az, -tilt)
+        ft0, fp0 = comb.field_local(np.pi / 2 + np.deg2rad(tilt), np.deg2rad(steer_az))
+        w = np.conj(ft0) / np.linalg.norm(ft0)
+        ft = np.einsum("pea,p->ea", comb.e_theta, w)
+        fp = np.einsum("pea,p->ea", comb.e_phi, w)
+    else:
+        ft, fp = comb.e_theta[0], comb.e_phi[0]
+    P = np.abs(ft) ** 2 + np.abs(fp) ** 2
+    beam = aa.PatternArray(ft[None], fp[None], comb.elevation, comb.azimuth, fc=fc)
+    w_s = beam._solid_weights()
+    dir_dbi = 10 * np.log10(P.max() / ((P * w_s).sum() / (4 * np.pi)))
+    G = 10 * np.log10(P / ((P * w_s).sum() / (4 * np.pi)) + 1e-12)
+    bw = beam.beamwidth()
+    i = int(np.argmin(np.abs(comb.elevation - np.deg2rad(bw["pointing"][1]))))
+    j = int(np.argmin(np.abs(comb.azimuth - np.deg2rad(bw["pointing"][0]))))
+    import tempfile
+    small = a.sub_array([0]).set_grid(res_deg=15)
+    small.coupling = None
+    with tempfile.NamedTemporaryFile("r", suffix=".qdant", delete=False) as fh:
+        pass
+    aa.write_qdant(fh.name, small)
+    qd = open(fh.name).read()
+    step = max(1, int(round(4 / res)))
+    return dict(az=_f(np.rad2deg(comb.azimuth), 1), el=_f(np.rad2deg(comb.elevation), 1),
+                cut_az=_f(np.maximum(G[i], -40), 2), cut_el=_f(np.maximum(G[:, j], -40), 2),
+                map=dict(x=_f(np.rad2deg(comb.azimuth[::step]), 1), y=_f(np.rad2deg(comb.elevation[::step]), 1),
+                         z=[_f(np.maximum(r, -30), 1) for r in G[::step, ::step]]),
+                directivity=round(float(dir_dbi), 2), hpbw_az=round(bw["azimuth"], 1),
+                hpbw_el=round(bw["elevation"], 1), pointing=bw["pointing"],
+                elements=a.n_elements, ports=a.n_ports, qdant=qd[:4000], version=pg.__version__)
+
+
+def network(isd=300.0, n_sites=7, scenario="UMa", fc_ghz=3.5, tilt=8.0, grid=21, kind="sf",
+            drive=400.0, seed=1):
+    """v1.7: hexagonal layout with a best-server map, and a street drive whose
+    scenario changes along the way."""
+    lay = pg.Layout.generate("hexagonal", n_sites=int(n_sites), isd=float(isd),
+                             array=pg.AntennaArray(1, 1, "V", "3gpp"), downtilt=float(tilt),
+                             fc=float(fc_ghz) * 1e9)
+    lay.scenario = scenario
+    ext = float(isd) * (1.2 if int(n_sites) <= 7 else 2.2)
+    x = np.linspace(-ext, ext, int(grid))
+    pm = lay.power_map(x, x, kind=kind, tx_power_dbm=46.0, sim_kw=dict(seed=int(seed)))
+    best = pm.max(axis=0)
+    server = pm.argmax(axis=0)
+    tr = pg.Track.street(start=(-ext * 0.6, -ext * 0.5, 1.5), length=float(drive), speed=10.0,
+                         spacing=0.5, rng=int(seed))
+    tr.set_scenario([scenario, (scenario, "LOS"), "UMi"], mean_length=60, std_length=20,
+                    rng=int(seed))
+    rx = pg.Receiver(track=tr)
+    t0 = int(np.argmax([float(np.max(pm[j][np.argmin(np.abs(x - tr.positions[0, 1])),
+                                          np.argmin(np.abs(x - tr.positions[0, 0]))]))
+                        for j in range(lay.n_tx)]))
+    sim = pg.Simulation(scenario, fc=float(fc_ghz) * 1e9, seed=int(seed))
+    ch = sim.run(lay.tx[t0], rx)
+    s = tr.distances
+    p = ch.received_power_db() + 46.0
+    segs = [dict(start=round(float(s[d["start"]]), 1), scenario=d["scenario"], state=d["state"])
+            for d in ch.segments]
+    sites = np.array([t.position[:2] for t in lay.tx[::3]])
+    return dict(x=_f(x, 1), best=[_f(r, 1) for r in best], server=server.tolist(),
+                sites=dict(x=_f(sites[:, 0], 1), y=_f(sites[:, 1], 1)),
+                drive=dict(x=_f(tr.positions[::4, 0], 1), y=_f(tr.positions[::4, 1], 1)),
+                s=_f(s[::4], 1), p=_f(p[::4], 1), segs=segs, n_tx=lay.n_tx,
+                serving=lay.tx[t0].name, version=pg.__version__)
+
+
+def linklevel(model="CDL-C", ds_ns=100.0, asa=0.0, k_db=99.0, speed_kmh=30.0, fc_ghz=3.5,
+              beam_deg=60.0, bs="4x4 X 3gpp", seed=1):
+    """v1.8: TR 38.901 CDL/TDL link-level models. Cluster powers and angles
+    (tabulated and scaled), a spatially filtered TDL, and the MIMO frequency
+    response over time."""
+    from propagon import cdl as C
+    kw = {}
+    if float(asa) > 0:
+        kw["asa"] = float(asa)
+    name = model.replace("CDL-", "")
+    v2x = name.startswith("V2X")
+    base = pg.CDL.from_3gpp(name)
+    ds = float(ds_ns) * 1e-9 if not v2x else base.delay_spread
+    cdl = pg.CDL.from_3gpp(name, delay_spread=ds)
+    k_note = None
+    if base.is_los and float(k_db) < 90:
+        cdl = cdl.set_k_factor(float(k_db))
+        k_note = float(k_db)
+    base = cdl.copy()
+    s = None
+    if kw:
+        s = cdl.scale_factor("aoa", kw["asa"])
+        if s is None:
+            raise ValueError(f"{cdl.name}: an AOA spread of {kw['asa']} deg cannot be reached "
+                             "(Table 7.7.5.1-1 N/A)")
+        cdl = cdl.scale_angles(**kw)
+    tdl = cdl.spatial_filter(tx_filter=("rect", float(beam_deg)))
+    fc = float(fc_ghz) * 1e9
+    arr = None
+    if bs.startswith("4x4"):
+        arr = pg.AntennaArray(rows=4, cols=4, polarization="X", element="3gpp")
+    ue = pg.AntennaArray(rows=1, cols=2, polarization="VH")
+    t = np.linspace(0, 0.02, 41)
+    ch = cdl.channel(fc, arr, ue, speed=float(speed_kmh) / 3.6, times=t, rng=int(seed))
+    H = ch.frequency_response(20e6, 64)              # (T, F, U, S)
+    g = 10 * np.log10(np.mean(np.abs(H[:, :, 0, :]) ** 2, axis=-1) + 1e-30)
+    f = np.linspace(-10, 10, 64)
+    p0 = base.powers
+    return dict(
+        name=cdl.name, ds_ns=round(cdl.rms_delay_spread() * 1e9, 1),
+        k=None if not cdl.is_los else round(cdl.k_factor_db(), 2), k_set=k_note,
+        asa_model=round(base.angle_spread("aoa"), 1), asa=round(cdl.angle_spread("aoa"), 1),
+        s=None if s is None else round(float(s), 4),
+        pdp=dict(d=_f(cdl.delays_s * 1e9, 2), p=_f(10 * np.log10(cdl.powers), 2)),
+        tdl=dict(d=_f(tdl.delays_s * 1e9, 2), p=_f(10 * np.log10(tdl.powers), 2),
+                 ds=round(tdl.rms_delay_spread() * 1e9, 1), n=int(len(tdl.delays))),
+        aoa=dict(model=_f(base.aoa, 1), p_model=_f(10 * np.log10(p0), 2), scaled=_f(cdl.aoa, 1),
+                 p=_f(10 * np.log10(cdl.powers), 2)),
+        f=_f(f, 2), H=[_f(g[i], 2) for i in (0, 20, 40)], t=[0.0, 10.0, 20.0],
+        shape=list(ch.coeff.shape), version=pg.__version__)
+
+
+def satellites(constellation="walker-550", lat=48.14, lon=11.58, min_el=25.0, minutes=20.0,
+               fc_ghz=2.0, case=6, epoch="2026-12-12T08:00:00Z"):
+    """v1.9: satellite orbits seen from a user (elevation and Doppler of the
+    visible satellites, serving satellite) and the TR 38.821 calibration."""
+    import warnings
+    warnings.simplefilter("ignore")
+    from propagon import ntn_calibration as NC
+    C = pg.Constellation
+    if constellation == "walker-550":
+        con = C.walker_delta(550e3, 53.0, 24, 22, 1, epoch=epoch)
+    elif constellation == "walker-1200":
+        con = C.walker_delta(1200e3, 87.9, 18, 36, 1, epoch=epoch)
+    elif constellation == "walker-600-polar":
+        con = C.walker_delta(600e3, 97.8, 12, 20, 1, raan_spread=180.0, epoch=epoch)
+    else:
+        con = C.gso(6, longitude_deg=-30.0, spacing_deg=20.0, epoch=epoch)
+    t = np.arange(0.0, float(minutes) * 60 + 1, 10.0)
+    v = con.ue_perspective(float(lat), float(lon), 0.0, t, min_elevation_deg=float(min_el))
+    serv = con.serving(float(lat), float(lon), t, min_elevation_deg=float(min_el))
+    vis = np.nonzero(v["visible"].any(1))[0]
+    # most visible satellites first (time above the mask)
+    vis = vis[np.argsort(-v["visible"][vis].sum(1))][:6]
+    tm = t / 60
+    el = [dict(name=con.names[k], y=_f(np.where(v["elevation"][k] > 0, v["elevation"][k], np.nan), 2))
+          for k in vis]
+    fd = -v["radial_velocity"] / 299792458.0 * float(fc_ghz) * 1e9 / 1e3       # kHz
+    s_fd = np.array([fd[k, i] if k >= 0 else np.nan for i, k in enumerate(serv)])
+    s_el = np.array([v["elevation"][k, i] if k >= 0 else np.nan for i, k in enumerate(serv)])
+    handovers = int(np.sum((serv[1:] != serv[:-1]) & (serv[1:] >= 0) & (serv[:-1] >= 0)))
+    lat_g, lon_g, _ = con.ground_track(t[::6])
+    r = NC.run_ntn_calibration(int(case), ue_per_beam=60, seed=1)
+    cs = NC.tables()["cases"][str(int(case))]
+    cdf = {}
+    for m in ("coupling_loss", "sinr"):
+        x = np.sort(getattr(r, m))
+        q = np.linspace(0, 1, len(x))
+        cdf[m] = dict(x=_f(x[:: max(1, len(x) // 120)], 2), y=_f(q[:: max(1, len(x) // 120)], 3),
+                      ref=_f(NC.reference(int(case), m), 1),
+                      sim=_f(r.percentiles(m), 2))
+    def nn(a):   # JSON has no NaN: gaps become null
+        return [None if not np.isfinite(x) else x for x in a]
+
+    el = [dict(name=e["name"], y=nn(e["y"])) for e in el]
+    return dict(n_sat=con.n_sat, period_min=round(float(con.orbit_period()[0]) / 60, 1),
+                altitude_km=round(float(con.altitude[0]) / 1e3),
+                visible=int(v["visible"].any(1).sum()), handovers=handovers,
+                coverage=round(100 * float(np.mean(serv >= 0)), 1),
+                t=_f(tm, 3), el=el, serv_el=nn(_f(s_el, 2)), serv_fd=nn(_f(s_fd, 3)),
+                max_fd=round(float(np.nanmax(np.abs(s_fd))) if np.isfinite(s_fd).any() else 0.0, 1),
+                ground=dict(lat=[_f(a, 2) for a in lat_g[vis]], lon=[_f(a, 2) for a in lon_g[vis]],
+                            names=[con.names[k] for k in vis]),
+                case=dict(n=int(case), orbit=cs["orbit"], band=cs["band"], terminal=cs["terminal"],
+                          reuse=cs["reuse_option"]),
+                cdf=cdf, version=pg.__version__)

@@ -20,6 +20,10 @@ class Track:
     positions: np.ndarray
     times: np.ndarray | None = None
     orientations: np.ndarray | None = None
+    segments: list | None = None
+    closed: bool = False
+    name: str = "track"
+    par: dict = field(default_factory=dict)
 
     def __post_init__(self):
         self.positions = np.atleast_2d(np.asarray(self.positions, dtype=float))
@@ -33,6 +37,10 @@ class Track:
             self.orientations = np.zeros((T, 3))
         self.orientations = np.broadcast_to(
             np.asarray(self.orientations, dtype=float), (T, 3)).copy()
+        if self.segments is not None:
+            self.segments = sorted((dict(s) for s in self.segments), key=lambda d: d["index"])
+            if not self.segments or self.segments[0]["index"] != 0:
+                self.segments.insert(0, dict(index=0, scenario=None, state=None))
 
     @property
     def n_snapshots(self) -> int:
@@ -48,6 +56,179 @@ class Track:
     def length(self) -> float:
         """Track length [m]."""
         return float(self.distances[-1])
+
+    # ------------------------------------------------------------ segments
+    def add_segment(self, at, scenario=None, state: str | None = None) -> "Track":
+        """Start a new segment at snapshot index ``at`` (int) or at the snapshot
+        closest to position ``at`` (x, y, z). ``scenario`` switches the scenario
+        (name or object) from there on; ``state`` forces ``"LOS"``/``"NLOS"``.
+        Returns ``self``."""
+        if np.ndim(at) == 0:
+            i = int(at)
+        else:
+            i = int(np.argmin(np.linalg.norm(self.positions - np.asarray(at, float), axis=1)))
+        if not 0 <= i < self.n_snapshots:
+            raise ValueError("segment start outside the track")
+        segs = [d for d in (self.segments or [dict(index=0, scenario=None, state=None)])
+                if d["index"] != i]
+        segs.append(dict(index=i, scenario=scenario, state=state))
+        self.segments = sorted(segs, key=lambda d: d["index"])
+        return self
+
+    @property
+    def segment_index(self) -> np.ndarray:
+        return np.array([d["index"] for d in (self.segments or [dict(index=0)])], int)
+
+    def split_segments(self, min_length: float = 10.0, max_length: float = 40.0,
+                       mean_length: float = 20.0, std_length: float = 10.0, rng=None) -> "Track":
+        """Split every segment into sub-segments with normally distributed
+        lengths (clipped to [min_length, max_length]) that keep the segment's
+        scenario and state. Returns ``self``."""
+        rng = np.random.default_rng(rng)
+        s = self.distances
+        old = self.segments or [dict(index=0, scenario=None, state=None)]
+        bounds = [d["index"] for d in old] + [self.n_snapshots - 1]
+        new = []
+        for d, i1 in zip(old, bounds[1:]):
+            new.append(dict(d))
+            pos = s[d["index"]]
+            while True:
+                step = float(np.clip(rng.normal(mean_length, std_length), min_length, max_length))
+                pos += step
+                if pos > s[i1] - min_length:
+                    break
+                j = int(np.searchsorted(s, pos))
+                if j > new[-1]["index"]:
+                    new.append(dict(index=j, scenario=d.get("scenario"), state=d.get("state")))
+        self.segments = new
+        return self
+
+    def set_scenario(self, scenarios, probabilities=None, min_length: float = 10.0,
+                     mean_length: float = 30.0, std_length: float = 15.0, rng=None) -> "Track":
+        """Random sequence of scenarios along the track: segment lengths are
+        normal (at least ``min_length``) and each segment draws a scenario
+        (name, or ``(name, state)``) with the given probabilities, never the
+        same twice in a row when there is a choice. Returns ``self``."""
+        rng = np.random.default_rng(rng)
+        sc = list(scenarios)
+        p = np.full(len(sc), 1 / len(sc)) if probabilities is None else np.asarray(probabilities, float)
+        p = p / p.sum()
+        s = self.distances
+        segs, pos, last = [], 0.0, None
+        while pos < s[-1] - min_length or not segs:
+            i = int(np.searchsorted(s, pos))
+            cand = [k for k in range(len(sc)) if k != last] if len(sc) > 1 else [0]
+            pk = p[cand] / p[cand].sum()
+            k = int(rng.choice(cand, p=pk))
+            name, state = (sc[k] if isinstance(sc[k], tuple) else (sc[k], None))
+            segs.append(dict(index=i, scenario=name, state=state))
+            last = k
+            pos += max(min_length, rng.normal(mean_length, std_length))
+        self.segments = segs
+        return self
+
+    def correct_overlap(self, overlap: float = 0.5) -> "Track":
+        """Move each segment start back by half the cross-fade length
+        (``overlap`` x segment length) so that the transition between two
+        segments is centred on the nominal start (QuaDRiGa ``correct_overlap``).
+        Returns ``self``."""
+        if not self.segments or len(self.segments) < 2:
+            return self
+        s = self.distances
+        idx = [d["index"] for d in self.segments] + [self.n_snapshots - 1]
+        out = [dict(self.segments[0])]
+        for k in range(1, len(self.segments)):
+            L = s[idx[k + 1]] - s[idx[k]]
+            target = max(s[idx[k]] - overlap * L / 2, s[out[-1]["index"]] + 1e-9)
+            j = int(np.searchsorted(s, target))
+            d = dict(self.segments[k])
+            d["index"] = max(j, out[-1]["index"] + 1)
+            out.append(d)
+        self.segments = out
+        return self
+
+    def get_subtrack(self, k: int) -> "Track":
+        """Track of segment ``k`` (positions up to the next segment start)."""
+        idx = self.segment_index
+        i0 = idx[k]
+        i1 = idx[k + 1] if k + 1 < idx.size else self.n_snapshots - 1
+        sl = slice(i0, i1 + 1)
+        d = dict((self.segments or [dict(index=0, scenario=None, state=None)])[k])
+        d["index"] = 0
+        return Track(self.positions[sl].copy(), self.times[sl] - self.times[i0],
+                     self.orientations[sl].copy(), segments=[d], name=f"{self.name}-{k}")
+
+    # ------------------------------------------------------- motion profile
+    def set_speed(self, speed: float) -> "Track":
+        """Constant speed [m/s]: times = distance / speed. Returns ``self``."""
+        self.times = self.distances / max(float(speed), 1e-12)
+        return self
+
+    def set_movement_profile(self, times, distances) -> "Track":
+        """Variable speed (and stops): ``times``/``distances`` give the
+        distance travelled along the track at given times (monotonic). Snapshot
+        times are interpolated from it (a snapshot at a stop gets the time the
+        stop ends). Returns ``self``."""
+        t = np.asarray(times, float)
+        d = np.asarray(distances, float)
+        if np.any(np.diff(d) < 0) or np.any(np.diff(t) <= 0):
+            raise ValueError("the movement profile must be monotonic")
+        s = self.distances
+        # time at each snapshot distance; during a stop (flat d) take the first time
+        self.times = np.interp(s, d, t)
+        self.par["movement_profile"] = (t, d)
+        return self
+
+    def at_times(self, times) -> "Track":
+        """Positions and orientations at the given times (linear interpolation,
+        angles on the shortest arc); with a movement profile, stops repeat the
+        position."""
+        t = np.asarray(times, float)
+        if "movement_profile" in self.par:
+            pt, pd = self.par["movement_profile"]
+            si = np.interp(t, pt, pd)
+        else:
+            keep = np.concatenate([[True], np.diff(self.times) > 0])
+            si = np.interp(t, self.times[keep], self.distances[keep])
+        return self.at_distances(si, times=t)
+
+    def at_distances(self, distances, times=None) -> "Track":
+        """Positions and orientations at distances along the track."""
+        s = self.distances
+        keep = np.concatenate([[True], np.diff(s) > 0])
+        si = np.asarray(distances, float)
+        pos = np.stack([np.interp(si, s[keep], self.positions[keep, i]) for i in range(3)], 1)
+        ori_u = np.unwrap(np.deg2rad(self.orientations[keep]), axis=0)
+        ori = np.rad2deg(np.stack([np.interp(si, s[keep], ori_u[:, i]) for i in range(3)], 1))
+        ori = (ori + 180.0) % 360.0 - 180.0
+        if times is None:
+            times = np.interp(si, s[keep], self.times[keep])
+        return Track(pos, times, ori, name=self.name)
+
+    def calc_orientation(self, roll: float = 0.0, pitch: float = 0.0, yaw: float = 0.0) -> "Track":
+        """Point the terminal along the direction of travel (bearing from the
+        horizontal direction, downtilt from the slope) plus fixed offsets in
+        degrees. Returns ``self``."""
+        if self.n_snapshots < 2:
+            return self
+        d = np.gradient(self.positions, axis=0)
+        if self.closed:
+            d[0] = d[-1] = self.positions[1] - self.positions[-2]
+        h = np.rad2deg(np.arctan2(d[:, 1], d[:, 0]))
+        tilt = -np.rad2deg(np.arctan2(d[:, 2], np.hypot(d[:, 0], d[:, 1])))
+        self.orientations = np.stack([(h + yaw + 180) % 360 - 180, tilt + pitch,
+                                      np.full_like(h, roll)], 1)
+        return self
+
+    def copy(self) -> "Track":
+        import copy as _c
+        return _c.deepcopy(self)
+
+    def checksum(self) -> int:
+        import zlib
+        b = (self.positions.tobytes() + self.times.tobytes() + self.orientations.tobytes()
+             + repr(self.segments).encode())
+        return zlib.crc32(b)
 
     def resample(self, samples_per_meter: float) -> "Track":
         """Equally spaced positions along the track at ``samples_per_meter``
@@ -113,6 +294,63 @@ class Track:
             d = np.gradient(pos, axis=0) if len(s) > 1 else np.array([[1.0, 0, 0]])
             ori[:, 0] = np.rad2deg(np.arctan2(d[:, 1], d[:, 0]))
         return cls(pos, s / max(speed, 1e-12), ori)
+
+
+    @classmethod
+    def circular(cls, radius: float = 10.0, center=(0.0, 0.0, 1.5), start_angle: float = 0.0,
+                 arc: float = 360.0, spacing: float = 0.1, speed: float = 1.0,
+                 face_heading: bool = True, clockwise: bool = False):
+        """Circle (or arc) of ``radius`` metres around ``center``, starting at
+        ``start_angle`` deg; a full circle is a closed track."""
+        L = 2 * np.pi * radius * abs(arc) / 360.0
+        n = max(int(np.ceil(L / spacing)), 1) + 1
+        a = np.deg2rad(start_angle) + np.linspace(0.0, np.deg2rad(arc), n) * (-1 if clockwise else 1)
+        c = np.asarray(center, float)
+        pos = np.stack([c[0] + radius * np.cos(a), c[1] + radius * np.sin(a), np.full(n, c[2])], 1)
+        tr = cls(pos, np.linspace(0, L, n) / max(speed, 1e-12), closed=abs(abs(arc) - 360) < 1e-9,
+                 name="circular")
+        if face_heading:
+            tr.calc_orientation()
+        return tr
+
+    @classmethod
+    def street(cls, start=(0.0, 0.0, 1.5), length: float = 500.0, street_length=(50.0, 300.0),
+               turn_probability: float = 0.6, curve_radius: float = 10.0, heading: float = 0.0,
+               spacing: float = 0.1, speed: float = 10.0, rng=None):
+        """Drive through a street grid: straight streets with lengths uniform in
+        ``street_length``, then a 90 deg turn left or right (probability
+        ``turn_probability``, otherwise straight on through the crossing) on an
+        arc of ``curve_radius`` metres, until ``length`` metres."""
+        rng = np.random.default_rng(rng)
+        p = np.asarray(start, float)
+        h = np.deg2rad(heading)
+        pts = [p.copy()]
+        total = 0.0
+        while total < length:
+            seg = min(rng.uniform(*street_length), length - total)
+            n = max(int(seg / spacing), 1)
+            for k in range(1, n + 1):
+                pts.append(p + k * seg / n * np.array([np.cos(h), np.sin(h), 0.0]))
+            p = pts[-1].copy()
+            total += seg
+            if total >= length:
+                break
+            if rng.random() < turn_probability:
+                sgn = rng.choice([-1.0, 1.0])
+                arc_len = np.pi / 2 * curve_radius
+                c = p + curve_radius * np.array([-np.sin(h), np.cos(h), 0.0]) * sgn
+                a0 = h - sgn * np.pi / 2
+                m = max(int(arc_len / spacing), 2)
+                for k in range(1, m + 1):
+                    a = a0 + sgn * (np.pi / 2) * k / m
+                    pts.append(c + curve_radius * np.array([np.cos(a), np.sin(a), 0.0]))
+                p = pts[-1].copy()
+                h = h + sgn * np.pi / 2
+                total += arc_len
+        pos = np.array(pts)
+        tr = cls(pos, name="street")
+        tr.set_speed(speed)
+        return tr.calc_orientation()
 
 
 @dataclass

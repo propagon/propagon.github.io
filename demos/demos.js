@@ -181,3 +181,81 @@ runner('tb-run', async () => {
   lineChart($('tb-c4'), { xLabel: 'Distance walked (m)', yLabel: 'Delay (ns, LOS = 0)', series: ser });
   $('tb-conf').textContent = r.conf;
 });
+
+runner('sc-run', async () => {
+  const r = await pgCall('consistency', { acf: $('sc-acf').value, scenario: $('sc-sc').value, fc_ghz: num('sc-fc'), walk: num('sc-w'), step: num('sc-st'), seed: num('sc-seed') });
+  const jump = a => { let s = 0, n = 0; a.forEach(y => { for (let i = 1; i < y.length; i++) if (isFinite(y[i]) && isFinite(y[i - 1])) { s += Math.abs(y[i] - y[i - 1]); n++; } }); return n ? (s / n).toFixed(1) : '0'; };
+  kpi('sc-kpi', [[jump(r.independent.slice(1)) + ' ns', 'mean step change, independent'], [jump(r.consistent.slice(1)) + ' ns', 'mean step change, consistent'], [r.corr + ' m', 'NLOS correlation distance (Table 7.6.3.1-2)'], ['v' + r.version, 'Propagon']]);
+  const ser = arr => arr.slice(1, 4).map((y, i) => ({ name: 'cluster ' + (i + 2), x: r.x, y }));
+  const all = r.independent.slice(1, 4).concat(r.consistent.slice(1, 4)).flat().filter(v => isFinite(v));
+  const yr = [0, Math.max(...all) * 1.05];
+  lineChart($('sc-c1'), { xLabel: 'Position along the street (m)', yLabel: 'Excess delay (ns)', yRange: yr, series: ser(r.independent) });
+  lineChart($('sc-c2'), { xLabel: 'Position along the street (m)', yLabel: 'Excess delay (ns)', yRange: yr, series: ser(r.consistent) });
+  lineChart($('sc-c3'), { xLabel: 'Distance (m), decorrelation distance 10 m', yLabel: 'Correlation', series: [{ name: 'target', x: r.acf.d, y: r.acf.target }, { name: 'this realisation', x: r.acf.d, y: r.acf.realised, dash: true }, { name: 'estimated from samples', x: r.acf.est_d, y: r.acf.est }] });
+  heatmap($('sc-c4'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: '', height: 380 });
+});
+
+runner('gr-run', async () => {
+  const r = await pgCall('ground', { ground: $('gr-g').value, fc_ghz: num('gr-fc'), h_tx: num('gr-ht'), h_rx: num('gr-hr'), scenario: $('gr-sc').value, seed: num('gr-seed') });
+  const eps = r.eps[0] + (r.eps[1] < 0 ? ' − j' : ' + j') + Math.abs(r.eps[1]);
+  kpi('gr-kpi', [[eps, 'ground permittivity'], [r.brewster + '°', 'Brewster angle (grazing)'], [(r.breakpoint / 1000).toFixed(r.breakpoint < 1e4 ? 2 : 0) + ' km', 'two-ray breakpoint 4 h_BS h_UE / λ'], ['v' + r.version, 'Propagon']]);
+  lineChart($('gr-c1'), { xLabel: 'Distance (m)', yLabel: 'Relative to free space (dB)', xLog: true, series: [{ name: 'vertical (V-V)', x: r.d, y: r.vv }, { name: 'horizontal (H-H)', x: r.d, y: r.hh }] });
+  lineChart($('gr-c2'), { xLabel: 'Grazing angle (deg)', yLabel: '|R|', series: [{ name: 'parallel (vertical)', x: r.grazing, y: r.r_par }, { name: 'perpendicular (horizontal)', x: r.grazing, y: r.r_per }] });
+  lineChart($('gr-c3'), { xLabel: 'Cluster delay (ns)', yLabel: 'Cluster power (dB)', series: r.pdp.map(p => ({ name: p.f + ' GHz', x: p.t, y: p.p, markers: true })) });
+  lineChart($('gr-c4'), { xLabel: 'Carrier (GHz)', yLabel: 'Delay spread (ns)', series: [{ name: 'target (LSP)', x: r.pdp.map(p => p.f), y: r.pdp.map(p => p.ds_target), markers: true }, { name: 'realised from clusters', x: r.pdp.map(p => p.f), y: r.pdp.map(p => p.ds), dash: true, markers: true }] });
+});
+
+let tb2Xml = '';
+runner('tb2-run', async () => {
+  const r = await pgCall('toolbox', { kind: $('tb2-k').value, hpbw_az: num('tb2-az'), hpbw_el: num('tb2-el'), rear_db: num('tb2-rear'), tilt: num('tb2-tilt'), M: num('tb2-m'), N: num('tb2-n'), steer_az: num('tb2-st') });
+  kpi('tb2-kpi', [[r.directivity + ' dBi', 'directivity'], [r.hpbw_az + '° / ' + r.hpbw_el + '°', 'half-power width, az / el'], [r.pointing[0].toFixed(0) + '°, ' + r.pointing[1].toFixed(0) + '°', 'beam direction, az / el'], [r.elements + ' / ' + r.ports, 'elements / ports'], ['v' + r.version, 'Propagon']]);
+  lineChart($('tb2-c1'), { xLabel: 'Azimuth (deg)', yLabel: 'Gain (dBi)', series: [{ name: 'gain', x: r.az, y: r.cut_az }] });
+  lineChart($('tb2-c2'), { xLabel: 'Elevation (deg)', yLabel: 'Gain (dBi)', series: [{ name: 'gain', x: r.el, y: r.cut_el }] });
+  heatmap($('tb2-c3'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'Azimuth (deg)', yLabel: 'Elevation (deg)', unit: 'dBi' });
+  tb2Xml = r.qdant;
+  $('tb2-xml').textContent = r.qdant.replace(/></g, '>\n<');
+});
+$('tb2-dl').addEventListener('click', () => {
+  if (!tb2Xml) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([tb2Xml], { type: 'application/xml' }));
+  a.download = 'propagon-element.qdant'; a.click(); URL.revokeObjectURL(a.href);
+});
+runner('ll-run', async () => {
+  const r = await pgCall('linklevel', { model: $('ll-m').value, ds_ns: num('ll-ds'), asa: num('ll-asa'), k_db: num('ll-k'), beam_deg: num('ll-bw'), bs: $('ll-bs').value, speed_kmh: num('ll-v'), fc_ghz: num('ll-fc'), seed: num('ll-seed') });
+  kpi('ll-kpi', [[r.ds_ns + ' ns', 'delay spread'], [r.k == null ? 'NLOS' : r.k + ' dB', 'K-factor'], [r.asa_model + '° → ' + r.asa + '°', 'AOA spread'], [r.s == null ? '-' : r.s, 'scale factor s'], [r.tdl.n + ' taps, ' + r.tdl.ds + ' ns', 'beamformed TDL'], ['v' + r.version, 'Propagon']]);
+  const lo = Math.min(...r.pdp.p, ...r.tdl.p) - 3;
+  lineChart($('ll-c1'), { xLabel: 'Delay (ns)', yLabel: 'Power (dB)', yRange: [lo, 1], series: [{ name: r.name, x: r.pdp.d, y: r.pdp.p, stems: true }, { name: 'Beamformed TDL', x: r.tdl.d, y: r.tdl.p, stems: true }] });
+  const lo2 = Math.min(...r.aoa.p_model, ...r.aoa.p) - 3;
+  lineChart($('ll-c2'), { xLabel: 'AOA (deg)', yLabel: 'Power (dB)', xRange: [-180, 180], yRange: [lo2, 1], series: [{ name: 'Tabulated', x: r.aoa.model, y: r.aoa.p_model, stems: true }, { name: 'Scaled', x: r.aoa.scaled, y: r.aoa.p, stems: true }] });
+  lineChart($('ll-c3'), { xLabel: 'Frequency offset (MHz)', yLabel: 'Gain (dB)', unit: 'dB', series: r.H.map((h, i) => ({ name: 't = ' + r.t[i] + ' ms', x: r.f, y: h })) });
+});
+
+runner('nw-run', async () => {
+  const r = await pgCall('network', { isd: num('nw-isd'), n_sites: num('nw-n'), scenario: $('nw-sc').value, fc_ghz: num('nw-fc'), tilt: num('nw-tilt'), kind: $('nw-kind').value, drive: num('nw-d'), seed: num('nw-seed') });
+  const nl = r.segs.filter(s => s.state === 'NLOS').length;
+  kpi('nw-kpi', [[r.n_tx, 'sectors'], [r.segs.length, 'segments on the drive'], [nl, 'NLOS segments'], [r.serving, 'serving sector'], ['v' + r.version, 'Propagon']]);
+  heatmap($('nw-c1'), { z: r.best, x: r.x, y: r.x, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dBm', polys: [[r.drive.x, r.drive.y]], points: { x: r.sites.x, y: r.sites.y, name: 'sites' }, height: 420 });
+  const st = r.s.map(v => { let k = 0; r.segs.forEach((g, i) => { if (v >= g.start) k = i; }); return r.segs[k].state; });
+  const ser = ['LOS', 'NLOS'].map(S => ({ name: S + ' segments', x: r.s, y: r.p.map((v, i) => st[i] === S ? v : NaN) }));
+  lineChart($('nw-c2'), { xLabel: 'Distance driven (m)', yLabel: 'Received power (dBm)', series: ser });
+  $('nw-seg').textContent = 'Segments: ' + r.segs.map(g => g.start + ' m ' + g.scenario + ' ' + g.state).join(' · ');
+});
+
+runner('sa-run', async () => {
+  const r = await pgCall('satellites', { constellation: $('sa-c').value, lat: num('sa-lat'), lon: num('sa-lon'), min_el: num('sa-el'), minutes: num('sa-min'), fc_ghz: num('sa-fc'), case: Number($('sa-case').value) });
+  kpi('sa-kpi', [[r.n_sat, 'satellites, ' + r.altitude_km + ' km'], [r.period_min + ' min', 'orbit period'], [r.visible, 'above the mask in the window'], [r.coverage + ' %', 'time with a satellite'], [r.handovers, 'handovers'], ['±' + r.max_fd + ' kHz', 'max Doppler, serving'], ['v' + r.version, 'Propagon']]);
+  const nan = a => a.map(v => v === null ? NaN : v);
+  // all visible satellites as one series (gaps between passes), the serving one on top
+  const sx = [], sy = [];
+  r.el.forEach(e => { sx.push(...r.t, r.t[r.t.length - 1]); sy.push(...nan(e.y), NaN); });
+  const ser = [{ name: r.el.length + ' visible satellites', x: sx, y: sy },
+               { name: 'serving', x: r.t, y: nan(r.serv_el), color: '#ffffff' }];
+  lineChart($('sa-c1'), { xLabel: 'Time (min)', yLabel: 'Elevation (deg)', yRange: [0, 90], series: ser });
+  lineChart($('sa-c2'), { xLabel: 'Time (min)', yLabel: 'Doppler (kHz)', series: [{ name: 'serving', x: r.t, y: nan(r.serv_fd) }] });
+  const cdf = (id, m, lab) => lineChart($(id), { xLabel: lab, yLabel: 'CDF', yRange: [0, 1], series: [
+    { name: 'Propagon', x: r.cdf[m].x, y: r.cdf[m].y },
+    { name: '3GPP avg.', x: r.cdf[m].ref, y: [0.05, 0.5, 0.95], markers: true, dash: '2 4' }] });
+  cdf('sa-c3', 'coupling_loss', 'Coupling loss (dB), case ' + r.case.n);
+  cdf('sa-c4', 'sinr', 'Geometry SINR (dB), case ' + r.case.n);
+});
