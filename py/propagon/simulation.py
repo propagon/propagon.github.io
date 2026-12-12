@@ -606,7 +606,10 @@ class Simulation:
                 d_in = self.scene.depth_inside(P[0])
             if d_in is None:
                 dmax = 10.0 if (sc.name == "SMa" and rx.building == "residential") else sc.d_in_max
-                d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
+                if hasattr(sc, "draw_d_in"):     # e.g. TR 36.873: U(0, 25 m)
+                    d_in = sc.draw_d_in(rng, dmax)
+                else:
+                    d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
         else:
             d_in = 0.0
         d2d_out0 = max(d2d[0] - d_in, 0.0)
@@ -620,8 +623,13 @@ class Simulation:
                 raise ValueError("force_state must be 'LOS' or 'NLOS'")
             los = force_state == "LOS"
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
+        # a LOS link may have a sub-state with its own table and extra loss
+        # (TR 37.885 NLOSv: LOS path blocked by vehicles)
+        pstate, extra_loss = state, 0.0
+        if state == "LOS" and hasattr(sc, "los_substate"):
+            pstate, extra_loss = sc.los_substate(float(d3d[0]), float(h_ut[0]), float(h_bs[0]), rng)
         # above 100 GHz the LSP tables are held at their 100 GHz values
-        params = sc.params(state, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
+        params = sc.params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
         params = self._cluster_count(params, state, rng)
 
         xi = np.stack([self.fields.get(("lsp", tx.key, state, n), params.corr_dist[n])(P)
@@ -639,6 +647,9 @@ class Simulation:
 
         u_env = rng.random(2)
         pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
+        if indoor and getattr(sc, "o2i_sf_sigma", None):
+            sf_sigma = sc.o2i_sf_sigma
+        pl = pl + extra_loss
         sf = sf_sigma * x[:, 0]
         if self.use_3gpp_baseline:  # large-scale parameters frozen at the reference position
             pl = np.full_like(np.asarray(pl, dtype=float), np.asarray(pl).ravel()[0])
@@ -649,8 +660,11 @@ class Simulation:
             model = rx.o2i_model
             if model is not None and model not in sc.o2i_models:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
-            loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
-                                   release=getattr(sc, "release", 19), model=model)
+            if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss
+                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx)
+            else:
+                loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
+                                       release=getattr(sc, "release", 19), model=model)
         elif bel:
             el = float(np.rad2deg(np.arctan2(h_bs[0] - h_ut[0], d2d[0])))
             loss = loss + sc.entry_loss(self.fc_ghz, el, rng, thermally_efficient=rx.high_loss)
@@ -658,7 +672,7 @@ class Simulation:
             loss = loss + car_loss(rng, rx.in_car == "metallized")
         return dict(state=state, los=los, params=params, lsp=lsp, loss_db=np.asarray(loss),
                     pathloss_db=np.asarray(pl), d2d=d2d, d3d=d3d, d2d_in=d_in, p_los=p_los,
-                    o2i=indoor)
+                    o2i=indoor, substate=pstate, extra_loss_db=extra_loss)
 
     def _cluster_count(self, params: LinkParams, state: str, rng) -> LinkParams:
         """Apply the number-of-clusters variability model (Sec. 7.6.15)."""
@@ -1125,6 +1139,9 @@ class Simulation:
             zod=np.array([cl.zod.reshape(R)[ids].mean() for ids in members]),
             scatterers=scat, first_bounce=scat_tx,
         )
+        if ls.get("substate", ls["state"]) != ls["state"]:   # e.g. TR 37.885 NLOSv
+            info["substate"] = ls["substate"]
+            info["extra_loss_db"] = ls.get("extra_loss_db", 0.0)
         if k_lin > 0:
             for key, val in (("power", f_los), ("aoa", los_angles["aoa"]),
                              ("aod", los_angles["aod"]), ("zoa", los_angles["zoa"]),

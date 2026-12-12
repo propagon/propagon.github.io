@@ -25,6 +25,8 @@ from .sos import SoS, DualSoS  # noqa: F401
 from . import arrayant  # noqa: F401
 from .arrayant import PatternArray, read_qdant, write_qdant  # noqa: F401
 from . import network  # noqa: F401
+from . import cdl  # noqa: F401
+from .cdl import CDL, TDL  # noqa: F401
 from .network import Layout  # noqa: F401
 from .simulation import combine_channels  # noqa: F401
 from .materials import MATERIALS, Material, get_material  # noqa: F401
@@ -33,4 +35,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"

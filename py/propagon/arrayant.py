@@ -689,6 +689,104 @@ def gen_parabolic(radius_m=0.15, fc=20e9, sidelobe_db=-40.0, pol=1, res_deg=0.5)
     return _from_fields(f, res_deg, fc=fc, name="parabolic", normalize=False)
 
 
+_VEH_LOCS = ("front-bumper", "front-rooftop", "rear-rooftop", "rear-bumper")
+
+
+def _vehicle_db(e, t, ph):
+    """TR 37.885 Option-2 pattern (dB) from its vertical and horizontal cuts,
+    combined with the summing method of Table 6.1.4-10A. ``ph`` is the car
+    azimuth (0 = back, pi = front), ``t`` the zenith angle."""
+    def vert(rows, x):
+        return sum(a * np.sin(b * (np.pi / 2 - x) + c) for a, b, c in rows)
+
+    def hor(x):
+        return e["horizontal_a0"] + sum(a * np.cos(k * x) + b * np.sin(k * x)
+                                        for k, (a, b) in enumerate(e["horizontal_ab"], 1))
+
+    g1 = lambda x: vert(e["vertical_phi1"], x)  # noqa: E731  cut at phi = 0 (back)
+    g2 = lambda x: vert(e["vertical_phi2"], x)  # noqa: E731  cut at phi = pi (front)
+    t1 = np.where(t <= np.pi / 2, t, np.pi - t)
+    t2 = np.abs(t - np.pi / 2)
+    p1 = np.where(ph <= np.pi, ph, 2 * np.pi - ph)
+    p2 = np.abs(ph - np.pi)
+    gt1 = np.where(t <= np.pi / 2, (g1(0.0) + g2(0.0)) / 2, (g1(np.pi) + g2(np.pi)) / 2)
+    wt = t1 * t2 / np.maximum(t1 + t2, 1e-12) ** 2
+    wp = p1 * p2 / np.maximum(p1 + p2, 1e-12) ** 2
+    num = (p1 * g2(t) + p2 * g1(t)) * wt + (t1 * hor(ph) + t2 * gt1) * wp
+    den = (p1 + p2) * wt + (t1 + t2) * wp
+    # on the four "poles" of the weighting (theta = 0, pi/2, pi with phi = 0, pi) both
+    # weights vanish: fall back to the cut that passes through the point
+    at_h = np.isclose(t2, 0.0)
+    fallback = np.where(at_h, hor(ph), np.where(np.isclose(p1, 0.0), g1(t), g2(t)))
+    return np.where(den > 1e-12, num / np.where(den > 1e-12, den, 1.0), fallback)
+
+
+def gen_vehicular(option: int = 2, location: str = "front-rooftop", fc: float = 5.9e9,
+                  vehicle_type: int = 2, pol: int = 1, res_deg: float = 1.0,
+                  normalize: bool = True):
+    """Vehicle-mounted antenna element of TR 37.885 Sec. 6.1.4.
+
+    ``option=1`` (Tables 6.1.4-8): the parametric pattern
+    A = -min(-(A_V + A_H), A_m) with A_V = -min(12 ((theta - 90)/theta_3dB)^2, SLA_V);
+    below 6 GHz (``fc`` <= 7 GHz) theta_3dB = 90, SLA_V = 20 dB and A_H = 0 for
+    vehicle type 2 (rooftop, omni) or phi_3dB = 120, A_m = 20 dB for types 1 and 3
+    (front/rear); at 30/63 GHz theta_3dB = phi_3dB = 90, SLA_V = A_m = 25 dB.
+    ``location`` ``"front-*"``/``"rear-*"`` points a directional pattern to the
+    front or back.
+
+    ``option=2`` (Tables 6.1.4-10A..D, 6 GHz; 6.1.4-11A..D, 30/63 GHz): the
+    self-blockage-aware patterns of the four mounting locations
+    (:data:`_VEH_LOCS`), built from their published vertical and horizontal
+    cuts with the summing method of Table 6.1.4-10A.
+
+    The local x-axis is the front of the car (orient the element with the
+    vehicle's heading). ``pol`` 1 = vertical, 2 = V/H, 3 = +/-45 deg slants.
+    With ``normalize`` the element radiates unit power (the pattern's own
+    directivity); otherwise the peak is the spec's maximum directional gain.
+    """
+    hi = fc > 7e9
+    slants = {1: [0.0], 2: [0.0, 90.0], 3: [45.0, -45.0]}[pol]
+    loc = location.lower()
+    if option == 1:
+        front = not loc.startswith("rear")
+        th3, sla = (90.0, 25.0) if hi else (90.0, 20.0)
+        ph3, am = (90.0, 25.0) if hi else (120.0, 20.0)
+        omni_h = (not hi) and vehicle_type == 2
+        gmax = 5.0 if hi else 3.0
+
+        def g_db(t, p):
+            av = -np.minimum(12 * ((np.rad2deg(t) - 90.0) / th3) ** 2, sla)
+            pp = np.rad2deg((p + (0.0 if front else np.pi) + np.pi) % (2 * np.pi) - np.pi)
+            ah = 0.0 * pp if omni_h else -np.minimum(12 * (pp / ph3) ** 2, am)
+            return -np.minimum(-(av + ah), am if not omni_h else sla)
+        name = f"vehicular-opt1-{'front' if front else 'rear'}"
+    elif option == 2:
+        if loc not in _VEH_LOCS:
+            raise ValueError(f"location must be one of {_VEH_LOCS}")
+        import json
+        from importlib import resources
+        with resources.files("propagon.data").joinpath("tr37885_tables.json").open() as fh:
+            e = json.load(fh)["vehicle_patterns"]["30-63GHz" if hi else "6GHz"][loc]
+        gmax = e["max_gain_dbi"]
+
+        def g_db(t, p):          # local phi = 0 is the car front = car azimuth pi
+            return _vehicle_db(e, t, (p + np.pi) % (2 * np.pi))
+        name = f"vehicular-{loc}"
+    else:
+        raise ValueError("option must be 1 or 2")
+
+    def f(t, p):
+        return _slant(10 ** (g_db(t, p) / 10), slants)
+    arr = _from_fields(f, res_deg, positions=np.zeros((len(slants), 3)), fc=fc, name=name,
+                       normalize=normalize)
+    if not normalize:
+        peak = np.max(np.abs(arr.e_theta) ** 2 + np.abs(arr.e_phi) ** 2)
+        scale = np.sqrt(10 ** (gmax / 10) / peak)
+        arr.e_theta = arr.e_theta * scale
+        arr.e_phi = arr.e_phi * scale
+    return arr
+
+
 GENERATORS = {
     "omni": gen_omni, "dipole": gen_dipole, "short-dipole": gen_dipole,
     "half-wave-dipole": gen_half_wave_dipole, "patch": gen_patch, "custom": gen_custom,
@@ -700,6 +798,7 @@ GENERATORS = {
     "lhcp-rhcp-dipole": lambda **k: gen_circular_dipole("lhcp-rhcp", **k),
     "ula2": lambda **k: gen_ula(2, **k), "ula4": lambda **k: gen_ula(4, **k),
     "ula8": lambda **k: gen_ula(8, **k),
+    "vehicular": gen_vehicular,
 }
 
 

@@ -221,6 +221,16 @@ $('tb2-dl').addEventListener('click', () => {
   a.href = URL.createObjectURL(new Blob([tb2Xml], { type: 'application/xml' }));
   a.download = 'propagon-element.qdant'; a.click(); URL.revokeObjectURL(a.href);
 });
+runner('ll-run', async () => {
+  const r = await pgCall('linklevel', { model: $('ll-m').value, ds_ns: num('ll-ds'), asa: num('ll-asa'), k_db: num('ll-k'), beam_deg: num('ll-bw'), bs: $('ll-bs').value, speed_kmh: num('ll-v'), fc_ghz: num('ll-fc'), seed: num('ll-seed') });
+  kpi('ll-kpi', [[r.ds_ns + ' ns', 'delay spread'], [r.k == null ? 'NLOS' : r.k + ' dB', 'K-factor'], [r.asa_model + '° → ' + r.asa + '°', 'AOA spread'], [r.s == null ? '-' : r.s, 'scale factor s'], [r.tdl.n + ' taps, ' + r.tdl.ds + ' ns', 'beamformed TDL'], ['v' + r.version, 'Propagon']]);
+  const lo = Math.min(...r.pdp.p, ...r.tdl.p) - 3;
+  lineChart($('ll-c1'), { xLabel: 'Delay (ns)', yLabel: 'Power (dB)', yRange: [lo, 1], series: [{ name: r.name, x: r.pdp.d, y: r.pdp.p, stems: true }, { name: 'Beamformed TDL', x: r.tdl.d, y: r.tdl.p, stems: true }] });
+  const lo2 = Math.min(...r.aoa.p_model, ...r.aoa.p) - 3;
+  lineChart($('ll-c2'), { xLabel: 'AOA (deg)', yLabel: 'Power (dB)', xRange: [-180, 180], yRange: [lo2, 1], series: [{ name: 'Tabulated', x: r.aoa.model, y: r.aoa.p_model, stems: true }, { name: 'Scaled', x: r.aoa.scaled, y: r.aoa.p, stems: true }] });
+  lineChart($('ll-c3'), { xLabel: 'Frequency offset (MHz)', yLabel: 'Gain (dB)', unit: 'dB', series: r.H.map((h, i) => ({ name: 't = ' + r.t[i] + ' ms', x: r.f, y: h })) });
+});
+
 runner('nw-run', async () => {
   const r = await pgCall('network', { isd: num('nw-isd'), n_sites: num('nw-n'), scenario: $('nw-sc').value, fc_ghz: num('nw-fc'), tilt: num('nw-tilt'), kind: $('nw-kind').value, drive: num('nw-d'), seed: num('nw-seed') });
   const nl = r.segs.filter(s => s.state === 'NLOS').length;

@@ -37,9 +37,12 @@ MILESTONES = [
      "Circular and street tracks, movement profiles, segments with scenario changes, network layouts "
      "with pairing and power maps, channel interpolation, delay quantisation, split/combine/swap, KML",
      '<a href="demos/#network" style="text-decoration:underline">Network demo</a>'),
-    ("1.8", "Scenario library and TDL/CDL", "wip",
-     "36.873, 37.885, mmMAGIC, WINNER, MIMOSA, NTN and measurement-based tables; TDL/CDL generation", ""),
-    ("1.9", "Satellites, meshes, calibration", "plan",
+    ("1.8", "Scenario library and TDL/CDL", "done",
+     "TR 38.901 CDL-A..E / TDL-A..E with delay, K-factor and angle scaling and spatial filters, LTE EPA/EVA/ETU "
+     "with 36.104 MIMO correlation, TR 36.873 3D-UMa/UMi, TR 37.885 V2X urban/highway with NLOSv and vehicle "
+     "antennas, measured industrial-hall tables",
+     '<a href="demos/#linklevel" style="text-decoration:underline">Link-level demo</a>'),
+    ("1.9", "Satellites, meshes, calibration", "wip",
      "Orbits (TLE, Walker), mesh-based blockage and diffraction, analysis helpers, 36.873 / 38.821 calibrations. Parity complete", ""),
 ]
 LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}

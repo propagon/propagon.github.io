@@ -228,8 +228,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
         keep_idx = np.flatnonzero(keep)
 
         # Step 7: angles
-        c_phi = _table(_C_PHI, N)
-        c_theta = _table(_C_THETA, N)
+        c_phi = _table((p.extra or {}).get("c_phi_table") or _C_PHI, N)
+        c_theta = _table((p.extra or {}).get("c_theta_table") or _C_THETA, N)
         if los:
             c_phi *= 1.1035 - 0.028 * k_db - 0.002 * k_db ** 2 + 0.0001 * k_db ** 3
             c_theta *= 1.3086 + 0.0339 * k_db - 0.0077 * k_db ** 2 + 0.0002 * k_db ** 3

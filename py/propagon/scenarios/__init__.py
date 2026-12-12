@@ -18,3 +18,8 @@ from .tr38901 import (  # noqa: F401
 from .tr38811 import NTN, NTN_SCENARIOS  # noqa: F401,E402
 
 SCENARIOS.update(NTN_SCENARIOS)
+from .tr36873 import SCENARIOS_36873, UMa3D, UMi3D  # noqa: F401,E402
+from .tr37885 import SCENARIOS_37885, V2X, V2XHighway, V2XUrban  # noqa: F401,E402
+
+SCENARIOS.update(SCENARIOS_36873)
+SCENARIOS.update(SCENARIOS_37885)

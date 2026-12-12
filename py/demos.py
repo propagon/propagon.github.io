@@ -912,3 +912,55 @@ def network(isd=300.0, n_sites=7, scenario="UMa", fc_ghz=3.5, tilt=8.0, grid=21,
                 drive=dict(x=_f(tr.positions[::4, 0], 1), y=_f(tr.positions[::4, 1], 1)),
                 s=_f(s[::4], 1), p=_f(p[::4], 1), segs=segs, n_tx=lay.n_tx,
                 serving=lay.tx[t0].name, version=pg.__version__)
+
+
+def linklevel(model="CDL-C", ds_ns=100.0, asa=0.0, k_db=99.0, speed_kmh=30.0, fc_ghz=3.5,
+              beam_deg=60.0, bs="4x4 X 3gpp", seed=1):
+    """v1.8: TR 38.901 CDL/TDL link-level models. Cluster powers and angles
+    (tabulated and scaled), a spatially filtered TDL, and the MIMO frequency
+    response over time."""
+    from propagon import cdl as C
+    kw = {}
+    if float(asa) > 0:
+        kw["asa"] = float(asa)
+    name = model.replace("CDL-", "")
+    v2x = name.startswith("V2X")
+    base = pg.CDL.from_3gpp(name)
+    ds = float(ds_ns) * 1e-9 if not v2x else base.delay_spread
+    cdl = pg.CDL.from_3gpp(name, delay_spread=ds)
+    k_note = None
+    if base.is_los and float(k_db) < 90:
+        cdl = cdl.set_k_factor(float(k_db))
+        k_note = float(k_db)
+    base = cdl.copy()
+    s = None
+    if kw:
+        s = cdl.scale_factor("aoa", kw["asa"])
+        if s is None:
+            raise ValueError(f"{cdl.name}: an AOA spread of {kw['asa']} deg cannot be reached "
+                             "(Table 7.7.5.1-1 N/A)")
+        cdl = cdl.scale_angles(**kw)
+    tdl = cdl.spatial_filter(tx_filter=("rect", float(beam_deg)))
+    fc = float(fc_ghz) * 1e9
+    arr = None
+    if bs.startswith("4x4"):
+        arr = pg.AntennaArray(rows=4, cols=4, polarization="X", element="3gpp")
+    ue = pg.AntennaArray(rows=1, cols=2, polarization="VH")
+    t = np.linspace(0, 0.02, 41)
+    ch = cdl.channel(fc, arr, ue, speed=float(speed_kmh) / 3.6, times=t, rng=int(seed))
+    H = ch.frequency_response(20e6, 64)              # (T, F, U, S)
+    g = 10 * np.log10(np.mean(np.abs(H[:, :, 0, :]) ** 2, axis=-1) + 1e-30)
+    f = np.linspace(-10, 10, 64)
+    p0 = base.powers
+    return dict(
+        name=cdl.name, ds_ns=round(cdl.rms_delay_spread() * 1e9, 1),
+        k=None if not cdl.is_los else round(cdl.k_factor_db(), 2), k_set=k_note,
+        asa_model=round(base.angle_spread("aoa"), 1), asa=round(cdl.angle_spread("aoa"), 1),
+        s=None if s is None else round(float(s), 4),
+        pdp=dict(d=_f(cdl.delays_s * 1e9, 2), p=_f(10 * np.log10(cdl.powers), 2)),
+        tdl=dict(d=_f(tdl.delays_s * 1e9, 2), p=_f(10 * np.log10(tdl.powers), 2),
+                 ds=round(tdl.rms_delay_spread() * 1e9, 1), n=int(len(tdl.delays))),
+        aoa=dict(model=_f(base.aoa, 1), p_model=_f(10 * np.log10(p0), 2), scaled=_f(cdl.aoa, 1),
+                 p=_f(10 * np.log10(cdl.powers), 2)),
+        f=_f(f, 2), H=[_f(g[i], 2) for i in (0, 20, 40)], t=[0.0, 10.0, 20.0],
+        shape=list(ch.coeff.shape), version=pg.__version__)
