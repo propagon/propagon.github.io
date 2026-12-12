@@ -716,3 +716,57 @@ def tables(family="3GPP_38.901_UMa", fc_ghz=3.5, ds_shift=0.15, sf_sigma=8.0, pl
     return dict(d=_f(d, 2), pl=pl, fspl=_f(fs, 2), q=q, cdf=cdf, s=_f(track.distances, 2),
                 drift=drift, conf="\n".join(lines[:40]), n_keys=len(nlos.values),
                 pl_model=nlos.pathloss.get("model"), version=pg.__version__)
+
+
+def consistency(acf="comb", scenario="UMa", fc_ghz=3.5, walk=40.0, step=1.0, seed=1,
+                grid=16, extent=150.0, n_sinusoids=150):
+    """v1.4 spatial consistency: cluster delays along a walk with independent and
+    spatially consistent small-scale draws, the generator's ACF, and an LSP map."""
+    from propagon.builder import lsp_map
+    from propagon.sos import SoS
+    sc = pg.get_scenario(scenario)
+    h_bs = sc.h_bs_default
+    tx = pg.Transmitter([0, 0, h_bs])
+    start = 40.0 if sc.indoor else 150.0
+    xs = np.arange(0.0, float(walk) + 1e-9, float(step))
+    out = dict(x=_f(xs, 2))
+    for nm, on in (("independent", False), ("consistent", True)):
+        sim = pg.Simulation(scenario, fc=fc_ghz * 1e9, seed=int(seed), ssf_consistency=on,
+                            autocorrelation=acf, sos_dims=3, n_sinusoids=int(n_sinusoids))
+        rows = []
+        for i, x in enumerate(xs):
+            rx = pg.Receiver(position=[start, x, 1.5], name=f"w{i}")
+            ls = sim.large_scale(tx, rx, force_state="NLOS")
+            rng = sim._link_rng(tx, rx)
+            from propagon.clusters import generate_clusters
+            from propagon.random_fields import SpatialRNG
+            from propagon.consistency import ssf_corr_dist
+            p0 = rx.track.positions[0]
+            r = SpatialRNG(sim.fields, ("ssf", tx.key, "NLOS"), p0, ssf_corr_dist(sc, "NLOS"), rng) if on else rng
+            d = p0 - tx.position
+            el = np.degrees(np.arctan2(d[2], np.hypot(d[0], d[1])))
+            az = np.degrees(np.arctan2(d[1], d[0]))
+            ang = dict(aod=az, zod=90 - el, aoa=az + 180, zoa=90 + el)
+            cl = generate_clusters(ls["params"], ls["lsp"], False, ang, False, r, full_draws=on)
+            top = np.sort(cl.delays)[:6] * 1e9
+            rows.append(np.pad(top, (0, 6 - top.size), constant_values=np.nan))
+        out[nm] = [_f(c, 1) for c in np.array(rows).T]
+    s = SoS(10.0, acf, int(n_sinusoids), 3, rng=int(seed))
+    d = np.linspace(0, 40, 41)
+    de, re = s.acf_estimate(2000, d=d[::4], rng=0)
+    out["acf"] = dict(d=_f(d, 1), target=_f(s.target_acf(d), 4), realised=_f(s.acf_approx(d), 4),
+                      est_d=_f(de, 1), est=_f(re, 3))
+    g = np.linspace(-float(extent), float(extent), int(grid))
+    sim = pg.Simulation(scenario, fc=fc_ghz * 1e9, seed=int(seed), autocorrelation=acf, sos_dims=3,
+                        n_sinusoids=int(n_sinusoids))
+    m = lsp_map(sim, tx, g, g, state="NLOS")
+    ds = np.log10(m["DS"])
+    out["map"] = dict(x=_f(g, 1), y=_f(g, 1), z=[_f(row, 3) for row in ds])
+    out["corr"] = round(float(ssf_corr_dist_safe(sc)), 1)
+    out["version"] = pg.__version__
+    return out
+
+
+def ssf_corr_dist_safe(sc):
+    from propagon.consistency import ssf_corr_dist
+    return ssf_corr_dist(sc, "NLOS") or 0.0

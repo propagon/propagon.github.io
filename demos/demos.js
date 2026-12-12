@@ -181,3 +181,16 @@ runner('tb-run', async () => {
   lineChart($('tb-c4'), { xLabel: 'Distance walked (m)', yLabel: 'Delay (ns, LOS = 0)', series: ser });
   $('tb-conf').textContent = r.conf;
 });
+
+runner('sc-run', async () => {
+  const r = await pgCall('consistency', { acf: $('sc-acf').value, scenario: $('sc-sc').value, fc_ghz: num('sc-fc'), walk: num('sc-w'), step: num('sc-st'), seed: num('sc-seed') });
+  const jump = a => { let s = 0, n = 0; a.forEach(y => { for (let i = 1; i < y.length; i++) if (isFinite(y[i]) && isFinite(y[i - 1])) { s += Math.abs(y[i] - y[i - 1]); n++; } }); return n ? (s / n).toFixed(1) : '0'; };
+  kpi('sc-kpi', [[jump(r.independent.slice(1)) + ' ns', 'mean step change, independent'], [jump(r.consistent.slice(1)) + ' ns', 'mean step change, consistent'], [r.corr + ' m', 'NLOS correlation distance (Table 7.6.3.1-2)'], ['v' + r.version, 'Propagon']]);
+  const ser = arr => arr.slice(1, 4).map((y, i) => ({ name: 'cluster ' + (i + 2), x: r.x, y }));
+  const all = r.independent.slice(1, 4).concat(r.consistent.slice(1, 4)).flat().filter(v => isFinite(v));
+  const yr = [0, Math.max(...all) * 1.05];
+  lineChart($('sc-c1'), { xLabel: 'Position along the street (m)', yLabel: 'Excess delay (ns)', yRange: yr, series: ser(r.independent) });
+  lineChart($('sc-c2'), { xLabel: 'Position along the street (m)', yLabel: 'Excess delay (ns)', yRange: yr, series: ser(r.consistent) });
+  lineChart($('sc-c3'), { xLabel: 'Distance (m), decorrelation distance 10 m', yLabel: 'Correlation', series: [{ name: 'target', x: r.acf.d, y: r.acf.target }, { name: 'this realisation', x: r.acf.d, y: r.acf.realised, dash: true }, { name: 'estimated from samples', x: r.acf.est_d, y: r.acf.est }] });
+  heatmap($('sc-c4'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: '', height: 380 });
+});

@@ -21,10 +21,11 @@ MILESTONES = [
      "About 140-parameter scenario tables (JSON or key = value text), path-loss model library, "
      "Freespace / LOSonly / Null, 3GPP baseline mode, relative delays, sample density, progress, checksum",
      '<a href="demos/#tables" style="text-decoration:underline">Parameter-table demo</a>'),
-    ("1.4", "Spatial consistency and path generation", "wip",
+    ("1.4", "Spatial consistency and path generation", "done",
      "3-D sum-of-sinusoids fields (exponential, Gaussian, combined), spatially consistent small-scale fading, "
-     "per-cluster angular spreads, sub-path methods, multi-bounce drifting, custom paths", ""),
-    ("1.5", "Polarization, ground reflection, multi-frequency", "plan",
+     "absolute time of arrival, sub-path methods, multi-bounce drifting, scatterer channels, path mixing, LSP maps", 
+     '<a href="demos/#consistency" style="text-decoration:underline">Spatial consistency demo</a>'),
+    ("1.5", "Polarization, ground reflection, multi-frequency", "wip",
      "Geometric polarization (Jones), ground-reflection path, two-ray scenarios, frequency-dependent small-scale fading", ""),
     ("1.6", "Antenna toolbox", "plan",
      "Built-in element and array types, pattern import/export, rotation, combining, sub-arrays, file format", ""),

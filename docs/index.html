@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v1.3.0</span>
+  <span class="cap">Documentation · v1.4.0</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -301,6 +301,32 @@ sim = pg.Simulation(["my_LOS.conf", "my_NLOS.conf"], fc=3.5e9)   # files straigh
         <li><code>sim.run_many(txs, rxs, progress=True)</code> shows a progress bar; <code>sim.checksum()</code> identifies a settings combination for caching.</li>
       </ul>
       <p>Try it: <a href="../demos/#tables">parameter-table demo</a>. Status of every QuaDRiGa feature: <a href="../parity/">parity checklist</a>.</p>
+
+      <h2 id="consistency">Spatial consistency and path generation (v1.4, QuaDRiGa parity)</h2>
+      <p>All spatially consistent random variables come from sum-of-sinusoids generators. Pick the autocorrelation shape and dimensions for a simulation, and switch on consistency of the small-scale parameters:</p>
+<pre><code>sim = pg.Simulation("UMi", fc=28e9,
+                    autocorrelation="comb",   # "exp" (default, TR 38.901), "gauss", "comb"
+                    sos_dims=3, n_sinusoids=300,
+                    ssf_consistency=True,     # TR 38.901 Sec. 7.6.3.1
+                    absolute_toa=True,        # Sec. 7.6.9, NLOS excess delay
+                    subpath_method="wideband", bandwidth=800e6,   # Sec. 7.6.2.2 rays
+                    drifting="multi")         # first- and last-bounce scatterers
+
+f = pg.SoS(corr_dist=10, acf="comb", dims=3)  # stand-alone fields
+f.normal(xyz); f.uniform(xyz); f.integers(xyz, 4); f.acf_estimate()
+pg.DualSoS(10).normal(tx_xyz, rx_xyz)         # reciprocal, both ends moving
+
+sdc = pg.scatterer_channel(sim, tx, rx, [[30, 20, 5]], first_bounce=None)  # deterministic paths
+ch = pg.add_paths(sim.run(tx, rx), sdc)       # mix them with the stochastic channel
+pg.channel_lsps(ch)                           # DS, angle spreads, K from the paths
+maps = pg.lsp_map(sim, tx, x, y)              # DS, ASD, ASA, ZSD, ZSA, K, SF, loss maps</code></pre>
+      <ul>
+        <li><strong>Generators.</strong> Wave vectors sample the spectrum of the autocorrelation function at stratified quantiles, so one realisation follows the target within a few percent. The combined shape is Gaussian up to the decorrelation distance and exponential beyond; it gives smooth changes over short distances, where the exponential function changes abruptly.</li>
+        <li><strong>Small-scale consistency.</strong> Cluster delays, shadowing, angle signs and offsets, ray coupling, XPR and initial phases each have their own field, with the correlation distances of TR 38.901 Table 7.6.3.1-2 (or the table's <code>SC_lambda</code>). With a moving transmitter they become reciprocal two-position fields.</li>
+        <li><strong>Sub-paths.</strong> <code>legacy</code> (TR 38.901 offsets), <code>laplacian</code> (wider offsets, ray powers weighted towards the cluster centre), <code>wideband</code> (one delay and power per ray; the ray count grows with bandwidth and BS array size). Any number of rays per cluster.</li>
+        <li><strong>Multi-bounce drifting.</strong> Each ray gets a first-bounce scatterer on its departure direction and a last-bounce scatterer on its arrival direction, with the path length kept. Rays that cannot be split fall back to a single bounce.</li>
+      </ul>
+      <p>Try it: <a href="../demos/#consistency">spatial consistency demo</a>.</p>
 
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>
