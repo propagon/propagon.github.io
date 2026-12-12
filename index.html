@@ -95,9 +95,9 @@ details.rel li{margin:5px 0}
 details.rel code,.rels code{font:13px "JetBrains Mono",monospace;color:#d5dae1}
 
 /* roadmap */
-.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:48px;position:relative}
+.road{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin-top:48px;position:relative}
 .road::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
-.road::after{content:"";position:absolute;left:0;width:86%;top:7px;height:2px;background:#fff}
+.road::after{content:"";position:absolute;left:0;width:54%;top:7px;height:2px;background:#fff}
 .road>div{padding-right:24px;position:relative}
 .road i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;background:#000;margin-bottom:22px;position:relative;z-index:1}
 .road .on i{background:#fff}
@@ -394,13 +394,16 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 <section class="band" id="roadmap" style="background:#07080a">
   <div class="wrap">
     <span class="cap">Roadmap</span>
-    <h2 style="margin-top:12px">From 1.0 to 2.0</h2>
+    <h2 style="margin-top:12px">From 1.0 to 5.0</h2>
     <div class="road">
       <div class="on"><i></i><span class="cap">Done</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
       <div class="on"><i></i><span class="cap">Done · v0.3</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, RMa, InH and InF, arrays, spatial consistency, long tracks, multi-frequency and moving transmitters.</p></div>
       <div class="on"><i></i><span class="cap">Done · v0.9</span><h3>6G extensions</h3><p>Sub-THz, 7-24 GHz (Release 19), RIS, near-field XL-MIMO, satellite NTN and ISAC sensing.</p></div>
       <div class="on"><i></i><span class="cap">Done · v1.0</span><h3>Stable</h3><p>GPU backends, PyPI packaging and a stable API under semantic versioning.</p></div>
       <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">Now · 2.0</a></span><h3>Real places</h3><p>3D maps from OpenStreetMap, GPU ray tracing, coverage maps and calibration against measurements.</p></div>
+      <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">3.0</a></span><h3>AI-native</h3><p>Datasets, differentiable and generative channels, neural radio maps, CSI benchmarks.</p></div>
+      <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">4.0</a></span><h3>Link level</h3><p>NR and 6G physical layer, MIMO, receivers, impairments, BLER.</p></div>
+      <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">5.0</a></span><h3>System level</h3><p>Multi-cell networks, scheduling, mobility, 3GPP and IMT-2030 KPIs.</p></div>
     </div>
   </div>
 </section>
@@ -423,6 +426,56 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
         <tr><td>Measurement-based statistical model</td><td><span class="pill plan">Planned</span></td><td>An alternative to 3GPP built from published 0.5-150 GHz measurements: time clusters and spatial lobes, omni and directional power delay profiles, close-in reference path loss, human blockage, rain and foliage loss, bandwidths up to 1 GHz.</td></tr>
         <tr><td>Tools and integrations</td><td><span class="pill plan">Planned</span></td><td>Save and share simulation setups as one config file, a point-and-click web app, and export to network simulators such as ns-3.</td></tr>
       </tbody></table></div>
+    <h3 style="margin-top:64px">After 2.0: detailed plan</h3>
+    <p style="color:var(--mute);margin-top:10px;max-width:820px">Every module follows the same rule as today: built from published standards or measurements, tested against reference results, documented, and shipped with a demo you can run here. Click a version to see its modules.</p>
+    <details class="ver">
+      <summary><span class="vt">Version 3.0 · AI-native channel modelling</span><span class="pill plan">Planned</span><span class="vn">8 modules</span></summary>
+      <p style="color:var(--mute);margin-top:14px;max-width:820px">Make Propagon the data engine and the differentiable channel for AI in wireless: datasets, gradients, generative and neural models, all traceable back to validated physics.</p>
+      <div class="status" style="overflow-x:auto;margin-top:20px"><table>
+        <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+        <tbody>
+          <tr><td>AI datasets</td><td><span class="pill plan">Planned</span></td><td>One-line generation of large, labelled datasets: CSI, impulse responses, LOS state, positions, maps and beams, in HDF5 or NPZ, with ready PyTorch and JAX data loaders. Presets follow the 3GPP AI/ML air-interface studies (TR 38.843): CSI compression, beam management and positioning.</td></tr>
+          <tr><td>Differentiable channel</td><td><span class="pill plan">Planned</span></td><td>Gradients through the whole pipeline (geometry, materials, antennas, OFDM response) in PyTorch and JAX, so channels can sit inside end-to-end learning and inverse problems such as finding positions or materials from measurements.</td></tr>
+          <tr><td>Generative channel models</td><td><span class="pill plan">Planned</span></td><td>Diffusion and other generative models trained on Propagon and on measurements, conditioned on scenario, carrier, position and map. Sampling is orders of magnitude faster than geometric simulation, and every model is checked against the 3GPP statistics before release.</td></tr>
+          <tr><td>Neural radio maps</td><td><span class="pill plan">Planned</span></td><td>Networks trained on the ray tracer that predict coverage, path loss and angular power from a 3D map in milliseconds, plus learned radiance-field style models of one site for digital twins.</td></tr>
+          <tr><td>CSI prediction and compression</td><td><span class="pill plan">Planned</span></td><td>Reference tasks and baselines for channel prediction over time, CSI feedback compression (autoencoders, two-sided models) and beam prediction, with the 3GPP metrics (NMSE, SGCS, top-K beam accuracy).</td></tr>
+          <tr><td>Learned calibration</td><td><span class="pill plan">Planned</span></td><td>Fit model parameters and materials to measured data by gradient descent or Bayesian inference, with uncertainty, instead of hand tuning.</td></tr>
+          <tr><td>Benchmarks</td><td><span class="pill plan">Planned</span></td><td>Frozen datasets, train/test splits and leaderboards, so AI-for-wireless results from different groups can be compared fairly.</td></tr>
+          <tr><td>Model hub</td><td><span class="pill plan">Planned</span></td><td>Load pre-trained channel, radio-map and CSI models with one call, with model cards stating the training data, valid range and accuracy.</td></tr>
+        </tbody></table></div>
+    </details>
+    <details class="ver">
+      <summary><span class="vt">Version 4.0 · link-level simulation</span><span class="pill plan">Planned</span><span class="vn">8 modules</span></summary>
+      <p style="color:var(--mute);margin-top:14px;max-width:820px">From channels to bits: a complete, GPU-ready 5G NR and 6G physical layer running on Propagon channels, with block error rates you can trust.</p>
+      <div class="status" style="overflow-x:auto;margin-top:20px"><table>
+        <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+        <tbody>
+          <tr><td>NR and 6G PHY chain</td><td><span class="pill plan">Planned</span></td><td>Bit-level link simulation: CRC, LDPC and polar codes, rate matching, QPSK to 1024-QAM, OFDM numerologies, DMRS, CSI-RS and SRS, layer mapping, all vectorised and differentiable.</td></tr>
+          <tr><td>MIMO and beamforming</td><td><span class="pill plan">Planned</span></td><td>Type I/II codebooks, SVD and zero-forcing precoding, hybrid beamforming for large arrays, near-field beam focusing, RIS optimisation in the loop.</td></tr>
+          <tr><td>Receivers</td><td><span class="pill plan">Planned</span></td><td>Least-squares and LMMSE channel estimation, MMSE and sphere-decoding detection, neural receivers that can be trained on Propagon channels.</td></tr>
+          <tr><td>Link adaptation and HARQ</td><td><span class="pill plan">Planned</span></td><td>CQI/PMI/RI reporting, MCS selection, HARQ with chase combining and incremental redundancy; BLER and throughput curves.</td></tr>
+          <tr><td>Hardware impairments</td><td><span class="pill plan">Planned</span></td><td>Phase noise, power-amplifier non-linearity, IQ imbalance, low-resolution converters, carrier and timing offsets, key above 100 GHz.</td></tr>
+          <tr><td>6G waveforms</td><td><span class="pill plan">Planned</span></td><td>OTFS, AFDM and DFT-s-OFDM variants, joint communication and sensing waveforms, with sensing accuracy next to BLER.</td></tr>
+          <tr><td>Link-to-system abstraction</td><td><span class="pill plan">Planned</span></td><td>EESM and MIESM effective-SINR mapping calibrated on the link simulator, the bridge to system level.</td></tr>
+          <tr><td>Validation</td><td><span class="pill plan">Planned</span></td><td>BLER curves checked against published 3GPP link-level calibration results.</td></tr>
+        </tbody></table></div>
+    </details>
+    <details class="ver">
+      <summary><span class="vt">Version 5.0 · system-level simulation</span><span class="pill plan">Planned</span><span class="vn">8 modules</span></summary>
+      <p style="color:var(--mute);margin-top:14px;max-width:820px">From links to networks: many cells and users on real maps or 3GPP layouts, with scheduling, mobility and the KPIs operators and standards bodies use.</p>
+      <div class="status" style="overflow-x:auto;margin-top:20px"><table>
+        <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+        <tbody>
+          <tr><td>Network layout</td><td><span class="pill plan">Planned</span></td><td>Multi-site, multi-sector deployments on hexagonal grids or real maps, wrap-around, macro plus small cells, satellites and HAPS.</td></tr>
+          <tr><td>Users and traffic</td><td><span class="pill plan">Planned</span></td><td>Thousands of moving users with spatially consistent channels, full-buffer, FTP and XR traffic models, indoor and outdoor mixes.</td></tr>
+          <tr><td>Radio resource management</td><td><span class="pill plan">Planned</span></td><td>Proportional-fair and other schedulers, multi-user MIMO pairing, power control, interference coordination, carrier aggregation.</td></tr>
+          <tr><td>Mobility</td><td><span class="pill plan">Planned</span></td><td>Handover with measurement filtering and time-to-trigger, beam switching, radio-link failure and ping-pong statistics.</td></tr>
+          <tr><td>KPIs</td><td><span class="pill plan">Planned</span></td><td>SINR, throughput and latency CDFs, cell-edge and spectral efficiency, outage, energy per bit, sensing coverage for ISAC.</td></tr>
+          <tr><td>Calibration</td><td><span class="pill plan">Planned</span></td><td>System-level results checked against the 3GPP calibration campaigns and the IMT-2030 (6G) evaluation guidelines.</td></tr>
+          <tr><td>Scale</td><td><span class="pill plan">Planned</span></td><td>GPU-batched link abstraction so a whole network runs in minutes, distributed runs on clusters, reproducible seeds.</td></tr>
+          <tr><td>Integrations</td><td><span class="pill plan">Planned</span></td><td>Channel and abstraction export to ns-3 and other network simulators, scenario files shared between link and system level.</td></tr>
+        </tbody></table></div>
+    </details>
   </div>
 </section>
 
