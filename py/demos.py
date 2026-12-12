@@ -235,3 +235,60 @@ def subthz(humidity=7.5, temperature_c=15.0, carriers="28, 140, 300", scenario="
                 total=_f(np.maximum(o + w, 1e-4), 5), d=_f(d, 2), budget=budget,
                 peak60=round(float(pg.specific_attenuation(60.0, **atm)), 2),
                 peak183=round(float(pg.specific_attenuation(183.31, **atm)), 2))
+
+
+def ris(n=32, fc_ghz=28.0, profile="focus", bits=0, target_x=40.0, target_y=-30.0, blocked=True):
+    """Coverage of a wall-mounted RIS that serves a user behind a building corner.
+
+    The BS sits at (0, 0, 10) m, the RIS (n x n cells, half-wavelength) on a
+    wall at (40, 30, 6) m facing -y. The map shows the power arriving through
+    the RIS (0 dBm TX, isotropic antennas); with ``blocked`` the direct path
+    is removed so the map is what a shadowed area would see.
+    """
+    fc = fc_ghz * 1e9
+    lam = pg.wavelength(fc)
+    bs = np.array([0.0, 0.0, 10.0])
+    srf = pg.RIS([40.0, 30.0, 6.0], rows=int(n), cols=int(n), fc=fc, orientation=(-90, 0, 0))
+    tgt = np.array([float(target_x), float(target_y), 1.5])
+    b = None if int(bits) <= 0 else int(bits)
+    if profile == "mirror":
+        srf.specular()
+    elif profile == "steer":
+        u_i = (bs - srf.position) / np.linalg.norm(bs - srf.position)
+        u_r = (tgt - srf.position) / np.linalg.norm(tgt - srf.position)
+        srf.steer(u_i, u_r, bits=b)
+    else:
+        srf.focus(bs, tgt, bits=b)
+    xs = np.arange(-10, 90.1, 1.25)
+    ys = np.arange(-60, 25.1, 1.25)
+    X, Y = np.meshgrid(xs, ys)
+    pts = np.stack([X.ravel(), Y.ravel(), np.full(X.size, 1.5)], 1)
+    out = np.empty(len(pts))
+    for i in range(0, len(pts), 800):
+        g, _ = srf.cascade(np.repeat(bs[None], len(pts[i:i + 800]), 0), pts[i:i + 800], fc)
+        out[i:i + 800] = np.abs(g.sum(1)) ** 2
+    p_ris = 10 * np.log10(out + 1e-30)
+    d = np.linalg.norm(pts - bs, axis=1)
+    p_dir = 20 * np.log10(lam / (4 * np.pi * d))
+    total = p_ris if blocked else 10 * np.log10(10 ** (p_ris / 10) + 10 ** (p_dir / 10))
+    # cut along x through the target
+    cx = np.linspace(-10, 90, 201)
+    cpts = np.stack([cx, np.full_like(cx, tgt[1]), np.full_like(cx, 1.5)], 1)
+    cuts = {}
+    for name, fn in (("Focused", lambda s: s.focus(bs, tgt)),
+                     ("Focused, 1-bit", lambda s: s.focus(bs, tgt, bits=1)),
+                     ("Mirror", lambda s: s.specular())):
+        s2 = pg.RIS(srf.position, rows=int(n), cols=int(n), fc=fc, orientation=(-90, 0, 0))
+        fn(s2)
+        g, _ = s2.cascade(np.repeat(bs[None], len(cpts), 0), cpts, fc)
+        cuts[name] = _f(10 * np.log10(np.abs(g.sum(1)) ** 2 + 1e-30), 2)
+    g_t, _ = srf.cascade(bs[None], tgt[None], fc)
+    w, h = srf.size
+    d1, d2 = np.linalg.norm(srf.position - bs), np.linalg.norm(tgt - srf.position)
+    return dict(x=_f(xs, 2), y=_f(ys, 2), power=[_f(r, 1) for r in total.reshape(X.shape)],
+                cut_x=_f(cx, 2), cuts=cuts,
+                target_power=round(float(10 * np.log10(np.abs(g_t.sum()) ** 2)), 1),
+                size_cm=f"{100 * w:.1f} x {100 * h:.1f}", cells=int(n) ** 2,
+                fraunhofer=round(float(2 * (w ** 2 + h ** 2) / lam), 1),
+                d_bs=round(float(d1), 1), d_ue=round(float(d2), 1),
+                marks=dict(x=[0.0, 40.0, tgt[0]], y=[0.0, 30.0, tgt[1]]))

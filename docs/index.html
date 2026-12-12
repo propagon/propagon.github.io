@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v0.4.0 (milestone 4)</span>
+  <span class="cap">Documentation · v0.5.0 (milestone 5)</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -142,6 +142,15 @@ sim = pg.Simulation("InH", fc=140e9, atmosphere=dict(pressure_hpa=1013.25,
 sim = pg.Simulation("UMa", fc=6e9, atmosphere=None)          # switch absorption off</code></pre>
       <p>Gaseous absorption follows ITU-R P.676-12 Annex 1: 44 oxygen and 35 water-vapour lines plus the dry-air continuum, valid from 1 GHz to 1 THz. It agrees with an independent implementation to one part in a million. Every path is absorbed over its own length, so late echoes lose more than the direct path. The default is the standard atmosphere (1013.25 hPa, 15 °C, 7.5 g/m³).</p>
       <p>TR 38.901 is specified from 0.5 to 100 GHz. Above 100 GHz Propagon raises an <code>ExtrapolationWarning</code>, holds the delay and angle spread tables at their 100 GHz values, and keeps the frequency term of the path-loss formulas. The <code>Channel.loss_db</code> member excludes absorption; it is inside <code>coeff</code>. See the <a href="../demos/#subthz" style="text-decoration:underline">sub-THz demo</a>.</p>
+
+      <h2 id="ris">Reconfigurable intelligent surfaces</h2>
+<pre><code>ris = pg.RIS([40, 30, 6], rows=32, cols=32, fc=28e9, orientation=(-90, 0, 0))
+ris.focus(bs.position, target)            # near-field focusing on a point
+ris.focus(bs.position, target, bits=1)    # 1-bit surface
+ris.steer(u_incident, u_reflected)        # far-field anomalous reflection
+ris.specular()                            # uncontrolled: behaves like a mirror
+ch = sim.run_ris(bs, ue, ris)             # direct paths + one path per surface</code></pre>
+      <p>The surface lies in its local y-z plane and faces its local x axis; <code>orientation</code> uses the same (bearing, downtilt, slant) as antennas. Cells default to half a wavelength at <code>fc</code>, with reflection amplitude 0.9. The cascaded channel adds every cell with exact distances to the transmitter and receiver, using the unit-cell model of Tang et al. (IEEE Trans. Wireless Commun., 2021) with a cos<sup>q</sup> cell pattern. That makes it valid in the near field of large surfaces as well as the far field. It reproduces the closed-form far-field result to 10<sup>-4</sup>, and a large uniform-phase surface reflects like a mirror. <code>run_ris</code> applies the antenna patterns, polarisation, array phases and gaseous absorption, and lists the RIS path indices in <code>path_info["ris_paths"]</code>. The TX-RIS and RIS-RX links are line of sight. See the <a href="../demos/#ris" style="text-decoration:underline">RIS demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
