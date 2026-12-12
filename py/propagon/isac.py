@@ -33,6 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import backend as _backend
+
 from .antenna import AntennaArray
 from .clusters import generate_clusters
 from .geometry import SPEED_OF_LIGHT, angles_of, rotation_matrix, unit_vector, wavelength
@@ -70,7 +72,7 @@ def tables() -> dict:
     """The Clause 7.9 tables (RCS, XPR, background reference points, Table 7.6.9-1)."""
     global _TABLES
     if _TABLES is None:
-        _TABLES = json.loads((Path(__file__).parent / "data" / "tr38901_isac_tables.json").read_text())
+        _TABLES = json.loads((Path(__file__).parent / "data" / "tr38901_isac_tables.json").read_text(encoding="utf-8"))
     return _TABLES
 
 
@@ -368,9 +370,8 @@ class ISACChannel:
         """Frequency response ``(T, F, n_rx, n_tx)`` with absolute delays (range
         information kept), optionally of one component only."""
         sel = slice(None) if component is None else (self.component == component)
-        f = (np.arange(n_subcarriers) - n_subcarriers / 2) * bandwidth / n_subcarriers
-        ph = np.exp(-2j * np.pi * f[:, None] * self.delays[None, sel])
-        return np.einsum("tusp,fp->tfus", self.coeff[..., sel], ph)
+        f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
+        return _backend.frequency_response(self.coeff[..., sel], self.delays[sel], f)
 
     def range_doppler(self, bandwidth: float, n_subcarriers: int, port=(0, 0), component=None):
         """Range-Doppler map (|IFFT over subcarriers, FFT over snapshots|^2).

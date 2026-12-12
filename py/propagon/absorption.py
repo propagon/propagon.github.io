@@ -22,7 +22,7 @@ STANDARD_ATMOSPHERE = dict(pressure_hpa=1013.25, temperature_k=288.15, humidity_
 
 @lru_cache(maxsize=1)
 def _lines():
-    with open(os.path.join(os.path.dirname(__file__), "data", "p676_lines.json")) as fh:
+    with open(os.path.join(os.path.dirname(__file__), "data", "p676_lines.json"), encoding="utf-8") as fh:
         d = json.load(fh)
     return np.asarray(d["oxygen"]), np.asarray(d["water"])
 

@@ -24,7 +24,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Live demos · milestone 9</span>
+  <span class="cap">Live demos · version 1.0</span>
   <h1 style="margin-top:12px">Run Propagon in your browser</h1>
   <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -266,6 +266,32 @@
       <div class="card"><h4>Power vs range, target and background</h4><div id="is-c2"></div></div>
       <div class="card"><h4>Monostatic RCS vs aspect angle (10 deg elevation)</h4><div id="is-c3"></div></div>
       <div class="card"><h4>3GPP calibration: TRP monostatic coupling loss</h4><div id="is-c4"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="gpu">
+    <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
+      <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:
+      <ul>
+        <li>On a PC with a GPU, <code>pg.set_backend("torch", device="cuda")</code> moves this step to the GPU; the rest of the code is unchanged.</li>
+        <li>In the browser only NumPy is available, so the timings below compare the new engine with the plain formula on your CPU.</li>
+        <li>Single precision forms its phases in double precision, so the error stays below one part in a million. It halves memory and is about twice as fast on GPUs; in the browser it is not faster, because WebAssembly has no fast complex64 math.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Bandwidth (MHz)<input id="gp-bw" type="number" value="400" min="5" max="2000" step="5"></label>
+      <label>Subcarriers<input id="gp-n" type="number" value="1650" min="64" max="3300" step="2"></label>
+      <label>BS rows<input id="gp-r" type="number" value="4" min="1" max="8" step="1"></label>
+      <label>BS columns<input id="gp-c" type="number" value="8" min="1" max="16" step="1"></label>
+      <label>Precision<select id="gp-p"><option value="double" selected>Double (complex128)</option><option value="single">Single (complex64)</option></select></label>
+      <label>Seed<input id="gp-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="gp-run">Run</button>
+    </div>
+    <div class="kpis" id="gp-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>|H| over time and frequency (first antenna pair)</h4><div id="gp-c1"></div></div>
+      <div class="card"><h4>Power per subcarrier, first BS ports</h4><div id="gp-c2"></div></div>
+      <div class="card"><h4>Numerical error vs the plain formula</h4><div id="gp-c3"></div></div>
+      <div class="card"><h4>MIMO eigen-modes at the centre subcarrier</h4><div id="gp-c4"></div></div>
     </div>
   </section>
 

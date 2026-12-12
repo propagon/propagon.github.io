@@ -127,6 +127,15 @@ runner('nt-run', async () => {
   lineChart($('nt-c4'), { xLabel: 'Elevation (deg)', yLabel: 'P(LOS)', yRange: [0, 1.02], series: Object.keys(r.plos).map(k => ({ name: nm[k], x: r.e, y: r.plos[k] })) });
 });
 
+runner('gp-run', async () => {
+  const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
+  kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
+  heatmap($('gp-c1'), { z: r.mag, x: r.f, y: r.t, xLabel: 'Subcarrier offset (MHz)', yLabel: 'Time (s)', unit: 'dB', floor: 40 });
+  lineChart($('gp-c2'), { xLabel: 'Subcarrier offset (MHz)', yLabel: 'Mean power (dB)', unit: 'dB', series: r.port.map((y, i) => ({ name: 'BS port ' + i, x: r.f, y })) });
+  lineChart($('gp-c3'), { xLabel: 'Subcarrier offset (MHz)', yLabel: 'log10 relative error', series: [{ name: r.precision + ' vs einsum (double)', x: r.f, y: r.err }] });
+  lineChart($('gp-c4'), { xLabel: 'Eigen-mode', yLabel: 'Singular value (dB, normalised)', unit: 'dB', series: [{ name: 'centre subcarrier, t = 0', x: r.sv.map((_, i) => i + 1), y: r.sv }] });
+});
+
 runner('is-run', async () => {
   const r = await pgCall('isac', { scenario: $('is-sc').value, target: $('is-tg').value, mode: $('is-mode').value, speed: num('is-v'), wall: $('is-wall').value === '1', seed: num('is-seed') });
   kpi('is-kpi', [[r.range_m + ' m', r.mode === 'TRP-UE' ? 'bistatic range' : 'target range'], [r.doppler_hz + ' Hz', 'target Doppler'], [r.target_db + ' dB', 'target channel gain'], [r.background_db + ' dB', 'background gain'], [r.los ? 'LOS' : 'NLOS', 'sensor to target'], ['v' + r.version, 'Propagon']]);
