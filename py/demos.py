@@ -560,3 +560,71 @@ def gpu(bandwidth_mhz=400.0, n_sc=1650, rows=4, cols=8, precision="double", seed
         err=_f(np.log10(err[::step] + 1e-16), 2),
         sv=_f(20 * np.log10(sv / sv.max()), 2),
         backends=pg.available_backends(), version=pg.__version__)
+
+
+def sitemap(source="oakland", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=28.0,
+            scenario="UMi", res=90, seed=1):
+    """2.0 site maps: OpenStreetMap buildings (bundled extract, a live download made
+    by the page, or a generated grid city), map-based LOS from ray casting, the
+    resulting path-loss map, and the LOS share by distance against the 3GPP
+    LOS probability."""
+    import time
+    from propagon import scene as S
+
+    t0 = time.perf_counter()
+    if source == "grid":
+        sc_map = S.city_grid(4, 4, block=60, street=24, height=(12, 45), seed=int(seed))
+        label = "Generated grid city"
+    elif source == "live":
+        sc_map = S.from_osm(osm_text, origin=(float(lat), float(lon)))
+        label = f"OpenStreetMap around {float(lat):.5f}, {float(lon):.5f}"
+    else:
+        sc_map = S.from_osm("/home/pyodide/data/west_oakland.osm")
+        label = "West Oakland, CA (OpenStreetMap extract)"
+    t_load = time.perf_counter() - t0
+    lo, hi = sc_map.bounds()
+    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    half = max(hi[0] - lo[0], hi[1] - lo[1]) / 2 + 10
+    n = int(res)
+    x = np.linspace(cx - half, cx + half, n)
+    y = np.linspace(cy - half, cy + half, n)
+    tx = np.array([cx, cy, float(bs_h)])
+    b = int(sc_map.inside(tx)[0])
+    if b >= 0:                               # centre is inside a building: mount on its roof
+        tx[2] = sc_map.buildings[b].top + 3.0
+    t0 = time.perf_counter()
+    los = sc_map.los_map(tx, x, y, z=1.5)
+    t_los = time.perf_counter() - t0
+
+    sc = pg.get_scenario(scenario)
+    X, Y = np.meshgrid(x, y)
+    d2 = np.maximum(np.hypot(X - tx[0], Y - tx[1]), 10.0)
+    d3 = np.hypot(d2, tx[2] - 1.5)
+    pl_los, _ = sc.pathloss(d2.ravel(), d3.ravel(), tx[2], 1.5, float(fc_ghz), True)
+    pl_nlos, _ = sc.pathloss(d2.ravel(), d3.ravel(), tx[2], 1.5, float(fc_ghz), False)
+    pl = np.where(los.ravel() == 1, pl_los, pl_nlos).reshape(X.shape)
+    plm = [[None if los[i, j] < 0 else round(float(pl[i, j]), 1) for j in range(n)] for i in range(n)]
+
+    out = los >= 0
+    edges = np.arange(0, d2[out].max() + 20, 20.0)
+    k = np.digitize(d2[out], edges) - 1
+    share, mids = [], []
+    for i in range(len(edges) - 1):
+        sel = k == i
+        if sel.sum() >= 8:
+            share.append(float((los[out][sel] == 1).mean()))
+            mids.append(float(edges[i] + 10))
+    p3 = sc.los_probability(np.asarray(mids), 1.5, h_bs=tx[2]) if mids else []
+
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc_map.buildings]
+    blds = [dict(x=_f(bd.footprint[:, 0], 1), y=_f(bd.footprint[:, 1], 1), h=round(bd.top, 1),
+                 b=round(bd.base, 1)) for bd in sc_map.buildings]
+    s = sc_map.summary()
+    return dict(label=label, x=_f(x, 1), y=_f(y, 1), pl=plm, polys=polys, buildings=blds,
+                tx=_f(tx, 1), d=mids, share=share, p3gpp=_f(p3, 3),
+                n_buildings=s["n_buildings"], n_tri=s["n_triangles"],
+                mean_h=round(s["mean_height_m"], 1), los_pct=round(100 * float((los == 1).mean()), 1),
+                nlos_pct=round(100 * float((los == 0).mean()), 1), in_pct=round(100 * float((los < 0).mean()), 1),
+                t_ms=round(1e3 * (t_load + t_los)), n_rays=int(out.sum()),
+                scenario=scenario, version=pg.__version__)

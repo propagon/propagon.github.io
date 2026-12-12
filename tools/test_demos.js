@@ -30,7 +30,7 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
     const t0 = Date.now();
     await page.click('#' + id);
     try {
-      await page.waitForFunction(p => { const c = document.querySelector('#' + p + '-c1') || document.querySelector('[id^="' + p + '-c"]'); return c && c.querySelector('svg'); }, pre, { timeout: 240000 });
+      await page.waitForFunction(p => { const c = document.querySelector('#' + p + '-c1') || document.querySelector('[id^="' + p + '-c"]'); return c && c.querySelector('svg, canvas'); }, pre, { timeout: 240000 });
       const kpi = await page.$eval('#' + pre + '-kpi', e => e.innerText).catch(() => '');
       console.log('OK', id, ((Date.now() - t0) / 1000).toFixed(1) + 's', kpi.replace(/\n/g, ' | ').slice(0, 300));
     } catch (e) { console.log('FAIL', id, e.message.split('\n')[0]); }

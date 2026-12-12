@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -240,6 +240,31 @@ rng, dop, rd = mono.range_doppler(400e6, 512)          # range-Doppler map</code
       <p>The 3GPP campaign used the 38.901 tables from before the 7-24 GHz update, so the calibration runs with <code>release=18</code>.</p>
       <p><b>Not modelled yet.</b> UAV targets and aerial UEs (TR 36.777), Highway, Urban grid and HST (TR 37.885), spatial consistency between sensing links, low-power clusters and blockage by targets.</p>
       <p>See the <a href="../demos/#isac" style="text-decoration:underline">sensing demo</a>.</p>
+
+      <h2 id="sitemap">3D site maps (v1.1, first module of 2.0)</h2>
+      <p>A <code>Scene</code> is the real environment: buildings from OpenStreetMap or any triangle mesh, each surface with a material. It answers the geometric questions a site-specific channel needs, starting with line of sight.</p>
+<pre><code>import propagon as pg
+
+scene = pg.fetch_osm(40.7484, -73.9857, radius_m=300, cache="midtown.json")  # needs internet
+scene = pg.from_osm("area.osm")              # .osm XML or Overpass JSON, optionally .bz2/.gz
+scene = pg.from_mesh("campus.obj")           # OBJ or PLY (ASCII or binary), metres, Z up
+scene = pg.city_grid(4, 4, block=60, street=20, height=(12, 40))
+scene.summary()                              # buildings, triangles, extent, heights, materials
+
+scene.is_los([0, 0, 25], [[120, 40, 1.5], [80, -30, 1.5]])   # straight path blocked or not
+m = scene.los_map([0, 0, 25], x, y, z=1.5)  # 1 LOS, 0 NLOS, -1 inside a building
+t, tri = scene.cast(origins, directions)     # nearest hit per ray (for the ray tracer)
+scene.inside(points); scene.depth_inside(p)  # building index, distance to the nearest wall
+scene.to_obj("site.obj")                     # open it in Blender or any 3D viewer
+
+sim = pg.Simulation("UMi", fc=28e9, scene=scene)   # LOS state and indoor users from the map</code></pre>
+      <ul>
+        <li><strong>OpenStreetMap.</strong> Footprints are projected to local east-north metres around an origin (latitude, longitude). The height comes from the <code>height</code> tag, otherwise from <code>building:levels</code> (plus <code>roof:levels</code>) times <code>level_height</code> (3 m), otherwise <code>default_height</code> (10 m). <code>min_height</code> and <code>building:min_level</code> raise the base. Building parts and multipolygon outer rings are supported. <code>building:material</code> picks the wall material when it is known.</li>
+        <li><strong>Materials.</strong> TR 38.901 Table 7.6.8-1 (ITU-R P.2040): concrete, brick, plasterboard, wood, floorboard, metal and three ground types, with <code>eps_r = a f^b</code> and <code>sigma = c f^d</code> and a warning outside each material's frequency range. Add your own with <code>pg.materials.register_material</code>.</li>
+        <li><strong>Geometry engine.</strong> Walls and roofs are triangles (concave footprints use ear clipping). Rays are first tested against one bounding box per building, then against that building's triangles with the Moller-Trumbore test, all vectorised in NumPy. About 7,000 LOS rays over a small neighbourhood take 0.2 s in the browser.</li>
+        <li><strong>In the simulation.</strong> With <code>scene=</code>, outdoor links take their LOS state from the map instead of the LOS probability. A receiver inside a mapped building becomes an O2I user whose indoor distance is its distance to the nearest wall. Path loss, spreads and clusters still follow the scenario's statistics until the ray tracer arrives.</li>
+      </ul>
+      <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Try it: <a href="../demos/#sitemap">3D site map demo</a>.</p>
 
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>
