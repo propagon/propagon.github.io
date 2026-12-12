@@ -299,6 +299,37 @@
     <p class="tick" style="margin-top:10px">Map data © <a href="https://www.openstreetmap.org/copyright" style="text-decoration:underline">OpenStreetMap contributors</a>, ODbL. Chicago buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
   </section>
 
+  <section class="demo" id="raytrace">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · ray tracer</span><h2 style="margin-top:8px">Ray tracing a real city block</h2>
+      <p>The second 2.0 module traces the actual propagation paths through the Chicago scene around JuliaSpace's home at 1130 S Michigan Ave. Every path is exact, and each one carries its full polarization.
+      <ul>
+        <li><b>Paths:</b> line of sight, reflections on walls, roofs and the ground (up to three), diffraction around building corners and over roof edges (uniform theory of diffraction), and optional diffuse scattering from rough walls.</li>
+        <li><b>3D view:</b> the 40 strongest paths to the green user. White is line of sight, gold reflection, red diffraction, violet penetration and green scattering. Move the user with the East and North fields.</li>
+        <li><b>Last chart:</b> each traced location against the 3GPP UMa path-loss formulas. In line of sight they agree. Behind buildings this version is 20-30 dB weaker than 3GPP, because it traces one diffraction per path; the hybrid module adds the 3GPP stochastic part there.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Base station<select id="rt-bs"><option value="roof" selected>JuliaSpace roof, 127 m</option><option value="street">Small cell on Michigan Ave, 10 m</option></select></label>
+      <label>Carrier (GHz)<input id="rt-fc" type="number" value="28" min="0.5" max="100" step="0.5"></label>
+      <label>Reflections<select id="rt-d"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+      <label>Diffraction<select id="rt-df"><option value="1" selected>On</option><option value="0">Off</option></select></label>
+      <label>Diffuse scattering<select id="rt-sc"><option value="0" selected>Off</option><option value="1">On (slower)</option></select></label>
+      <label>Area radius (m)<input id="rt-r" type="number" value="200" min="80" max="350" step="10"></label>
+      <label>Map resolution<input id="rt-res" type="number" value="36" min="16" max="70" step="2"></label>
+      <label>User east (m)<input id="rt-px" type="number" value="60" step="5"></label>
+      <label>User north (m)<input id="rt-py" type="number" value="120" step="5"></label>
+      <button class="btn" type="button" id="rt-run">Run</button>
+    </div>
+    <div class="kpis" id="rt-kpi"></div>
+    <div class="card" style="margin-top:16px"><h4>Traced paths to one user</h4><div id="rt-c1"></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain from ray tracing (grey: inside buildings or no path)</h4><div id="rt-c2"></div></div>
+      <div class="card"><h4>Power delay profile of the user, by path type</h4><div id="rt-c3"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h4>Ray-traced path gain vs 3GPP UMa formulas</h4><div id="rt-c4"></div></div>
+    <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © OpenStreetMap contributors (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
+  </section>
+
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

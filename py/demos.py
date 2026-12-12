@@ -1020,3 +1020,75 @@ def satellites(constellation="walker-550", lat=48.14, lon=11.58, min_el=25.0, mi
                 case=dict(n=int(case), orbit=cs["orbit"], band=cs["band"], terminal=cs["terminal"],
                           reuse=cs["reuse_option"]),
                 cdf=cdf, version=pg.__version__)
+
+
+def raytrace(bs="roof", fc_ghz=28.0, max_depth=2, diffraction=True, scattering=False,
+             radius=200.0, res=36, probe_x=60.0, probe_y=120.0):
+    """2.0 ray tracer on the Chicago scene around 1130 S Michigan Ave: coverage map,
+    the paths to one probe receiver in 3D, its power delay profile, and path gain
+    against distance compared with the 3GPP UMa formulas."""
+    import time
+    from propagon import scene as S
+    from propagon.raytrace import KIND_NAMES, RayTracer
+
+    sc_map = S.from_geojson("/home/pyodide/data/chicago_south_loop.geojson", center=HOME, radius_m=float(radius))
+    home = next((k for k, bd in enumerate(sc_map.buildings) if bd.name == "1130 South Michigan"), None)
+    fp = sc_map.buildings[home].footprint
+    if bs == "roof":
+        tx = np.array([fp[:, 0].max() + 1.0, fp[fp[:, 0] > fp[:, 0].max() - 3, 1].mean(),
+                       sc_map.buildings[home].top + 3.0])
+    else:                                     # small cell on a lamp post on Michigan Ave
+        tx = np.array([fp[:, 0].max() + 12.0, fp[:, 1].mean(), 10.0])
+    fc = float(fc_ghz) * 1e9
+    rt = RayTracer(sc_map, max_depth=int(max_depth), diffraction=bool(diffraction),
+                   scattering=bool(scattering), n_rays=4000, max_tiles=150)
+    n = int(res)
+    x = np.linspace(-float(radius), float(radius), n)
+    t0 = time.perf_counter()
+    cov = rt.coverage(tx, x, x, z=1.5, fc=fc)
+    t_cov = time.perf_counter() - t0
+    g = cov["gain_db"]
+    gm = [[None if not np.isfinite(g[i, j]) else round(float(g[i, j]), 1) for j in range(n)] for i in range(n)]
+    p = cov["paths"]
+    summ = p.summary()
+    # probe receiver
+    probe = np.array([float(probe_x), float(probe_y), 1.5])
+    pp = rt.trace(tx, probe[None], fc)
+    v = pp.valid[0]
+    kinds = pp.kind[0, v]
+    pw = 10 * np.log10(np.maximum(pp.path_gain()[0, v], 1e-30))
+    dl = pp.delay[0, v] * 1e9
+    rays = []
+    for k in np.argsort(-pw)[:40]:
+        pts = [tx.tolist()] + [q.tolist() for q in pp.points[0, v][k] if np.all(np.isfinite(q))] + [probe.tolist()]
+        rays.append(dict(pts=[[round(c, 1) for c in q] for q in pts], kind=int(kinds[k]), p=round(float(pw[k]), 1)))
+    pdp = {KIND_NAMES[kk]: dict(x=_f(dl[kinds == kk], 1), y=_f(pw[kinds == kk], 1)) for kk in np.unique(kinds)}
+    # gain vs distance against 3GPP UMa
+    pts = cov["points"][cov["outdoor"]]
+    gg = p.gain_db()
+    ok = np.isfinite(gg)
+    d2 = np.hypot(pts[:, 0] - tx[0], pts[:, 1] - tx[1])
+    sc = pg.get_scenario("UMa")
+    dd = np.linspace(max(10.0, d2[ok].min() if ok.any() else 10), d2.max(), 40)
+    d3 = np.hypot(dd, tx[2] - 1.5)
+    pl_los, _ = sc.pathloss(dd, d3, min(tx[2], 150.0), 1.5, float(fc_ghz), True)
+    pl_nlos, _ = sc.pathloss(dd, d3, min(tx[2], 150.0), 1.5, float(fc_ghz), False)
+    los = p.los()
+    blds = [dict(x=_f(bd.footprint[:, 0], 1), y=_f(bd.footprint[:, 1], 1), h=round(bd.top, 1),
+                 b=round(bd.base, 1)) for bd in sc_map.buildings]
+    blds[home]["hl"] = True
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc_map.buildings]
+    sel = np.nonzero(ok)[0][:: max(1, ok.sum() // 600)]
+    return dict(x=_f(x, 1), y=_f(x, 1), gain=gm, polys=polys, buildings=blds, home=home, tx=_f(tx, 1),
+                probe=_f(probe, 1), rays=rays, pdp=pdp, n_probe=int(v.sum()),
+                probe_gain=round(float(pp.gain_db()[0]), 1) if np.isfinite(pp.gain_db()[0]) else None,
+                probe_ds=round(float(pp.delay_spread()[0] * 1e9), 1) if v.any() else None,
+                sc_d=_f(d2[sel], 1), sc_g=_f(gg[sel], 1), sc_los=[bool(b) for b in los[sel]],
+                pl_d=_f(dd, 1), pl_los=_f(-pl_los, 1), pl_nlos=_f(-pl_nlos, 1),
+                by_kind=summ["by_kind"], mean_paths=round(summ["mean_paths"], 1),
+                los_pct=round(100 * summ["los_share"], 1),
+                nopath_pct=round(100 * float(np.mean(~ok)), 1), n_rx=int(len(pts)),
+                t_ms=round(1e3 * t_cov), n_faces=rt.info_faces if hasattr(rt, "info_faces") else len(rt.faces.normal),
+                n_edges=len(rt.edges.length), version=pg.__version__,
+                attribution=S.ATTRIBUTION["overture"])

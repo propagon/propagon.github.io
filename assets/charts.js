@@ -48,8 +48,8 @@ function lineChart(host, o) {
     const runs = [[]];   // break the line at gaps (non-finite values)
     s.x.forEach((x, j) => { if (isFinite(s.y[j])) runs[runs.length - 1].push(`${X(x).toFixed(1)},${Y(Math.max(y0, Math.min(y1, s.y[j]))).toFixed(1)}`); else if (runs[runs.length - 1].length) runs.push([]); });
     if (s.stems) s.x.forEach((x, j) => el('line', { x1: X(x), x2: X(x), y1: H - m.b, y2: Y(Math.max(y0, s.y[j])), stroke: c, 'stroke-width': 2 }, svg));
-    else runs.filter(r => r.length).forEach(r => el('polyline', { points: r.join(' '), fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-dasharray': s.dash ? '6 4' : '', 'stroke-linejoin': 'round' }, svg));
-    if (s.markers || s.stems) s.x.forEach((x, j) => el('circle', { cx: X(x), cy: Y(s.y[j]), r: 4, fill: c, stroke: '#0a0c0f', 'stroke-width': 2 }, svg));
+    else if (!s.scatter) runs.filter(r => r.length).forEach(r => el('polyline', { points: r.join(' '), fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-dasharray': s.dash ? '6 4' : '', 'stroke-linejoin': 'round' }, svg));
+    if (s.markers || s.stems || s.scatter) s.x.forEach((x, j) => { if (isFinite(s.y[j]) && s.y[j] >= y0) el('circle', { cx: X(x), cy: Y(Math.min(y1, s.y[j])), r: s.scatter ? 2.5 : 4, fill: c, 'fill-opacity': s.scatter ? 0.7 : 1, stroke: s.scatter ? 'none' : '#0a0c0f', 'stroke-width': 2 }, svg); });
     let j = s.x.length - 1; while (j > 0 && !isFinite(s.y[j])) j--; if (isFinite(s.y[j])) ends.push({ y: Y(Math.max(y0, Math.min(y1, s.y[j]))), name: s.name, c });
   });
   if (o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped
@@ -140,7 +140,7 @@ function scene3d(host, o) {
   const note = document.createElement('p'); note.className = 'tick'; note.style.margin = '6px 0 0'; note.textContent = 'Drag to rotate, scroll to zoom.'; host.appendChild(note);
   const ctx = cv.getContext('2d');
   let az = o.az ?? -35, el3 = o.el ?? 32, zoom = o.zoom ?? 1;
-  let logoImg = null, P = null;
+  let logoImg = null, P = null; const cz = (o.center && o.center[2]) || 0;
   if (o.logo) { logoImg = { black: new Image(), white: new Image() };
     logoImg.black.onload = logoImg.white.onload = () => draw();
     logoImg.black.src = o.logo.black; logoImg.white.src = o.logo.white; }
@@ -163,7 +163,7 @@ function scene3d(host, o) {
     const a = az * Math.PI / 180, e = el3 * Math.PI / 180, s = zoom * 0.95 * Math.min(W, H * 1.6) / span;
     const ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
     P = (x, y, z) => { const u = (x - cx) * ca - (y - cy) * sa, v = (x - cx) * sa + (y - cy) * ca;
-      return [W / 2 + u * s, H * 0.58 - (v * se + z * ce) * s, v * ce - z * se]; };   // [sx, sy, depth]
+      return [W / 2 + u * s, H * 0.58 - (v * se + (z - cz) * ce) * s, v * ce - (z - cz) * se]; };   // [sx, sy, depth]
     ctx.fillStyle = '#0a0c0f'; ctx.fillRect(0, 0, W, H);
     // ground grid
     ctx.strokeStyle = '#1d2128'; ctx.lineWidth = 1;
@@ -198,6 +198,12 @@ function scene3d(host, o) {
       ctx.strokeStyle = f.hl ? (f.roof ? '#fbb315' : 'rgba(251,179,21,0.25)') : 'rgba(10,12,15,0.9)'; ctx.lineWidth = f.hl && f.roof ? 2 : 0.8;
       ctx.beginPath(); f.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); ctx.stroke();
       if (f.logo) drawLogo(f.logo); }
+    if (o.rays) { const RC = ['#ffffff', '#fbb315', '#ff6b6b', '#9b8cff', '#5fd3a5'];
+      o.rays.slice().reverse().forEach(r => { ctx.strokeStyle = RC[r.kind] || '#fff'; ctx.globalAlpha = r.alpha ?? 0.85; ctx.lineWidth = r.w ?? (r.kind <= 1 ? 3.2 : 1.4);
+        ctx.beginPath(); r.pts.forEach((q, i) => { const s2 = P(q[0], q[1], q[2]); i ? ctx.lineTo(s2[0], s2[1]) : ctx.moveTo(s2[0], s2[1]); }); ctx.stroke(); });
+      ctx.globalAlpha = 1;
+      if (o.probe) { const q = P(o.probe[0], o.probe[1], o.probe[2]); ctx.fillStyle = '#5fd3a5'; ctx.beginPath(); ctx.arc(q[0], q[1], 7, 0, 2 * Math.PI); ctx.fill();
+        ctx.font = '22px Barlow, sans-serif'; ctx.fillText(o.probeLabel || 'UE', q[0] + 12, q[1] + 6); } }
     if (o.pin) { const p = P(o.pin.x, o.pin.y, o.pin.z), top = p[1] - 70;
       ctx.font = '600 21px Barlow, sans-serif'; const tw = ctx.measureText(o.pin.label).width, lw = logoImg ? 22 : 0;
       const bw = tw + lw + 30, bx = Math.min(W - bw - 8, Math.max(8, p[0] - bw / 2)), by = Math.max(8, top - 40);
