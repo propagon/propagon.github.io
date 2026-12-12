@@ -49,7 +49,19 @@ def _gain_3gpp(theta, phi):
     return 10.0 ** (a_db / 10.0)
 
 
+def _gain_handheld(theta, phi):
+    """TR 38.901 Rel-19 Table 7.3-2 handheld-UT element: 125 deg beamwidths,
+    22.5 dB limits, 5.3 dBi (boresight along local x)."""
+    th = np.rad2deg(theta)
+    ph = np.rad2deg((phi + np.pi) % (2 * np.pi) - np.pi)
+    a_v = -np.minimum(12.0 * ((th - 90.0) / 125.0) ** 2, 22.5)
+    a_h = -np.minimum(12.0 * (ph / 125.0) ** 2, 22.5)
+    a_db = -np.minimum(-(a_v + a_h), 22.5) + 5.3
+    return 10.0 ** (a_db / 10.0)
+
+
 ELEMENT_PATTERNS = {
+    "handheld": _gain_handheld,
     "omni": _gain_omni,
     "isotropic": _gain_omni,
     "dipole": _gain_dipole,
@@ -77,7 +89,7 @@ class AntennaArray:
     polarization:
         ``"V"``, ``"H"``, ``"VH"`` (co-located V and H) or ``"X"`` (+/-45 deg).
     element:
-        Element pattern name: ``"omni"``, ``"dipole"`` or ``"3gpp"``.
+        Element pattern name: ``"omni"``, ``"dipole"``, ``"3gpp"`` or ``"handheld"`` (TR 38.901 Table 7.3-2).
     v_spacing, h_spacing:
         Element spacing in wavelengths.
     fc:

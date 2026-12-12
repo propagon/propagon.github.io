@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -74,6 +74,7 @@ print(ch.state, ch.rms_delay_spread())</code></pre>
         <tr><td><code>"RMa"</code></td><td>Rural macro (h = 5 m, W = 20 m)</td><td>35 m</td><td>LOS, NLOS, O2I</td></tr>
         <tr><td><code>"InH-Office-Mixed"</code>, <code>"InH-Office-Open"</code></td><td>Indoor office</td><td>3 m</td><td>LOS, NLOS</td></tr>
         <tr><td><code>"InF-SL"</code>, <code>"InF-DL"</code>, <code>"InF-SH"</code>, <code>"InF-DH"</code>, <code>"InF-HH"</code></td><td>Indoor factory, sparse/dense clutter, low/high BS</td><td>1.5 m (low), 8 m (high)</td><td>LOS, NLOS</td></tr>
+        <tr><td><code>"SMa"</code>, <code>"SMa-SparseVegetation"</code>, <code>"SMa-DenseVegetation"</code></td><td>Suburban macro (Rel-19, h = W = 10 m)</td><td>35 m</td><td>LOS, NLOS, O2I</td></tr>
       </tbody></table>
       <p>Every scenario exposes <code>los_probability(d2d_out, h_ut)</code>, <code>pathloss(d2d, d3d, h_bs, h_ut, fc_ghz, los)</code> returning the mean path loss and shadowing standard deviation, and <code>params(state, fc_ghz, d2d, h_ut, h_bs)</code> returning all large- and small-scale parameters.</p>
 <pre><code>sc = pg.get_scenario("UMi")
@@ -158,7 +159,32 @@ pg.rayleigh_distance(arr)                            # 2 D^2 / lambda, here abou
 sim = pg.Simulation("UMi", fc=28e9, spherical_waves=True,
                     visibility=pg.Visibility(fraction=0.5, corr_length=0.4))</code></pre>
       <p><code>spherical_waves=True</code> uses exact distances from every antenna element to the first-bounce scatterer (TX side) and the last-bounce scatterer (RX side) of every ray, and between all elements for the LOS path. Use it when users or scatterers are inside the Rayleigh distance; plane waves are exact beyond it.</p>
-      <p><code>Visibility</code> adds spatial non-stationarity at the TX array: each cluster is seen by a smooth, contiguous part of the aperture. <code>fraction</code> is the average share of the array that sees a cluster, <code>corr_length</code> the size of the regions in metres, and <code>transition</code> the softness of their edges. The LOS path is always visible. This is Propagon's own model in the spirit of the COST 2100 visibility regions; set its parameters from measurements. The TR 38.901 Release 19 non-stationarity model will follow with the Release 19 tables. See the <a href="../demos/#xlmimo" style="text-decoration:underline">XL-MIMO demo</a>.</p>
+      <p><code>Visibility</code> adds spatial non-stationarity at the TX array: each cluster is seen by a smooth, contiguous part of the aperture. <code>fraction</code> is the average share of the array that sees a cluster, <code>corr_length</code> the size of the regions in metres, and <code>transition</code> the softness of their edges. The LOS path is always visible. This is Propagon's own model in the spirit of the COST 2100 visibility regions; set its parameters from measurements. For the standardised TR 38.901 Release 19 model use <code>StochasticSNS</code> (<a href="#rel19" style="text-decoration:underline">below</a>). See the <a href="../demos/#xlmimo" style="text-decoration:underline">XL-MIMO demo</a>.</p>
+
+      <h2 id="rel19">Release 19 and FR3 (7-24 GHz)</h2>
+<pre><code>sim = pg.Simulation("UMa", fc=12e9)                 # Rel-19 tables (default)
+old = pg.Simulation("UMa", fc=12e9, release=18)     # Rel-14 to Rel-18 tables
+sma = pg.Simulation(pg.scenarios.SMa(vegetation="sparse"), fc=10e9,
+                    n_clusters="random",            # Sec. 7.6.15
+                    polarization_variability=True,  # Sec. 7.6.16
+                    visibility=pg.StochasticSNS())  # Sec. 7.6.14.1.3
+ue = pg.Receiver(position=(400, 120, 4.5), indoor=True,
+                 o2i_model="low-A", building="residential")
+car = pg.Receiver(position=(650, -200, 1.5), in_car="standard")
+grip = pg.grip_attenuation_db([1, 3, 5, 7], 7e9)     # Sec. 7.6.14.2, per antenna (dB)
+hand = pg.Receiver(position=(200, 0, 1.5), array=pg.AntennaArray(1, 4, "V", "handheld"),
+                   element_loss_db=grip)</code></pre>
+      <p>All values come from TR 38.901 V19.5.0, downloaded from the 3GPP archive; a test compares the implemented tables with text extracted from the official Word file. Release 19 re-fitted the UMa and UMi-Street Canyon parameter tables with the 7-24 GHz measurement campaigns (valid across 0.5-100 GHz) and updated the IRR-glass penetration loss. <code>release=19</code> is the default; <code>release=18</code> keeps the earlier tables.</p>
+      <table><thead><tr><th>Feature</th><th>TR 38.901 clause</th><th>How to use it</th></tr></thead><tbody>
+        <tr><td>Suburban macro: path loss, clutter LOS probability with vegetation, LSPs, ZOD offset</td><td>7.2, 7.4.1, 7.4.2, Table 7.5-6 part 4, 7.5-12</td><td><code>"SMa"</code>, <code>SMa(vegetation=...)</code></td></tr>
+        <tr><td>Low-loss A walls (glass and plywood), residential/commercial indoor distances, car penetration</td><td>7.4.3</td><td><code>Receiver(o2i_model=, building=, in_car=)</code></td></tr>
+        <tr><td>Number-of-clusters variability</td><td>7.6.15</td><td><code>n_clusters="random"</code>, an int, or a function</td></tr>
+        <tr><td>Polarization power variability</td><td>7.6.16</td><td><code>polarization_variability=True</code></td></tr>
+        <tr><td>Near-field scatterer distances (s<sub>TRP</sub>, s<sub>UE</sub> from Beta distributions)</td><td>7.6.13</td><td><code>spherical_waves=True, near_field="3gpp"</code></td></tr>
+        <tr><td>Spatial non-stationarity at the base station (stochastic visibility regions)</td><td>7.6.14.1.3</td><td><code>visibility=StochasticSNS()</code></td></tr>
+        <tr><td>Hand and head grip losses at a handheld UT; handheld element pattern</td><td>7.6.14.2, Table 7.3-2</td><td><code>grip_attenuation_db</code>, <code>element_loss_db</code>, <code>"handheld"</code></td></tr>
+      </tbody></table>
+      <p>Frequency ranges: SMa parameters are specified up to 24 GHz and its path loss up to 37 GHz; RMa parameters up to 7 GHz and path loss up to 30 GHz. Propagon warns when you go beyond them. As written in the spec, the SMa NLOS path loss has no max() against the LOS value. See the <a href="../demos/#fr3" style="text-decoration:underline">FR3 demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
@@ -185,7 +211,15 @@ sim = pg.Simulation("UMi", fc=28e9, spherical_waves=True,
 <tr><td>InH</td><td>30 GHz</td><td>-73.8 / -73.3</td><td>3.0 / 3.1</td><td>16.4 / 16.0</td><td>27.2 / 35.8</td><td>20.4 / 35.4</td><td>1.3 / 1.5</td><td>10.6 / 8.1</td></tr>
 <tr><td>InH</td><td>70 GHz</td><td>-81.2 / -80.7</td><td>3.0 / 3.1</td><td>16.1 / 15.3</td><td>27.2 / 36.0</td><td>17.7 / 30.3</td><td>0.4 / 0.5</td><td>9.2 / 6.4</td></tr>
       </tbody></table></div>
-      <p>Coupling loss matches within 2 dB and geometry within 0.6 dB everywhere. Angle spreads match within about 10 % for UMa and UMi, and the indoor delay spread now matches within 1 ns.</p>
+      <p>Coupling loss matches within 2 dB and geometry within 0.6 dB everywhere (these runs use <code>release=18</code>, the tables of that campaign). Angle spreads match within about 10 % for UMa and UMi, and the indoor delay spread now matches within 1 ns.</p>
+      <h3>Release 19 campaign (7 GHz)</h3>
+      <p><code>run_calibration(..., release=19)</code> follows Tables 7.8-1A and 7.8-2A: UMa and UMi with the new tables, and SMa with ISD 1299 m or 1732 m, mechanical downtilt 95° or 92°, 80 % indoor users (90 % of them in one- or two-floor houses), low-loss A walls and outdoor users in cars. The references are the company averages of 3GPP R1-2506406, the document TR 38.901 cites for these results. Medians, Propagon / 3GPP, from 1,500 users per case:</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Scenario</th><th>Coupling loss (dB)</th><th>Geometry (dB)</th><th>DS (ns)</th><th>ASD (°)</th><th>ASA (°)</th><th>ZSD (°)</th><th>ZSA (°)</th></tr></thead><tbody>
+<tr><td>UMa 7 GHz</td><td>-122.4 / -122.4</td><td>7.3 / 7.9</td><td>185 / 214</td><td>5.5 / 6.1</td><td>60.2 / 60.2</td><td>2.6 / 2.0</td><td>11.7 / 11.8</td></tr>
+<tr><td>UMi 7 GHz</td><td>-112.6 / -113.3</td><td>7.0 / 6.6</td><td>145 / 181</td><td>19.5 / 18.3</td><td>55.2 / 57.7</td><td>0.9 / 0.9</td><td>9.8 / 9.9</td></tr>
+<tr><td>SMa 7 GHz, ISD 1299 m</td><td>-103.6 / -104.3</td><td>5.9 / 5.9</td><td>48 / 59</td><td>3.0 / 3.6</td><td>39.1 / 38.3</td><td>1.3 / 1.4</td><td>14.1 / 15.1</td></tr>
+<tr><td>SMa 7 GHz, ISD 1732 m</td><td>-108.8 / -111.3</td><td>6.2 / 6.6</td><td>52 / 58</td><td>3.1 / 3.5</td><td>40.6 / 39.1</td><td>1.4 / 1.4</td><td>14.0 / 14.8</td></tr>
+      </tbody></table></div>
       <h3>What changed in v0.2</h3>
       <p>Shadow fading is now applied as a power gain, which is how the 3GPP correlation tables define it (a strong link has a small delay spread). The calibration also draws each link's large-scale parameters once and uses the same draw for cell selection and for the serving link, so stronger cells bring their correlated spreads with them. This fixed the indoor delay spread.</p>
       <h3>Known differences</h3>

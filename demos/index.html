@@ -24,7 +24,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Live demos · milestone 6</span>
+  <span class="cap">Live demos · milestone 7</span>
   <h1 style="margin-top:12px">Run Propagon in your browser</h1>
   <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -34,7 +34,7 @@
     <div class="demo-head"><div><span class="cap">Module · Scenarios</span><h2 style="margin-top:8px">Path loss and LOS probability</h2>
       <p>TR 38.901 Table 7.4.1-1 path loss for line-of-sight and non-line-of-sight, with free space for reference, and the Table 7.4.2-1 LOS probability.</p></div></div>
     <div class="controls">
-      <label>Scenario<select id="pl-scen"><option>UMa</option><option>UMi</option><option>RMa</option><option value="InH-Office-Mixed">InH office (mixed)</option><option value="InH-Office-Open">InH office (open)</option></select></label>
+      <label>Scenario<select id="pl-scen"><option>UMa</option><option>UMi</option><option>RMa</option><option>SMa</option><option value="SMa-DenseVegetation">SMa (dense vegetation)</option><option value="InH-Office-Mixed">InH office (mixed)</option><option value="InH-Office-Open">InH office (open)</option></select></label>
       <label>Carrier (GHz)<input id="pl-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
       <label>UE height (m)<input id="pl-h" type="number" value="1.5" min="1" max="22.5" step="0.5"></label>
       <button class="btn" type="button" id="pl-run">Run</button>
@@ -201,13 +201,38 @@
     </div>
   </section>
 
+  <!-- 11 FR3 / Rel-19 -->
+  <section class="demo" id="fr3">
+    <div class="demo-head"><div><span class="cap">Module · 7-24 GHz (FR3), TR 38.901 Release 19</span><h2 style="margin-top:8px">FR3 and suburban macro</h2>
+      <p>Release 19 of TR 38.901 re-fitted the urban parameter tables with new 7-24 GHz measurements and added the suburban macro (SMa) scenario. Compare the old and new median spreads across FR3, see how vegetation changes the SMa line-of-sight probability, and simulate links at one carrier with cluster-number and polarization power variability switched on.</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="f3-scen"><option selected>UMa</option><option>UMi</option><option>SMa</option></select></label>
+      <label>Carrier (GHz)<input id="f3-fc" type="number" value="12" min="7" max="24" step="0.5"></label>
+      <label>SMa vegetation<select id="f3-veg"><option value="none">None</option><option value="sparse" selected>Sparse</option><option value="dense">Dense</option></select></label>
+      <label>UT height (m)<input id="f3-h" type="number" value="1.5" min="1.5" max="13.5" step="3"></label>
+      <label>Seed<input id="f3-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="f3-run">Run</button>
+    </div>
+    <div class="kpis" id="f3-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Median delay spread, Rel-18 vs Rel-19 tables</h4><div id="f3-c1"></div></div>
+      <div class="card"><h4>Median azimuth spread of arrival</h4><div id="f3-c2"></div></div>
+      <div class="card"><h4>SMa LOS probability by vegetation</h4><div id="f3-c3"></div></div>
+      <div class="card"><h4>Simulated delay spread CDF at the chosen carrier</h4><div id="f3-c4"></div></div>
+    </div>
+  </section>
+
   <!-- 4 calibration -->
   <section class="demo" id="calibration">
     <div class="demo-head"><div><span class="cap">Module · Calibration</span><h2 style="margin-top:8px">3GPP calibration</h2>
-      <p>Drops users in the TR 38.901 Sec. 7.8.1 calibration layout (19 sites, 57 sectors with wrap-around, or 12 indoor sites) and compares the result with the average of the 3GPP companies (dashed).</p></div></div>
+      <p>Drops users in the TR 38.901 Sec. 7.8 calibration layouts (19 sites, 57 sectors with wrap-around, or 12 indoor sites) and compares the result with the average of the 3GPP companies (dashed). The original campaign uses the Rel-14 to Rel-18 tables; the Rel-19 cases use the new 7-24 GHz tables and the R1-2506406 results, including the new suburban macro scenario.</p></div></div>
     <div class="controls">
-      <label>Scenario<select id="ca-scen"><option>UMa</option><option>UMi</option><option>InH</option></select></label>
-      <label>Carrier<select id="ca-fc"><option value="6">6 GHz</option><option value="30">30 GHz</option><option value="70">70 GHz</option></select></label>
+      <label>Case<select id="ca-case">
+        <option value="UMa|6|18" selected>UMa 6 GHz (original campaign)</option><option value="UMa|30|18">UMa 30 GHz (original)</option><option value="UMa|70|18">UMa 70 GHz (original)</option>
+        <option value="UMi|6|18">UMi 6 GHz (original)</option><option value="UMi|30|18">UMi 30 GHz (original)</option><option value="UMi|70|18">UMi 70 GHz (original)</option>
+        <option value="InH|6|18">InH 6 GHz (original)</option><option value="InH|30|18">InH 30 GHz (original)</option><option value="InH|70|18">InH 70 GHz (original)</option>
+        <option value="UMa|7|19">UMa 7 GHz (Rel-19)</option><option value="UMi|7|19">UMi 7 GHz (Rel-19)</option>
+        <option value="SMa|7|19">SMa 7 GHz, ISD 1299 m (Rel-19)</option><option value="SMa-1732|7|19">SMa 7 GHz, ISD 1732 m (Rel-19)</option></select></label>
       <label>Users<input id="ca-n" type="number" value="400" min="50" max="3000" step="50"></label>
       <button class="btn" type="button" id="ca-run">Run</button>
     </div>

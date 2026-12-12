@@ -20,7 +20,21 @@ from .clusters import ClusterSet, generate_clusters
 from .geometry import SPEED_OF_LIGHT, angles_of, rotation_matrix, unit_vector, wavelength
 from .layout import Receiver, Transmitter
 from .random_fields import FieldBank
-from .scenarios.tr38901 import LSP_NAMES, LinkParams, Scenario, get_scenario, o2i_loss
+import dataclasses
+
+from .scenarios.tr38901 import LSP_NAMES, LinkParams, Scenario, car_loss, get_scenario, o2i_loss
+
+# TR 38.901 Table 7.6-13-1: k1 and Beta(alpha, beta) for s_TRP
+NEAR_FIELD_TABLE = {"UMa": (2, 1.93, 1.33), "UMi": (2, 1.53, 1.42),
+                    "InH": (4, 1.25, 1.27), "InF": (4, 1.38, 1.26)}
+
+
+def _nf_key(name):
+    for k in NEAR_FIELD_TABLE:
+        if name.startswith(k):
+            return k
+    raise ValueError(f"TR 38.901 Table 7.6-13-1 has no near-field parameters for {name}")
+
 
 class ExtrapolationWarning(UserWarning):
     """A model is used outside the frequency range it was specified for."""
@@ -148,6 +162,19 @@ class Simulation:
         non-stationarity across a large TX array (each cluster is seen by
         only part of the array). ``None`` (default): every element sees
         every cluster.
+    release: 3GPP table release (19 default, or 18) for scenarios given by
+        name; ignored when a scenario object is passed.
+    n_clusters: number-of-clusters variability (TR 38.901 Sec. 7.6.15).
+        ``None`` uses Table 7.5-6; ``"random"`` draws N per link uniformly
+        from the scenario's [D1, D2] range in Table 7.6.15-1; an int fixes N;
+        a callable ``f(state, (D1, D2), rng) -> int`` lets you choose.
+    near_field: how far the first- and last-bounce scatterers are, which sets
+        the wavefront curvature when ``spherical_waves=True``. ``"geometric"``
+        (default) places them on the single-bounce ellipse of each ray's path
+        length; ``"3gpp"`` uses TR 38.901 Rel-19 Sec. 7.6.13: d1 = s_TRP L,
+        d2 = s_UE L with s from Table 7.6-13-1 (UMa, UMi, InH, InF).
+    polarization_variability: apply the per-ray polarization power
+        variability of TR 38.901 Sec. 7.6.16 (N(0, 3^2) dB per component).
 
     TR 38.901 covers 0.5-100 GHz. Above 100 GHz (a warning says so) the
     delay/angle-spread tables are held at their 100 GHz values, the path-loss
@@ -156,8 +183,10 @@ class Simulation:
     """
 
     def __init__(self, scenario="UMa", fc: float = 3.5e9, seed: int | None = None,
-                 spherical_waves: bool = False, atmosphere="standard", visibility=None):
-        self.scenario: Scenario = get_scenario(scenario)
+                 spherical_waves: bool = False, atmosphere="standard", visibility=None,
+                 release: int | None = None, n_clusters=None,
+                 polarization_variability: bool = False, near_field: str = "geometric"):
+        self.scenario: Scenario = get_scenario(scenario, release)
         self.fc = float(fc)
         if not 0.5e9 <= self.fc <= 1e12:
             raise ValueError("fc must be between 0.5 GHz and 1 THz")
@@ -165,6 +194,22 @@ class Simulation:
             warnings.warn(f"{self.fc / 1e9:g} GHz is above the 100 GHz range of TR 38.901; "
                           "spreads use the 100 GHz tables, path loss is extrapolated", ExtrapolationWarning,
                           stacklevel=2)
+        else:
+            sc = self.scenario
+            f = self.fc / 1e9
+            if f > sc.fc_max_lsp or f > sc.fc_max_pl:
+                warnings.warn(f"{sc.name}: TR 38.901 specifies the LSP table up to "
+                              f"{sc.fc_max_lsp:g} GHz and the path loss up to {sc.fc_max_pl:g} GHz; "
+                              f"{f:g} GHz is extrapolated", ExtrapolationWarning, stacklevel=2)
+        if isinstance(n_clusters, str) and n_clusters != "random":
+            raise ValueError("n_clusters must be None, 'random', an int or a callable")
+        self.n_clusters = n_clusters
+        self.polarization_variability = bool(polarization_variability)
+        if near_field not in ("geometric", "3gpp"):
+            raise ValueError("near_field must be 'geometric' or '3gpp'")
+        if near_field == "3gpp":
+            _nf_key(self.scenario.name)
+        self.near_field = near_field
         self.seed = seed
         self.spherical_waves = spherical_waves
         self.visibility = visibility
@@ -211,7 +256,7 @@ class Simulation:
         if indoor:
             d_in = rx.d2d_in
             if d_in is None:
-                dmax = 10.0 if sc.name == "RMa" else 25.0
+                dmax = 10.0 if (sc.name == "SMa" and rx.building == "residential") else sc.d_in_max
                 d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
         else:
             d_in = 0.0
@@ -222,6 +267,7 @@ class Simulation:
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
         # above 100 GHz the LSP tables are held at their 100 GHz values
         params = sc.params(state, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
+        params = self._cluster_count(params, state, rng)
 
         xi = np.stack([self.fields.get(("lsp", tx.key, state, n), params.corr_dist[n])(P)
                        for n in LSP_NAMES], axis=-1)
@@ -242,10 +288,36 @@ class Simulation:
         lsp["SF"] = float(sf[0])
         loss = pl - sf  # SF is a power gain: positive SF means a stronger link
         if indoor:
-            loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng)
+            model = rx.o2i_model
+            if model is not None and model not in sc.o2i_models:
+                raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
+            loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
+                                   release=getattr(sc, "release", 19), model=model)
+        elif rx.in_car is not None:
+            loss = loss + car_loss(rng, rx.in_car == "metallized")
         return dict(state=state, los=los, params=params, lsp=lsp, loss_db=np.asarray(loss),
                     pathloss_db=np.asarray(pl), d2d=d2d, d3d=d3d, d2d_in=d_in, p_los=p_los,
                     o2i=indoor)
+
+    def _cluster_count(self, params: LinkParams, state: str, rng) -> LinkParams:
+        """Apply the number-of-clusters variability model (Sec. 7.6.15)."""
+        nc = self.n_clusters
+        if nc is None:
+            return params
+        rng_n = np.random.default_rng(rng.integers(2 ** 63))
+        rngs = self.scenario.cluster_range.get(state)
+        if isinstance(nc, (int, np.integer)):
+            n = int(nc)
+        elif rngs is None:
+            raise ValueError(f"TR 38.901 Table 7.6.15-1 gives no cluster range for "
+                             f"{self.scenario.name} {state}")
+        elif nc == "random":
+            n = int(rng_n.integers(rngs[0], rngs[1] + 1))
+        else:
+            n = int(nc(state, rngs, rng_n))
+        if n < 1:
+            raise ValueError("the number of clusters must be at least 1")
+        return dataclasses.replace(params, n_clusters=n)
 
     # ------------------------------------------------------------------ #
     def run(self, tx: Transmitter, rx: Receiver, segment_length: float | None = 20.0,
@@ -333,7 +405,9 @@ class Simulation:
                 warnings.simplefilter("ignore", ExtrapolationWarning)
                 sim = Simulation(self.scenario, fc=f, seed=self.seed,
                                  spherical_waves=self.spherical_waves,
-                                 atmosphere=self.atmosphere, visibility=self.visibility)
+                                 atmosphere=self.atmosphere, visibility=self.visibility,
+                                 n_clusters=self.n_clusters, near_field=self.near_field,
+                                 polarization_variability=self.polarization_variability)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -360,7 +434,8 @@ class Simulation:
         los_angles = dict(aod=np.rad2deg(tp), zod=np.rad2deg(tz),
                           aoa=np.rad2deg(rp), zoa=np.rad2deg(rz))
         cl = generate_clusters(params, ls["lsp"], ls["state"] == "LOS", los_angles,
-                               ls["o2i"], rng)
+                               ls["o2i"], rng,
+                               polarization_variability=self.polarization_variability)
 
         lam = wavelength(self.fc)
         k0 = 2 * np.pi / lam
@@ -382,13 +457,27 @@ class Simulation:
         L = d0 + SPEED_OF_LIGHT * tau_r
         rmin = self.scenario.r_min_scatterer
         r = np.clip((L ** 2 - d0 ** 2) / (2 * np.maximum(L - uA0 @ dvec, 1e-9)), rmin, None)
-        scat = p0[None] + r[:, None] * uA0                 # last-bounce scatterers
         r_tx = np.clip((L ** 2 - d0 ** 2) / (2 * np.maximum(L + uD0 @ dvec, 1e-9)), rmin, None)
+        if self.near_field == "3gpp":
+            # TR 38.901 Rel-19 Sec. 7.6.13: d1 = s_TRP * L at the TRP (TX), d2 = s_UE * L at the
+            # UT; s = 1 for the k1 strongest clusters, else s_TRP ~ Beta(a, b), s_UE = 1 - s_TRP.
+            k1, a_b, b_b = NEAR_FIELD_TABLE[_nf_key(self.scenario.name)]
+            nrng = np.random.default_rng(rng.integers(2 ** 63))
+            s_trp = nrng.beta(a_b, b_b, size=n)
+            s_ue = 1.0 - s_trp
+            strong = np.argsort(cl.powers)[::-1][:k1]
+            s_trp[strong] = 1.0
+            s_ue[strong] = 1.0
+            r_tx = np.maximum(np.repeat(s_trp, M) * L, 1.0)
+            r = np.maximum(np.repeat(s_ue, M) * L, 1.0)
+        scat = p0[None] + r[:, None] * uA0                 # last-bounce scatterers
         scat_tx = t0p[None] + r_tx[:, None] * uD0          # first-bounce scatterers
         group = cl.ray_group.reshape(R)
         k_lin = cl.k_factor
         amp_r = np.sqrt(cl.ray_powers().reshape(R)) * np.sqrt(1.0 / (k_lin + 1.0))
         ph = np.exp(1j * cl.phases.reshape(R, 4))
+        if cl.eta is not None:  # polarization power variability (Sec. 7.6.16)
+            ph = ph * np.sqrt(cl.eta.reshape(R, 4))
         ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
 
         def tx_terms(uD, Rt, Et, origin=None, rt=None):
@@ -450,11 +539,6 @@ class Simulation:
                 delays[ts, p + off] = (d0 + SPEED_OF_LIGHT * tau_r[ids][None]
                                        + drift[:, ids]).mean(axis=1) / SPEED_OF_LIGHT
 
-        # ---- spatial non-stationarity at the TX array -----------------------
-        if self.visibility is not None and cl.n_paths:
-            vis = self.visibility.mask(tx_arr, cl.n_paths,
-                                       np.random.default_rng(rng.integers(2 ** 63)))
-            coeff[..., off:] *= vis.T[None, None]          # (S, paths)
 
         # ---- LOS path -------------------------------------------------------
         if k_lin > 0:
@@ -474,6 +558,30 @@ class Simulation:
                          * np.exp(1j * k0 * np.einsum("tk,tsk->ts", -uA, E_tx))[:, None, :])
             coeff[..., 0] = np.sqrt(k_lin / (k_lin + 1.0)) * pol * phase
             delays[:, 0] = dist / SPEED_OF_LIGHT
+
+        # ---- spatial non-stationarity at the TX array -----------------------
+        if self.visibility is not None and cl.n_paths:
+            vrng = np.random.default_rng(rng.integers(2 ** 63))
+            if hasattr(self.visibility, "factors"):     # TR 38.901 Rel-19 stochastic model
+                p_db = 10 * np.log10(np.maximum(cl.powers / (k_lin + 1.0), 1e-30))
+                if k_lin > 0:
+                    p_db = np.concatenate([[10 * np.log10(k_lin / (k_lin + 1.0))], p_db])
+                alpha = self.visibility.factors(tx_arr, p_db, self.scenario.name, vrng)
+                path_cluster = np.zeros(cl.n_paths, dtype=int)
+                for c in range(n):
+                    path_cluster[np.unique(cl.ray_group[c])] = c
+                amp = np.sqrt(alpha)                                   # (clusters(+LOS), S)
+                coeff[..., off:] *= amp[path_cluster + off].T[None, None]
+                if k_lin > 0:
+                    coeff[..., 0] *= amp[0][None, None]
+            else:
+                vis = self.visibility.mask(tx_arr, cl.n_paths, vrng)
+                coeff[..., off:] *= vis.T[None, None]          # (S, paths)
+        if rx.element_loss_db is not None:
+            el = np.asarray(rx.element_loss_db, dtype=float)
+            if el.shape != (U,):
+                raise ValueError(f"element_loss_db needs {U} values (one per RX element)")
+            coeff *= (10 ** (-el / 20))[None, :, None, None]
 
         # ---- large-scale fading, gaseous absorption and port mapping ------
         coeff *= (10 ** (-ls["loss_db"] / 20))[:, None, None, None]

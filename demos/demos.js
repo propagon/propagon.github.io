@@ -39,7 +39,8 @@ runner('an-run', async () => {
 });
 
 runner('ca-run', async () => {
-  const r = await pgCall('calibration', { scenario: $('ca-scen').value, fc_ghz: num('ca-fc'), n_ue: num('ca-n') });
+  const [scen, fc, rel] = $('ca-case').value.split('|');
+  const r = await pgCall('calibration', { scenario: scen, fc_ghz: parseFloat(fc), n_ue: num('ca-n'), release: parseInt(rel) });
   const p = r.percentiles.map(v => v / 100);
   const med = m => r[m].propagon[9].toFixed(1) + (r[m].ref ? ' / ' + r[m].ref[9].toFixed(1) : '');
   kpi('ca-kpi', [[med('coupling_loss') + ' dB', 'median coupling loss, Propagon / 3GPP'], [med('geometry') + ' dB', 'median geometry'], [(100 * r.los_fraction).toFixed(0) + ' %', 'LOS users']]);
@@ -102,4 +103,15 @@ runner('xl-run', async () => {
   lineChart($('xl-c1'), { xLog: true, xLabel: 'Distance from the array (m)', yLabel: 'Gain vs ideal (dB)', unit: 'dB', yRange: [-30, 2], series: [
     { name: 'Near-field focus', x: r.r, y: r.near }, { name: 'Far-field beam', x: r.r, y: r.far }] });
   lineChart($('xl-c2'), { xLabel: 'Element position along the array (m)', yLabel: 'Power (dB)', unit: 'dB', series: Object.keys(r.elem).map(k => ({ name: k, x: r.elem_y, y: r.elem[k] })) });
+});
+
+runner('f3-run', async () => {
+  const r = await pgCall('fr3', { scenario: $('f3-scen').value, fc_ghz: num('f3-fc'), vegetation: $('f3-veg').value, h_ut: num('f3-h'), seed: num('f3-seed') });
+  kpi('f3-kpi', [[r.median_ds + ' ns', 'median simulated delay spread'], [(100 * r.los_share).toFixed(0) + ' %', 'LOS links'], [r.o2i['low-A'] + ' / ' + r.o2i.low + ' / ' + r.o2i.high + ' dB', 'mean O2I wall loss: low-A / low / high'], ['v' + r.version, 'Propagon']]);
+  const C = { LOS: '#338ced', NLOS: '#e76624' };
+  const ser = key => Object.keys(r.curves).map(k => ({ name: k, x: r.f, y: r.curves[k][key], color: C[k.split(' ')[0]], dash: k.includes('Rel-18') }));
+  lineChart($('f3-c1'), { xLabel: 'Carrier (GHz)', yLabel: 'Median DS (ns)', unit: 'ns', series: ser('ds') });
+  lineChart($('f3-c2'), { xLabel: 'Carrier (GHz)', yLabel: 'Median ASA (deg)', unit: 'deg', series: ser('asa') });
+  lineChart($('f3-c3'), { xLog: true, xLabel: '2-D distance (m)', yLabel: 'P(LOS)', yRange: [0, 1.02], series: Object.keys(r.plos).map(k => ({ name: 'Vegetation: ' + k, x: r.d, y: r.plos[k] })) });
+  lineChart($('f3-c4'), { xLabel: 'Delay spread (ns)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: $('f3-scen').value + ' at ' + num('f3-fc') + ' GHz', x: r.ds_cdf, y: r.cdf }] });
 });

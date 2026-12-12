@@ -7,8 +7,14 @@ the LOS direction, selects the serving sector, and generates the serving
 link's clusters to obtain delay and angle spreads.
 
 Reference curves (5 to 95 percentiles) are the averages reported by the
-3GPP companies in the 38.901 calibration campaign; they are bundled in
-``propagon/data/calibration_38901.json``.
+3GPP companies in the 38.901 calibration campaigns:
+
+* ``release=18``: the original campaign (R1-165974/R1-165975/R1-1700990),
+  bundled in ``propagon/data/calibration_38901.json``;
+* ``release=19``: the Rel-19 7-24 GHz campaign (R1-2506406: UMa/UMi at 6 and
+  7 GHz with the updated tables, SMa at 7 GHz), bundled in
+  ``propagon/data/calibration_38901_r19.json`` (built by
+  ``tools/extract_r19_calibration.py``).
 """
 from __future__ import annotations
 
@@ -22,10 +28,11 @@ from .antenna import AntennaArray, array_gain_db
 from .clusters import generate_clusters
 from .layout import drop_in_hexagon, hex_sites, wraparound_offsets
 from .metrics import circular_angle_spread, rms_delay_spread
-from .scenarios.tr38901 import LSP_NAMES, get_scenario, o2i_loss
+from .scenarios.tr38901 import LSP_NAMES, car_loss, get_scenario, o2i_loss
 from .simulation import psd_sqrt
 
 DATA = Path(__file__).parent / "data" / "calibration_38901.json"
+DATA_R19 = Path(__file__).parent / "data" / "calibration_38901_r19.json"
 PERCENTILES = np.arange(5, 100, 5)
 
 
@@ -41,26 +48,35 @@ class CalibrationResult:
     zsd: np.ndarray
     zsa: np.ndarray
     los_fraction: float
+    release: int = 19
 
     def percentiles(self, metric: str):
         return np.percentile(getattr(self, metric), PERCENTILES)
 
 
-def reference(scenario: str, fc_ghz: float, metric: str):
-    """3GPP reference percentiles (5..95) or ``None`` if not available."""
-    ref = json.loads(DATA.read_text())
+def reference(scenario: str, fc_ghz: float, metric: str, release: int = 18):
+    """3GPP reference percentiles (5..95) or ``None`` if not available.
+
+    ``release=19`` reads the Rel-19 campaign (cases ``UMa``/``UMi`` at 6 and
+    7 GHz, ``SMa`` and ``SMa-1732`` at 7 GHz)."""
+    ref = json.loads((DATA_R19 if release >= 19 else DATA).read_text())
     key = f"{scenario}/{fc_ghz:g}/{metric}"
     return None if key not in ref else np.asarray(ref[key])
 
 
 def _bs_array(scenario_name, fc):
-    tilt = 110.0 if scenario_name == "InH" else 102.0
+    tilt = {"InH": 110.0, "SMa": 90.0, "SMa-1732": 90.0}.get(scenario_name, 102.0)
     return AntennaArray(10, 1, "V", "3gpp", v_spacing=0.5, fc=fc, electrical_tilt=tilt)
 
 
 def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
-                    seed: int = 0, antenna_weighting: bool = False) -> CalibrationResult:
+                    seed: int = 0, antenna_weighting: bool = False,
+                    release: int = 19) -> CalibrationResult:
     """Run one calibration case.
+
+    ``scenario`` is ``"UMa"``, ``"UMi"``, ``"InH"``, ``"SMa"`` (ISD 1299 m) or
+    ``"SMa-1732"`` (ISD 1732 m); ``release`` picks the 38.901 tables (18 for
+    the original campaign, 19 for the Rel-19 one, Tables 7.8-1A/7.8-2A).
 
     With ``antenna_weighting`` the spreads are computed from ray powers
     weighted by the serving BS beam pattern; by default they are computed from
@@ -68,12 +84,19 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
     correspond to.
     """
     rng = np.random.default_rng(seed)
-    sc = get_scenario("InH-Office-Open" if scenario == "InH" else scenario)
+    sma = scenario.startswith("SMa")
+    name = {"InH": "InH-Office-Open", "SMa-1732": "SMa"}.get(scenario, scenario)
+    sc = get_scenario(name, None if sma else release)
     f = fc / 1e9
+    o2i_model = None
+    in_car = np.zeros(n_ue, bool)
+    d_in_max = np.full(n_ue, 25.0)
 
     # ---------------- layout ----------------
-    if scenario in ("UMa", "UMi"):
-        isd, h_bs, min_d = (500.0, 25.0, 35.0) if scenario == "UMa" else (200.0, 10.0, 10.0)
+    if scenario in ("UMa", "UMi") or sma:
+        isd, h_bs, min_d = {"UMa": (500.0, 25.0, 35.0), "UMi": (200.0, 10.0, 10.0),
+                            "SMa": (1299.0, 35.0, 35.0),
+                            "SMa-1732": (1732.0, 35.0, 35.0)}[scenario]
         sites = hex_sites(2, isd)
         ue_xy = drop_in_hexagon(n_ue, isd, rng, min_d)
         offs = wraparound_offsets(isd)
@@ -84,10 +107,22 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
         site_xy = np.take_along_axis(img[0][None].repeat(n_ue, 0),
                                      best[..., None, None].repeat(2, -1), axis=2)[:, :, 0]
         indoor = rng.random(n_ue) < 0.8
-        n_fl = rng.integers(4, 9, n_ue)
-        fl = np.floor(rng.random(n_ue) * n_fl) + 1
-        h_ut = np.where(indoor, 3 * (fl - 1) + 1.5, 1.5)
-        high_loss = rng.random(n_ue) < 0.5
+        if sma:
+            # Table 7.2-5 / 7.8-1A: 90 % of indoor UTs in residential buildings (up to
+            # 2 floors), 10 % in commercial ones (up to 5 floors), uniform over floors;
+            # outdoor UTs are in cars with non-metallic windows; low-loss A model.
+            commercial = rng.random(n_ue) < 0.1
+            fl = np.where(commercial, rng.integers(1, 6, n_ue), rng.integers(1, 3, n_ue))
+            h_ut = np.where(indoor, 3 * (fl - 1) + 1.5, 1.5)
+            d_in_max = np.where(commercial, 25.0, 10.0)
+            in_car = ~indoor
+            o2i_model = "low-A"
+            high_loss = np.zeros(n_ue, bool)
+        else:
+            n_fl = rng.integers(4, 9, n_ue)
+            fl = np.floor(rng.random(n_ue) * n_fl) + 1
+            h_ut = np.where(indoor, 3 * (fl - 1) + 1.5, 1.5)
+            high_loss = rng.random(n_ue) < 0.5
     else:
         h_bs = 3.0
         xs = np.arange(-50, 51, 20.0)
@@ -104,9 +139,10 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
     d2d = np.maximum(np.linalg.norm(vec, axis=-1), 1e-3)
     dz = h_bs - h_ut[:, None]
     d3d = np.sqrt(d2d ** 2 + dz ** 2)
-    d_in = np.where(indoor, np.minimum(rng.uniform(0, 25, n_ue), rng.uniform(0, 25, n_ue)), 0.0)
+    d_in = np.where(indoor, np.minimum(rng.uniform(0, 1, n_ue), rng.uniform(0, 1, n_ue)) * d_in_max,
+                    0.0)
     d_in = d_in[:, None] * np.ones((1, n_site))
-    p_los = sc.los_probability(np.maximum(d2d - d_in, 0), h_ut[:, None])
+    p_los = sc.los_probability(np.maximum(d2d - d_in, 0), h_ut[:, None], h_bs)
     los = rng.random(d2d.shape) < p_los
 
     u_env = rng.random((2,) + d2d.shape)
@@ -124,15 +160,20 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
         xs[m] = z[m] @ sq[k].T
     sf = sf_sig * xs[..., 0]
     loss = pl - sf  # SF is a power gain in 38.901 (its LSP correlations assume that)
+    rel = getattr(sc, "release", 19)
     o2i = np.where(indoor[:, None], o2i_loss(f, high_loss[:, None] & np.ones((1, n_site), bool),
-                                             d_in, rng), 0.0)
+                                             d_in, rng, release=rel, model=o2i_model), 0.0)
     loss = loss + o2i
+    if in_car.any():  # one car-loss draw per UT (UT-specific, Sec. 7.4.3.2)
+        loss = loss + np.where(in_car, car_loss(rng, size=n_ue), 0.0)[:, None]
 
     # BS antenna gain towards the UE (LOS direction), per sector
     arr = _bs_array(scenario, fc)
     az_bs_ue = np.rad2deg(np.arctan2(-vec[..., 1], -vec[..., 0]))     # site -> UE azimuth
     zen_bs_ue = np.rad2deg(np.arctan2(d2d, -dz))                       # zenith from BS
-    gains = np.stack([array_gain_db(arr, zen_bs_ue, az_bs_ue - a) for a in sector_az], -1)
+    mech = {"SMa": 5.0, "SMa-1732": 2.0}.get(scenario, 0.0)           # 95 / 92 deg (Table 7.8-1A)
+    gains = np.stack([array_gain_db(arr, zen_bs_ue, az_bs_ue - a, orientation=(0.0, mech, 0.0))
+                      for a in sector_az], -1)
     cl = (-loss)[..., None] + gains                                    # (U, S, 3)
     cl = cl.reshape(n_ue, -1)
     serving = np.argmax(cl, axis=1)
@@ -169,7 +210,8 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
             tau = np.concatenate([[0.0], tau])
             aod, aoa = np.r_[la["aod"], aod], np.r_[la["aoa"], aoa]
             zod, zoa = np.r_[la["zod"], zod], np.r_[la["zoa"], zoa]
-        g = 10 ** (array_gain_db(arr_ss, zod, aod - sector_az[s_sec[u]]) / 10)
+        g = 10 ** (array_gain_db(arr_ss, zod, aod - sector_az[s_sec[u]],
+                                 orientation=(0.0, mech, 0.0)) / 10)
         w = pw * (g if antenna_weighting else 1.0)
         out["ds"][u] = rms_delay_spread(tau, w) * 1e9
         out["asd"][u] = circular_angle_spread(aod, w)
@@ -177,4 +219,5 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
         out["zsd"][u] = circular_angle_spread(zod, w)
         out["zsa"][u] = circular_angle_spread(zoa, w)
     los_frac = float(np.mean(los[np.arange(n_ue), s_site] & ~indoor))
-    return CalibrationResult(scenario, fc, coupling, geometry, los_fraction=los_frac, **out)
+    return CalibrationResult(scenario, fc, coupling, geometry, los_fraction=los_frac,
+                             release=release, **out)

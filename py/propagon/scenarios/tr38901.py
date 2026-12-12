@@ -1,5 +1,10 @@
-"""3GPP TR 38.901 (V17/V18) scenario parameters: UMa, UMi-Street Canyon, RMa and
-InH-Office.
+"""3GPP TR 38.901 scenario parameters: UMa, UMi-Street Canyon, RMa, InH-Office,
+InF and SMa.
+
+The tables follow TR 38.901 V19.5.0 (Release 19), which updated UMa and
+UMi-Street Canyon with the 7-24 GHz measurement campaigns and added the
+suburban macro (SMa) scenario. ``release=18`` selects the earlier UMa/UMi
+tables (V14-V18), which is what the original 38.901 calibration campaign used.
 
 Every scenario exposes
 
@@ -65,6 +70,12 @@ class Scenario:
     o2i_corr_dist = 50.0
     r_min_scatterer = 10.0  # minimum last-bounce distance used by the drifting model
     indoor = False
+    release = 19
+    fc_max_lsp = 100.0  # GHz, validity of the LSP tables
+    fc_max_pl = 100.0   # GHz, validity of the path-loss formulas
+    d_in_max = 25.0     # O2I indoor distance range [m] (Sec. 7.4.3.1)
+    o2i_models = ("low", "high")
+    cluster_range: dict = {}  # Table 7.6.15-1 (number-of-clusters variability)
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
         raise NotImplementedError
@@ -84,36 +95,80 @@ class Scenario:
 # --------------------------------------------------------------------------- #
 
 
-def o2i_loss(fc, high_loss, d2d_in, rng):
-    """Building penetration + indoor loss in dB for each user."""
+def material_loss(material: str, fc, release: int = 19):
+    """Penetration loss of one material in dB (Table 7.4.3-1), ``fc`` in GHz."""
     fc = np.asarray(fc, dtype=float)
-    l_glass = 2 + 0.2 * fc
-    l_iirglass = 23 + 0.3 * fc
-    l_concrete = 5 + 4 * fc
-    low = 5 - 10 * np.log10(0.3 * 10 ** (-l_glass / 10) + 0.7 * 10 ** (-l_concrete / 10))
-    high = 5 - 10 * np.log10(0.7 * 10 ** (-l_iirglass / 10) + 0.3 * 10 ** (-l_concrete / 10))
-    high_loss = np.asarray(high_loss, dtype=bool)
-    pl_tw = np.where(high_loss, high, low)
-    sigma = np.where(high_loss, 6.5, 4.4)
+    if material == "glass":
+        return 2 + 0.2 * fc
+    if material == "irr_glass":  # updated in Rel-19 (7-24 GHz study)
+        return 25.4 + 0.11 * fc if release >= 19 else 23 + 0.3 * fc
+    if material == "concrete":
+        return 5 + 4 * fc
+    if material == "plywood":
+        return 1.03 + 0.17 * fc
+    if material == "wood":
+        return 4.85 + 0.12 * fc
+    raise ValueError(f"unknown material {material!r}")
+
+
+def _wall(fc, mix, release):
+    return 5 - 10 * np.log10(sum(p * 10 ** (-material_loss(m, fc, release) / 10)
+                                 for m, p in mix))
+
+
+O2I_MODELS = {  # Table 7.4.3-2: material mix of the external wall, sigma_P
+    "low": ((("glass", 0.3), ("concrete", 0.7)), 4.4),
+    "high": ((("irr_glass", 0.7), ("concrete", 0.3)), 6.5),
+    "low-A": ((("glass", 0.3), ("plywood", 0.7)), 4.4),
+}
+
+
+def o2i_loss(fc, high_loss, d2d_in, rng, release: int = 19, model=None):
+    """Building penetration + indoor loss in dB for each user (Sec. 7.4.3.1).
+
+    ``model`` is ``"low"``, ``"high"`` or ``"low-A"`` (array or scalar); when
+    omitted ``high_loss`` picks between the low- and high-loss models.
+    """
+    fc = np.asarray(fc, dtype=float)
+    if model is None:
+        model = np.where(np.asarray(high_loss, dtype=bool), "high", "low")
+    model = np.asarray(model)
+    shape = np.broadcast(model, np.asarray(d2d_in), fc).shape
+    pl_tw = np.zeros(shape)
+    sigma = np.zeros(shape)
+    for name, (mix, sig) in O2I_MODELS.items():
+        m = np.broadcast_to(model == name, shape)
+        if m.any():
+            pl_tw = np.where(m, _wall(fc, mix, release), pl_tw)
+            sigma = np.where(m, sig, sigma)
+    unknown = ~np.isin(model, list(O2I_MODELS))
+    if np.any(unknown):
+        raise ValueError(f"O2I model must be one of {sorted(O2I_MODELS)}")
     pl_in = 0.5 * np.asarray(d2d_in, dtype=float)
-    return pl_tw + pl_in + sigma * rng.standard_normal(np.shape(pl_tw))
+    return pl_tw + pl_in + sigma * rng.standard_normal(shape)
+
+
+def car_loss(rng, metallized: bool = False, size=None):
+    """O2I car penetration loss in dB (Sec. 7.4.3.2): N(9, 5^2), or N(20, 5^2)
+    for metallized windows."""
+    return (20.0 if metallized else 9.0) + 5.0 * rng.standard_normal(size)
 
 
 # --------------------------------------------------------------------------- #
 # Shared O2I LSP table (UMa and UMi, Table 7.5-6 part 1)
 # --------------------------------------------------------------------------- #
 
-def _uma_umi_o2i(zsd_mu, zsd_sigma, zod_offset):
+def _uma_umi_o2i(zsd_mu, zsd_sigma, zod_offset, asd=(1.25, 0.42), c_asd=5.0):
     return LinkParams(
         state="O2I",
-        mu=dict(DS=-6.62, ASD=1.25, ASA=1.76, ZSA=1.01, ZSD=zsd_mu, K=-np.inf),
-        sigma=dict(DS=0.32, ASD=0.42, ASA=0.16, ZSA=0.43, ZSD=zsd_sigma, K=0.0, SF=7.0),
+        mu=dict(DS=-6.62, ASD=asd[0], ASA=1.76, ZSA=1.01, ZSD=zsd_mu, K=-np.inf),
+        sigma=dict(DS=0.32, ASD=asd[1], ASA=0.16, ZSA=0.43, ZSD=zsd_sigma, K=0.0, SF=7.0),
         corr=_corr(asd_ds=0.4, asa_ds=0.4, asa_sf=0.0, asd_sf=0.2, ds_sf=-0.5,
                    asd_asa=0.0, zsd_sf=0.0, zsa_sf=0.0, zsd_ds=-0.6, zsa_ds=-0.2,
                    zsd_asd=-0.2, zsa_asd=0.0, zsd_asa=0.0, zsa_asa=0.5, zsd_zsa=0.5),
         corr_dist=dict(DS=10, ASD=11, ASA=17, SF=7, K=10, ZSA=25, ZSD=25),
         r_tau=2.2, xpr_mu=9.0, xpr_sigma=5.0, n_clusters=12, n_rays=20,
-        c_ds=11e-9, c_asd=5.0, c_asa=8.0, c_zsa=3.0, zeta=4.0, zod_offset=zod_offset,
+        c_ds=11e-9, c_asd=c_asd, c_asa=8.0, c_zsa=3.0, zeta=4.0, zod_offset=zod_offset,
     )
 
 
@@ -122,11 +177,24 @@ def _uma_umi_o2i(zsd_mu, zsd_sigma, zod_offset):
 # --------------------------------------------------------------------------- #
 
 
+def _check_release(release):
+    if release not in (18, 19):
+        raise ValueError("release must be 18 (TR 38.901 V14-V18 tables) or 19")
+    return release
+
+
 class UMa(Scenario):
+    """Urban macro. ``release=19`` (default) uses the Rel-19 7-24 GHz update of
+    Table 7.5-6 part 1; ``release=18`` the earlier tables."""
+
     name = "UMa"
     h_bs_default = 25.0
     los_corr_dist = 50.0
     r_min_scatterer = 10.0
+    cluster_range = {"LOS": (10, 12), "NLOS": (15, 20), "O2I": (10, 12)}
+
+    def __init__(self, release: int = 19):
+        self.release = _check_release(release)
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.maximum(np.asarray(d2d_out, dtype=float), 1e-3)
@@ -176,12 +244,19 @@ class UMa(Scenario):
         a = 0.208 * lf - 0.782
         c = -0.13 * lf + 2.03
         zod_nlos = e - 10 ** (a * _lg(max(25.0, d2d)) + c - 0.07 * (h_ut - 1.5))
+        r19 = self.release >= 19
         if state == "LOS":
+            zsd = max(-0.5, -2.1 * d2d / 1000 - 0.01 * (h_ut - 1.5) + 0.75)
+            if r19:
+                mu = dict(DS=-7.067 - 0.0794 * lf, ASD=0.92, ASA=1.76, ZSA=0.96, ZSD=zsd, K=9.0)
+                sigma = dict(DS=0.57 + 0.026 * lf, ASD=0.31, ASA=0.19, ZSA=0.15, ZSD=0.40,
+                             K=3.5, SF=4.0)
+            else:
+                mu = dict(DS=-6.955 - 0.0963 * lf, ASD=1.06 + 0.1114 * lf, ASA=1.81, ZSA=0.95,
+                          ZSD=zsd, K=9.0)
+                sigma = dict(DS=0.66, ASD=0.28, ASA=0.20, ZSA=0.16, ZSD=0.40, K=3.5, SF=4.0)
             return LinkParams(
-                state="LOS",
-                mu=dict(DS=-6.955 - 0.0963 * lf, ASD=1.06 + 0.1114 * lf, ASA=1.81, ZSA=0.95,
-                        ZSD=max(-0.5, -2.1 * d2d / 1000 - 0.01 * (h_ut - 1.5) + 0.75), K=9.0),
-                sigma=dict(DS=0.66, ASD=0.28, ASA=0.20, ZSA=0.16, ZSD=0.40, K=3.5, SF=4.0),
+                state="LOS", mu=mu, sigma=sigma,
                 corr=_corr(asd_ds=0.4, asa_ds=0.8, asa_sf=-0.5, asd_sf=-0.5, ds_sf=-0.4,
                            asd_asa=0.0, asd_k=0.0, asa_k=-0.2, ds_k=-0.4, sf_k=0.0,
                            zsd_sf=0.0, zsa_sf=-0.8, zsd_k=0.0, zsa_k=0.0, zsd_ds=-0.2,
@@ -189,21 +264,31 @@ class UMa(Scenario):
                            zsa_asa=0.4, zsd_zsa=0.0),
                 corr_dist=dict(DS=30, ASD=18, ASA=15, SF=37, K=12, ZSA=15, ZSD=15),
                 r_tau=2.5, xpr_mu=8.0, xpr_sigma=4.0, n_clusters=12, n_rays=20,
-                c_ds=c_ds, c_asd=5.0, c_asa=11.0, c_zsa=7.0, zeta=3.0, zod_offset=0.0,
+                c_ds=c_ds, c_asd=3.58 if r19 else 5.0, c_asa=11.0, c_zsa=7.0, zeta=3.0,
+                zod_offset=0.0,
             )
         if state == "NLOS":
+            if r19:
+                mu = dict(DS=-6.47 - 0.134 * lf, ASD=1.09, ASA=2.04 - 0.25 * lf,
+                          ZSA=-0.2856 * lf + 1.445, ZSD=zsd_nlos, K=-np.inf)
+                sigma = dict(DS=0.39, ASD=0.44, ASA=0.17 - 0.03 * lf, ZSA=0.17, ZSD=0.49,
+                             K=0.0, SF=6.0)
+            else:
+                mu = dict(DS=-6.28 - 0.204 * lf, ASD=1.5 - 0.1144 * lf, ASA=2.08 - 0.27 * lf,
+                          ZSA=-0.3236 * lf + 1.512, ZSD=zsd_nlos, K=-np.inf)
+                sigma = dict(DS=0.39, ASD=0.28, ASA=0.11, ZSA=0.16, ZSD=0.49, K=0.0, SF=6.0)
             return LinkParams(
-                state="NLOS",
-                mu=dict(DS=-6.28 - 0.204 * lf, ASD=1.5 - 0.1144 * lf, ASA=2.08 - 0.27 * lf,
-                        ZSA=-0.3236 * lf + 1.512, ZSD=zsd_nlos, K=-np.inf),
-                sigma=dict(DS=0.39, ASD=0.28, ASA=0.11, ZSA=0.16, ZSD=0.49, K=0.0, SF=6.0),
+                state="NLOS", mu=mu, sigma=sigma,
                 corr=_corr(asd_ds=0.4, asa_ds=0.6, asa_sf=0.0, asd_sf=-0.6, ds_sf=-0.4,
                            asd_asa=0.4, zsd_sf=0.0, zsa_sf=-0.4, zsd_ds=-0.5, zsa_ds=0.0,
                            zsd_asd=0.5, zsa_asd=-0.1, zsd_asa=0.0, zsa_asa=0.0, zsd_zsa=0.0),
                 corr_dist=dict(DS=40, ASD=50, ASA=50, SF=50, K=50, ZSA=50, ZSD=50),
                 r_tau=2.3, xpr_mu=7.0, xpr_sigma=3.0, n_clusters=20, n_rays=20,
-                c_ds=c_ds, c_asd=2.0, c_asa=15.0, c_zsa=7.0, zeta=3.0, zod_offset=zod_nlos,
+                c_ds=c_ds, c_asd=1.8 if r19 else 2.0, c_asa=15.0, c_zsa=7.0, zeta=3.0,
+                zod_offset=zod_nlos,
             )
+        if r19:
+            return _uma_umi_o2i(zsd_nlos, 0.49, zod_nlos, asd=(0.58, 0.7), c_asd=1.8)
         return _uma_umi_o2i(zsd_nlos, 0.49, zod_nlos)
 
 
@@ -213,10 +298,16 @@ class UMa(Scenario):
 
 
 class UMi(Scenario):
+    """Urban micro, street canyon. ``release`` as for :class:`UMa`."""
+
     name = "UMi"
     h_bs_default = 10.0
     los_corr_dist = 50.0
     r_min_scatterer = 5.0
+    cluster_range = {"LOS": (6, 12), "NLOS": (6, 19), "O2I": (6, 12)}
+
+    def __init__(self, release: int = 19):
+        self.release = _check_release(release)
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.maximum(np.asarray(d2d_out, dtype=float), 1e-3)
@@ -240,15 +331,21 @@ class UMi(Scenario):
         l1 = _lg(1 + f)
         zsd_nlos = max(-0.5, -3.1 * d2d / 1000 + 0.01 * max(h_ut - h_bs, 0.0) + 0.2)
         zod_nlos = -10 ** (-1.5 * _lg(max(10.0, d2d)) + 3.3)
+        r19 = self.release >= 19
         if state == "LOS":
+            zsd = max(-0.21, -14.8 * d2d / 1000 + 0.01 * abs(h_ut - h_bs) + 0.83)
+            if r19:
+                mu = dict(DS=-0.18 * l1 - 7.28, ASD=-0.05 * l1 + 1.21, ASA=-0.07 * l1 + 1.66,
+                          ZSA=-0.11 * l1 + 0.81, ZSD=zsd, K=9.0)
+                sigma = dict(DS=0.39, ASD=0.08 * l1 + 0.29, ASA=0.021 * l1 + 0.26,
+                             ZSA=-0.03 * l1 + 0.29, ZSD=0.35, K=5.0, SF=4.0)
+            else:
+                mu = dict(DS=-0.24 * l1 - 7.14, ASD=-0.05 * l1 + 1.21, ASA=-0.08 * l1 + 1.73,
+                          ZSA=-0.1 * l1 + 0.73, ZSD=zsd, K=9.0)
+                sigma = dict(DS=0.38, ASD=0.41, ASA=0.014 * l1 + 0.28, ZSA=-0.04 * l1 + 0.34,
+                             ZSD=0.35, K=5.0, SF=4.0)
             return LinkParams(
-                state="LOS",
-                mu=dict(DS=-0.24 * l1 - 7.14, ASD=-0.05 * l1 + 1.21, ASA=-0.08 * l1 + 1.73,
-                        ZSA=-0.1 * l1 + 0.73,
-                        ZSD=max(-0.21, -14.8 * d2d / 1000 + 0.01 * abs(h_ut - h_bs) + 0.83),
-                        K=9.0),
-                sigma=dict(DS=0.38, ASD=0.41, ASA=0.014 * l1 + 0.28, ZSA=-0.04 * l1 + 0.34,
-                           ZSD=0.35, K=5.0, SF=4.0),
+                state="LOS", mu=mu, sigma=sigma,
                 corr=_corr(asd_ds=0.5, asa_ds=0.8, asa_sf=-0.4, asd_sf=-0.5, ds_sf=-0.4,
                            asd_asa=0.4, asd_k=-0.2, asa_k=-0.3, ds_k=-0.7, sf_k=0.5,
                            zsd_sf=0.0, zsa_sf=0.0, zsd_k=0.0, zsa_k=0.0, zsd_ds=0.0,
@@ -259,12 +356,18 @@ class UMi(Scenario):
                 c_ds=5e-9, c_asd=3.0, c_asa=17.0, c_zsa=7.0, zeta=3.0, zod_offset=0.0,
             )
         if state == "NLOS":
+            if r19:
+                mu = dict(DS=-0.22 * l1 - 6.87, ASD=-0.24 * l1 + 1.54, ASA=-0.07 * l1 + 1.76,
+                          ZSA=-0.03 * l1 + 0.92, ZSD=zsd_nlos, K=-np.inf)
+                sigma = dict(DS=0.19 * l1 + 0.22, ASD=0.10 * l1 + 0.33, ASA=0.05 * l1 + 0.27,
+                             ZSA=-0.05 * l1 + 0.35, ZSD=0.35, K=0.0, SF=7.82)
+            else:
+                mu = dict(DS=-0.24 * l1 - 6.83, ASD=-0.23 * l1 + 1.53, ASA=-0.08 * l1 + 1.81,
+                          ZSA=-0.04 * l1 + 0.92, ZSD=zsd_nlos, K=-np.inf)
+                sigma = dict(DS=0.16 * l1 + 0.28, ASD=0.11 * l1 + 0.33, ASA=0.05 * l1 + 0.3,
+                             ZSA=-0.07 * l1 + 0.41, ZSD=0.35, K=0.0, SF=7.82)
             return LinkParams(
-                state="NLOS",
-                mu=dict(DS=-0.24 * l1 - 6.83, ASD=-0.23 * l1 + 1.53, ASA=-0.08 * l1 + 1.81,
-                        ZSA=-0.04 * l1 + 0.92, ZSD=zsd_nlos, K=-np.inf),
-                sigma=dict(DS=0.16 * l1 + 0.28, ASD=0.11 * l1 + 0.33, ASA=0.05 * l1 + 0.3,
-                           ZSA=-0.07 * l1 + 0.41, ZSD=0.35, K=0.0, SF=7.82),
+                state="NLOS", mu=mu, sigma=sigma,
                 corr=_corr(asd_ds=0.0, asa_ds=0.4, asa_sf=-0.4, asd_sf=0.0, ds_sf=-0.7,
                            asd_asa=0.0, zsd_sf=0.0, zsa_sf=0.0, zsd_ds=-0.5, zsa_ds=0.0,
                            zsd_asd=0.5, zsa_asd=0.5, zsd_asa=0.0, zsa_asa=0.2, zsd_zsa=0.0),
@@ -281,10 +384,17 @@ class UMi(Scenario):
 
 
 class RMa(Scenario):
+    """Rural macro. Path loss valid to 30 GHz; the LSP table is specified up to
+    7 GHz (Table 7.4.1-1 note 2, Table 7.5-6 part 2)."""
+
     name = "RMa"
     h_bs_default = 35.0
     los_corr_dist = 60.0
     r_min_scatterer = 20.0
+    fc_max_lsp = 7.0
+    fc_max_pl = 30.0
+    d_in_max = 10.0
+    o2i_models = ("low",)
     h_building = 5.0
     street_width = 20.0
 
@@ -370,11 +480,13 @@ class InH(Scenario):
     los_corr_dist = 10.0
     r_min_scatterer = 1.0
     indoor = True
+    cluster_range = {"LOS": (7, 15), "NLOS": (6, 19)}
 
-    def __init__(self, variant: str = "mixed"):
+    def __init__(self, variant: str = "mixed", release: int = 19):
         if variant not in ("mixed", "open"):
             raise ValueError("variant must be 'mixed' or 'open'")
         self.variant = variant
+        self.release = _check_release(release)
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
         d = np.asarray(d2d_out, dtype=float)
@@ -528,6 +640,111 @@ class InF(Scenario):
         )
 
 
+# --------------------------------------------------------------------------- #
+# SMa - Suburban macro (Rel-19: Tables 7.2-5, 7.4.1-1, 7.4.2-1, 7.5-6 part 4, 7.5-12)
+# --------------------------------------------------------------------------- #
+
+
+class SMa(RMa):
+    """Suburban macro (TR 38.901 Rel-19).
+
+    ``vegetation`` is ``"none"``, ``"sparse"`` or ``"dense"`` (r_vegetation =
+    0 %, 10 % or 20 % in the LOS probability). ``building_height`` (h) and
+    ``street_width`` (W) default to the 10 m of Table 7.4.1-1. The LSP table
+    is specified up to 24 GHz and the path loss up to 37 GHz.
+
+    Note: unlike RMa, Table 7.4.1-1 gives the SMa NLOS path loss without a
+    max() against the LOS path loss; that is implemented as written.
+    """
+
+    name = "SMa"
+    h_bs_default = 35.0
+    los_corr_dist = 50.0
+    r_min_scatterer = 10.0
+    fc_max_lsp = 24.0
+    fc_max_pl = 37.0
+    d_in_max = 25.0  # commercial buildings; residential 10 m (Receiver.building)
+    o2i_models = ("low", "high", "low-A")
+    _vegetation = {"none": 0.0, "sparse": 0.10, "dense": 0.20}
+    # LOS probability clutter model (Table 7.4.2-1)
+    d_clutter = 30.0
+    h_commercial, h_residential, h_vegetation = 20.0, 8.0, 15.0
+    r_commercial, r_residential = 0.02, 0.18
+    h_cl = 3.5  # ZOD offset clutter height (Table 7.5-12)
+
+    def __init__(self, vegetation: str = "none", building_height: float = 10.0,
+                 street_width: float = 10.0):
+        if vegetation not in self._vegetation:
+            raise ValueError("vegetation must be 'none', 'sparse' or 'dense'")
+        self.vegetation = vegetation
+        self.r_vegetation = self._vegetation[vegetation]
+        self.h_building = building_height
+        self.street_width = street_width
+
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
+        d = np.asarray(d2d_out, dtype=float)
+        h = np.asarray(h_ut, dtype=float)
+        hb = self.h_bs_default if h_bs is None else np.asarray(h_bs, dtype=float)
+        dh = np.maximum(hb - h, 1e-6)
+        inv_k = (-np.log(1 - self.r_commercial) / self.d_clutter * (self.h_commercial - h) / dh
+                 - np.log(1 - self.r_residential) / self.d_clutter
+                 * np.maximum(self.h_residential - h, 0.0) / dh
+                 - np.log(1 - self.r_vegetation) / self.d_clutter * (self.h_vegetation - h) / dh)
+        p = np.exp(-d * inv_k)
+        return np.where(d <= 10, 1.0, np.clip(p, 0.0, 1.0))
+
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
+        d2d, d3d, h_ut = (np.asarray(x, dtype=float) for x in (d2d, d3d, h_ut))
+        d_bp = 2 * np.pi * h_bs * h_ut * fc * 1e9 / C
+        pl_los = np.where(d2d < d_bp, self._pl1(d3d, fc),
+                          self._pl1(d_bp, fc) + 40 * _lg(d3d / d_bp))
+        sf_los = np.where(d2d < d_bp, 4.0, 6.0)
+        h, w = self.h_building, self.street_width
+        pl_nlos = (161.04 - 7.1 * _lg(w) + 7.5 * _lg(h)
+                   - (24.37 - 3.7 * (h / h_bs) ** 2) * _lg(h_bs)
+                   + (43.42 - 3.1 * _lg(h_bs)) * (_lg(d3d) - 3)
+                   + 20 * _lg(fc) - (3.2 * _lg(11.75 * h_ut) ** 2 - 4.97))
+        return np.where(los, pl_los, pl_nlos), np.where(los, sf_los, 8.0)
+
+    def zod_offset(self, d2d, h_ut, h_bs):
+        """NLOS/O2I ZOD offset in degrees (Table 7.5-12)."""
+        if h_ut >= self.h_cl:
+            return 0.0
+        dd = max(d2d, 1.0)
+        return float(np.rad2deg(np.arctan((h_bs - self.h_cl) / dd)
+                                - np.arctan((h_bs - h_ut) / dd)))
+
+    def params(self, state, fc, d2d, h_ut, h_bs):
+        c_ds = max(0.25, 6.5622 - 3.4084 * _lg(fc)) * 1e-9
+        if state == "LOS":
+            return LinkParams(
+                state="LOS",
+                mu=dict(DS=-7.42, ASD=0.48, ASA=1.43, ZSA=1.18, ZSD=0.14, K=9.0),
+                sigma=dict(DS=0.60, ASD=0.27, ASA=0.12, ZSA=0.05, ZSD=0.16, K=7.0, SF=4.0),
+                corr=_corr(asd_ds=0.4, asa_ds=0.8, asa_sf=-0.5, asd_sf=-0.5, ds_sf=-0.4,
+                           asd_asa=0.0, asd_k=0.0, asa_k=-0.2, ds_k=-0.4, sf_k=0.0,
+                           zsd_sf=0.0, zsa_sf=-0.8, zsd_k=0.0, zsa_k=0.0, zsd_ds=-0.2,
+                           zsa_ds=0.0, zsd_asd=0.5, zsa_asd=0.0, zsd_asa=-0.3,
+                           zsa_asa=0.4, zsd_zsa=0.0),
+                corr_dist=dict(DS=6, ASD=15, ASA=20, SF=40, K=10, ZSA=15, ZSD=15),
+                r_tau=2.4, xpr_mu=8.0, xpr_sigma=4.0, n_clusters=15, n_rays=20,
+                c_ds=c_ds, c_asd=2.08, c_asa=5.0, c_zsa=7.0, zeta=3.0, zod_offset=0.0,
+            )
+        # NLOS and O2I share the same values; O2I has SF std 8 dB
+        return LinkParams(
+            state=state,
+            mu=dict(DS=-7.20, ASD=0.51, ASA=1.63, ZSA=1.16, ZSD=0.14, K=-np.inf),
+            sigma=dict(DS=0.58, ASD=0.33, ASA=0.26, ZSA=0.14, ZSD=0.16, K=0.0, SF=8.0),
+            corr=_corr(asd_ds=0.0, asa_ds=0.7, asa_sf=0.0, asd_sf=-0.4, ds_sf=-0.13,
+                       asd_asa=0.0, zsd_sf=0.0, zsa_sf=-0.47, zsd_ds=-0.5, zsa_ds=0.0,
+                       zsd_asd=0.5, zsa_asd=-0.1, zsd_asa=0.0, zsa_asa=0.36, zsd_zsa=0.0),
+            corr_dist=dict(DS=40, ASD=30, ASA=30, SF=50, K=50, ZSA=50, ZSD=50),
+            r_tau=1.5, xpr_mu=4.0, xpr_sigma=3.0, n_clusters=14, n_rays=20,
+            c_ds=c_ds, c_asd=1.33, c_asa=10.0, c_zsa=7.0, zeta=3.0,
+            zod_offset=self.zod_offset(d2d, h_ut, h_bs),
+        )
+
+
 SCENARIOS = {
     "UMa": UMa,
     "UMi": UMi,
@@ -543,13 +760,21 @@ SCENARIOS = {
     "InF-SH": lambda: InF("SH"),
     "InF-DH": lambda: InF("DH"),
     "InF-HH": lambda: InF("HH"),
+    "SMa": SMa,
+    "SMa-SparseVegetation": lambda: SMa("sparse"),
+    "SMa-DenseVegetation": lambda: SMa("dense"),
 }
 
 
-def get_scenario(name) -> Scenario:
+def get_scenario(name, release: int | None = None) -> Scenario:
+    """Scenario object from its name. ``release`` (18 or 19) applies to the
+    scenarios whose tables changed in Rel-19 (UMa, UMi, InH)."""
     if isinstance(name, Scenario):
         return name
     try:
-        return SCENARIOS[name]()
+        sc = SCENARIOS[name]()
     except KeyError:
         raise ValueError(f"unknown scenario {name!r}; choose from {sorted(SCENARIOS)}") from None
+    if release is not None:
+        sc.release = _check_release(release)
+    return sc

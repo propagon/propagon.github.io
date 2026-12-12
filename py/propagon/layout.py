@@ -137,7 +137,14 @@ class Receiver:
 
     ``indoor`` marks outdoor-to-indoor users; ``d2d_in`` is the indoor
     distance (drawn per TR 38.901 when ``None``) and ``high_loss`` selects the
-    high-loss building model.
+    high-loss building model. ``o2i_model`` (``"low"``, ``"high"`` or
+    ``"low-A"``) overrides ``high_loss``. ``building`` (``"residential"`` or
+    ``"commercial"``) sets the SMa indoor-distance range (10 m or 25 m).
+    ``element_loss_db`` (one value per antenna element) applies a fixed
+    per-element power loss, e.g. hand-grip attenuation from
+    :func:`propagon.xlmimo.grip_attenuation_db` (TR 38.901 Sec. 7.6.14.2).
+    ``in_car`` adds the O2I car penetration loss of Sec. 7.4.3.2 to an outdoor
+    user: ``"standard"`` (N(9, 5^2) dB) or ``"metallized"`` windows (N(20, 5^2)).
     """
 
     track: Track | None = None
@@ -145,6 +152,10 @@ class Receiver:
     indoor: bool = False
     high_loss: bool = False
     d2d_in: float | None = None
+    o2i_model: str | None = None
+    building: str | None = None
+    in_car: str | None = None
+    element_loss_db: np.ndarray | None = None
     name: str = "rx"
     position: np.ndarray | None = None
     orientation: tuple = (0.0, 0.0, 0.0)
@@ -155,6 +166,10 @@ class Receiver:
                 raise ValueError("give a track or a position")
             self.track = Track.static(self.position, self.orientation)
         self.position = self.track.positions[0]
+        if self.building not in (None, "residential", "commercial"):
+            raise ValueError("building must be 'residential' or 'commercial'")
+        if self.in_car not in (None, "standard", "metallized"):
+            raise ValueError("in_car must be 'standard' or 'metallized'")
 
 
 # --------------------------------------------------------------------------- #
