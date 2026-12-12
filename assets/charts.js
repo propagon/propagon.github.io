@@ -45,11 +45,12 @@ function lineChart(host, o) {
   const ends = [];
   o.series.forEach((s, i) => {
     const c = s.color || PG_COLORS[i % PG_COLORS.length];
-    const pts = s.x.map((x, j) => isFinite(s.y[j]) ? `${X(x).toFixed(1)},${Y(Math.max(y0, Math.min(y1, s.y[j]))).toFixed(1)}` : null).filter(Boolean);
+    const runs = [[]];   // break the line at gaps (non-finite values)
+    s.x.forEach((x, j) => { if (isFinite(s.y[j])) runs[runs.length - 1].push(`${X(x).toFixed(1)},${Y(Math.max(y0, Math.min(y1, s.y[j]))).toFixed(1)}`); else if (runs[runs.length - 1].length) runs.push([]); });
     if (s.stems) s.x.forEach((x, j) => el('line', { x1: X(x), x2: X(x), y1: H - m.b, y2: Y(Math.max(y0, s.y[j])), stroke: c, 'stroke-width': 2 }, svg));
-    else el('polyline', { points: pts.join(' '), fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-dasharray': s.dash ? '6 4' : '', 'stroke-linejoin': 'round' }, svg);
+    else runs.filter(r => r.length).forEach(r => el('polyline', { points: r.join(' '), fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-dasharray': s.dash ? '6 4' : '', 'stroke-linejoin': 'round' }, svg));
     if (s.markers || s.stems) s.x.forEach((x, j) => el('circle', { cx: X(x), cy: Y(s.y[j]), r: 4, fill: c, stroke: '#0a0c0f', 'stroke-width': 2 }, svg));
-    const j = s.x.length - 1; ends.push({ y: Y(s.y[j]), name: s.name, c });
+    let j = s.x.length - 1; while (j > 0 && !isFinite(s.y[j])) j--; if (isFinite(s.y[j])) ends.push({ y: Y(Math.max(y0, Math.min(y1, s.y[j]))), name: s.name, c });
   });
   if (o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped
     ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;

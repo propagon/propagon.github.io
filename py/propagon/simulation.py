@@ -85,6 +85,13 @@ class Channel:
     path_info: dict = field(default_factory=dict)
     clusters: ClusterSet | None = None
     segments: list = field(default_factory=list)
+    version: str = ""
+    name: str = ""
+
+    def __post_init__(self):
+        if not self.version:
+            from . import __version__
+            self.version = __version__
 
     @property
     def n_snapshots(self):
@@ -98,21 +105,27 @@ class Channel:
     def shape(self):
         return self.coeff.shape
 
-    def frequency_response(self, bandwidth: float, n_subcarriers: int, snapshots=None,
-                           excess_delay: bool = True, as_numpy: bool = True):
+    def frequency_response(self, bandwidth: float, n_subcarriers: int = 0, snapshots=None,
+                           excess_delay: bool = True, as_numpy: bool = True, carriers=None):
         """Frequency response ``(T, F, n_rx, n_tx)`` over ``n_subcarriers`` across ``bandwidth``.
 
-        With ``excess_delay`` the propagation delay of the first path is
-        removed (sets the timing reference to the earliest arrival). Runs on
-        the active compute backend (see :func:`propagon.set_backend`); with
-        ``as_numpy=False`` the backend array is returned and stays on the device.
+        ``carriers`` (optional) gives arbitrary carrier positions instead, as
+        fractions of ``bandwidth`` relative to the centre frequency (e.g.
+        ``[-0.5, 0, 0.25]``). With ``excess_delay`` the propagation delay of the
+        first path is removed (sets the timing reference to the earliest
+        arrival). Runs on the active compute backend (see
+        :func:`propagon.set_backend`); with ``as_numpy=False`` the backend array
+        is returned and stays on the device.
         """
         sel = slice(None) if snapshots is None else snapshots
         c = self.coeff[sel]
         tau = self.delays[sel]
         if excess_delay:
             tau = tau - tau.min(axis=-1, keepdims=True)
-        f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
+        if carriers is not None:
+            f = np.asarray(carriers, float) * bandwidth
+        else:
+            f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
         return _backend.frequency_response(c, tau, f, as_numpy=as_numpy)
 
     def path_powers(self, snapshot: int = 0):
@@ -140,9 +153,232 @@ class Channel:
         return h[0]
 
     def save(self, path: str):
+        """Save to a compressed ``.npz`` file (read back with :meth:`load`)."""
+        extra = {}
+        for k, v in self.path_info.items():
+            if isinstance(v, np.ndarray) and v.dtype != object:
+                extra["pi_" + k] = v
         np.savez_compressed(path, coeff=self.coeff, delays=self.delays, fc=self.fc,
                             times=self.times, rx_positions=self.rx_positions,
-                            tx_position=self.tx_position, loss_db=self.loss_db)
+                            tx_position=self.tx_position, loss_db=self.loss_db,
+                            state=self.state, los=self.los, version=self.version,
+                            name=self.name, **extra)
+
+    @classmethod
+    def load(cls, path, snapshots=None) -> "Channel":
+        """Read a channel saved with :meth:`save`; ``snapshots`` (index or slice)
+        loads part of it."""
+        z = np.load(path, allow_pickle=False)
+        sel = slice(None) if snapshots is None else snapshots
+        tx = z["tx_position"]
+        info = {k[3:]: z[k] for k in z.files if k.startswith("pi_")}
+        return cls(coeff=z["coeff"][sel], delays=z["delays"][sel], fc=float(z["fc"]),
+                   times=z["times"][sel], rx_positions=z["rx_positions"][sel],
+                   tx_position=tx[sel] if tx.ndim == 2 else tx,
+                   state=str(z["state"]) if "state" in z.files else "",
+                   los=bool(z["los"]) if "los" in z.files else False,
+                   loss_db=np.atleast_1d(z["loss_db"])[sel] if np.ndim(z["loss_db"]) else z["loss_db"],
+                   lsp={}, path_info=info,
+                   version=str(z["version"]) if "version" in z.files else "",
+                   name=str(z["name"]) if "name" in z.files else "")
+
+    def copy(self) -> "Channel":
+        import copy as _c
+        return _c.deepcopy(self)
+
+    def _subset(self, rx=None, tx=None, snap=None) -> "Channel":
+        new = self.copy()
+        t = slice(None) if snap is None else snap
+        new.coeff = self.coeff[t]
+        if rx is not None:
+            new.coeff = new.coeff[:, rx]
+        if tx is not None:
+            new.coeff = new.coeff[:, :, tx]
+        if snap is not None:
+            new.delays = self.delays[t]
+            new.times = self.times[t]
+            new.rx_positions = self.rx_positions[t]
+            if np.ndim(self.loss_db):
+                new.loss_db = np.asarray(self.loss_db)[t]
+            if np.ndim(self.tx_position) == 2:
+                new.tx_position = self.tx_position[t]
+        return new
+
+    def split_rx(self, groups) -> list:
+        """One channel per group of receive antennas (lists of indices)."""
+        return [self._subset(rx=np.asarray(g, int)) for g in groups]
+
+    def split_tx(self, groups) -> list:
+        """One channel per group of transmit antennas (lists of indices)."""
+        return [self._subset(tx=np.asarray(g, int)) for g in groups]
+
+    def split_snapshots(self, groups) -> list:
+        """One channel per group of snapshots (lists of indices or slices)."""
+        return [self._subset(snap=g if isinstance(g, slice) else np.asarray(g, int)) for g in groups]
+
+    def swap_tx_rx(self) -> "Channel":
+        """Reverse link (uplink <-> downlink): antennas, positions and angles
+        swapped (valid for a static transmitter)."""
+        new = self.copy()
+        new.coeff = np.swapaxes(self.coeff, 1, 2)
+        tx = np.asarray(self.tx_position, float)
+        new.tx_position = self.rx_positions[0].copy() if tx.ndim == 1 else self.rx_positions.copy()
+        new.rx_positions = np.broadcast_to(tx, self.rx_positions.shape).copy()
+        info = dict(self.path_info)
+        for a, b in (("aoa", "aod"), ("zoa", "zod"), ("scatterers", "first_bounce")):
+            if a in info or b in info:
+                info[a], info[b] = self.path_info.get(b), self.path_info.get(a)
+        new.path_info = info
+        return new
+
+    def interpolate(self, positions=None, times=None, method: str = "linear") -> "Channel":
+        """Channel at other points along the track: ``positions`` are distances
+        [m] from the track start, or ``times`` [s]. Delays and path amplitudes
+        are interpolated linearly, phases along their unwrapped trajectory
+        (``method="linear"``) or with a cubic spline of the unwrapped phase
+        (``"cubic"``). Times are first mapped to distances along the track, so
+        stops hold the channel. The input needs at least about four samples per
+        wavelength. Used for variable speed and sample-rate changes."""
+        if (positions is None) == (times is None):
+            raise ValueError("give positions (distances) or times")
+        dist = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(self.rx_positions, axis=0), axis=1))])
+        if times is not None:   # map times to distances, then interpolate along the track
+            t_out = np.asarray(times, float)
+            kt = np.concatenate([[True], np.diff(self.times) > 0])
+            dst = np.interp(t_out, self.times[kt], dist[kt])
+        else:
+            t_out = None
+            dst = np.asarray(positions, float)
+        src = dist
+        keep = np.concatenate([[True], np.diff(src) > 0])
+        src = src[keep]
+        c = self.coeff[keep]
+        T, U, S, P = c.shape
+
+        def lin(y):   # interpolate along axis 0
+            y2 = y.reshape(y.shape[0], -1)
+            return np.stack([np.interp(dst, src, y2[:, i]) for i in range(y2.shape[1])], 1) \
+                .reshape((dst.size,) + y.shape[1:])
+        amp = np.abs(c)
+        ph = np.unwrap(np.angle(c), axis=0)
+        if method == "cubic" and src.size >= 4:
+            ph_i = _cubic(src, ph.reshape(ph.shape[0], -1), dst).reshape((dst.size,) + ph.shape[1:])
+        elif method in ("linear", "cubic"):
+            ph_i = lin(ph)
+        else:
+            raise ValueError("method must be 'linear' or 'cubic'")
+        new = self.copy()
+        new.coeff = lin(amp) * np.exp(1j * ph_i)
+        new.delays = lin(self.delays[keep])
+        new.rx_positions = lin(self.rx_positions[keep])
+        new.times = np.interp(dst, src, self.times[keep]) if t_out is None else t_out
+        if np.ndim(self.loss_db):
+            new.loss_db = np.interp(dst, src, np.asarray(self.loss_db)[keep])
+        if np.ndim(self.tx_position) == 2:
+            new.tx_position = lin(self.tx_position[keep])
+        return new
+
+    def quantize_delays(self, sample_rate: float, max_taps: int | None = None,
+                        merge: bool = True) -> "Channel":
+        """Put the paths on the sampling grid of ``sample_rate``: each path is
+        split over the two neighbouring taps with amplitude weights (1 - f)
+        and f, f its fractional delay. ``merge`` adds paths that land on the
+        same tap; ``max_taps`` keeps the strongest taps. Delays become shared
+        by all snapshots (the union of the taps used)."""
+        dt = 1.0 / sample_rate
+        k = np.floor(self.delays / dt + 1e-9).astype(int)          # (T, P)
+        f = self.delays / dt - k
+        taps = np.unique(np.concatenate([k.ravel(), (k + 1).ravel()]))
+        if not merge:
+            new = self.copy()
+            new.coeff = np.concatenate([self.coeff * (1 - f)[:, None, None, :],
+                                        self.coeff * f[:, None, None, :]], -1)
+            new.delays = np.concatenate([k, k + 1], -1) * dt
+            return new
+        T, U, S, P = self.coeff.shape
+        pos = {t: i for i, t in enumerate(taps)}
+        out = np.zeros((T, U, S, taps.size), complex)
+        for p in range(P):
+            i0 = np.vectorize(pos.get)(k[:, p])
+            i1 = np.vectorize(pos.get)(k[:, p] + 1)
+            for t in range(T):
+                out[t, :, :, i0[t]] += self.coeff[t, :, :, p] * (1 - f[t, p])
+                out[t, :, :, i1[t]] += self.coeff[t, :, :, p] * f[t, p]
+        used = np.abs(out).sum((0, 1, 2)) > 0
+        out, taps = out[..., used], taps[used]
+        if max_taps is not None and taps.size > max_taps:
+            strongest = np.sort(np.argsort((np.abs(out) ** 2).sum((0, 1, 2)))[::-1][:max_taps])
+            out, taps = out[..., strongest], taps[strongest]
+        new = self.copy()
+        new.coeff = out
+        new.delays = np.broadcast_to(taps * dt, (T, taps.size)).copy()
+        new.path_info = {}
+        return new
+
+
+def combine_channels(channels, axis: str = "tx") -> Channel:
+    """Join channels of one receiver from several transmitters (``axis="tx"``)
+    or of several receivers on one track from one transmitter (``"rx"``) into
+    one channel: antennas are stacked and the paths of each input occupy
+    their own columns (zeros elsewhere). Snapshots must match."""
+    chs = list(channels)
+    T = chs[0].n_snapshots
+    if any(c.n_snapshots != T for c in chs):
+        raise ValueError("channels need the same number of snapshots")
+    ax = 2 if axis == "tx" else 1
+    sizes = [c.coeff.shape[ax] for c in chs]
+    P = sum(c.n_paths for c in chs)
+    other = chs[0].coeff.shape[1 if ax == 2 else 2]
+    if any(c.coeff.shape[1 if ax == 2 else 2] != other for c in chs):
+        raise ValueError("the other antenna dimension must match")
+    shape = (T, sum(sizes), other, P) if ax == 1 else (T, other, sum(sizes), P)
+    coeff = np.zeros(shape, complex)
+    delays = np.zeros((T, P))
+    a0, p0 = 0, 0
+    for c, n in zip(chs, sizes):
+        sl = slice(p0, p0 + c.n_paths)
+        if ax == 1:
+            coeff[:, a0:a0 + n, :, sl] = c.coeff
+        else:
+            coeff[:, :, a0:a0 + n, sl] = c.coeff
+        delays[:, sl] = c.delays
+        a0, p0 = a0 + n, p0 + c.n_paths
+    new = chs[0].copy()
+    new.coeff, new.delays, new.path_info, new.clusters = coeff, delays, {}, None
+    return new
+
+
+def _cubic(x, y, xi):
+    """Natural cubic spline through (x, y[:, m]) evaluated at xi (Thomas
+    algorithm, vectorised over the columns of y; numpy only)."""
+    y = np.asarray(y, float)
+    one = y.ndim == 1
+    y = y.reshape(y.shape[0], -1)
+    n = x.size
+    h = np.diff(x)
+    lo = np.zeros(n)
+    di = np.ones(n)
+    up = np.zeros(n)
+    r = np.zeros_like(y)
+    lo[1:-1], di[1:-1], up[1:-1] = h[:-1], 2 * (h[:-1] + h[1:]), h[1:]
+    r[1:-1] = 3 * ((y[2:] - y[1:-1]) / h[1:, None] - (y[1:-1] - y[:-2]) / h[:-1, None])
+    cp = np.zeros(n)
+    dp = np.zeros_like(y)
+    cp[0], dp[0] = up[0] / di[0], r[0] / di[0]
+    for i in range(1, n):
+        m = di[i] - lo[i] * cp[i - 1]
+        cp[i] = up[i] / m
+        dp[i] = (r[i] - lo[i] * dp[i - 1]) / m
+    c = np.zeros_like(y)
+    c[-1] = dp[-1]
+    for i in range(n - 2, -1, -1):
+        c[i] = dp[i] - cp[i] * c[i + 1]
+    b = (y[1:] - y[:-1]) / h[:, None] - h[:, None] * (2 * c[:-1] + c[1:]) / 3
+    d = (c[1:] - c[:-1]) / (3 * h[:, None])
+    j = np.clip(np.searchsorted(x, xi, side="right") - 1, 0, n - 2)
+    t = (xi - x[j])[:, None]
+    out = y[j] + b[j] * t + c[j] * t ** 2 + d[j] * t ** 3
+    return out[:, 0] if one else out
 
 
 # --------------------------------------------------------------------------- #
@@ -477,28 +713,41 @@ class Simulation:
         else:
             rel = P - Ptx  # segmentation by distance travelled relative to the TX
             s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(rel, axis=0), axis=1))])
-        if segment_length is None or s[-1] <= 1.5 * segment_length:
-            seg = self._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk)
+        user = rx.track.segments
+        if user and len(user) > 1:   # segments (and scenarios) given on the track
+            starts = s[[d["index"] for d in user]]
+            ends = np.append(starts[1:], s[-1])
+            ovls = overlap * np.maximum(ends[1:] - starts[1:], 1e-9)   # per boundary
+            specs = user
+        elif segment_length is None or s[-1] <= 1.5 * segment_length:
+            spec = (user or [{}])[0]
+            sim = self._segment_sim(spec.get("scenario"))
+            seg = sim._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk,
+                               force_state=spec.get("state"))
             seg["channel"].segments = [dict(start=0, stop=T, state=seg["ls"]["state"],
-                                            lsp=seg["ls"]["lsp"], weight=np.ones(T))]
+                                            lsp=seg["ls"]["lsp"], weight=np.ones(T),
+                                            scenario=sim.scenario.name)]
             return seg["channel"]
-
-        ovl = overlap * segment_length
-        starts = np.arange(0.0, s[-1] - 0.5 * segment_length, segment_length)
-        segs = []
+        else:
+            starts = np.arange(0.0, s[-1] - 0.5 * segment_length, segment_length)
+            ovls = np.full(max(len(starts) - 1, 0), overlap * segment_length)
+            specs = [(user or [{}])[0]] * len(starts)
+        segs, seg_sc = [], []
         for k, s0 in enumerate(starts):
-            s1 = starts[k + 1] + ovl if k + 1 < len(starts) else s[-1] + 1e-9
+            s1 = starts[k + 1] + ovls[k] if k + 1 < len(starts) else s[-1] + 1e-9
             idx = np.flatnonzero((s >= s0 - 1e-9) & (s <= s1))
             f_in = np.ones(idx.size)
             f_out = np.ones(idx.size)
             if k > 0:  # fade in
-                u = np.clip((s[idx] - s0) / ovl, 0, 1)
+                u = np.clip((s[idx] - s0) / ovls[k - 1], 0, 1)
                 f_in = np.sin(0.5 * np.pi * u) ** 2
             if k + 1 < len(starts):  # fade out
-                u = np.clip((s[idx] - starts[k + 1]) / ovl, 0, 1)
+                u = np.clip((s[idx] - starts[k + 1]) / ovls[k], 0, 1)
                 f_out = np.cos(0.5 * np.pi * u) ** 2
             rng = self._link_rng(tx, rx) if k == 0 else self._segment_rng(tx, rx, k)
-            out = self._segment(tx, rx, idx, rng, max_chunk)
+            sim = self._segment_sim(specs[k].get("scenario"))
+            out = sim._segment(tx, rx, idx, rng, max_chunk, force_state=specs[k].get("state"))
+            seg_sc.append(sim.scenario.name)
             segs.append((idx, f_in * f_out, out, f_in, f_out))
         # Paths of neighbouring segments are independent and are cross-faded in power
         # (amplitude sqrt(w)). The LOS path is the same deterministic path in two LOS
@@ -548,7 +797,8 @@ class Simulation:
                      loss_db=-10 * np.log10(lin + 1e-300), lsp=ch0.lsp,
                      path_info=ch0.path_info, clusters=ch0.clusters)
         ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1, state=o["ls"]["state"],
-                            lsp=o["ls"]["lsp"], weight=w) for idx, w, o in segs]
+                            lsp=o["ls"]["lsp"], weight=w, scenario=sc)
+                       for (idx, w, o), sc in zip(segs, seg_sc)]
         return ch
 
     def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies,
@@ -605,8 +855,27 @@ class Simulation:
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
 
-    def _segment(self, tx: Transmitter, rx: Receiver, idx, rng, max_chunk) -> dict:
-        ls = self.large_scale(tx, rx, rng, idx)
+    def _segment_sim(self, scenario):
+        """Simulation used for a track segment (``self``, or a copy with another
+        scenario and its own random fields)."""
+        if scenario is None:
+            return self
+        key = scenario if isinstance(scenario, str) else id(scenario)
+        cache = self.__dict__.setdefault("_scenario_sims", {})
+        if key not in cache:
+            sim = copy.copy(self)
+            sim.scenario = get_scenario(scenario, getattr(self.scenario, "release", None)) \
+                if isinstance(scenario, str) else scenario
+            seed = None if self.seed is None else (int(self.seed) * 1000003
+                                                   + zlib.crc32(str(key).encode())) % (2 ** 31)
+            sim.fields = FieldBank(seed, self.autocorrelation, self.n_sinusoids, self.sos_dims)
+            sim._scenario_sims, sim._anchor_sim = {}, None
+            cache[key] = sim
+        return cache[key]
+
+    def _segment(self, tx: Transmitter, rx: Receiver, idx, rng, max_chunk,
+                 force_state: str | None = None) -> dict:
+        ls = self.large_scale(tx, rx, rng, idx, force_state=force_state)
         params: LinkParams = ls["params"]
         T_all = rx.track.n_snapshots
         P = rx.track.positions[idx]

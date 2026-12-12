@@ -877,3 +877,38 @@ def toolbox(kind="3gpp-3d", hpbw_az=65.0, hpbw_el=30.0, rear_db=-20.0, tilt=6.0,
                 directivity=round(float(dir_dbi), 2), hpbw_az=round(bw["azimuth"], 1),
                 hpbw_el=round(bw["elevation"], 1), pointing=bw["pointing"],
                 elements=a.n_elements, ports=a.n_ports, qdant=qd[:4000], version=pg.__version__)
+
+
+def network(isd=300.0, n_sites=7, scenario="UMa", fc_ghz=3.5, tilt=8.0, grid=21, kind="sf",
+            drive=400.0, seed=1):
+    """v1.7: hexagonal layout with a best-server map, and a street drive whose
+    scenario changes along the way."""
+    lay = pg.Layout.generate("hexagonal", n_sites=int(n_sites), isd=float(isd),
+                             array=pg.AntennaArray(1, 1, "V", "3gpp"), downtilt=float(tilt),
+                             fc=float(fc_ghz) * 1e9)
+    lay.scenario = scenario
+    ext = float(isd) * (1.2 if int(n_sites) <= 7 else 2.2)
+    x = np.linspace(-ext, ext, int(grid))
+    pm = lay.power_map(x, x, kind=kind, tx_power_dbm=46.0, sim_kw=dict(seed=int(seed)))
+    best = pm.max(axis=0)
+    server = pm.argmax(axis=0)
+    tr = pg.Track.street(start=(-ext * 0.6, -ext * 0.5, 1.5), length=float(drive), speed=10.0,
+                         spacing=0.5, rng=int(seed))
+    tr.set_scenario([scenario, (scenario, "LOS"), "UMi"], mean_length=60, std_length=20,
+                    rng=int(seed))
+    rx = pg.Receiver(track=tr)
+    t0 = int(np.argmax([float(np.max(pm[j][np.argmin(np.abs(x - tr.positions[0, 1])),
+                                          np.argmin(np.abs(x - tr.positions[0, 0]))]))
+                        for j in range(lay.n_tx)]))
+    sim = pg.Simulation(scenario, fc=float(fc_ghz) * 1e9, seed=int(seed))
+    ch = sim.run(lay.tx[t0], rx)
+    s = tr.distances
+    p = ch.received_power_db() + 46.0
+    segs = [dict(start=round(float(s[d["start"]]), 1), scenario=d["scenario"], state=d["state"])
+            for d in ch.segments]
+    sites = np.array([t.position[:2] for t in lay.tx[::3]])
+    return dict(x=_f(x, 1), best=[_f(r, 1) for r in best], server=server.tolist(),
+                sites=dict(x=_f(sites[:, 0], 1), y=_f(sites[:, 1], 1)),
+                drive=dict(x=_f(tr.positions[::4, 0], 1), y=_f(tr.positions[::4, 1], 1)),
+                s=_f(s[::4], 1), p=_f(p[::4], 1), segs=segs, n_tx=lay.n_tx,
+                serving=lay.tx[t0].name, version=pg.__version__)

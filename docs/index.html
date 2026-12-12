@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -366,6 +366,28 @@ a.directivity_dbi(); a.gain_dbi(); a.beamwidth(); a.normalize_gain()
 pg.write_qdant("bs.qdant", a); arrays, layout = pg.read_qdant("bs.qdant")
 tx = pg.Transmitter([0, 0, 25], array=a)</code></pre>
       <p>Generators: omni, short and half-wave dipoles, patch, custom, parametric, multi (stacked column with electrical tilt), 3gpp-macro, 3gpp-3d (six polarization options of TR 36.873), 3gpp-mmw, parabolic (V, H, LHCP, RHCP, dual), xpol, LHCP/RHCP crossed dipoles, ula2/4/8. Fields between grid points are interpolated linearly or with SLERP (amplitude linear, phase on the shortest arc). Try it: <a href="../demos/#toolbox">antenna toolbox demo</a>.</p>
+
+      <h2 id="network">Tracks, layouts and channel tools (v1.7, QuaDRiGa parity)</h2>
+      <p>Tracks can change scenario along the way; layouts hold whole networks; channels can be post-processed:</p>
+<pre><code>tr = pg.Track.street(length=500, speed=10, rng=1)        # street grid with turns
+tr = pg.Track.circular(radius=20)                        # closed track
+tr.add_segment(120, "UMi", "LOS")                        # from snapshot 120: UMi, LOS
+tr.set_scenario(["UMa", ("UMa", "LOS"), "UMi"])          # random scenario sequence
+tr.split_segments(); tr.correct_overlap(0.5)
+tr.set_movement_profile([0, 10, 20], [0, 100, 100])     # drive 100 m, stop for 10 s
+ch = sim.run(tx, pg.Receiver(track=tr))                  # ch.segments: scenario per segment
+
+ch.interpolate(times=np.arange(0, 20, 1e-3), method="cubic")   # variable speed, 1 ms
+ch.quantize_delays(122.88e6, max_taps=24)                # taps on the sample grid
+ch.swap_tx_rx(); ch.split_tx([[0, 1], [2, 3]]); pg.combine_channels([a, b])
+ch.save("c.npz"); pg.Channel.load("c.npz", snapshots=slice(0, 100))
+
+lay = pg.Layout.generate("hexagonal", n_sites=19, isd=500, sectors=3, downtilt=8)
+lay.randomize_rx(200, track_length=10).set_pairing("power", threshold_db=6)
+maps = lay.power_map(x, y, kind="sf", tx_power_dbm=46)   # per sector, dBm
+chans = lay.get_channels(seed=1)                         # {(rx, tx): Channel}
+lay.to_kml("net.kml"); pg.Layout.from_kml("net.kml")     # Google Earth</code></pre>
+      <p>Each segment draws new parameters with its own scenario and LOS state, and consecutive segments are cross-faded. Layout generators: hexagonal or regular (1, 3 or 6 sectors), indoor office (12 ceiling sites), random. KML files use placemarks named <code>tx_</code>, <code>rx_</code> and <code>seg_</code> with the scenario names, and a WGS84 reference point. Try it: <a href="../demos/#network">network demo</a>.</p>
 
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>

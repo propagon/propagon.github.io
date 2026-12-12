@@ -221,3 +221,13 @@ $('tb2-dl').addEventListener('click', () => {
   a.href = URL.createObjectURL(new Blob([tb2Xml], { type: 'application/xml' }));
   a.download = 'propagon-element.qdant'; a.click(); URL.revokeObjectURL(a.href);
 });
+runner('nw-run', async () => {
+  const r = await pgCall('network', { isd: num('nw-isd'), n_sites: num('nw-n'), scenario: $('nw-sc').value, fc_ghz: num('nw-fc'), tilt: num('nw-tilt'), kind: $('nw-kind').value, drive: num('nw-d'), seed: num('nw-seed') });
+  const nl = r.segs.filter(s => s.state === 'NLOS').length;
+  kpi('nw-kpi', [[r.n_tx, 'sectors'], [r.segs.length, 'segments on the drive'], [nl, 'NLOS segments'], [r.serving, 'serving sector'], ['v' + r.version, 'Propagon']]);
+  heatmap($('nw-c1'), { z: r.best, x: r.x, y: r.x, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dBm', polys: [[r.drive.x, r.drive.y]], points: { x: r.sites.x, y: r.sites.y, name: 'sites' }, height: 420 });
+  const st = r.s.map(v => { let k = 0; r.segs.forEach((g, i) => { if (v >= g.start) k = i; }); return r.segs[k].state; });
+  const ser = ['LOS', 'NLOS'].map(S => ({ name: S + ' segments', x: r.s, y: r.p.map((v, i) => st[i] === S ? v : NaN) }));
+  lineChart($('nw-c2'), { xLabel: 'Distance driven (m)', yLabel: 'Received power (dBm)', series: ser });
+  $('nw-seg').textContent = 'Segments: ' + r.segs.map(g => g.start + ' m ' + g.scenario + ' ' + g.state).join(' · ');
+});

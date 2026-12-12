@@ -33,9 +33,11 @@ MILESTONES = [
      "Pattern-based arrays (any pattern, position and coupling), 19 generators, rotation, combining, "
      "sub-arrays, gain and beamwidth analysis, measured-pattern import, QDANT files",
      '<a href="demos/#toolbox" style="text-decoration:underline">Antenna toolbox demo</a>'),
-    ("1.7", "Tracks, layouts and channel tools", "wip",
-     "Track generators, network layouts, channel merging, interpolation, quantisation, export, KML", ""),
-    ("1.8", "Scenario library and TDL/CDL", "plan",
+    ("1.7", "Tracks, layouts and channel tools", "done",
+     "Circular and street tracks, movement profiles, segments with scenario changes, network layouts "
+     "with pairing and power maps, channel interpolation, delay quantisation, split/combine/swap, KML",
+     '<a href="demos/#network" style="text-decoration:underline">Network demo</a>'),
+    ("1.8", "Scenario library and TDL/CDL", "wip",
      "36.873, 37.885, mmMAGIC, WINNER, MIMOSA, NTN and measurement-based tables; TDL/CDL generation", ""),
     ("1.9", "Satellites, meshes, calibration", "plan",
      "Orbits (TLE, Walker), mesh-based blockage and diffraction, analysis helpers, 36.873 / 38.821 calibrations. Parity complete", ""),
