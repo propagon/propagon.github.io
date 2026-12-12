@@ -150,6 +150,28 @@ runner('sm-run', async () => {
   lineChart($('sm-c3'), { xLabel: 'Distance from the BS (m)', yLabel: 'LOS probability', yRange: [0, 1], series: [{ name: 'this map (ray cast)', x: r.d, y: r.share }, { name: '3GPP ' + r.scenario + ' formula', x: r.d, y: r.p3gpp, dash: true }] });
 });
 
+runner('rt-run', async () => {
+  const r = await pgCall('raytrace', { bs: $('rt-bs').value, fc_ghz: num('rt-fc'), max_depth: num('rt-d'), diffraction: $('rt-df').value === '1', scattering: $('rt-sc').value === '1', radius: num('rt-r'), res: num('rt-res'), probe_x: num('rt-px'), probe_y: num('rt-py') });
+  const k = r.by_kind;
+  kpi('rt-kpi', [[r.mean_paths, 'paths per location'], [k.reflection, 'reflected paths'], [k.diffraction, 'diffracted paths'], [r.los_pct + ' %', 'locations in LOS'], [r.nopath_pct + ' %', 'locations without a path'], [r.t_ms + ' ms', r.n_rx + ' locations traced'], ['v' + r.version, 'Propagon']]);
+  const hb = r.buildings[r.home];
+  scene3d($('rt-c1'), { buildings: r.buildings, tx: r.tx, txLabel: 'BS ' + r.tx[2] + ' m', az: -145, zoom: 1.05, el: 30, center: [(r.tx[0] + r.probe[0]) / 2, (r.tx[1] + r.probe[1]) / 2, r.tx[2] / 2],
+    rays: r.rays, probe: r.probe, probeLabel: r.probe_gain == null ? 'UE: no path' : 'UE ' + r.probe_gain + ' dB',
+    logo: { black: '../assets/juliaspace-logo-black.png', white: '../assets/juliaspace-logo-white.png' },
+    pin: { x: hb.x.reduce((a, b) => a + b) / hb.x.length, y: hb.y.reduce((a, b) => a + b) / hb.y.length, z: hb.h, label: "JuliaSpace's home" },
+    caption: 'Chicago, 1130 S Michigan Ave · © OpenStreetMap contributors, Overture Maps Foundation' });
+  heatmap($('rt-c2'), { z: r.gain, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', polys: r.polys, nullLabel: 'inside a building or no path', points: { x: [r.tx[0], r.probe[0]], y: [r.tx[1], r.probe[1]], name: 'BS and user' }, height: 420 });
+  const nm = { LOS: 'line of sight', reflection: 'reflection', diffraction: 'diffraction', penetration: 'penetration', scattering: 'scattering' };
+  const col = { LOS: '#ffffff', reflection: '#fbb315', diffraction: '#ff6b6b', penetration: '#9b8cff', scattering: '#5fd3a5' };
+  lineChart($('rt-c3'), { xLabel: 'Delay (ns)', yLabel: 'Path gain (dB)', unit: 'dB', series: Object.keys(r.pdp).map(kk => ({ name: nm[kk], x: r.pdp[kk].x, y: r.pdp[kk].y, stems: true, color: col[kk] })) });
+  const li = r.sc_los.map((b, i) => b ? i : -1).filter(i => i >= 0), ni = r.sc_los.map((b, i) => b ? -1 : i).filter(i => i >= 0);
+  lineChart($('rt-c4'), { xLabel: 'Horizontal distance from the BS (m)', yLabel: 'Path gain (dB)', unit: 'dB', series: [
+    { name: 'ray traced, LOS', x: li.map(i => r.sc_d[i]), y: li.map(i => r.sc_g[i]), scatter: true, color: '#ffffff' },
+    { name: 'ray traced, NLOS', x: ni.map(i => r.sc_d[i]), y: ni.map(i => r.sc_g[i]), scatter: true, color: '#ff6b6b' },
+    { name: '3GPP UMa LOS', x: r.pl_d, y: r.pl_los, dash: true, color: '#cfd6df' },
+    { name: '3GPP UMa NLOS', x: r.pl_d, y: r.pl_nlos, dash: true, color: '#ff9f9f' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
