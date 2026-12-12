@@ -87,6 +87,8 @@ details.ver[open]>summary::before{content:"\2212"}
 details.ver .vt{font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:.02em}
 details.ver .vn{color:var(--mute);font-size:13px;letter-spacing:.1em;text-transform:uppercase}
 .rels{margin-top:18px;border-top:1px solid var(--line)}
+details.ver.sub{margin:14px 0 0 30px;padding:14px 0}
+details.ver.sub .vt{font-size:17px}
 details.rel{border-bottom:1px solid var(--line);padding:12px 0}
 details.rel>summary{cursor:pointer;color:#d5dae1}
 details.rel>summary b{color:#fff;margin-right:4px}
@@ -95,9 +97,9 @@ details.rel li{margin:5px 0}
 details.rel code,.rels code{font:13px "JetBrains Mono",monospace;color:#d5dae1}
 
 /* roadmap */
-.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:48px;position:relative}
+.road{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin-top:48px;position:relative}
 .road::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
-.road::after{content:"";position:absolute;left:0;width:86%;top:7px;height:2px;background:#fff}
+.road::after{content:"";position:absolute;left:0;width:54%;top:7px;height:2px;background:#fff}
 .road>div{padding-right:24px;position:relative}
 .road i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;background:#000;margin-bottom:22px;position:relative;z-index:1}
 .road .on i{background:#fff}
@@ -194,7 +196,7 @@ footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
     <p>Propagon models the radio channel from sub-6 GHz to sub-THz, across terrestrial, satellite and reflective-surface links, in Python.</p>
     <a class="btn" href="#join">Get early access</a>
     <div class="pip"><code id="pipcmd">pip install propagon</code><button type="button" id="pipcopy">Copy</button></div>
-    <div class="badge">Powered by <b>JuliaSpace LLC</b></div>
+    <div class="badge"><img class="jslogo" src="assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="16" height="26">Powered by <b>JuliaSpace LLC</b></div>
   </div></div>
   <span class="scroll-cue" aria-hidden="true"></span>
 </section>
@@ -336,7 +338,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
       <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
-        <tr><td>3D site maps</td><td><span class="pill done">Done</span></td><td>OpenStreetMap buildings (live download or file), OBJ/PLY meshes, TR 38.901 materials per surface, ray-cast LOS maps, map-based LOS and indoor users in the simulation</td><td><a href="demos/#sitemap" style="text-decoration:underline">Site map demo</a></td></tr>
+        <tr><td>3D site maps</td><td><span class="pill done">Done</span></td><td>OpenStreetMap buildings (live download or file), any lat/lon box worldwide with cached tiles, Overture Maps buildings with lidar heights, OBJ/PLY meshes, TR 38.901 materials per surface, ray-cast LOS maps, map-based LOS and indoor users in the simulation. Demo opens on JuliaSpace's home, 1130 S Michigan Ave, Chicago</td><td><a href="demos/#sitemap" style="text-decoration:underline">Site map demo</a></td></tr>
         <tr><td>Ray tracer</td><td><span class="pill wip">Next</span></td><td>GPU reflection, penetration, diffraction and rough-surface scattering</td><td><a href="#next" style="text-decoration:underline">Next version</a></td></tr>
         <tr><td>Material library</td><td><span class="pill plan">Planned</span></td><td>Frequency-dependent ITU-R P.2040 materials into sub-THz</td><td><a href="#next" style="text-decoration:underline">Next version</a></td></tr>
         <tr><td>Coverage and site planning</td><td><span class="pill plan">Planned</span></td><td>Coverage, SINR and path-loss maps, base-station placement</td><td><a href="#next" style="text-decoration:underline">Next version</a></td></tr>
@@ -374,6 +376,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
     <p style="color:var(--mute);margin-top:10px">What each release added. Click one to expand. Install any of them with <code>pip install propagon==X.Y.Z</code> (PyPI from 1.0.0).</p>
     <div class="rels">
       <!-- release-history:start -->
+      <details class="rel"><summary><b>v1.2.0</b> · Whole-Earth site maps</summary><ul><li><code>fetch_osm_bbox(south, west, north, east)</code>: OpenStreetMap buildings for any lat/lon box, cut into tiles on a fixed global grid (<code>osm_tiles</code>) that are downloaded once and cached on disk (<code>~/.cache/propagon/osm</code>), so large or overlapping areas load offline later.</li><li><code>fetch_overture(...)</code>: Overture Maps buildings (worldwide, lidar heights where available) read straight from the public GeoParquet release with HTTP range requests; a cached row-group index makes later boxes download only what they need (needs <code>pyarrow</code>, <code>shapely</code>).</li><li><code>from_geojson</code>: scenes from GeoJSON footprints (Overture exports and city open data: <code>height</code>, <code>num_floors</code>, <code>min_height</code>, <code>min_floor</code>, facade material, MultiPolygons), with <code>center=</code> / <code>radius_m=</code> cropping.</li><li><code>from_osm</code> accepts a list of files or tiles and drops duplicates.</li><li><code>ATTRIBUTION</code>: the credit lines to show with OpenStreetMap and Overture data.</li><li>Test data: Overture buildings around 1130 S Michigan Ave, Chicago.</li></ul></details>
       <details class="rel"><summary><b>v1.1.0</b> · 3D site maps (first module of 2.0)</summary><ul><li>New <code>propagon.scene</code>: <code>Scene</code> of triangles grouped in blocks with bounding boxes; <code>Building</code> (extruded footprint, ear-clipped roof); <code>from_osm</code> (OSM XML or Overpass JSON, <code>.bz2</code>/<code>.gz</code>, height/levels/min_height tags, building parts, multipolygons, materials), <code>fetch_osm</code> (Overpass download with cache), <code>from_mesh</code> (OBJ, ASCII/binary PLY, Y-up conversion), <code>city_grid</code>, <code>to_obj</code>, local ENU projection.</li><li>Vectorised ray casting (<code>cast</code>: bounding-box pre-filter + Moller-Trumbore), <code>is_los</code>, <code>los_map</code>, <code>inside</code>, <code>depth_inside</code>.</li><li>New <code>propagon.materials</code>: TR 38.901 Table 7.6.8-1 materials with frequency-range warnings, <code>register_material</code>.</li><li><code>Simulation(scene=)</code>: outdoor links take the LOS state from the map; receivers inside a mapped building become O2I users with the indoor distance to the nearest wall.</li></ul></details>
       <details class="rel"><summary><b>v1.0.0</b> · GPU backends and PyPI packaging</summary><ul><li>New <code>propagon.backend</code>: <code>set_backend("numpy" | "torch" | "cupy", device=, precision=)</code>, <code>use_backend()</code> context manager, <code>get_backend()</code>, <code>available_backends()</code>. The frequency-domain stages (<code>Channel.frequency_response</code>, <code>Channel.impulse_response</code>, <code>ISACChannel.frequency_response</code> and <code>range_doppler</code>) run on the selected backend; <code>as_numpy=False</code> keeps results on the device.</li><li>The frequency-response contraction is now a chunked batched matrix product: about 6x faster on NumPy (CPU) than the previous <code>einsum</code>, with bounded memory (<code>max_elements</code>).</li><li><code>batch_frequency_response(channels, ...)</code> computes many links in one call.</li><li>Single precision (<code>precision="single"</code>) forms phases in double precision, keeping the result within 1e-6 of double precision.</li><li>Packaging for PyPI: SPDX license metadata, extras <code>torch</code>, <code>cupy</code>, <code>test</code>, <code>dev</code>, <code>py.typed</code>, project URLs; GitHub Actions for tests (Linux, macOS, Windows, Python 3.10-3.13, PyTorch backend, build check) and trusted publishing on release.</li><li>Public API declared stable under semantic versioning (see README).</li></ul></details>
       <details class="rel"><summary><b>v0.9.0</b> · Integrated sensing and communication (TR 38.901 Clause 7.9)</summary><ul><li>New <code>propagon.isac</code>: <code>ISACSimulation</code>, <code>SensingNode</code> (TRP or UE), <code>SensingTarget</code> (human, child, UAV, vehicle and AGV with RCS models 1 and 2, one or five scattering points), <code>Wall</code> (type-2 environment object) and <code>ISACChannel</code> (target and background paths with absolute delay and Doppler, <code>range_doppler()</code>).</li><li>Target channels per Sec. 7.9.4.1 (ray coupling options 1 and 2, RCS, target XPR, reciprocal monostatic channels), background channels per Sec. 7.9.4.2 (bistatic reference link or three monostatic reference points), TR 38.858 Annex A.3 TRP-TRP and UE-UE links, wall reflections and LOS blocking, mobile scatterers.</li><li>Tables extracted from the spec docx (<code>tools/extract_isac_tables.py</code>); ISAC calibration against R1-2509126 (<code>propagon.isac_calibration</code>, <code>tools/extract_isac_calibration.py</code>).</li><li>UMa/UMi path loss: optional <code>h_bp</code> (UT height used in the breakpoint distance only).</li><li>InF-SH/DH LOS probability: a "BS" below the clutter height uses the low-BS formula.</li></ul></details>
@@ -394,13 +397,16 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 <section class="band" id="roadmap" style="background:#07080a">
   <div class="wrap">
     <span class="cap">Roadmap</span>
-    <h2 style="margin-top:12px">From 1.0 to 2.0</h2>
+    <h2 style="margin-top:12px">Channel, link and system</h2>
     <div class="road">
       <div class="on"><i></i><span class="cap">Done</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
       <div class="on"><i></i><span class="cap">Done · v0.3</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, RMa, InH and InF, arrays, spatial consistency, long tracks, multi-frequency and moving transmitters.</p></div>
       <div class="on"><i></i><span class="cap">Done · v0.9</span><h3>6G extensions</h3><p>Sub-THz, 7-24 GHz (Release 19), RIS, near-field XL-MIMO, satellite NTN and ISAC sensing.</p></div>
       <div class="on"><i></i><span class="cap">Done · v1.0</span><h3>Stable</h3><p>GPU backends, PyPI packaging and a stable API under semantic versioning.</p></div>
       <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">Now · 2.0</a></span><h3>Real places</h3><p>3D maps from OpenStreetMap, GPU ray tracing, coverage maps and calibration against measurements.</p></div>
+      <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">3.0</a></span><h3>AI-native</h3><p>Datasets, differentiable and generative channels, neural radio maps, CSI benchmarks.</p></div>
+      <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">New product</a></span><h3>Propagon Link</h3><p>Link-level simulator, versions 1.0 to 3.0: NR and 6G physical layer, MIMO, BLER.</p></div>
+      <div><i></i><span class="cap"><a href="#next" style="text-decoration:underline">New product</a></span><h3>Propagon System</h3><p>System-level simulator, versions 1.0 to 3.0: multi-cell networks, mobility, KPIs.</p></div>
     </div>
   </div>
 </section>
@@ -414,7 +420,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
     <div class="status" style="overflow-x:auto;margin-top:36px"><table>
       <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
       <tbody>
-        <tr><td>3D site maps</td><td><span class="pill done">Done · v1.1</span></td><td>Import buildings, roads and terrain from OpenStreetMap and elevation data, or load your own mesh (OBJ, glTF, PLY). Assign materials per surface, then place transmitters, receivers and routes on the map.</td></tr>
+        <tr><td>3D site maps</td><td><span class="pill done">Done · v1.1, v1.2</span></td><td>Import buildings for any place on Earth from OpenStreetMap and Overture Maps (cached tiles), or load your own mesh (OBJ, PLY). Terrain from open elevation data comes with the ray tracer. Assign materials per surface, then place transmitters, receivers and routes on the map.</td></tr>
         <tr><td>Ray tracer</td><td><span class="pill wip">Next</span></td><td>GPU ray launching with exact path refinement: specular reflection, penetration through walls and windows, edge diffraction (uniform theory of diffraction) and diffuse scattering from rough surfaces, with full polarisation and antenna patterns.</td></tr>
         <tr><td>Material library</td><td><span class="pill plan">Planned</span></td><td>Frequency-dependent permittivity and conductivity per ITU-R P.2040 from 0.5 GHz into sub-THz, surface roughness, and user-defined materials.</td></tr>
         <tr><td>Coverage and site planning</td><td><span class="pill plan">Planned</span></td><td>Coverage, SINR and path-loss maps over a whole area, base-station placement studies, and per-location delay and angular spreads.</td></tr>
@@ -423,6 +429,107 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
         <tr><td>Measurement-based statistical model</td><td><span class="pill plan">Planned</span></td><td>An alternative to 3GPP built from published 0.5-150 GHz measurements: time clusters and spatial lobes, omni and directional power delay profiles, close-in reference path loss, human blockage, rain and foliage loss, bandwidths up to 1 GHz.</td></tr>
         <tr><td>Tools and integrations</td><td><span class="pill plan">Planned</span></td><td>Save and share simulation setups as one config file, a point-and-click web app, and export to network simulators such as ns-3.</td></tr>
       </tbody></table></div>
+    <h3 style="margin-top:64px">After 2.0: detailed plan</h3>
+    <p style="color:var(--mute);margin-top:10px;max-width:820px">Every module follows the same rule as today: built from published standards or measurements, tested against reference results, documented, and shipped with a demo you can run here. Click a version to see its modules.</p>
+    <details class="ver">
+      <summary><span class="vt">Version 3.0 · AI-native channel modelling</span><span class="pill plan">Planned</span><span class="vn">8 modules</span></summary>
+      <p style="color:var(--mute);margin-top:14px;max-width:820px">Make Propagon the data engine and the differentiable channel for AI in wireless: datasets, gradients, generative and neural models, all traceable back to validated physics.</p>
+      <div class="status" style="overflow-x:auto;margin-top:20px"><table>
+        <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+        <tbody>
+          <tr><td>AI datasets</td><td><span class="pill plan">Planned</span></td><td>One-line generation of large, labelled datasets: CSI, impulse responses, LOS state, positions, maps and beams, in HDF5 or NPZ, with ready PyTorch and JAX data loaders. Presets follow the 3GPP AI/ML air-interface studies (TR 38.843): CSI compression, beam management and positioning.</td></tr>
+          <tr><td>Differentiable channel</td><td><span class="pill plan">Planned</span></td><td>Gradients through the whole pipeline (geometry, materials, antennas, OFDM response) in PyTorch and JAX, so channels can sit inside end-to-end learning and inverse problems such as finding positions or materials from measurements.</td></tr>
+          <tr><td>Generative channel models</td><td><span class="pill plan">Planned</span></td><td>Diffusion and other generative models trained on Propagon and on measurements, conditioned on scenario, carrier, position and map. Sampling is orders of magnitude faster than geometric simulation, and every model is checked against the 3GPP statistics before release.</td></tr>
+          <tr><td>Neural radio maps</td><td><span class="pill plan">Planned</span></td><td>Networks trained on the ray tracer that predict coverage, path loss and angular power from a 3D map in milliseconds, plus learned radiance-field style models of one site for digital twins.</td></tr>
+          <tr><td>CSI prediction and compression</td><td><span class="pill plan">Planned</span></td><td>Reference tasks and baselines for channel prediction over time, CSI feedback compression (autoencoders, two-sided models) and beam prediction, with the 3GPP metrics (NMSE, SGCS, top-K beam accuracy).</td></tr>
+          <tr><td>Learned calibration</td><td><span class="pill plan">Planned</span></td><td>Fit model parameters and materials to measured data by gradient descent or Bayesian inference, with uncertainty, instead of hand tuning.</td></tr>
+          <tr><td>Benchmarks</td><td><span class="pill plan">Planned</span></td><td>Frozen datasets, train/test splits and leaderboards, so AI-for-wireless results from different groups can be compared fairly.</td></tr>
+          <tr><td>Model hub</td><td><span class="pill plan">Planned</span></td><td>Load pre-trained channel, radio-map and CSI models with one call, with model cards stating the training data, valid range and accuracy.</td></tr>
+        </tbody></table></div>
+    </details>
+    <details class="ver">
+      <summary><span class="vt">Propagon Link · link-level simulator</span><span class="pill plan">Separate product, planned</span><span class="vn">3 versions</span></summary>
+      <p style="color:var(--mute);margin-top:14px;max-width:820px">A full link-level simulator is a product of its own, so it gets its own package and its own version line, built on Propagon channels. Click a version to see its modules.</p>
+        <details class="ver sub">
+          <summary><span class="vt">Link 1.0 · NR physical layer</span><span class="pill plan">Planned</span><span class="vn">5 modules</span></summary>
+          <p style="color:var(--mute);margin-top:12px;max-width:820px">The core bit-level chain for 5G NR on Propagon channels.</p>
+          <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+          <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+          <tbody>
+            <tr><td>Coding</td><td><span class="pill plan">Planned</span></td><td>CRC, LDPC and polar codes with rate matching, exactly as specified in 3GPP TS 38.212.</td></tr>
+            <tr><td>Modulation and OFDM</td><td><span class="pill plan">Planned</span></td><td>QPSK to 1024-QAM, all NR numerologies, resource grids, cyclic prefix, windowing.</td></tr>
+            <tr><td>Reference signals</td><td><span class="pill plan">Planned</span></td><td>DMRS, CSI-RS, SRS and PT-RS following TS 38.211.</td></tr>
+            <tr><td>Receivers</td><td><span class="pill plan">Planned</span></td><td>LS and LMMSE channel estimation, MMSE and sphere-decoding detection, soft demapping.</td></tr>
+            <tr><td>Validation</td><td><span class="pill plan">Planned</span></td><td>BLER curves checked against published 3GPP link-level calibration results.</td></tr>
+          </tbody></table></div>
+        </details>
+        <details class="ver sub">
+          <summary><span class="vt">Link 2.0 · MIMO and adaptation</span><span class="pill plan">Planned</span><span class="vn">5 modules</span></summary>
+          <p style="color:var(--mute);margin-top:12px;max-width:820px">Multi-antenna links and everything that adapts them to the channel.</p>
+          <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+          <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+          <tbody>
+            <tr><td>MIMO precoding</td><td><span class="pill plan">Planned</span></td><td>Type I and Type II codebooks, SVD and zero-forcing, up to 8 layers.</td></tr>
+            <tr><td>Beam management</td><td><span class="pill plan">Planned</span></td><td>SSB and CSI-RS beam sweeps, hybrid beamforming for large arrays, near-field beam focusing.</td></tr>
+            <tr><td>Link adaptation and HARQ</td><td><span class="pill plan">Planned</span></td><td>CQI, PMI and RI reporting, MCS selection, HARQ with chase combining and incremental redundancy.</td></tr>
+            <tr><td>Hardware impairments</td><td><span class="pill plan">Planned</span></td><td>Phase noise, PA non-linearity, IQ imbalance, low-resolution converters, carrier and timing offsets.</td></tr>
+            <tr><td>Link-to-system abstraction</td><td><span class="pill plan">Planned</span></td><td>EESM and MIESM effective-SINR tables calibrated on the link simulator, used by Propagon System.</td></tr>
+          </tbody></table></div>
+        </details>
+        <details class="ver sub">
+          <summary><span class="vt">Link 3.0 · 6G physical layer</span><span class="pill plan">Planned</span><span class="vn">4 modules</span></summary>
+          <p style="color:var(--mute);margin-top:12px;max-width:820px">Waveforms and receivers being studied for 6G.</p>
+          <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+          <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+          <tbody>
+            <tr><td>6G waveforms</td><td><span class="pill plan">Planned</span></td><td>OTFS, AFDM and DFT-s-OFDM variants, with sub-THz and high-mobility channels.</td></tr>
+            <tr><td>Sensing waveforms</td><td><span class="pill plan">Planned</span></td><td>Joint communication and sensing: range, velocity and angle accuracy next to BLER.</td></tr>
+            <tr><td>Neural receivers</td><td><span class="pill plan">Planned</span></td><td>Trainable receivers and end-to-end learned links on the differentiable channel of Propagon 3.0.</td></tr>
+            <tr><td>RIS and NTN links</td><td><span class="pill plan">Planned</span></td><td>RIS optimisation in the loop and satellite links with Doppler pre-compensation.</td></tr>
+          </tbody></table></div>
+        </details>
+    </details>
+    <details class="ver">
+      <summary><span class="vt">Propagon System · system-level simulator</span><span class="pill plan">Separate product, planned</span><span class="vn">3 versions</span></summary>
+      <p style="color:var(--mute);margin-top:14px;max-width:820px">The network simulator is a second separate product with its own versions. It uses Propagon channels and the Propagon Link abstraction. Click a version to see its modules.</p>
+        <details class="ver sub">
+          <summary><span class="vt">System 1.0 · multi-cell networks</span><span class="pill plan">Planned</span><span class="vn">5 modules</span></summary>
+          <p style="color:var(--mute);margin-top:12px;max-width:820px">Networks of many cells and users with the KPIs 3GPP uses.</p>
+          <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+          <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+          <tbody>
+            <tr><td>Layouts</td><td><span class="pill plan">Planned</span></td><td>Hexagonal multi-site deployments with wrap-around, macro plus small cells, indoor hotspots, and real maps from Propagon 2.0.</td></tr>
+            <tr><td>Users and traffic</td><td><span class="pill plan">Planned</span></td><td>Thousands of users with spatially consistent channels; full-buffer, FTP and XR traffic.</td></tr>
+            <tr><td>Scheduling</td><td><span class="pill plan">Planned</span></td><td>Round-robin and proportional-fair schedulers, power control, link adaptation through the Link 2.0 abstraction.</td></tr>
+            <tr><td>KPIs</td><td><span class="pill plan">Planned</span></td><td>SINR, throughput and latency CDFs, cell-edge and spectral efficiency, outage.</td></tr>
+            <tr><td>Calibration</td><td><span class="pill plan">Planned</span></td><td>System-level results checked against the 3GPP calibration campaigns.</td></tr>
+          </tbody></table></div>
+        </details>
+        <details class="ver sub">
+          <summary><span class="vt">System 2.0 · mobility and advanced RAN</span><span class="pill plan">Planned</span><span class="vn">4 modules</span></summary>
+          <p style="color:var(--mute);margin-top:12px;max-width:820px">The features that make a real network move.</p>
+          <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+          <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+          <tbody>
+            <tr><td>Mobility</td><td><span class="pill plan">Planned</span></td><td>Handover with L3 filtering and time-to-trigger, beam switching, radio-link failure and ping-pong statistics.</td></tr>
+            <tr><td>Multi-user MIMO</td><td><span class="pill plan">Planned</span></td><td>User pairing, massive MIMO and cell-free operation.</td></tr>
+            <tr><td>Interference and spectrum</td><td><span class="pill plan">Planned</span></td><td>Interference coordination, carrier aggregation, dynamic TDD.</td></tr>
+            <tr><td>NTN and ISAC networks</td><td><span class="pill plan">Planned</span></td><td>Satellite and HAPS cells, and sensing coverage and accuracy across a network.</td></tr>
+          </tbody></table></div>
+        </details>
+        <details class="ver sub">
+          <summary><span class="vt">System 3.0 · 6G network digital twin</span><span class="pill plan">Planned</span><span class="vn">4 modules</span></summary>
+          <p style="color:var(--mute);margin-top:12px;max-width:820px">Whole networks on real maps, at scale.</p>
+          <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+          <thead><tr><th>Module</th><th>Status</th><th>What it will cover</th></tr></thead>
+          <tbody>
+            <tr><td>Digital twin</td><td><span class="pill plan">Planned</span></td><td>A full network on a real city map with the ray tracer, measured data and live updates.</td></tr>
+            <tr><td>Scale</td><td><span class="pill plan">Planned</span></td><td>GPU-batched abstraction and distributed runs on clusters, reproducible seeds.</td></tr>
+            <tr><td>Energy and AI-RAN</td><td><span class="pill plan">Planned</span></td><td>Energy per bit and sleep modes, AI-driven scheduling and beam management.</td></tr>
+            <tr><td>6G evaluation</td><td><span class="pill plan">Planned</span></td><td>Results in the format of the IMT-2030 (6G) evaluation guidelines; export to ns-3.</td></tr>
+          </tbody></table></div>
+        </details>
+    </details>
   </div>
 </section>
 
@@ -477,7 +584,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
     <nav aria-label="Footer">
       <a href="#thz">Technology</a><a href="#progress">Progress</a><a href="#next">Next version</a><a href="demos/">Demos</a><a href="docs/">Docs</a><a href="#cite">Publications</a><a href="#join">Contact</a>
     </nav>
-    <div class="pw"><span>Propagon © 2026</span><span>·</span><span>Powered by <b>JuliaSpace LLC</b></span></div>
+    <div class="pw"><span>Propagon © 2026</span><span>·</span><span class="pwj"><img class="jslogo" src="assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
 

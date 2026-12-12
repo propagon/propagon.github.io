@@ -138,15 +138,30 @@ function scene3d(host, o) {
   host.appendChild(cv);
   const note = document.createElement('p'); note.className = 'tick'; note.style.margin = '6px 0 0'; note.textContent = 'Drag to rotate, scroll to zoom.'; host.appendChild(note);
   const ctx = cv.getContext('2d');
-  let az = o.az ?? -35, el3 = o.el ?? 32, zoom = 1;
+  let az = o.az ?? -35, el3 = o.el ?? 32, zoom = o.zoom ?? 1;
+  let logoImg = null, P = null;
+  if (o.logo) { logoImg = { black: new Image(), white: new Image() };
+    logoImg.black.onload = logoImg.white.onload = () => draw();
+    logoImg.black.src = o.logo.black; logoImg.white.src = o.logo.white; }
   const B = o.buildings; let xs = [], ys = [], hmax = 1;
   B.forEach(b => { xs.push(...b.x); ys.push(...b.y); hmax = Math.max(hmax, b.h); });
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const cx = o.center ? o.center[0] : (Math.min(...xs) + Math.max(...xs)) / 2, cy = o.center ? o.center[1] : (Math.min(...ys) + Math.max(...ys)) / 2;
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+  function drawLogo(w) {             // the logo painted on a wall (orthographic view: affine map is exact)
+    const img = logoImg && logoImg.black; if (!img || !img.complete || !img.naturalWidth) return;
+    const ar = img.naturalHeight / img.naturalWidth, hgt = Math.min((w.h - w.b) * 0.3, w.L * 0.6 * ar, 50);
+    const wid = hgt / ar, u0 = (w.L - wid) / 2 / w.L, u1 = 1 - u0, ex = w.x1 - w.x0, ey = w.y1 - w.y0;
+    const zt = w.h - Math.min(6, (w.h - w.b) * 0.05);
+    let TL = P(w.x0 + ex * u0, w.y0 + ey * u0, zt), TR = P(w.x0 + ex * u1, w.y0 + ey * u1, zt), BL = P(w.x0 + ex * u0, w.y0 + ey * u0, zt - hgt);
+    let a1 = (TR[0] - TL[0]) / img.naturalWidth, b1 = (TR[1] - TL[1]) / img.naturalWidth;
+    const c1 = (BL[0] - TL[0]) / img.naturalHeight, d1 = (BL[1] - TL[1]) / img.naturalHeight;
+    if (a1 * d1 - b1 * c1 < 0) return;     // wall seen from behind
+    ctx.save(); ctx.setTransform(a1, b1, c1, d1, TL[0], TL[1]); ctx.drawImage(img, 0, 0); ctx.restore();
+  }
   function draw() {
     const a = az * Math.PI / 180, e = el3 * Math.PI / 180, s = zoom * 0.95 * Math.min(W, H * 1.6) / span;
     const ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
-    const P = (x, y, z) => { const u = (x - cx) * ca - (y - cy) * sa, v = (x - cx) * sa + (y - cy) * ca;
+    P = (x, y, z) => { const u = (x - cx) * ca - (y - cy) * sa, v = (x - cx) * sa + (y - cy) * ca;
       return [W / 2 + u * s, H * 0.58 - (v * se + z * ce) * s, v * ce - z * se]; };   // [sx, sy, depth]
     ctx.fillStyle = '#0a0c0f'; ctx.fillRect(0, 0, W, H);
     // ground grid
@@ -157,18 +172,38 @@ function scene3d(host, o) {
     const faces = [];
     const view = [sa * ce * 0 + Math.sin(a) * 0, 0, 0];
     B.forEach(b => { const n = b.x.length;
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n, x0 = b.x[i], y0 = b.y[i], x1 = b.x[j], y1 = b.y[j];
+      let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += b.x[i] * b.y[j] - b.x[j] * b.y[i]; }
+      const sg = ar >= 0 ? 1 : -1;                      // outward normals for either winding
+      let logoWall = -1, logoLen = 0;
+      let logoRun = null;
+      if (b.hl && logoImg) { let best = -1;     // widest east-facing wall, joining collinear edges
+        for (let i = 0; i < n; i++) { const ang = k2 => Math.atan2(b.y[(k2 + 1) % n] - b.y[k2], b.x[(k2 + 1) % n] - b.x[k2]);
+          const a0 = ang(i); let j = i; while (j - i < n - 1 && Math.abs(Math.sin(ang((j + 1) % n) - a0)) < 0.08 && Math.cos(ang((j + 1) % n) - a0) > 0) j++;
+          const e = (j + 1) % n, ex = b.x[e] - b.x[i], ey = b.y[e] - b.y[i], L = Math.hypot(ex, ey), nx = sg * ey / (L || 1);
+          const sc2 = L * Math.max(0, nx); if (sc2 > best) { best = sc2; logoWall = i; logoLen = j - i + 1; logoRun = { x0: b.x[i], y0: b.y[i], x1: b.x[e], y1: b.y[e], b: b.b, h: b.h, L }; } } }
+      for (let i = 0; i < n; i++) { if (logoWall >= 0 && i !== logoWall && ((i - logoWall + n) % n) < logoLen) continue;
+        const j = (i === logoWall ? i + logoLen : i + 1) % n, x0 = b.x[i], y0 = b.y[i], x1 = b.x[j], y1 = b.y[j];
         const pts = [P(x0, y0, b.b), P(x1, y1, b.b), P(x1, y1, b.h), P(x0, y0, b.h)];
-        const nx = y1 - y0, ny = -(x1 - x0), L = Math.hypot(nx, ny) || 1;
+        const nx = sg * (y1 - y0), ny = -sg * (x1 - x0), L = Math.hypot(nx, ny) || 1;
         const shade = 0.45 + 0.4 * Math.max(0, (nx * 0.6 + ny * 0.8) / L);
-        faces.push({ pts, d: pts.reduce((s2, p) => s2 + p[2], 0) / 4, c: shade, h: b.h }); }
-      faces.push({ pts: b.x.map((x, i) => P(x, b.y[i], b.h)), d: Math.min(...b.x.map((x, i) => P(x, b.y[i], b.h)[2])) - 1e-3, c: 1.0, h: b.h, roof: true }); });
+        faces.push({ pts, d: pts.reduce((s2, p) => s2 + p[2], 0) / 4, c: shade, h: b.h, hl: b.hl,
+                     logo: i === logoWall ? logoRun : null }); }
+      faces.push({ pts: b.x.map((x, i) => P(x, b.y[i], b.h)), d: Math.min(...b.x.map((x, i) => P(x, b.y[i], b.h)[2])) - 1e-3, c: 1.0, h: b.h, roof: true, hl: b.hl }); });
     faces.sort((p, q) => q.d - p.d);
     for (const f of faces) {
-      const t = f.h / hmax, base = [51 + 100 * t, 140 + 50 * t, 237];
-      ctx.fillStyle = `rgb(${base.map(v => Math.round(Math.min(255, v * f.c * (f.roof ? 0.75 : 0.55)))).join(',')})`;
-      ctx.strokeStyle = 'rgba(10,12,15,0.9)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); f.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      const t = f.h / hmax, base = f.hl ? [246, 244, 238] : [51 + 100 * t, 140 + 50 * t, 237];
+      const k = f.hl ? (f.roof ? 1.0 : 0.55 + 0.45 * f.c) : f.c * (f.roof ? 0.75 : 0.55);
+      ctx.fillStyle = `rgb(${base.map(v => Math.round(Math.min(255, v * k))).join(',')})`;
+      ctx.strokeStyle = f.hl ? (f.roof ? '#fbb315' : 'rgba(251,179,21,0.25)') : 'rgba(10,12,15,0.9)'; ctx.lineWidth = f.hl && f.roof ? 2 : 0.8;
+      ctx.beginPath(); f.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (f.logo) drawLogo(f.logo); }
+    if (o.pin) { const p = P(o.pin.x, o.pin.y, o.pin.z), top = p[1] - 70;
+      ctx.font = '600 21px Barlow, sans-serif'; const tw = ctx.measureText(o.pin.label).width, lw = logoImg ? 22 : 0;
+      const bw = tw + lw + 30, bx = Math.min(W - bw - 8, Math.max(8, p[0] - bw / 2)), by = Math.max(8, top - 40);
+      ctx.strokeStyle = '#fbb315'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], by + 40); ctx.stroke();
+      ctx.fillStyle = 'rgba(10,12,15,0.92)'; ctx.fillRect(bx, by, bw, 40); ctx.strokeRect(bx, by, bw, 40);
+      if (logoImg) ctx.drawImage(logoImg.white, bx + 10, by + 5, 18, 30);
+      ctx.fillStyle = '#fff'; ctx.fillText(o.pin.label, bx + 16 + lw, by + 27); }
     if (o.tx) { const p = P(o.tx[0], o.tx[1], o.tx[2]), q = P(o.tx[0], o.tx[1], 0);
       ctx.strokeStyle = '#fbb315'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
       ctx.fillStyle = '#fbb315'; ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 2 * Math.PI); ctx.fill();

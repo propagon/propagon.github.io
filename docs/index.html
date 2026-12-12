@@ -246,6 +246,9 @@ rng, dop, rd = mono.range_doppler(400e6, 512)          # range-Doppler map</code
 <pre><code>import propagon as pg
 
 scene = pg.fetch_osm(40.7484, -73.9857, radius_m=300, cache="midtown.json")  # needs internet
+scene = pg.fetch_osm_bbox(41.875, -87.635, 41.885, -87.620)  # any lat/lon box, tiles cached on disk
+doc = pg.fetch_overture(41.862, -87.632, 41.885, -87.617)    # Overture Maps (pip install pyarrow shapely)
+scene = pg.from_geojson(doc, center=(41.8685, -87.6244), radius_m=450)   # or a .geojson file
 scene = pg.from_osm("area.osm")              # .osm XML or Overpass JSON, optionally .bz2/.gz
 scene = pg.from_mesh("campus.obj")           # OBJ or PLY (ASCII or binary), metres, Z up
 scene = pg.city_grid(4, 4, block=60, street=20, height=(12, 40))
@@ -259,6 +262,8 @@ scene.to_obj("site.obj")                     # open it in Blender or any 3D view
 
 sim = pg.Simulation("UMi", fc=28e9, scene=scene)   # LOS state and indoor users from the map</code></pre>
       <ul>
+        <li><strong>Anywhere on Earth (v1.2).</strong> <code>fetch_osm_bbox</code> cuts a latitude/longitude box into tiles of a fixed global grid (0.01 degree by default) and keeps each tile in <code>~/.cache/propagon/osm</code>, so a city is downloaded once and then works offline. <code>fetch_overture</code> reads the Overture Maps buildings, which add machine-learned footprints and lidar heights to OpenStreetMap, straight from the public release; it caches an index and only downloads the parts that overlap your box. <code>from_geojson</code> loads those or any city open-data footprints (<code>height</code>, <code>num_floors</code>, <code>min_height</code>).</li>
+        <li><strong>Map credits.</strong> Show <code>pg.ATTRIBUTION["osm"]</code> or <code>pg.ATTRIBUTION["overture"]</code> with any result made from downloaded maps: both are under the Open Database License.</li>
         <li><strong>OpenStreetMap.</strong> Footprints are projected to local east-north metres around an origin (latitude, longitude). The height comes from the <code>height</code> tag, otherwise from <code>building:levels</code> (plus <code>roof:levels</code>) times <code>level_height</code> (3 m), otherwise <code>default_height</code> (10 m). <code>min_height</code> and <code>building:min_level</code> raise the base. Building parts and multipolygon outer rings are supported. <code>building:material</code> picks the wall material when it is known.</li>
         <li><strong>Materials.</strong> TR 38.901 Table 7.6.8-1 (ITU-R P.2040): concrete, brick, plasterboard, wood, floorboard, metal and three ground types, with <code>eps_r = a f^b</code> and <code>sigma = c f^d</code> and a warning outside each material's frequency range. Add your own with <code>pg.materials.register_material</code>.</li>
         <li><strong>Geometry engine.</strong> Walls and roofs are triangles (concave footprints use ear clipping). Rays are first tested against one bounding box per building, then against that building's triangles with the Moller-Trumbore test, all vectorised in NumPy. About 7,000 LOS rays over a small neighbourhood take 0.2 s in the browser.</li>
@@ -348,7 +353,7 @@ with pg.use_backend("numpy"):                            # temporary switch
     <nav aria-label="Footer">
       <a href="../#progress">Progress</a><a href="../demos/">Demos</a><a href="../docs/">Docs</a><a href="https://github.com/propagon/propagon">GitHub</a><a href="../#join">Contact</a>
     </nav>
-    <div class="pw"><span>Propagon © 2026</span><span>·</span><span>Powered by <b>JuliaSpace LLC</b></span></div>
+    <div class="pw"><span>Propagon © 2026</span><span>·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
 </body>

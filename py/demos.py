@@ -562,8 +562,11 @@ def gpu(bandwidth_mhz=400.0, n_sc=1650, rows=4, cols=8, precision="double", seed
         backends=pg.available_backends(), version=pg.__version__)
 
 
-def sitemap(source="oakland", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=28.0,
-            scenario="UMi", res=90, seed=1):
+HOME = (41.8685, -87.6244)     # 1130 S Michigan Ave, Chicago: where JuliaSpace was born
+
+
+def sitemap(source="chicago", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=28.0,
+            scenario="UMa", res=90, seed=1, radius=450.0):
     """2.0 site maps: OpenStreetMap buildings (bundled extract, a live download made
     by the page, or a generated grid city), map-based LOS from ray casting, the
     resulting path-loss map, and the LOS share by distance against the 3GPP
@@ -572,7 +575,13 @@ def sitemap(source="oakland", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=2
     from propagon import scene as S
 
     t0 = time.perf_counter()
-    if source == "grid":
+    home = None
+    if source == "chicago":
+        sc_map = S.from_geojson("/home/pyodide/data/chicago_south_loop.geojson", center=HOME,
+                                radius_m=float(radius))
+        label = "Chicago, South Loop and Grant Park (Overture Maps buildings)"
+        home = next((k for k, bd in enumerate(sc_map.buildings) if bd.name == "1130 South Michigan"), None)
+    elif source == "grid":
         sc_map = S.city_grid(4, 4, block=60, street=24, height=(12, 45), seed=int(seed))
         label = "Generated grid city"
     elif source == "live":
@@ -590,7 +599,11 @@ def sitemap(source="oakland", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=2
     y = np.linspace(cy - half, cy + half, n)
     tx = np.array([cx, cy, float(bs_h)])
     b = int(sc_map.inside(tx)[0])
-    if b >= 0:                               # centre is inside a building: mount on its roof
+    if home is not None:                     # on the JuliaSpace roof, at the edge over Michigan Ave
+        fp = sc_map.buildings[home].footprint
+        tx = np.array([fp[:, 0].max() + 1.0, fp[fp[:, 0] > fp[:, 0].max() - 3, 1].mean(),
+                       sc_map.buildings[home].top + 3.0])
+    elif b >= 0:                             # centre is inside a building: mount on its roof
         tx[2] = sc_map.buildings[b].top + 3.0
     t0 = time.perf_counter()
     los = sc_map.los_map(tx, x, y, z=1.5)
@@ -620,6 +633,8 @@ def sitemap(source="oakland", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=2
               _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc_map.buildings]
     blds = [dict(x=_f(bd.footprint[:, 0], 1), y=_f(bd.footprint[:, 1], 1), h=round(bd.top, 1),
                  b=round(bd.base, 1)) for bd in sc_map.buildings]
+    if home is not None:
+        blds[home]["hl"] = True
     s = sc_map.summary()
     return dict(label=label, x=_f(x, 1), y=_f(y, 1), pl=plm, polys=polys, buildings=blds,
                 tx=_f(tx, 1), d=mids, share=share, p3gpp=_f(p3, 3),
@@ -627,4 +642,5 @@ def sitemap(source="oakland", osm_text="", lat=0.0, lon=0.0, bs_h=12.0, fc_ghz=2
                 mean_h=round(s["mean_height_m"], 1), los_pct=round(100 * float((los == 1).mean()), 1),
                 nlos_pct=round(100 * float((los == 0).mean()), 1), in_pct=round(100 * float((los < 0).mean()), 1),
                 t_ms=round(1e3 * (t_load + t_los)), n_rays=int(out.sum()),
-                scenario=scenario, version=pg.__version__)
+                scenario=scenario, version=pg.__version__, home=home,
+                attribution=S.ATTRIBUTION["overture" if source == "chicago" else "osm"])
