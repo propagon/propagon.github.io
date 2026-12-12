@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v0.5.0 (milestone 5)</span>
+  <span class="cap">Documentation · v0.6.0 (milestone 6)</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -151,6 +151,14 @@ ris.steer(u_incident, u_reflected)        # far-field anomalous reflection
 ris.specular()                            # uncontrolled: behaves like a mirror
 ch = sim.run_ris(bs, ue, ris)             # direct paths + one path per surface</code></pre>
       <p>The surface lies in its local y-z plane and faces its local x axis; <code>orientation</code> uses the same (bearing, downtilt, slant) as antennas. Cells default to half a wavelength at <code>fc</code>, with reflection amplitude 0.9. The cascaded channel adds every cell with exact distances to the transmitter and receiver, using the unit-cell model of Tang et al. (IEEE Trans. Wireless Commun., 2021) with a cos<sup>q</sup> cell pattern. That makes it valid in the near field of large surfaces as well as the far field. It reproduces the closed-form far-field result to 10<sup>-4</sup>, and a large uniform-phase surface reflects like a mirror. <code>run_ris</code> applies the antenna patterns, polarisation, array phases and gaseous absorption, and lists the RIS path indices in <code>path_info["ris_paths"]</code>. The TX-RIS and RIS-RX links are line of sight. See the <a href="../demos/#ris" style="text-decoration:underline">RIS demo</a>.</p>
+
+      <h2 id="xlmimo">Near field and XL-MIMO</h2>
+<pre><code>arr = pg.AntennaArray(1, 512, "V", "omni", fc=28e9)
+pg.rayleigh_distance(arr)                            # 2 D^2 / lambda, here about 1.4 km
+sim = pg.Simulation("UMi", fc=28e9, spherical_waves=True,
+                    visibility=pg.Visibility(fraction=0.5, corr_length=0.4))</code></pre>
+      <p><code>spherical_waves=True</code> uses exact distances from every antenna element to the first-bounce scatterer (TX side) and the last-bounce scatterer (RX side) of every ray, and between all elements for the LOS path. Use it when users or scatterers are inside the Rayleigh distance; plane waves are exact beyond it.</p>
+      <p><code>Visibility</code> adds spatial non-stationarity at the TX array: each cluster is seen by a smooth, contiguous part of the aperture. <code>fraction</code> is the average share of the array that sees a cluster, <code>corr_length</code> the size of the regions in metres, and <code>transition</code> the softness of their edges. The LOS path is always visible. This is Propagon's own model in the spirit of the COST 2100 visibility regions; set its parameters from measurements. The TR 38.901 Release 19 non-stationarity model will follow with the Release 19 tables. See the <a href="../demos/#xlmimo" style="text-decoration:underline">XL-MIMO demo</a>.</p>
 
       <h2 id="channel">Channel</h2>
       <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>

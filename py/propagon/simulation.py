@@ -135,14 +135,19 @@ class Simulation:
     scenario: scenario name (``"UMa"``, ``"UMi"``, ``"RMa"``, ``"InH"``) or object.
     fc: carrier frequency in Hz.
     seed: master seed; the same seed and layout reproduce the same channels.
-    spherical_waves: use exact element-wise path lengths at the receiver
-        (and for the LOS path at both ends) instead of the plane-wave
-        approximation. Needed for near-field / extremely large arrays.
+    spherical_waves: use exact element-wise path lengths at both ends (to
+        the first- and last-bounce scatterers, and for the LOS path) instead
+        of the plane-wave approximation. Needed for near-field / extremely
+        large arrays.
     atmosphere: gaseous absorption (ITU-R P.676) applied to every path over
         its own length. ``"standard"`` (default) is sea level, 15 deg C and
         7.5 g/m^3 water vapour; pass a dict with ``pressure_hpa``,
         ``temperature_k`` and ``humidity_gm3`` for other weather, or
         ``None`` to switch absorption off (as in the 38.901 calibration).
+    visibility: a :class:`~propagon.xlmimo.Visibility` for spatial
+        non-stationarity across a large TX array (each cluster is seen by
+        only part of the array). ``None`` (default): every element sees
+        every cluster.
 
     TR 38.901 covers 0.5-100 GHz. Above 100 GHz (a warning says so) the
     delay/angle-spread tables are held at their 100 GHz values, the path-loss
@@ -151,7 +156,7 @@ class Simulation:
     """
 
     def __init__(self, scenario="UMa", fc: float = 3.5e9, seed: int | None = None,
-                 spherical_waves: bool = False, atmosphere="standard"):
+                 spherical_waves: bool = False, atmosphere="standard", visibility=None):
         self.scenario: Scenario = get_scenario(scenario)
         self.fc = float(fc)
         if not 0.5e9 <= self.fc <= 1e12:
@@ -162,6 +167,7 @@ class Simulation:
                           stacklevel=2)
         self.seed = seed
         self.spherical_waves = spherical_waves
+        self.visibility = visibility
         if isinstance(atmosphere, str):
             if atmosphere != "standard":
                 raise ValueError("atmosphere must be 'standard', a dict or None")
@@ -327,7 +333,7 @@ class Simulation:
                 warnings.simplefilter("ignore", ExtrapolationWarning)
                 sim = Simulation(self.scenario, fc=f, seed=self.seed,
                                  spherical_waves=self.spherical_waves,
-                                 atmosphere=self.atmosphere)
+                                 atmosphere=self.atmosphere, visibility=self.visibility)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -385,15 +391,23 @@ class Simulation:
         ph = np.exp(1j * cl.phases.reshape(R, 4))
         ik = 1.0 / np.sqrt(cl.xpr.reshape(R))
 
-        def tx_terms(uD, Rt, Et):
+        def tx_terms(uD, Rt, Et, origin=None, rt=None):
             ftt, ftp = tx_arr.field_gcs(uD, Rt)
-            tx_ph = np.exp(1j * k0 * np.einsum("...rk,...sk->...rs", uD, Et))
+            if self.spherical_waves:  # exact distance from each TX element to its scatterer
+                if origin.ndim == 1:                                  # static TX
+                    de = np.linalg.norm(scat_tx[:, None] - (origin + Et)[None], axis=-1)
+                else:                                                 # moving: (t, R, S)
+                    pe = origin[:, None] + Et                         # (t, S, 3)
+                    de = np.linalg.norm(scat_tx[None, :, None] - pe[:, None], axis=-1)
+                tx_ph = np.exp(-1j * k0 * (de - rt[..., None]))
+            else:
+                tx_ph = np.exp(1j * k0 * np.einsum("...rk,...sk->...rs", uD, Et))
             g_t = (ph[:, 0, None] * ftt + ik[:, None] * ph[:, 1, None] * ftp) * tx_ph
             g_p = (ik[:, None] * ph[:, 2, None] * ftt + ph[:, 3, None] * ftp) * tx_ph
             return g_t, g_p
 
         if not moving_tx:
-            g_t0, g_p0 = tx_terms(uD0, R_tx[0], E_tx[0])  # (R, S)
+            g_t0, g_p0 = tx_terms(uD0, R_tx[0], E_tx[0], t0p, r_tx)  # (R, S)
 
         n_p = cl.n_paths + (1 if k_lin > 0 else 0)
         off = 1 if k_lin > 0 else 0
@@ -413,7 +427,8 @@ class Simulation:
                 vt = scat_tx[None] - Ptx[ts, None, :]
                 dist_t = np.linalg.norm(vt, axis=-1)
                 drift = drift + dist_t - r_tx[None]
-                g_t, g_p = tx_terms(vt / dist_t[..., None], R_tx[ts, None], E_tx[ts])
+                g_t, g_p = tx_terms(vt / dist_t[..., None], R_tx[ts, None], E_tx[ts],
+                                    Ptx[ts], dist_t)
                 sub = "tru,trs->tus"
             else:
                 g_t, g_p = g_t0, g_p0
@@ -434,6 +449,12 @@ class Simulation:
                                             + np.einsum(sub, a_p[:, ids], gp))
                 delays[ts, p + off] = (d0 + SPEED_OF_LIGHT * tau_r[ids][None]
                                        + drift[:, ids]).mean(axis=1) / SPEED_OF_LIGHT
+
+        # ---- spatial non-stationarity at the TX array -----------------------
+        if self.visibility is not None and cl.n_paths:
+            vis = self.visibility.mask(tx_arr, cl.n_paths,
+                                       np.random.default_rng(rng.integers(2 ** 63)))
+            coeff[..., off:] *= vis.T[None, None]          # (S, paths)
 
         # ---- LOS path -------------------------------------------------------
         if k_lin > 0:
