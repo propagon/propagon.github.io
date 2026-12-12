@@ -133,14 +133,19 @@ async function overpassFetch(lat, lon, radius) {
   if (!res.ok) throw new Error('OpenStreetMap download failed (' + res.status + '), try again in a minute');
   return await res.text();
 }
+$('sm-src') && $('sm-src').addEventListener('change', () => { $('sm-sc').value = $('sm-src').value === 'chicago' ? 'UMa' : 'UMi'; });
 runner('sm-run', async () => {
   let src = $('sm-src').value;
   if (src.startsWith('city:')) { const [la, lo] = src.slice(5).split(',').map(Number); $('sm-lat').value = la; $('sm-lon').value = lo; src = 'live'; }
-  const kw = { source: src, bs_h: num('sm-h'), fc_ghz: num('sm-fc'), scenario: $('sm-sc').value, res: num('sm-res'), seed: num('sm-seed') };
+  const kw = { source: src, bs_h: num('sm-h'), fc_ghz: num('sm-fc'), scenario: $('sm-sc').value, res: num('sm-res'), seed: num('sm-seed'), radius: num('sm-rad') };
   if (src === 'live') { kw.lat = num('sm-lat'); kw.lon = num('sm-lon'); kw.osm_text = await overpassFetch(kw.lat, kw.lon, num('sm-rad')); }
   const r = await pgCall('sitemap', kw);
   kpi('sm-kpi', [[r.n_buildings, 'buildings'], [r.n_tri, 'triangles'], [r.los_pct + ' %', 'outdoor area in LOS'], [r.in_pct + ' %', 'area inside buildings'], [r.mean_h + ' m', 'mean building height'], [r.t_ms + ' ms', 'map + ' + r.n_rays + ' LOS rays'], ['v' + r.version, 'Propagon']]);
-  scene3d($('sm-c1'), { buildings: r.buildings, tx: r.tx, txLabel: 'BS ' + r.tx[2] + ' m', caption: r.label + ' · © OpenStreetMap contributors' });
+  const hb = r.home != null ? r.buildings[r.home] : null;
+  scene3d($('sm-c1'), { buildings: r.buildings, tx: r.tx, txLabel: 'BS ' + r.tx[2] + ' m', az: hb ? -145 : undefined, zoom: hb ? 1.9 : 1, center: hb ? [hb.x[0], hb.y[0] + 60] : null,
+    caption: r.label + (r.home != null ? ' · © OpenStreetMap contributors, Overture Maps Foundation' : ' · © OpenStreetMap contributors'),
+    logo: hb ? { black: '../assets/juliaspace-logo-black.png', white: '../assets/juliaspace-logo-white.png' } : null,
+    pin: hb ? { x: hb.x.reduce((a, b) => a + b) / hb.x.length, y: hb.y.reduce((a, b) => a + b) / hb.y.length, z: hb.h, label: "JuliaSpace's home · 1130 S Michigan Ave, Chicago" } : null });
   heatmap($('sm-c2'), { z: r.pl, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', reverse: true, polys: r.polys, nullLabel: 'inside a building', points: { x: [r.tx[0]], y: [r.tx[1]], name: 'base station' }, height: 420 });
   lineChart($('sm-c3'), { xLabel: 'Distance from the BS (m)', yLabel: 'LOS probability', yRange: [0, 1], series: [{ name: 'this map (ray cast)', x: r.d, y: r.share }, { name: '3GPP ' + r.scenario + ' formula', x: r.d, y: r.p3gpp, dash: true }] });
 });

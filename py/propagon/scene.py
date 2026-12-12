@@ -15,7 +15,11 @@ JSON, :func:`fetch_osm` to download around a coordinate), from meshes
 (:func:`from_mesh` for OBJ and PLY), or from :func:`city_grid`. Coordinates
 are local east-north-up metres around an origin (latitude, longitude).
 ``Simulation(scene=...)`` uses the scene for the LOS state and for indoor
-users. Map data from OpenStreetMap is (c) OpenStreetMap contributors, ODbL.
+users. Large areas: :func:`fetch_osm_bbox` downloads any lat/lon box as
+cached tiles; :func:`fetch_overture` reads Overture Maps buildings (worldwide,
+with lidar heights where available) and :func:`from_geojson` builds a scene from
+GeoJSON footprints. Map data: (c) OpenStreetMap contributors, ODbL; Overture
+Maps Foundation buildings, ODbL (see :data:`ATTRIBUTION`).
 """
 from __future__ import annotations
 
@@ -544,14 +548,22 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
     """Build a :class:`Scene` from OpenStreetMap buildings.
 
     ``src`` is a path (``.osm``, ``.json``, optionally ``.bz2``/``.gz``), the
-    XML or JSON text itself, or bytes. ``origin`` (lat, lon) defaults to the
+    XML or JSON text itself, bytes, or a list of these (tiles are merged). ``origin`` (lat, lon) defaults to the
     centre of the buildings. Heights come from ``height`` / ``building:levels``
     tags, otherwise ``default_height``. Building parts and multipolygon
     relations are supported (outer rings; courtyards are filled). ``bbox`` =
     ``(xmin, ymin, xmax, ymax)`` in local metres keeps only buildings whose
     centroid lies inside.
     """
-    nodes, ways, rels = parse_osm(src)
+    if isinstance(src, (list, tuple)):          # several files or tiles: merge, drop duplicates
+        nodes, ways, rels, seen_w, seen_r = {}, [], [], set(), set()
+        for one in src:
+            n1, w1, r1 = parse_osm(one)
+            nodes.update(n1)
+            ways += [w for w in w1 if w[0] not in seen_w and not seen_w.add(w[0])]
+            rels += [r for r in r1 if r[0] not in seen_r and not seen_r.add(r[0])]
+    else:
+        nodes, ways, rels = parse_osm(src)
     way_geom = {}
     for wid, nds, _tags, geom in ways:
         if geom is not None:
@@ -649,6 +661,281 @@ def fetch_osm(lat: float, lon: float, radius_m: float = 300.0, url: str = OVERPA
         if cache:
             Path(cache).write_text(text, encoding="utf-8")
     return from_osm(text, origin=(lat, lon), **kw)
+
+
+ATTRIBUTION = {
+    "osm": "Map data (c) OpenStreetMap contributors, available under the Open Database License (ODbL).",
+    "overture": ("Buildings (c) OpenStreetMap contributors, Overture Maps Foundation (ODbL); includes "
+                 "Microsoft Global ML Building Footprints (ODbL), Esri Community Maps and Google Open "
+                 "Buildings (CC BY 4.0) and USGS 3DEP heights where used."),
+}
+"""Attribution lines to show with scenes built from downloaded map data."""
+
+
+def _default_cache(sub):
+    base = Path.home() / ".cache" / "propagon" / sub
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def osm_tiles(south: float, west: float, north: float, east: float, tile_deg: float = 0.01):
+    """Tiles ``(s, w, n, e)`` on a fixed ``tile_deg`` grid that cover a lat/lon box.
+    The grid is global, so the same tile is reused by every box that needs it."""
+    if not (south < north and west < east):
+        raise ValueError("need south < north and west < east")
+    i0, i1 = math.floor(south / tile_deg), math.ceil(north / tile_deg)
+    j0, j1 = math.floor(west / tile_deg), math.ceil(east / tile_deg)
+    return [(round(i * tile_deg, 6), round(j * tile_deg, 6), round((i + 1) * tile_deg, 6),
+             round((j + 1) * tile_deg, 6)) for i in range(i0, i1) for j in range(j0, j1)]
+
+
+def fetch_osm_bbox(south: float, west: float, north: float, east: float, tile_deg: float = 0.01,
+                   cache_dir: str | None = None, url: str = OVERPASS_URL, max_tiles: int = 400,
+                   origin=None, **kw) -> Scene:
+    """Buildings in any lat/lon box, anywhere on Earth, from OpenStreetMap.
+
+    The box is cut into ``tile_deg`` tiles (0.01 deg is about 1.1 km north-south);
+    each tile is downloaded once from the Overpass API and kept in ``cache_dir``
+    (default ``~/.cache/propagon/osm``), so later runs and overlapping boxes work
+    offline. The origin defaults to the box centre. Remaining keywords go to
+    :func:`from_osm`. Needs internet access for tiles not yet cached."""
+    import urllib.parse
+    import urllib.request
+
+    tiles = osm_tiles(south, west, north, east, tile_deg)
+    if len(tiles) > max_tiles:
+        raise ValueError(f"{len(tiles)} tiles; raise max_tiles or tile_deg for such a large box")
+    cache = Path(cache_dir) if cache_dir else _default_cache("osm")
+    cache.mkdir(parents=True, exist_ok=True)
+    files = []
+    for s, w, n, e in tiles:
+        f = cache / f"osm_{s:+.6f}_{w:+.6f}_{tile_deg:g}.json"
+        if not f.exists():
+            q = f"[out:json][timeout:120];(way[\"building\"]({s},{w},{n},{e});" \
+                f"way[\"building:part\"]({s},{w},{n},{e});relation[\"building\"]({s},{w},{n},{e}););out geom;"
+            data = urllib.parse.urlencode({"data": q}).encode()
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": "propagon"})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                text = r.read().decode("utf-8")
+            f.write_text(text, encoding="utf-8")
+        files.append(str(f))
+    if origin is None:
+        origin = ((south + north) / 2, (west + east) / 2)
+    return from_osm(files, origin=origin, **kw)
+
+
+_OVERTURE_MATERIAL = {"brick": "brick", "concrete": "concrete", "cement_block": "concrete",
+                      "stone": "concrete", "wood": "wood", "timber": "wood", "metal": "metal",
+                      "plaster": "plasterboard", "glass": "concrete"}
+
+
+def _geojson_rings(geom):
+    if geom is None:
+        return []
+    if geom["type"] == "Polygon":
+        return [geom["coordinates"][0]]
+    if geom["type"] == "MultiPolygon":
+        return [p[0] for p in geom["coordinates"]]
+    return []
+
+
+def from_geojson(src, origin=None, default_height: float = 10.0, level_height: float = 3.0,
+                 material="concrete", use_materials: bool = True, ground_material="medium-dry-ground",
+                 bbox=None, center=None, radius_m: float | None = None) -> Scene:
+    """Build a :class:`Scene` from building footprints in GeoJSON.
+
+    ``src`` is a FeatureCollection (dict), its text, or a path (``.geojson``,
+    ``.json``, optionally ``.gz``/``.bz2``). Polygon and MultiPolygon outer rings
+    are used. Heights come from the properties ``height`` (m) or ``num_floors``
+    / ``building:levels`` times ``level_height``, the base from ``min_height`` or
+    ``min_floor``; this covers Overture Maps exports and most city open-data
+    sets. ``center`` (lat, lon) with ``radius_m`` keeps buildings whose centroid
+    is within that distance (``center`` is then also the default origin);
+    ``bbox`` = ``(xmin, ymin, xmax, ymax)`` in local metres works as in
+    :func:`from_osm`. ``Building.name`` / ``osm_id`` hold the feature's name and id.
+    """
+    doc = src if isinstance(src, dict) else json.loads(_load_text(src))
+    feats = doc["features"] if doc.get("type") == "FeatureCollection" else [doc]
+    items = []
+    for ft in feats:
+        props = ft.get("properties") or {}
+        for ring in _geojson_rings(ft.get("geometry")):
+            if len(ring) >= 4:
+                items.append((np.asarray(ring, float)[:, :2], props, ft.get("id", props.get("id", ""))))
+    if not items:
+        raise ValueError("no polygons found in the GeoJSON data")
+    if origin is None:
+        if center is not None:
+            origin = (float(center[0]), float(center[1]))
+        else:
+            allp = np.vstack([r for r, _, _ in items])
+            origin = (float(allp[:, 1].min() + allp[:, 1].max()) / 2, float(allp[:, 0].min() + allp[:, 0].max()) / 2)
+    cxy = None
+    if center is not None and radius_m is not None:
+        cxy = np.array(enu_from_latlon(np.array([center[0]]), np.array([center[1]]), origin)).ravel()
+    scene = Scene(origin=origin, ground_material=ground_material)
+    for ring, props, fid in items:
+        x, y = enu_from_latlon(ring[:, 1], ring[:, 0], origin)
+        fp = np.c_[x, y]
+        c = fp.mean(0)
+        if cxy is not None and math.hypot(c[0] - cxy[0], c[1] - cxy[1]) > radius_m:
+            continue
+        if bbox is not None and not (bbox[0] <= c[0] <= bbox[2] and bbox[1] <= c[1] <= bbox[3]):
+            continue
+        h = _parse_length(props.get("height"))
+        if h is None:
+            lv = _parse_length(props.get("num_floors") or props.get("building:levels"))
+            h = lv * level_height if lv is not None else default_height
+        base = _parse_length(props.get("min_height"))
+        if base is None:
+            mf = _parse_length(props.get("min_floor"))
+            base = mf * level_height if mf is not None else 0.0
+        if h <= base:
+            continue
+        mat = material
+        if use_materials:
+            mat = _OVERTURE_MATERIAL.get(str(props.get("facade_material") or "").lower(), material)
+        name = props.get("name") or ""
+        if not name and isinstance(props.get("names"), dict):
+            name = props["names"].get("primary") or ""
+        try:
+            scene.add_building(fp, height=h - base, base=base, material=mat, name=str(name),
+                               osm_id=str(fid), tags=dict(props))
+        except ValueError:
+            continue
+    return scene
+
+
+OVERTURE_S3 = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com"
+
+
+def overture_releases(url: str = OVERTURE_S3):
+    """Overture Maps releases available in the public bucket (newest last)."""
+    import re
+    import urllib.request
+
+    with urllib.request.urlopen(f"{url}/?list-type=2&prefix=release/&delimiter=/", timeout=60) as r:
+        text = r.read().decode()
+    return sorted(re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", text))
+
+
+class _HTTPRange:
+    """Seekable read-only file over HTTP range requests (for parquet footers and row groups)."""
+
+    def __init__(self, url, size):
+        self.url, self.size, self.pos = url, size, 0
+
+    def seek(self, off, whence=0):
+        self.pos = off if whence == 0 else (self.pos + off if whence == 1 else self.size + off)
+        return self.pos
+
+    def tell(self):
+        return self.pos
+
+    def read(self, n=-1):
+        import urllib.request
+
+        if n is None or n < 0:
+            n = self.size - self.pos
+        n = min(n, self.size - self.pos)
+        if n <= 0:
+            return b""
+        req = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + n - 1}"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+        self.pos += len(data)
+        return data
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    @property
+    def closed(self):
+        return False
+
+
+def fetch_overture(south: float, west: float, north: float, east: float, release: str | None = None,
+                   out: str | None = None, cache_dir: str | None = None, url: str = OVERTURE_S3) -> dict:
+    """Overture Maps buildings in a lat/lon box, anywhere on Earth, as GeoJSON.
+
+    Reads the public GeoParquet release directly with HTTP range requests (needs
+    ``pyarrow`` and ``shapely``: ``pip install pyarrow shapely``). The first call
+    for a release builds an index of row-group bounding boxes (one footer read
+    per file, about ten minutes) and caches it in ``cache_dir`` (default
+    ``~/.cache/propagon/overture``); later boxes only download the row groups
+    they need. Returns a FeatureCollection for :func:`from_geojson` and writes it
+    to ``out`` if given. Data: see ``ATTRIBUTION["overture"]``.
+    """
+    import re
+    import urllib.request
+
+    try:
+        import pyarrow.compute as pc
+        import pyarrow.parquet as pq
+        import shapely
+    except ImportError as e:            # pragma: no cover - optional dependency
+        raise ImportError("fetch_overture needs pyarrow and shapely: pip install pyarrow shapely") from e
+    release = release or overture_releases(url)[-1]
+    cache = Path(cache_dir) if cache_dir else _default_cache("overture")
+    cache.mkdir(parents=True, exist_ok=True)
+    idx_file = cache / f"index_{release}.json"
+    prefix = f"release/{release}/theme=buildings/type=building/"
+    if idx_file.exists():
+        index = json.loads(idx_file.read_text(encoding="utf-8"))
+    else:
+        keys, token = [], None
+        while True:
+            q = f"{url}/?list-type=2&prefix={prefix}"
+            if token:
+                import urllib.parse
+                q += "&continuation-token=" + urllib.parse.quote(token, safe="")
+            with urllib.request.urlopen(q, timeout=60) as r:
+                text = r.read().decode()
+            for blk in re.findall(r"<Contents>(.*?)</Contents>", text):
+                keys.append((re.search(r"<Key>([^<]+)", blk).group(1), int(re.search(r"<Size>(\d+)", blk).group(1))))
+            m = re.search(r"<NextContinuationToken>([^<]+)", text)
+            if not m:
+                break
+            token = m.group(1)
+        index = []
+        for key, size in keys:
+            md = pq.ParquetFile(_HTTPRange(f"{url}/{key}", size)).metadata
+            names = [md.schema.column(i).path for i in range(md.num_columns)]
+            ci = [names.index(f"bbox.{c}") for c in ("xmin", "ymin", "xmax", "ymax")]
+            groups = []
+            for g in range(md.num_row_groups):
+                rg = md.row_group(g)
+                st = [rg.column(i).statistics for i in ci]
+                groups.append([st[0].min, st[1].min, st[2].max, st[3].max])
+            index.append([key, size, groups])
+        idx_file.write_text(json.dumps(index), encoding="utf-8")
+    cols = ["id", "geometry", "bbox", "height", "min_height", "num_floors", "min_floor", "names",
+            "facade_material", "roof_material"]
+    feats = []
+    for key, size, groups in index:
+        sel = [g for g, b in enumerate(groups) if b[2] >= west and b[0] <= east and b[3] >= south and b[1] <= north]
+        if not sel:
+            continue
+        t = pq.ParquetFile(_HTTPRange(f"{url}/{key}", size)).read_row_groups(sel, columns=cols)
+        bb = t.column("bbox")
+        m = pc.and_(pc.and_(pc.greater_equal(pc.struct_field(bb, "xmax"), west), pc.less_equal(pc.struct_field(bb, "xmin"), east)),
+                    pc.and_(pc.greater_equal(pc.struct_field(bb, "ymax"), south), pc.less_equal(pc.struct_field(bb, "ymin"), north)))
+        for r in t.filter(m).to_pylist():
+            geom = shapely.geometry.mapping(shapely.from_wkb(r["geometry"]))
+            props = {k: r[k] for k in ("height", "min_height", "num_floors", "min_floor",
+                                        "facade_material", "roof_material") if r.get(k) is not None}
+            if r.get("names") and r["names"].get("primary"):
+                props["name"] = r["names"]["primary"]
+            feats.append({"type": "Feature", "id": r["id"], "properties": props,
+                          "geometry": json.loads(json.dumps(geom))})
+    doc = {"type": "FeatureCollection", "features": feats,
+           "attribution": ATTRIBUTION["overture"], "release": release}
+    if out:
+        Path(out).write_text(json.dumps(doc), encoding="utf-8")
+    return doc
 
 
 # --------------------------------------------------------------------------- #
