@@ -36,6 +36,37 @@ _C_THETA = {2: 0.430, 3: 0.594, 4: 0.697, 6: 0.788, 7: 0.847, 8: 0.889, 10: 0.95
             12: 1.104, 14: 1.1072, 15: 1.1088, 16: 1.1276, 19: 1.184, 20: 1.178, 25: 1.282}
 
 
+# Laplacian sub-path method: offsets widened by sqrt(2), ray amplitudes weighted by
+# exp(-a * sum_type |offset|); a = 0.59 keeps the expected power-weighted rms spread
+# of each angle at the cluster spread (checked in tests/test_consistency.py).
+LAPLACIAN_DECAY = 0.59
+
+SUBPATH_METHODS = ("legacy", "laplacian", "wideband")
+
+
+def ray_offsets(M: int) -> np.ndarray:
+    """Ray offsets for a 1-deg rms spread: Table 7.5-3 for 20 rays, otherwise
+    symmetric Laplacian quantiles scaled to unit rms (Propagon's extension)."""
+    if M == RAY_OFFSETS.size:
+        return RAY_OFFSETS
+    q = (np.arange(M) + 0.5) / M
+    x = np.where(q < 0.5, np.log(2 * q), -np.log(2 * (1 - q)))
+    x = x / np.sqrt(np.mean(x ** 2))
+    order = np.argsort(np.abs(x), kind="stable")
+    return x[order]
+
+
+def wideband_ray_count(c_ds: float, c_asd: float, c_zsd: float, bandwidth: float,
+                       d_h: float, d_v: float, wavelength: float, m_min: int = 20,
+                       m_max: int = 200, sparseness: float = 0.5) -> int:
+    """Number of rays per cluster, TR 38.901 eq. (7.6-8) (c_ds in s, spreads in deg)."""
+    k = sparseness
+    mt = int(np.ceil(4 * k * c_ds * bandwidth))
+    ma = int(np.ceil(4 * k * c_asd * np.pi * d_h / (180 * wavelength)))
+    mz = int(np.ceil(4 * k * c_zsd * np.pi * d_v / (180 * wavelength)))
+    return int(min(max(max(mt, 1) * max(ma, 1) * max(mz, 1), m_min), m_max))
+
+
 def _table(tab, n):
     if n in tab:
         return tab[n]
@@ -60,6 +91,7 @@ class ClusterSet:
     k_factor: float           # linear Ricean K (0 for NLOS)
     n_paths: int
     eta: np.ndarray | None = None  # (N, M, 4) polarization powers (Sec. 7.6.16) or None
+    ray_weights: np.ndarray | None = None  # (N, M) power share of each ray in its cluster
 
     @property
     def n_clusters(self):
@@ -71,6 +103,8 @@ class ClusterSet:
 
     def ray_powers(self):
         """(N, M) NLOS power per ray (sums to 1)."""
+        if self.ray_weights is not None:
+            return self.powers[:, None] * self.ray_weights
         return np.repeat(self.powers[:, None] / self.n_rays, self.n_rays, axis=1)
 
 
@@ -91,23 +125,46 @@ def polarization_powers(kappa: np.ndarray, rng: np.random.Generator) -> np.ndarr
 def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i: bool,
                       rng: np.random.Generator,
                       polarization_variability: bool = False,
-                      random_phase: bool = True) -> ClusterSet:
+                      random_phase: bool = True, subpath_method: str | None = None,
+                      wideband: dict | None = None, full_draws: bool = False) -> ClusterSet:
     """Draw clusters and rays.
 
     ``lsp`` holds linear values ``DS`` [s], ``ASD``, ``ASA``, ``ZSD``, ``ZSA``
     [deg] and ``K`` [dB]. ``los_angles`` holds ``aod``, ``zod``, ``aoa``,
     ``zoa`` of the direct path in degrees.
+
+    ``subpath_method``: ``"legacy"`` (Table 7.5-3 offsets, equal ray powers,
+    sub-clusters for the two strongest clusters), ``"laplacian"`` (offsets
+    widened by sqrt(2) and ray powers weighted towards the cluster centre) or
+    ``"wideband"`` (TR 38.901 Sec. 7.6.2.2: uniform offsets, a delay per ray,
+    unequal ray powers; ``wideband`` gives ``bandwidth``, ``d_h``, ``d_v``,
+    ``wavelength`` and optionally ``m_max`` for the ray count of eq. 7.6-8).
+    Default: the table's ``SubpathMethod`` or ``"legacy"``.
+
+    ``full_draws`` draws every per-cluster random variable for all clusters
+    before weak clusters are removed, so each variable keeps its index (used for
+    spatially consistent draws).
     """
     N = p.n_clusters
+    method = (subpath_method or (p.extra or {}).get("subpath_method") or "legacy").lower()
+    if method == "mmmagic":
+        raise NotImplementedError("the mmMAGIC sub-path model arrives with the mmMAGIC scenarios (v1.8)")
+    if method not in SUBPATH_METHODS:
+        raise ValueError(f"subpath_method must be one of {SUBPATH_METHODS}")
     M = p.n_rays
+    if method == "wideband":
+        wb = dict(wideband or {})
+        c_zsd0 = (p.extra or {}).get("c_zsd") or 3.0 / 8.0 * 10 ** p.mu["ZSD"]
+        M = wideband_ray_count(p.c_ds, p.c_asd, c_zsd0, wb.get("bandwidth", 100e6),
+                               wb.get("d_h", 0.0), wb.get("d_v", 0.0), wb.get("wavelength", 0.1),
+                               wb.get("m_min", 20), wb.get("m_max", 200))
+    offsets = ray_offsets(M)
     if N == 0:  # LOS path only (e.g. free space)
-        e = np.zeros((0, RAY_OFFSETS.size))
+        e = np.zeros((0, M))
         return ClusterSet(delays=np.zeros(0), powers=np.zeros(0), ray_delays=e,
                           ray_group=e.astype(int), aod=e, aoa=e, zod=e, zoa=e, xpr=e + 1.0,
-                          phases=np.zeros((0, RAY_OFFSETS.size, 4)),
+                          phases=np.zeros((0, M, 4)),
                           k_factor=np.inf if los else 0.0, n_paths=0)
-    if M != RAY_OFFSETS.size:
-        raise NotImplementedError("only the 20-ray 38.901 offsets are supported")
     ds = lsp["DS"]
     k_db = lsp["K"] if los else -np.inf
     k_lin = 10 ** (k_db / 10) if los else 0.0
@@ -115,10 +172,12 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     # Step 5: delays
     x = rng.random(N)
     tau = -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
+    order = np.argsort(tau, kind="stable")   # variables stay with their cluster when sorted
     tau = np.sort(tau - tau.min())
 
     # Step 6: powers
-    z = rng.standard_normal(N) * p.zeta
+    z = rng.standard_normal(N)
+    z = (z[order] if full_draws else z) * p.zeta
     pw = np.exp(-tau * (p.r_tau - 1) / (p.r_tau * ds)) * 10 ** (-z / 10)
     pw = pw / pw.sum()
     if los:
@@ -136,6 +195,14 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     pw = pw / pw.sum()
     n = tau.size
 
+    def draw(fn, *shape):
+        """rng draw for the n kept clusters (all N first with full_draws)."""
+        if full_draws:
+            return fn((N,) + shape)[order][keep_idx]
+        return fn((n,) + shape)
+
+    keep_idx = np.flatnonzero(keep)
+
     # Step 7: angles
     c_phi = _table(_C_PHI, N)
     c_theta = _table(_C_THETA, N)
@@ -146,8 +213,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
 
     def azimuth(spread, centre):
         phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
-        xs = rng.choice([-1.0, 1.0], size=n)
-        ys = rng.standard_normal(n) * spread / 7
+        xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
+        ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
         a = xs * phi_p + ys
         if los:
             a = a - a[0]
@@ -155,8 +222,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
 
     def zenith(spread, centre, offset=0.0):
         th_p = -spread * np.log(rel) / c_theta
-        xs = rng.choice([-1.0, 1.0], size=n)
-        ys = rng.standard_normal(n) * spread / 7
+        xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
+        ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
         a = xs * th_p + ys
         if los:
             a = a - a[0]
@@ -170,40 +237,70 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     zod_c = zenith(lsp["ZSD"], los_angles["zod"], p.zod_offset)
 
     # Rays, step 8: random coupling within each cluster
-    def rays(centres, scale):
-        off = np.stack([rng.permutation(RAY_OFFSETS) for _ in range(n)]) * scale
-        return centres[:, None] + off
-
-    aoa = wrap_deg(rays(aoa_c, p.c_asa))
-    aod = wrap_deg(rays(aod_c, p.c_asd))
-    zoa = fold_zenith_deg(rays(zoa_c, p.c_zsa))
     c_zsd = (p.extra or {}).get("c_zsd")
     if c_zsd is None:
         c_zsd = 3.0 / 8.0 * 10 ** p.mu["ZSD"]
-    zod = fold_zenith_deg(rays(zod_c, c_zsd))
+    scales = (p.c_asa, p.c_asd, p.c_zsa, c_zsd)
+    if method == "wideband":   # TR 38.901 eq. (7.6-5): alpha ~ U(-2, 2) per ray and angle
+        alpha = [draw(lambda sh: rng.uniform(-2.0, 2.0, size=sh), M) * c for c in scales]
+    else:
+        base = offsets * (np.sqrt(2.0) if method == "laplacian" else 1.0)
+        if full_draws:   # coupling from spatially consistent uniforms (ranked)
+            alpha = [base[np.argsort(draw(lambda sh: rng.random(sh), M), axis=1)] * c for c in scales]
+        else:
+            alpha = [np.stack([rng.permutation(base) for _ in range(n)]) * c for c in scales]
+    aoa = wrap_deg(aoa_c[:, None] + alpha[0])
+    aod = wrap_deg(aod_c[:, None] + alpha[1])
+    zoa = fold_zenith_deg(zoa_c[:, None] + alpha[2])
+    zod = fold_zenith_deg(zod_c[:, None] + alpha[3])
 
-    # Sub-clusters for the two strongest clusters, other clusters keep one delay
     ray_delays = np.repeat(tau[:, None], M, axis=1)
     group = np.zeros((n, M), dtype=int)
-    strongest = set(np.argsort(pw)[::-1][:2].tolist())
+    weights = None
     gid = 0
-    for c in range(n):
-        if c in strongest:
-            for idx, off in SUBCLUSTERS:
-                ray_delays[c, idx] += off * p.c_ds
-                group[c, idx] = gid
+    if method == "wideband":   # a delay per ray (7.6.2.2 item 2), unequal powers (7.6-6)
+        t2 = draw(lambda sh: rng.uniform(0.0, 2 * p.c_ds, size=sh), M)
+        t1 = t2 - t2.min(axis=1, keepdims=True)
+        ray_delays = ray_delays + t1
+        w = np.exp(-t1 / p.c_ds)
+        for a, c in zip(alpha, scales):
+            w = w * np.exp(-np.sqrt(2.0) * np.abs(a) / max(c, 1e-9))
+        weights = w / w.sum(axis=1, keepdims=True)
+        group = np.arange(n * M).reshape(n, M)
+        gid = n * M
+    else:
+        if method == "laplacian":
+            w = np.exp(-LAPLACIAN_DECAY * sum(np.abs(a) / max(c, 1e-9) for a, c in zip(alpha, scales)))
+            weights = w / w.sum(axis=1, keepdims=True)
+        # Sub-clusters for the two strongest clusters, other clusters keep one delay
+        strongest = set(np.argsort(pw)[::-1][:2].tolist())
+        subs = SUBCLUSTERS if M == RAY_OFFSETS.size else _subclusters(M)
+        for c in range(n):
+            if c in strongest:
+                for idx, off in subs:
+                    ray_delays[c, idx] += off * p.c_ds
+                    group[c, idx] = gid
+                    gid += 1
+            else:
+                group[c, :] = gid
                 gid += 1
-        else:
-            group[c, :] = gid
-            gid += 1
 
     # Step 9-10: XPR and initial phases
-    xpr = 10 ** ((p.xpr_mu + p.xpr_sigma * rng.standard_normal((n, M))) / 10)
-    phases = rng.uniform(-np.pi, np.pi, size=(n, M, 4))
+    xpr = 10 ** ((p.xpr_mu + p.xpr_sigma * draw(lambda sh: rng.standard_normal(sh), M)) / 10)
+    phases = draw(lambda sh: rng.uniform(-np.pi, np.pi, size=sh), M, 4)
     if not random_phase:
         phases[:] = 0.0
     eta = polarization_powers(xpr, rng) if polarization_variability else None
 
     return ClusterSet(delays=tau, powers=pw, ray_delays=ray_delays, ray_group=group,
                       aod=aod, aoa=aoa, zod=zod, zoa=zoa, xpr=xpr, phases=phases,
-                      k_factor=k_lin, n_paths=gid, eta=eta)
+                      k_factor=k_lin, n_paths=gid, eta=eta, ray_weights=weights)
+
+
+def _subclusters(M: int):
+    """Sub-cluster split for M != 20 rays in the 10:6:4 proportion of Table 7.5-5
+    (rays ordered by |offset|, so the strongest sub-cluster holds the central rays)."""
+    n1 = int(round(M * 0.5))
+    n2 = int(round(M * 0.3))
+    idx = np.arange(M)
+    return ((idx[:n1], 0.0), (idx[n1:n1 + n2], 1.28), (idx[n1 + n2:], 2.56))

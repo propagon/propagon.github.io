@@ -3,9 +3,9 @@
  "sections": [
   {
    "section": "1. Simulation parameters (`qd_simulation_parameters`)",
-   "present": 9,
+   "present": 10,
    "partial": 1,
-   "missing": 1,
+   "missing": 0,
    "total": 11,
    "items": [
     {
@@ -40,8 +40,8 @@
     },
     {
      "feature": "`autocorrelation_function` (Exp/Gauss/Comb \u00d7 150-1000 sinusoids, Disable)",
-     "status": "missing",
-     "note": "exponential only, fixed 512 sinusoids"
+     "status": "present",
+     "note": "`Simulation(autocorrelation='exp' | 'gauss' | 'comb', n_sinusoids=, sos_dims=2 | 3)`; SSF consistency off = Disable (v1.4)"
     },
     {
      "feature": "`show_progress_bars`",
@@ -627,9 +627,9 @@
   },
   {
    "section": "7. Channel builder (`qd_builder`)",
-   "present": 8,
+   "present": 16,
    "partial": 11,
-   "missing": 16,
+   "missing": 8,
    "total": 35,
    "items": [
     {
@@ -659,28 +659,28 @@
     },
     {
      "feature": "`gen_fbs_lbs` (multi-bounce, angle-matched FBS/LBS; single-bounce in baseline)",
-     "status": "partial",
-     "note": "single-bounce LBS + mirrored FBS; no angle-matched multi-bounce"
+     "status": "present",
+     "note": "`Simulation(drifting='multi', scatterer_min_distance=)`; single-bounce fallback (v1.4)"
     },
     {
      "feature": "`gen_ssf_from_scatterers` (user-supplied scatterer positions)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`pg.scatterer_channel(sim, tx, rx, scatterers, first_bounce=)` (v1.4)"
     },
     {
      "feature": "`gen_lsf_from_ssf` (recompute LSPs from paths)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`pg.channel_lsps(ch)` (v1.4)"
     },
     {
      "feature": "`add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules)",
-     "status": "missing",
-     "note": ""
+     "status": "partial",
+     "note": "`pg.add_paths(*channels, weights=)`; no GR rules yet (GR in v1.5)"
     },
     {
      "feature": "`add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths)",
-     "status": "missing",
-     "note": ""
+     "status": "partial",
+     "note": "`scatterer_channel` + `add_paths`; no position/power reference modes or SDC sub-paths"
     },
     {
      "feature": "`check_los` (LOS/GR detection states \u22122..3)",
@@ -699,8 +699,8 @@
     },
     {
      "feature": "`get_lsp_map` (8 LSP maps on x/y/z grid)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`pg.lsp_map(sim, tx, x, y, z, state=)` (v1.4)"
     },
     {
      "feature": "`get_pl` (path loss on any track / alternative plpar)",
@@ -764,8 +764,8 @@
     },
     {
      "feature": "`absTOA_offset` (ATOA)",
-     "status": "missing",
-     "note": "(ISAC has its own)"
+     "status": "present",
+     "note": "`Simulation(absolute_toa=True)`, TR 38.901 Table 7.6.9-1, spatially consistent (v1.4)"
     },
     {
      "feature": "`NumClusters`, `NumSubPaths`, `taus`, `pow`, `gain`, angles",
@@ -779,13 +779,13 @@
     },
     {
      "feature": "`pin` (initial phases per sub-path, spatially consistent)",
-     "status": "partial",
-     "note": "random, not SC"
+     "status": "present",
+     "note": "`ssf_consistency=True` (v1.4)"
     },
     {
      "feature": "`subpath_coupling` (SC random coupling of sub-paths per angle)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`ssf_consistency=True`: coupling from ranked SC uniforms (v1.4)"
     },
     {
      "feature": "`fbs_pos`, `lbs_pos` exposed",
@@ -794,13 +794,13 @@
     },
     {
      "feature": "per-cluster delay offsets SOS (`clst_dl_sos`)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "cluster delays SC with `ssf_consistency=True` (v1.4)"
     },
     {
      "feature": "`dual_mobility` builders (spatially consistent across TX positions)",
      "status": "partial",
-     "note": "moving TX supported; SC not 6-D"
+     "note": "SSF draws use reciprocal 6-D fields when the TX moves (v1.4); LSP fields still RX-only"
     },
     {
      "feature": "`split_tx` (spatial consistency across TXs of the same scenario)",
@@ -811,9 +811,9 @@
   },
   {
    "section": "8. Random generators (`qd_sos`)",
-   "present": 1,
-   "partial": 3,
-   "missing": 7,
+   "present": 3,
+   "partial": 4,
+   "missing": 4,
    "total": 11,
    "items": [
     {
@@ -833,18 +833,18 @@
     },
     {
      "feature": "Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`)",
-     "status": "missing",
-     "note": "analytic spectrum sampling"
+     "status": "partial",
+     "note": "stratified spectral sampling + least-squares spectrum fit for non-closed-form ACFs; `SoS.acf_approx`; no saved coefficient files"
     },
     {
      "feature": "`rand` (uniform), `randi` (integer), `randn`",
-     "status": "partial",
-     "note": "normal only (uniform via \u03a6)"
+     "status": "present",
+     "note": "`propagon.sos.rand/randi/randn`, `SoS.uniform/integers` (v1.4)"
     },
     {
      "feature": "6-D D2D mode (TX and RX positions, reciprocity)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`propagon.sos.DualSoS` (v1.4)"
     },
     {
      "feature": "`remove_bias`",
@@ -853,8 +853,8 @@
     },
     {
      "feature": "`acf_estimate`, `acf_2d`, `acfi`",
-     "status": "missing",
-     "note": ""
+     "status": "partial",
+     "note": "`SoS.acf_estimate`, `target_acf`; no 2-D ACF image"
     },
     {
      "feature": "`save` / `load` coefficients",
@@ -1043,9 +1043,9 @@
   },
   {
    "section": "11. Parameter table and path-loss models",
-   "present": 7,
-   "partial": 4,
-   "missing": 4,
+   "present": 10,
+   "partial": 3,
+   "missing": 2,
    "total": 15,
    "items": [
     {
@@ -1060,8 +1060,8 @@
     },
     {
      "feature": "Decorrelation distances for 8 LSPs (incl. XPR)",
-     "status": "partial",
-     "note": "all 8 in tables (v1.3); XPR field applied with SSF consistency (v1.4)"
+     "status": "present",
+     "note": "all 8 in tables (v1.3); XPR decorrelation used with SSF consistency (v1.4)"
     },
     {
      "feature": "28 inter-parameter correlations incl. XPR",
@@ -1071,12 +1071,12 @@
     {
      "feature": "Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+\u03b3, min), per-cluster AS/ES",
      "status": "partial",
-     "note": "38.901 values; no Laplacian/mmMAGIC sub-paths, no frequency-dependent cluster DS"
+     "note": "any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); mmMAGIC sub-paths and frequency-dependent per-cluster DS in v1.8"
     },
     {
      "feature": "`SC_lambda` (SSF spatial consistency)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "table `SC_lambda`, else TR 38.901 Table 7.6.3.1-2 (v1.4)"
     },
     {
      "feature": "`GR_enabled`, `GR_epsilon`",
@@ -1085,8 +1085,8 @@
     },
     {
      "feature": "`absTOA_mu/sigma/lambda` (ATOA 7.6.9)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "table keys or TR 38.901 Table 7.6.9-1 (v1.4)"
     },
     {
      "feature": "PL model `logdist`, `logdist_simple`, `constant`",
@@ -1271,9 +1271,9 @@
   },
   {
    "section": "13. Model physics (manual chapter 3)",
-   "present": 8,
-   "partial": 8,
-   "missing": 6,
+   "present": 12,
+   "partial": 7,
+   "missing": 3,
    "total": 22,
    "items": [
     {
@@ -1283,8 +1283,8 @@
     },
     {
      "feature": "3.1 SOS spatial consistency of all SSF variables (delays, powers, angles, XPR, phases, sub-path coupling)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`ssf_consistency=True` (v1.4)"
     },
     {
      "feature": "3.1.2 3-D ACF approximation (Exp/Gauss/Comb)",
@@ -1293,8 +1293,8 @@
     },
     {
      "feature": "3.1.3 D2D extension (6-D, reciprocal TX\u2194RX)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`DualSoS`, used for SSF draws with a moving TX (v1.4)"
     },
     {
      "feature": "3.2 LSF model with frequency/distance/height/elevation dependence",
@@ -1324,12 +1324,12 @@
     {
      "feature": "3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC",
      "status": "partial",
-     "note": "3GPP offsets only"
+     "note": "legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC in v1.8"
     },
     {
      "feature": "3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS)",
-     "status": "partial",
-     "note": "single-bounce LBS + FBS for moving TX"
+     "status": "present",
+     "note": "`drifting='single' | 'multi'` (v1.4)"
     },
     {
      "feature": "3.4 Spherical waves at both ends",
@@ -1373,8 +1373,8 @@
     },
     {
      "feature": "ATOA (3GPP 7.6.9)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`absolute_toa=True` (v1.4)"
     },
     {
      "feature": "Dual mobility",
@@ -1429,9 +1429,9 @@
   },
   {
    "section": "15. Tutorials and calibration",
-   "present": 4,
+   "present": 5,
    "partial": 6,
-   "missing": 9,
+   "missing": 8,
    "total": 19,
    "items": [
     {
@@ -1461,8 +1461,8 @@
     },
     {
      "feature": "T7 network setup and parameter generation (LSP maps)",
-     "status": "missing",
-     "note": ""
+     "status": "partial",
+     "note": "`lsp_map` (v1.4); network layouts in v1.7"
     },
     {
      "feature": "T8 time evolution and scenario transitions",
@@ -1491,8 +1491,8 @@
     },
     {
      "feature": "T13 spatial consistency (SSF maps)",
-     "status": "partial",
-     "note": "LSP/LOS only"
+     "status": "present",
+     "note": "SSF consistency + demo (v1.4)"
     },
     {
      "feature": "T14 dual mobility",
@@ -1533,10 +1533,10 @@
   }
  ],
  "total": {
-  "present": 64,
-  "partial": 70,
-  "missing": 145,
+  "present": 83,
+  "partial": 69,
+  "missing": 127,
   "total": 279,
-  "score": 35.5
+  "score": 42.1
  }
 }

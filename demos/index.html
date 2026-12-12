@@ -355,6 +355,32 @@
     <div class="card" style="margin-top:20px"><h4>Edited NLOS table (first 40 lines)</h4><pre id="tb-conf" style="margin:0;max-height:320px;overflow:auto;font:13px/1.6 'JetBrains Mono',monospace;color:#d5dae1">Press Run.</pre></div>
   </section>
 
+  <section class="demo" id="consistency">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Spatial consistency, v1.4</span><h2 style="margin-top:8px">Users next to each other see the same clusters</h2>
+      <p>In the plain 3GPP model every user draws its clusters independently, so two phones a metre apart can see completely different multipath. With <code>ssf_consistency=True</code> every cluster delay, power, angle, coupling, XPR and phase comes from its own spatially consistent random field (TR 38.901 Sec. 7.6.3.1):
+      <ul>
+        <li>The first chart walks a user along a street and plots the delays of the first clusters. Independent draws jump at every step; consistent ones move smoothly and decorrelate over the scenario's correlation distance.</li>
+        <li>The fields are sums of sinusoids. Choose the autocorrelation shape: exponential (TR 38.901), Gaussian, or combined (Gaussian close in, exponential further out), and compare the target with what one realisation delivers.</li>
+        <li>The map shows the delay spread of the same scenario over a 300 m square, from the same generators.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Autocorrelation<select id="sc-acf"><option value="comb" selected>Combined</option><option value="exp">Exponential</option><option value="gauss">Gaussian</option></select></label>
+      <label>Scenario<select id="sc-sc"><option value="UMa" selected>UMa</option><option value="UMi">UMi</option><option value="RMa">RMa</option></select></label>
+      <label>Carrier (GHz)<input id="sc-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>Walk (m)<input id="sc-w" type="number" value="40" min="10" max="150" step="10"></label>
+      <label>Step (m)<input id="sc-st" type="number" value="1" min="0.25" max="5" step="0.25"></label>
+      <label>Seed<input id="sc-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="sc-run">Run</button>
+    </div>
+    <div class="kpis" id="sc-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Cluster delays along the walk, independent draws</h4><div id="sc-c1"></div></div>
+      <div class="card"><h4>Cluster delays along the walk, spatially consistent</h4><div id="sc-c2"></div></div>
+      <div class="card"><h4>Autocorrelation: target, realisation, estimate</h4><div id="sc-c3"></div></div>
+      <div class="card"><h4>Delay spread map, log10(DS / 1 s), NLOS</h4><div id="sc-c4"></div></div>
+    </div>
+  </section>
+
   <!-- 4 calibration -->
   <section class="demo" id="calibration">
     <div class="demo-head"><div><span class="cap">Module · Calibration</span><h2 style="margin-top:8px">3GPP calibration</h2>

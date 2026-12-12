@@ -219,8 +219,31 @@ class Simulation:
                  polarization_variability: bool = False, near_field: str = "geometric",
                  faraday_rotation=None, scene=None, use_3gpp_baseline: bool = False,
                  absolute_delays: bool = True, random_initial_phase: bool = True,
-                 sample_density: float = 2.5):
+                 sample_density: float = 2.5, autocorrelation: str = "exp",
+                 n_sinusoids: int = 512, sos_dims: int = 2, ssf_consistency: bool = False,
+                 absolute_toa: bool = False, subpath_method: str | None = None,
+                 bandwidth: float | None = None, drifting: str = "single",
+                 scatterer_min_distance: float | None = None):
         self.scenario: Scenario = get_scenario(scenario, release)
+        if autocorrelation not in ("exp", "gauss", "comb") and not callable(autocorrelation):
+            raise ValueError("autocorrelation must be 'exp', 'gauss', 'comb' or a callable")
+        if sos_dims not in (2, 3):
+            raise ValueError("sos_dims must be 2 (horizontal plane) or 3")
+        if drifting not in ("single", "multi"):
+            raise ValueError("drifting must be 'single' or 'multi'")
+        self.autocorrelation = autocorrelation
+        self.n_sinusoids = int(n_sinusoids)
+        self.sos_dims = int(sos_dims)
+        self.ssf_consistency = bool(ssf_consistency)
+        self.absolute_toa = bool(absolute_toa)
+        if self.absolute_toa:
+            from .consistency import atoa_params
+            if atoa_params(self.scenario) is None:
+                raise ValueError(f"{self.scenario.name} has no absolute-time-of-arrival parameters")
+        self.subpath_method = subpath_method
+        self.bandwidth = bandwidth
+        self.drifting = drifting
+        self.scatterer_min_distance = scatterer_min_distance
         self.use_3gpp_baseline = bool(use_3gpp_baseline)
         self.absolute_delays = bool(absolute_delays)
         self.random_initial_phase = bool(random_initial_phase)
@@ -266,7 +289,7 @@ class Simulation:
         if faraday_rotation is None:
             faraday_rotation = bool(getattr(self.scenario, "faraday", False))
         self.faraday_rotation = bool(faraday_rotation)
-        self.fields = FieldBank(seed)
+        self.fields = FieldBank(seed, autocorrelation, self.n_sinusoids, self.sos_dims)
 
     @property
     def fc_ghz(self):
@@ -288,7 +311,9 @@ class Simulation:
         """Checksum of the simulation settings (changes when any setting changes)."""
         keys = ("fc", "seed", "spherical_waves", "near_field", "n_clusters",
                 "polarization_variability", "faraday_rotation", "use_3gpp_baseline",
-                "absolute_delays", "random_initial_phase", "sample_density")
+                "absolute_delays", "random_initial_phase", "sample_density", "autocorrelation",
+                "n_sinusoids", "sos_dims", "ssf_consistency", "absolute_toa", "subpath_method",
+                "bandwidth", "drifting", "scatterer_min_distance")
         s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
                   getattr(self.scenario, "release", None), repr(self.atmosphere),
                   repr(self.visibility)])
@@ -302,11 +327,13 @@ class Simulation:
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
 
-    def large_scale(self, tx: Transmitter, rx: Receiver, rng=None, idx=None) -> dict:
+    def large_scale(self, tx: Transmitter, rx: Receiver, rng=None, idx=None,
+                    force_state: str | None = None) -> dict:
         """LOS state, link parameters, LSPs and total loss along (part of) the track.
 
         ``idx`` selects snapshots (default: all); the state and the
-        parameters are taken at the first selected snapshot.
+        parameters are taken at the first selected snapshot. ``force_state``
+        (``"LOS"`` or ``"NLOS"``) overrides the drawn LOS state of an outdoor link.
         """
         sc = self.scenario
         rng = rng or self._link_rng(tx, rx)
@@ -343,6 +370,10 @@ class Simulation:
         los = bool(_norm_cdf(g) < p_los)
         if self.scene is not None and not indoor and not sc.indoor:
             los = bool(self.scene.is_los(Ptx[0], P[0]))   # LOS state from the map geometry
+        if force_state is not None and not indoor:
+            if force_state not in ("LOS", "NLOS"):
+                raise ValueError("force_state must be 'LOS' or 'NLOS'")
+            los = force_state == "LOS"
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
         # above 100 GHz the LSP tables are held at their 100 GHz values
         params = sc.params(state, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
@@ -532,7 +563,14 @@ class Simulation:
                                  use_3gpp_baseline=self.use_3gpp_baseline,
                                  absolute_delays=self.absolute_delays,
                                  random_initial_phase=self.random_initial_phase,
-                                 sample_density=self.sample_density)
+                                 sample_density=self.sample_density,
+                                 autocorrelation=self.autocorrelation,
+                                 n_sinusoids=self.n_sinusoids, sos_dims=self.sos_dims,
+                                 ssf_consistency=self.ssf_consistency,
+                                 absolute_toa=self.absolute_toa,
+                                 subpath_method=self.subpath_method, bandwidth=self.bandwidth,
+                                 drifting=self.drifting,
+                                 scatterer_min_distance=self.scatterer_min_distance)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -558,10 +596,28 @@ class Simulation:
         rz, rp = angles_of(dvec)   # arrival (rx -> tx)
         los_angles = dict(aod=np.rad2deg(tp), zod=np.rad2deg(tz),
                           aoa=np.rad2deg(rp), zoa=np.rad2deg(rz))
+        cl_rng, full = rng, False
+        if self.ssf_consistency:   # TR 38.901 Sec. 7.6.3.1: spatially consistent SSF draws
+            from .consistency import ssf_corr_dist
+            from .random_fields import SpatialRNG
+            lam = ssf_corr_dist(self.scenario, ls["state"])
+            if lam:
+                cl_rng = SpatialRNG(self.fields, ("ssf", tx.key, ls["state"]), p0, lam, rng,
+                                    pos_b=t0p if moving_tx else None)
+                full = True
+        wb = None
+        if (self.subpath_method or (params.extra or {}).get("subpath_method")) == "wideband":
+            lam0 = wavelength(self.fc)
+            ep = np.asarray(tx.array.with_fc(self.fc).element_positions(), dtype=float)
+            d_h = float(np.ptp(np.hypot(ep[:, 0], ep[:, 1]))) if ep.shape[0] > 1 else 0.0
+            d_v = float(np.ptp(ep[:, 2])) if ep.shape[0] > 1 else 0.0
+            wb = dict(bandwidth=self.bandwidth or 100e6, d_h=d_h, d_v=d_v, wavelength=lam0)
         cl = generate_clusters(params, ls["lsp"], ls["state"] == "LOS", los_angles,
-                               ls["o2i"], rng,
+                               ls["o2i"], cl_rng,
                                polarization_variability=self.polarization_variability,
-                               random_phase=self.random_initial_phase)
+                               random_phase=self.random_initial_phase,
+                               subpath_method=self.subpath_method, wideband=wb,
+                               full_draws=full)
 
         lam = wavelength(self.fc)
         k0 = 2 * np.pi / lam
@@ -596,6 +652,15 @@ class Simulation:
             s_ue[strong] = 1.0
             r_tx = np.maximum(np.repeat(s_trp, M) * L, 1.0)
             r = np.maximum(np.repeat(s_ue, M) * L, 1.0)
+        if self.drifting == "multi" and self.near_field != "3gpp" and not self.use_3gpp_baseline:
+            from .drifting import multi_bounce
+            dmin = self.scatterer_min_distance or rmin
+            r, r_tx, _c, single = multi_bounce(p0, t0p, uA0, uD0, L, dmin)
+            if np.any(single):  # single-bounce fallback: FBS = LBS, departure direction follows
+                lbs = p0[None] + r[single, None] * uA0[single]
+                v_s = lbs - t0p[None]
+                uD0 = uD0.copy()
+                uD0[single] = v_s / np.linalg.norm(v_s, axis=1, keepdims=True)
         scat = p0[None] + r[:, None] * uA0                 # last-bounce scatterers
         scat_tx = t0p[None] + r_tx[:, None] * uD0          # first-bounce scatterers
         group = cl.ray_group.reshape(R)
@@ -754,13 +819,20 @@ class Simulation:
             aod=np.array([_circ_mean(cl.aod.reshape(R)[ids]) for ids in members]),
             zoa=np.array([cl.zoa.reshape(R)[ids].mean() for ids in members]),
             zod=np.array([cl.zod.reshape(R)[ids].mean() for ids in members]),
-            scatterers=scat,
+            scatterers=scat, first_bounce=scat_tx,
         )
         if k_lin > 0:
             for key, val in (("power", f_los), ("aoa", los_angles["aoa"]),
                              ("aod", los_angles["aod"]), ("zoa", los_angles["zoa"]),
                              ("zod", los_angles["zod"])):
                 info[key] = np.concatenate([[val], info[key]])
+        if self.absolute_toa and ls["state"] != "LOS":
+            # TR 38.901 Sec. 7.6.9: NLOS paths arrive later by a lognormal excess delay
+            from .consistency import atoa_delay, atoa_params
+            lam = atoa_params(self.scenario)["corr_dist"]
+            g = float(np.ravel(self.fields.get(("atoa", tx.key), lam)(P[0]))[0])
+            delays = delays + atoa_delay(self.scenario, g)
+            info["atoa_delay"] = atoa_delay(self.scenario, g)
         if not self.absolute_delays:  # LOS delay -> 0
             d_los = np.linalg.norm(Ptx - P, axis=1)
             if self.use_3gpp_baseline:  # delays are frozen: remove the first LOS delay only

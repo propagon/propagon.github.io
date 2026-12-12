@@ -19,10 +19,13 @@ from . import backend, materials, scene  # noqa: F401
 from . import params, pathloss  # noqa: F401
 from .params import ScenarioParameters, read_conf  # noqa: F401
 from .scenarios.generic import GenericScenario  # noqa: F401
+from . import builder, consistency, drifting, sos  # noqa: F401
+from .builder import add_paths, channel_lsps, lsp_map, scatterer_channel  # noqa: F401
+from .sos import SoS, DualSoS  # noqa: F401
 from .materials import MATERIALS, Material, get_material  # noqa: F401
 from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_osm_bbox,  # noqa: F401
                     fetch_overture, from_geojson, from_mesh, from_osm, osm_tiles)
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
