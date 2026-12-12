@@ -93,9 +93,11 @@ function heatmap(host, o) {
   const W = 640, H = o.height || 340, m = { l: 58, r: 92, t: 16, b: 46 };
   const wrap = document.createElement('div'); wrap.style.position = 'relative'; host.appendChild(wrap);
   const cv = document.createElement('canvas'); cv.width = o.z[0].length; cv.height = o.z.length; cv.className = 'hm';
-  const flat = o.z.flat(), hi = Math.max(...flat), lo = o.floor != null ? hi - o.floor : Math.min(...flat);
+  const flat = o.z.flat().filter(v => v != null && isFinite(v)), hi = Math.max(...flat), lo = o.floor != null ? hi - o.floor : Math.min(...flat);
   const ctx = cv.getContext('2d'), img = ctx.createImageData(cv.width, cv.height);
-  o.z.forEach((row, r) => row.forEach((v, c) => { const [R, G, B] = rampColor((v - lo) / (hi - lo)); const k = ((cv.height - 1 - r) * cv.width + c) * 4; img.data.set([R, G, B, 255], k); }));
+  o.z.forEach((row, r) => row.forEach((v, c) => { const k = ((cv.height - 1 - r) * cv.width + c) * 4;
+    if (v == null || !isFinite(v)) { img.data.set([58, 63, 71, 255], k); return; }
+    const t = o.reverse ? (hi - v) / (hi - lo) : (v - lo) / (hi - lo); const [R, G, B] = rampColor(t); img.data.set([R, G, B, 255], k); }));
   ctx.putImageData(img, 0, 0);
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': o.title || '' }, wrap);
   const fo = el('foreignObject', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, svg);
@@ -107,17 +109,19 @@ function heatmap(host, o) {
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.xLabel;
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.yLabel;
   for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
+  if (o.polys) { const fx = v => Math.max(m.l, Math.min(W - m.r, X(v))), fy = v => Math.max(m.t, Math.min(H - m.b, Y(v)));
+    o.polys.forEach(([px, py]) => el('polyline', { points: px.map((v, i) => fx(v) + ',' + fy(py[i])).join(' '), fill: 'none', stroke: '#c9ced6', 'stroke-width': 0.8 }, svg)); }
   if (o.points) o.points.x.forEach((px, i) => { const cx = X(px), cy = Y(o.points.y[i]);
     el('circle', { cx, cy, r: 4.5, fill: '#0a0c0f', stroke: '#fff', 'stroke-width': 2 }, svg); });
   if (o.points && o.points.name) el('text', { x: m.l, y: H - m.b + 34, class: 'tick' }, svg).textContent = '○ ' + o.points.name;
-  el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(hi) + ' ' + (o.unit || '');
-  el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(lo);
+  el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(o.reverse ? lo : hi) + ' ' + (o.unit || '');
+  el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(o.reverse ? hi : lo);
   const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);
   svg.addEventListener('mousemove', ev => {
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
     const c = Math.floor((px - m.l) / (W - m.l - m.r) * o.z[0].length), rr = Math.floor((H - m.b - py) / (H - m.t - m.b) * o.z.length);
     if (c < 0 || rr < 0 || c >= o.z[0].length || rr >= o.z.length) { tip.style.display = 'none'; return; }
-    tip.innerHTML = `${o.xLabel.split(' (')[0]}: ${fmt(o.x[c])}<br>${o.yLabel.split(' (')[0]}: ${fmt(o.y[rr])}<br><b>${fmt(o.z[rr][c])} ${o.unit || ''}</b>`;
+    const zv = o.z[rr][c]; tip.innerHTML = `${o.xLabel.split(' (')[0]}: ${fmt(o.x[c])}<br>${o.yLabel.split(' (')[0]}: ${fmt(o.y[rr])}<br><b>${zv == null ? (o.nullLabel || 'n/a') : fmt(zv) + ' ' + (o.unit || '')}</b>`;
     tip.style.display = 'block'; tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - 170) + 'px'; tip.style.top = (ev.clientY - r.top + 10) + 'px';
   });
   svg.addEventListener('mouseleave', () => tip.style.display = 'none');
@@ -126,5 +130,58 @@ function heatmap(host, o) {
     o.y.map((y, r) => [y, ...o.z[r].filter((_, j) => j % 8 === 0)]).filter((_, r) => r % every === 0));
 }
 
-window.PGCharts = { lineChart, heatmap, PG_COLORS };
+// Extruded-building 3D view on a canvas: drag to rotate, wheel to zoom.
+function scene3d(host, o) {
+  host.innerHTML = '';
+  const cv = document.createElement('canvas'); const W = 1280, H = 680; cv.width = W; cv.height = H;
+  cv.style.width = '100%'; cv.style.cursor = 'grab'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', o.title || '3D view of the buildings');
+  host.appendChild(cv);
+  const note = document.createElement('p'); note.className = 'tick'; note.style.margin = '6px 0 0'; note.textContent = 'Drag to rotate, scroll to zoom.'; host.appendChild(note);
+  const ctx = cv.getContext('2d');
+  let az = o.az ?? -35, el3 = o.el ?? 32, zoom = 1;
+  const B = o.buildings; let xs = [], ys = [], hmax = 1;
+  B.forEach(b => { xs.push(...b.x); ys.push(...b.y); hmax = Math.max(hmax, b.h); });
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+  function draw() {
+    const a = az * Math.PI / 180, e = el3 * Math.PI / 180, s = zoom * 0.95 * Math.min(W, H * 1.6) / span;
+    const ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
+    const P = (x, y, z) => { const u = (x - cx) * ca - (y - cy) * sa, v = (x - cx) * sa + (y - cy) * ca;
+      return [W / 2 + u * s, H * 0.58 - (v * se + z * ce) * s, v * ce - z * se]; };   // [sx, sy, depth]
+    ctx.fillStyle = '#0a0c0f'; ctx.fillRect(0, 0, W, H);
+    // ground grid
+    ctx.strokeStyle = '#1d2128'; ctx.lineWidth = 1;
+    const g = Math.pow(10, Math.floor(Math.log10(span / 4))), r = span * 0.75;
+    for (let t = -r; t <= r; t += g) { let p = P(cx + t, cy - r, 0), q = P(cx + t, cy + r, 0); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      p = P(cx - r, cy + t, 0); q = P(cx + r, cy + t, 0); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+    const faces = [];
+    const view = [sa * ce * 0 + Math.sin(a) * 0, 0, 0];
+    B.forEach(b => { const n = b.x.length;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, x0 = b.x[i], y0 = b.y[i], x1 = b.x[j], y1 = b.y[j];
+        const pts = [P(x0, y0, b.b), P(x1, y1, b.b), P(x1, y1, b.h), P(x0, y0, b.h)];
+        const nx = y1 - y0, ny = -(x1 - x0), L = Math.hypot(nx, ny) || 1;
+        const shade = 0.45 + 0.4 * Math.max(0, (nx * 0.6 + ny * 0.8) / L);
+        faces.push({ pts, d: pts.reduce((s2, p) => s2 + p[2], 0) / 4, c: shade, h: b.h }); }
+      faces.push({ pts: b.x.map((x, i) => P(x, b.y[i], b.h)), d: Math.min(...b.x.map((x, i) => P(x, b.y[i], b.h)[2])) - 1e-3, c: 1.0, h: b.h, roof: true }); });
+    faces.sort((p, q) => q.d - p.d);
+    for (const f of faces) {
+      const t = f.h / hmax, base = [51 + 100 * t, 140 + 50 * t, 237];
+      ctx.fillStyle = `rgb(${base.map(v => Math.round(Math.min(255, v * f.c * (f.roof ? 0.75 : 0.55)))).join(',')})`;
+      ctx.strokeStyle = 'rgba(10,12,15,0.9)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); f.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    if (o.tx) { const p = P(o.tx[0], o.tx[1], o.tx[2]), q = P(o.tx[0], o.tx[1], 0);
+      ctx.strokeStyle = '#fbb315'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+      ctx.fillStyle = '#fbb315'; ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, 2 * Math.PI); ctx.fill();
+      ctx.font = '22px Barlow, sans-serif'; ctx.fillText(o.txLabel || 'BS', p[0] + 12, p[1] - 8); }
+    if (o.caption) { ctx.fillStyle = '#8b939e'; ctx.font = '20px Barlow, sans-serif'; ctx.fillText(o.caption, 16, H - 16); }
+  }
+  let drag = null;
+  cv.addEventListener('pointerdown', ev => { drag = [ev.clientX, ev.clientY, az, el3]; cv.setPointerCapture(ev.pointerId); cv.style.cursor = 'grabbing'; });
+  cv.addEventListener('pointermove', ev => { if (!drag) return; az = drag[2] + (ev.clientX - drag[0]) * 0.4; el3 = Math.max(8, Math.min(85, drag[3] + (ev.clientY - drag[1]) * 0.3)); draw(); });
+  cv.addEventListener('pointerup', () => { drag = null; cv.style.cursor = 'grab'; });
+  cv.addEventListener('wheel', ev => { ev.preventDefault(); zoom = Math.max(0.4, Math.min(5, zoom * (ev.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
+  draw();
+}
+
+window.PGCharts = { lineChart, heatmap, scene3d, PG_COLORS };
 })();

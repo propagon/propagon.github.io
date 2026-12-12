@@ -1,0 +1,762 @@
+"""Site-specific 3D scenes: buildings from OpenStreetMap, user meshes, materials.
+
+A :class:`Scene` holds triangles grouped into blocks (one block per building,
+or spatial groups of a user mesh), each block with an axis-aligned bounding
+box and every triangle with a material and a surface kind (wall, roof, mesh).
+It answers the geometric questions a site-specific channel needs:
+
+* line of sight between points (:meth:`Scene.is_los`, :meth:`Scene.los_map`),
+  vectorised with a bounding-box pre-filter and a Moller-Trumbore triangle test;
+* ray casting (:meth:`Scene.cast`), the building block for the ray tracer;
+* whether a point is inside a building (:meth:`Scene.inside`) and how deep.
+
+Scenes come from OpenStreetMap (:func:`from_osm` for ``.osm`` XML or Overpass
+JSON, :func:`fetch_osm` to download around a coordinate), from meshes
+(:func:`from_mesh` for OBJ and PLY), or from :func:`city_grid`. Coordinates
+are local east-north-up metres around an origin (latitude, longitude).
+``Simulation(scene=...)`` uses the scene for the LOS state and for indoor
+users. Map data from OpenStreetMap is (c) OpenStreetMap contributors, ODbL.
+"""
+from __future__ import annotations
+
+import bz2
+import gzip
+import json
+import math
+import struct
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .materials import Material, get_material
+
+EARTH_RADIUS = 6378137.0
+_WGS84_E2 = 6.69437999014e-3
+
+
+# --------------------------------------------------------------------------- #
+# Projection
+# --------------------------------------------------------------------------- #
+
+
+def enu_from_latlon(lat, lon, origin):
+    """Local east/north metres around ``origin = (lat0, lon0)`` (tangent-plane
+    approximation on the WGS84 ellipsoid; < 1 cm error over 1 km)."""
+    lat0, lon0 = origin
+    p0 = math.radians(lat0)
+    s = math.sin(p0)
+    rn = EARTH_RADIUS / math.sqrt(1 - _WGS84_E2 * s * s)              # prime vertical
+    rm = rn * (1 - _WGS84_E2) / (1 - _WGS84_E2 * s * s)               # meridian
+    x = np.radians(np.asarray(lon, dtype=float) - lon0) * rn * math.cos(p0)
+    y = np.radians(np.asarray(lat, dtype=float) - lat0) * rm
+    return x, y
+
+
+def latlon_from_enu(x, y, origin):
+    lat0, lon0 = origin
+    p0 = math.radians(lat0)
+    s = math.sin(p0)
+    rn = EARTH_RADIUS / math.sqrt(1 - _WGS84_E2 * s * s)
+    rm = rn * (1 - _WGS84_E2) / (1 - _WGS84_E2 * s * s)
+    return (lat0 + np.degrees(np.asarray(y) / rm),
+            lon0 + np.degrees(np.asarray(x) / (rn * math.cos(p0))))
+
+
+# --------------------------------------------------------------------------- #
+# Polygons
+# --------------------------------------------------------------------------- #
+
+
+def _signed_area(p):
+    x, y = p[:, 0], p[:, 1]
+    return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+
+
+def clean_polygon(p, tol=1e-6):
+    """Drop the closing vertex and repeated/collinear vertices; make it counter-clockwise."""
+    p = np.asarray(p, dtype=float)[:, :2]
+    if len(p) > 1 and np.allclose(p[0], p[-1]):
+        p = p[:-1]
+    keep = [0] + [i for i in range(1, len(p)) if np.hypot(*(p[i] - p[i - 1])) > tol]
+    p = p[keep]
+    if len(p) > 2 and np.hypot(*(p[0] - p[-1])) <= tol:
+        p = p[:-1]
+    changed = True
+    while changed and len(p) > 3:
+        changed = False
+        for i in range(len(p)):
+            a, b, c = p[i - 1], p[i], p[(i + 1) % len(p)]
+            if abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) <= tol * tol:
+                p = np.delete(p, i, axis=0)
+                changed = True
+                break
+    if len(p) >= 3 and _signed_area(p) < 0:
+        p = p[::-1]
+    return p
+
+
+def triangulate(poly):
+    """Ear-clipping triangulation of a simple counter-clockwise polygon. Returns
+    index triples."""
+    n = len(poly)
+    idx = list(range(n))
+    tris = []
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    def inside(p, a, b, c):
+        return cross(a, b, p) >= 0 and cross(b, c, p) >= 0 and cross(c, a, p) >= 0
+
+    guard = 0
+    while len(idx) > 3 and guard < 10 * n * n:
+        guard += 1
+        for k in range(len(idx)):
+            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            a, b, c = poly[i0], poly[i1], poly[i2]
+            if cross(a, b, c) <= 0:
+                continue
+            if any(inside(poly[j], a, b, c) for j in idx if j not in (i0, i1, i2)):
+                continue
+            tris.append((i0, i1, i2))
+            idx.pop(k)
+            break
+        else:  # not simple: fall back to a fan
+            break
+    for k in range(1, len(idx) - 1):
+        tris.append((idx[0], idx[k], idx[k + 1]))
+    return tris
+
+
+def points_in_polygon(pts, poly):
+    """Even-odd rule, vectorised over points ``(N, 2)``."""
+    x, y = pts[:, 0][:, None], pts[:, 1][:, None]
+    x1, y1 = poly[:, 0][None], poly[:, 1][None]
+    x2, y2 = np.roll(poly[:, 0], -1)[None], np.roll(poly[:, 1], -1)[None]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cross = ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)
+    return np.count_nonzero(cross, axis=1) % 2 == 1
+
+
+# --------------------------------------------------------------------------- #
+# Scene
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class Building:
+    """An extruded footprint: ``footprint`` (N, 2) in local metres, walls from
+    ``base`` to ``base + height``, a flat roof."""
+
+    footprint: np.ndarray
+    height: float = 10.0
+    base: float = 0.0
+    material: str | Material = "concrete"
+    roof_material: str | Material | None = None
+    name: str = ""
+    osm_id: str = ""
+    tags: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.footprint = clean_polygon(self.footprint)
+        if len(self.footprint) < 3:
+            raise ValueError("a building footprint needs at least 3 distinct vertices")
+        self.height = float(self.height)
+        self.base = float(self.base)
+
+    @property
+    def top(self):
+        return self.base + self.height
+
+    @property
+    def area(self):
+        return _signed_area(self.footprint)
+
+    def triangles(self):
+        """Wall and roof triangles ``(K, 3, 3)`` and kinds (0 wall, 1 roof)."""
+        p = self.footprint
+        q = np.roll(p, -1, axis=0)
+        z0, z1 = self.base, self.top
+        n = len(p)
+        a = np.c_[p, np.full(n, z0)]
+        b = np.c_[q, np.full(n, z0)]
+        c = np.c_[q, np.full(n, z1)]
+        d = np.c_[p, np.full(n, z1)]
+        walls = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+        roof = np.array([[[*p[i], z1], [*p[j], z1], [*p[k], z1]] for i, j, k in triangulate(p)])
+        tris = np.concatenate([walls, roof]) if len(roof) else walls
+        kinds = np.r_[np.zeros(len(walls), int), np.ones(len(roof), int)]
+        return tris, kinds
+
+
+class Scene:
+    """A 3D environment made of triangles grouped in blocks with bounding boxes.
+
+    Build it with :meth:`add_building`, :meth:`add_mesh`, :func:`from_osm`,
+    :func:`fetch_osm`, :func:`from_mesh` or :func:`city_grid`.
+    """
+
+    def __init__(self, origin=None, ground_z: float = 0.0, ground_material="medium-dry-ground"):
+        self.origin = tuple(origin) if origin is not None else None
+        self.ground_z = float(ground_z)
+        self.ground_material = get_material(ground_material)
+        self.buildings: list[Building] = []
+        self.materials: list[Material] = []
+        self._mat_index: dict[str, int] = {}
+        self._blocks: list[dict] = []        # tris, kinds, mats, building index (-1 for mesh)
+        self._packed = None
+
+    # ------------------------------------------------------------------ #
+    def _mat(self, m) -> int:
+        m = get_material(m)
+        if m.name not in self._mat_index:
+            self._mat_index[m.name] = len(self.materials)
+            self.materials.append(m)
+        return self._mat_index[m.name]
+
+    def add_building(self, footprint, height=10.0, base=0.0, material="concrete",
+                     roof_material=None, **kw) -> Building:
+        b = footprint if isinstance(footprint, Building) else Building(
+            footprint, height, base, material, roof_material, **kw)
+        tris, kinds = b.triangles()
+        mw = self._mat(b.material)
+        mr = self._mat(b.roof_material or b.material)
+        self._blocks.append(dict(tris=tris, kinds=kinds, mats=np.where(kinds == 1, mr, mw),
+                                 building=len(self.buildings)))
+        self.buildings.append(b)
+        self._packed = None
+        return b
+
+    def add_mesh(self, vertices, faces, material="concrete", group_size: int = 64):
+        """Add a triangle mesh (``vertices`` (V, 3) in local metres, ``faces``
+        (F, 3) indices). Triangles are grouped spatially into blocks of
+        ``group_size`` for the bounding-box pre-filter."""
+        v = np.asarray(vertices, dtype=float)
+        f = np.asarray(faces, dtype=int)
+        tris = v[f]
+        area = 0.5 * np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1)
+        tris = tris[area > 1e-12]
+        if not len(tris):
+            return
+        m = self._mat(material)
+        c = tris.mean(axis=1)
+        # order along a Morton-like key so groups are compact
+        lo, hi = c.min(0), c.max(0)
+        g = np.floor((c - lo) / np.maximum(hi - lo, 1e-9) * 1023).astype(np.int64)
+        key = np.zeros(len(c), np.int64)
+        for bit in range(10):
+            for ax in range(3):
+                key |= ((g[:, ax] >> bit) & 1) << (3 * bit + ax)
+        order = np.argsort(key)
+        for s in range(0, len(order), group_size):
+            sel = order[s:s + group_size]
+            self._blocks.append(dict(tris=tris[sel], kinds=np.full(len(sel), 2),
+                                     mats=np.full(len(sel), m), building=-1))
+        self._packed = None
+
+    # ------------------------------------------------------------------ #
+    @property
+    def n_triangles(self):
+        return int(sum(len(b["tris"]) for b in self._blocks))
+
+    @property
+    def n_buildings(self):
+        return len(self.buildings)
+
+    def triangles(self):
+        """All triangles ``(T, 3, 3)``, material index ``(T,)``, kind ``(T,)``
+        (0 wall, 1 roof, 2 mesh) and block index ``(T,)``."""
+        if not self._blocks:
+            return np.zeros((0, 3, 3)), np.zeros(0, int), np.zeros(0, int), np.zeros(0, int)
+        tris = np.concatenate([b["tris"] for b in self._blocks])
+        mats = np.concatenate([b["mats"] for b in self._blocks])
+        kinds = np.concatenate([b["kinds"] for b in self._blocks])
+        blk = np.concatenate([np.full(len(b["tris"]), i) for i, b in enumerate(self._blocks)])
+        return tris, mats, kinds, blk
+
+    def bounds(self):
+        """``(min xyz, max xyz)`` of all geometry."""
+        t = self.triangles()[0].reshape(-1, 3)
+        if not len(t):
+            return np.zeros(3), np.zeros(3)
+        return t.min(0), t.max(0)
+
+    def _pack(self):
+        if self._packed is None:
+            B = len(self._blocks)
+            K = max((len(b["tris"]) for b in self._blocks), default=1)
+            T = np.zeros((B, K, 3, 3))
+            valid = np.zeros((B, K), bool)
+            lo = np.zeros((B, 3))
+            hi = np.zeros((B, 3))
+            for i, b in enumerate(self._blocks):
+                n = len(b["tris"])
+                T[i, :n] = b["tris"]
+                valid[i, :n] = True
+                pts = b["tris"].reshape(-1, 3)
+                lo[i], hi[i] = pts.min(0), pts.max(0)
+            self._packed = dict(T=T, valid=valid, lo=lo, hi=hi,
+                                e1=T[:, :, 1] - T[:, :, 0], e2=T[:, :, 2] - T[:, :, 0])
+        return self._packed
+
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _slab(o, inv, lo, hi, tmax):
+        """Ray-box overlap for rays ``o + t / inv`` with t in (0, tmax): (N, B)."""
+        t1 = (lo[None] - o[:, None]) * inv[:, None]
+        t2 = (hi[None] - o[:, None]) * inv[:, None]
+        tn = np.nanmax(np.minimum(t1, t2), axis=-1)
+        tf = np.nanmin(np.maximum(t1, t2), axis=-1)
+        return (tf >= np.maximum(tn, 0.0)) & (tn <= tmax[:, None])
+
+    def cast(self, origins, directions, t_max=None, chunk: int = 2_000_000):
+        """Nearest hit of rays ``origins + t * directions`` (directions need not
+        be unit length; t is in units of ``|direction|``).
+
+        Returns ``(t, triangle_index)``; misses give ``t = inf`` and index -1.
+        Triangle indices refer to :meth:`triangles`. Hits closer than 1 mm to
+        the origin are ignored.
+        """
+        o = np.atleast_2d(np.asarray(origins, dtype=float))
+        d = np.atleast_2d(np.asarray(directions, dtype=float))
+        o, d = np.broadcast_arrays(o, d)
+        N = len(o)
+        tmax = np.full(N, np.inf) if t_max is None else np.broadcast_to(np.asarray(t_max, float), (N,)).copy()
+        t_hit = np.full(N, np.inf)
+        idx = np.full(N, -1)
+        if not self._blocks or N == 0:
+            return t_hit, idx
+        P = self._pack()
+        offs = np.cumsum([0] + [len(b["tris"]) for b in self._blocks])
+        K = P["T"].shape[1]
+        L = np.linalg.norm(d, axis=1)
+        eps = 1e-3 / np.maximum(L, 1e-12)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            inv = 1.0 / d
+        rows_per = max(1, chunk // max(len(self._blocks), 1))
+        for s in range(0, N, rows_per):
+            sl = slice(s, s + rows_per)
+            cand = self._slab(o[sl], inv[sl], P["lo"] - 1e-6, P["hi"] + 1e-6, tmax[sl])
+            ri, bi = np.nonzero(cand)
+            if not len(ri):
+                continue
+            step = max(1, chunk // (K * 3))
+            for c0 in range(0, len(ri), step):
+                r = ri[c0:c0 + step] + s
+                b = bi[c0:c0 + step]
+                e1, e2, v0 = P["e1"][b], P["e2"][b], P["T"][b, :, 0]
+                dd = d[r][:, None]
+                pv = np.cross(dd, e2)
+                det = np.einsum("ckx,ckx->ck", e1, pv)
+                ok = (np.abs(det) > 1e-14) & P["valid"][b]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    invdet = np.where(ok, 1.0 / det, 0.0)
+                    tv = o[r][:, None] - v0
+                    u = np.einsum("ckx,ckx->ck", tv, pv) * invdet
+                    qv = np.cross(tv, e1)
+                    v = np.einsum("ckx,ckx->ck", dd, qv) * invdet
+                    t = np.einsum("ckx,ckx->ck", e2, qv) * invdet
+                hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > eps[r][:, None]) & (t < tmax[r][:, None])
+                t = np.where(hit, t, np.inf)
+                k = np.argmin(t, axis=1)
+                tb = t[np.arange(len(r)), k]
+                # several candidates may share a ray: resolve with a minimum-reduction
+                order = np.lexsort((tb, r))
+                r_s, tb_s, b_s, k_s = r[order], tb[order], b[order], k[order]
+                first = np.r_[True, r_s[1:] != r_s[:-1]]
+                r_s, tb_s, b_s, k_s = r_s[first], tb_s[first], b_s[first], k_s[first]
+                better = tb_s < t_hit[r_s]
+                t_hit[r_s[better]] = tb_s[better]
+                idx[r_s[better]] = offs[b_s[better]] + k_s[better]
+        return t_hit, idx
+
+    def is_los(self, a, b):
+        """True where the straight segment ``a -> b`` is not blocked. ``a``, ``b``
+        are (3,) or (N, 3) and broadcast."""
+        a = np.atleast_2d(np.asarray(a, dtype=float))
+        b = np.atleast_2d(np.asarray(b, dtype=float))
+        a, b = np.broadcast_arrays(a, b)
+        d = b - a
+        L = np.linalg.norm(d, axis=1)
+        t, _ = self.cast(a, d, t_max=1.0 - 1e-3 / np.maximum(L, 1e-9))
+        out = ~np.isfinite(t)
+        return out if len(out) > 1 else bool(out[0])
+
+    def inside(self, points):
+        """Index of the building containing each point (-1 outdoors)."""
+        p = np.atleast_2d(np.asarray(points, dtype=float))
+        res = np.full(len(p), -1)
+        for i, bd in enumerate(self.buildings):
+            fp = bd.footprint
+            box = ((p[:, 0] >= fp[:, 0].min()) & (p[:, 0] <= fp[:, 0].max())
+                   & (p[:, 1] >= fp[:, 1].min()) & (p[:, 1] <= fp[:, 1].max())
+                   & (p[:, 2] >= bd.base) & (p[:, 2] <= bd.top) & (res < 0))
+            if box.any():
+                sel = np.nonzero(box)[0]
+                res[sel[points_in_polygon(p[sel, :2], fp)]] = i
+        return res
+
+    def depth_inside(self, point) -> float:
+        """2D distance from an indoor point to the nearest wall of its building (0 outdoors)."""
+        i = int(self.inside(point)[0])
+        if i < 0:
+            return 0.0
+        fp = self.buildings[i].footprint
+        p = np.asarray(point, float)[:2]
+        a, b = fp, np.roll(fp, -1, axis=0)
+        ab = b - a
+        t = np.clip(np.einsum("ij,ij->i", p - a, ab) / np.maximum(np.einsum("ij,ij->i", ab, ab), 1e-12), 0, 1)
+        return float(np.min(np.linalg.norm(a + t[:, None] * ab - p, axis=1)))
+
+    def los_map(self, tx, x, y, z: float = 1.5):
+        """LOS from ``tx`` to a grid of receivers at height ``z``.
+
+        Returns an int array ``(len(y), len(x))``: 1 LOS, 0 NLOS, -1 inside a building.
+        """
+        X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
+        P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
+        ins = self.inside(P) >= 0
+        los = np.zeros(len(P), int)
+        out = ~ins
+        los[out] = self.is_los(np.asarray(tx, float)[None], P[out]).astype(int) if out.any() else 0
+        los[ins] = -1
+        return los.reshape(X.shape)
+
+    # ------------------------------------------------------------------ #
+    def to_obj(self, path):
+        """Write the scene as a Wavefront OBJ with one group per material."""
+        tris, mats, _, _ = self.triangles()
+        lines = ["# Propagon scene"]
+        if self.origin:
+            lines.append(f"# origin lat lon {self.origin[0]:.8f} {self.origin[1]:.8f}")
+        lines += [f"v {x:.4f} {y:.4f} {z:.4f}" for x, y, z in tris.reshape(-1, 3)]
+        for m in np.unique(mats):
+            lines.append(f"g {self.materials[m].name}")
+            lines.append(f"usemtl {self.materials[m].name}")
+            lines += [f"f {3 * i + 1} {3 * i + 2} {3 * i + 3}" for i in np.nonzero(mats == m)[0]]
+        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def summary(self) -> dict:
+        lo, hi = self.bounds()
+        h = np.array([b.height for b in self.buildings]) if self.buildings else np.zeros(0)
+        return dict(n_buildings=self.n_buildings, n_triangles=self.n_triangles,
+                    extent_m=[float(v) for v in (hi - lo)[:2]],
+                    mean_height_m=float(h.mean()) if len(h) else 0.0,
+                    max_height_m=float(h.max()) if len(h) else 0.0,
+                    materials=[m.name for m in self.materials],
+                    origin=None if self.origin is None else [float(v) for v in self.origin])
+
+
+# --------------------------------------------------------------------------- #
+# OpenStreetMap
+# --------------------------------------------------------------------------- #
+
+
+def _parse_length(v):
+    """OSM length tag ('12', '12 m', '40 ft', "12'6\"") in metres, or None."""
+    if v is None:
+        return None
+    s = str(v).strip().lower().replace(",", ".")
+    try:
+        if s.endswith("ft"):
+            return float(s[:-2]) * 0.3048
+        if "'" in s:
+            ft, _, inch = s.partition("'")
+            return float(ft) * 0.3048 + (float(inch.strip('"') or 0) * 0.0254)
+        return float(s.rstrip("m").strip())
+    except ValueError:
+        return None
+
+
+_OSM_MATERIAL = {"concrete": "concrete", "brick": "brick", "wood": "wood", "timber_framing": "wood",
+                 "metal": "metal", "steel": "metal", "plaster": "plasterboard", "glass": "concrete"}
+
+
+def building_height(tags: dict, default_height: float = 10.0, level_height: float = 3.0):
+    """Height and base from OSM tags (``height``, ``building:levels``, ``roof:levels``,
+    ``min_height``, ``building:min_level``)."""
+    h = _parse_length(tags.get("height") or tags.get("building:height"))
+    if h is None:
+        lv = _parse_length(tags.get("building:levels") or tags.get("levels"))
+        if lv is not None:
+            h = lv * level_height + (_parse_length(tags.get("roof:levels")) or 0) * level_height
+    base = _parse_length(tags.get("min_height"))
+    if base is None:
+        ml = _parse_length(tags.get("building:min_level"))
+        base = ml * level_height if ml is not None else 0.0
+    if h is None or h <= base:
+        h = base + default_height
+    return h - base, base
+
+
+def _load_text(src):
+    if isinstance(src, (bytes, bytearray)):
+        data = bytes(src)
+    elif isinstance(src, str) and (src.lstrip().startswith("<") or src.lstrip().startswith("{")):
+        return src
+    else:
+        p = Path(src)
+        data = p.read_bytes()
+        if p.suffix == ".bz2":
+            data = bz2.decompress(data)
+        elif p.suffix == ".gz":
+            data = gzip.decompress(data)
+    return data.decode("utf-8")
+
+
+def parse_osm(src):
+    """Read OSM XML or Overpass JSON. Returns ``(nodes {id: (lat, lon)},
+    ways [(id, [node ids], tags, geometry or None)], relations [(id, members, tags)])``."""
+    text = _load_text(src)
+    nodes, ways, rels = {}, [], []
+    if text.lstrip().startswith("{"):
+        doc = json.loads(text)
+        for e in doc.get("elements", []):
+            if e["type"] == "node":
+                nodes[e["id"]] = (e["lat"], e["lon"])
+            elif e["type"] == "way":
+                geom = [(g["lat"], g["lon"]) for g in e["geometry"]] if "geometry" in e else None
+                ways.append((e["id"], e.get("nodes", []), e.get("tags", {}), geom))
+            elif e["type"] == "relation":
+                mem = [(m["type"], m["ref"], m.get("role", ""),
+                        [(g["lat"], g["lon"]) for g in m["geometry"]] if "geometry" in m else None)
+                       for m in e.get("members", [])]
+                rels.append((e["id"], mem, e.get("tags", {})))
+        return nodes, ways, rels
+    root = ET.fromstring(text)
+    for n in root.iter("node"):
+        nodes[int(n.get("id"))] = (float(n.get("lat")), float(n.get("lon")))
+    for w in root.iter("way"):
+        ways.append((int(w.get("id")), [int(nd.get("ref")) for nd in w.iter("nd")],
+                     {t.get("k"): t.get("v") for t in w.iter("tag")}, None))
+    for r in root.iter("relation"):
+        rels.append((int(r.get("id")),
+                     [(m.get("type"), int(m.get("ref")), m.get("role", ""), None) for m in r.iter("member")],
+                     {t.get("k"): t.get("v") for t in r.iter("tag")}))
+    return nodes, ways, rels
+
+
+def from_osm(src, origin=None, default_height: float = 10.0, level_height: float = 3.0,
+             material="concrete", use_osm_materials: bool = True, ground_material="medium-dry-ground",
+             bbox=None) -> Scene:
+    """Build a :class:`Scene` from OpenStreetMap buildings.
+
+    ``src`` is a path (``.osm``, ``.json``, optionally ``.bz2``/``.gz``), the
+    XML or JSON text itself, or bytes. ``origin`` (lat, lon) defaults to the
+    centre of the buildings. Heights come from ``height`` / ``building:levels``
+    tags, otherwise ``default_height``. Building parts and multipolygon
+    relations are supported (outer rings; courtyards are filled). ``bbox`` =
+    ``(xmin, ymin, xmax, ymax)`` in local metres keeps only buildings whose
+    centroid lies inside.
+    """
+    nodes, ways, rels = parse_osm(src)
+    way_geom = {}
+    for wid, nds, _tags, geom in ways:
+        if geom is not None:
+            way_geom[wid] = geom
+        else:
+            pts = [nodes[n] for n in nds if n in nodes]
+            if len(pts) == len(nds):
+                way_geom[wid] = pts
+    shapes = []   # (latlon ring, tags, id)
+    parts_of = set()
+    for wid, _nds, tags, _g in ways:
+        if "building:part" in tags and tags.get("building:part") != "no":
+            parts_of.add(wid)
+    for wid, _nds, tags, _g in ways:
+        is_b = ("building" in tags and tags["building"] != "no") or wid in parts_of
+        if is_b and wid in way_geom and len(way_geom[wid]) >= 4:
+            shapes.append((way_geom[wid], tags, f"way/{wid}"))
+    for rid, members, tags in rels:
+        if tags.get("type") != "multipolygon" or not ("building" in tags or "building:part" in tags):
+            continue
+        for mtype, ref, role, geom in members:
+            if mtype != "way" or role not in ("outer", ""):
+                continue
+            g = geom or way_geom.get(ref)
+            if g and len(g) >= 4:
+                shapes.append((g, tags, f"relation/{rid}"))
+    if not shapes:
+        raise ValueError("no buildings found in the OSM data")
+    if origin is None:
+        allp = np.array([p for g, _, _ in shapes for p in g])
+        origin = (float(allp[:, 0].min() + allp[:, 0].max()) / 2, float(allp[:, 1].min() + allp[:, 1].max()) / 2)
+    scene = Scene(origin=origin, ground_material=ground_material)
+    # if a building has parts, the parts describe it: drop the outline
+    has_parts = bool(parts_of)
+    for g, tags, oid in shapes:
+        if has_parts and "building" in tags and "building:part" not in tags and _covered_by_parts(g, shapes):
+            continue
+        lat = np.array([p[0] for p in g])
+        lon = np.array([p[1] for p in g])
+        x, y = enu_from_latlon(lat, lon, origin)
+        fp = np.c_[x, y]
+        if bbox is not None:
+            c = fp.mean(0)
+            if not (bbox[0] <= c[0] <= bbox[2] and bbox[1] <= c[1] <= bbox[3]):
+                continue
+        h, base = building_height(tags, default_height, level_height)
+        mat = material
+        if use_osm_materials:
+            mat = _OSM_MATERIAL.get(str(tags.get("building:material", "")).lower(), material)
+        try:
+            scene.add_building(fp, height=h, base=base, material=mat, name=tags.get("name", ""),
+                               osm_id=oid, tags=dict(tags))
+        except ValueError:
+            continue
+    return scene
+
+
+def _covered_by_parts(ring, shapes):
+    c = np.mean(np.array(ring), axis=0)
+    for g, tags, _ in shapes:
+        if "building:part" in tags:
+            a = np.array(g)
+            if a[:, 0].min() <= c[0] <= a[:, 0].max() and a[:, 1].min() <= c[1] <= a[:, 1].max():
+                return True
+    return False
+
+
+OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+
+
+def overpass_query(lat: float, lon: float, radius_m: float = 300.0) -> str:
+    """Overpass QL for all buildings and building parts within ``radius_m``."""
+    r = float(radius_m)
+    return (f"[out:json][timeout:60];(way[\"building\"](around:{r:.0f},{lat:.7f},{lon:.7f});"
+            f"way[\"building:part\"](around:{r:.0f},{lat:.7f},{lon:.7f});"
+            f"relation[\"building\"][\"type\"=\"multipolygon\"](around:{r:.0f},{lat:.7f},{lon:.7f}););"
+            "out geom;")
+
+
+def fetch_osm(lat: float, lon: float, radius_m: float = 300.0, url: str = OVERPASS_URL,
+              cache: str | None = None, **kw) -> Scene:
+    """Download buildings around (``lat``, ``lon``) from the Overpass API and
+    build a scene with the origin at that point. ``cache`` names a file to
+    save the response to (and to reuse if it exists). Needs internet access."""
+    import urllib.parse
+    import urllib.request
+
+    if cache and Path(cache).exists():
+        text = Path(cache).read_text(encoding="utf-8")
+    else:
+        data = urllib.parse.urlencode({"data": overpass_query(lat, lon, radius_m)}).encode()
+        req = urllib.request.Request(url, data=data, headers={"User-Agent": "propagon"})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            text = r.read().decode("utf-8")
+        if cache:
+            Path(cache).write_text(text, encoding="utf-8")
+    return from_osm(text, origin=(lat, lon), **kw)
+
+
+# --------------------------------------------------------------------------- #
+# Meshes and generated cities
+# --------------------------------------------------------------------------- #
+
+
+def read_obj(path):
+    """Vertices and triangle faces of a Wavefront OBJ (polygons are fan-split)."""
+    v, f = [], []
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.split()
+        if not s:
+            continue
+        if s[0] == "v":
+            v.append([float(c) for c in s[1:4]])
+        elif s[0] == "f":
+            ids = [int(t.split("/")[0]) for t in s[1:]]
+            ids = [i - 1 if i > 0 else len(v) + i for i in ids]
+            f += [[ids[0], ids[k], ids[k + 1]] for k in range(1, len(ids) - 1)]
+    return np.array(v, float), np.array(f, int).reshape(-1, 3)
+
+
+def read_ply(path):
+    """Vertices and triangle faces of an ASCII or binary little/big-endian PLY."""
+    raw = Path(path).read_bytes()
+    end = raw.index(b"end_header") + len(b"end_header")
+    end = raw.index(b"\n", end) + 1
+    header = raw[:end].decode("ascii", errors="replace").splitlines()
+    fmt = next(h.split()[1] for h in header if h.startswith("format"))
+    elems, cur = [], None
+    for h in header:
+        s = h.split()
+        if s and s[0] == "element":
+            cur = [s[1], int(s[2]), []]
+            elems.append(cur)
+        elif s and s[0] == "property" and cur is not None:
+            cur[2].append(s[1:])
+    types = {"char": "b", "int8": "b", "uchar": "B", "uint8": "B", "short": "h", "int16": "h",
+             "ushort": "H", "uint16": "H", "int": "i", "int32": "i", "uint": "I", "uint32": "I",
+             "float": "f", "float32": "f", "double": "d", "float64": "d"}
+    verts, faces = None, []
+    if fmt == "ascii":
+        rows = raw[end:].decode("ascii").split("\n")
+        k = 0
+        for name, n, props in elems:
+            if name == "vertex":
+                verts = np.array([[float(x) for x in rows[k + i].split()[:3]] for i in range(n)])
+            elif name == "face":
+                for i in range(n):
+                    s = [int(x) for x in rows[k + i].split()]
+                    ids = s[1:1 + s[0]]
+                    faces += [[ids[0], ids[j], ids[j + 1]] for j in range(1, len(ids) - 1)]
+            k += n
+    else:
+        bo = "<" if "little" in fmt else ">"
+        off = end
+        for name, n, props in elems:
+            if name == "face" or any(p[0] == "list" for p in props):
+                for _ in range(n):
+                    for p in props:
+                        if p[0] == "list":
+                            cnt_t, it = types[p[1]], types[p[2]]
+                            (cnt,) = struct.unpack_from(bo + cnt_t, raw, off)
+                            off += struct.calcsize(cnt_t)
+                            ids = struct.unpack_from(bo + it * cnt, raw, off)
+                            off += struct.calcsize(it) * cnt
+                            if name == "face":
+                                faces += [[ids[0], ids[j], ids[j + 1]] for j in range(1, len(ids) - 1)]
+                        else:
+                            off += struct.calcsize(types[p[0]])
+            else:
+                dt = np.dtype([(p[-1], bo + types[p[0]]) for p in props])
+                arr = np.frombuffer(raw, dtype=dt, count=n, offset=off)
+                off += dt.itemsize * n
+                if name == "vertex":
+                    verts = np.c_[arr["x"], arr["y"], arr["z"]].astype(float)
+    return verts, np.array(faces, int).reshape(-1, 3)
+
+
+def from_mesh(path, material="concrete", scale: float = 1.0, offset=(0.0, 0.0, 0.0),
+              z_up: bool = True, origin=None) -> Scene:
+    """Scene from an OBJ or PLY mesh in metres. ``z_up=False`` converts a
+    Y-up model (common in Blender/glTF exports) to Z-up."""
+    p = Path(path)
+    v, f = read_ply(p) if p.suffix.lower() == ".ply" else read_obj(p)
+    if not z_up:
+        v = v[:, [0, 2, 1]] * np.array([1, -1, 1])
+    v = v * scale + np.asarray(offset, float)
+    s = Scene(origin=origin)
+    s.add_mesh(v, f, material=material)
+    return s
+
+
+def city_grid(n_x: int = 4, n_y: int = 4, block: float = 60.0, street: float = 20.0,
+              height=(12.0, 40.0), seed: int | None = 0, material="concrete") -> Scene:
+    """A Manhattan-style grid of rectangular blocks, ``block`` metres wide,
+    separated by ``street`` metre streets, centred on the origin. ``height`` is
+    a fixed value or a (min, max) range drawn uniformly per block."""
+    rng = np.random.default_rng(seed)
+    s = Scene()
+    pitch = block + street
+    x0 = -(n_x * pitch - street) / 2
+    y0 = -(n_y * pitch - street) / 2
+    for i in range(n_x):
+        for j in range(n_y):
+            h = float(rng.uniform(*height)) if np.ndim(height) else float(height)
+            x, y = x0 + i * pitch, y0 + j * pitch
+            s.add_building([[x, y], [x + block, y], [x + block, y + block], [x, y + block]],
+                           height=h, material=material, name=f"block {i},{j}")
+    return s

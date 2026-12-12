@@ -182,6 +182,13 @@ class Simulation:
     faraday_rotation: rotate the polarization of every path by the Faraday
         angle psi = 108 / f^2 deg (TR 38.811 Sec. 6.8.2). ``None`` (default)
         turns it on for satellite (NTN) scenarios only.
+    scene: a :class:`propagon.scene.Scene` (map of the site). Outdoor links
+        then take their LOS state from the map geometry (straight path
+        blocked or not) instead of the LOS probability, and a receiver
+        standing inside a mapped building becomes an O2I user whose indoor
+        distance is its distance to the nearest wall. Path loss, spreads and
+        clusters still follow the scenario's statistics; ray-traced paths
+        come with the 2.0 ray tracer.
 
     NTN scenarios (TR 38.811, e.g. ``"NTN-Urban"``) take their gaseous
     absorption on the slant path from the scenario (eq. 6.6-8) instead of
@@ -197,8 +204,9 @@ class Simulation:
                  spherical_waves: bool = False, atmosphere="standard", visibility=None,
                  release: int | None = None, n_clusters=None,
                  polarization_variability: bool = False, near_field: str = "geometric",
-                 faraday_rotation=None):
+                 faraday_rotation=None, scene=None):
         self.scenario: Scenario = get_scenario(scenario, release)
+        self.scene = scene
         self.fc = float(fc)
         if not 0.5e9 <= self.fc <= 1e12:
             raise ValueError("fc must be between 0.5 GHz and 1 THz")
@@ -269,11 +277,17 @@ class Simulation:
         h_ut = P[:, 2]
 
         indoor = bool(rx.indoor) and not sc.indoor
+        in_scene = (self.scene is not None and not sc.indoor
+                    and int(self.scene.inside(P[0])[0]) >= 0)
+        if in_scene:  # the receiver stands inside a building of the map
+            indoor = True
         bel = indoor and getattr(sc, "o2i_mode", None) == "bel"
         if bel:  # NTN: outdoor LOS/NLOS state plus building entry loss
             indoor = False
         if indoor:
             d_in = rx.d2d_in
+            if d_in is None and in_scene:
+                d_in = self.scene.depth_inside(P[0])
             if d_in is None:
                 dmax = 10.0 if (sc.name == "SMa" and rx.building == "residential") else sc.d_in_max
                 d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
@@ -283,6 +297,8 @@ class Simulation:
         p_los = float(sc.los_probability(d2d_out0, h_ut[0], h_bs=h_bs[0]))
         g = self.fields.get(("los", tx.key), sc.los_corr_dist)(P[0])
         los = bool(_norm_cdf(g) < p_los)
+        if self.scene is not None and not indoor and not sc.indoor:
+            los = bool(self.scene.is_los(Ptx[0], P[0]))   # LOS state from the map geometry
         state = "O2I" if indoor else ("LOS" if los else "NLOS")
         # above 100 GHz the LSP tables are held at their 100 GHz values
         params = sc.params(state, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))

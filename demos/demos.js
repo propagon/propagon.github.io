@@ -1,5 +1,5 @@
 // Wires the demo controls to Python functions in py/demos.py.
-const { lineChart, heatmap } = window.PGCharts;
+const { lineChart, heatmap, scene3d } = window.PGCharts;
 const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 
@@ -125,6 +125,22 @@ runner('nt-run', async () => {
   lineChart($('nt-c3'), { xLabel: 'Elevation (deg)', yLabel: 'Path loss (dB)', unit: 'dB', series: [{ name: 'free space', x: r.e, y: r.fspl, dash: true }, { name: 'LOS (+gas, scint.)', x: r.e, y: r.los_pl }, { name: 'NLOS (+clutter)', x: r.e, y: r.nlos_pl }] });
   const nm = { dense_urban: 'Dense urban', urban: 'Urban', suburban_rural: 'Suburban / rural' };
   lineChart($('nt-c4'), { xLabel: 'Elevation (deg)', yLabel: 'P(LOS)', yRange: [0, 1.02], series: Object.keys(r.plos).map(k => ({ name: nm[k], x: r.e, y: r.plos[k] })) });
+});
+
+async function overpassFetch(lat, lon, radius) {
+  const r = Math.round(radius), q = `[out:json][timeout:60];(way["building"](around:${r},${lat},${lon});way["building:part"](around:${r},${lat},${lon});relation["building"]["type"="multipolygon"](around:${r},${lat},${lon}););out geom;`;
+  const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  if (!res.ok) throw new Error('OpenStreetMap download failed (' + res.status + '), try again in a minute');
+  return await res.text();
+}
+runner('sm-run', async () => {
+  const src = $('sm-src').value, kw = { source: src, bs_h: num('sm-h'), fc_ghz: num('sm-fc'), scenario: $('sm-sc').value, res: num('sm-res'), seed: num('sm-seed') };
+  if (src === 'live') { kw.lat = num('sm-lat'); kw.lon = num('sm-lon'); kw.osm_text = await overpassFetch(kw.lat, kw.lon, num('sm-rad')); }
+  const r = await pgCall('sitemap', kw);
+  kpi('sm-kpi', [[r.n_buildings, 'buildings'], [r.n_tri, 'triangles'], [r.los_pct + ' %', 'outdoor area in LOS'], [r.in_pct + ' %', 'area inside buildings'], [r.mean_h + ' m', 'mean building height'], [r.t_ms + ' ms', 'map + ' + r.n_rays + ' LOS rays'], ['v' + r.version, 'Propagon']]);
+  scene3d($('sm-c1'), { buildings: r.buildings, tx: r.tx, txLabel: 'BS ' + r.tx[2] + ' m', caption: r.label + ' · © OpenStreetMap contributors' });
+  heatmap($('sm-c2'), { z: r.pl, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', reverse: true, polys: r.polys, nullLabel: 'inside a building', points: { x: [r.tx[0]], y: [r.tx[1]], name: 'base station' }, height: 420 });
+  lineChart($('sm-c3'), { xLabel: 'Distance from the BS (m)', yLabel: 'LOS probability', yRange: [0, 1], series: [{ name: 'this map (ray cast)', x: r.d, y: r.share }, { name: '3GPP ' + r.scenario + ' formula', x: r.d, y: r.p3gpp, dash: true }] });
 });
 
 runner('gp-run', async () => {

@@ -15,8 +15,10 @@ from .scenarios.tr38811 import NTN  # noqa: F401
 from . import isac  # noqa: F401
 from .isac import ISACChannel, ISACSimulation, SensingNode, SensingTarget, Wall  # noqa: F401
 
-from . import backend  # noqa: F401
+from . import backend, materials, scene  # noqa: F401
+from .materials import MATERIALS, Material, get_material  # noqa: F401
+from .scene import Building, Scene, city_grid, fetch_osm, from_mesh, from_osm  # noqa: F401
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
