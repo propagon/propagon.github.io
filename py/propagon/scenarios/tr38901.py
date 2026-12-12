@@ -223,10 +223,13 @@ class UMa(Scenario):
         pick = 12 + 3 * np.floor(u2 * n_choices)
         return np.where(use_one, 1.0, np.minimum(pick, h - 1.5))
 
-    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None):
+        """``h_bp`` overrides the UT height in the breakpoint distance only
+        (TR 38.901 Sec. 7.9.3: sensing targets use h_UT = 1.5 m there)."""
         d2d, d3d, h_ut = (np.asarray(x, dtype=float) for x in (d2d, d3d, h_ut))
-        h_e = self.effective_env_height(d2d, h_ut, u_env)
-        d_bp = 4 * (h_bs - h_e) * (h_ut - h_e) * fc * 1e9 / C
+        h_b = h_ut if h_bp is None else np.asarray(h_bp, dtype=float)
+        h_e = self.effective_env_height(d2d, h_b, u_env)
+        d_bp = 4 * (h_bs - h_e) * (h_b - h_e) * fc * 1e9 / C
         pl1 = 28.0 + 22 * _lg(d3d) + 20 * _lg(fc)
         pl2 = 28.0 + 40 * _lg(d3d) + 20 * _lg(fc) - 9 * _lg(d_bp ** 2 + (h_bs - h_ut) ** 2)
         pl_los = np.where(d2d <= d_bp, pl1, pl2)
@@ -314,10 +317,11 @@ class UMi(Scenario):
         p = 18 / d + np.exp(-d / 36) * (1 - 18 / d)
         return np.where(d <= 18, 1.0, p)
 
-    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None):
         d2d, d3d, h_ut = (np.asarray(x, dtype=float) for x in (d2d, d3d, h_ut))
         h_e = 1.0
-        d_bp = 4 * (h_bs - h_e) * (h_ut - h_e) * fc * 1e9 / C
+        h_b = h_ut if h_bp is None else np.asarray(h_bp, dtype=float)
+        d_bp = 4 * (h_bs - h_e) * (h_b - h_e) * fc * 1e9 / C
         pl1 = 32.4 + 21 * _lg(d3d) + 20 * _lg(fc)
         pl2 = 32.4 + 40 * _lg(d3d) + 20 * _lg(fc) - 9.5 * _lg(d_bp ** 2 + (h_bs - h_ut) ** 2)
         pl_los = np.where(d2d <= d_bp, pl1, pl2)
@@ -586,6 +590,7 @@ class InF(Scenario):
         self.h_c = hc if clutter_height is None else clutter_height
         self.h_bs_default = hbs
         L, W, H = hall
+        self.hall = (float(L), float(W), float(H))
         self.volume = L * W * H
         self.surface = 2 * (L * W + L * H + W * H)
         self.los_corr_dist = self.d_clutter / 2
@@ -595,9 +600,11 @@ class InF(Scenario):
         if self.variant == "HH":
             return np.ones_like(d)
         k = -self.d_clutter / np.log(1 - self.r)
-        if self.variant in ("SH", "DH"):
-            hb = self.h_bs_default if h_bs is None else h_bs
+        hb = self.h_bs_default if h_bs is None else h_bs
+        if self.variant in ("SH", "DH") and np.all(np.asarray(hb) > self.h_c):
             k = k * (self.h_c - np.asarray(h_ut, dtype=float)) / (hb - np.asarray(h_ut, dtype=float))
+        # a "BS" below the clutter (e.g. the UE end of a UE-UE link, TR 38.858)
+        # takes the low-BS (SL/DL) form, the high-BS one being undefined there
         return np.exp(-d / k)
 
     def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):

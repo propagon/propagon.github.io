@@ -126,3 +126,12 @@ runner('nt-run', async () => {
   const nm = { dense_urban: 'Dense urban', urban: 'Urban', suburban_rural: 'Suburban / rural' };
   lineChart($('nt-c4'), { xLabel: 'Elevation (deg)', yLabel: 'P(LOS)', yRange: [0, 1.02], series: Object.keys(r.plos).map(k => ({ name: nm[k], x: r.e, y: r.plos[k] })) });
 });
+
+runner('is-run', async () => {
+  const r = await pgCall('isac', { scenario: $('is-sc').value, target: $('is-tg').value, mode: $('is-mode').value, speed: num('is-v'), wall: $('is-wall').value === '1', seed: num('is-seed') });
+  kpi('is-kpi', [[r.range_m + ' m', r.mode === 'TRP-UE' ? 'bistatic range' : 'target range'], [r.doppler_hz + ' Hz', 'target Doppler'], [r.target_db + ' dB', 'target channel gain'], [r.background_db + ' dB', 'background gain'], [r.los ? 'LOS' : 'NLOS', 'sensor to target'], ['v' + r.version, 'Propagon']]);
+  heatmap($('is-c1'), { z: r.rd, x: r.dop, y: r.rng, xLabel: 'Doppler (Hz)', yLabel: r.mode === 'TRP-UE' ? 'Bistatic range (m)' : 'Range (m)', unit: 'dB', floor: 60 });
+  lineChart($('is-c2'), { xLabel: r.mode === 'TRP-UE' ? 'Bistatic range (m)' : 'Range (m)', yLabel: 'Power (dB)', unit: 'dB', series: [{ name: 'target', x: r.edges, y: r.prof.target }, { name: 'background', x: r.edges, y: r.prof.background }] });
+  lineChart($('is-c3'), { xLabel: 'Aspect angle (deg, 0 = front)', yLabel: 'RCS (dBsm)', unit: 'dBsm', series: [{ name: 'sigma_M sigma_D', x: r.az, y: r.rcs }] });
+  lineChart($('is-c4'), { xLabel: 'Coupling gain (dB), ' + r.case + ' ' + r.cal_fc + ' GHz', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'target, Propagon', x: r.cal_t, y: r.cal_q }, { name: 'target, 3GPP', x: r.ref_t, y: r.cal_q, dash: true }, { name: 'background, Propagon', x: r.cal_b, y: r.cal_q }, { name: 'background, 3GPP', x: r.ref_b, y: r.cal_q, dash: true }] });
+});

@@ -37,7 +37,7 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
     const st = await page.$eval('[data-runtime-status]', e => e.textContent);
     if (/error|Error/.test(st)) console.log('status:', st);
   }
-  if (ids.includes('nt-run')) { const el = await page.$('#ntn'); await el.screenshot({ path: 'ntn.png' }); }
+  if (process.env.SHOT) { const el = await page.$('#' + process.env.SHOT); await el.screenshot({ path: process.env.SHOT + '.png' }); }
   console.log('errors:', errors.slice(0, 10));
   await browser.close();
 })();

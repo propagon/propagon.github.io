@@ -431,3 +431,78 @@ def ntn(environment="urban", band="S", altitude_km=600.0, max_elevation=90.0, se
                 gas_zenith=round(float(pg.absorption.zenith_attenuation_db(fc / 1e9)), 3),
                 peak_gain=round(float(gmax), 1), segments=len(ch.segments),
                 speed=round(N.orbital_speed(h) / 1e3, 2), version=pg.__version__)
+
+
+def isac(scenario="UMi", target="human", mode="TRP-mono", speed=1.5, wall=False, seed=1):
+    """TR 38.901 Clause 7.9: range-Doppler map of a sensing target and the background,
+    the delay profile of both channels, the target's monostatic RCS pattern and the
+    large-scale calibration against the 3GPP ISAC campaign."""
+    from propagon import isac as I
+    from propagon.isac_calibration import reference, run_isac_calibration, sheet_name
+    fc = {"UMi": 30e9, "UMa": 6e9, "InH": 30e9}[scenario]
+    name = {"InH": "InH-Office-Open"}.get(scenario, scenario)
+    h_trp = {"UMi": 10.0, "UMa": 25.0, "InH": 3.0}[scenario]
+    far = 40.0 if scenario == "InH" else 80.0
+    walls = [I.Wall((-200, far * 0.75), (200, far * 0.75), z=(0, 20))] if wall else []
+    sim = I.ISACSimulation(name, fc, seed=int(seed), walls=walls,
+                           room=120.0 if scenario == "InH" else None)
+    trp = I.SensingNode([0, 0, h_trp], "trp")
+    ue = I.SensingNode([far * 0.8, -far * 0.3, 1.5], "ue")
+    pos = np.array([far * 0.45, far * 0.15, 0.0])
+    heading = np.deg2rad(200.0)
+    vel = float(speed) * np.array([np.cos(heading), np.sin(heading), 0.0])
+    tg = I.SensingTarget(pos, target, velocity=vel, orientation=(np.rad2deg(heading), 0, 0))
+    stx, srx = {"TRP-mono": (trp, None), "UE-mono": (ue, None), "TRP-UE": (trp, ue)}[mode]
+    lam = pg.SPEED_OF_LIGHT / fc
+    dt = lam / 4 / max(2 * float(speed) + 1e-3, 1.0)          # unambiguous Doppler
+    T = 64
+    times = np.arange(T) * dt
+    ch = sim.run(stx, srx, [tg], times=times)
+    bw, nsc = (400e6, 256) if fc > 10e9 else (100e6, 128)
+    rng, dop, rd = ch.range_doppler(bw, nsc)
+    rng = rng / 2 if srx is None else rng                        # monostatic: one-way range
+    keep = rng <= (rng[-1] if srx is not None else rng[-1])
+    rd = rd[:, keep]
+    top = rd.max()
+    hm = [_f(np.maximum(r - top, -60.0), 1) for r in rd.T]       # rows: range, cols: Doppler
+    # delay profile per component (bistatic range bins)
+    p = ch.path_powers()
+    rr = ch.delays * pg.SPEED_OF_LIGHT / (2 if srx is None else 1)
+    r_t = rr[ch.component == 0]
+    edges = np.arange(0, max(2.5 * float(r_t.min()), 60.0), 0.5)
+    prof, hist = {}, {}
+    for c, nm in ((0, "target"), (-1, "background")):
+        hist[nm], _ = np.histogram(rr[ch.component == c], edges, weights=p[ch.component == c])
+    floor = 10 * np.log10(max(h_.max() for h_ in hist.values())) - 70
+    for nm, h_ in hist.items():
+        prof[nm] = _f(np.maximum(10 * np.log10(h_ + 1e-30), floor), 2)
+    # monostatic RCS pattern vs aspect angle
+    az = np.arange(0.0, 360.1, 2.0)
+    dirs = np.stack([np.cos(np.deg2rad(az)), np.sin(np.deg2rad(az)), np.zeros_like(az)], -1)
+    dirs = dirs * np.cos(np.deg2rad(10.0)) + np.array([0, 0, np.sin(np.deg2rad(10.0))])
+    pts = tg.scattering_points()[1]
+    rcs = np.zeros(az.size)
+    for s in pts:
+        rcs += 10 ** (I.rcs_db(target, dirs, dirs, s) / 10)
+    # where the target is
+    sp = tg.scattering_points()[0][0]
+    d1 = np.linalg.norm(sp - stx.position)
+    d2 = np.linalg.norm(sp - (srx or stx).position)
+    i = int(np.argmax(np.where(ch.component == 0, p, 0)))
+    # calibration (large scale), human in the chosen scenario's 3GPP case
+    case = {"UMi": "Human-UMi", "UMa": "Human-UMa", "InH": "Human-InH"}[scenario]
+    cfc = 30e9 if scenario != "UMa" else 6e9
+    cal = run_isac_calibration(case, "TRPmo", cfc, n_drops=60, seed=int(seed), release=18)
+    q = np.arange(5, 100, 5)
+    ref_t = reference(case, "LS", sheet_name("TRPmo", "t", cfc), "coupling_loss")
+    ref_b = reference(case, "LS", sheet_name("TRPmo", "b", cfc), "coupling_loss")
+    return dict(rng=_f(rng[keep], 2), dop=_f(dop, 1), rd=hm, edges=_f(edges[:-1], 1), prof=prof,
+                az=_f(az, 0), rcs=_f(10 * np.log10(rcs), 2),
+                cal_q=_f(q / 100, 2), cal_t=_f(np.percentile(cal["t/coupling_loss"], q), 2),
+                cal_b=_f(np.percentile(cal["b/coupling_loss"], q), 2),
+                ref_t=_f(ref_t, 2), ref_b=_f(ref_b, 2), case=case, cal_fc=cfc / 1e9,
+                target_db=round(ch.power_db(0), 1), background_db=round(ch.power_db(-1), 1),
+                range_m=round(float((d1 + d2) / (2 if srx is None else 1)), 1),
+                doppler_hz=round(float(ch.doppler[i]), 1), n_paths=int(ch.n_paths),
+                los=bool(ch.info["links"][0]["los_tx"]), fc=fc / 1e9, mode=ch.mode,
+                version=pg.__version__)
