@@ -28,14 +28,16 @@ from . import network  # noqa: F401
 from . import cdl  # noqa: F401
 from .cdl import CDL, TDL  # noqa: F401
 from .network import Layout  # noqa: F401
-from . import analysis, calibration_36873, mesh, ntn_calibration, orbit, raytrace  # noqa: F401
+from . import analysis, calibration_36873, mesh, ntn_calibration, orbit, raytrace, terrain  # noqa: F401
+from .terrain import Terrain, fetch_dem, read_geotiff  # noqa: F401
 from .raytrace import Paths, RayTracer  # noqa: F401
 from .orbit import Constellation, satellite_from_ue  # noqa: F401
 from .simulation import combine_channels  # noqa: F401
-from .materials import MATERIALS, Material, get_material  # noqa: F401
+from .materials import (MATERIALS, Material, get_material, itu_materials, layered_material,  # noqa: F401
+                        register_material, slab_coefficients)
 from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_osm_bbox,  # noqa: F401
                     fetch_overture, from_geojson, from_mesh, from_osm, osm_tiles)
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "1.10.0"
+__version__ = "1.11.0"

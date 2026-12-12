@@ -211,6 +211,7 @@ class Scene:
         self._mat_index: dict[str, int] = {}
         self._blocks: list[dict] = []        # tris, kinds, mats, building index (-1 for mesh)
         self._packed = None
+        self.terrain = None                  # a propagon.terrain.Terrain once added
 
     # ------------------------------------------------------------------ #
     def _mat(self, m) -> int:
@@ -421,6 +422,8 @@ class Scene:
         """
         X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
         P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
+        if self.terrain is not None:          # z is the height above the terrain
+            P[:, 2] += self.terrain.height(P[:, 0], P[:, 1])
         ins = self.inside(P) >= 0
         los = np.zeros(len(P), int)
         out = ~ins
@@ -475,7 +478,7 @@ def _parse_length(v):
 
 
 _OSM_MATERIAL = {"concrete": "concrete", "brick": "brick", "wood": "wood", "timber_framing": "wood",
-                 "metal": "metal", "steel": "metal", "plaster": "plasterboard", "glass": "concrete"}
+                 "metal": "metal", "steel": "metal", "plaster": "plasterboard", "glass": "itu-glass"}
 
 
 def building_height(tags: dict, default_height: float = 10.0, level_height: float = 3.0):
@@ -544,7 +547,7 @@ def parse_osm(src):
 
 def from_osm(src, origin=None, default_height: float = 10.0, level_height: float = 3.0,
              material="concrete", use_osm_materials: bool = True, ground_material="medium-dry-ground",
-             bbox=None) -> Scene:
+             bbox=None, terrain=None) -> Scene:
     """Build a :class:`Scene` from OpenStreetMap buildings.
 
     ``src`` is a path (``.osm``, ``.json``, optionally ``.bz2``/``.gz``), the
@@ -553,7 +556,8 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
     tags, otherwise ``default_height``. Building parts and multipolygon
     relations are supported (outer rings; courtyards are filled). ``bbox`` =
     ``(xmin, ymin, xmax, ymax)`` in local metres keeps only buildings whose
-    centroid lies inside.
+    centroid lies inside. ``terrain`` puts each building on the ground (see
+    :func:`from_geojson`).
     """
     if isinstance(src, (list, tuple)):          # several files or tiles: merge, drop duplicates
         nodes, ways, rels, seen_w, seen_r = {}, [], [], set(), set()
@@ -610,6 +614,9 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
             if not (bbox[0] <= c[0] <= bbox[2] and bbox[1] <= c[1] <= bbox[3]):
                 continue
         h, base = building_height(tags, default_height, level_height)
+        if terrain is not None:
+            g = float(np.min(terrain.height(fp[:, 0], fp[:, 1])))
+            base = base + g
         mat = material
         if use_osm_materials:
             mat = _OSM_MATERIAL.get(str(tags.get("building:material", "")).lower(), material)
@@ -726,7 +733,7 @@ def fetch_osm_bbox(south: float, west: float, north: float, east: float, tile_de
 
 _OVERTURE_MATERIAL = {"brick": "brick", "concrete": "concrete", "cement_block": "concrete",
                       "stone": "concrete", "wood": "wood", "timber": "wood", "metal": "metal",
-                      "plaster": "plasterboard", "glass": "concrete"}
+                      "plaster": "plasterboard", "glass": "itu-glass"}
 
 
 def _geojson_rings(geom):
@@ -741,7 +748,7 @@ def _geojson_rings(geom):
 
 def from_geojson(src, origin=None, default_height: float = 10.0, level_height: float = 3.0,
                  material="concrete", use_materials: bool = True, ground_material="medium-dry-ground",
-                 bbox=None, center=None, radius_m: float | None = None) -> Scene:
+                 bbox=None, center=None, radius_m: float | None = None, terrain=None) -> Scene:
     """Build a :class:`Scene` from building footprints in GeoJSON.
 
     ``src`` is a FeatureCollection (dict), its text, or a path (``.geojson``,
@@ -753,6 +760,9 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
     is within that distance (``center`` is then also the default origin);
     ``bbox`` = ``(xmin, ymin, xmax, ymax)`` in local metres works as in
     :func:`from_osm`. ``Building.name`` / ``osm_id`` hold the feature's name and id.
+    ``terrain`` (a :class:`~propagon.terrain.Terrain` with the same origin) puts
+    each building on the ground (its base at the lowest terrain point under it);
+    add the terrain itself with ``terrain.add_to(scene)``.
     """
     doc = src if isinstance(src, dict) else json.loads(_load_text(src))
     feats = doc["features"] if doc.get("type") == "FeatureCollection" else [doc]
@@ -799,7 +809,8 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
         if not name and isinstance(props.get("names"), dict):
             name = props["names"].get("primary") or ""
         try:
-            scene.add_building(fp, height=h - base, base=base, material=mat, name=str(name),
+            g = float(np.min(terrain.height(fp[:, 0], fp[:, 1]))) if terrain is not None else 0.0
+            scene.add_building(fp, height=h - base, base=base + g, material=mat, name=str(name),
                                osm_id=str(fid), tags=dict(props))
         except ValueError:
             continue

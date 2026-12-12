@@ -330,6 +330,42 @@
   </section>
 
 
+  <section class="demo" id="terrain">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · materials and terrain</span><h2 style="margin-top:8px">Hills, walls and windows</h2>
+      <p>The third 2.0 module adds the ground and what buildings are made of. Propagon reads elevation for any place on Earth and knows the full ITU-R P.2040-4 material table:
+      <ul>
+        <li><b>Terrain:</b> a 30 m elevation model of the San Francisco hills (Copernicus DEM). The mast stands on Mount Davidson, the highest point in the city. In Python, <code>pg.fetch_dem(south, west, north, east)</code> gets the same data for any area.</li>
+        <li><b>Terrain loss:</b> diffraction over each hill profile with the Bullington method of ITU-R P.526. The profile chart shows the ground (with Earth curvature), the direct ray, and the 60 % Fresnel-zone clearance.</li>
+        <li><b>Materials:</b> how much each ITU-R P.2040 material lets through, from 0.5 to 300 GHz, plus a wall you choose and a double-glazed window. Thin layers show resonances, which a simple formula misses.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Carrier (GHz)<input id="tr-fc" type="number" value="3.5" min="0.1" max="100" step="0.1"></label>
+      <label>Mast height (m)<input id="tr-h" type="number" value="30" min="2" max="300" step="1"></label>
+      <label>User height (m)<input id="tr-rh" type="number" value="1.5" min="0.5" max="50" step="0.5"></label>
+      <label>Earth radius factor k<input id="tr-k" type="number" value="1.333" min="0.5" max="4" step="0.1"></label>
+      <label>Map resolution<input id="tr-res" type="number" value="31" min="11" max="61" step="2"></label>
+      <label>Profile end east (m)<input id="tr-px" type="number" value="1500" step="50"></label>
+      <label>Profile end north (m)<input id="tr-py" type="number" value="1200" step="50"></label>
+      <label>Wall material<select id="tr-w"><option value="itu-glass" selected>Glass</option><option value="itu-concrete">Concrete</option><option value="itu-brick">Brick</option><option value="itu-wood">Wood</option><option value="itu-plasterboard">Plasterboard</option><option value="itu-plywood">Plywood</option><option value="itu-chipboard">Chipboard</option><option value="itu-marble">Marble</option><option value="itu-metal">Metal</option></select></label>
+      <label>Wall thickness (mm)<input id="tr-t" type="number" value="10" min="1" max="500" step="1"></label>
+      <button class="btn" type="button" id="tr-run">Run</button>
+    </div>
+    <div class="kpis" id="tr-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Elevation (m above sea level)</h4><div id="tr-c1"></div></div>
+      <div class="card"><h4>Terrain diffraction loss from the mast (dB, dark: line of sight)</h4><div id="tr-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain: free space plus terrain loss (dB)</h4><div id="tr-c6"></div></div>
+      <div class="card"><h4>Terrain profile from the mast to the profile end</h4><div id="tr-c3"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Loss through a wall at normal incidence (ITU-R P.2040-4)</h4><div id="tr-c4"></div></div>
+      <div class="card"><h4>Chosen wall vs angle of incidence, at the carrier</h4><div id="tr-c5"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Elevation: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

@@ -172,6 +172,23 @@ runner('rt-run', async () => {
     { name: '3GPP UMa NLOS', x: r.pl_d, y: r.pl_nlos, dash: true, color: '#ff9f9f' }] });
 });
 
+runner('tr-run', async () => {
+  const r = await pgCall('terrain', { fc_ghz: num('tr-fc'), mast_h: num('tr-h'), rx_h: num('tr-rh'), k_factor: num('tr-k'), res: num('tr-res'), rx_x: num('tr-px'), rx_y: num('tr-py'), wall: $('tr-w').value, wall_mm: num('tr-t') });
+  kpi('tr-kpi', [[r.relief + ' m', 'relief in the area'], [r.los_pct + ' %', 'locations with terrain line of sight'], [r.loss_med + ' dB', 'median terrain loss'], [r.loss_p90 + ' dB', '90 % terrain loss'], [r.prof_lb + ' dB', 'loss on the profile'], [r.n_itu, 'ITU-R P.2040 material classes'], [r.t_ms + ' ms', r.n_rx + ' profiles'], ['v' + r.version, 'Propagon']]);
+  const pts = { x: [r.tx[0], r.rx[0]], y: [r.tx[1], r.rx[1]], name: 'mast and profile end' };
+  heatmap($('tr-c1'), { z: r.elev, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'm', points: pts, height: 400 });
+  heatmap($('tr-c2'), { z: r.loss, x: r.gx, y: r.gy, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', points: pts, height: 400 });
+  heatmap($('tr-c6'), { z: r.gain, x: r.gx, y: r.gy, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', points: pts, height: 400 });
+  lineChart($('tr-c3'), { xLabel: 'Distance from the mast (m)', yLabel: 'Height (m)', unit: 'm', series: [
+    { name: 'ground + Earth bulge', x: r.prof_d, y: r.prof_h, color: '#8fb37a' },
+    { name: 'direct ray', x: r.prof_d, y: r.prof_ray, color: '#fbb315' },
+    { name: '60 % first Fresnel zone, lower edge', x: r.prof_d, y: r.prof_f1lo, dash: true, color: '#cfd6df' }] });
+  lineChart($('tr-c4'), { xLabel: 'Frequency (GHz)', xLog: true, yLabel: 'Transmission loss (dB)', unit: 'dB', series: Object.keys(r.trans).map((k, i) => ({ name: k.replace('itu-', ''), x: r.fg, y: r.trans[k].map(v => v == null ? NaN : v), dash: k === 'chosen wall', color: ['#338ced', '#e76624', '#00a888', '#c8a24a', '#9b8cff', '#ffffff', '#ff6b9b'][i] })) });
+  lineChart($('tr-c5'), { xLabel: 'Angle of incidence (deg)', yLabel: 'Magnitude (dB)', unit: 'dB', series: [
+    { name: 'reflection TE', x: r.ang, y: r.r_te }, { name: 'reflection TM', x: r.ang, y: r.r_tm },
+    { name: 'transmission TE', x: r.ang, y: r.t_te, dash: true }, { name: 'transmission TM', x: r.ang, y: r.t_tm, dash: true, color: '#c8a24a' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);

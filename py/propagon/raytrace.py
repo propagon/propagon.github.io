@@ -555,6 +555,10 @@ class RayTracer:
     scattering : add diffuse scattering from wall and roof tiles (Lambertian).
     scattering_coefficient : S, one value or ``{material name: S}``
         (Degli-Esposti et al. 2007 report S of about 0.4 for building walls).
+    wall_model : ``"half-space"`` (Fresnel coefficients of an infinitely thick
+        wall) or ``"slab"`` (walls of ``Material.thickness`` or ``Material.layers``
+        with internal multiple reflections, ITU-R P.2040 Sec. 2.2.2). The ground
+        is always a half-space.
     tile_size : tile edge length for scattering (m).
     max_tiles : tiles kept per transmitter, the ones with the strongest
         incident power density.
@@ -564,20 +568,23 @@ class RayTracer:
                  diffraction: bool = True, penetration: bool = False, ground: bool = True,
                  n_rays: int = 20000, roughness=0.0, max_edge_distance: float = np.inf,
                  scattering: bool = False, scattering_coefficient=0.4, tile_size: float = 4.0,
-                 max_tiles: int = 400, seed: int = 0):
+                 max_tiles: int = 400, seed: int = 0, wall_model: str = "half-space"):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
         self.max_depth = int(max_depth)
         self.use_los, self.use_reflection = los, reflection and max_depth > 0
         self.use_diffraction, self.use_penetration = diffraction, penetration
-        self.use_ground = ground
+        self.use_ground = ground and getattr(scene, "terrain", None) is None   # terrain replaces the plane
         self.n_rays = int(n_rays)
         self.roughness = roughness
         self.max_edge_distance = float(max_edge_distance)
         self.use_scattering = scattering
         self.scattering_coefficient = scattering_coefficient
         self.tile_size, self.max_tiles, self.seed = float(tile_size), int(max_tiles), seed
+        if wall_model not in ("half-space", "slab"):
+            raise ValueError("wall_model is 'half-space' or 'slab'")
+        self.wall_model = wall_model
         self.faces = _build_faces(scene)
         self.edges = _build_edges(scene)
         self.tris = scene.triangles()[0]
@@ -747,7 +754,11 @@ class RayTracer:
             es = np.where(ns[:, None] > 1e-9, es / np.maximum(ns, 1e-15)[:, None], _unit(fallback))
             pi_ = np.cross(es, ki)
             pr = np.cross(es, kr)
-            te, tm = fresnel_coefficients(eps[j], cos_i)
+            if self.wall_model == "slab" and mat[j] >= 0:
+                from .materials import slab_coefficients
+                te, tm, _, _ = slab_coefficients(self.scene.materials[mat[j]], fc, cos_i)
+            else:
+                te, tm = fresnel_coefficients(eps[j], cos_i)
             rough = np.exp(-2 * (k0 * sig[j] * cos_i) ** 2) * np.sqrt(1 - scat[j] ** 2)
             te, tm = te * rough, tm * rough
             Ms = np.einsum("si,sic->sc", es, M)
@@ -1047,6 +1058,8 @@ class RayTracer:
         ``n_paths``, ``delay_spread`` and the :class:`Paths`."""
         X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
         pts = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
+        if getattr(self.scene, "terrain", None) is not None:      # z above the terrain
+            pts[:, 2] += self.scene.terrain.height(pts[:, 0], pts[:, 1])
         inside = self.scene.inside(pts) >= 0 if self.scene.n_buildings else np.zeros(len(pts), bool)
         out_idx = np.nonzero(~inside)[0]
         paths = self.trace(tx, pts[out_idx], fc)
