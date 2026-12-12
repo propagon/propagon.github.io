@@ -29,7 +29,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -297,6 +297,22 @@ pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</cod
         <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
       <p>See the <a href="../demos/#raytrace" style="text-decoration:underline">ray tracing demo</a>.</p>
+
+      <h2 id="terrain">Materials and terrain (v1.11, third module of 2.0)</h2>
+      <p>All 38 rows of ITU-R P.2040-4 Table 3 are built in as <code>itu-*</code> materials (concrete, brick, glass, wood, plasterboard, metal, grounds and more, 1 MHz to 450 GHz). The band that contains the carrier is used. Outside every band Propagon uses the nearest one and warns. Walls can be made of several layers. Reflection and transmission come from the characteristic matrix of each layer, so thin glass and boards show their resonances.</p>
+<pre><code>import propagon as pg
+
+pg.get_material("itu-glass").transmission_loss_db(28e9)           # 10 mm default thickness
+pg.layered_material("double-glazing",
+    [("itu-glass", 0.004), ("itu-vacuum", 0.016), ("itu-glass", 0.004)])
+r_te, r_tm, t_te, t_tm = pg.slab_coefficients("double-glazing", 28e9, cos_i=[1.0, 0.5])
+rt = pg.RayTracer(scene, wall_model="slab")                         # walls reflect as finite slabs
+
+terrain = pg.fetch_dem(37.735, -122.475, 37.770, -122.425)          # Copernicus DEM, any place on Earth
+scene = pg.from_geojson("city.geojson", terrain=terrain)            # buildings stand on the ground
+terrain.add_to(scene)                                               # the ray tracer uses the terrain mesh
+loss = pg.terrain.terrain_loss_map(terrain, [0, 0, 30], x, y, fc=3.5e9)   # ITU-R P.526 Bullington</code></pre>
+      <p><code>fetch_dem</code> reads only the blocks it needs from the Copernicus DEM GLO-30 (or GLO-90) on AWS Open Data and caches them. It needs no GDAL. The DEM is a surface model, so it includes buildings and trees. Use <code>remove_objects_m=</code> to strip them where buildings come from a map instead. <code>read_geotiff</code> opens your own DEM files. Terrain data: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. <a href="../demos/#terrain" style="text-decoration:underline">Run the terrain demo</a>.</p>
 
       <h2 id="tables">Parameter tables and simulation settings (v1.3, QuaDRiGa parity)</h2>
       <p>Any scenario can be written as a table of named parameters: large-scale parameter distributions with their frequency, distance, height and elevation dependence (<code>mu = mu0 + gamma&middot;log10(f<sub>GHz</sub>) + ...</code>), decorrelation distances, the 28 inter-parameter correlations, cluster settings, XPR, per-cluster spreads and a path-loss model. Tables load from JSON or from <code>key = value % comment</code> text, so existing parameter files load too, and become a scenario with <code>GenericScenario</code>:</p>

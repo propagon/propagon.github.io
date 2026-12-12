@@ -1092,3 +1092,81 @@ def raytrace(bs="roof", fc_ghz=28.0, max_depth=2, diffraction=True, scattering=F
                 t_ms=round(1e3 * t_cov), n_faces=rt.info_faces if hasattr(rt, "info_faces") else len(rt.faces.normal),
                 n_edges=len(rt.edges.length), version=pg.__version__,
                 attribution=S.ATTRIBUTION["overture"])
+
+
+def terrain(fc_ghz=3.5, mast_h=30.0, rx_h=1.5, k_factor=1.333, res=31, rx_x=1500.0, rx_y=-1200.0,
+            wall="itu-glass", wall_mm=10.0):
+    """2.0 materials and terrain: a 30 m DEM of Twin Peaks, San Francisco
+    (Copernicus GLO-30), terrain line of sight and ITU-R P.526 Bullington
+    diffraction loss from a mast on the summit, one terrain profile, and the
+    ITU-R P.2040-4 material library through a wall vs frequency."""
+    import json
+    import time
+    from propagon import terrain as T
+    from propagon.materials import get_material, itu_materials, layered_material
+
+    dem = json.load(open("/home/pyodide/data/sf_twin_peaks_dem.json"))
+    nx, ny = dem["nx"], dem["ny"]
+    x = dem["x0"] + dem["dx"] * np.arange(nx)
+    y = dem["y0"] + dem["dx"] * np.arange(ny)
+    z = np.asarray(dem["z_dm"], float).reshape(ny, nx) / 10.0
+    ter = T.Terrain(x, y, z, origin=tuple(dem["origin"]), source="Copernicus DEM GLO-30")
+    iz = np.unravel_index(np.argmax(z), z.shape)
+    tx = np.array([x[iz[1]], y[iz[0]], float(mast_h)])            # mast on the highest point
+    fc = float(fc_ghz) * 1e9
+    n = int(res)
+    gx = np.linspace(x[0] + 30, x[-1] - 30, n)
+    gy = np.linspace(y[0] + 30, y[-1] - 30, n)
+    t0 = time.perf_counter()
+    loss = T.terrain_loss_map(ter, tx, gx, gy, z_rx=float(rx_h), fc=fc, n_profile=96, k_factor=float(k_factor))
+    t_ms = round(1e3 * (time.perf_counter() - t0))
+    GX, GY = np.meshgrid(gx, gy)
+    d3 = np.sqrt((GX - tx[0]) ** 2 + (GY - tx[1]) ** 2 + 1.0)
+    fspl = 20 * np.log10(4 * np.pi * d3 * fc / 299792458.0)
+    gain = -(fspl + loss)
+    los = loss < 0.5
+    # one profile
+    rx = np.array([float(rx_x), float(rx_y)])
+    dist, prof = ter.profile(tx[:2], rx, n=200)
+    L = dist[-1]
+    Ce = 1.0 / (float(k_factor) * 6371e3)
+    bulge = dist * (L - dist) * Ce / 2.0                          # effective Earth bulge (m)
+    h_tx = prof[0] + tx[2]
+    h_rx = prof[-1] + float(rx_h)
+    lam = 299792458.0 / fc
+    ray = h_tx + (h_rx - h_tx) * dist / max(L, 1e-9)
+    f1 = np.sqrt(np.maximum(lam * dist * (L - dist) / max(L, 1e-9), 0.0))
+    lb = float(T.bullington_loss_db(dist / 1000.0, prof, h_tx, h_rx, fc, float(k_factor)))
+    # materials
+    fg = np.logspace(np.log10(0.5), np.log10(300), 80)
+    mats = ["itu-concrete", "itu-brick", "itu-glass", "itu-wood", "itu-plasterboard"]
+
+    def inband(m, f):
+        mm = get_material(m)
+        bands = [tuple(mm.f_range_ghz)] + [tuple(b[4:6]) for b in mm.bands]
+        return any(lo <= f <= hi for lo, hi in bands)
+
+    def curve(m, fn):
+        return [round(float(min(fn(f * 1e9), 100.0)), 2) if inband(m, f) else None for f in fg]
+    trans = {m: curve(m, get_material(m).transmission_loss_db) for m in mats}
+    w = get_material(wall)
+    custom = layered_material("demo-wall", [(wall, float(wall_mm) / 1000.0)], register=False)
+    trans["chosen wall"] = curve(wall, custom.transmission_loss_db)
+    dg = layered_material("demo-dg", [("itu-glass", 0.004), ("itu-vacuum", 0.016), ("itu-glass", 0.004)], register=False)
+    trans["double glazing 4-16-4"] = curve("itu-glass", dg.transmission_loss_db)
+    ang = np.linspace(0, 89, 60)
+    rte, rtm, tte, ttm = pg.slab_coefficients(custom, fc, np.cos(np.deg2rad(ang)))
+    return dict(x=_f(x, 0), y=_f(y, 0), elev=[_f(row, 1) for row in z], gx=_f(gx, 0), gy=_f(gy, 0),
+                loss=[_f(r, 1) for r in loss], gain=[_f(r, 1) for r in gain], tx=_f(tx, 1), rx=_f(rx, 0),
+                prof_d=_f(dist, 1), prof_h=_f(prof + bulge, 1), prof_ray=_f(ray, 1),
+                prof_f1lo=_f(ray - 0.6 * f1, 1), prof_lb=round(lb, 1),
+                los_pct=round(100 * float(np.mean(los)), 1), loss_med=round(float(np.median(loss)), 1),
+                loss_p90=round(float(np.percentile(loss, 90)), 1), relief=round(float(z.max() - z.min())),
+                summit=round(float(z.max())), t_ms=t_ms, n_rx=int(n * n),
+                fg=_f(fg, 3), trans=trans, ang=_f(ang, 1),
+                r_te=_f(20 * np.log10(np.maximum(np.abs(rte), 1e-6)), 2),
+                r_tm=_f(20 * np.log10(np.maximum(np.abs(rtm), 1e-6)), 2),
+                t_te=_f(20 * np.log10(np.maximum(np.abs(tte), 1e-12)), 2),
+                t_tm=_f(20 * np.log10(np.maximum(np.abs(ttm), 1e-12)), 2),
+                wall=wall, wall_band=list(w._fit(fc)[4:6]), n_itu=len(itu_materials()),
+                version=pg.__version__, attribution=dem["attribution"])
