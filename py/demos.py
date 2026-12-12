@@ -292,3 +292,46 @@ def ris(n=32, fc_ghz=28.0, profile="focus", bits=0, target_x=40.0, target_y=-30.
                 fraunhofer=round(float(2 * (w ** 2 + h ** 2) / lam), 1),
                 d_bs=round(float(d1), 1), d_ue=round(float(d2), 1),
                 marks=dict(x=[0.0, 40.0, tgt[0]], y=[0.0, 30.0, tgt[1]]))
+
+
+def xlmimo(n=256, fc_ghz=28.0, focus_m=10.0, angle_deg=20.0, fraction=0.5, corr_m=0.4, seed=3):
+    """Near-field beam focusing and cluster visibility on a large linear array."""
+    fc = fc_ghz * 1e9
+    lam = pg.wavelength(fc)
+    arr = pg.AntennaArray(1, int(n), "V", "omni", fc=fc)
+    el = arr.positions_gcs((0, 0, 0))                    # along y, boresight +x
+    a = np.deg2rad(angle_deg)
+    u = np.array([np.cos(a), np.sin(a), 0.0])
+    k = 2 * np.pi / lam
+    focus = focus_m * u
+    w_near = np.exp(1j * k * np.linalg.norm(focus - el, axis=1))       # conj of focal phases
+    w_far = np.exp(-1j * k * (el @ u))
+    r = np.geomspace(1.0, 4 * pg.rayleigh_distance(arr), 300)
+    pts = r[:, None] * u[None]
+    d = np.linalg.norm(pts[:, None] - el[None], axis=-1)                # (R, N)
+    h = np.exp(-1j * k * d) / d
+    norm = lambda g: 20 * np.log10(np.abs(g) / (np.sum(1 / d, 1)) + 1e-12)
+    g_near = norm(h @ w_near)
+    g_far = norm(h @ w_far)
+    # visibility: per-element power with and without SNS (spherical waves on)
+    bs = pg.Transmitter([0, 0, 10], arr)
+    ue = pg.Receiver(pg.Track.static([40 * np.cos(a), 40 * np.sin(a), 1.5]),
+                     pg.AntennaArray(1, 1, "V", "omni"))
+    out = {}
+    for name, vis in (("All visible", None),
+                      ("Visibility regions", pg.Visibility(float(fraction), float(corr_m)))):
+        sim = pg.Simulation("UMi", fc=fc, seed=int(seed), spherical_waves=True, visibility=vis)
+        ch = sim.run(bs, ue)
+        p = np.sum(np.abs(ch.coeff[0, 0]) ** 2, axis=-1)
+        out[name] = _f(10 * np.log10(p), 2)
+        state = ch.state
+    y = el[:, 1]
+    return dict(r=_f(r, 2), near=_f(g_near, 2), far=_f(g_far, 2), elem_y=_f(y, 3), elem=out,
+                rayleigh=round(pg.rayleigh_distance(arr), 1), aperture=round(float(np.ptp(y)), 3),
+                depth=_beam_depth(r, g_near), state=state)
+
+
+def _beam_depth(r, g):
+    g = np.asarray(g)
+    ok = r[g >= g.max() - 3]
+    return [round(float(ok.min()), 1), round(float(ok.max()), 1)]

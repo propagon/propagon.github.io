@@ -95,3 +95,11 @@ runner('ri-run', async () => {
   heatmap($('ri-c1'), { z: r.power, x: r.x, y: r.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dBm', floor: 40, points: { x: r.marks.x, y: r.marks.y, name: 'BS, RIS and target' } });
   lineChart($('ri-c2'), { xLabel: 'x (m)', yLabel: 'Power (dBm)', unit: 'dBm', yRange: [Math.max(...r.cuts['Focused']) - 50, Math.max(...r.cuts['Focused']) + 3], series: Object.keys(r.cuts).map(k => ({ name: k, x: r.cut_x, y: r.cuts[k] })) });
 });
+
+runner('xl-run', async () => {
+  const r = await pgCall('xlmimo', { n: num('xl-n'), fc_ghz: num('xl-fc'), focus_m: num('xl-f'), angle_deg: num('xl-a'), fraction: num('xl-v'), corr_m: num('xl-c'), seed: num('xl-seed') });
+  kpi('xl-kpi', [[r.aperture + ' m', 'aperture'], [r.rayleigh + ' m', 'Rayleigh distance'], [r.depth[0] + ' to ' + r.depth[1] + ' m', '3 dB focal depth'], [r.state, 'link state (right chart)']]);
+  lineChart($('xl-c1'), { xLog: true, xLabel: 'Distance from the array (m)', yLabel: 'Gain vs ideal (dB)', unit: 'dB', yRange: [-30, 2], series: [
+    { name: 'Near-field focus', x: r.r, y: r.near }, { name: 'Far-field beam', x: r.r, y: r.far }] });
+  lineChart($('xl-c2'), { xLabel: 'Element position along the array (m)', yLabel: 'Power (dB)', unit: 'dB', series: Object.keys(r.elem).map(k => ({ name: k, x: r.elem_y, y: r.elem[k] })) });
+});

@@ -8,6 +8,7 @@ from .layout import Receiver, Track, Transmitter, hex_sites  # noqa: F401
 from .scenarios import SCENARIOS, get_scenario  # noqa: F401
 from .simulation import Channel, ExtrapolationWarning, Simulation  # noqa: F401
 from .ris import RIS  # noqa: F401
+from .xlmimo import Visibility, rayleigh_distance  # noqa: F401
 from .absorption import gaseous_loss_db, specific_attenuation  # noqa: F401
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
