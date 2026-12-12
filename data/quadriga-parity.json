@@ -1,0 +1,1542 @@
+{
+ "reference": "QuaDRiGa v2.8.1",
+ "sections": [
+  {
+   "section": "1. Simulation parameters (`qd_simulation_parameters`)",
+   "present": 9,
+   "partial": 1,
+   "missing": 1,
+   "total": 11,
+   "items": [
+    {
+     "feature": "`center_frequency` (scalar or vector for multi-frequency)",
+     "status": "partial",
+     "note": "`Simulation(fc=)` scalar; vector via `run_multifrequency`"
+    },
+    {
+     "feature": "`sample_density`, `samples_per_meter` (spatial sampling theorem)",
+     "status": "present",
+     "note": "`Simulation(sample_density=)`, `samples_per_meter` (v1.3)"
+    },
+    {
+     "feature": "`set_speed(speed, update_rate)` to derive sample density",
+     "status": "present",
+     "note": "`Simulation.set_speed` (v1.3)"
+    },
+    {
+     "feature": "`use_3GPP_baseline` switch (plain 3GPP vs enhanced model)",
+     "status": "present",
+     "note": "`use_3gpp_baseline=True` (v1.3)"
+    },
+    {
+     "feature": "`use_absolute_delays`",
+     "status": "present",
+     "note": "`absolute_delays=` (v1.3)"
+    },
+    {
+     "feature": "`use_random_initial_phase` toggle",
+     "status": "present",
+     "note": "`random_initial_phase=` (v1.3)"
+    },
+    {
+     "feature": "`autocorrelation_function` (Exp/Gauss/Comb \u00d7 150-1000 sinusoids, Disable)",
+     "status": "missing",
+     "note": "exponential only, fixed 512 sinusoids"
+    },
+    {
+     "feature": "`show_progress_bars`",
+     "status": "present",
+     "note": "`run_many(progress=True)` (v1.3)"
+    },
+    {
+     "feature": "`checksum` (detect setting changes for caching)",
+     "status": "present",
+     "note": "`Simulation.checksum()` (v1.3)"
+    },
+    {
+     "feature": "`version`, `speed_of_light`, `wavelength`",
+     "status": "present",
+     "note": "`propagon.__version__`, `SPEED_OF_LIGHT`, `wavelength()`"
+    },
+    {
+     "feature": "GPU switches (`has_gpu`)",
+     "status": "present",
+     "note": "`propagon.backend` (numpy/torch/cupy)"
+    }
+   ]
+  },
+  {
+   "section": "2. Antennas (`qd_arrayant`)",
+   "present": 4,
+   "partial": 10,
+   "missing": 21,
+   "total": 35,
+   "items": [
+    {
+     "feature": "Pattern-based elements: complex `Fa`/`Fb` (E-\u03b8/E-\u03c6) on an elevation \u00d7 azimuth grid, per element",
+     "status": "missing",
+     "note": "Propagon: analytic power-gain functions + polarization slant only"
+    },
+    {
+     "feature": "Arbitrary element positions (3-D)",
+     "status": "partial",
+     "note": "uniform rows \u00d7 cols panel only"
+    },
+    {
+     "feature": "Coupling matrix (elements \u2192 ports, e.g. circular polarization, fixed beams, crosstalk)",
+     "status": "partial",
+     "note": "only TR 38.901 electrical-tilt port weights"
+    },
+    {
+     "feature": "`center_frequency` on the array",
+     "status": "present",
+     "note": "`AntennaArray(fc=)`, `with_fc`"
+    },
+    {
+     "feature": "`name`, `no_elements`, `no_az`, `no_el`, `is_wrapped`",
+     "status": "partial",
+     "note": "`n_elements`, `n_ports`"
+    },
+    {
+     "feature": "single/double precision",
+     "status": "present",
+     "note": "backend precision"
+    },
+    {
+     "feature": "omni",
+     "status": "present",
+     "note": ""
+    },
+    {
+     "feature": "short dipole",
+     "status": "present",
+     "note": "(`element=\"dipole\"`)"
+    },
+    {
+     "feature": "half-wave dipole",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "patch (90\u00b0 \u00d7 90\u00b0)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "custom (3 dB widths + back gain)",
+     "status": "missing",
+     "note": "(only a raw gain callable)"
+    },
+    {
+     "feature": "parametric (A\u00b7sqrt(B + (1\u2212B)cos^C \u03b8 \u00b7 e^{\u2212D\u03c6\u00b2}))",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "multi (stacked elements with electric downtilt from given element patterns)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "3gpp-macro (TR 36.814 Table A.2.1.1-2, HPBW/front-back/tilt)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "3gpp-3d (TR 36.873, M\u00d7N, 6 polarization/K options, tilt)",
+     "status": "partial",
+     "note": "(38.901 element on M\u00d7N, V/H/VH/X, tilt)"
+    },
+    {
+     "feature": "3gpp-mmw (TR 38.901 multi-panel Mg\u00d7Ng, panel spacings)",
+     "status": "missing",
+     "note": "(single panel only)"
+    },
+    {
+     "feature": "parabolic reflector (radius, sidelobe floor, V/H/LHCP/RHCP/dual, multi-beam per 38.821)",
+     "status": "partial",
+     "note": "(`ntn.satellite_antenna` Bessel aperture, single beam, no polarization options)"
+    },
+    {
+     "feature": "xpol (two ideal \u00b190\u00b0 elements)",
+     "status": "partial",
+     "note": "(`polarization=\"VH\"`)"
+    },
+    {
+     "feature": "lhcp-dipole, rhcp-dipole, lhcp-rhcp-dipole (circular polarization)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "testarray (sphere-sampling array for angle/XPR estimation)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "ula2 / ula4 / ula8",
+     "status": "partial",
+     "note": "(buildable with rows/cols, no presets)"
+    },
+    {
+     "feature": "vehicular (TR 37.885: bumper/rooftop/truck, <6 / >6 GHz, macro-pattern or simulated)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`append_array`, `sub_array`, `copy_element`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`rotate_pattern` (x/y/z/xyz, pattern vs polarization only)",
+     "status": "partial",
+     "note": "(array orientation bearing/downtilt/slant at use time; no per-element pattern rotation)"
+    },
+    {
+     "feature": "`combine_pattern` (virtual pattern of a coupled array)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`interpolate` (linear + spherical (SLERP) complex pattern interpolation, per-element angles, orientation)",
+     "status": "missing",
+     "note": "(patterns are analytic)"
+    },
+    {
+     "feature": "`set_grid`, `wrap_grid`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`normalize_gain`, `calc_gain` (dBi, directivity)",
+     "status": "partial",
+     "note": "(`array_gain_db`)"
+    },
+    {
+     "feature": "`calc_beamwidth` (az/el HPBW, pointing)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`calc_phase_diff`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`calc_element_position` (phase-centre estimation from measured patterns)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`import_pattern` (measured fV/fH \u2192 array)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`xml_read` / `xml_write` (QDANT format)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`visualize`, `beam_explorer` (interactive MRT beam plot)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`copy`, `single`, `double`",
+     "status": "partial",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "3. Tracks (`qd_track`)",
+   "present": 4,
+   "partial": 4,
+   "missing": 12,
+   "total": 20,
+   "items": [
+    {
+     "feature": "positions + initial_position, orientation (bank, tilt, heading) per snapshot",
+     "status": "present",
+     "note": "`Track(positions, orientations)` (bearing, downtilt, slant)"
+    },
+    {
+     "feature": "`generate('linear')`",
+     "status": "present",
+     "note": "`Track.linear`"
+    },
+    {
+     "feature": "`generate('circular')`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`generate('street')` (Berlin street-length statistics, turns, curve radius)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`movement_profile` (time vs distance, variable speed, stops)",
+     "status": "partial",
+     "note": "`times` per snapshot only"
+    },
+    {
+     "feature": "`set_speed`",
+     "status": "partial",
+     "note": "`speed=` at creation"
+    },
+    {
+     "feature": "`interpolate('distance' / 'time' / 'snapshot', linear/cubic, SLERP orientations)`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`interpolate_movement`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`interpolate_positions(samples_per_meter)`",
+     "status": "present",
+     "note": "`Track.resample` (v1.3)"
+    },
+    {
+     "feature": "segments: `segment_index`, `scenario` per segment and per TX",
+     "status": "partial",
+     "note": "automatic fixed-length segments only; scenario cannot change along a track"
+    },
+    {
+     "feature": "`add_segment(pos, scenario)`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`set_scenario` (random scenario sequence with segment-length statistics)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`split_segment` (min/max/mean/std sub-segment lengths)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`correct_overlap`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`get_subtrack`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`get_length`",
+     "status": "present",
+     "note": "`Track.length`, `Track.distances` (v1.3)"
+    },
+    {
+     "feature": "`calc_orientation` (antenna follows direction of travel, plus roll/pitch/yaw offsets)",
+     "status": "partial",
+     "note": "`face_heading=True` (yaw only)"
+    },
+    {
+     "feature": "`closed` tracks",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`par` (per-track user data, O2I loss storage)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`checksum`, `copy`",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "4. Layouts (`qd_layout`)",
+   "present": 0,
+   "partial": 7,
+   "missing": 9,
+   "total": 16,
+   "items": [
+    {
+     "feature": "Layout object holding many TX/RX, arrays, tracks, names",
+     "status": "missing",
+     "note": "Propagon: separate `Transmitter`/`Receiver`, `run_many` loops"
+    },
+    {
+     "feature": "`generate('hexagonal' / 'regular' / 'regular6' / 'indoor' / 'random')` with sectors",
+     "status": "partial",
+     "note": "`hex_sites`, `drop_in_hexagon`, wrap-around (calibration only); no indoor grid, random, 6-sector"
+    },
+    {
+     "feature": "`randomize_rx_positions` (radius, heights, track length, heading)",
+     "status": "partial",
+     "note": "calibration drop only"
+    },
+    {
+     "feature": "`set_scenario` (LOS probability per link, indoor fraction, spatially consistent LOS with SC_lambda_rx/tx, Indoor Mixed/Open office)",
+     "status": "partial",
+     "note": "Propagon draws LOS per link, SC LOS field, `indoor=` per receiver"
+    },
+    {
+     "feature": "`set_pairing('all' / 'power' threshold)`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power)",
+     "status": "missing",
+     "note": "(scene `los_map` only)"
+    },
+    {
+     "feature": "`get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate)",
+     "status": "partial",
+     "note": "`Simulation.run/run_many`"
+    },
+    {
+     "feature": "`get_channels_seg` (streaming, cached, per segment/frequency)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`init_builder` (builder per scenario \u00d7 TX, split_tx)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option)",
+     "status": "partial",
+     "note": "38.901 O2I incl. Rel-19 low-loss A and car loss; no mmMAGIC model, no spatially consistent low/high-loss choice"
+    },
+    {
+     "feature": "`set_satellite_pos` (lat, el, az, height \u2192 TX position)",
+     "status": "partial",
+     "note": "`ntn.satellite_position` (flat geometry)"
+    },
+    {
+     "feature": "`kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`update_rate`, `ReferenceCoord` (WGS84 origin)",
+     "status": "partial",
+     "note": "scene has lat/lon origin; layout does not"
+    },
+    {
+     "feature": "`visualize`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`no_links`, `dual_mobility` flags",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`copy`",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "5. Meshes and site geometry (`qd_mesh`, `qext`)",
+   "present": 5,
+   "partial": 2,
+   "missing": 10,
+   "total": 17,
+   "items": [
+    {
+     "feature": "Face-vertex triangle mesh with objects and materials",
+     "status": "present",
+     "note": "`Scene` (buildings \u2192 triangles, material per building)"
+    },
+    {
+     "feature": "Material EM properties (\u03b5', \u03c3, \u03bc) and thickness",
+     "status": "partial",
+     "note": "`materials.py` ITU-R P.2040 \u03b5/\u03c3; no thickness, no permeability"
+    },
+    {
+     "feature": "`read_obj` (incl. MTL Kd colour, Ni \u2192 permittivity)",
+     "status": "present",
+     "note": "`from_mesh` / `read_obj` (geometry; no MTL parsing)"
+    },
+    {
+     "feature": "`read_stl` (ASCII/binary)",
+     "status": "missing",
+     "note": "(PLY supported instead)"
+    },
+    {
+     "feature": "`read_par` / `write_par` (RtOpteriX)",
+     "status": "missing",
+     "note": "low priority"
+    },
+    {
+     "feature": "`write_obj`",
+     "status": "present",
+     "note": "`Scene.to_obj`"
+    },
+    {
+     "feature": "`intersect_mesh` (LOS flag, number of crossings, first/last interaction points, hit index, all hit fractions)",
+     "status": "partial",
+     "note": "`Scene.cast` / `is_los` (first hit only)"
+    },
+    {
+     "feature": "`diff_trans` (diffraction + transmission loss over Fresnel-ellipsoid ray bundle)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`simplify`, `split_objects`, `shift`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`obj_att_par` (in-object attenuation)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`visualize`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`has_gpu` / GPU ray-mesh intersection",
+     "status": "present",
+     "note": "backend + chunked NumPy caster"
+    },
+    {
+     "feature": "`qext.icosphere` (geodesic ray launching sphere)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`qext.mesh_subdivide`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`qext.mesh_reduce_size` (cull mesh to ray bounding box)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`qext.ray_mesh_intersect` (M\u00f6ller-Trumbore, multi-hit)",
+     "status": "present",
+     "note": "inside `Scene.cast`"
+    },
+    {
+     "feature": "`qf.RToptix2mat` (import external RT results)",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "6. Satellites (`qd_satellite`)",
+   "present": 1,
+   "partial": 3,
+   "missing": 11,
+   "total": 15,
+   "items": [
+    {
+     "feature": "Keplerian orbital elements (a, e, i, \u03a9, \u03c9, \u03bd), epoch",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`orbit_predictor` (ITU-R S.1503: inertial/rotating frames, lat/lon, J2 drift)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`station_keeping`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "constellation 'custom'",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "constellation 'gso' (equally spaced GEO)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "constellation 'walker-delta'",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`read_tle` (two-line elements)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`ue_perspective` (local ENU positions, visibility, satellite attitude)",
+     "status": "partial",
+     "note": "`ntn.satellite_pass` (circular overhead pass, flat Earth)"
+    },
+    {
+     "feature": "`init_tracks` (satellite tracks as moving TX for a UE lat/lon)",
+     "status": "partial",
+     "note": "`satellite_pass` \u2192 `Track`"
+    },
+    {
+     "feature": "`set_satellite_pos` (from lat, el, az, height)",
+     "status": "partial",
+     "note": "`satellite_position`"
+    },
+    {
+     "feature": "`visualize_earth`, `visualize_lonlat` (ground track), `visualize_orbit`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`orbit_period`",
+     "status": "missing",
+     "note": "`orbital_speed` only"
+    },
+    {
+     "feature": "Doppler from orbital motion",
+     "status": "present",
+     "note": "via moving TX (dual mobility) and `satellite_doppler_hz`"
+    },
+    {
+     "feature": "multi-beam satellite antenna (38.821)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "UTC clock-time support",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "7. Channel builder (`qd_builder`)",
+   "present": 8,
+   "partial": 11,
+   "missing": 16,
+   "total": 35,
+   "items": [
+    {
+     "feature": "Builder per scenario holding SCENPAR, SOS, LSF, SSF, scatterers",
+     "status": "partial",
+     "note": "internal to `Simulation._segment`; not user-editable"
+    },
+    {
+     "feature": "`scenpar` / `plpar` editable parameter tables",
+     "status": "present",
+     "note": "`ScenarioParameters`, `GenericScenario.tables` (v1.3)"
+    },
+    {
+     "feature": "`gen_parameters(usage 0-5)` (staged LSF/SSF/scatterer generation, reuse)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`gen_lsf_parameters`",
+     "status": "present",
+     "note": "correlated LSPs (`large_scale`)"
+    },
+    {
+     "feature": "`gen_ssf_parameters`",
+     "status": "present",
+     "note": "`generate_clusters` (38.901 steps 5-10)"
+    },
+    {
+     "feature": "`gen_fbs_lbs` (multi-bounce, angle-matched FBS/LBS; single-bounce in baseline)",
+     "status": "partial",
+     "note": "single-bounce LBS + mirrored FBS; no angle-matched multi-bounce"
+    },
+    {
+     "feature": "`gen_ssf_from_scatterers` (user-supplied scatterer positions)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`gen_lsf_from_ssf` (recompute LSPs from paths)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`check_los` (LOS/GR detection states \u22122..3)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`check_dual_mobility`",
+     "status": "partial",
+     "note": "implicit"
+    },
+    {
+     "feature": "`get_los_channels` (fast LOS-only preview, 'coeff'/'raw', TX mask)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`get_lsp_map` (8 LSP maps on x/y/z grid)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`get_pl` (path loss on any track / alternative plpar)",
+     "status": "present",
+     "note": "`scenario.pathloss()`, `pathloss.evaluate(table)` (v1.3)"
+    },
+    {
+     "feature": "`get_sf_profile` (SF and KF along a track)",
+     "status": "partial",
+     "note": "SF evaluated per snapshot; KF not"
+    },
+    {
+     "feature": "`get_angles`, `get_distances`",
+     "status": "partial",
+     "note": "internal"
+    },
+    {
+     "feature": "`init_sos(usage)` (persisted random generators \u2192 reproducible)",
+     "status": "partial",
+     "note": "`seed` + position hashing"
+    },
+    {
+     "feature": "`split_multi_freq`",
+     "status": "partial",
+     "note": "`run_multifrequency`"
+    },
+    {
+     "feature": "`split_rx`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering)",
+     "status": "missing",
+     "note": "see section 12b"
+    },
+    {
+     "feature": "`supported_scenarios` (incl. short names)",
+     "status": "present",
+     "note": "`SCENARIOS`, `list_tables()`, `list_families()` (v1.3)"
+    },
+    {
+     "feature": "`write_conf_file`",
+     "status": "present",
+     "note": "`ScenarioParameters.write_conf` (v1.3)"
+    },
+    {
+     "feature": "`visualize_clusters`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "LSF properties `ds, kf, sf, asD, asA, esD, esA, xpr` per RX position",
+     "status": "present",
+     "note": "`Channel.lsp`"
+    },
+    {
+     "feature": "`gr_epsilon_r` (spatially consistent ground permittivity)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`absTOA_offset` (ATOA)",
+     "status": "missing",
+     "note": "(ISAC has its own)"
+    },
+    {
+     "feature": "`NumClusters`, `NumSubPaths`, `taus`, `pow`, `gain`, angles",
+     "status": "present",
+     "note": "`ClusterSet`"
+    },
+    {
+     "feature": "`xprmat` (4-element complex polarization transfer matrix per path)",
+     "status": "partial",
+     "note": "3GPP random-phase form only"
+    },
+    {
+     "feature": "`pin` (initial phases per sub-path, spatially consistent)",
+     "status": "partial",
+     "note": "random, not SC"
+    },
+    {
+     "feature": "`subpath_coupling` (SC random coupling of sub-paths per angle)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`fbs_pos`, `lbs_pos` exposed",
+     "status": "partial",
+     "note": "internal"
+    },
+    {
+     "feature": "per-cluster delay offsets SOS (`clst_dl_sos`)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`dual_mobility` builders (spatially consistent across TX positions)",
+     "status": "partial",
+     "note": "moving TX supported; SC not 6-D"
+    },
+    {
+     "feature": "`split_tx` (spatial consistency across TXs of the same scenario)",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "8. Random generators (`qd_sos`)",
+   "present": 1,
+   "partial": 3,
+   "missing": 7,
+   "total": 11,
+   "items": [
+    {
+     "feature": "Sum-of-sinusoids spatially correlated normal variables",
+     "status": "present",
+     "note": "`GaussianField` (2-D)"
+    },
+    {
+     "feature": "3-D positions (x, y, z)",
+     "status": "missing",
+     "note": "2-D only (height ignored)"
+    },
+    {
+     "feature": "ACF types: Exponential, Gaussian, Combined (Gauss near 0, exp tail)",
+     "status": "missing",
+     "note": "exponential only"
+    },
+    {
+     "feature": "Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`)",
+     "status": "missing",
+     "note": "analytic spectrum sampling"
+    },
+    {
+     "feature": "`rand` (uniform), `randi` (integer), `randn`",
+     "status": "partial",
+     "note": "normal only (uniform via \u03a6)"
+    },
+    {
+     "feature": "6-D D2D mode (TX and RX positions, reciprocity)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`remove_bias`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`acf_estimate`, `acf_2d`, `acfi`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`save` / `load` coefficients",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`map` (evaluate on grid)",
+     "status": "partial",
+     "note": "field callable on arrays"
+    },
+    {
+     "feature": "`init(use_same)` re-randomize phases",
+     "status": "partial",
+     "note": "via seed"
+    }
+   ]
+  },
+  {
+   "section": "9. Channel output (`qd_channel`)",
+   "present": 5,
+   "partial": 4,
+   "missing": 8,
+   "total": 17,
+   "items": [
+    {
+     "feature": "`coeff [rx, tx, path, snap]`, `delay` (shared or per-antenna `individual_delays`)",
+     "status": "partial",
+     "note": "`(T, rx, tx, P)`; delays shared per path only"
+    },
+    {
+     "feature": "`tx_position`, `rx_position` per snapshot, `center_frequency`, `name`, `par`",
+     "status": "present",
+     "note": "(`path_info`, `lsp`, `segments`)"
+    },
+    {
+     "feature": "`initial_position` (segment start)",
+     "status": "present",
+     "note": "`segments`"
+    },
+    {
+     "feature": "`fr(bandwidth, carriers or carrier positions, snapshots, gpu)`",
+     "status": "partial",
+     "note": "`frequency_response(bandwidth, n)`: no arbitrary carrier positions"
+    },
+    {
+     "feature": "`interpolate(dist, linear/cubic)` (variable speed)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`merge(overlap, optimize)` (birth/death of clusters, power-matched coupling)",
+     "status": "partial",
+     "note": "built into `run`; not a standalone, overlap fixed per run, no power-matched pairing"
+    },
+    {
+     "feature": "`quantize_delays` (two-tap fractional delays, max taps, fix_taps modes)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`split_rx`, `split_tx`, `split_snap`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`combine_tx_rx`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`swap_tx_rx` (uplink \u2194 downlink incl. par names)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`mat_save` / `mat_load` (partial loading by index)",
+     "status": "partial",
+     "note": "`save` \u2192 `.npz` only; no load"
+    },
+    {
+     "feature": "`copy`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`no_rxant`, `no_txant`, `no_path`, `no_snap`",
+     "status": "present",
+     "note": "`shape`, `n_paths`, `n_snapshots`"
+    },
+    {
+     "feature": "received power, delay spread",
+     "status": "present",
+     "note": "`received_power_db`, `rms_delay_spread`"
+    },
+    {
+     "feature": "version stamp in output",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "per-segment naming scheme",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "GPU frequency response",
+     "status": "present",
+     "note": "backend"
+    }
+   ]
+  },
+  {
+   "section": "10. Helper functions (`qf`)",
+   "present": 2,
+   "partial": 2,
+   "missing": 9,
+   "total": 13,
+   "items": [
+    {
+     "feature": "`calc_angles` (estimate path angles + Jones vectors from coefficients with a test array)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`calc_angular_spreads` (wrapped, power-weighted, quantize)",
+     "status": "partial",
+     "note": "(`metrics.circular_angle_spread`)"
+    },
+    {
+     "feature": "`calc_angular_spreads_sphere` (spherical wrapping, bank angle)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`calc_delay_spread` (threshold, granularity)",
+     "status": "partial",
+     "note": "(`metrics.rms_delay_spread`)"
+    },
+    {
+     "feature": "`calc_xpr` (linear/circular XPR and CPR from Jones matrix)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`calc_ant_rotation` (polarimetric rotation matrix)",
+     "status": "present",
+     "note": "(internal `rotation_matrix` + field rotation)"
+    },
+    {
+     "feature": "`acdf` (CDF with mean/std over repetitions)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`log2dfit` (two-variable log fit, as used to derive parameter tables)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`regression` (N-variable linear regression with \u03c3 model)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`pack_sphere` (equidistributed sphere points)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`slerp`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`interp` (fast 2-D linear interpolation)",
+     "status": "present",
+     "note": "(NumPy)"
+    },
+    {
+     "feature": "`xcorrcoeff`",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "11. Parameter table and path-loss models",
+   "present": 7,
+   "partial": 4,
+   "missing": 4,
+   "total": 15,
+   "items": [
+    {
+     "feature": "Generic LSP model: \u00b5 and \u03c3 with frequency (\u03b3, \u03c9, \u03b4), 2-D distance (\u03b5, \u03ba), BS height (\u03b6, \u03c4), elevation (\u03b1, \u03b2) dependence for DS, KF, SF, ASD, ASA, ESD, ESA, XPR",
+     "status": "present",
+     "note": "`ScenarioParameters.lsp_moments` (v1.3)"
+    },
+    {
+     "feature": "ESD \u00b5 distance law (`ES_D_mu_A`, `ES_D_mu_min`)",
+     "status": "present",
+     "note": "v1.3"
+    },
+    {
+     "feature": "Decorrelation distances for 8 LSPs (incl. XPR)",
+     "status": "partial",
+     "note": "all 8 in tables (v1.3); XPR field applied with SSF consistency (v1.4)"
+    },
+    {
+     "feature": "28 inter-parameter correlations incl. XPR",
+     "status": "partial",
+     "note": "21 (no XPR)"
+    },
+    {
+     "feature": "Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+\u03b3, min), per-cluster AS/ES",
+     "status": "partial",
+     "note": "38.901 values; no Laplacian/mmMAGIC sub-paths, no frequency-dependent cluster DS"
+    },
+    {
+     "feature": "`SC_lambda` (SSF spatial consistency)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`GR_enabled`, `GR_epsilon`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`absTOA_mu/sigma/lambda` (ATOA 7.6.9)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "PL model `logdist`, `logdist_simple`, `constant`",
+     "status": "present",
+     "note": "`propagon.pathloss` (v1.3)"
+    },
+    {
+     "feature": "PL model `dual_slope`, `tripple_slope` (GR-aware)",
+     "status": "present",
+     "note": "v1.3 (per-region SF)"
+    },
+    {
+     "feature": "PL model `nlos` (generic 3GPP-fitting NLOS formula)",
+     "status": "present",
+     "note": "v1.3"
+    },
+    {
+     "feature": "PL model `satellite` (with ITU-R P.676 zenith absorption / sin \u03b1)",
+     "status": "present",
+     "note": "38.811 path loss + P.676 slant absorption"
+    },
+    {
+     "feature": "PL model `winner_los`, `winner_nlos`, `winner_pathloss`",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`.conf` read (shortnames, validity check) / write (`write_conf_file`)",
+     "status": "present",
+     "note": "`read_conf`, `write_conf`, JSON (v1.3)"
+    },
+    {
+     "feature": "`LOS_scatter_radius`, `PL_SF` overrides",
+     "status": "partial",
+     "note": "`PL_SF` and per-region `PL_sig*` (v1.3); scatter radius with P2"
+    }
+   ]
+  },
+  {
+   "section": "12. Scenario library",
+   "present": 5,
+   "partial": 3,
+   "missing": 19,
+   "total": 27,
+   "items": [
+    {
+     "feature": "3GPP 38.901 UMa (LOS/NLOS/O2I)",
+     "status": "present",
+     "note": "TR 38.901 (Propagon: V19.5.0, newer than QD's V16.1)"
+    },
+    {
+     "feature": "3GPP 38.901 UMi (LOS/NLOS/O2I)",
+     "status": "present",
+     "note": "TR 38.901"
+    },
+    {
+     "feature": "3GPP 38.901 UMi LOS + ground reflection (`UMi_LOS_GR`)",
+     "status": "missing",
+     "note": "38.901 7.6.8 + Jaeckel WCNC'17"
+    },
+    {
+     "feature": "3GPP 38.901 RMa (LOS/NLOS/O2I)",
+     "status": "present",
+     "note": "TR 38.901"
+    },
+    {
+     "feature": "3GPP 38.901 Indoor office (mixed/open)",
+     "status": "present",
+     "note": "TR 38.901"
+    },
+    {
+     "feature": "3GPP 38.901 InF SL/DL/SH/DH (+HH)",
+     "status": "present",
+     "note": "TR 38.901"
+    },
+    {
+     "feature": "3GPP 36.873 3D-UMa (LOS/NLOS/O2I)",
+     "status": "missing",
+     "note": "TR 36.873 V12.7.0"
+    },
+    {
+     "feature": "3GPP 36.873 3D-UMi (LOS/NLOS/O2I)",
+     "status": "missing",
+     "note": "TR 36.873 V12.7.0"
+    },
+    {
+     "feature": "3GPP 37.885 V2X Highway (LOS/NLOSv)",
+     "status": "missing",
+     "note": "TR 37.885 V15.3.0"
+    },
+    {
+     "feature": "3GPP 37.885 V2X Urban (LOS/NLOS/NLOSv)",
+     "status": "missing",
+     "note": "TR 37.885 V15.3.0"
+    },
+    {
+     "feature": "5G-ALLSTAR NTN DenseUrban/Urban/Suburban/Rural (LOS/NLOS)",
+     "status": "partial",
+     "note": "TR 38.811 (Propagon has the 38.811 tables, all bands) + 5G-ALLSTAR D3.1"
+    },
+    {
+     "feature": "QuaDRiGa NTN DenseUrban/Urban/Suburban/Rural",
+     "status": "partial",
+     "note": "arXiv 2010.01002 (Jaeckel et al.) + TR 38.811"
+    },
+    {
+     "feature": "mmMAGIC Indoor (LOS/NLOS)",
+     "status": "missing",
+     "note": "mmMAGIC D2.2"
+    },
+    {
+     "feature": "mmMAGIC UMi (LOS/NLOS/O2I)",
+     "status": "missing",
+     "note": "mmMAGIC D2.2"
+    },
+    {
+     "feature": "WINNER A1 Indoor, B1 UMi, B4 UMi\u2192indoor, C1 SMa, C2 UMa, C4 UMa\u2192indoor",
+     "status": "missing",
+     "note": "WINNER II D1.1.2 V1.2"
+    },
+    {
+     "feature": "MIMOSA land-mobile-satellite (10-45\u00b0, 16-25\u00b0, 25-35\u00b0, 35-45\u00b0)",
+     "status": "missing",
+     "note": "MIMOSA TN8.2 / Eberlein 2013 / Burkhardt EuCAP'14"
+    },
+    {
+     "feature": "QuaDRiGa Industrial (LOS/NLOS, 2-6 GHz, dual mobility)",
+     "status": "missing",
+     "note": "Jaeckel et al. VTC'19 Fall (arXiv 1906.12145)"
+    },
+    {
+     "feature": "QuaDRiGa UD2D urban device-to-device",
+     "status": "missing",
+     "note": "Raschkowski ACSSC'16 + 38.901"
+    },
+    {
+     "feature": "BERLIN UMa, UMi Campus, UMi Square",
+     "status": "missing",
+     "note": "Jaeckel PhD 2017, Narandzic EuCAP'11"
+    },
+    {
+     "feature": "DRESDEN UMa",
+     "status": "missing",
+     "note": "Jaeckel PhD 2017"
+    },
+    {
+     "feature": "Freespace, LOSonly, TwoRayGR, Null",
+     "status": "partial",
+     "note": "Freespace, LOSonly, Null in v1.3; TwoRayGR with ground reflection (v1.5)"
+    },
+    {
+     "feature": "NR-CDL-A, B, C (NLOS), D, E (LOS) \u2014 TR 38.901 7.7.1",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "NR-TDL-A, B, C (NLOS), D, E (LOS) \u2014 TR 38.901 7.7.2",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "Delay scaling (7.7.3), angular scaling/translation (7.7.5.1), K-factor change",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "Spatial filtering of CDL into directional TDL (7.7.4)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "LTE EPA, EVA, ETU \u2014 TS 36.104 Annex B.2 (Jakes Doppler)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "V2X CDL UrbanLOS/NLOS/NLOSv, HighwayLOS/NLOSv \u2014 TR 37.885 6.2.3",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "13. Model physics (manual chapter 3)",
+   "present": 8,
+   "partial": 8,
+   "missing": 6,
+   "total": 22,
+   "items": [
+    {
+     "feature": "3.1 SOS spatial consistency of LSPs",
+     "status": "present",
+     "note": ""
+    },
+    {
+     "feature": "3.1 SOS spatial consistency of all SSF variables (delays, powers, angles, XPR, phases, sub-path coupling)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "3.1.2 3-D ACF approximation (Exp/Gauss/Comb)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "3.1.3 D2D extension (6-D, reciprocal TX\u2194RX)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "3.2 LSF model with frequency/distance/height/elevation dependence",
+     "status": "present",
+     "note": "generic tables (v1.3)"
+    },
+    {
+     "feature": "3.3 Multi-frequency SSF model (frequency-dependent cluster powers, shared delays/angles)",
+     "status": "partial",
+     "note": "38.901 7.6.5-style; not QD's frequency-dependent power model"
+    },
+    {
+     "feature": "3.3.2 Initial delays and angles (3GPP forms)",
+     "status": "present",
+     "note": ""
+    },
+    {
+     "feature": "3.3.3 Path powers incl. LNS_ksi",
+     "status": "partial",
+     "note": "3GPP \u03b6"
+    },
+    {
+     "feature": "3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits)",
+     "status": "partial",
+     "note": "3GPP scaling (C_DS, C_\u03c6...)"
+    },
+    {
+     "feature": "3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC",
+     "status": "partial",
+     "note": "3GPP offsets only"
+    },
+    {
+     "feature": "3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS)",
+     "status": "partial",
+     "note": "single-bounce LBS + FBS for moving TX"
+    },
+    {
+     "feature": "3.4 Spherical waves at both ends",
+     "status": "present",
+     "note": "`spherical_waves=True`"
+    },
+    {
+     "feature": "3.5 Geometric polarization (Jones calculus; LOS from geometry; NLOS rotation by XPR-derived angle; circular-XPR phase)",
+     "status": "partial",
+     "note": "3GPP random-phase XPR model; LOS geometric"
+    },
+    {
+     "feature": "3.5.2 Antenna orientation (bank/tilt/heading)",
+     "status": "present",
+     "note": ""
+    },
+    {
+     "feature": "3.6 Combining sub-paths into paths",
+     "status": "present",
+     "note": ""
+    },
+    {
+     "feature": "3.7 Path gain, SF and KF along the track (KF profile too)",
+     "status": "partial",
+     "note": "SF along track; KF fixed per segment"
+    },
+    {
+     "feature": "3.8 Segment transitions (birth/death with power-matched cluster pairing)",
+     "status": "partial",
+     "note": "sin\u00b2/cos\u00b2 cross-fade in two banks, no pairing"
+    },
+    {
+     "feature": "3.9 Ground reflection (Fresnel coefficient, ITU-R P.527 / frequency-dependent \u03b5, elevation, polarization, SC \u03b5)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "3.10 Satellite orbital motion (Kepler, Earth rotation)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "ATOA (3GPP 7.6.9)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "Dual mobility",
+     "status": "present",
+     "note": "moving TX"
+    },
+    {
+     "feature": "Absolute delays / LOS-normalized delays",
+     "status": "present",
+     "note": "v1.3"
+    }
+   ]
+  },
+  {
+   "section": "14. Data exchange formats",
+   "present": 1,
+   "partial": 2,
+   "missing": 3,
+   "total": 6,
+   "items": [
+    {
+     "feature": "QDANT XML antenna format (read/write, multiple arrays, namespaces)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "`.conf` scenario parameter files (read/write)",
+     "status": "present",
+     "note": ""
+    },
+    {
+     "feature": "MAT channel files (partial load)",
+     "status": "partial",
+     "note": "(`.npz` save only)"
+    },
+    {
+     "feature": "OBJ/STL/PAR meshes",
+     "status": "partial",
+     "note": "(OBJ, PLY)"
+    },
+    {
+     "feature": "TLE satellite elements",
+     "status": "missing",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "section": "15. Tutorials and calibration",
+   "present": 4,
+   "partial": 6,
+   "missing": 9,
+   "total": 19,
+   "items": [
+    {
+     "feature": "T2 typical drive course (street track, LOS/NLOS segments, merge)",
+     "status": "partial",
+     "note": "example 03 long drive (no street generator, no scenario change)"
+    },
+    {
+     "feature": "T3 antenna orientation effects",
+     "status": "partial",
+     "note": ""
+    },
+    {
+     "feature": "T4 drifting phases and delays",
+     "status": "present",
+     "note": "example 01 / docs"
+    },
+    {
+     "feature": "T5 geometric polarization",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "T6 pairing and segments",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "T7 network setup and parameter generation (LSP maps)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "T8 time evolution and scenario transitions",
+     "status": "partial",
+     "note": ""
+    },
+    {
+     "feature": "T9 variable speed (channel interpolation)",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "T10 resimulating a measured scenario",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "T11 multi-frequency",
+     "status": "present",
+     "note": "`run_multifrequency`"
+    },
+    {
+     "feature": "T12 ground reflection",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "T13 spatial consistency (SSF maps)",
+     "status": "partial",
+     "note": "LSP/LOS only"
+    },
+    {
+     "feature": "T14 dual mobility",
+     "status": "present",
+     "note": "example (V2V demo)"
+    },
+    {
+     "feature": "T15 site-specific: LOS detection and diffraction on Madrid grid",
+     "status": "partial",
+     "note": "example 11/12 (LOS only, no diffraction)"
+    },
+    {
+     "feature": "36.873 phase-1 calibration",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "36.873 phase-2 calibration",
+     "status": "missing",
+     "note": ""
+    },
+    {
+     "feature": "38.901 large-scale calibration (7.8.1)",
+     "status": "present",
+     "note": "`calibration.run_calibration` (coupling loss, geometry)"
+    },
+    {
+     "feature": "38.901 full calibration (7.8.2)",
+     "status": "partial",
+     "note": "spreads \u2705; largest/smallest singular-value CDFs missing"
+    },
+    {
+     "feature": "38.821 NTN calibration",
+     "status": "missing",
+     "note": "(38.811 model present, no 38.821 SLS calibration)"
+    }
+   ]
+  }
+ ],
+ "total": {
+  "present": 64,
+  "partial": 70,
+  "missing": 145,
+  "total": 279,
+  "score": 35.5
+ }
+}

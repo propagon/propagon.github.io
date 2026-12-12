@@ -24,12 +24,12 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Documentation · v0.6.0 (milestone 6)</span>
+  <span class="cap">Documentation · v1.3.0</span>
   <h1 style="margin-top:12px">Propagon docs</h1>
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#tables">Parameter tables</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -271,6 +271,37 @@ sim = pg.Simulation("UMi", fc=28e9, scene=scene)   # LOS state and indoor users 
       </ul>
       <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Try it: <a href="../demos/#sitemap">3D site map demo</a>.</p>
 
+      <h2 id="tables">Parameter tables and simulation settings (v1.3, QuaDRiGa parity)</h2>
+      <p>Any scenario can be written as a table of named parameters: large-scale parameter distributions with their frequency, distance, height and elevation dependence (<code>mu = mu0 + gamma&middot;log10(f<sub>GHz</sub>) + ...</code>), decorrelation distances, the 28 inter-parameter correlations, cluster settings, XPR, per-cluster spreads and a path-loss model. Tables load from JSON or from <code>key = value % comment</code> text, so existing parameter files load too, and become a scenario with <code>GenericScenario</code>:</p>
+<pre><code>import propagon as pg
+from propagon.scenarios.generic import bundled_table, list_families
+
+list_families()                                   # ['3GPP_38.901_Indoor', '3GPP_38.901_UMa', '3GPP_38.901_UMi']
+sim = pg.Simulation("3GPP_38.901_UMa", fc=3.5e9)  # bundled TR 38.901 tables
+
+nlos = bundled_table("3GPP_38.901_UMa_NLOS").copy()
+nlos["DS_mu"] += 0.15                             # 40 % larger median delay spread
+nlos["PL_model"] = "dual_slope"                   # or logdist, constant, triple_slope, nlos, satellite
+nlos.write_conf("dense_city.conf")                # text form; pg.read_conf() reads it back
+city = pg.GenericScenario({"LOS": bundled_table("3GPP_38.901_UMa_LOS"), "NLOS": nlos},
+                          los_probability="UMa")  # or a number or a function
+sim = pg.Simulation(city, fc=3.5e9)
+sim = pg.Simulation(["my_LOS.conf", "my_NLOS.conf"], fc=3.5e9)   # files straight in</code></pre>
+      <ul>
+        <li><strong>Path-loss models.</strong> <code>logdist</code>, <code>logdist_simple</code>, <code>constant</code>, <code>dual_slope</code> (3GPP breakpoint), <code>triple_slope</code>, <code>nlos</code> (max of the LOS dual-slope and an NLOS law) and <code>satellite</code> (with zenith attenuation), in <code>propagon.pathloss</code>.</li>
+        <li><strong>Utility scenarios.</strong> <code>"Freespace"</code> (one path, exact free-space loss), <code>"LOSonly"</code> and <code>"Null"</code> (no signal).</li>
+        <li><strong>Accuracy.</strong> The bundled UMa, UMi and Indoor tables reproduce the built-in TR 38.901 Release 18 scenarios: coupling loss within 1 dB and identical delay and azimuth spreads over 1500 calibration users. Each table lists its simplifications in its <code>notes</code>.</li>
+      </ul>
+      <p>New simulation settings (all <code>Simulation(...)</code> keywords):</p>
+      <ul>
+        <li><code>use_3gpp_baseline=True</code>: the plain TR 38.901 Clause 7.5 model. Large-scale parameters, delays and directions stay fixed along a track, plane waves, no drifting; the phase still rotates with the Doppler shift of each path. Meant for tracks of a few metres.</li>
+        <li><code>absolute_delays=False</code>: the LOS delay is removed, so the first path starts at 0.</li>
+        <li><code>random_initial_phase=False</code>: all paths start in phase, for reproducible comparisons.</li>
+        <li><code>sample_density</code> (samples per half wavelength), <code>sim.samples_per_meter</code>, <code>sim.set_speed(kmh, sampling_rate_s)</code> and <code>Track.resample(samples_per_meter)</code>.</li>
+        <li><code>sim.run_many(txs, rxs, progress=True)</code> shows a progress bar; <code>sim.checksum()</code> identifies a settings combination for caching.</li>
+      </ul>
+      <p>Try it: <a href="../demos/#tables">parameter-table demo</a>. Status of every QuaDRiGa feature: <a href="../parity/">parity checklist</a>.</p>
+
       <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
       <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>
 <pre><code>import propagon as pg
@@ -341,9 +372,10 @@ with pg.use_backend("numpy"):                            # temporary switch
         <tr><td><code>qd_track('linear', ...)</code></td><td><code>Track.linear(...)</code>, <code>Track.from_waypoints(...)</code></td></tr>
         <tr><td><code>qd_layout</code> + <code>get_channels</code></td><td><code>Transmitter</code>, <code>Receiver</code>, <code>sim.run</code> / <code>run_many</code></td></tr>
         <tr><td><code>qd_channel.fr</code></td><td><code>Channel.frequency_response</code></td></tr>
-        <tr><td>Config files (<code>*.conf</code>)</td><td>Scenario classes in <code>propagon.scenarios</code></td></tr>
+        <tr><td>Config files (<code>*.conf</code>), <code>qd_builder.scenpar</code></td><td><code>pg.read_conf</code>, <code>ScenarioParameters</code>, <code>GenericScenario</code> (v1.3)</td></tr>
+        <tr><td><code>use_3GPP_baseline</code>, <code>use_absolute_delays</code>, <code>use_random_initial_phase</code>, <code>sample_density</code></td><td>Same-named <code>Simulation</code> keywords (v1.3)</td></tr>
       </tbody></table>
-      <p>Propagon is an independent implementation written from the 3GPP specifications and the literature. It contains no QuaDRiGa code. Segments with smooth transitions (similar in purpose to QuaDRiGa merging), dual mobility and multi-frequency consistency are in v0.3; satellite links are on the roadmap.</p>
+      <p>Propagon is an independent implementation written from the 3GPP specifications and the literature. It contains no QuaDRiGa code. Segments with smooth transitions (similar in purpose to QuaDRiGa merging), dual mobility and multi-frequency consistency are in v0.3; satellite links are in v0.8. Releases 1.3 to 1.9 close the remaining gaps; see the <a href="../parity/" style="text-decoration:underline">parity checklist</a>.</p>
     </article>
   </div>
 </div>

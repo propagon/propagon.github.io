@@ -90,7 +90,8 @@ def polarization_powers(kappa: np.ndarray, rng: np.random.Generator) -> np.ndarr
 
 def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i: bool,
                       rng: np.random.Generator,
-                      polarization_variability: bool = False) -> ClusterSet:
+                      polarization_variability: bool = False,
+                      random_phase: bool = True) -> ClusterSet:
     """Draw clusters and rays.
 
     ``lsp`` holds linear values ``DS`` [s], ``ASD``, ``ASA``, ``ZSD``, ``ZSA``
@@ -99,6 +100,12 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     """
     N = p.n_clusters
     M = p.n_rays
+    if N == 0:  # LOS path only (e.g. free space)
+        e = np.zeros((0, RAY_OFFSETS.size))
+        return ClusterSet(delays=np.zeros(0), powers=np.zeros(0), ray_delays=e,
+                          ray_group=e.astype(int), aod=e, aoa=e, zod=e, zoa=e, xpr=e + 1.0,
+                          phases=np.zeros((0, RAY_OFFSETS.size, 4)),
+                          k_factor=np.inf if los else 0.0, n_paths=0)
     if M != RAY_OFFSETS.size:
         raise NotImplementedError("only the 20-ray 38.901 offsets are supported")
     ds = lsp["DS"]
@@ -170,7 +177,10 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     aoa = wrap_deg(rays(aoa_c, p.c_asa))
     aod = wrap_deg(rays(aod_c, p.c_asd))
     zoa = fold_zenith_deg(rays(zoa_c, p.c_zsa))
-    zod = fold_zenith_deg(rays(zod_c, 3.0 / 8.0 * 10 ** p.mu["ZSD"]))
+    c_zsd = (p.extra or {}).get("c_zsd")
+    if c_zsd is None:
+        c_zsd = 3.0 / 8.0 * 10 ** p.mu["ZSD"]
+    zod = fold_zenith_deg(rays(zod_c, c_zsd))
 
     # Sub-clusters for the two strongest clusters, other clusters keep one delay
     ray_delays = np.repeat(tau[:, None], M, axis=1)
@@ -190,6 +200,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     # Step 9-10: XPR and initial phases
     xpr = 10 ** ((p.xpr_mu + p.xpr_sigma * rng.standard_normal((n, M))) / 10)
     phases = rng.uniform(-np.pi, np.pi, size=(n, M, 4))
+    if not random_phase:
+        phases[:] = 0.0
     eta = polarization_powers(xpr, rng) if polarization_variability else None
 
     return ClusterSet(delays=tau, powers=pw, ray_delays=ray_delays, ray_group=group,

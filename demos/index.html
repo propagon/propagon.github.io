@@ -325,6 +325,36 @@
     </div>
   </section>
 
+  <section class="demo" id="tables">
+    <div class="demo-head"><div><span class="cap">QuaDRiGa parity · Parameter tables, v1.3</span><h2 style="margin-top:8px">Your own propagation environment</h2>
+      <p>Every scenario is now a table of about 140 named parameters: large-scale parameter distributions with frequency and distance dependence, correlations, cluster settings and a path-loss model. Start from a bundled TR 38.901 table, change it, and see what changes:
+      <ul>
+        <li>The edited NLOS table changes the median delay spread (a shift of its log10 mean), the shadow fading and the path loss. Pick a different path-loss model to swap the formula.</li>
+        <li>The same links are simulated with the original and the edited table, so the CDFs differ only through your edits.</li>
+        <li>The last chart walks a user 20 m along a street: the enhanced model moves its scatterers and path delays drift, the 3GPP baseline mode (<code>use_3gpp_baseline=True</code>) keeps them fixed.</li>
+        <li>The text below is the edited table in <code>key = value</code> form, ready to save and load with <code>pg.read_conf</code>.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Table<select id="tb-fam"><option value="3GPP_38.901_UMa" selected>38.901 UMa</option><option value="3GPP_38.901_UMi">38.901 UMi</option><option value="3GPP_38.901_Indoor">38.901 Indoor</option></select></label>
+      <label>Carrier (GHz)<input id="tb-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>DS shift (log10 s)<input id="tb-ds" type="number" value="0.15" min="-0.5" max="0.5" step="0.05"></label>
+      <label>SF sigma (dB)<input id="tb-sf" type="number" value="8" min="0" max="15" step="0.5"></label>
+      <label>Extra NLOS loss (dB)<input id="tb-pl" type="number" value="3" min="-10" max="20" step="1"></label>
+      <label>NLOS path-loss model<select id="tb-plm"><option value="table" selected>From the table</option><option value="logdist">logdist</option><option value="dual_slope">dual_slope (LOS law)</option></select></label>
+      <label>Links<input id="tb-n" type="number" value="120" min="20" max="400" step="10"></label>
+      <label>Seed<input id="tb-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="tb-run">Run</button>
+    </div>
+    <div class="kpis" id="tb-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Path loss, bundled vs edited table</h4><div id="tb-c1"></div></div>
+      <div class="card"><h4>Delay spread CDF over the same links</h4><div id="tb-c2"></div></div>
+      <div class="card"><h4>Coupling loss CDF</h4><div id="tb-c3"></div></div>
+      <div class="card"><h4>Path delays along a 20 m walk: enhanced vs 3GPP baseline</h4><div id="tb-c4"></div></div>
+    </div>
+    <div class="card" style="margin-top:20px"><h4>Edited NLOS table (first 40 lines)</h4><pre id="tb-conf" style="margin:0;max-height:320px;overflow:auto;font:13px/1.6 'JetBrains Mono',monospace;color:#d5dae1">Press Run.</pre></div>
+  </section>
+
   <!-- 4 calibration -->
   <section class="demo" id="calibration">
     <div class="demo-head"><div><span class="cap">Module · Calibration</span><h2 style="margin-top:8px">3GPP calibration</h2>

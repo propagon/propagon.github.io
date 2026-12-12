@@ -167,3 +167,17 @@ runner('is-run', async () => {
   lineChart($('is-c3'), { xLabel: 'Aspect angle (deg, 0 = front)', yLabel: 'RCS (dBsm)', unit: 'dBsm', series: [{ name: 'sigma_M sigma_D', x: r.az, y: r.rcs }] });
   lineChart($('is-c4'), { xLabel: 'Coupling gain (dB), ' + r.case + ' ' + r.cal_fc + ' GHz', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'target, Propagon', x: r.cal_t, y: r.cal_q }, { name: 'target, 3GPP', x: r.ref_t, y: r.cal_q, dash: true }, { name: 'background, Propagon', x: r.cal_b, y: r.cal_q }, { name: 'background, 3GPP', x: r.ref_b, y: r.cal_q, dash: true }] });
 });
+
+runner('tb-run', async () => {
+  const r = await pgCall('tables', { family: $('tb-fam').value, fc_ghz: num('tb-fc'), ds_shift: num('tb-ds'), sf_sigma: num('tb-sf'), pl_offset: num('tb-pl'), pl_model: $('tb-plm').value, n_links: num('tb-n'), seed: num('tb-seed') });
+  const b = r.cdf.bundled, e = r.cdf.edited;
+  kpi('tb-kpi', [[b.ds_med + ' → ' + e.ds_med + ' ns', 'median delay spread'], [b.loss_med + ' → ' + e.loss_med + ' dB', 'median coupling loss'], [r.n_keys, 'parameters in the table'], [r.pl_model, 'NLOS path-loss model'], ['v' + r.version, 'Propagon']]);
+  lineChart($('tb-c1'), { xLabel: 'Distance (m)', yLabel: 'Path loss (dB)', unit: 'dB', xLog: true, series: [{ name: 'LOS', x: r.d, y: r.pl.bundled_los }, { name: 'NLOS, bundled', x: r.d, y: r.pl.bundled_nlos }, { name: 'NLOS, edited', x: r.d, y: r.pl.edited_nlos }, { name: 'free space', x: r.d, y: r.fspl, dash: true }] });
+  lineChart($('tb-c2'), { xLabel: 'Delay spread (ns)', xLog: true, yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'bundled table', x: b.ds, y: r.q }, { name: 'edited table', x: e.ds, y: r.q }] });
+  lineChart($('tb-c3'), { xLabel: 'Coupling loss (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'bundled table', x: b.loss, y: r.q }, { name: 'edited table', x: e.loss, y: r.q }] });
+  const ser = [], C = window.PGCharts.PG_COLORS;
+  r.drift.enhanced.forEach((y, i) => ser.push({ name: 'path ' + (i + 1) + ', enhanced', x: r.s, y, color: C[i] }));
+  r.drift.baseline.forEach((y, i) => ser.push({ name: 'path ' + (i + 1) + ', baseline', x: r.s, y, dash: true, color: C[i] }));
+  lineChart($('tb-c4'), { xLabel: 'Distance walked (m)', yLabel: 'Delay (ns, LOS = 0)', series: ser });
+  $('tb-conf').textContent = r.conf;
+});
