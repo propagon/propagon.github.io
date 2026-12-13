@@ -33,13 +33,6 @@ p{margin:0 0 12px}
 .btn:hover{color:#000}.btn:hover::before{transform:none}
 .btn:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 
-header{position:fixed;inset:0 0 auto;z-index:10;background:linear-gradient(#000c,#0000)}
-nav{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:28px;padding:16px max(4vw,16px)}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;letter-spacing:.32em;text-transform:uppercase}
-.links{display:flex;gap:26px;margin-left:auto}
-.links a{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;padding:10px 0;border-bottom:2px solid transparent}
-.links a:hover{border-color:#fff}
-@media(max-width:860px){.links{display:none}nav .btn{margin-left:auto}}
 nav .btn{min-height:40px;padding:0 18px;font-size:12px}
 
 /* full-screen panels */
@@ -125,13 +118,6 @@ form .btn{min-height:52px}
 @media(max-width:520px){form input{border-right:2px solid #fff}form .btn{flex:1 1 100%;margin-top:10px}}
 #msg{min-height:1.6em;margin-top:12px;color:#d5dae1}
 
-footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
-.foot{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px 36px;align-items:center}
-.foot nav{all:unset;display:flex;flex-wrap:wrap;gap:8px 28px}
-.foot nav a{font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding:8px 0}
-.foot nav a:hover{color:#fff}
-.pw{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
-.pw b{color:#fff;font-weight:600}
 .badge{display:inline-flex;align-items:center;gap:10px;border:1px solid #ffffff40;padding:10px 16px;margin-top:26px;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#d5dae1}
 .badge b{color:#fff}
 .status table{border-collapse:collapse;width:100%;font-size:15.5px}
@@ -146,24 +132,27 @@ footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
 .bar{height:6px;background:var(--line);margin-top:28px;max-width:560px}
 .bar i{display:block;height:100%;background:#fff}
 </style>
+<link rel="stylesheet" href="assets/chrome.css">
 </head>
 <body>
 
-<header>
+<header class="site" data-page="home" data-base="">
 <nav aria-label="Main">
   <a class="logo" href="#top" aria-label="Propagon home">
-    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg>Propagon</a>
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="#thz">Technology</a><a href="#progress">Progress</a><a href="#next">Next version</a><a href="demos/">Demos</a><a href="docs/">Docs</a><a href="#cite">Publications</a>
+    <a href="#thz" data-nav="tech">Technology</a><a href="#progress" data-nav="progress">Progress</a><a href="#next" data-nav="next">Next version</a><a href="demos/" data-nav="demos">Demos</a><a href="docs/" data-nav="docs">Docs</a><a href="#cite" data-nav="pubs">Publications</a>
   </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Home</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="#join">Early access</a>
 </nav>
+<div class="here-menu" id="here-menu" hidden></div>
 </header>
 
 <main id="top">
 
 <!-- HERO: Earth limb at night with constellation and beams -->
-<section class="panel" aria-labelledby="h-hero">
+<section class="panel" aria-labelledby="h-hero" data-nav="home">
   <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <radialGradient id="earth" cx=".5" cy="1.55" r="1.1"><stop offset=".55" stop-color="#0a1a33"/><stop offset=".68" stop-color="#0b1f40"/><stop offset=".7" stop-color="#3d7bff"/><stop offset=".715" stop-color="#9cc4ff" stop-opacity=".6"/><stop offset=".76" stop-color="#000" stop-opacity="0"/></radialGradient>
@@ -202,7 +191,7 @@ footer{border-top:1px solid var(--line);padding:40px max(4vw,16px)}
 </section>
 
 <!-- SUB-THZ -->
-<section class="panel" id="thz" aria-labelledby="h-thz">
+<section class="panel" id="thz" data-nav="tech" aria-labelledby="h-thz">
   <svg class="bg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#071226"/></linearGradient></defs>
     <rect width="1600" height="1000" fill="url(#g2)"/>
@@ -325,7 +314,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 </section>
 
 <!-- progress -->
-<section class="band" id="progress">
+<section class="band" id="progress" data-nav="progress">
   <div class="wrap">
     <span class="cap">Progress · updated 12 Dec 2026 · latest release v1.9.0</span>
     <h2 style="margin-top:12px">Where we are</h2>
@@ -441,7 +430,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 </section>
 
 <!-- next version -->
-<section class="band" id="next">
+<section class="band" id="next" data-nav="next">
   <div class="wrap">
     <span class="cap">Next version · 2.0 · in progress, 4 of 8 done</span>
     <h2 style="margin-top:12px">Real 3D maps and ray tracing</h2>
@@ -563,7 +552,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 </section>
 
 <!-- docs -->
-<section class="band" id="docs">
+<section class="band" id="docs" data-nav="docs">
   <div class="wrap">
     <span class="cap">Resources</span>
     <h2 style="margin-top:12px">Docs and downloads</h2>
@@ -576,7 +565,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 </section>
 
 <!-- cite -->
-<section class="band" id="cite" style="background:#07080a">
+<section class="band" id="cite" data-nav="pubs" style="background:#07080a">
   <div class="wrap cite">
     <div>
       <span class="cap">Publications</span>
@@ -594,7 +583,7 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 </section>
 
 <!-- join -->
-<section class="band" id="join">
+<section class="band" id="join" data-nav="join">
   <div class="wrap">
     <span class="cap">Early access</span>
     <h2 style="margin-top:12px">Be first to run it</h2>
@@ -608,12 +597,13 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
 </section>
 </main>
 
-<footer>
+<footer class="site">
   <div class="foot">
-    <nav aria-label="Footer">
-      <a href="#thz">Technology</a><a href="#progress">Progress</a><a href="#next">Next version</a><a href="demos/">Demos</a><a href="docs/">Docs</a><a href="#cite">Publications</a><a href="#join">Contact</a>
-    </nav>
-    <div class="pw"><span>Propagon © 2026</span><span>·</span><span class="pwj"><img class="jslogo" src="assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
 
@@ -645,5 +635,6 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
   });
 }
 </script>
+<script src="assets/chrome.js"></script>
 </body>
 </html>
