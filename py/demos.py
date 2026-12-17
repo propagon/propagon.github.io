@@ -1464,3 +1464,89 @@ def statistical(scenario="UMi", fc_ghz=16.95, los=False, distance=100.0, hpbw=10
         dist=_f(dist, 2), pl_ci=_f(pl, 2), pl_total=_f(total, 2),
         rain=round(float(env.rain_loss(fc, float(rain_mmh), d)), 2), foliage=round(float(fol), 1), blockage=round(blk, 1),
     )
+
+
+# ---------------------------------------------------------------------------
+# Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
+# download the setup file and the results (JSON, CSV, ns-3 Q-D traces).
+# ---------------------------------------------------------------------------
+APP_SCENES = {
+    "city": {"city_grid": {"n_x": 3, "n_y": 3, "block": 60, "street": 20}},
+    "chicago": {"geojson": "data/chicago_south_loop.geojson", "center": list(HOME), "radius_m": 160},
+}
+
+
+def app_scene(scene="city"):
+    """Building outlines and extent of an app scene (or of a setup's [scene])."""
+    import json as _j
+    from propagon import config as pc
+    s = APP_SCENES.get(scene) if isinstance(scene, str) and scene in APP_SCENES else _j.loads(scene)
+    sc = pc._scene({"scene": s}, "/home/pyodide")
+    polys, hs = [], []
+    for b in sc.buildings:
+        f = np.asarray(b.footprint, float)
+        polys.append([_f(np.append(f[:, 0], f[0, 0]), 1), _f(np.append(f[:, 1], f[0, 1]), 1)])
+        hs.append(round(float(b.height), 1))
+    allx = np.concatenate([np.asarray(p[0]) for p in polys]) if polys else np.array([-100.0, 100.0])
+    ally = np.concatenate([np.asarray(p[1]) for p in polys]) if polys else np.array([-100.0, 100.0])
+    return dict(polys=polys, heights=hs, scene=s, extent=[float(allx.min()) - 10, float(allx.max()) + 10,
+                                                          float(ally.min()) - 10, float(ally.max()) + 10])
+
+
+def app_toml(setup):
+    import json as _j
+    from propagon import config as pc
+    cfg = pc.load_config(_j.loads(setup))
+    return dict(toml=pc.to_toml(cfg))
+
+
+def app_parse(text, name="setup.toml"):
+    """Read an uploaded setup (TOML, JSON or YAML) into the app's form."""
+    from propagon import config as pc
+    ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    cfg = pc.validate(pc._parse(text, ext))
+    return dict(setup=cfg)
+
+
+def app_run(setup):
+    """Run a setup and return link results, maps and a zip of the outputs."""
+    import base64
+    import io
+    import json as _j
+    import shutil
+    import time
+    import zipfile
+    from propagon import config as pc
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    cfg = pc.load_config(_j.loads(setup))
+    out = "/tmp/propagon-app"
+    shutil.rmtree(out, ignore_errors=True)
+    cfg["output"]["dir"] = out
+    res = pc.run_config(cfg, base_dir="/home/pyodide")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in res["files"]:
+            z.write(f, "propagon-results/" + f[len(out) + 1:])
+    r = dict(version=pg.__version__, ms=round((time.time() - t0) * 1e3), summary=res["summary"],
+             toml=pc.to_toml(res["config"]), zip=base64.b64encode(buf.getvalue()).decode(),
+             files=[f[len(out) + 1:] for f in res["files"]])
+    links = []
+    for k, p in enumerate(res.get("paths", [])):
+        for i in range(p.n_rx):
+            v = p.valid[i]
+            g = p.path_gain()[i, v]
+            ok = g > 0
+            links.append(dict(tx=k, rx=i, delay=_f((p.delay[i, v][ok] - p.delay[i, v][ok].min()) * 1e9 if ok.any() else [], 2),
+                              power=_f(10 * np.log10(g[ok]) if ok.any() else [], 2)))
+    for k, c in enumerate(res.get("channels") or []):
+        P = np.abs(c.coeff[0, 0, 0]) ** 2
+        links.append(dict(tx=0, rx=k, delay=_f((c.delays[0] - c.delays[0].min()) * 1e9, 2),
+                          power=_f(10 * np.log10(np.maximum(P, 1e-30)), 2)))
+    r["links"] = links
+    cov = res.get("coverage")
+    if cov is not None:
+        z = np.where(np.isfinite(cov.best_rx_dbm), cov.best_rx_dbm, np.nan)
+        r["coverage"] = dict(x=_f(cov.x, 1), y=_f(cov.y, 1),
+                             z=[[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in z])
+    return r

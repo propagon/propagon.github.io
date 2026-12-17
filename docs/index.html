@@ -32,7 +32,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#coverage">Coverage and planning</a><a href="#hybrid">Hybrid channels</a><a href="#meascal">Measurement calibration</a><a href="#statmodel">Statistical model</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#coverage">Coverage and planning</a><a href="#hybrid">Hybrid channels</a><a href="#meascal">Measurement calibration</a><a href="#statmodel">Statistical model</a><a href="#tools">Setup files and ns-3</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -300,6 +300,38 @@ pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</cod
         <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
       <p>See the <a href="../demos/#raytrace" style="text-decoration:underline">ray tracing demo</a>.</p>
+
+      <h2 id="tools">Setup files, command line, web app and ns-3 (v2.0, eighth module of 2.0)</h2>
+      <p>A whole run fits in one file. The file names the model, the carrier, the map, the transmitters, the receivers and the outputs. The same file and seed give the same results, so a setup can be shared, versioned and rerun.</p>
+<pre><code># setup.toml
+[simulation]
+model = "raytrace"       # "3gpp", "raytrace", "hybrid", "tcsl" or "coverage"
+scenario = "UMi"
+fc = 28e9
+seed = 1
+
+[scene]
+city_grid = { n_x = 3, n_y = 3, block = 60, street = 20 }   # or geojson = "...", osm = "...", mesh = "..."
+
+[[transmitters]]
+position = [40.0, -40.0, 10.0]
+
+[receivers]
+positions = [[40.0, 80.0, 1.5], [0.0, -40.0, 1.5]]          # or grid = { x = [-100, 100, 21], y = [...], z = 1.5 }
+
+[output]
+dir = "results"
+formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
+<pre><code>propagon example &gt; setup.toml          # a starting point
+propagon check setup.toml               # validate
+propagon run setup.toml                 # results/summary.json, paths CSV, ns-3 traces</code></pre>
+<pre><code>import propagon as pg
+res = pg.run_config("setup.toml")                       # or a dict
+pg.export_ns3_qd(paths, "ns3", scenario="street")        # ray-traced, hybrid or statistical paths
+pg.export_ns3_qd(channels, "ns3", scenario="umi")        # 3GPP drops made with omni arrays
+qd = pg.read_ns3_qd("ns3", "umi")</code></pre>
+      <p><b>ns-3.</b> <code>export_ns3_qd</code> writes the quasi-deterministic trace layout that the ns-3 <code>QdChannelModel</code> reads: a parameter file (time steps, duration, carrier), the node positions, and one file per transmitter-receiver pair with the delays, path gains, phases and departure and arrival angles of every path at every time step. Place ns-3 nodes at the exported positions and point the model at the folder. ns-3 applies its own antenna arrays.</p>
+      <p><b>Web app.</b> The <a href="../app/" style="text-decoration:underline">web app</a> builds a setup by pointing and clicking on a map, runs it in your browser, and downloads the setup file and a zip of the results with the ns-3 traces.</p>
 
       <h2 id="statmodel">Measurement-based statistical model (v1.15, seventh module of 2.0)</h2>
       <p><code>TCSLModel</code> is an alternative to the 3GPP model built from published channel measurements. It draws the time structure and the angular structure of a channel separately. <b>Time clusters</b> are groups of paths that arrive close in time. <b>Spatial lobes</b> are the main directions of departure and arrival. Every path belongs to one time cluster and is given a departure and an arrival lobe at random.</p>
