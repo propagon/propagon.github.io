@@ -217,6 +217,17 @@ runner('hy-run', async () => {
     { name: '3GPP ' + r.scenario + ' LOS', x: r.cdf_3gpp_los, y: r.q, dash: true, color: '#cfd6df' }, { name: '3GPP ' + r.scenario + ' NLOS', x: r.cdf_3gpp_nlos, y: r.q, dash: true, color: '#ff9f9f' }] });
 });
 
+runner('mc-run', async () => {
+  const r = await pgCall('rt_calibration', { err_x: num('mc-ex'), err_y: num('mc-ey'), sync: $('mc-sync').value === '1', noise_db: num('mc-n'), eps_scale: num('mc-s'), fc_ghz: num('mc-fc'), seed: num('mc-seed') });
+  kpi('mc-kpi', [[r.err_before + ' → ' + r.err_after + ' m', 'receiver position error'], [r.loss_before + ' → ' + r.loss_after, 'PDP mismatch'], [r.scale_found + ' (true ' + r.scale_true + ')', 'concrete permittivity scale'], [r.rmse_before + ' → ' + r.rmse_after + ' dB', 'path-gain RMSE'], [r.n_traces, 'ray traces for the position'], [(r.t_map + r.t_loc + r.t_mat) + ' ms', 'total'], ['v' + r.version, 'Propagon']]);
+  const rel = p => [p[0] - r.gps[0], p[1] - r.gps[1]];
+  const t = rel(r.true), f = rel(r.found);
+  heatmap($('mc-c1'), { z: r.loss_map, x: r.grid, y: r.grid, xLabel: 'East of logged position (m)', yLabel: 'North (m)', unit: '', nullLabel: 'outside the search radius', points: { x: [0, t[0], f[0]], y: [0, t[1], f[1]], name: 'logged, true and found position' }, height: 360 });
+  lineChart($('mc-c2'), { xLabel: 'Delay (ns)', yLabel: 'Power (dB)', unit: 'dB', series: [{ name: 'measured', x: r.meas_pdp.x, y: r.meas_pdp.y, stems: true, color: '#ffffff' }, { name: 'simulated at logged position', x: r.pdp_before.x, y: r.pdp_before.y, scatter: true, color: '#ff6b6b' }, { name: 'simulated at found position', x: r.pdp_after.x, y: r.pdp_after.y, scatter: true, color: '#5fd3a5' }] });
+  heatmap($('mc-c3'), { z: [[null, null], [null, null]], x: [-5, 115], y: [-35, 35], xLabel: 'East (m)', yLabel: 'North (m)', unit: '', polys: r.polys, nullLabel: 'street', points: { x: [r.tx[0], r.true[0]].concat(r.rx_pts.x), y: [r.tx[1], r.true[1]].concat(r.rx_pts.y), name: 'TX, located RX and material spots' }, height: 300 });
+  lineChart($('mc-c4'), { xLabel: 'Measurement spot', yLabel: 'Simulated - measured (dB)', unit: 'dB', series: [{ name: 'library materials', x: r.err_mat_before.map((_, i) => i + 1), y: r.err_mat_before, markers: true }, { name: 'calibrated concrete', x: r.err_mat_after.map((_, i) => i + 1), y: r.err_mat_after, markers: true }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);

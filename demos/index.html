@@ -438,6 +438,35 @@
     <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © OpenStreetMap contributors (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
   </section>
 
+  <section class="demo" id="measurement">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · measurement calibration</span><h2 style="margin-top:8px">Make the twin agree with the measurements</h2>
+      <p>The sixth 2.0 module calibrates a scene against channel measurements. Here the "measurements" come from a hidden twin of this street, which has different wall properties and a receiver logged with a GPS error. Propagon then fixes both:
+      <ul>
+        <li><b>Position:</b> it moves the receiver until the simulated power delay profile lines up with the measured one. It searches a coarse grid, then a fine grid, then refines with Powell's method. The first map shows how well each candidate position matches.</li>
+        <li><b>Materials:</b> it scales the concrete permittivity until the traced path gain fits measurements at several known spots.</li>
+        <li><b>Clock:</b> without a synchronised sounder only relative delays are known, so the profiles are aligned first. With one, absolute delays pin the position down more firmly.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>GPS error east (m)<input id="mc-ex" type="number" value="3" min="-5" max="5" step="0.5"></label>
+      <label>GPS error north (m)<input id="mc-ey" type="number" value="-2" min="-5" max="5" step="0.5"></label>
+      <label>Sounder clock<select id="mc-sync"><option value="0" selected>Not synchronised</option><option value="1">Synchronised</option></select></label>
+      <label>Measurement noise (dB)<input id="mc-n" type="number" value="0.2" min="0" max="3" step="0.1"></label>
+      <label>True concrete permittivity scale<input id="mc-s" type="number" value="2" min="0.3" max="5" step="0.1"></label>
+      <label>Carrier (GHz)<input id="mc-fc" type="number" value="6.75" min="1" max="100" step="0.25"></label>
+      <label>Seed<input id="mc-seed" type="number" value="2" step="1"></label>
+      <button class="btn" type="button" id="mc-run">Run</button>
+    </div>
+    <div class="kpis" id="mc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>PDP mismatch around the logged position (lower is better)</h4><div id="mc-c1"></div></div>
+      <div class="card"><h4>Measured vs simulated PDP, before and after</h4><div id="mc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Street, transmitter and measurement spots</h4><div id="mc-c3"></div></div>
+      <div class="card"><h4>Path-gain error at each spot, before and after material fitting</h4><div id="mc-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

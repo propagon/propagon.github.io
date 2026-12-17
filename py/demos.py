@@ -1320,3 +1320,87 @@ def hybrid(scenario="UMi", fc_ghz=28.0, bs="street", no_path="3gpp", n_random=0,
                 ds_med_h=round(float(np.nanmedian(np.where(ds_h > 0, ds_h, np.nan))), 1),
                 t_rt=round(1e3 * t_rt), t_h=round(1e3 * t_h), n_rx=int(len(out)), scenario=scenario,
                 version=pg.__version__, attribution=S.ATTRIBUTION["overture"])
+
+
+def rt_calibration(err_x=3.0, err_y=-2.0, sync=False, noise_db=0.2, eps_scale=2.0, fc_ghz=6.75,
+                n_meas=12, map_n=13, seed=2):
+    """2.0 measurement calibration on a small street canyon: a measured PDP whose
+    receiver position was logged with a GPS error is matched by moving the
+    receiver (loss map, PDPs before and after), then the wall permittivity is
+    fitted to path-gain measurements at several locations."""
+    import time
+    from propagon.measurement import (_scaled, calibrate_location, calibrate_materials,
+                                      measurement_from_paths, pdp_from_paths, pdp_loss)
+    from propagon.raytrace import RayTracer
+    from propagon.scene import Scene
+
+    def street():
+        sc = Scene()
+        for x0 in (10, 45, 80):
+            sc.add_building([[x0, 12], [x0 + 28, 12], [x0 + 28, 30], [x0, 30]], height=18, material="concrete")
+            sc.add_building([[x0, -30], [x0 + 28, -30], [x0 + 28, -12], [x0, -12]], height=24, material="itu-brick")
+        return sc
+    truth = street()
+    for k, m in enumerate(truth.materials):
+        if m.name == "concrete":
+            truth.materials[k] = _scaled(m, float(eps_scale), 1.0)
+    rng = np.random.default_rng(int(seed))
+    fc = float(fc_ghz) * 1e9
+    kw = dict(max_depth=2, diffraction=True, n_rays=2000)
+    rt_true = RayTracer(truth, **kw)
+    tx = np.array([0.0, 0.0, 6.0])
+    rx_true = np.array([62.0, 4.0, 1.5])
+    gps = rx_true + np.array([float(err_x), float(err_y), 0.0])
+    P = rt_true.trace(tx, rx_true[None], fc)
+    meas = measurement_from_paths(P, 0, noise_db=float(noise_db), rx=gps, rng=rng)
+    scene = street()
+    rt = RayTracer(scene, **kw)
+    loss_kw = dict(align="none" if sync else "auto")
+    # loss landscape around the logged position
+    d_max = 6.0
+    g = np.linspace(-d_max, d_max, int(map_n))
+    t0 = time.perf_counter()
+    lm = []
+    for yy in g:
+        row = []
+        for xx in g:
+            if xx * xx + yy * yy > d_max * d_max + 1e-9:
+                row.append(None)
+                continue
+            q = gps + [xx, yy, 0]
+            d, p = pdp_from_paths(rt.trace(tx, q[None], fc), 0)
+            row.append(round(float(pdp_loss(d, p, meas.delays, meas.powers_db, **loss_kw)), 3))
+        lm.append(row)
+    t_map = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    loc = calibrate_location(rt, meas, "rx", d_max=d_max, coarse=1.5, fine=0.25, loss_kw=loss_kw)
+    t_loc = time.perf_counter() - t0
+    d0, p0 = pdp_from_paths(rt.trace(tx, gps[None], fc), 0)
+    d1, p1 = pdp_from_paths(rt.trace(tx, loc.rx[None], fc), 0)
+    sh0 = pdp_loss(d0, p0, meas.delays, meas.powers_db, detail=True, **loss_kw)["shift"]
+    sh1 = pdp_loss(d1, p1, meas.delays, meas.powers_db, detail=True, **loss_kw)["shift"]
+    # material calibration from path gain at several (known) locations
+    xs = rng.uniform(20, 100, int(n_meas))
+    ys = rng.uniform(-9, 9, int(n_meas))
+    rxs = np.c_[xs, ys, np.full(len(xs), 1.5)]
+    Pm = rt_true.trace(tx, rxs, fc)
+    ms = [measurement_from_paths(Pm, i, noise_db=float(noise_db), rng=rng) for i in range(len(rxs))]
+    t0 = time.perf_counter()
+    res = calibrate_materials(rt, ms, ["concrete"], fit="eps", max_iter=4)
+    t_mat = time.perf_counter() - t0
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in scene.buildings]
+    ref = meas.delays.min()
+    return dict(grid=_f(g, 2), loss_map=lm, gps=_f(gps, 2), true=_f(rx_true, 2), found=_f(loc.rx, 2), tx=_f(tx, 1),
+                err_before=round(float(np.linalg.norm(gps - rx_true)), 2),
+                err_after=round(float(np.linalg.norm(loc.rx - rx_true)), 2),
+                loss_before=round(loc.loss_before, 3), loss_after=round(loc.loss_after, 3), n_traces=loc.n_traces,
+                meas_pdp=dict(x=_f((meas.delays - ref) * 1e9, 1), y=_f(meas.powers_db, 1)),
+                pdp_before=dict(x=_f((d0 - sh0 - ref) * 1e9, 1), y=_f(p0, 1)),
+                pdp_after=dict(x=_f((d1 - sh1 - ref) * 1e9, 1), y=_f(p1, 1)),
+                scale_true=float(eps_scale), scale_found=round(float(res.scales["concrete"][0]), 3),
+                rmse_before=round(res.rmse_before, 2), rmse_after=round(res.rmse_after, 2),
+                err_mat_before=_f(res.errors_before, 2), err_mat_after=_f(res.errors_after, 2),
+                rx_pts=dict(x=_f(xs, 1), y=_f(ys, 1)), polys=polys,
+                t_map=round(1e3 * t_map), t_loc=round(1e3 * t_loc), t_mat=round(1e3 * t_mat),
+                version=pg.__version__)

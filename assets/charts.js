@@ -109,14 +109,14 @@ function heatmap(host, o) {
   for (const t of niceTicks(y0, y1)) el('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = fmt(t);
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.xLabel;
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.yLabel;
-  for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
+  if (flat.length) for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
   if (o.polys) { const fx = v => Math.max(m.l, Math.min(W - m.r, X(v))), fy = v => Math.max(m.t, Math.min(H - m.b, Y(v)));
     o.polys.forEach(([px, py]) => el('polyline', { points: px.map((v, i) => fx(v) + ',' + fy(py[i])).join(' '), fill: 'none', stroke: '#c9ced6', 'stroke-width': 0.8 }, svg)); }
   if (o.points) o.points.x.forEach((px, i) => { const cx = X(px), cy = Y(o.points.y[i]);
     el('circle', { cx, cy, r: 4.5, fill: '#0a0c0f', stroke: '#fff', 'stroke-width': 2 }, svg); });
   if (o.points && o.points.name) el('text', { x: m.l, y: H - m.b + 34, class: 'tick' }, svg).textContent = '○ ' + o.points.name;
-  el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(o.reverse ? lo : hi) + ' ' + (o.unit || '');
-  el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(o.reverse ? hi : lo);
+  if (flat.length) el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(o.reverse ? lo : hi) + ' ' + (o.unit || '');
+  if (flat.length) el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(o.reverse ? hi : lo);
   const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);
   svg.addEventListener('mousemove', ev => {
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
