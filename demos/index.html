@@ -27,9 +27,9 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Live demos · version 2.0 in progress</span>
+  <span class="cap">Live demos · version 2.0</span>
   <h1 style="margin-top:12px">Run Propagon in your browser</h1>
-  <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module.</p>
+  <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module. To build your own setup on a map and download it with ns-3 traces, open the <a href="../app/" style="text-decoration:underline">web app</a>.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
 
   <!-- 1 path loss -->
@@ -436,6 +436,67 @@
     </div>
     <div class="card" style="margin-top:16px"><h4>Delay spread over the map vs the 3GPP distribution</h4><div id="hy-c5"></div></div>
     <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © OpenStreetMap contributors (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
+  </section>
+
+  <section class="demo" id="measurement">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · measurement calibration</span><h2 style="margin-top:8px">Make the twin agree with the measurements</h2>
+      <p>The sixth 2.0 module calibrates a scene against channel measurements. Here the "measurements" come from a hidden twin of this street, which has different wall properties and a receiver logged with a GPS error. Propagon then fixes both:
+      <ul>
+        <li><b>Position:</b> it moves the receiver until the simulated power delay profile lines up with the measured one. It searches a coarse grid, then a fine grid, then refines with Powell's method. The first map shows how well each candidate position matches.</li>
+        <li><b>Materials:</b> it scales the concrete permittivity until the traced path gain fits measurements at several known spots.</li>
+        <li><b>Clock:</b> without a synchronised sounder only relative delays are known, so the profiles are aligned first. With one, absolute delays pin the position down more firmly.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>GPS error east (m)<input id="mc-ex" type="number" value="3" min="-5" max="5" step="0.5"></label>
+      <label>GPS error north (m)<input id="mc-ey" type="number" value="-2" min="-5" max="5" step="0.5"></label>
+      <label>Sounder clock<select id="mc-sync"><option value="0" selected>Not synchronised</option><option value="1">Synchronised</option></select></label>
+      <label>Measurement noise (dB)<input id="mc-n" type="number" value="0.2" min="0" max="3" step="0.1"></label>
+      <label>True concrete permittivity scale<input id="mc-s" type="number" value="2" min="0.3" max="5" step="0.1"></label>
+      <label>Carrier (GHz)<input id="mc-fc" type="number" value="6.75" min="1" max="100" step="0.25"></label>
+      <label>Seed<input id="mc-seed" type="number" value="2" step="1"></label>
+      <button class="btn" type="button" id="mc-run">Run</button>
+    </div>
+    <div class="kpis" id="mc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>PDP mismatch around the logged position (lower is better)</h4><div id="mc-c1"></div></div>
+      <div class="card"><h4>Measured vs simulated PDP, before and after</h4><div id="mc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Street, transmitter and measurement spots</h4><div id="mc-c3"></div></div>
+      <div class="card"><h4>Path-gain error at each spot, before and after material fitting</h4><div id="mc-c4"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="statistical">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · measurement-based statistical model</span><h2 style="margin-top:8px">Channels drawn from measurement campaigns</h2>
+      <p>The seventh 2.0 module is a statistical model built from published channel measurements between 6.75 and 142 GHz. It describes each channel by:
+      <ul>
+        <li><b>Time clusters:</b> groups of paths that arrive close together in time, possibly from different directions.</li>
+        <li><b>Spatial lobes:</b> the main directions that energy leaves the transmitter and reaches the receiver.</li>
+        <li><b>Path loss:</b> a close-in model with a 1 m free-space reference, using exponents measured at 6.75, 16.95, 28, 73 and 142 GHz.</li>
+      </ul>
+      Between the measured bands the delays follow the measured delay-spread trend. The loss budget adds a person standing near the receiver (3GPP TR 38.901 blockage model B), rain (ITU-R P.838-3) and foliage (ITU-R P.833).</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="ms-sc"><option value="UMi" selected>Outdoor street (UMi)</option><option value="InH">Indoor office (InH)</option></select></label>
+      <label>Carrier (GHz)<input id="ms-fc" type="number" value="16.95" min="0.5" max="150" step="0.05"></label>
+      <label>Link<select id="ms-los"><option value="0" selected>Non-line-of-sight</option><option value="1">Line of sight</option></select></label>
+      <label>Distance (m)<input id="ms-d" type="number" value="100" min="5" max="500" step="5"></label>
+      <label>RX horn beamwidth (deg)<input id="ms-bw" type="number" value="10" min="3" max="90" step="1"></label>
+      <label>Person in front of RX (m, 0 = none)<input id="ms-p" type="number" value="2" min="0" max="50" step="0.5"></label>
+      <label>Rain (mm/h)<input id="ms-r" type="number" value="25" min="0" max="150" step="5"></label>
+      <label>Foliage depth (m)<input id="ms-fo" type="number" value="0" min="0" max="50" step="1"></label>
+      <label>Seed<input id="ms-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="ms-run">Run</button>
+    </div>
+    <div class="kpis" id="ms-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Omnidirectional and directional power delay profile</h4><div id="ms-c1"></div></div>
+      <div class="card"><h4>Arrival azimuth and delay of every path</h4><div id="ms-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Median omnidirectional delay spread vs frequency</h4><div id="ms-c3"></div></div>
+      <div class="card"><h4>Path loss budget vs distance</h4><div id="ms-c4"></div></div>
+    </div>
   </section>
 
   <section class="demo" id="gpu">

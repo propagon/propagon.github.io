@@ -1320,3 +1320,233 @@ def hybrid(scenario="UMi", fc_ghz=28.0, bs="street", no_path="3gpp", n_random=0,
                 ds_med_h=round(float(np.nanmedian(np.where(ds_h > 0, ds_h, np.nan))), 1),
                 t_rt=round(1e3 * t_rt), t_h=round(1e3 * t_h), n_rx=int(len(out)), scenario=scenario,
                 version=pg.__version__, attribution=S.ATTRIBUTION["overture"])
+
+
+def rt_calibration(err_x=3.0, err_y=-2.0, sync=False, noise_db=0.2, eps_scale=2.0, fc_ghz=6.75,
+                n_meas=12, map_n=13, seed=2):
+    """2.0 measurement calibration on a small street canyon: a measured PDP whose
+    receiver position was logged with a GPS error is matched by moving the
+    receiver (loss map, PDPs before and after), then the wall permittivity is
+    fitted to path-gain measurements at several locations."""
+    import time
+    from propagon.measurement import (_scaled, calibrate_location, calibrate_materials,
+                                      measurement_from_paths, pdp_from_paths, pdp_loss)
+    from propagon.raytrace import RayTracer
+    from propagon.scene import Scene
+
+    def street():
+        sc = Scene()
+        for x0 in (10, 45, 80):
+            sc.add_building([[x0, 12], [x0 + 28, 12], [x0 + 28, 30], [x0, 30]], height=18, material="concrete")
+            sc.add_building([[x0, -30], [x0 + 28, -30], [x0 + 28, -12], [x0, -12]], height=24, material="itu-brick")
+        return sc
+    truth = street()
+    for k, m in enumerate(truth.materials):
+        if m.name == "concrete":
+            truth.materials[k] = _scaled(m, float(eps_scale), 1.0)
+    rng = np.random.default_rng(int(seed))
+    fc = float(fc_ghz) * 1e9
+    kw = dict(max_depth=2, diffraction=True, n_rays=2000)
+    rt_true = RayTracer(truth, **kw)
+    tx = np.array([0.0, 0.0, 6.0])
+    rx_true = np.array([62.0, 4.0, 1.5])
+    gps = rx_true + np.array([float(err_x), float(err_y), 0.0])
+    P = rt_true.trace(tx, rx_true[None], fc)
+    meas = measurement_from_paths(P, 0, noise_db=float(noise_db), rx=gps, rng=rng)
+    scene = street()
+    rt = RayTracer(scene, **kw)
+    loss_kw = dict(align="none" if sync else "auto")
+    # loss landscape around the logged position
+    d_max = 6.0
+    g = np.linspace(-d_max, d_max, int(map_n))
+    t0 = time.perf_counter()
+    lm = []
+    for yy in g:
+        row = []
+        for xx in g:
+            if xx * xx + yy * yy > d_max * d_max + 1e-9:
+                row.append(None)
+                continue
+            q = gps + [xx, yy, 0]
+            d, p = pdp_from_paths(rt.trace(tx, q[None], fc), 0)
+            row.append(round(float(pdp_loss(d, p, meas.delays, meas.powers_db, **loss_kw)), 3))
+        lm.append(row)
+    t_map = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    loc = calibrate_location(rt, meas, "rx", d_max=d_max, coarse=1.5, fine=0.25, loss_kw=loss_kw)
+    t_loc = time.perf_counter() - t0
+    d0, p0 = pdp_from_paths(rt.trace(tx, gps[None], fc), 0)
+    d1, p1 = pdp_from_paths(rt.trace(tx, loc.rx[None], fc), 0)
+    sh0 = pdp_loss(d0, p0, meas.delays, meas.powers_db, detail=True, **loss_kw)["shift"]
+    sh1 = pdp_loss(d1, p1, meas.delays, meas.powers_db, detail=True, **loss_kw)["shift"]
+    # material calibration from path gain at several (known) locations
+    xs = rng.uniform(20, 100, int(n_meas))
+    ys = rng.uniform(-9, 9, int(n_meas))
+    rxs = np.c_[xs, ys, np.full(len(xs), 1.5)]
+    Pm = rt_true.trace(tx, rxs, fc)
+    ms = [measurement_from_paths(Pm, i, noise_db=float(noise_db), rng=rng) for i in range(len(rxs))]
+    t0 = time.perf_counter()
+    res = calibrate_materials(rt, ms, ["concrete"], fit="eps", max_iter=4)
+    t_mat = time.perf_counter() - t0
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in scene.buildings]
+    ref = meas.delays.min()
+    return dict(grid=_f(g, 2), loss_map=lm, gps=_f(gps, 2), true=_f(rx_true, 2), found=_f(loc.rx, 2), tx=_f(tx, 1),
+                err_before=round(float(np.linalg.norm(gps - rx_true)), 2),
+                err_after=round(float(np.linalg.norm(loc.rx - rx_true)), 2),
+                loss_before=round(loc.loss_before, 3), loss_after=round(loc.loss_after, 3), n_traces=loc.n_traces,
+                meas_pdp=dict(x=_f((meas.delays - ref) * 1e9, 1), y=_f(meas.powers_db, 1)),
+                pdp_before=dict(x=_f((d0 - sh0 - ref) * 1e9, 1), y=_f(p0, 1)),
+                pdp_after=dict(x=_f((d1 - sh1 - ref) * 1e9, 1), y=_f(p1, 1)),
+                scale_true=float(eps_scale), scale_found=round(float(res.scales["concrete"][0]), 3),
+                rmse_before=round(res.rmse_before, 2), rmse_after=round(res.rmse_after, 2),
+                err_mat_before=_f(res.errors_before, 2), err_mat_after=_f(res.errors_after, 2),
+                rx_pts=dict(x=_f(xs, 1), y=_f(ys, 1)), polys=polys,
+                t_map=round(1e3 * t_map), t_loc=round(1e3 * t_loc), t_mat=round(1e3 * t_mat),
+                version=pg.__version__)
+
+
+def statistical(scenario="UMi", fc_ghz=16.95, los=False, distance=100.0, hpbw=10.0, person_m=2.0,
+                rain_mmh=25.0, foliage_m=0.0, n_drops=200, seed=1):
+    """2.0 measurement-based statistical model: one time-cluster / spatial-lobe
+    channel (omnidirectional and directional PDP, arrival directions), delay
+    spread across 6.75-140 GHz against the measured means, and a path-loss
+    budget with a person near the receiver, rain and foliage."""
+    import time
+    from propagon import environment as env
+    from propagon import tcsl
+    warnings.simplefilter("ignore", tcsl.ExtrapolationWarning)
+    t0 = time.time()
+    fc, los, d = float(fc_ghz) * 1e9, bool(int(los)), float(distance)
+    m = pg.TCSLModel(scenario, seed=int(seed))
+    c = m.generate(d, fc, los=los)
+    t = (c.delay - c.delay.min()) * 1e9
+    p_db = 10 * np.log10(c.power)
+    k = int(np.argmax(c.power))
+    pdir = c.directional((360.0, 360.0), (float(hpbw), float(hpbw)), rx_point=(c.aoa[k], c.eoa[k]))
+    pdir_db = 10 * np.log10(pdir)
+    keep = pdir_db > pdir_db.max() - 40
+    # delay spread vs frequency (model median, measured mean)
+    T = tcsl.tables()["measured_omni_ds_ns"][scenario]
+    st = "LOS" if los else "NLOS"
+    fs = np.geomspace(6.75, 142, 9)
+    rng = np.random.default_rng(int(seed))
+    dd = rng.uniform(40, 200, int(n_drops)) if scenario == "UMi" else rng.uniform(5, 45, int(n_drops))
+    med = []
+    for f in fs:
+        mm = pg.TCSLModel(scenario, seed=int(seed) + 1)
+        med.append(np.median([mm.generate(x, f * 1e9, los=los).delay_spread() for x in dd]) * 1e9)
+    ds_drops = [pg.TCSLModel(scenario, seed=int(seed) + 2).generate(x, fc, los=los).delay_spread() * 1e9
+                for x in dd]
+    # loss budget vs distance
+    dist = np.geomspace(5, 500 if scenario == "UMi" else 60, 40)
+    pl, n_ple, sig = tcsl.ci_path_loss(dist, fc, scenario, los, shadow=False)
+    rain = env.rain_loss(fc, float(rain_mmh), dist)
+    fol = env.foliage_path_loss(fc, float(foliage_m), 1.0) if float(foliage_m) > 0 else 0.0
+    tx = np.array([[0.0, 0.0, 10.0 if scenario == "UMi" else 3.0]])
+    if float(person_m) > 0:
+        blk = float(env.screen_loss(tx, np.array([d, 0, 1.5]), (d - float(person_m), 0, 0.85), 0.3, 1.7, fc)[0])
+    else:
+        blk = 0.0
+    total = pl + rain + fol + blk
+    order = np.argsort(t)
+    return dict(
+        version=pg.__version__, ms=round((time.time() - t0) * 1e3),
+        pl=round(c.pl_db, 1), n=round(n_ple, 2), sigma=round(sig, 2), clusters=c.n_clusters,
+        subpaths=int(c.delay.size), lobes=list(c.n_lobes), ds=round(c.delay_spread() * 1e9, 1),
+        ds_dir=round(c.delay_spread(pdir) * 1e9, 1), asa=round(c.angular_spread("aoa"), 1),
+        scale=round(c.params.get("delay_scale", 1.0), 2), band=c.params["f_ghz"],
+        pdp=dict(x=_f(t[order], 2), y=_f(p_db[order] - p_db.max(), 2), cl=[int(v) for v in c.cluster[order]]),
+        pdir=dict(x=_f(t[keep], 2), y=_f(pdir_db[keep] - pdir_db.max(), 2)),
+        aoa=dict(x=_f(c.aoa, 1), y=_f(t, 2), p=_f(p_db - p_db.max(), 1)),
+        freq=_f(fs, 2), ds_med=_f(med, 2), meas_f=T["f_ghz"], meas_ds=T[st],
+        ds_cdf=dict(x=_f(np.sort(ds_drops), 2)),
+        dist=_f(dist, 2), pl_ci=_f(pl, 2), pl_total=_f(total, 2),
+        rain=round(float(env.rain_loss(fc, float(rain_mmh), d)), 2), foliage=round(float(fol), 1), blockage=round(blk, 1),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
+# download the setup file and the results (JSON, CSV, ns-3 Q-D traces).
+# ---------------------------------------------------------------------------
+APP_SCENES = {
+    "city": {"city_grid": {"n_x": 3, "n_y": 3, "block": 60, "street": 20}},
+    "chicago": {"geojson": "data/chicago_south_loop.geojson", "center": list(HOME), "radius_m": 160},
+}
+
+
+def app_scene(scene="city"):
+    """Building outlines and extent of an app scene (or of a setup's [scene])."""
+    import json as _j
+    from propagon import config as pc
+    s = APP_SCENES.get(scene) if isinstance(scene, str) and scene in APP_SCENES else _j.loads(scene)
+    sc = pc._scene({"scene": s}, "/home/pyodide")
+    polys, hs = [], []
+    for b in sc.buildings:
+        f = np.asarray(b.footprint, float)
+        polys.append([_f(np.append(f[:, 0], f[0, 0]), 1), _f(np.append(f[:, 1], f[0, 1]), 1)])
+        hs.append(round(float(b.height), 1))
+    allx = np.concatenate([np.asarray(p[0]) for p in polys]) if polys else np.array([-100.0, 100.0])
+    ally = np.concatenate([np.asarray(p[1]) for p in polys]) if polys else np.array([-100.0, 100.0])
+    return dict(polys=polys, heights=hs, scene=s, extent=[float(allx.min()) - 10, float(allx.max()) + 10,
+                                                          float(ally.min()) - 10, float(ally.max()) + 10])
+
+
+def app_toml(setup):
+    import json as _j
+    from propagon import config as pc
+    cfg = pc.load_config(_j.loads(setup))
+    return dict(toml=pc.to_toml(cfg))
+
+
+def app_parse(text, name="setup.toml"):
+    """Read an uploaded setup (TOML, JSON or YAML) into the app's form."""
+    from propagon import config as pc
+    ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    cfg = pc.validate(pc._parse(text, ext))
+    return dict(setup=cfg)
+
+
+def app_run(setup):
+    """Run a setup and return link results, maps and a zip of the outputs."""
+    import base64
+    import io
+    import json as _j
+    import shutil
+    import time
+    import zipfile
+    from propagon import config as pc
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    cfg = pc.load_config(_j.loads(setup))
+    out = "/tmp/propagon-app"
+    shutil.rmtree(out, ignore_errors=True)
+    cfg["output"]["dir"] = out
+    res = pc.run_config(cfg, base_dir="/home/pyodide")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in res["files"]:
+            z.write(f, "propagon-results/" + f[len(out) + 1:])
+    r = dict(version=pg.__version__, ms=round((time.time() - t0) * 1e3), summary=res["summary"],
+             toml=pc.to_toml(res["config"]), zip=base64.b64encode(buf.getvalue()).decode(),
+             files=[f[len(out) + 1:] for f in res["files"]])
+    links = []
+    for k, p in enumerate(res.get("paths", [])):
+        for i in range(p.n_rx):
+            v = p.valid[i]
+            g = p.path_gain()[i, v]
+            ok = g > 0
+            links.append(dict(tx=k, rx=i, delay=_f((p.delay[i, v][ok] - p.delay[i, v][ok].min()) * 1e9 if ok.any() else [], 2),
+                              power=_f(10 * np.log10(g[ok]) if ok.any() else [], 2)))
+    for k, c in enumerate(res.get("channels") or []):
+        P = np.abs(c.coeff[0, 0, 0]) ** 2
+        links.append(dict(tx=0, rx=k, delay=_f((c.delays[0] - c.delays[0].min()) * 1e9, 2),
+                          power=_f(10 * np.log10(np.maximum(P, 1e-30)), 2)))
+    r["links"] = links
+    cov = res.get("coverage")
+    if cov is not None:
+        z = np.where(np.isfinite(cov.best_rx_dbm), cov.best_rx_dbm, np.nan)
+        r["coverage"] = dict(x=_f(cov.x, 1), y=_f(cov.y, 1),
+                             z=[[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in z])
+    return r

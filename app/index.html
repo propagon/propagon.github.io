@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Web app · Propagon</title>
+<meta name="description" content="Point-and-click Propagon: build a channel simulation on a map, run it in your browser, and download the setup file and the results, including ns-3 traces.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Cpath d='M6 25 L16 7 L26 25' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+</head>
+<body>
+<header class="site" data-page="app" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../#thz" data-nav="tech">Technology</a><a href="../#progress" data-nav="progress">Progress</a><a href="../#next" data-nav="next">Next version</a><a href="../demos/" data-nav="demos">Demos</a><a href="../docs/" data-nav="docs">Docs</a><a href="../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Demos</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Web app · version 2.0, module 8</span>
+  <h1 style="margin-top:12px">Build, run and export a simulation</h1>
+  <p class="lead">Choose a model and a map, click on the map to place the transmitter and the receivers, and press Run. Everything runs in your browser. You can download the setup as one file and run it again with <code>propagon run setup.toml</code>, and download the results with ns-3 traces.</p>
+  <p class="status-line" data-runtime-status>The Python runtime loads when you press Run.</p>
+
+  <section class="demo" id="app">
+    <div class="controls">
+      <label>Model<select id="ap-model">
+        <option value="raytrace" selected>Ray tracing</option>
+        <option value="hybrid">Hybrid (ray tracing + 3GPP clusters)</option>
+        <option value="3gpp">3GPP TR 38.901 stochastic</option>
+        <option value="tcsl">Measurement-based statistical</option>
+        <option value="coverage">Coverage map (ray tracing)</option></select></label>
+      <label>Scenario<select id="ap-scen"><option value="UMi" selected>UMi</option><option value="UMa">UMa</option><option value="InH">InH</option></select></label>
+      <label>Map<select id="ap-map"><option value="city" selected>City grid</option><option value="chicago">Chicago, South Loop</option></select></label>
+      <label>Carrier (GHz)<input id="ap-fc" type="number" value="28" min="0.5" max="150" step="0.5"></label>
+      <label>Bandwidth (MHz)<input id="ap-bw" type="number" value="400" min="1" max="1000" step="1"></label>
+      <label>Reflections<input id="ap-depth" type="number" value="2" min="0" max="3" step="1"></label>
+      <label>Diffraction<select id="ap-diff"><option value="1" selected>On</option><option value="0">Off</option></select></label>
+      <label>TX height (m)<input id="ap-htx" type="number" value="10" min="1" max="100" step="1"></label>
+      <label>Seed<input id="ap-seed" type="number" value="1" step="1"></label>
+    </div>
+    <div class="controls" style="margin-top:0">
+      <label>Click places<select id="ap-place"><option value="rx" selected>Receivers</option><option value="tx">Transmitter</option></select></label>
+      <button class="btn" type="button" id="ap-clear">Clear receivers</button>
+      <button class="btn" type="button" id="ap-run">Run</button>
+      <button class="btn" type="button" id="ap-dl-setup">Download setup</button>
+      <button class="btn" type="button" id="ap-dl-res" disabled>Download results</button>
+      <label>Load setup<input id="ap-load" type="file" accept=".toml,.json,.yaml,.yml"></label>
+    </div>
+    <div class="kpis" id="ap-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Map: click to place (white = transmitter, blue = receivers)</h4><div id="ap-map-view"></div></div>
+      <div class="card"><h4 id="ap-c2-title">Paths of the selected link</h4><div id="ap-c2"></div><div class="controls" style="margin:10px 0 0"><label>Link<select id="ap-link"></select></label></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Links</h4><div id="ap-table" style="overflow:auto;max-height:340px"></div></div>
+      <div class="card"><h4>Setup file (TOML)</h4><pre id="ap-toml" style="max-height:340px;overflow:auto;margin:0;font-size:12px"></pre></div>
+    </div>
+  </section>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js"></script>
+<script src="../assets/runtime.js"></script>
+<script src="app.js"></script>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>

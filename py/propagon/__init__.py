@@ -33,6 +33,16 @@ from .terrain import Terrain, fetch_dem, read_geotiff  # noqa: F401
 from .raytrace import Paths, RayTracer  # noqa: F401
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
+from . import measurement  # noqa: F401
+from . import environment, tcsl  # noqa: F401
+from .tcsl import TCSLModel, ci_path_loss  # noqa: F401
+from . import config, export  # noqa: F401
+from .config import load_config, run_config, save_config  # noqa: F401
+from .export import export_ns3_qd, export_paths_csv, read_ns3_qd  # noqa: F401
+from .environment import (blockage_model_a, blockage_model_b, rain_loss, woodland_loss,  # noqa: F401
+                          foliage_path_loss, tree_attenuation_60ghz)
+from .measurement import (Measurement, calibrate_location, calibrate_materials, measurement_from_paths,  # noqa: F401
+                          pdp_loss)
 from .coverage import (CoverageMap, Site, SitePlan, coverage_map, grid_candidates, plan_sites,  # noqa: F401
                        roof_candidates)
 from .orbit import Constellation, satellite_from_ue  # noqa: F401
@@ -44,4 +54,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "1.13.0"
+__version__ = "2.0.0"
