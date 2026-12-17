@@ -1232,3 +1232,91 @@ def coverage(engine="raytrace", fc_ghz=3.5, power_dbm=40.0, tilt=10.0, n_new=3, 
                 noise=round(sm0["noise_dbm"], 1), t_ms=t_ms, n_sites=len(sites) + len(cand_sites),
                 n_pts=int((~base.indoor).sum()), engine=engine, version=pg.__version__,
                 attribution=S.ATTRIBUTION["overture"])
+
+
+def hybrid(scenario="UMi", fc_ghz=28.0, bs="street", no_path="3gpp", n_random=0, seed=1,
+           probe_x=60.0, probe_y=120.0, radius=200.0, res=26):
+    """2.0 hybrid channels (TR 38.901 Clause 8) on the Chicago scene: ray-traced
+    paths plus random clusters, for one user (power delay profile, arrival
+    angles) and over the map (coverage, delay-spread distribution vs 3GPP)."""
+    import time
+    from math import erf, sqrt
+    from propagon import scene as S
+    from propagon.coverage import _angular_spread_deg, _grid_points
+    from propagon.hybrid import HybridModel
+    from propagon.raytrace import RayTracer
+    from propagon.geometry import angles_of
+
+    sc_map = S.from_geojson("/home/pyodide/data/chicago_south_loop.geojson", center=HOME, radius_m=float(radius))
+    home = next((k for k, bd in enumerate(sc_map.buildings) if bd.name == "1130 South Michigan"), None)
+    fp = sc_map.buildings[home].footprint
+    if bs == "roof":
+        c = fp.mean(0)
+        tx = np.array([float(c[0]), float(c[1]), sc_map.buildings[home].top + 3.0])
+    else:
+        tx = np.array([fp[:, 0].max() + 12.0, fp[:, 1].mean(), 10.0])
+    fc = float(fc_ghz) * 1e9
+    rt = RayTracer(sc_map, max_depth=2, diffraction=True, n_rays=3000, max_tiles=100)
+    hm = HybridModel(scenario, n_random=int(n_random) or None, no_path=no_path, seed=int(seed))
+    n = int(res)
+    x = np.linspace(-float(radius), float(radius), n)
+    shp, pts, inside = _grid_points(x, x, 1.5, sc_map, "absolute")
+    out = np.nonzero(~inside)[0]
+    t0 = time.perf_counter()
+    P = rt.trace(tx, pts[out], fc)
+    t_rt = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    H = hm.apply(P)
+    t_h = time.perf_counter() - t0
+
+    def grid(vals):
+        g = np.full(len(pts), np.nan)
+        g[out] = vals
+        g = g.reshape(shp)
+        return [[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in g]
+    g_rt, g_h = P.gain_db(), H.gain_db()
+    ds_rt, ds_h = P.delay_spread() * 1e9, H.delay_spread() * 1e9
+    # probe user
+    probe = np.array([float(probe_x), float(probe_y), 1.5])
+    pp = rt.trace(tx, probe[None], fc)
+    hp = HybridModel(scenario, n_random=int(n_random) or None, no_path=no_path, seed=int(seed) + 7).apply(pp)
+    v = hp.valid[0]
+    det = hp.info["deterministic"][0, v]
+    pw = 10 * np.log10(np.maximum(hp.path_gain()[0, v], 1e-30))
+    dl = hp.delay[0, v] * 1e9
+    _, phi = angles_of(hp.doa[0, v])
+    aoa = np.rad2deg(phi)
+    link = hp.info["links"][0]
+    # 3GPP log-normal DS CDF of the scenario (NLOS, LOS) for comparison
+    d2 = np.hypot(pts[out, 0] - tx[0], pts[out, 1] - tx[1])
+    sc = pg.get_scenario(scenario)
+    pn = sc.params("NLOS", min(fc_ghz, 100.0), float(np.median(d2)), 1.5, float(tx[2]))
+    pl_ = sc.params("LOS", min(fc_ghz, 100.0), float(np.median(d2)), 1.5, float(tx[2]))
+    q = np.linspace(0.01, 0.99, 60)
+
+    def emp(a):
+        a = np.sort(a[np.isfinite(a) & (a > 0)])
+        return _f(np.quantile(a, q), 2) if len(a) else []
+
+    def lognorm(p_):
+        from statistics import NormalDist
+        z = np.array([NormalDist().inv_cdf(float(u)) for u in q])
+        return _f(10 ** (p_.mu["DS"] + p_.sigma["DS"] * z) * 1e9, 2)
+    los = P.los()
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc_map.buildings]
+    asa = _angular_spread_deg(hp.path_gain()[0:1], hp.doa[0:1])[0]
+    return dict(x=_f(x, 1), g_rt=grid(g_rt), g_h=grid(g_h), polys=polys, tx=_f(tx, 1), probe=_f(probe, 1),
+                pdp_det=dict(x=_f(dl[det], 1), y=_f(pw[det], 1)), pdp_rnd=dict(x=_f(dl[~det], 1), y=_f(pw[~det], 1)),
+                aoa_det=dict(x=_f(aoa[det], 1), y=_f(pw[det], 1)), aoa_rnd=dict(x=_f(aoa[~det], 1), y=_f(pw[~det], 1)),
+                q=_f(q, 3), cdf_rt=emp(ds_rt), cdf_h=emp(ds_h), cdf_h_nlos=emp(ds_h[~los]),
+                cdf_3gpp_nlos=lognorm(pn), cdf_3gpp_los=lognorm(pl_),
+                link=dict(L_RT=link["L_RT"], L_RC=link["L_RC"], state=link["state"]),
+                probe_ds=round(float(hp.delay_spread()[0] * 1e9), 1), probe_asa=round(float(asa), 1) if np.isfinite(asa) else None,
+                probe_gain=round(float(hp.gain_db()[0]), 1) if np.isfinite(hp.gain_db()[0]) else None,
+                nopath_rt=round(100 * float(np.mean(~np.isfinite(g_rt))), 1),
+                nopath_h=round(100 * float(np.mean(~np.isfinite(g_h))), 1),
+                ds_med_rt=round(float(np.nanmedian(np.where(ds_rt > 0, ds_rt, np.nan))), 1),
+                ds_med_h=round(float(np.nanmedian(np.where(ds_h > 0, ds_h, np.nan))), 1),
+                t_rt=round(1e3 * t_rt), t_h=round(1e3 * t_h), n_rx=int(len(out)), scenario=scenario,
+                version=pg.__version__, attribution=S.ATTRIBUTION["overture"])

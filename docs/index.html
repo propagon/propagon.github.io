@@ -32,7 +32,7 @@
   <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
   <div class="layout" style="margin-top:56px">
     <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#coverage">Coverage and planning</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
+      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#coverage">Coverage and planning</a><a href="#hybrid">Hybrid channels</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
     </nav>
     <article class="doc">
       <h2 id="install">Install</h2>
@@ -300,6 +300,20 @@ pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</cod
         <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
       <p>See the <a href="../demos/#raytrace" style="text-decoration:underline">ray tracing demo</a>.</p>
+
+      <h2 id="hybrid">Hybrid channels (v1.13, fifth module of 2.0)</h2>
+      <p><code>HybridModel</code> implements the map-based hybrid model of TR 38.901 Clause 8. The ray-traced paths of a link become deterministic clusters. Random clusters are then added with the statistics of a 3GPP scenario: their delays avoid the traced ones, their powers are scaled to the traced power, and their angles are centred on the traced directions. Every cluster is spread into rays with 3GPP intra-cluster spreads, cross-polarization and random phases. The line-of-sight path stays exactly as traced.</p>
+<pre><code>import propagon as pg
+
+paths = pg.RayTracer(scene, max_depth=2, diffraction=True).trace(tx, rx, fc=28e9)
+hyb = pg.HybridModel("UMi",              # scenario table for the random part
+                     no_path="3gpp",     # fill links without a traced path (Clause 8: "zero")
+                     seed=1).apply(paths)
+hyb.info["links"]                        # per link: traced and random cluster counts, LSPs
+hyb.gain_db(), hyb.delay_spread()
+ch = hyb.to_channel(tx_array=bs)         # MIMO channels, as for ray-traced paths
+cov = pg.coverage_map(sites, x, y, fc=28e9, scene=scene, method="hybrid", scenario="UMi")</code></pre>
+      <p>Check: for a link with one non-line-of-sight traced path, the hybrid channel reproduces the 3GPP UMi median delay spread and arrival azimuth spread within 8 %. <a href="../demos/#hybrid" style="text-decoration:underline">Run the hybrid demo</a>.</p>
 
       <h2 id="coverage">Coverage and site planning (v1.12, fourth module of 2.0)</h2>
       <p><code>coverage_map</code> computes received power, best server, SINR, spectral efficiency, line of sight, delay spread and angular spread for any number of sites on a grid of receiver locations. It runs on the ray tracer or on the 3GPP path-loss formulas. With the formulas, line of sight is taken from the map when a scene is given. <code>plan_sites</code> adds base stations one at a time from candidate positions, taking each time the one that improves the goal most.</p>

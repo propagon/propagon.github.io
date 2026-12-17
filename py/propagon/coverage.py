@@ -260,7 +260,8 @@ def _site_position(site, scene, heights):
 
 def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, method: str = "raytrace",
                  tracer=None, scenario="UMa", bandwidth: float = 20e6, noise_figure_db: float = 7.0,
-                 tx_pol: str = "V", heights: str = "absolute", seed: int = 0, **tracer_kw) -> CoverageMap:
+                 tx_pol: str = "V", heights: str = "absolute", seed: int = 0, hybrid=None,
+                 **tracer_kw) -> CoverageMap:
     """Coverage maps for ``sites`` (a :class:`Site`, a list of them, or an
     ``(S, 3)`` array of positions with isotropic 46 dBm transmitters).
 
@@ -270,6 +271,9 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
       ``tracer``; extra keywords go to the ray tracer). Sites at the same
       position share one trace; each path is weighted with the sector antenna
       gain towards its departure direction.
+    * ``"hybrid"`` - the ray tracer plus the stochastic clusters of TR 38.901
+      Clause 8 (:class:`~propagon.hybrid.HybridModel`; pass one as ``hybrid=``
+      or a dict of its arguments, default scenario ``scenario``).
     * ``"3gpp"`` - the path-loss formulas of ``scenario`` (TR 38.901 by default,
       UMa) for the median loss. LOS comes from the map (ray cast) when ``scene``
       is given, otherwise from a random draw with the scenario's LOS probability.
@@ -289,8 +293,17 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
     los = np.zeros((S, N), bool)
     ds = np.full((S, N), np.nan)
     asp = np.full((S, N), np.nan)
-    if method == "raytrace":
+    if method in ("raytrace", "hybrid"):
         from .raytrace import RayTracer
+        hm = None
+        if method == "hybrid":
+            from .hybrid import HybridModel
+            if isinstance(hybrid, HybridModel):
+                hm = hybrid
+            else:
+                kw_h = dict(hybrid or {})
+                kw_h.setdefault("seed", seed)
+                hm = HybridModel(kw_h.pop("scenario", scenario), **kw_h)
         if tracer is None:
             if scene is None:
                 raise ValueError("method='raytrace' needs a scene or a tracer")
@@ -301,6 +314,8 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
             key = tuple(np.round(pos, 6))
             if key not in cache:
                 cache[key] = tracer.trace(pos, pts[out_idx], fc)
+                if hm is not None:
+                    cache[key] = hm.apply(cache[key])
             P = cache[key]
             pg_ = P.path_gain(tx_pol)                                      # (N, P)
             if site.antenna is not None:
@@ -339,7 +354,7 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
             los[s, out_idx] = L
         info = dict(scenario=getattr(sc, "name", str(scenario)))
     else:
-        raise ValueError("method must be 'raytrace' or '3gpp'")
+        raise ValueError("method must be 'raytrace', 'hybrid' or '3gpp'")
     r = lambda a: a.reshape((S,) + shp)                                        # noqa: E731
     return CoverageMap(np.asarray(x, float), np.asarray(y, float), float(z), float(fc), sites, r(gain), r(los),
                        r(ds), r(asp), float(bandwidth), float(noise_figure_db), method, info)
