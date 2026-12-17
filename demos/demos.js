@@ -237,6 +237,50 @@ runner('ms-run', async () => {
   lineChart($('ms-c4'), { xLabel: 'Distance (m)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, series: [{ name: 'close-in path loss', x: r.dist, y: r.pl_ci }, { name: 'plus rain, foliage, person', x: r.dist, y: r.pl_total, dash: true, color: '#e76624' }] });
 });
 
+let aiLast = null;
+runner('ai-run', async () => {
+  const use = $('ai-use').value;
+  const r = await pgCall('ai_dataset', { use, n_ue: num('ai-n'), seed: num('ai-seed') });
+  aiLast = r;
+  const k = r.kpis;
+  kpi('ai-kpi', [[r.n, 'UEs (samples)'], [k.shape.join(' x '), 'main array'], [r.kpi_metric, r.metric_label], [k.los + ' %', 'line of sight'], [k.indoor + ' %', 'indoor UEs'], [r.mb + ' MB', '.npz file'], [r.ms + ' ms', 'run time'], ['v' + r.version, 'Propagon']]);
+  const T = (a, b, c, d) => { $('ai-t1').textContent = a; $('ai-t2').textContent = b; $('ai-t3').textContent = c; $('ai-t4').textContent = d; };
+  const C = window.PGCharts.PG_COLORS;
+  if (use.startsWith('csi')) {
+    T('|H| of the first UE: base-station port vs resource block (dB)', use === 'csi' ? 'Baseline: keep K strongest DFT beams of the eigenvector' : 'Baseline: reuse old CSI (SGCS vs age)', 'Wideband SNR per receive antenna (CDF)', 'UE positions around the centre site (ISD 200 m)');
+    heatmap($('ai-c1'), { z: r.c1.z, x: r.c1.x, y: r.c1.y, xLabel: 'Resource block', yLabel: 'Port', unit: 'dB', floor: 30 });
+    if (use === 'csi') lineChart($('ai-c2'), { xLabel: 'Beams kept (K of 32)', yLabel: 'Mean SGCS, layer 1', yRange: [0, 1], series: r.c2.series.map(s => ({ name: s.name, x: r.c2.x, y: s.y, markers: true })) });
+    else lineChart($('ai-c2'), { xLabel: 'CSI age (ms)', yLabel: 'Mean SGCS, layer 1', yRange: [0, 1], series: r.c2.series.map(s => ({ name: s.name, x: r.c2.x, y: s.y, markers: true })) });
+    lineChart($('ai-c3'), { xLabel: 'SNR (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'UEs', x: r.c3.x, y: r.c3.y }] });
+  } else if (use.startsWith('beam')) {
+    T('L1-RSRP of the 32 base-station beams, first UE, best UE beam (dB)', use === 'beam' ? 'Baseline: best beam among a measured subset (Set B)' : 'Best base-station beam over time (first UEs)', 'Best beam-pair RSRP (CDF)', use === 'beam' ? 'UE positions around the centre site' : 'UE trajectories (first 12)');
+    heatmap($('ai-c1'), { z: r.c1.z, x: r.c1.x, y: r.c1.y, xLabel: 'Beam azimuth from sector boresight (deg)', yLabel: 'Beam zenith (deg)', unit: 'dB', floor: 30 });
+    if (use === 'beam') lineChart($('ai-c2'), { xLabel: 'Beams measured (Set B size)', yLabel: 'Top-1 (%) and RSRP loss x 10 (dB)', series: r.c2.series.map(s => ({ name: s.name, x: r.c2.x, y: s.y, markers: true })) });
+    else lineChart($('ai-c2'), { xLabel: 'Time (ms)', yLabel: 'Best beam index', series: r.c2.series.map((s, i) => ({ name: s.name, x: r.c2.x, y: s.y, markers: true, color: C[i] })) });
+    lineChart($('ai-c3'), { xLabel: 'RSRP (dBm)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'UEs', x: r.c3.x, y: r.c3.y }] });
+  } else {
+    T('Impulse response power of the first UE from the 18 base stations (dB)', 'Nearest base station: impulse response and true time of arrival', 'Weighted-centroid baseline error (CDF)', 'Hall 120 x 60 m: base stations, UEs, baseline estimates');
+    heatmap($('ai-c1'), { z: r.c1.z, x: r.c1.x, y: r.c1.y, xLabel: 'Delay (ns)', yLabel: 'Base station', unit: 'dB', floor: 40 });
+    lineChart($('ai-c2'), { xLabel: 'Delay (ns)', yLabel: 'Power (dB)', unit: 'dB', series: [{ name: 'CIR, base station ' + r.c2.trp, x: r.c2.x, y: r.c2.y }, { name: 'true LOS time ' + r.c2.toa + ' ns', x: [r.c2.toa, r.c2.toa], y: [-40, 0], dash: true, color: '#e76624' }, { name: 'first path ' + r.c2.fp + ' ns', x: [r.c2.fp, r.c2.fp], y: [-40, 0], dash: true, color: '#5fd3a5' }] });
+    lineChart($('ai-c3'), { xLabel: 'Position error (m)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'weighted centroid', x: r.c3.x, y: r.c3.y }] });
+    lineChart($('ai-c4'), { xLabel: 'x (m)', yLabel: 'y (m)', series: [{ name: 'base stations', x: r.c4.tx, y: r.c4.ty, scatter: true, color: '#e76624' }, { name: 'UEs', x: r.c4.x, y: r.c4.y, scatter: true }, { name: 'baseline estimates', x: r.c4.ex, y: r.c4.ey, scatter: true, color: '#5fd3a5' }] });
+  }
+  if (!use.startsWith('pos')) {
+    const ser = [{ name: 'UEs', x: r.c4.x, y: r.c4.y, scatter: true }, { name: 'site', x: [0], y: [0], scatter: true, color: '#e76624' }];
+    (r.c4.tracks || []).forEach((t, i) => ser.push({ name: i ? '' : 'trajectories', x: t.x, y: t.y, color: '#5fd3a5' }));
+    lineChart($('ai-c4'), { xLabel: 'x (m)', yLabel: 'y (m)', series: ser });
+  }
+  $('ai-sum').textContent = r.summary;
+});
+$('ai-dl').addEventListener('click', () => {
+  if (!aiLast || !aiLast.npz) return;
+  const bin = atob(aiLast.npz); const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([u8], { type: 'application/octet-stream' }));
+  a.download = 'propagon-' + aiLast.use + '.npz'; a.click(); URL.revokeObjectURL(a.href);
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);

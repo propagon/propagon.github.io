@@ -34,7 +34,7 @@ from .raytrace import Paths, RayTracer  # noqa: F401
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
 from . import measurement  # noqa: F401
-from . import environment, tcsl  # noqa: F401
+from . import ai, environment, tcsl  # noqa: F401
 from .tcsl import TCSLModel, ci_path_loss  # noqa: F401
 from . import config, export  # noqa: F401
 from .config import load_config, run_config, save_config  # noqa: F401
@@ -54,4 +54,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.0.1"
+__version__ = "2.1.0"

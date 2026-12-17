@@ -328,6 +328,11 @@ def main(argv=None) -> int:
     c = sub.add_parser("check", help="validate a setup without running it")
     c.add_argument("setup")
     sub.add_parser("version", help="print the version")
+    g = sub.add_parser("dataset", help="generate a TR 38.843 AI/ML dataset (.npz)")
+    g.add_argument("kind", choices=["csi", "csi-prediction", "beam", "beam-temporal", "positioning"])
+    g.add_argument("-n", "--samples", type=int, default=200, help="number of UEs")
+    g.add_argument("--seed", type=int, default=0)
+    g.add_argument("--out", default=None, help="output file (default <kind>.npz)")
     a = ap.parse_args(argv)
     if a.cmd == "version":
         print(__version__)
@@ -336,6 +341,20 @@ def main(argv=None) -> int:
     elif a.cmd == "check":
         cfg = load_config(a.setup)
         print(f"ok: model {cfg['simulation']['model']}, {len(cfg['transmitters'])} transmitter(s)")
+    elif a.cmd == "dataset":
+        from . import ai
+        k = a.kind
+        if k.startswith("csi"):
+            d = ai.csi_dataset(a.samples, "prediction" if k.endswith("prediction") else "compression",
+                               seed=a.seed, progress=True)
+        elif k.startswith("beam"):
+            d = ai.beam_dataset(a.samples, "temporal" if k.endswith("temporal") else "spatial",
+                                seed=a.seed, progress=True)
+        else:
+            d = ai.positioning_dataset(a.samples, seed=a.seed, progress=True)
+        path = d.save(a.out or f"{k}.npz")
+        print(d.summary())
+        print(f"written to {path}")
     elif a.cmd == "run":
         cfg = load_config(a.setup)
         if a.out:

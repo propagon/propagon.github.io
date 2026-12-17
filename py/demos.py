@@ -1467,6 +1467,135 @@ def statistical(scenario="UMi", fc_ghz=16.95, los=False, distance=100.0, hpbw=10
 
 
 # ---------------------------------------------------------------------------
+# 3.0 module 1: AI/ML datasets with the TR 38.843 evaluation assumptions.
+# ---------------------------------------------------------------------------
+def _cdf(v):
+    v = np.sort(np.asarray(v, float).ravel())
+    return _f(v, 2), _f((np.arange(v.size) + 0.5) / max(v.size, 1), 3)
+
+
+def _m(a, nd=1):
+    return [[round(float(v), nd) for v in row] for row in np.asarray(a)]
+
+
+def ai_dataset(use="csi", n_ue=40, seed=1):
+    """Generate a small TR 38.843 dataset in the browser, show what is in it,
+    score a non-AI baseline with the study's metric and return the .npz."""
+    import base64
+    import time
+    from propagon import ai
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    n = int(max(4, min(int(n_ue), 150)))
+    seed = int(seed)
+    out = dict(use=use, version=pg.__version__)
+    if use in ("csi", "csi-prediction"):
+        pred = use == "csi-prediction"
+        kw = dict(n_snapshots=12, speed_kmh=[30.0, 60.0, 120.0], ports=16, ue_antennas=2) if pred else {}
+        d = ai.csi_dataset(n, "prediction" if pred else "compression", seed=seed, **kw)
+        H = d["H"]
+        h0 = 20 * np.log10(np.abs(H[0, 0, :, 0, :]) + 1e-30)
+        out["c1"] = dict(z=_m(h0.T - h0.max()), x=list(range(H.shape[2])), y=list(range(H.shape[4])))
+        W = d["W"][:, :, :, :1, :]
+        if pred:
+            lag = np.arange(H.shape[1])
+            per_speed = []
+            for v in sorted(set(d["speed_kmh"].tolist())):
+                m = d["speed_kmh"] == v
+                per_speed.append(dict(name=f"{v:g} km/h", y=_f([ai.sgcs(W[m, k:k + 1], W[m, :1]).mean() for k in lag], 3)))
+            out["c2"] = dict(x=_f(lag * 5.0, 1), series=per_speed)
+            out["kpi_metric"] = round(float(ai.sgcs(W[:, 4:5], W[:, :1]).mean()), 3)
+            out["metric_label"] = "SGCS of 20 ms old CSI (no prediction)"
+        else:
+            F8, F2 = np.fft.fft(np.eye(8)) / np.sqrt(8), np.fft.fft(np.eye(2)) / np.sqrt(2)
+            B = np.kron(F8, np.kron(F2, np.eye(2)))
+            Ks, vals = [1, 2, 4, 8, 12, 16, 24, 32], []
+            for K in Ks:
+                c = W[:, 0] @ B.conj()
+                keep = np.argsort(-np.abs(c), axis=-1)[..., :K]
+                m = np.zeros_like(c)
+                np.put_along_axis(m, keep, np.take_along_axis(c, keep, -1), -1)
+                vals.append(float(ai.sgcs(m @ B.T, W[:, 0]).mean()))
+            out["c2"] = dict(x=Ks, series=[dict(name="keep K strongest 2-D DFT beams", y=_f(vals, 3))])
+            out["kpi_metric"] = round(vals[3], 3)
+            out["metric_label"] = "SGCS with 8 of 32 DFT beams"
+        out["c3"] = dict(zip(("x", "y"), _cdf(d["snr_db"][:, 0])))
+        xy = d["position"][:, 0, :2]
+        out["c4"] = dict(x=_f(xy[:, 0], 1), y=_f(xy[:, 1], 1), sector=[int(v) for v in d["sector"]],
+                         indoor=[bool(v) for v in d["indoor"]])
+        out["kpis"] = dict(shape=list(H.shape), subbands=int(d["W"].shape[2]), los=round(100 * float(d["los"].mean())),
+                           indoor=round(100 * float(d["indoor"].mean())), snr=round(float(np.median(d["snr_db"])), 1))
+    elif use in ("beam", "beam-temporal"):
+        temp = use == "beam-temporal"
+        d = ai.beam_dataset(n, "temporal" if temp else "spatial", n_snapshots=15, period=0.08, seed=seed)
+        R = d["rsrp_dbm"]
+        cfg = d.meta["config"]
+        n_az, n_ze = len(cfg["tx_azimuths_deg"]), len(cfg["tx_zeniths_deg"])
+        j = int(d["best_pair"][0, 0, 1])
+        z = R[0, 0, :, j].reshape(n_ze, n_az)
+        out["c1"] = dict(z=_m(z - z.max()), x=_f(cfg["tx_azimuths_deg"], 1), y=_f(cfg["tx_zeniths_deg"], 1))
+        if temp:
+            t = np.arange(R.shape[1]) * 80.0
+            out["c2"] = dict(x=_f(t, 0), series=[dict(name=f"UE {u}", y=[int(v) for v in d["best_tx"][u]]) for u in range(min(4, n))])
+            prev = d["best_tx"][:, :-1]
+            ok = prev == d["best_tx"][:, 1:]
+            out["kpi_metric"] = round(100 * float(ok.mean()), 1)
+            out["metric_label"] = "Top-1 when reusing the last best beam (80 ms old)"
+        else:
+            sizes, top1, diff = [], [], []
+            for step in (8, 4, 2, 1):
+                sb = np.arange(0, R.shape[2], step)
+                sc = np.full(R.shape[::2][:1] + (R.shape[2],), -np.inf)
+                sc = np.full((n, R.shape[2]), -np.inf)
+                sc[:, sb] = R[:, 0, sb].max(-1)
+                m = ai.beam_metrics(sc, R[:, 0])
+                sizes.append(len(sb)); top1.append(m["top1"]); diff.append(m["rsrp_diff_db"])
+            out["c2"] = dict(x=sizes, series=[dict(name="Top-1 (%)", y=_f(top1, 1)), dict(name="RSRP loss x 10 (dB)", y=_f(np.array(diff) * 10, 1))])
+            sb = np.asarray(cfg["set_b"])
+            sc = np.full((n, R.shape[2]), -np.inf)
+            sc[:, sb] = R[:, 0, sb].max(-1)
+            m = ai.beam_metrics(sc, R[:, 0])
+            out["kpi_metric"] = m["top1"]
+            out["metric_label"] = f"Top-1 of the best Set B beam ({len(sb)} of {R.shape[2]}), %"
+        out["c3"] = dict(zip(("x", "y"), _cdf(R.max(axis=(2, 3))[:, 0])))
+        xy = d["position"][:, :, :2]
+        out["c4"] = dict(x=_f(xy[:, 0, 0], 1), y=_f(xy[:, 0, 1], 1), sector=[int(v) for v in d["sector"]],
+                         indoor=[bool(v) for v in d["indoor"]],
+                         tracks=[dict(x=_f(xy[u, :, 0], 1), y=_f(xy[u, :, 1], 1)) for u in range(min(n, 12))] if temp else [])
+        out["kpis"] = dict(shape=list(R.shape), los=round(100 * float(d["los"].mean())),
+                           indoor=round(100 * float(d["indoor"].mean())), snr=round(float(np.median(d["snr_db"])), 1))
+    elif use == "positioning":
+        n = min(n, 60)
+        d = ai.positioning_dataset(n, n_taps=128, seed=seed)
+        trp = np.asarray(d.meta["config"]["trp"])
+        p = np.abs(d["cir"][:, :, 0]) ** 2
+        z = 10 * np.log10(p[0] + 1e-30)
+        out["c1"] = dict(z=_m(z - z.max()), x=_f(np.arange(p.shape[-1]) * 10.0, 0), y=list(range(1, 19)))
+        b = int(np.argmin(d["toa_ns"][0]))
+        out["c2"] = dict(x=_f(np.arange(p.shape[-1]) * 10.0, 0), y=_f(z[b] - z[b].max(), 1),
+                         toa=round(float(d["toa_ns"][0, b]), 1), fp=round(float(d["first_path_ns"][0, b]), 1), trp=b + 1)
+        w = p.max(-1)
+        est = (w[..., None] * trp[None, :, :2]).sum(1) / w.sum(1, keepdims=True)
+        err = np.linalg.norm(est - d["position"][:, :2], axis=-1)
+        out["c3"] = dict(zip(("x", "y"), _cdf(err)))
+        out["c4"] = dict(x=_f(d["position"][:, 0], 1), y=_f(d["position"][:, 1], 1), ex=_f(est[:, 0], 1), ey=_f(est[:, 1], 1),
+                         tx=_f(trp[:, 0], 1), ty=_f(trp[:, 1], 1))
+        out["kpi_metric"] = round(float(np.percentile(err, 90)), 1)
+        out["metric_label"] = "90 % error of a weighted-centroid baseline (m)"
+        out["kpis"] = dict(shape=list(d["cir"].shape), los=round(100 * float(d["los"].mean())), indoor=0,
+                           snr=round(float(np.median(d["rsrp_dbm"])), 1))
+    else:
+        raise ValueError("unknown use case")
+    raw = d.to_bytes()
+    out["mb"] = round(len(raw) / 1e6, 2)
+    out["npz"] = base64.b64encode(raw).decode() if len(raw) < 12e6 else ""
+    out["summary"] = d.summary()
+    out["ms"] = round((time.time() - t0) * 1e3)
+    out["n"] = len(d)
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
 # download the setup file and the results (JSON, CSV, ns-3 Q-D traces).
 # ---------------------------------------------------------------------------
