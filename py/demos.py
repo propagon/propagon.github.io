@@ -1404,3 +1404,63 @@ def rt_calibration(err_x=3.0, err_y=-2.0, sync=False, noise_db=0.2, eps_scale=2.
                 rx_pts=dict(x=_f(xs, 1), y=_f(ys, 1)), polys=polys,
                 t_map=round(1e3 * t_map), t_loc=round(1e3 * t_loc), t_mat=round(1e3 * t_mat),
                 version=pg.__version__)
+
+
+def statistical(scenario="UMi", fc_ghz=16.95, los=False, distance=100.0, hpbw=10.0, person_m=2.0,
+                rain_mmh=25.0, foliage_m=0.0, n_drops=200, seed=1):
+    """2.0 measurement-based statistical model: one time-cluster / spatial-lobe
+    channel (omnidirectional and directional PDP, arrival directions), delay
+    spread across 6.75-140 GHz against the measured means, and a path-loss
+    budget with a person near the receiver, rain and foliage."""
+    import time
+    from propagon import environment as env
+    from propagon import tcsl
+    warnings.simplefilter("ignore", tcsl.ExtrapolationWarning)
+    t0 = time.time()
+    fc, los, d = float(fc_ghz) * 1e9, bool(int(los)), float(distance)
+    m = pg.TCSLModel(scenario, seed=int(seed))
+    c = m.generate(d, fc, los=los)
+    t = (c.delay - c.delay.min()) * 1e9
+    p_db = 10 * np.log10(c.power)
+    k = int(np.argmax(c.power))
+    pdir = c.directional((360.0, 360.0), (float(hpbw), float(hpbw)), rx_point=(c.aoa[k], c.eoa[k]))
+    pdir_db = 10 * np.log10(pdir)
+    keep = pdir_db > pdir_db.max() - 40
+    # delay spread vs frequency (model median, measured mean)
+    T = tcsl.tables()["measured_omni_ds_ns"][scenario]
+    st = "LOS" if los else "NLOS"
+    fs = np.geomspace(6.75, 142, 9)
+    rng = np.random.default_rng(int(seed))
+    dd = rng.uniform(40, 200, int(n_drops)) if scenario == "UMi" else rng.uniform(5, 45, int(n_drops))
+    med = []
+    for f in fs:
+        mm = pg.TCSLModel(scenario, seed=int(seed) + 1)
+        med.append(np.median([mm.generate(x, f * 1e9, los=los).delay_spread() for x in dd]) * 1e9)
+    ds_drops = [pg.TCSLModel(scenario, seed=int(seed) + 2).generate(x, fc, los=los).delay_spread() * 1e9
+                for x in dd]
+    # loss budget vs distance
+    dist = np.geomspace(5, 500 if scenario == "UMi" else 60, 40)
+    pl, n_ple, sig = tcsl.ci_path_loss(dist, fc, scenario, los, shadow=False)
+    rain = env.rain_loss(fc, float(rain_mmh), dist)
+    fol = env.foliage_path_loss(fc, float(foliage_m), 1.0) if float(foliage_m) > 0 else 0.0
+    tx = np.array([[0.0, 0.0, 10.0 if scenario == "UMi" else 3.0]])
+    if float(person_m) > 0:
+        blk = float(env.screen_loss(tx, np.array([d, 0, 1.5]), (d - float(person_m), 0, 0.85), 0.3, 1.7, fc)[0])
+    else:
+        blk = 0.0
+    total = pl + rain + fol + blk
+    order = np.argsort(t)
+    return dict(
+        version=pg.__version__, ms=round((time.time() - t0) * 1e3),
+        pl=round(c.pl_db, 1), n=round(n_ple, 2), sigma=round(sig, 2), clusters=c.n_clusters,
+        subpaths=int(c.delay.size), lobes=list(c.n_lobes), ds=round(c.delay_spread() * 1e9, 1),
+        ds_dir=round(c.delay_spread(pdir) * 1e9, 1), asa=round(c.angular_spread("aoa"), 1),
+        scale=round(c.params.get("delay_scale", 1.0), 2), band=c.params["f_ghz"],
+        pdp=dict(x=_f(t[order], 2), y=_f(p_db[order] - p_db.max(), 2), cl=[int(v) for v in c.cluster[order]]),
+        pdir=dict(x=_f(t[keep], 2), y=_f(pdir_db[keep] - pdir_db.max(), 2)),
+        aoa=dict(x=_f(c.aoa, 1), y=_f(t, 2), p=_f(p_db - p_db.max(), 1)),
+        freq=_f(fs, 2), ds_med=_f(med, 2), meas_f=T["f_ghz"], meas_ds=T[st],
+        ds_cdf=dict(x=_f(np.sort(ds_drops), 2)),
+        dist=_f(dist, 2), pl_ci=_f(pl, 2), pl_total=_f(total, 2),
+        rain=round(float(env.rain_loss(fc, float(rain_mmh), d)), 2), foliage=round(float(fol), 1), blockage=round(blk, 1),
+    )

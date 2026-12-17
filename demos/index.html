@@ -467,6 +467,38 @@
     </div>
   </section>
 
+  <section class="demo" id="statistical">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · measurement-based statistical model</span><h2 style="margin-top:8px">Channels drawn from measurement campaigns</h2>
+      <p>The seventh 2.0 module is a statistical model built from published channel measurements between 6.75 and 142 GHz. It describes each channel by:
+      <ul>
+        <li><b>Time clusters:</b> groups of paths that arrive close together in time, possibly from different directions.</li>
+        <li><b>Spatial lobes:</b> the main directions that energy leaves the transmitter and reaches the receiver.</li>
+        <li><b>Path loss:</b> a close-in model with a 1 m free-space reference, using exponents measured at 6.75, 16.95, 28, 73 and 142 GHz.</li>
+      </ul>
+      Between the measured bands the delays follow the measured delay-spread trend. The loss budget adds a person standing near the receiver (3GPP TR 38.901 blockage model B), rain (ITU-R P.838-3) and foliage (ITU-R P.833).</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="ms-sc"><option value="UMi" selected>Outdoor street (UMi)</option><option value="InH">Indoor office (InH)</option></select></label>
+      <label>Carrier (GHz)<input id="ms-fc" type="number" value="16.95" min="0.5" max="150" step="0.05"></label>
+      <label>Link<select id="ms-los"><option value="0" selected>Non-line-of-sight</option><option value="1">Line of sight</option></select></label>
+      <label>Distance (m)<input id="ms-d" type="number" value="100" min="5" max="500" step="5"></label>
+      <label>RX horn beamwidth (deg)<input id="ms-bw" type="number" value="10" min="3" max="90" step="1"></label>
+      <label>Person in front of RX (m, 0 = none)<input id="ms-p" type="number" value="2" min="0" max="50" step="0.5"></label>
+      <label>Rain (mm/h)<input id="ms-r" type="number" value="25" min="0" max="150" step="5"></label>
+      <label>Foliage depth (m)<input id="ms-fo" type="number" value="0" min="0" max="50" step="1"></label>
+      <label>Seed<input id="ms-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="ms-run">Run</button>
+    </div>
+    <div class="kpis" id="ms-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Omnidirectional and directional power delay profile</h4><div id="ms-c1"></div></div>
+      <div class="card"><h4>Arrival azimuth and delay of every path</h4><div id="ms-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Median omnidirectional delay spread vs frequency</h4><div id="ms-c3"></div></div>
+      <div class="card"><h4>Path loss budget vs distance</h4><div id="ms-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

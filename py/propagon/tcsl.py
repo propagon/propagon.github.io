@@ -1,0 +1,439 @@
+"""Measurement-based statistical channel model with time clusters and spatial
+lobes (TCSL), 0.5-150 GHz.
+
+The temporal and spatial structure of the channel is drawn separately, as in
+the published measurement-based models of the 2015-2025 literature:
+
+* **time clusters** - groups of multipath components that arrive close in
+  time, possibly from different directions;
+* **spatial lobes** - main directions of departure and arrival, possibly
+  carrying energy over hundreds of nanoseconds.
+
+Every subpath belongs to one time cluster and is assigned at random to one
+departure lobe and one arrival lobe. Omnidirectional power comes from a
+close-in (CI, 1 m free-space reference) path-loss model.
+
+Sources (parameters are read from the papers' tables and kept, with the
+citation, in ``data/tcsl_params.json``):
+
+* outdoor urban microcell (UMi) step procedure and parameters at 28 and 73
+  GHz: Samimi and Rappaport, arXiv:1510.03081 (Steps 1-12, Tables I-II);
+* indoor office (InH) procedure and parameters at 28 and 140 GHz: Ju, Xing,
+  Kanhere and Rappaport, arXiv:2103.17127 (Tables IV-V);
+* omnidirectional CI path loss at 6.75, 16.95, 28, 73 and 142 GHz for UMi
+  (arXiv:2410.17539 Table III) and InH (arXiv:2405.01358 Table III).
+
+Frequency handling (Propagon's choices, documented in ``docs/model.md``):
+path-loss exponent and shadow-fading deviation are interpolated linearly in
+log-frequency between the measured bands and held constant outside 6.75-142
+GHz (with an :class:`ExtrapolationWarning` below 6.75 GHz or above 150 GHz).
+Temporal and spatial parameters come from the nearest measured band in
+log-frequency (UMi: 28 or 73 GHz; InH: 28 or 140 GHz). Atmospheric absorption
+(ITU-R P.676, :mod:`propagon.absorption`) is added when ``atmosphere=True``.
+
+Propagon extensions, not in the papers: lobe azimuths are referenced to the
+LOS bearing of the link, the LOS subpath is put on the exact LOS direction
+(``align_los``), and the result is a :class:`~propagon.raytrace.Paths` object
+so that antenna arrays, MIMO channels, blockage and coverage tools apply.
+"""
+from __future__ import annotations
+
+import json
+import warnings
+from dataclasses import dataclass, field
+from importlib import resources
+
+import numpy as np
+
+from .geometry import wavelength
+
+C = 299_792_458.0
+KIND_STATISTICAL = 6
+
+
+class ExtrapolationWarning(UserWarning):
+    """Frequency outside the measured range of the parameter tables."""
+
+
+def _load():
+    with resources.files("propagon.data").joinpath("tcsl_params.json").open() as f:
+        return json.load(f)
+
+
+_DATA = None
+
+
+def tables() -> dict:
+    """The parameter tables with their sources (``_sources``)."""
+    global _DATA
+    if _DATA is None:
+        _DATA = _load()
+    return _DATA
+
+
+def _interp_logf(f_ghz, fs, vals):
+    lf = np.log10(np.clip(f_ghz, fs[0], fs[-1]))
+    return float(np.interp(lf, np.log10(fs), vals))
+
+
+def ci_path_loss(d, fc, scenario="UMi", los=True, shadow=True, rng=None):
+    """Omnidirectional close-in path loss (dB), 1 m free-space reference:
+    ``PL = 20 log10(4 pi / lambda) + 10 n log10(d) + X_sigma``.
+
+    ``n`` and ``sigma`` are interpolated in log-frequency from the measured
+    bands (6.75-142 GHz). Returns ``(pl_db, n, sigma)``."""
+    t = tables()["pathloss"][scenario]
+    f = fc / 1e9
+    st = "LOS" if los else "NLOS"
+    if f < 0.5 or f > 150:
+        warnings.warn(f"{f:g} GHz is outside 0.5-150 GHz", ExtrapolationWarning, stacklevel=2)
+    elif f < t["f_ghz"][0]:
+        warnings.warn(f"{f:g} GHz is below the lowest measured band ({t['f_ghz'][0]} GHz): "
+                      "path-loss exponent held at that band", ExtrapolationWarning, stacklevel=2)
+    n = _interp_logf(f, t["f_ghz"], t[st]["n"])
+    s = _interp_logf(f, t["f_ghz"], t[st]["sigma"])
+    d = np.maximum(np.asarray(d, float), 1.0)
+    pl = 20 * np.log10(4 * np.pi / wavelength(fc)) + 10 * n * np.log10(d)
+    if shadow:
+        rng = np.random.default_rng(rng)
+        pl = pl + s * rng.standard_normal(np.shape(d))
+    return pl, n, s
+
+
+def delay_scale(scenario: str, fc: float, los: bool) -> float:
+    """Propagon frequency adaptation: ratio of the measured mean
+    omnidirectional RMS delay spread at ``fc`` (log-frequency interpolation of
+    the measured 6.75-142 GHz values, held outside) to the one at the band of
+    the temporal parameter set. Multiplying all delays by it keeps cluster
+    and subpath powers and scales the delay spread to the measured trend."""
+    t = tables()["measured_omni_ds_ns"][scenario]
+    st = "LOS" if los else "NLOS"
+    band = parameter_set(scenario, fc, los)["f_ghz"]
+    ds = lambda f: np.exp(_interp_logf(f, t["f_ghz"], np.log(t[st])))  # noqa: E731
+    return float(ds(fc / 1e9) / ds(band))
+
+
+def parameter_set(scenario: str, fc: float, los: bool) -> dict:
+    """Temporal and spatial parameters of the nearest measured band."""
+    t = tables()["tcsl"][scenario]
+    bands = sorted(float(k) for k in t if not k.startswith("_"))
+    f = fc / 1e9
+    b = min(bands, key=lambda x: abs(np.log10(x) - np.log10(f)))
+    return dict(t[f"{b:g}"]["LOS" if los else "NLOS"])
+
+
+@dataclass
+class TCSLParams:
+    """One parameter set (see ``data/tcsl_params.json`` for the names). Build
+    from :func:`parameter_set` and change fields to use your own fits."""
+
+    p: dict
+
+    def __getattr__(self, k):
+        try:
+            return self.__dict__["p"][k]
+        except KeyError as e:
+            raise AttributeError(k) from e
+
+
+@dataclass
+class TCSLChannel:
+    """One TCSL realisation (subpath level; delays in seconds, angles in
+    degrees; elevation is measured from the horizon)."""
+
+    fc: float
+    distance: float
+    los: bool
+    pl_db: float
+    delay: np.ndarray           # absolute delays t0 + tau_n + rho_mn
+    power: np.ndarray           # linear, sums to 10^(-PL/10)
+    phase: np.ndarray
+    cluster: np.ndarray         # time-cluster index per subpath
+    lobe_aod: np.ndarray
+    lobe_aoa: np.ndarray
+    aod: np.ndarray             # azimuth of departure, relative to the TX->RX bearing
+    eod: np.ndarray             # elevation of departure
+    aoa: np.ndarray             # azimuth of arrival, relative to the RX->TX bearing
+    eoa: np.ndarray
+    params: dict = field(default_factory=dict)
+
+    @property
+    def n_clusters(self):
+        return int(self.cluster.max()) + 1 if self.cluster.size else 0
+
+    @property
+    def n_lobes(self):
+        return int(self.lobe_aod.max()) + 1, int(self.lobe_aoa.max()) + 1
+
+    def omni_pdp(self):
+        """``(excess delay [s], power [linear])`` sorted by delay."""
+        o = np.argsort(self.delay)
+        return self.delay[o] - self.delay.min(), self.power[o]
+
+    def delay_spread(self, power=None):
+        p = self.power if power is None else power
+        if p.sum() <= 0:
+            return 0.0
+        m = np.sum(p * self.delay) / p.sum()
+        return float(np.sqrt(max(np.sum(p * self.delay ** 2) / p.sum() - m ** 2, 0)))
+
+    def angular_spread(self, which="aoa"):
+        """3GPP circular RMS spread (TR 38.901 Annex A) in degrees."""
+        a = np.deg2rad(getattr(self, which))
+        p = self.power / self.power.sum()
+        return float(np.rad2deg(np.sqrt(-2 * np.log(min(abs(np.sum(p * np.exp(1j * a))), 1.0)))))
+
+    def directional(self, tx_hpbw=(10.0, 10.0), rx_hpbw=(10.0, 10.0), tx_point=(0.0, 0.0),
+                    rx_point=(0.0, 0.0), efficiency=0.7):
+        """Subpath powers seen by horn antennas (Gaussian main lobe, eq. (38)-
+        (39) of arXiv:1510.03081) pointed at ``(azimuth, elevation)`` with
+        half-power beamwidths ``(azimuth, elevation)`` in degrees. Returns the
+        weighted power per subpath (linear), including the antenna gains."""
+        return (self.power * horn_gain(self.aod - tx_point[0], self.eod - tx_point[1], *tx_hpbw, efficiency)
+                * horn_gain(self.aoa - rx_point[0], self.eoa - rx_point[1], *rx_hpbw, efficiency))
+
+    def directional_delay_spread(self, rx_hpbw=(10.0, 10.0), threshold_db=None):
+        """Directional RMS delay spreads with the RX horn pointed at each
+        subpath (omnidirectional TX), as in the papers' validation."""
+        out = []
+        for i in range(self.delay.size):
+            p = self.directional((360.0, 360.0), rx_hpbw, rx_point=(self.aoa[i], self.eoa[i]))
+            if threshold_db is not None:
+                p = np.where(p >= p.max() * 10 ** (-threshold_db / 10), p, 0)
+            out.append(self.delay_spread(p))
+        return np.array(out)
+
+    def pas(self, which="aoa", step=1.0):
+        """Azimuth power spectrum (omnidirectional, ``step``-degree bins)."""
+        b = np.arange(-180, 180, step)
+        a = (getattr(self, which) + 180) % 360 - 180
+        h, _ = np.histogram(a, bins=np.append(b, 180), weights=self.power)
+        return b, h
+
+
+def horn_gain(daz, del_, hpbw_az, hpbw_el, efficiency=0.7):
+    """Linear gain of a horn with a Gaussian main lobe and a floor 20 dB
+    below the boresight gain (eq. (38)-(39), arXiv:1510.03081)."""
+    if hpbw_az >= 360 and hpbw_el >= 180:
+        return np.ones_like(np.asarray(daz, float))
+    daz = (np.asarray(daz, float) + 180) % 360 - 180
+    al, be = 4 * np.log(2) / hpbw_az ** 2, 4 * np.log(2) / hpbw_el ** 2
+    g0 = 41253 * efficiency / (hpbw_az * hpbw_el)
+    return np.maximum(g0 * np.exp(-al * daz ** 2 - be * np.asarray(del_, float) ** 2), g0 / 100)
+
+
+class TCSLModel:
+    """Measurement-based TCSL channel generator.
+
+    ``scenario``: ``"UMi"`` (outdoor street, 28/73 GHz temporal-spatial sets)
+    or ``"InH"`` (indoor office, 28/140 GHz sets). ``bandwidth``: RF bandwidth
+    in Hz; sets the outdoor intra-cluster delay resolution (the papers use
+    400 MHz; Propagon accepts up to 1 GHz). ``atmosphere``: add P.676 gaseous
+    absorption. ``params``: dict overriding fields of the parameter set.
+    ``apply_threshold``: drop subpaths below the measurement dynamic range
+    (path loss above ``max_pl_db``), as the papers do for validation.
+    ``delay_scaling``: ``"measured"`` (default) scales all delays with
+    :func:`delay_scale` so that the delay spread follows the measured
+    6.75-142 GHz trend between and away from the parameter bands; ``"none"``
+    reproduces the published parameter sets exactly."""
+
+    def __init__(self, scenario: str = "UMi", bandwidth: float = 400e6, atmosphere: bool = False,
+                 params: dict | None = None, apply_threshold: bool = True, align_los: bool = True,
+                 delay_scaling: str = "measured", seed=None):
+        if scenario not in ("UMi", "InH"):
+            raise ValueError("scenario must be 'UMi' or 'InH'")
+        if not 0 < bandwidth <= 1e9:
+            raise ValueError("bandwidth must be in (0, 1 GHz]")
+        self.scenario, self.bandwidth, self.atmosphere = scenario, bandwidth, atmosphere
+        self.overrides = dict(params or {})
+        self.apply_threshold, self.align_los = apply_threshold, align_los
+        if delay_scaling not in ("measured", "none"):
+            raise ValueError("delay_scaling must be 'measured' or 'none'")
+        self.delay_scaling = delay_scaling
+        self.rng = np.random.default_rng(seed)
+
+    # ------------------------------------------------------------------ #
+    def los_probability(self, d2d, h_ut=1.5):
+        from .scenarios import get_scenario
+        return get_scenario(self.scenario).los_probability(d2d, h_ut)
+
+    def params(self, fc, los):
+        p = parameter_set(self.scenario, fc, los)
+        p.update(self.overrides)
+        return p
+
+    def generate(self, d: float, fc: float, los: bool | None = None, h_ut: float = 1.5,
+                 rng=None) -> TCSLChannel:
+        """One channel for a TX-RX separation ``d`` (metres) at ``fc`` (Hz).
+        ``los=None`` draws the state from the TR 38.901 LOS probability of the
+        scenario."""
+        rng = self.rng if rng is None else np.random.default_rng(rng)
+        if los is None:
+            los = bool(rng.random() < float(self.los_probability(d, h_ut)))
+        p = self.params(fc, los)
+        pl, _, _ = ci_path_loss(d, fc, self.scenario, los, shadow=True, rng=rng)
+        pl = float(pl)
+        if self.atmosphere:
+            from .absorption import gaseous_loss_db
+            pl += float(gaseous_loss_db(fc / 1e9, d))
+        if p["form"] == "outdoor":
+            tau, rho, cl = self._temporal_outdoor(p, rng)
+        else:
+            tau, rho, cl = self._temporal_indoor(p, rng)
+        # cluster and subpath powers (Step 7-8 / Step 5-6)
+        Ncl = tau.size
+        Pn = np.exp(-tau / p["Gamma"]) * 10 ** (p["sigma_Z"] * rng.standard_normal(Ncl) / 10)
+        Pn = Pn / Pn.sum()
+        pw = np.empty(rho.size)
+        for n in range(Ncl):
+            s = cl == n
+            q = np.exp(-rho[s] / p["gamma"]) * 10 ** (p["sigma_U"] * rng.standard_normal(s.sum()) / 10)
+            pw[s] = q / q.sum() * Pn[n]
+        total = 10 ** (-pl / 10)
+        pw = pw * total
+        sc = delay_scale(self.scenario, fc, los) if self.delay_scaling == "measured" else 1.0
+        p["delay_scale"] = sc
+        delay_ns = (tau[cl] + rho) * sc
+        # spatial lobes (Step 11-12 / Step 8-10)
+        if p["form"] == "outdoor":
+            Ld = int(min(p["L_max"], max(1, rng.poisson(p["mu_aod_lobes"]))))
+            La = int(min(p["L_max"], max(1, rng.poisson(p["mu_aoa_lobes"]))))
+        else:
+            Ld = int(rng.integers(1, p["L_aod_max"] + 1))
+            La = int(rng.integers(1, p["L_aoa_max"] + 1))
+        az_d = rng.uniform(360 * np.arange(Ld) / Ld, 360 * (np.arange(Ld) + 1) / Ld)
+        az_a = rng.uniform(360 * np.arange(La) / La, 360 * (np.arange(La) + 1) / La)
+        el_d = rng.normal(p["mu_el_aod"], p["sigma_el_aod"], Ld)
+        el_a = rng.normal(p["mu_el_aoa"], p["sigma_el_aoa"], La)
+        if self.align_los and los:      # Propagon: first lobe on the LOS bearing
+            az_d -= az_d[0]
+            az_a -= az_a[0]
+            el_d[0] = el_a[0] = 0.0
+        S = pw.size
+        i = rng.integers(0, Ld, S)
+        j = rng.integers(0, La, S)
+        aod = az_d[i] + rng.normal(0, p["s_az_aod"], S)
+        eod = el_d[i] + rng.normal(0, p["s_el_aod"], S)
+        if p["form"] == "outdoor":      # Laplace AOA azimuth offsets, eq. (37)
+            aoa = az_a[j] + rng.laplace(0, p["s_az_aoa"] / np.sqrt(2), S)
+        else:
+            aoa = az_a[j] + rng.normal(0, p["s_az_aoa"], S)
+        eoa = el_a[j] + rng.normal(0, p["s_el_aoa"], S)
+        if self.align_los and los:      # the first subpath is the direct path
+            k = int(np.argmin(delay_ns))
+            i[k] = j[k] = 0
+            aod[k], aoa[k] = 0.0, 0.0
+            eod[k] = eoa[k] = 0.0
+        phase = rng.uniform(0, 2 * np.pi, S)
+        keep = np.ones(S, bool)
+        if self.apply_threshold:
+            with np.errstate(divide="ignore"):
+                keep = -10 * np.log10(pw) <= p["max_pl_db"]
+            if not keep.any():
+                keep[np.argmax(pw)] = True
+        t0 = d / C
+        delay = t0 + delay_ns * 1e-9
+        f = (lambda a: a[keep])
+        eod, eoa = np.clip(eod, -90, 90), np.clip(eoa, -90, 90)
+        return TCSLChannel(fc=fc, distance=float(d), los=bool(los), pl_db=pl, delay=f(delay), power=f(pw),
+                           phase=f(phase), cluster=f(cl), lobe_aod=f(i), lobe_aoa=f(j),
+                           aod=f((aod + 180) % 360 - 180), eod=f(eod),
+                           aoa=f((aoa + 180) % 360 - 180), eoa=f(eoa), params=p)
+
+    # ------------------------------------------------------------------ #
+    def _temporal_outdoor(self, p, rng):
+        """arXiv:1510.03081 Steps 3-6 (delays in ns)."""
+        N = int(rng.integers(1, p["N_max"] + 1))
+        M = rng.integers(1, p["M_max"] + 1, N)
+        bb_ns = 1e9 / self.bandwidth                     # delay resolution 1/B (ns)
+        rho, cl = [], []
+        for n in range(N):
+            X = rng.uniform(0, p["X_max"])
+            rho.append((bb_ns * np.arange(M[n])) ** (1 + X))
+            cl.append(np.full(M[n], n))
+        tpp = rng.exponential(p["mu_tau"], N)
+        dt = np.sort(tpp) - tpp.min()
+        tau = np.zeros(N)
+        for n in range(1, N):
+            tau[n] = tau[n - 1] + rho[n - 1][-1] + dt[n] + p["mti_ns"]
+        return tau, np.concatenate(rho), np.concatenate(cl)
+
+    def _temporal_indoor(self, p, rng):
+        """arXiv:2103.17127 Table IV Steps 1-4 (delays in ns)."""
+        N = int(rng.poisson(p["lambda_c"])) + 1
+        M = np.where(rng.random(N) < p["beta_s"], np.floor(rng.exponential(p["mu_s"], N)), 0).astype(int) + 1
+        if p["tau_dist"] == "logn":
+            # logn(mu, sigma) of the table: parameters of ln(tau) (ns)
+            tpp = rng.lognormal(p["tau_mean"], p["tau_std"], N)
+        else:
+            tpp = rng.exponential(p["tau_mean"], N)
+        dt = np.sort(tpp) - tpp.min()
+        rho, cl = [], []
+        for n in range(N):
+            rho.append(np.concatenate([[0.0], np.sort(rng.exponential(p["mu_rho"], M[n] - 1))]))
+            cl.append(np.full(M[n], n))
+        tau = np.zeros(N)
+        for n in range(1, N):
+            tau[n] = tau[n - 1] + rho[n - 1][-1] + dt[n] + p["mti_ns"]
+        return tau, np.concatenate(rho), np.concatenate(cl)
+
+    # ------------------------------------------------------------------ #
+    def paths(self, tx, rx, fc: float, los=None, xpr_db: float | None = None, rng=None, h_ut=None):
+        """Channels from ``tx`` (3,) to each ``rx`` (N, 3) as a
+        :class:`~propagon.raytrace.Paths` object (kind 6 = statistical), ready
+        for :meth:`~propagon.raytrace.Paths.to_channel`, blockage and
+        coverage tools. ``xpr_db``: cross-polarization ratio of each subpath
+        (``None``: co-polarized only). ``los``: bool, array per RX or ``None``
+        (drawn)."""
+        from .hybrid import _ray_matrix
+        from .raytrace import Paths
+        rng = self.rng if rng is None else np.random.default_rng(rng)
+        tx = np.asarray(tx, float)
+        rx = np.atleast_2d(np.asarray(rx, float))
+        N = rx.shape[0]
+        los_arr = [None] * N if los is None else np.broadcast_to(np.asarray(los, object), (N,))
+        chans = []
+        for k in range(N):
+            v = rx[k] - tx
+            d = float(np.linalg.norm(v))
+            hu = rx[k, 2] if h_ut is None else h_ut
+            chans.append(self.generate(max(d, 1.0), fc, los=los_arr[k], h_ut=hu, rng=rng))
+        P = max(c.delay.size for c in chans)
+        a = np.zeros((N, P, 2, 2), complex)
+        delay = np.zeros((N, P))
+        dod = np.zeros((N, P, 3))
+        doa = np.zeros((N, P, 3))
+        kind = np.full((N, P), KIND_STATISTICAL)
+        valid = np.zeros((N, P), bool)
+        for k, c in enumerate(chans):
+            v = rx[k] - tx
+            bear = np.rad2deg(np.arctan2(v[1], v[0]))
+            S = c.delay.size
+            kappa = np.inf if xpr_db is None else 10 ** (xpr_db / 10)
+            ph = np.concatenate([c.phase[:, None], rng.uniform(0, 2 * np.pi, (S, 3))], 1)
+            if np.isinf(kappa):
+                m = np.zeros((S, 2, 2), complex)
+                m[:, 0, 0] = np.sqrt(c.power) * np.exp(1j * ph[:, 0])
+                m[:, 1, 1] = np.sqrt(c.power) * np.exp(1j * ph[:, 3])
+            else:
+                m = _ray_matrix(c.power, kappa, ph)
+            o = np.argsort(c.delay)
+            a[k, :S] = m[o]
+            delay[k, :S] = c.delay[o]
+            dod[k, :S] = _dir(bear + c.aod[o], c.eod[o])
+            doa[k, :S] = _dir(bear + 180 + c.aoa[o], c.eoa[o])
+            valid[k, :S] = True
+            if c.los and self.align_los:   # exact geometric direct path
+                kind[k, 0] = 0
+                u = v / max(np.linalg.norm(v), 1e-9)
+                dod[k, 0], doa[k, 0] = u, -u
+        nan = np.full((N, P, 1, 3), np.nan)
+        info = dict(model="tcsl", scenario=self.scenario, channels=chans)
+        return Paths(tx=tx.copy(), rx=rx.copy(), fc=fc, a=a, delay=delay, dod=dod, doa=doa, kind=kind,
+                     order=np.zeros((N, P), int), points=nan, faces=np.full((N, P, 1), -1), valid=valid,
+                     info=info)
+
+
+def _dir(az_deg, el_deg):
+    a, e = np.deg2rad(az_deg), np.deg2rad(el_deg)
+    return np.stack([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)], -1)

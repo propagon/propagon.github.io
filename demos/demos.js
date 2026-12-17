@@ -228,6 +228,15 @@ runner('mc-run', async () => {
   lineChart($('mc-c4'), { xLabel: 'Measurement spot', yLabel: 'Simulated - measured (dB)', unit: 'dB', series: [{ name: 'library materials', x: r.err_mat_before.map((_, i) => i + 1), y: r.err_mat_before, markers: true }, { name: 'calibrated concrete', x: r.err_mat_after.map((_, i) => i + 1), y: r.err_mat_after, markers: true }] });
 });
 
+runner('ms-run', async () => {
+  const r = await pgCall('statistical', { scenario: $('ms-sc').value, fc_ghz: num('ms-fc'), los: parseInt($('ms-los').value), distance: num('ms-d'), hpbw: num('ms-bw'), person_m: num('ms-p'), rain_mmh: num('ms-r'), foliage_m: num('ms-fo'), seed: num('ms-seed') });
+  kpi('ms-kpi', [[r.pl + ' dB', 'path loss (PLE ' + r.n + ', shadowing ' + r.sigma + ' dB)'], [r.clusters + ' / ' + r.subpaths, 'time clusters / paths'], [r.lobes.join(' / '), 'departure / arrival lobes'], [r.ds + ' / ' + r.ds_dir + ' ns', 'delay spread, omni / horn'], [r.asa + ' deg', 'arrival azimuth spread'], [r.blockage + ' dB', 'person blockage'], [r.rain + ' dB', 'rain over the link'], [r.foliage + ' dB', 'foliage'], ['x' + r.scale, 'delay scale vs ' + r.band + ' GHz set'], [r.ms + ' ms', 'run time'], ['v' + r.version, 'Propagon']]);
+  lineChart($('ms-c1'), { xLabel: 'Excess delay (ns)', yLabel: 'Relative power (dB)', unit: 'dB', series: [{ name: 'omnidirectional', x: r.pdp.x, y: r.pdp.y, stems: true }, { name: 'horn on the strongest path', x: r.pdir.x, y: r.pdir.y, scatter: true, color: '#e76624' }] });
+  lineChart($('ms-c2'), { xLabel: 'Arrival azimuth relative to the TX bearing (deg)', yLabel: 'Excess delay (ns)', unit: 'ns', series: [{ name: 'paths', x: r.aoa.x, y: r.aoa.y, scatter: true }] });
+  lineChart($('ms-c3'), { xLabel: 'Frequency (GHz)', yLabel: 'RMS delay spread (ns)', unit: 'ns', xLog: true, series: [{ name: 'Propagon median', x: r.freq, y: r.ds_med, markers: true }, { name: 'measured mean (FR3 and mmWave campaigns)', x: r.meas_f, y: r.meas_ds, scatter: true, color: '#e76624' }] });
+  lineChart($('ms-c4'), { xLabel: 'Distance (m)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, series: [{ name: 'close-in path loss', x: r.dist, y: r.pl_ci }, { name: 'plus rain, foliage, person', x: r.dist, y: r.pl_total, dash: true, color: '#e76624' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
