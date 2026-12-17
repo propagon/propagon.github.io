@@ -53,7 +53,8 @@ from .geometry import SPEED_OF_LIGHT, angles_of, phi_hat, theta_hat, wavelength
 from .scene import Scene
 
 KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING = 0, 1, 2, 3, 4
-KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering"}
+KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
+              5: "random cluster"}   # 5: stochastic rays added by propagon.hybrid
 GROUND = -2           # face id of the ground plane in path records
 
 

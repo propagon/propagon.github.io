@@ -204,6 +204,19 @@ runner('cv-run', async () => {
   lineChart($('cv-c6'), { xLabel: 'SINR (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'JuliaSpace site only', x: r.cdf0, y: r.q }, { name: 'with added roofs', x: r.cdf1, y: r.q }] });
 });
 
+runner('hy-run', async () => {
+  const r = await pgCall('hybrid', { scenario: $('hy-sc').value, bs: $('hy-bs').value, fc_ghz: num('hy-fc'), no_path: $('hy-np').value, n_random: num('hy-n'), seed: num('hy-seed'), probe_x: num('hy-px'), probe_y: num('hy-py'), res: num('hy-res') });
+  kpi('hy-kpi', [[r.link.L_RT + ' + ' + r.link.L_RC, 'traced + random clusters at the user'], [r.probe_ds + ' ns', 'user delay spread'], [(r.probe_gain == null ? 'none' : r.probe_gain + ' dB'), 'user path gain'], [r.nopath_rt + ' % → ' + r.nopath_h + ' %', 'locations without signal'], [r.ds_med_rt + ' → ' + r.ds_med_h + ' ns', 'median delay spread'], [r.t_rt + ' + ' + r.t_h + ' ms', 'ray tracing + hybrid, ' + r.n_rx + ' locations'], ['v' + r.version, 'Propagon']]);
+  lineChart($('hy-c1'), { xLabel: 'Delay (ns)', yLabel: 'Ray power (dB)', unit: 'dB', series: [{ name: 'ray-traced clusters', x: r.pdp_det.x, y: r.pdp_det.y, stems: true, color: '#fbb315' }, { name: 'random clusters', x: r.pdp_rnd.x, y: r.pdp_rnd.y, stems: true, color: '#5fd3a5' }] });
+  lineChart($('hy-c2'), { xLabel: 'Arrival azimuth (deg)', yLabel: 'Ray power (dB)', unit: 'dB', series: [{ name: 'ray-traced clusters', x: r.aoa_det.x, y: r.aoa_det.y, scatter: true, color: '#fbb315' }, { name: 'random clusters', x: r.aoa_rnd.x, y: r.aoa_rnd.y, scatter: true, color: '#5fd3a5' }] });
+  const pts = { x: [r.tx[0], r.probe[0]], y: [r.tx[1], r.probe[1]], name: 'BS and user' };
+  heatmap($('hy-c3'), { z: r.g_rt, x: r.x, y: r.x, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 380 });
+  heatmap($('hy-c4'), { z: r.g_h, x: r.x, y: r.x, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 380 });
+  lineChart($('hy-c5'), { xLabel: 'Delay spread (ns)', xLog: true, yLabel: 'CDF', yRange: [0, 1], series: [
+    { name: 'ray tracer', x: r.cdf_rt, y: r.q, color: '#fbb315' }, { name: 'hybrid', x: r.cdf_h, y: r.q, color: '#5fd3a5' },
+    { name: '3GPP ' + r.scenario + ' LOS', x: r.cdf_3gpp_los, y: r.q, dash: true, color: '#cfd6df' }, { name: '3GPP ' + r.scenario + ' NLOS', x: r.cdf_3gpp_nlos, y: r.q, dash: true, color: '#ff9f9f' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);

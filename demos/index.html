@@ -405,6 +405,39 @@
     <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © OpenStreetMap contributors (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
   </section>
 
+  <section class="demo" id="hybrid">
+    <div class="demo-head"><div><span class="cap">Module · 2.0 · hybrid channels</span><h2 style="margin-top:8px">Ray tracing plus 3GPP statistics</h2>
+      <p>The fifth 2.0 module joins the two worlds, following the map-based hybrid model of TR 38.901 Clause 8. The ray tracer gives the exact paths of the Chicago block around 1130 S Michigan Ave. Propagon then adds the random clusters that a real city has but a building map cannot show: trees, cars, lamp posts, façade detail.
+      <ul>
+        <li><b>Random clusters:</b> their delays, powers and angles are drawn from the 3GPP scenario statistics around the traced paths, and scaled to the traced power. Every cluster spreads into rays.</li>
+        <li><b>Empty shadows filled:</b> where the ray tracer finds no path, the 3GPP model fills the link (a Propagon option; Clause 8 would leave it at zero).</li>
+        <li><b>Last chart:</b> delay spreads over the map, compared with the 3GPP distribution of the scenario. Ray tracing alone has spreads that are too small; the hybrid channel moves them towards 3GPP.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>3GPP scenario<select id="hy-sc"><option value="UMi" selected>UMi street canyon</option><option value="UMa">UMa</option></select></label>
+      <label>Base station<select id="hy-bs"><option value="street" selected>Small cell on Michigan Ave, 10 m</option><option value="roof">JuliaSpace roof</option></select></label>
+      <label>Carrier (GHz)<input id="hy-fc" type="number" value="28" min="0.5" max="100" step="0.5"></label>
+      <label>Links without a traced path<select id="hy-np"><option value="3gpp" selected>Fill with 3GPP</option><option value="zero">Leave empty (Clause 8)</option></select></label>
+      <label>Random clusters drawn (0 = table)<input id="hy-n" type="number" value="0" min="0" max="40" step="1"></label>
+      <label>Seed<input id="hy-seed" type="number" value="1" step="1"></label>
+      <label>User east (m)<input id="hy-px" type="number" value="60" step="5"></label>
+      <label>User north (m)<input id="hy-py" type="number" value="120" step="5"></label>
+      <label>Map resolution<input id="hy-res" type="number" value="26" min="12" max="50" step="2"></label>
+      <button class="btn" type="button" id="hy-run">Run</button>
+    </div>
+    <div class="kpis" id="hy-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Power delay profile of the user</h4><div id="hy-c1"></div></div>
+      <div class="card"><h4>Arrival azimuth of every ray at the user</h4><div id="hy-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain, ray tracer only (dB)</h4><div id="hy-c3"></div></div>
+      <div class="card"><h4>Path gain, hybrid channel (dB)</h4><div id="hy-c4"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h4>Delay spread over the map vs the 3GPP distribution</h4><div id="hy-c5"></div></div>
+    <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © OpenStreetMap contributors (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:
