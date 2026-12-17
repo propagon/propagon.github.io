@@ -113,13 +113,52 @@ def delay_scale(scenario: str, fc: float, los: bool) -> float:
     return float(ds(fc / 1e9) / ds(band))
 
 
+_LOBE_KEYS = ("s_az_aoa", "s_el_aoa", "s_az_aod", "s_el_aod")
+
+
 def parameter_set(scenario: str, fc: float, los: bool) -> dict:
-    """Temporal and spatial parameters of the nearest measured band."""
+    """Temporal and spatial parameters of the nearest measured band.
+
+    InH below 28 GHz: the subpath angular-offset deviations (lobe RMS angular
+    spreads) come from the 6.75 / 16.95 GHz measurements (arXiv:2409.03013
+    Table I), interpolated in log-frequency up to the 28 GHz set and held
+    below 6.75 GHz."""
     t = tables()["tcsl"][scenario]
     bands = sorted(float(k) for k in t if not k.startswith("_"))
     f = fc / 1e9
     b = min(bands, key=lambda x: abs(np.log10(x) - np.log10(f)))
-    return dict(t[f"{b:g}"]["LOS" if los else "NLOS"])
+    st = "LOS" if los else "NLOS"
+    p = dict(t[f"{b:g}"][st])
+    fr3 = tables().get("fr3_lobe_spread", {}).get(scenario)
+    if fr3 and f < 28.0:
+        fs = sorted(float(k) for k in fr3 if not k.startswith("_"))
+        ref = t["28"][st]
+        for k in _LOBE_KEYS:
+            vals = [fr3[f"{x:g}"][st][k] for x in fs] + [ref[k]]
+            p[k] = float(np.exp(_interp_logf(f, fs + [28.0], np.log(vals))))
+        p["lobe_spread_source"] = "arXiv:2409.03013 Table I"
+    return p
+
+
+_FACTORS = None
+
+
+def _ds_factors() -> dict:
+    global _FACTORS
+    if _FACTORS is None:
+        with resources.files("propagon.data").joinpath("tcsl_ds_factor.json").open() as f:
+            _FACTORS = json.load(f)
+    return _FACTORS
+
+
+def ds_calibration_factor(scenario: str, fc: float, los: bool) -> float:
+    """Propagon calibration: delay multiplier that makes the median
+    omnidirectional RMS delay spread of the parameter set equal to the median
+    the parameter paper reports for its own simulator (see
+    ``tools/fit_tcsl_ds.py``; 1.0 where no factor is stored)."""
+    b = parameter_set(scenario, fc, los)["f_ghz"]
+    t = _ds_factors().get(scenario, {})
+    return float(t.get(f"{b:g}", {}).get("LOS" if los else "NLOS", 1.0))
 
 
 @dataclass
@@ -235,11 +274,15 @@ class TCSLModel:
     ``delay_scaling``: ``"measured"`` (default) scales all delays with
     :func:`delay_scale` so that the delay spread follows the measured
     6.75-142 GHz trend between and away from the parameter bands; ``"none"``
-    reproduces the published parameter sets exactly."""
+    reproduces the published parameter sets exactly. ``ds_calibration``
+    (default ``True``) also multiplies all delays by
+    :func:`ds_calibration_factor`, so the median omnidirectional delay spread
+    of each set equals the median that its paper reports; ``False`` keeps the
+    published procedure unscaled."""
 
     def __init__(self, scenario: str = "UMi", bandwidth: float = 400e6, atmosphere: bool = False,
                  params: dict | None = None, apply_threshold: bool = True, align_los: bool = True,
-                 delay_scaling: str = "measured", seed=None):
+                 delay_scaling: str = "measured", ds_calibration: bool = True, seed=None):
         if scenario not in ("UMi", "InH"):
             raise ValueError("scenario must be 'UMi' or 'InH'")
         if not 0 < bandwidth <= 1e9:
@@ -250,6 +293,7 @@ class TCSLModel:
         if delay_scaling not in ("measured", "none"):
             raise ValueError("delay_scaling must be 'measured' or 'none'")
         self.delay_scaling = delay_scaling
+        self.ds_calibration = bool(ds_calibration)
         self.rng = np.random.default_rng(seed)
 
     # ------------------------------------------------------------------ #
@@ -292,6 +336,9 @@ class TCSLModel:
         total = 10 ** (-pl / 10)
         pw = pw * total
         sc = delay_scale(self.scenario, fc, los) if self.delay_scaling == "measured" else 1.0
+        cf = ds_calibration_factor(self.scenario, fc, los) if self.ds_calibration else 1.0
+        p["ds_calibration"] = cf
+        sc = sc * cf
         p["delay_scale"] = sc
         delay_ns = (tau[cl] + rho) * sc
         # spatial lobes (Step 11-12 / Step 8-10)
