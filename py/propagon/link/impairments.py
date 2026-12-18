@@ -893,6 +893,9 @@ class Impairments:
     Phase noise models are :class:`PhaseNoise` objects or names for :meth:`PhaseNoise.from_3gpp`
     (TX = BS side, RX = UE side by default, i.e. a downlink; ``uplink=True`` swaps them).
     ``lo="common"``: one oscillator per side for all antennas; ``"independent"``: one each.
+    ``phase_noise_f_lo`` is the lowest phase-noise frequency drawn (Hz, see
+    :meth:`PhaseNoise.generate`); short blocks can raise it to save time, since slower drift is
+    nearly a constant phase over the block.
     """
 
     fc: float = 28e9
@@ -912,6 +915,7 @@ class Impairments:
     timing_offset: float = 0.0
     iq_compensation: bool = False
     uplink: bool = False
+    phase_noise_f_lo: float = 1.0
     _tx_pn: PhaseNoise | None = field(default=None, init=False, repr=False)
     _rx_pn: PhaseNoise | None = field(default=None, init=False, repr=False)
 
@@ -931,7 +935,7 @@ class Impairments:
             return x
         P, n = x.shape
         m = 1 if self.lo == "common" else P
-        phi = pn.generate(n, fs, rng=rng, size=m)
+        phi = pn.generate(n, fs, rng=rng, size=m, f_lo=self.phase_noise_f_lo)
         return x * np.exp(1j * phi)
 
     def transmit(self, x, sample_rate: float, rng=None) -> np.ndarray:

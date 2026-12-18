@@ -1850,3 +1850,218 @@ def abstraction(what="esm", channel="TDL-C,300", speed_kmh=3.0, n_rx=1, offset_d
         return {"error": f"unknown mode {what}"}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --------------------------------------------------------------------------- Link 3.0 module 1: 6G waveforms
+_WF_SCEN = {"train": ("C", 300e-9, 4e9, 15e3), "rich": ("A", 1000e-9, 4e9, 15e3), "thz": ("D", 10e-9, 140e9, 960e3)}
+_WF_MAIN = ("ofdm", "dfts-ofdm", "otfs", "afdm")
+_WF_MCS = {"2,1/2": (2, Fraction(1, 2), [2, 6, 10, 14, 18, 22]), "4,1/2": (4, Fraction(1, 2), [6, 10, 14, 18, 22, 26]),
+           "4,3/4": (4, Fraction(3, 4), [10, 14, 18, 22, 26, 30]), "6,2/3": (6, Fraction(2, 3), [14, 18, 22, 26, 30, 34])}
+_WF_PN = {"38.808": ("38.808-bs", "38.808-set2"), "38.808-set1": ("38.808-bs", "38.808-set1")}
+
+
+def _wf_setup(scenario, speed_kmh, grid, phase_noise="none"):
+    """Frame size, prefix, channel source, AFDM parameters and the Doppler the pilots plan for."""
+    from propagon.link import waveforms as W
+    M, N = (int(v) for v in str(grid).lower().split("x"))
+    if scenario == "paper":                      # Bemani et al.: delays 0, 1, 2 samples, Doppler up to 2 chirp spacings
+        scs = 15e3
+        fs = M * scs
+        src = W.jakes_channel(3, 2 * fs / (M * N), delays=np.array([0.0, 1.0, 2.0]) / fs)
+        return {"M": M, "N": N, "scs": scs, "cp": 4, "src": src, "afdm": {"alpha_max": 2, "xi": 0}, "fc": 4e9,
+                "doppler": src.max_doppler, "fd": src.max_doppler, "max_delay": 2}
+    model, ds, fc, scs = _WF_SCEN[scenario]
+    src = W.tdl_channel(model, ds, fc, float(speed_kmh) / 3.6)
+    fs = M * scs
+    # the pilots also plan for the phase noise's drift within a frame (it looks like Doppler)
+    plan = src.max_doppler if phase_noise == "none" else max(src.max_doppler, 0.02 * scs)
+    alpha = int(np.ceil(plan / (fs / (M * N)) - 1e-9))
+    return {"M": M, "N": N, "scs": scs, "cp": int(np.ceil(src.max_delay * fs)) + 1, "src": src,
+            "afdm": {"alpha_max": alpha, "xi": 1}, "fc": fc, "doppler": plan, "fd": src.max_doppler,
+            "max_delay": int(np.ceil(src.max_delay * fs))}
+
+
+def _wf_make(kind, s):
+    from propagon.link import waveforms as W
+    return W.waveform(kind, s["M"], s["N"], s["scs"], s["cp"], **(s["afdm"] if kind == "afdm" else {}))
+
+
+def _wf_pool(a, size=128):
+    """Max-pool a matrix (dB) to at most ``size`` per side for display."""
+    k = int(np.ceil(max(a.shape) / size))
+    if k <= 1:
+        return a
+    r, c = a.shape[0] // k * k, a.shape[1] // k * k
+    return a[:r, :c].reshape(r // k, k, c // k, k).max(axis=(1, 3))
+
+
+def _wf_db(p, floor):
+    v = 10 * np.log10(np.maximum(p, 1e-300))
+    return np.maximum(v, v.max() - floor)
+
+
+def _wf_frames(W, s, kind, snr_db, seed):
+    """Every waveform on one channel drop: effective channels, SINR per symbol, pilots and estimates."""
+    wfs = [_wf_make(k, s) for k in W.KINDS]
+    fs = wfs[0].sample_rate
+    times = np.arange(max(w.n_samples for w in wfs)) / fs
+    ch = s["src"](times, np.random.default_rng([seed, 0]))
+    n0 = 10 ** (-float(snr_db) / 10)
+    pct = np.arange(0, 100.01, 2.0)
+    rows, cdf, out = [], {}, {}
+    for i, w in enumerate(wfs):
+        g_ = np.random.default_rng([seed, 1 + i])
+        taps, g = W.frame_taps(w, ch, n_samples=w.n_samples)
+        K = W.core_channel(w, taps, g)
+        H = W.effective_from_core(w, K)
+        R = H.shape[0]
+        _, sl = W.LMMSE(H)(np.zeros((R, w.n)), n0)
+        det = W._auto_detector(w)
+        if det == "one-tap":
+            su = W.one_tap(H, np.zeros((R, w.n)), n0)[1]
+        elif det == "fde":
+            su = W.fde(w, K, np.zeros((R, w.n_core)), n0)[1]
+        else:
+            su = sl
+        sl_db, su_db = 10 * np.log10(sl), 10 * np.log10(su)
+        cdf[w.name] = {"x": _f(np.percentile(sl_db, pct), 2)}
+        if det != "lmmse":
+            cdf[w.name]["usual"] = _f(np.percentile(su_db, pct), 2)
+        lay = W.pilot_layout(w, s["max_delay"], s["doppler"])
+        x = lay.pilot.copy()
+        x[lay.data] = (g_.choice([-1.0, 1.0], lay.data.size) + 1j * g_.choice([-1.0, 1.0], lay.data.size)) / np.sqrt(2)
+        rc = W.apply_taps(w.modulate(x), taps, g)
+        r = rc + np.sqrt(n0 / 2) * (g_.standard_normal(rc.shape) + 1j * g_.standard_normal(rc.shape))
+        y = w.demodulate(r)
+        est = W.estimate_paths(w, y, lay, n0, s["max_delay"], s["doppler"])
+        e0 = est if est.n_paths else W.DDPaths(np.zeros((R, 1)), [0.0], [0.0])
+        tp, gp = e0.taps(times[:w.n_samples], fs)
+        if tp.shape[1] != R:
+            tp = np.repeat(tp, R, axis=1)
+        Hh = W.effective_from_core(w, W.core_channel(w, tp, gp))
+        nmse = float(np.sum(np.abs(Hh - H) ** 2) / np.sum(np.abs(H) ** 2))
+        rows.append({"name": w.name, "kind": w.kind, "describe": w.describe(), "n": w.n, "samples": w.n_samples,
+                     "us": round(w.duration * 1e6, 1), "prefix": round(100 * w.prefix_overhead, 1),
+                     "pilots": round(100 * lay.overhead, 1), "data": int(lay.data.size),
+                     "sinr": round(float(10 * np.log10(np.mean(sl))), 2), "p10": round(float(np.percentile(sl_db, 10)), 2),
+                     "receiver": det, "usual": round(float(10 * np.log10(np.mean(su))), 2),
+                     "nmse": round(10 * np.log10(max(nmse, 1e-30)), 1), "paths": int(est.n_paths)})
+        if w.kind == kind:
+            hm = _wf_pool(_wf_db(np.abs(H[0]) ** 2, 50.0))
+            step = w.n / hm.shape[0]
+            if w.kind in ("afdm", "ocdm"):
+                N = w.n
+                sh = np.roll(np.abs(y[0]) ** 2, N // 2)
+                ypil = np.roll(np.abs(w.demodulate(W.apply_taps(w.modulate(lay.pilot), taps, g))[0]) ** 2, N // 2)
+                rx = {"line": True, "x": list(range(-(N // 2), N - N // 2)), "y": _f(_wf_db(sh, 60.0), 2),
+                      "pilot": _f(_wf_db(np.maximum(ypil, 1e-300), 60.0), 2),
+                      "guard": [int(v) for v in (np.setdiff1d(np.arange(N), lay.data) + N // 2) % N - N // 2]}
+            else:
+                gy = w.grid(np.abs(y[0]) ** 2)
+                rx = {"line": False, "z": [_f(rw, 1) for rw in _wf_db(gy, 50.0)], "rows": gy.shape[0], "cols": gy.shape[1]}
+            out = {"hm": [_f(rw, 1) for rw in hm], "hm_step": step, "rx": rx,
+                   "est": {"delay": _f(est.delay * 1e6, 4), "doppler": _f(est.doppler, 1),
+                           "power": _f(10 * np.log10(np.maximum(np.mean(np.abs(est.gain) ** 2, axis=0), 1e-30)), 1)},
+                   "layout": {"pilots": int(np.count_nonzero(lay.pilot)), "guards": int(w.n - lay.data.size -
+                                                                                     np.count_nonzero(lay.pilot)),
+                              "obs": int(lay.obs.size), "boost": round(float(20 * np.log10(np.max(np.abs(lay.pilot)))), 1)
+                              + 0.0 if np.any(lay.pilot) else None}}
+    if isinstance(ch, W.DDPaths):
+        truth = {"delay": _f(ch.delay * 1e6, 4), "doppler": _f(ch.doppler, 1),
+                 "power": _f(10 * np.log10(np.mean(np.abs(ch.gain) ** 2, axis=0)), 1), "kind": "paths"}
+    else:
+        p = np.mean(np.abs(np.asarray(ch.coeff)) ** 2, axis=(0, 1, 2))
+        truth = {"delay": _f(np.asarray(ch.delays)[0] * 1e6, 4), "power": _f(10 * np.log10(np.maximum(p, 1e-30)), 1),
+                 "doppler": None, "kind": "taps"}
+    out.update(rows=rows, cdf=cdf, pct=_f(pct / 100, 2), truth=truth)
+    return out
+
+
+def waveforms(what="frames", scenario="train", speed_kmh=500.0, grid="16x8", kind="afdm", snr_db=20.0, mcs="4,3/4",
+              receiver="auto", estimation="perfect", phase_noise="none", frames=30, wset="main", scheme="qpsk",
+              pilots="off", seed=1):
+    """Link 3.0 module 1: 6G waveforms (OFDM, DFT-s-OFDM, zero-tail DFT-s-OFDM, OTFS, CP-OTFS,
+    AFDM, OCDM) on doubly dispersive channels.
+
+    ``what="frames"``: one channel drop through every waveform: the effective channel of ``kind``,
+    the post-detection SINR of every symbol (LMMSE with the channel known, and each waveform's
+    usual receiver), the received frame with pilots and the delay-Doppler paths found from them.
+    ``"link"``: LDPC-coded block error rate, throughput and channel estimation error against SNR
+    (``mcs``, ``receiver``, ``estimation``, ``phase_noise``).  ``"paper"``: the AFDM paper's
+    check (Bemani et al. 2023, Fig. 9a): uncoded QPSK, 256 symbols, three paths, LMMSE.
+    ``"papr"``: the PAPR of every waveform's frames (``scheme``, with or without ``pilots``).
+    """
+    from propagon.link import waveforms as W
+    t0 = time.time()
+    seed = int(seed)
+    frames = int(min(max(int(frames), 1), 400))
+    pn = str(phase_noise)
+    if what == "paper":
+        scenario, grid = "paper", "16x16"
+    s = _wf_setup(scenario, speed_kmh, grid, pn if what == "link" else "none")
+    fs = s["M"] * s["scs"]
+    out = {"version": L.__version__, "what": what, "scenario": scenario, "grid": [s["M"], s["N"]], "scs": s["scs"],
+           "cp": s["cp"], "fs_mhz": round(fs / 1e6, 4), "fd": round(float(s["fd"]), 1),
+           "fd_scs": round(float(s["fd"] / s["scs"]), 4), "max_delay": s["max_delay"],
+           "delay_us": round(float(s["src"].max_delay * 1e6), 3), "alpha": s["afdm"]["alpha_max"], "xi": s["afdm"]["xi"],
+           "fc_ghz": s["fc"] / 1e9}
+    if what == "frames":
+        out.update(_wf_frames(W, s, kind, snr_db, seed), kind=kind, snr=float(snr_db))
+    elif what in ("link", "paper"):
+        if what == "paper":
+            wfs = [W.OFDM(16, 16, 15e3, 4), W.AFDM.ocdm(16, 16, 15e3, 4), W.OTFS(16, 16, 15e3, 4),
+                   W.AFDM(16, 16, 15e3, 4, alpha_max=2)]
+            snr = np.arange(0.0, 30.01, 2.5)
+            res = W.run_waveforms(wfs, s["src"], snr, coded=False, n_frames=frames, detector="lmmse", rng=seed)
+        else:
+            qm, R, snr = _WF_MCS[mcs]
+            kinds = _WF_MAIN if wset == "main" else W.KINDS
+            wfs = [_wf_make(k, s) for k in kinds]
+            imp = None
+            if pn != "none":
+                tx, rx = _WF_PN[pn]
+                imp = L.Impairments(fc=s["fc"], tx_phase_noise=tx, rx_phase_noise=rx, phase_noise_f_lo=1e3)
+            res = W.run_waveforms(wfs, s["src"], snr, mcs=(qm, R), n_frames=frames, detector=receiver,
+                                  estimation=estimation, max_delay=s["max_delay"], max_doppler=s["doppler"],
+                                  impairments=imp, rng=seed)
+            out.update(qm=qm, rate=str(R), estimation=estimation, receiver=receiver, pn=pn)
+        out["snr"] = _f(snr, 2)
+        out["res"] = [{"name": n, "detector": r.detector, "bler": _f(r.bler, 4), "ber": _sig(np.maximum(r.ber, 0), 4),
+                       "sinr": _f(r.sinr_db, 2), "tput": _f(r.throughput, 4),
+                       "nmse": None if r.estimation == "perfect" else _f(r.nmse_db, 2), "tbs": int(r.tbs),
+                       "data": int(r.n_data), "n": int(r.waveform.n), "samples": int(r.waveform.n_samples),
+                       "pilots": round(100 * r.pilot_overhead, 1), "overhead": round(100 * r.overhead, 1),
+                       "peak": round(r.peak_throughput, 4), "frames": [int(v) for v in r.frames],
+                       "describe": r.waveform.describe()} for n, r in res.items()]
+    elif what == "papr":
+        lv = np.round(np.arange(0.0, 16.01, 0.1), 2)
+        n_fr = 4000
+        rows, ccdf = [], {}
+        env = None
+        for i, k in enumerate(W.KINDS):
+            w = _wf_make(k, s)
+            lay = W.pilot_layout(w, s["max_delay"], s["doppler"]) if pilots == "on" else None
+            _, cc = W.papr_ccdf(w, scheme, n_fr, levels_db=lv, layout=lay, rng=[seed, i])
+            ccdf[w.name] = _sig(cc, 4)
+            at = [float(lv[int(np.argmax(cc < p))]) if np.any(cc < p) else None for p in (0.5, 1e-2, 1e-3)]
+            rows.append({"name": w.name, "kind": k, "median": at[0], "p1": at[1], "p01": at[2],
+                         "pilots": round(100 * (lay.overhead if lay is not None else 0.0), 1),
+                         "boost": None if lay is None or not np.any(lay.pilot) else
+                         round(float(20 * np.log10(np.max(np.abs(lay.pilot)))), 1) + 0.0})
+            if k == kind:
+                from propagon.link.modulation import bits_per_symbol, modulate
+                g_ = np.random.default_rng([seed, 99])
+                la = lay if lay is not None else W.no_pilots(w)
+                x = la.pilot.copy()
+                b = g_.integers(0, 2, la.data.size * bits_per_symbol(scheme), dtype=np.int8)
+                x[la.data] = modulate(b, scheme)
+                so = W.oversample(w.modulate(x), 4)
+                p = np.abs(so) ** 2
+                p = p / p.mean()
+                env = {"t": _f(np.arange(p.size) / (4 * fs) * 1e6, 3), "p": _f(10 * np.log10(np.maximum(p, 1e-3)), 2),
+                       "papr": round(float(10 * np.log10(p.max())), 2), "name": w.name}
+        out.update(levels=_f(lv, 2), ccdf=ccdf, rows=rows, env=env, frames=n_fr, scheme=scheme, pilots=pilots)
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

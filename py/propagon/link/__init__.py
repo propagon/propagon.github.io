@@ -4,7 +4,8 @@ Powered by JuliaSpace LLC.
 
 Propagon Link has its own version line (``propagon.link.__version__``), separate from the
 channel model's. Link 1.0 is the NR physical layer in five modules; Link 2.0 (MIMO and
-adaptation, five more modules) is complete in this release.
+adaptation, five more modules) is complete; Link 3.0 (the 6G physical layer) ships its modules
+as Link 2.x.
 
 Module 1, modulation and OFDM:
 
@@ -107,10 +108,21 @@ Module 5 (Link 2.0.0, completing Link 2.0), link-to-system abstraction:
   incremental redundancy, a finite-length decoder model fitted to Propagon Link's AWGN curves
   and beta calibrated on fading drops; :func:`system_abstraction` puts it behind Propagon
   System's interface.
-"""
-__version__ = "2.0.0"
 
-from . import abstraction, adaptation, conformance, impairments  # noqa: F401
+Link 3.0, the 6G physical layer; its modules ship as Link 2.x. Module 1 (Link 2.1), 6G
+waveforms:
+
+* :mod:`~propagon.link.waveforms` - CP-OFDM, DFT-s-OFDM and zero-tail DFT-s-OFDM, OTFS (reduced
+  CP and CP per symbol), AFDM and OCDM frames; the exact effective channel of any Propagon
+  channel or delay-Doppler path set (Doppler, inter-carrier and inter-symbol interference
+  included); LMMSE, one-tap and MMSE-FDE detection with exact post-detection SINRs; embedded
+  delay-Doppler pilots (OTFS, AFDM), scattered and block pilots (OFDM, DFT-s-OFDM) and a
+  delay-Doppler path estimator; PAPR; and :func:`run_waveforms`, coded comparisons on
+  high-mobility and sub-THz channels with hardware impairments.
+"""
+__version__ = "2.1.0"
+
+from . import abstraction, adaptation, conformance, impairments, waveforms  # noqa: F401
 from .abstraction import (  # noqa: F401
                          ESM_METHODS,
                          L2SBlock,
@@ -361,4 +373,27 @@ from .ssb import (  # noqa: F401
                          ssb_times,
                          ssb_waveform,
                          sss,
+)
+from .waveforms import (  # noqa: F401
+                         AFDM,
+                         LMMSE,
+                         OFDM,
+                         OTFS,
+                         DDPaths,
+                         DFTsOFDM,
+                         PathDictionary,
+                         PilotLayout,
+                         Waveform,
+                         WaveformResult,
+                         effective_channel,
+                         estimate_paths,
+                         fde,
+                         frame_taps,
+                         jakes_channel,
+                         one_tap,
+                         papr,
+                         pilot_layout,
+                         run_waveforms,
+                         tdl_channel,
+                         waveform,
 )

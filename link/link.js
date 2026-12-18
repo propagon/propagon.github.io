@@ -1012,3 +1012,139 @@ runner('ab-run', async () => {
   if (r.error) { kpi('ab-kpi', [['Not possible', r.error]]); abClear(); return; }
   ({ esm: abEsm, awgn: abAwgn, fading: abFading, harq: abHarq })[r.what](r);
 });
+
+// --- Link 3.0 module 1: 6G waveforms ----------------------------------------------------------------
+const WF_COL = { 'OFDM': '#338ced', 'DFT-s-OFDM': '#e76624', 'ZT-DFT-s-OFDM': '#fbb315', 'OTFS': '#00a888', 'CP-OTFS': '#5fd3a5',
+  'AFDM': '#9b8cff', 'OCDM': '#cfd6df' };
+const WF_RX = { 'one-tap': 'one-tap', 'fde': 'MMSE-FDE', 'lmmse': 'LMMSE' };
+const WF_AX = { 'ofdm': ['Subcarrier', 'OFDM symbol'], 'dfts-ofdm': ['Sample in the symbol (before the DFT)', 'DFT-s-OFDM symbol'],
+  'zt-dfts-ofdm': ['Sample in the symbol (before the DFT)', 'DFT-s-OFDM symbol'], 'otfs': ['Delay bin', 'Doppler bin'], 'cp-otfs': ['Delay bin', 'Doppler bin'] };
+const wfShow = () => { const w = $('wf-what').value, paper = $('wf-sc').value === 'paper';
+  document.querySelectorAll('#wf [data-wf]').forEach(l => {
+    l.style.display = l.dataset.wf.split(' ').includes(w) && (!('tdl' in l.dataset) || !paper) ? '' : 'none'; }); };
+$('wf-what').addEventListener('change', wfShow);
+$('wf-sc').addEventListener('change', () => { $('wf-v').value = $('wf-sc').value === 'thz' ? '3' : '500'; wfShow(); });
+$('wf-est').addEventListener('change', () => { const m = $('wf-mcs').value, p = $('wf-est').value === 'pilots';
+  if (p && (m === '4,3/4' || m === '6,2/3')) $('wf-mcs').value = '2,1/2'; else if (!p && m === '2,1/2') $('wf-mcs').value = '4,3/4'; });
+wfShow();
+const wfClear = () => ['wf-c1', 'wf-c2', 'wf-c3', 'wf-c4', 'wf-tab', 'wf-note'].forEach(id => $(id).innerHTML = '');
+const wfPos = a => a.map(v => (v > 0 ? v : NaN));
+const wfGap = (xs, ys) => ({ x: xs.flatMap((v, i) => (i ? [NaN, v] : [v])), y: ys.flatMap((v, i) => (i ? [NaN, v] : [v])) });
+const wfSetup = r => r.scenario === 'paper' ? `the AFDM paper's 3 paths (Doppler up to ${r.fd} Hz)`
+  : `${{ train: 'TDL-C 300 ns at 4 GHz', rich: 'TDL-A 1000 ns at 4 GHz', thz: 'TDL-D 10 ns at 140 GHz' }[r.scenario]}, ${r.fd} Hz Doppler`;
+const wfFrame = r => `${r.grid[0]} × ${r.grid[1]} of ${r.scs >= 1e6 ? r.scs / 1e6 + ' MHz' : r.scs / 1e3 + ' kHz'} (${r.fs_mhz} MHz), prefix ${r.cp}`;
+
+function wfBars(host, rows) {        // stacked bars: what each waveform's time samples carry
+  const seg = [['data', '#338ced', 'data'], ['pil', '#fbb315', 'pilots and guards'], ['pre', '#68717d', 'prefix or zero tail']];
+  host.innerHTML = rows.map(x => `<div style="display:flex;align-items:center;gap:10px;margin:8px 0;font-size:14px">
+    <span style="width:120px;flex:none;color:#cfd6df">${x.name}</span>
+    <span style="flex:1;display:flex;height:16px;background:#14181d">${seg.map(([k, c]) => `<span title="${x.name}: ${x[k].toFixed(1)} % ${seg.find(s => s[0] === k)[2]}" style="width:${x[k].toFixed(2)}%;background:${c}"></span>`).join('')}</span>
+    <span style="width:110px;flex:none;text-align:right;color:#f2f4f7">${x.data.toFixed(1)} % data</span></div>`).join('') +
+    `<div style="display:flex;gap:16px;margin-top:10px;font-size:13px;color:#c9ced6">${seg.map(([, c, n]) => `<span style="display:inline-flex;align-items:center;gap:6px"><i style="display:inline-block;width:12px;height:12px;background:${c}"></i>${n}</span>`).join('')}</div>`;
+}
+
+function wfFrames(r) {
+  const sel = r.rows.find(x => x.kind === r.kind), name = sel.name, k = r.hm.length, step = r.hm_step;
+  const idx = [...Array(k).keys()].map(i => Math.round(i * step));
+  $('wf-t1').textContent = `Effective channel of ${name}: |H| from each transmitted to each received symbol` + (step > 1 ? ` (largest of each ${step} × ${step})` : '');
+  heatmap($('wf-c1'), { z: r.hm, x: idx, y: idx, xLabel: 'Transmitted symbol', yLabel: 'Received symbol', unit: 'dB', floor: 50 });
+  $('wf-t2').textContent = `Post-detection SINR of every symbol at ${r.snr} dB, channel known (LMMSE solid, usual receiver dashed)`;
+  const ser = r.rows.map(x => ({ name: x.name, x: r.cdf[x.name].x, y: r.pct, color: WF_COL[x.name] }));
+  r.rows.filter(x => r.cdf[x.name].usual).forEach(x => ser.push({ name: `${x.name}, ${WF_RX[x.receiver]}`, x: r.cdf[x.name].usual, y: r.pct, color: WF_COL[x.name], dash: true }));
+  lineChart($('wf-c2'), { xLabel: 'SINR (dB)', yLabel: 'Share of symbols below', yRange: [0, 1], series: ser });
+  if (r.rx.line) {
+    $('wf-t3').textContent = `Received ${name} frame at ${r.snr} dB: every chirp, the pilot at chirp 0 (dashed: the pilot alone, no noise)`;
+    lineChart($('wf-c3'), { xLabel: 'Chirp', yLabel: 'Power (dB)', unit: 'dB', series: [
+      { name: 'Received', x: r.rx.x, y: r.rx.y, color: WF_COL[name] }, { name: 'Pilot alone', x: r.rx.x, y: r.rx.pilot, color: '#ffffff', dash: true }] });
+  } else {
+    const [xl, yl] = WF_AX[r.kind];
+    $('wf-t3').textContent = `Received ${name} frame at ${r.snr} dB in its own domain, with the pilots`;
+    heatmap($('wf-c3'), { z: r.rx.z, x: [...Array(r.rx.cols).keys()], y: [...Array(r.rx.rows).keys()], xLabel: xl, yLabel: yl, unit: 'dB', floor: 50, height: 300 });
+  }
+  $('wf-t4').textContent = `Paths the ${name} receiver found from its pilots: ${r.est.delay.length}` + (r.truth.kind === 'paths' ? ' (white: the true paths)' : ` (grey: the TDL taps, each with Doppler up to ±${r.fd} Hz)`);
+  const s4 = [];
+  if (r.truth.kind === 'paths') s4.push({ name: 'True paths', ...wfGap(r.truth.delay, r.truth.doppler), markers: true, color: '#ffffff' });
+  else s4.push({ name: 'TDL taps', x: r.truth.delay.flatMap(d => [d, d, NaN]), y: r.truth.delay.flatMap(() => [-r.fd, r.fd, NaN]), color: '#68717d' });
+  s4.push({ name: 'Found', ...wfGap(r.est.delay, r.est.doppler), markers: true, color: WF_COL[name] });
+  const dmax = Math.max(...r.truth.delay, ...r.est.delay, 0.01), fmax = Math.max(r.fd, ...r.est.doppler.map(Math.abs), 1) * 1.25;
+  lineChart($('wf-c4'), { xLabel: 'Delay (µs)', yLabel: 'Doppler (Hz)', unit: '', xRange: [Math.min(0, ...r.est.delay) - 0.05 * dmax, dmax * 1.1], yRange: [-fmax, fmax], series: s4 });
+  const L = r.layout;
+  kpi('wf-kpi', [[`${sel.n} · ${sel.samples}`, `${name} symbols · time samples (${sel.us} µs; ${wfFrame(r)})`],
+    [sel.prefix.toFixed(1) + ' %', 'prefix overhead'],
+    [sel.pilots.toFixed(1) + ' %', `pilots and guards (${L.pilots} pilot${L.pilots > 1 ? 's' : ''}, ${L.guards} guard${L.guards === 1 ? '' : 's'}${L.boost ? `, pilot ${L.boost > 0 ? '+' : ''}${L.boost} dB` : ''})`],
+    [sel.sinr.toFixed(1) + ' dB', `mean SINR after LMMSE; 10 % of symbols below ${sel.p10.toFixed(1)} dB`],
+    [sel.nmse.toFixed(1) + ' dB', `channel estimation error from the pilots (${sel.paths} paths)`],
+    [r.fd + ' Hz', `maximum Doppler, ${(100 * r.fd_scs).toFixed(1)} % of the subcarrier spacing`], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('wf-note').textContent = `One drop of ${wfSetup(r)}; frames of ${wfFrame(r)}. A steep SINR curve means every symbol sees the whole channel (its diversity), which the code needs; a spread curve means some symbols sit in a fade. ` +
+    (r.kind === 'ocdm' ? 'OCDM\'s chirps put every path with the same delay minus Doppler on the same pilot chirp, so its pilot cannot tell delay from Doppler: compare OCDM with the channel known.' : 'The estimator matches the pilot\'s response to a fine grid of delays (1/8 sample) and Dopplers, one path at a time.');
+  $('wf-tab').innerHTML = `<table><thead><tr><th>Waveform</th><th>Frame</th><th>Symbols · samples</th><th>Prefix</th><th>Pilots and guards</th><th>LMMSE SINR: mean · 10 %</th><th>Usual receiver: mean SINR</th><th>Estimation error · paths</th></tr></thead><tbody>` +
+    r.rows.map(x => `<tr><td>${x.name}</td><td>${x.describe}</td><td>${x.n} · ${x.samples}</td><td>${x.prefix.toFixed(1)} %</td><td>${x.pilots.toFixed(1)} %</td><td>${x.sinr.toFixed(1)} · ${x.p10.toFixed(1)} dB</td><td>${WF_RX[x.receiver]}: ${x.usual.toFixed(1)} dB</td><td>${x.nmse.toFixed(1)} dB · ${x.paths}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function wfLink(r) {
+  const nf = r.res[0].frames[0], lo = Math.min(0.5 / nf, 0.02), main = r.res.length <= 4;
+  const what = `${{ 2: 'QPSK', 4: '16QAM', 6: '64QAM' }[r.qm]} rate ${r.rate}, ${r.estimation === 'pilots' ? 'channel from pilots' : 'channel known'}${r.pn !== 'none' ? ', phase noise' : ''}`;
+  $('wf-t1').textContent = `Block error rate, ${what}; ${r.receiver === 'lmmse' ? 'LMMSE for all' : r.res.map(x => `${x.name} ${WF_RX[x.detector]}`).join(', ')}`;
+  lineChart($('wf-c1'), { xLabel: 'SNR (dB)', yLabel: 'Block error rate', yLog: true, yRange: [lo, 1.05], series: r.res.map(x => ({
+    name: x.name, x: r.snr, y: wfPos(x.bler), color: WF_COL[x.name], markers: true })) });
+  $('wf-t2').textContent = 'Throughput: decoded bits per second per hertz, every overhead counted' + (main ? ' (dashed: no errors)' : '');
+  lineChart($('wf-c2'), { xLabel: 'SNR (dB)', yLabel: 'bit/s/Hz', series: [...r.res.map(x => ({ name: x.name, x: r.snr, y: x.tput, color: WF_COL[x.name], markers: true })),
+    ...(main ? r.res.map(x => ({ name: x.name + ', no errors', x: [r.snr[0], r.snr[r.snr.length - 1]], y: [x.peak, x.peak], color: WF_COL[x.name], dash: true })) : [])] });
+  if (r.estimation === 'pilots') {
+    $('wf-t3').textContent = 'Channel estimation error from the pilots';
+    lineChart($('wf-c3'), { xLabel: 'SNR (dB)', yLabel: 'NMSE of H (dB)', unit: 'dB', series: r.res.map(x => ({ name: x.name, x: r.snr, y: x.nmse, color: WF_COL[x.name], markers: true })) });
+  } else {
+    $('wf-t3').textContent = 'Mean post-detection SINR of the data symbols';
+    lineChart($('wf-c3'), { xLabel: 'SNR (dB)', yLabel: 'SINR (dB)', unit: 'dB', series: [{ name: 'SNR', x: r.snr, y: r.snr, color: '#68717d', dash: true },
+      ...r.res.map(x => ({ name: x.name, x: r.snr, y: x.sinr, color: WF_COL[x.name], markers: true }))] });
+  }
+  $('wf-t4').textContent = 'What each frame\'s time samples carry';
+  wfBars($('wf-c4'), r.res.map(x => ({ name: x.name, data: 100 * x.data / x.samples, pil: 100 * (x.n - x.data) / x.samples, pre: 100 * (x.samples - x.n) / x.samples })));
+  const top = r.snr.length - 1;
+  kpi('wf-kpi', [...r.res.map(x => [dB1(cross10(r.snr, x.bler)), `${x.name}: 10 % block errors (${WF_RX[x.detector]})`]),
+    [nf + ' frames', `per SNR, the same channel drops for every waveform (${wfSetup(r)})`], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('wf-note').textContent = `Frames of ${wfFrame(r)}. Each frame is a new channel drop; every SNR reuses its noise, scaled. The transport block fills the data symbols (TS 38.214 TBS, LDPC coded and rate matched), and the LLRs come from each symbol's post-detection SINR.` +
+    (r.estimation === 'pilots' ? ' With pilots the receiver finds the channel\'s delay-Doppler paths from them and rebuilds the whole frame\'s channel; OFDM and DFT-s-OFDM pilots must repeat in time as often as the Doppler needs.' : '');
+  $('wf-tab').innerHTML = `<table><thead><tr><th>Waveform</th><th>Receiver</th><th>Frame</th><th>Data symbols · samples</th><th>Pilots and guards</th><th>All overhead</th><th>TBS (bits)</th><th>No-error throughput</th><th>Throughput at ${r.snr[top]} dB</th>${r.estimation === 'pilots' ? `<th>Estimation error at ${r.snr[top]} dB</th>` : ''}</tr></thead><tbody>` +
+    r.res.map(x => `<tr><td>${x.name}</td><td>${WF_RX[x.detector]}</td><td>${x.describe}</td><td>${x.data} · ${x.samples}</td><td>${x.pilots.toFixed(1)} %</td><td>${x.overhead.toFixed(1)} %</td><td>${x.tbs}</td><td>${x.peak.toFixed(3)} bit/s/Hz</td><td>${x.tput[top].toFixed(3)} bit/s/Hz</td>${x.nmse ? `<td>${x.nmse[top].toFixed(1)} dB</td>` : ''}</tr>`).join('') + '</tbody></table>';
+}
+
+function wfPaper(r) {
+  const nf = r.res[0].frames[0], bits = nf * 512, lo = Math.max(1e-6, 0.3 / bits);
+  $('wf-t1').textContent = `Uncoded bit error rate, QPSK, LMMSE (${bits.toLocaleString()} bits per SNR)`;
+  lineChart($('wf-c1'), { xLabel: 'SNR (dB)', yLabel: 'Bit error rate', yLog: true, yRange: [lo, 0.5], series: r.res.map(x => ({
+    name: x.name, x: r.snr, y: wfPos(x.ber), color: WF_COL[x.name], markers: true })) });
+  $('wf-t2').textContent = 'Mean post-LMMSE SINR: nearly the same for all four';
+  lineChart($('wf-c2'), { xLabel: 'SNR (dB)', yLabel: 'SINR (dB)', unit: 'dB', series: r.res.map(x => ({ name: x.name, x: r.snr, y: x.sinr, color: WF_COL[x.name], markers: true })) });
+  const i20 = r.snr.indexOf(20), f = v => (v > 0 ? v.toExponential(1) : '0');
+  kpi('wf-kpi', [...r.res.map(x => [f(x.ber[i20]), `${x.name}: bit error rate at 20 dB`]), [nf + ' frames', 'per SNR, 256 symbols each'],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('wf-note').textContent = 'Bemani, Ouyang and Hong (IEEE Trans. Wireless Commun. 22(11), 2023), Fig. 9a: AFDM and OTFS on top of each other, below OCDM and OFDM. With 300 frames Propagon Link gets at 20 dB OTFS 3.6e-4, AFDM 4.6e-4, OCDM 9.1e-4 and OFDM 5.1e-3. The mean SINR after detection hardly differs; what differs is how evenly it is spread over the symbols: AFDM and OTFS give every symbol all three paths (the channel\'s full diversity), OFDM gives each subcarrier one fade.';
+  $('wf-tab').innerHTML = '';
+}
+
+function wfPapr(r) {
+  const lo = 1 / r.frames;
+  $('wf-t1').textContent = `PAPR of the frame, ${r.scheme.toUpperCase()}, ${r.pilots === 'on' ? 'with each waveform\'s pilots' : 'data only'} (${r.frames.toLocaleString()} frames)`;
+  lineChart($('wf-c1'), { xLabel: 'PAPR (dB)', yLabel: 'P(PAPR > x)', yLog: true, yRange: [lo, 1.05], xRange: [2, 14], series: Object.keys(r.ccdf).map(n => ({
+    name: n, x: r.levels, y: wfPos(r.ccdf[n]), color: WF_COL[n] })) });
+  const e = r.env;
+  $('wf-t2').textContent = `One ${e.name} frame: instantaneous power over its mean (PAPR ${e.papr} dB)`;
+  lineChart($('wf-c2'), { xLabel: 'Time (µs)', yLabel: 'Power (dB)', unit: 'dB', yRange: [-30, Math.max(14, e.papr + 1)], series: [{ name: e.name, x: e.t, y: e.p, color: WF_COL[e.name] }] });
+  const f = v => (v == null ? '> 16 dB' : v.toFixed(1) + ' dB');
+  kpi('wf-kpi', [...r.rows.filter(x => ['ofdm', 'dfts-ofdm', 'otfs', 'afdm'].includes(x.kind)).map(x => [f(x.p1), `${x.name}: PAPR exceeded by 1 % of frames`]),
+    [wfFrame(r), 'frame'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('wf-note').textContent = 'PAPR of the whole frame, 4 times oversampled by band-limited interpolation. DFT-s-OFDM is a single-carrier signal and peaks least; OTFS peaks a little less than OFDM because each of its time blocks sums only the frame\'s Doppler bins. ' +
+    (r.pilots === 'on' ? 'The embedded pilots of OTFS and AFDM carry their guards\' energy, so they add a strong deterministic component to every frame.' : '');
+  $('wf-tab').innerHTML = `<table><thead><tr><th>Waveform</th><th>Median</th><th>1 % of frames</th><th>0.1 % of frames</th>${r.pilots === 'on' ? '<th>Pilots and guards</th><th>Pilot power</th>' : ''}</tr></thead><tbody>` +
+    r.rows.map(x => `<tr><td>${x.name}</td><td>${f(x.median)}</td><td>${f(x.p1)}</td><td>${f(x.p01)}</td>${r.pilots === 'on' ? `<td>${x.pilots.toFixed(1)} %</td><td>${x.boost == null ? '–' : (x.boost > 0 ? '+' : '') + x.boost + ' dB'}</td>` : ''}</tr>`).join('') + '</tbody></table>';
+}
+
+runner('wf-run', async () => {
+  const r = await linkCall('waveforms', { what: $('wf-what').value, scenario: $('wf-sc').value, speed_kmh: num('wf-v'), grid: $('wf-g').value,
+    kind: $('wf-kind').value, snr_db: num('wf-snr'), mcs: $('wf-mcs').value, receiver: $('wf-rx').value, estimation: $('wf-est').value,
+    phase_noise: $('wf-pn').value, frames: num('wf-n'), wset: $('wf-set').value, scheme: $('wf-mod').value, pilots: $('wf-pil').value, seed: num('wf-seed') });
+  wfClear();
+  if (r.error) { kpi('wf-kpi', [['Not possible', r.error]]); return; }
+  ({ frames: wfFrames, link: wfLink, paper: wfPaper, papr: wfPapr })[r.what](r);
+});
