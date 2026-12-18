@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon Link · link-level simulator</title>
-<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, validated against the TS 38.104 PUSCH requirements, MIMO precoding with the TS 38.214 codebooks, and beam management with cell search, hybrid and near-field beamforming, live in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, validated against the TS 38.104 PUSCH requirements, MIMO precoding with the TS 38.214 codebooks, beam management with cell search, hybrid and near-field beamforming, and link adaptation with CQI reports, an outer loop and HARQ, live in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,14 +32,14 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 1.2 · NR physical layer, MIMO precoding and beam management</span>
+  <span class="cap">Propagon Link · Link 1.3 · NR physical layer, MIMO precoding, beam management and link adaptation</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
 
   <section class="demo" id="roadmap">
     <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions, fourteen modules</h2>
-      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete and Link 2.0 is under way: MIMO precoding shipped as Link 1.1 and beam management as Link 1.2. The modules of Link 2.0 ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
+      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete and Link 2.0 is under way: MIMO precoding shipped as Link 1.1, beam management as Link 1.2 and link adaptation with HARQ as Link 1.3. The modules of Link 2.0 ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
     <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
@@ -50,7 +50,7 @@
         <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill done">Done · Link 1.0</span></td><td>The PUSCH performance requirements of TS 38.104 (Clause 8.2.1): all 101 FR1 reference channels of Annex A recomputed, HARQ throughput over the TDLA30, TDLB100 and TDLC300 channels of Annex G against the required SNR of every row of seven tables (94 of 94 met, 1.7 to 4.2 dB margin)</td><td><a href="#val" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill done">Done · Link 1.1</span></td><td>The CSI codebooks of TS 38.214 Clause 5.2.2.2: Type I single panel (2 to 32 ports, 1 to 8 layers, both codebook modes), Type II and enhanced Type II, with PMI and rank selection; SVD, zero-forcing and regularised zero-forcing precoders; PRB bundling in the receiver, CSI ageing, closed-loop coded links with up to 8 layers on two codewords</td><td><a href="#pc" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill done">Done · Link 1.2</span></td><td>The SS/PBCH block (PSS, SSS, PBCH DM-RS, TS 38.211 Clause 7.4) with BCH coding and the MIB (TS 38.212 7.1, TS 38.331), candidate SSB positions of Cases A to G (TS 38.213 4.1), complete cell search; beam sweeps P1, P2 and P3 with L1-RSRP measurement and reports (TS 38.215, TS 38.214 5.2.1.4, TS 38.133); hybrid beamforming (OMP, swept beams, sub-connected arrays, quantised phase shifters) and near-field focusing with a polar codebook</td><td><a href="#bm" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 2.0</td><td>Link adaptation and HARQ</td><td><span class="pill plan">Planned</span></td><td>CQI, PMI and RI reporting, MCS selection, HARQ with chase combining and incremental redundancy</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Link adaptation and HARQ</td><td><span class="pill done">Done · Link 1.3</span></td><td>The CQI tables and CSI reference resource of TS 38.214 5.2.2; AWGN reference curves of all 47 MCS and CQI entries; BICM mutual information and MIESM; CSI reports with RI, PMI, wideband and sub-band CQI; MCS selection with an outer loop; HARQ timing (N1, K1) and chase or incremental-redundancy combining; a slot-by-slot closed loop with delayed CSI</td><td><a href="#la" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>Hardware impairments</td><td><span class="pill plan">Planned</span></td><td>Phase noise, PA non-linearity, IQ imbalance, low-resolution converters, carrier and timing offsets</td><td></td></tr>
         <tr><td>Link 2.0</td><td>Link-to-system abstraction</td><td><span class="pill plan">Planned</span></td><td>EESM and MIESM effective-SINR tables calibrated on the link simulator, for Propagon System</td><td></td></tr>
         <tr><td>Link 3.0</td><td>6G waveforms</td><td><span class="pill plan">Planned</span></td><td>OTFS, AFDM and DFT-s-OFDM variants with sub-THz and high-mobility channels</td><td></td></tr>
@@ -323,6 +323,50 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="bm-tab"></div>
   </section>
 
+  <section class="demo" id="la">
+    <div class="demo-head"><div><span class="cap">Link 2.0 · Module 3 · Link adaptation and HARQ · Link 1.3</span><h2 style="margin-top:8px">Pick the rate, then fix the errors</h2>
+      <p>The gNB cannot see the channel, so the UE reports it. Every few milliseconds the UE measures the CSI-RS and sends a rank (RI), a precoder (PMI) and a channel quality indicator (CQI): the highest entry of a CQI table whose modulation and code rate it could receive with at most 10 % block errors (TS 38.214 5.2.2). The gNB turns the CQI into a modulation and coding scheme (MCS), backs off by an outer-loop offset that learns from the HARQ acknowledgements, and sends failed blocks again. The UE combines the soft bits of every transmission of a block: the same bits again (chase combining) or new parity bits (incremental redundancy, redundancy versions 0, 2, 3, 1). Choose what to run:
+      <ul>
+        <li><b>Closed loop:</b> one CDL channel, slot by slot at 30 kHz: a CSI report every few slots, usable 5 ms after the measurement (n<sub>CSI,ref</sub> = 4 slots of TS 38.214 5.2.2.5, then 2 for the gNB), 16 HARQ processes with a 4-slot round trip, and the full PDSCH chain with LDPC decoding. The outer loop on and off over the same channel and noise, against the MCS that perfect knowledge of each slot's channel would pick.</li>
+        <li><b>CSI report:</b> what the UE reports on one channel over 24 PRBs: the SINR of each layer and PRB with its precoder, the wideband and sub-band CQI with the 2-bit offsets of Table 5.2.2.1-1, the rank it picks, and how the report moves with the SNR.</li>
+        <li><b>Reference curves:</b> the SNR at which every MCS and CQI entry reaches 10 % block errors on AWGN, simulated with Propagon Link on the CSI reference resource (52 PRBs, 12 symbols of which 3 carry DM-RS) and shipped with the package; one curve simulated again in your browser.</li>
+        <li><b>HARQ combining:</b> a high-rate 64QAM block over a TS 38.104 fading channel with two receive antennas: the block errors left after each transmission with chase combining and with incremental redundancy.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Run<select id="la-what"><option value="loop" selected>Closed loop</option><option value="report">CSI report</option><option value="curves">Reference curves</option><option value="harq">HARQ combining</option></select></label>
+      <label data-la="loop report">gNB ports<select id="la-ports"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+      <label data-la="loop report">UE antennas<select id="la-ue"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></label>
+      <label data-la="loop report">Channel<select id="la-model"><option value="CDL-A,100">CDL-A, 100 ns</option><option value="CDL-B,100">CDL-B, 100 ns</option><option value="CDL-C,300" selected>CDL-C, 300 ns</option><option value="CDL-D,30">CDL-D (LOS), 30 ns</option><option value="CDL-E,30">CDL-E (LOS), 30 ns</option></select></label>
+      <label data-la="loop">Speed (km/h)<input id="la-v" type="number" value="30" min="0" max="300" step="10"></label>
+      <label data-la="loop report">SNR (dB)<input id="la-s" type="number" value="15" min="-10" max="40" step="1"></label>
+      <label data-la="loop">CSI period<select id="la-per"><option value="4">2 ms</option><option value="10" selected>5 ms</option><option value="20">10 ms</option><option value="40">20 ms</option></select></label>
+      <label data-la="loop">Slots of 0.5 ms<input id="la-n" type="number" value="80" min="40" max="400" step="20"></label>
+      <label data-la="loop">Outer loop<select id="la-ol"><option value="both" selected>on and off</option><option value="on">on</option><option value="off">off</option></select></label>
+      <label data-la="loop">First-transmission target<select id="la-tg"><option value="0.01">1 %</option><option value="0.1" selected>10 %</option><option value="0.3">30 %</option></select></label>
+      <label data-la="loop">Outer-loop step (dB)<input id="la-st" type="number" value="0.5" min="0.1" max="3" step="0.1"></label>
+      <label data-la="loop">Combining<select id="la-hc"><option value="ir" selected>Incremental redundancy</option><option value="chase">Chase</option></select></label>
+      <label data-la="loop report">CQI table<select id="la-qt"><option value="table1" selected>Table 1 (up to 64QAM)</option><option value="table2">Table 2 (up to 256QAM)</option><option value="table4">Table 4 (up to 1024QAM)</option></select></label>
+      <label data-la="curves">MCS table<select id="la-mt"><option value="qam64" selected>64QAM</option><option value="qam256">256QAM</option><option value="qam1024">1024QAM</option><option value="qam64LowSE">64QAM low SE</option></select></label>
+      <label data-la="curves">MCS to simulate<input id="la-mcs" type="number" value="15" min="0" max="28" step="1"></label>
+      <label data-la="curves">Blocks per SNR<input id="la-nb" type="number" value="16" min="8" max="400" step="8"></label>
+      <label data-la="harq">MCS (64QAM table)<input id="la-hm" type="number" value="26" min="0" max="28" step="1"></label>
+      <label data-la="harq">Channel<select id="la-hch"><option value="TDLA30-10">TDLA30, 10 Hz</option><option value="TDLB100-400">TDLB100, 400 Hz</option><option value="TDLC300-100" selected>TDLC300, 100 Hz</option></select></label>
+      <label data-la="harq">SNR (dB)<input id="la-hs" type="number" value="10" min="-5" max="35" step="1"></label>
+      <label data-la="harq">Blocks per SNR<input id="la-hn" type="number" value="20" min="8" max="200" step="4"></label>
+      <button class="btn" type="button" id="la-run">Run</button>
+    </div>
+    <div class="kpis" id="la-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="la-t1">What the channel gives and what the CQI says</h4><div id="la-c1"></div></div>
+      <div class="card"><h4 id="la-t2">MCS of each new block</h4><div id="la-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="la-t3">Outer-loop offset</h4><div id="la-c3"></div></div>
+      <div class="card"><h4 id="la-t4">Throughput</h4><div id="la-c4"></div></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="la-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
@@ -523,6 +567,44 @@ sin_t, dist = L.polar_codebook(256, fc, rho_min=2.0)</code></pre>
         <li><strong>Hybrid beamforming.</strong> <code>hybrid_precoding</code> with one analog matrix for the whole band: <code>"omp"</code> picks analog beams by simultaneous orthogonal matching pursuit to fit the SVD precoders of all subcarriers (El Ayach et al., arXiv:1305.2460, wideband form); <code>"beams"</code> takes the strongest non-overlapping beam pairs of a sweep, as NR does; <code>"subarray"</code> gives each RF chain its own block with phase-only weights. The digital part is the SVD of the effective channel, whitened for the analog combiner. 2 streams, 2 × 4 UE, 0 dB: fully digital 13.1 bit/s/Hz, OMP with 4 RF chains 12.4, with 2-bit phase shifters 11.6, sub-connected 12.2, two swept beam pairs 10.8.</li>
         <li><strong>Near field.</strong> <code>spherical_response</code> uses the exact distance to every element, <code>focus_beam</code> focuses on a point, and <code>polar_codebook</code> samples sin θ uniformly and the distance in rings (Cui and Dai, arXiv:2108.07581; <code>oversample</code> refines the angle grid). A 256-element array at 28 GHz is 1.37 m long with a Rayleigh distance of 348 m: a far-field beam toward a user at 20° loses 15.7 dB at 4 m, 10.8 dB at 12 m and 3.8 dB at 40 m against perfect focusing, and the best beam of a 2× oversampled polar codebook (6,108 beams) at most 1.5 dB.</li>
         <li><strong>Checks.</strong> 19 tests: PSS and SSS against the formulas written out again, the resource grid, the MIB fields, the payload interleaver, BCH round trips for L<sub>max</sub> 4, 8 and 64, the candidate positions of every case, cell search with timing, offset, block index and MIB, success rates, beam directions and widths, the RSRP bias and report codes, P1 to P3 against the exhaustive search, hybrid precoding against SVD, near-field focusing and the polar codebook.</li>
+      </ul>
+      <h3>Link adaptation and HARQ (Link 2.0 module 3, Link 1.3)</h3>
+<pre><code>import numpy as np
+from propagon import AntennaArray, link as L
+from propagon.cdl import CDL
+from propagon.link import adaptation as A
+
+# CQI tables, AWGN thresholds, MCS selection
+A.cqi_table("table1")[15]                     # (15, 6, Fraction(237, 256), 5.5547): rate 948/1024
+A.cqi_thresholds("table1")                    # SNR (dB) for 10 % BLER of each CQI
+A.mcs_thresholds("qam256")                    # {MCS: SNR (dB)}
+A.select_cqi(sinr_db, "table1")               # MIESM over all REs and layers
+A.select_mcs(11, "table1", offset_db=1.0)     # CQI 11, outer-loop back-off 1 dB
+
+# a CSI report (RI, PMI, wideband and sub-band CQI) from H (n_prb, n_rx, ports)
+fb = A.csi_feedback(H, n0, L.CSIConfig(codebook="type1"), "table1", subband_size=4)
+print(fb.rank, fb.cqi, fb.subband_codes, fb.pmi.bits)
+
+# the closed loop: CSI every 10 slots, MCS from the CQI with OLLA, 16 HARQ processes (IR)
+car = L.Carrier(scs_khz=30, n_rb=24)
+tx = AntennaArray(rows=1, cols=2, polarization="X", element="3gpp")       # 4 ports
+rx = AntennaArray(rows=1, cols=1, polarization="X")
+ch = CDL.from_3gpp("C", 300e-9).channel(3.5e9, tx_array=tx, rx_array=rx, speed=60 / 3.6,
+                                        times=np.arange(211) * 0.5e-3, rng=1)
+csi = L.CSIConfig(codebook="type1", port_order=tuple(int(x) for x in L.port_order(tx)))
+r = A.run_adaptive(car, ch, snr_db=15.0, n_slots=200, csi=csi, genie=True,
+                   harq=A.HARQConfig(combining="ir"), olla=A.OuterLoop(step_db=0.5))
+print(r.throughput_mbps, r.bler_first, r.residual_bler, r.genie_mbps, r.trace["mcs"])</code></pre>
+      <ul>
+        <li><strong>Tables.</strong> Extracted from the 3GPP Word files: the four CQI tables of TS 38.214 V19.5.0 (Tables 5.2.2.1-2 to -5) with the block error target each one guarantees (0.1, or 0.00001 for table 3), the sub-band differential CQI of Table 5.2.2.1-1, the CSI reference resource of 5.2.2.5 (2 control symbols, 12 PDSCH and DM-RS symbols with no PDSCH on the DM-RS symbols, redundancy version 0, PRB bundling 2; a periodic report is measured n<sub>CSI,ref</sub> = 4 · 2<sup>μ</sup> slots before it is sent), the redundancy versions of Table 5.1.2.1-2, the PDSCH processing time N<sub>1</sub> of Tables 5.3-1 and 5.3-2, the DCI 1_1 field widths of TS 38.212 V19.4.0 (MCS 5 bits, HARQ process 4 bits), the K1 values of DCI 1_0 (TS 38.213 V19.5.0 9.2.3) and the report periods and dl-DataToUL-ACK range of TS 38.331 V19.4.0.</li>
+        <li><strong>AWGN reference curves.</strong> The block error rate of every modulation and code rate of the four PDSCH MCS tables and the four CQI tables (47 entries) on the CSI reference resource with 52 PRBs, simulated with Propagon Link (DL-SCH of TS 38.212, max-log demapping, layered belief propagation with 20 iterations; at least 100 errors or 400 blocks per point in 0.1 dB steps), and the SNR where each crosses 10 %. They ship with the package. The thresholds sit 0.5 to 1.9 dB above the BICM limit, where the mutual information per coded bit equals the code rate; low-rate QPSK is furthest, as rate matching repeats the mother code there. Rates in between interpolate the gap; other error targets add the offset of the normal approximation (<code>bler_normal</code>, which runs 0.5 to 1.2 dB left of the simulated curves).</li>
+        <li><strong>BICM and MIESM.</strong> <code>bicm_mi</code> is the mutual information per coded bit of the NR constellations with Gray labelling and exact LLRs (Gauss-Hermite quadrature per axis, Caire, Taricco and Biglieri 1998). <code>effective_sinr</code> maps the SINRs of all resource elements and layers of a codeword to the AWGN SNR with the same mean mutual information per bit (MIESM, Brueninghaus et al., PIMRC 2005).</li>
+        <li><strong>CSI report.</strong> <code>select_cqi</code> gives the highest CQI whose effective SINR reaches its AWGN threshold at the table's target. <code>csi_feedback</code> tries every rank up to the codebook's, ports', antennas' and one codeword's limit (4), takes the PMI of the Link 1.1 codebook for it, the post-MMSE SINR of each layer and PRB, and keeps the rank with the most bits per resource element; sub-band CQIs come with their 2-bit offsets.</li>
+        <li><strong>MCS and outer loop.</strong> <code>select_mcs</code>: the gNB reads the middle of the CQI's SNR interval, subtracts the outer-loop offset and takes the highest MCS whose threshold fits. <code>OuterLoop</code> (OLLA, after Nakamura, Awad and Vadgama, WPMC 2002) raises the offset by one step on a failed first transmission and lowers it by step · target / (1 − target) on a success, so the first-transmission error rate settles at the target.</li>
+        <li><strong>HARQ.</strong> <code>HARQConfig</code>: up to 16 processes (32 with the extended DCI field), 4 transmissions, incremental redundancy (redundancy versions 0, 2, 3, 1) or chase combining (version 0 again, soft bits added). K1 is the smallest offset that meets N<sub>1</sub> for the UE capability (<code>min_k1</code>: 2 slots at 30 kHz with the PUCCH at symbol 12). The gNB acts on a HARQ-ACK or CSI report 2 slots after it arrives (a Propagon assumption: the specifications leave this to the implementation), so the round trip is 4 slots and a report is used 4 · 2<sup>μ</sup> + 2 slots after its measurement.</li>
+        <li><strong>Closed loop.</strong> <code>run_adaptive</code> runs slot by slot over one channel: periodic delayed CSI reports, retransmissions first, new blocks with the latest rank, precoder and MCS, the full PDSCH chain with LDPC decoding, the soft buffer of each HARQ process and the outer loop. The trace has the MCS, rank, CQI in use and its age, the outer-loop offset, ACK or NACK, redundancy version and the true effective SINR of every slot; <code>genie=True</code> adds the MCS that perfect knowledge of each slot's channel would pick. Random numbers are drawn per slot, so settings can be compared on the same channel and noise.</li>
+        <li><strong>What it shows</strong> (example 8; CDL-C 300 ns, 4 × 2, 24 PRBs, 15 dB, 200 slots, reports 5 ms old). At 3 km/h the loop with the outer loop at 10 % gets 37.7 Mbit/s, 97 % of the 38.7 Mbit/s that perfect CSI of every slot would allow (estimated from the MCS each slot's own channel supports, at 10 % errors). At 30 and 60 km/h the old CQI misses the fading and 44 to 46 % of first transmissions fail without the outer loop. At 30 km/h the outer loop at 10 % gains 6 % throughput; at 60 km/h it costs 7 % and a 30 % target does best, because incremental redundancy recovers almost every failed block with one retransmission: the throughput-best error target rises with the Doppler, while a low target keeps latency down. On TDL-C at 10 dB a 64QAM rate-0.85 block is decoded after two transmissions 98 % of the time with incremental redundancy; with chase combining 43 % are still wrong after three.</li>
+        <li><strong>Checks.</strong> 17 tests: the CQI, sub-band, redundancy-version, N<sub>1</sub> and K1 tables, the reference resource and its TBS, BICM mutual information against known values, MIESM, the AWGN reference curves (coverage, monotone thresholds, gaps to the BICM limit), the normal approximation, CQI and MCS selection at their thresholds, the outer loop settling at 10 %, CSI reports against SVD, the closed loop on AWGN and fading channels, incremental redundancy against chase combining, and the errors left after each HARQ transmission.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

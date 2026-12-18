@@ -266,6 +266,7 @@ class ThroughputResult:
     code_blocks: int
     seconds: float = 0.0
     settings: dict = field(default_factory=dict)
+    bler_after: np.ndarray | None = None    # (SNR, transmission k): TBs still wrong after k + 1 transmissions
 
     def snr_at(self, fraction: float = 0.7) -> float:
         """SNR (dB) where the throughput first reaches ``fraction``, interpolated linearly;
@@ -283,6 +284,7 @@ class ThroughputResult:
                 "bler_first": self.bler_first.tolist(), "residual_bler": self.residual_bler.tolist(),
                 "transmissions": self.transmissions.tolist(), "tbs": self.tbs, "n_tb": self.n_tb,
                 "layers": self.layers, "n_rx": self.n_rx, "G": self.G, "code_blocks": self.code_blocks,
+                "bler_after": None if self.bler_after is None else np.asarray(self.bler_after).tolist(),
                 "seconds": round(self.seconds, 2), "settings": self.settings}
 
 
@@ -299,7 +301,8 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
     on as far as the Doppler takes it; the receiver estimates the channel from the DM-RS
     (``estimator`` ``"perfect"``, ``"ls"`` or ``"lmmse"``), detects the layers (``detector``),
     and combines the soft bits of all transmissions of the block (incremental redundancy).
-    A block stops after its first success or ``max_transmissions``.
+    A block stops after its first success or ``max_transmissions``.  ``rv_sequence`` (0, 0, 0,
+    0) gives chase combining instead (the same coded bits again, soft bits added).
 
     Throughput is the fraction of the maximum: successful blocks over transmissions (each
     transmission takes one slot).  SNR is per receive antenna, Es/N0 with the average channel
@@ -344,6 +347,7 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
     first_err = np.zeros(S, int)
     n_tx = np.zeros(S, int)
     resid = np.zeros(S, int)
+    after = np.zeros((S, nmax), int)
     for b0 in range(0, int(n_tb), batch):
         idx = np.arange(b0, min(int(n_tb), b0 + batch))
         m = idx.size
@@ -386,10 +390,12 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
             if k == 0:
                 np.add.at(first_err, ss[~good], 1)
             need[ss[good], jj[good]] = False
+            after[:, k] += need.sum(axis=1)
         resid += need.sum(axis=1)
     n = int(n_tb)
     return ThroughputResult(snr_db=snrs, throughput=ok / np.maximum(n_tx, 1), bler_first=first_err / n,
                             residual_bler=resid / n, transmissions=n_tx / n, tbs=tbs, n_tb=n, layers=v,
+                            bler_after=after / n,
                             n_rx=int(n_rx), G=int(G), code_blocks=lay.C, seconds=time.time() - t0,
                             settings={"channel": channel if isinstance(channel, str) else tdl.name,
                                       "max_doppler_hz": fd, "rtt_slots": rtt_slots, "rv": rvs,

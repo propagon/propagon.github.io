@@ -79,10 +79,34 @@ Module 2 (Link 1.2), beam management:
   report mapping of TS 38.133 / TS 38.214, the P1 / P2 / P3 procedures
   (:func:`beam_management`), hybrid precoding (OMP, beam selection, sub-connected, quantised
   phase shifters) and near-field beam focusing with the polar-domain codebook.
-"""
-__version__ = "1.2.0"
 
-from . import conformance  # noqa: F401
+Module 3 (Link 1.3), link adaptation and HARQ:
+
+* :mod:`~propagon.link.adaptation` - the CQI tables and CSI reference resource of TS 38.214,
+  AWGN reference curves of every MCS and CQI entry, BICM mutual information and MIESM, CSI
+  reports (RI, PMI, wideband and sub-band CQI), MCS selection with an outer loop, HARQ
+  timing and combining (chase or incremental redundancy), and :func:`run_adaptive`, the
+  slot-by-slot closed loop.
+"""
+__version__ = "1.3.0"
+
+from . import adaptation, conformance  # noqa: F401
+from .adaptation import (  # noqa: F401
+                         AdaptiveResult,
+                         CSIFeedback,
+                         HARQConfig,
+                         OuterLoop,
+                         awgn_threshold,
+                         bicm_mi,
+                         cqi_table,
+                         cqi_thresholds,
+                         csi_feedback,
+                         effective_sinr,
+                         mcs_thresholds,
+                         run_adaptive,
+                         select_cqi,
+                         select_mcs,
+)
 from .beams import (  # noqa: F401
                          BeamCodebook,
                          BeamManagementResult,

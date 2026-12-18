@@ -87,19 +87,23 @@ def frequency_channel(channel, carrier: Carrier, n_slots: int = 1, start_time: f
     T = c.shape[0]
     H = np.empty((t_sym.size, f.size, c.shape[1], c.shape[2]), complex)
     cache = {}
+
+    def response(i):                                           # each snapshot's response once
+        if i not in cache:
+            E = np.exp(-2j * np.pi * f[:, None] * tau[i][None, :])
+            cache[i] = np.einsum("fp,rup->fru", E, c[i])
+        return cache[i]
+
     for s, p in enumerate(pos):
         i0 = int(np.floor(p))
         i1 = min(i0 + 1, T - 1)
         fr = p - i0
+        for k in [k for k in cache if k < i0]:                 # times only move forward
+            del cache[k]
         if fr < 1e-12 or i1 == i0:
-            if i0 not in cache:
-                E = np.exp(-2j * np.pi * f[:, None] * tau[i0][None, :])
-                cache = {i0: np.einsum("fp,rup->fru", E, c[i0])}
-            H[s] = cache[i0]
-            continue
-        E0 = np.exp(-2j * np.pi * f[:, None] * tau[i0][None, :])
-        E1 = np.exp(-2j * np.pi * f[:, None] * tau[i1][None, :])
-        H[s] = (1 - fr) * np.einsum("fp,rup->fru", E0, c[i0]) + fr * np.einsum("fp,rup->fru", E1, c[i1])
+            H[s] = response(i0)
+        else:
+            H[s] = (1 - fr) * response(i0) + fr * response(i1)
     return H
 
 

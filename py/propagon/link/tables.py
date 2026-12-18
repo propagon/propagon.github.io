@@ -15,7 +15,12 @@
 * ``beam_management.json`` - SS/PBCH block resources (TS 38.211 V19.5.0), candidate block
   positions (TS 38.213 V19.5.0), L1-RSRP report mapping (TS 38.133 V20.1.0), frequency ranges
   (TS 38.104 V20.1.0), the PBCH payload interleaver (TS 38.212 V19.4.0) and the MIB fields
-  (TS 38.331 V19.4.0) (``tools/extract_beam_tables.py``).
+  (TS 38.331 V19.4.0) (``tools/extract_beam_tables.py``);
+* ``link_adaptation.json`` - CQI tables, CSI reference resource, redundancy versions and N1
+  (TS 38.214 V19.5.0), DCI 1_1 HARQ fields (TS 38.212 V19.4.0), K1 (TS 38.213 V19.5.0), report
+  periodicities and dl-DataToUL-ACK (TS 38.331 V19.4.0) (``tools/extract_adaptation_tables.py``);
+* ``link_awgn.json`` - AWGN block error curves of every MCS and CQI entry, simulated with
+  this package (``tools/calibrate_awgn.py``).
 """
 import json
 import os
@@ -47,3 +52,8 @@ def rs_tables() -> dict:
 @cache
 def beam_tables() -> dict:
     return _load("beam_management.json")
+
+
+@cache
+def adaptation_tables() -> dict:
+    return _load("link_adaptation.json")

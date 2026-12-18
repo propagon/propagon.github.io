@@ -1120,3 +1120,194 @@ def beams(what="sweep", fc_ghz=28.0, panel="8x8", ue="1x4", ssb="16", ssb_sub="4
     out["ms"] = int(1000 * (time.time() - t0))
     out["version"] = L.__version__
     return out
+
+
+# --- Link 1.3 (Link 2.0 module 3): link adaptation and HARQ ------------------------------------------
+_LA_PORTS = {"2": (1, 1), "4": (1, 2), "8": (2, 2)}       # gNB cross-polarised panel rows x columns
+_LA_UE = {"1": None, "2": 1, "4": 2}                       # UE: one V antenna, or cross-polarised pairs
+_LA_FC = 3.5e9
+
+
+def _la_setup(ports, ue, channel):
+    rows, cols = _LA_PORTS[str(ports)]
+    tx = pg.AntennaArray(rows=rows, cols=cols, polarization="X", element="3gpp")
+    u = _LA_UE[str(ue)]
+    rx = pg.AntennaArray(rows=1, cols=1, polarization="V") if u is None else pg.AntennaArray(rows=1, cols=u, polarization="X")
+    name, ds = str(channel).split(",")
+    model = cdl.CDL.from_3gpp(name.split("-")[1], delay_spread=float(ds) * 1e-9)
+    csi = L.CSIConfig(codebook="type1", port_order=tuple(int(x) for x in L.port_order(tx)))
+    return tx, rx, model, csi
+
+
+def _la_nan(x):
+    return [None if not np.isfinite(v) else round(float(v), 3) for v in np.asarray(x, float)]
+
+
+def _la_run_summary(r, name):
+    return {"name": name, "tput": round(r.throughput_mbps, 2), "se": round(r.spectral_efficiency, 3),
+            "bler1": round(r.bler_first, 4), "resid": round(r.residual_bler, 4),
+            "retx": round(r.retransmission_share, 4), "idle": round(r.idle_share, 4),
+            "mcs": None if not np.isfinite(r.mean_mcs) else round(r.mean_mcs, 2),
+            "rank": None if not np.isfinite(r.mean_rank) else round(r.mean_rank, 2), "n_tb": r.n_tb}
+
+
+def _la_avg(bits, slot_ms, win):
+    c = np.cumsum(np.asarray(bits, float))
+    k = np.arange(c.size)
+    lo = np.maximum(k - win, -1)
+    prev = np.where(lo >= 0, c[np.maximum(lo, 0)], 0.0)
+    return (c - prev) / ((k - lo) * slot_ms * 1e-3) / 1e6
+
+
+def adaptation(what="loop", ports="4", ue="2", channel="CDL-C,300", speed_kmh=30.0, snr_db=15.0, period=10,
+               slots=80, n_prb=12, olla="both", target=0.1, step_db=0.5, combining="ir", cqi_table="table1",
+               mcs_table="qam64", mcs=15, blocks=16, harq_mcs=26, harq_channel="TDLC300-100", harq_snr=10.0,
+               harq_blocks=20, seed=1):
+    """Link 1.3 (Link 2.0 module 3): CQI, MCS selection, the outer loop and HARQ.
+
+    ``what="loop"``: the closed loop over one CDL channel at ``speed_kmh`` (CSI every ``period``
+    slots, used 5 ms after the measurement), with the outer loop (``olla`` "on", "off" or
+    "both"), against the MCS perfect CSI of each slot would pick.  ``"report"``: one CSI report
+    (RI, PMI, wideband and sub-band CQI) and how it changes with SNR.  ``"curves"``: the AWGN
+    reference curves of the MCS and CQI tables and one curve simulated live.  ``"harq"``: chase
+    combining against incremental redundancy for MCS ``harq_mcs`` on a TS 38.104 fading channel.
+    """
+    from propagon.link import adaptation as A
+    t0 = time.time()
+    seed = int(seed)
+    out = {"version": L.__version__, "what": what}
+    if what in ("loop", "report"):
+        tx, rx, model, csi = _la_setup(ports, ue, channel)
+        n_prb = int(min(max(int(n_prb), 4), 52))
+        car = L.Carrier(scs_khz=30, n_rb=n_prb)
+        P, n_rx = tx.n_ports, rx.n_ports
+        sp = float(speed_kmh) / 3.6
+        fd = sp * _LA_FC / 299792458.0
+        out.update(ports=P, rx=n_rx, n_prb=n_prb, fd=round(fd, 1))
+    if what == "loop":
+        slots = int(min(max(int(slots), 40), 400))
+        period = int(period)
+        lead = 4 * 2 + 2
+        times = np.arange(lead + slots + 1) * 0.5e-3
+        ch = model.channel(_LA_FC, tx_array=tx, rx_array=rx, rng=np.random.default_rng([seed, 21]), speed=sp, times=times)
+        harq = A.HARQConfig(combining=str(combining))
+        runs, summ = {}, []
+        modes = ["on", "off"] if olla == "both" else [olla]
+        for m in modes:
+            ol = A.OuterLoop(target=float(target), step_db=float(step_db)) if m == "on" else False
+            try:
+                r = A.run_adaptive(car, ch, float(snr_db), slots, csi=csi, csi_period=period, harq=harq, olla=ol,
+                                   cqi_table=cqi_table, genie=m == modes[0], rng=np.random.default_rng([seed, 22]))
+            except ValueError as e:
+                return {"error": str(e)}
+            runs[m] = r
+        r0 = runs[modes[0]]
+        tr = r0.trace
+        sl = r0.slot_ms
+        t = np.arange(slots) * sl
+        win = 20
+        series = {}
+        for m, r in runs.items():
+            q = r.trace
+            new = q["new"].astype(bool)
+            nack1 = new & ~q["ack"].astype(bool)
+            retx = (q["tx"] > 1)
+            series[m] = {"mcs": _la_nan(np.where(new, q["mcs"], np.nan)), "nack": _la_nan(np.where(nack1, q["mcs"], np.nan)),
+                         "retx": _la_nan(np.where(retx, q["mcs"], np.nan)), "sinr": _la_nan(q["sinr_db"]),
+                         "cqi_db": _la_nan([A.cqi_snr(c, cqi_table) for c in q["cqi"]]),
+                         "offset": _la_nan(q["offset_db"]), "layers": [int(v) for v in q["layers"]],
+                         "avg": _la_nan(_la_avg(q["delivered"], sl, win)), "ack": [bool(v) for v in q["ack"]],
+                         "tx": [int(v) for v in q["tx"]], "cqi": [int(v) for v in q["cqi"]],
+                         "summary": _la_run_summary(r, "Outer loop on" if m == "on" else "Outer loop off")}
+        g_tbs = tr["genie_tbs"] * (1 - A.cqi_bler_target(cqi_table))
+        out.update(t=_f(t, 2), runs=series, modes=modes, genie={"mcs": _la_nan(np.where(tr["genie_mcs"] >= 0, tr["genie_mcs"], np.nan)),
+                   "avg": _la_nan(_la_avg(g_tbs, sl, win)), "tput": round(r0.genie_mbps, 2)},
+                   reports=[{"t": round(x["usable"] * sl, 2), "cqi": x["cqi"], "ri": x["ri"]} for x in r0.reports],
+                   settings=r0.settings, win_ms=win * sl, slots=slots, peak=None, snr=float(snr_db),
+                   cqi_thr=_la_nan(A.cqi_thresholds(cqi_table)[1:]), mcs_table=r0.settings["mcs_table"])
+    elif what == "report":
+        ch = model.channel(_LA_FC, tx_array=tx, rx_array=rx, rng=np.random.default_rng([seed, 21]))
+        perm = list(csi.port_order)
+        H = A._prb_channel(ch, car, 0.0, np.arange(n_prb))[:, :, perm]
+        H = H / np.sqrt(np.mean(np.abs(H) ** 2))
+        n0 = 10 ** (-float(snr_db) / 10)
+        sb = 4 if n_prb >= 24 else None
+        try:
+            fb = A.csi_feedback(H, n0, csi, cqi_table, subband_size=sb)
+        except ValueError as e:
+            return {"error": str(e)}
+        sweep = np.arange(-10.0, 35.1, 2.5)
+        rk, cq, eff = [], [], []
+        for s in sweep:
+            f = A.csi_feedback(H, 10 ** (-s / 10), csi, cqi_table)
+            rk.append(f.rank)
+            cq.append(f.cqi)
+            eff.append(f.efficiency)
+        rows = A.cqi_table(cqi_table)
+        thr = A.cqi_thresholds(cqi_table)
+        out.update(rank=fb.rank, cqi=fb.cqi, eff_sinr=round(fb.effective_sinr_db, 2), sinr=[_f(fb.sinr_db[:, j], 2) for j in range(fb.rank)],
+                   rates={str(k): round(v, 4) for k, v in fb.rates.items()}, pmi_bits=int(fb.pmi.bits),
+                   i1={k: (int(v) if np.ndim(v) == 0 else [int(x) for x in np.ravel(v)]) for k, v in fb.pmi.i1.items()},
+                   i2=[int(x) for x in np.ravel(fb.pmi.i2)][:16], subband=sb,
+                   sb_cqi=[int(c) for c in fb.subband_cqi], sb_codes=[int(c) for c in fb.subband_codes],
+                   sb_first=[int(u[0]) for u in fb.subbands], sb_last=[int(u[-1]) for u in fb.subbands],
+                   thr=round(float(thr[fb.cqi]), 2) if fb.cqi else None,
+                   thr_next=round(float(thr[fb.cqi + 1]), 2) if 0 < fb.cqi < 15 else None,
+                   qm=rows[fb.cqi][1], rate=None if rows[fb.cqi][2] is None else round(float(rows[fb.cqi][2] * 1024), 1),
+                   sweep={"snr": _f(sweep, 1), "rank": rk, "cqi": cq, "eff": _f(eff, 3)}, snr=float(snr_db))
+    elif what == "curves":
+        data = A.awgn_reference()
+        ent = data["entries"]
+        rows = L.sch.mcs_table(mcs_table)
+        mt = A.mcs_thresholds(mcs_table)
+        pts = [{"i": i, "qm": q, "rate": round(r * 1024, 1), "eff": round(e, 4), "thr": round(float(mt[i]), 2)} for i, q, r, e in rows]
+        cq = {t: _la_nan(A.cqi_thresholds(t)[1:]) for t in ("table1", "table2", "table3", "table4")}
+        cq_eff = {t: [float(x[3]) for x in A.cqi_table(t)[1:]] for t in ("table1", "table2", "table3", "table4")}
+        grid = np.arange(-15.0, 35.01, 0.5)
+        qms = sorted({p["qm"] for p in pts} | {x[1] for t in cq_eff for x in A.cqi_table(t)[1:] if t == cqi_table})
+        bicm = {str(q): _f(q * A._mi_curve(q, grid)[0], 3) for q in qms}
+        gaps = {}
+        for q in (2, 4, 6, 8, 10):
+            e = sorted((x for x in ent if x["qm"] == q), key=lambda x: x["rate1024"])
+            gaps[str(q)] = {"rate": [x["rate1024"] for x in e], "gap": [round(x["threshold_db"] - x["mi_db"], 3) for x in e]}
+        i = int(min(max(int(mcs), 0), max(p["i"] for p in pts)))
+        if i not in mt:
+            i = max(k for k in mt if k <= i)
+        qm, R = L.mcs(i, mcs_table)
+        thr = mt[i]
+        snr = np.round(np.round(thr, 1) + np.arange(-0.2, 0.21, 0.1), 2)
+        n_tb = int(min(max(int(blocks), 8), 400))
+        live = A.awgn_bler(qm, R, snr, n_tb=n_tb, target_errors=max(10, n_tb // 2), rng=np.random.default_rng([seed, 23]))
+        ship = next(x for x in ent if x["qm"] == qm and abs(x["rate1024"] - float(R * 1024)) < 1e-6)
+        na = A.bler_normal(qm, R, snr - (thr - A.normal_threshold(qm, R)))
+        out.update(mcs_table=mcs_table, points=pts, cqi=cq, cqi_eff=cq_eff, grid=_f(grid, 2), bicm=bicm,
+                   shannon=_f(np.log2(1 + 10 ** (grid / 10)), 3), gaps=gaps, sel=i, qm=qm, rate=round(float(R * 1024), 1),
+                   thr=round(float(thr), 2), normal=round(float(A.normal_threshold(qm, R)), 2),
+                   normal5=round(float(A.normal_threshold(qm, R, 1e-5)), 2),
+                   live={"snr": _f(snr, 2), "bler": _f(live["bler"], 4), "blocks": live["blocks"], "tbs": live["tbs"], "C": live["C"]},
+                   ship={"snr": _f(ship["snr_db"], 2), "bler": _f(ship["bler"], 4)}, normal_curve=_sig(na, 3),
+                   ref=data["reference_resource"], receiver=data["receiver"])
+    elif what == "harq":
+        from propagon.link import conformance as V
+        i = int(harq_mcs)
+        try:
+            qm, R = L.mcs(i, mcs_table)
+        except (ValueError, IndexError) as e:
+            return {"error": str(e)}
+        car = L.Carrier(scs_khz=30, n_rb=12)
+        pd = L.SharedChannel(link="downlink", start_symbol=2, n_symbols=12)
+        n_tb = int(min(max(int(harq_blocks), 8), 200))
+        s0 = float(harq_snr)
+        snr = np.round(s0 + np.arange(-3.0, 3.01, 3.0), 1)
+        res = {}
+        for name, rvs in (("chase", (0, 0, 0, 0)), ("ir", (0, 2, 3, 1))):
+            h = V.run_harq(car, pd, qm, float(R), snr, channel=str(harq_channel), n_rx=2, n_tb=n_tb, rv_sequence=rvs,
+                           estimator="perfect", rng=np.random.default_rng([seed, 24]))
+            res[name] = {"after": [_f(b, 4) for b in h.bler_after], "tput": _f(h.throughput, 4),
+                         "resid": _f(h.residual_bler, 4), "tx": _f(h.transmissions, 3)}
+            tbs, G = h.tbs, h.G
+        mid = int(np.argmin(np.abs(snr - s0)))
+        out.update(snr=_f(snr, 1), res=res, mid=mid, qm=qm, rate=round(float(R * 1024), 1), mcs=i, mcs_table=mcs_table,
+                   tbs=tbs, G=G, n_tb=n_tb, channel=str(harq_channel), rvs={"chase": [0, 0, 0, 0], "ir": list(A.rv_sequence(0))})
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

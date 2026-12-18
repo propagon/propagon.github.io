@@ -537,3 +537,150 @@ runner('bm-run', async () => {
   if (r.error) { kpi('bm-kpi', [['Not possible', r.error]]); ['bm-c1', 'bm-c2', 'bm-c3', 'bm-c4', 'bm-tab'].forEach(id => $(id).innerHTML = ''); return; }
   ({ sweep: bmSweep, search: bmSearch, hybrid: bmHybrid, nearfield: bmNear })[r.what](r);
 });
+
+// --- Link 2.0 module 3 (Link 1.3): link adaptation and HARQ -------------------------------------
+const LA_COL = { on: '#338ced', off: '#9aa3ae', genie: '#ffffff', nack: '#ff6b6b', retx: '#fbb315', sinr: '#00a888', cqi: '#e76624' };
+const laShow = () => { const w = $('la-what').value;
+  document.querySelectorAll('#la [data-la]').forEach(l => { l.style.display = l.dataset.la.split(' ').includes(w) ? '' : 'none'; }); };
+$('la-what').addEventListener('change', laShow); laShow();
+const pct = v => (100 * v).toFixed(1) + ' %';
+const laClear = () => ['la-c1', 'la-c2', 'la-c3', 'la-c4', 'la-tab'].forEach(id => $(id).innerHTML = '');
+
+function laLoop(r) {
+  const on = r.runs[r.modes[0]], t = r.t, S = r.settings, both = r.modes.length > 1, main = r.modes[0];
+  const nm = m => (m === 'on' ? 'Outer loop on' : 'Outer loop off');
+  $('la-t1').textContent = `True effective SINR of each slot and the SNR the CQI in use stands for (${nm(main).toLowerCase()})`;
+  const minus = on.cqi_db.map((v, i) => (v == null ? null : v - on.offset[i]));
+  const nn = a => a.map(v => (v == null ? NaN : v));
+  lineChart($('la-c1'), { xLabel: 'Time (ms)', yLabel: 'dB', unit: 'dB', series: [
+    { name: 'True SINR', x: t, y: nn(on.sinr), color: LA_COL.sinr },
+    { name: 'CQI as SNR', x: t, y: nn(on.cqi_db), color: LA_COL.cqi },
+    ...(main === 'on' ? [{ name: 'CQI − offset', x: t, y: nn(minus), color: LA_COL.on, dash: true }] : [])] });
+  $('la-t2').textContent = 'MCS for new blocks, failed first transmissions and retransmissions';
+  const hold = a => { let last = NaN; return a.map(v => (v == null ? last : (last = v))); };
+  const ser = [{ name: `MCS, ${nm(main).toLowerCase()}`, x: t, y: hold(on.mcs), color: LA_COL[main] }];
+  if (both) ser.push({ name: 'MCS, outer loop off', x: t, y: hold(r.runs.off.mcs), color: LA_COL.off });
+  ser.push({ name: 'MCS perfect CSI would pick', x: t, y: nn(r.genie.mcs), color: LA_COL.genie, dash: true },
+    { name: 'First transmission failed', x: t, y: nn(on.nack), color: LA_COL.nack, scatter: true },
+    { name: 'Retransmission', x: t, y: nn(on.retx), color: LA_COL.retx, scatter: true });
+  lineChart($('la-c2'), { xLabel: 'Time (ms)', yLabel: 'MCS index (' + r.mcs_table + ')', series: ser });
+  $('la-t3').textContent = main === 'on' ? 'Outer-loop offset the gNB subtracts' : 'Rank of each slot';
+  if (main === 'on') lineChart($('la-c3'), { xLabel: 'Time (ms)', yLabel: 'Offset (dB)', unit: 'dB', series: [{ name: 'Offset', x: t, y: nn(on.offset), color: LA_COL.on }] });
+  else lineChart($('la-c3'), { xLabel: 'Time (ms)', yLabel: 'Layers', yRange: [0, 4.5], series: [{ name: 'Layers', x: t, y: on.layers, color: LA_COL.off }] });
+  $('la-t4').textContent = `Throughput, moving average over ${r.win_ms} ms (perfect CSI: an estimate at 10 % errors)`;
+  lineChart($('la-c4'), { xLabel: 'Time (ms)', yLabel: 'Mbit/s', unit: 'Mbit/s', series: [
+    ...r.modes.map(m => ({ name: nm(m), x: t, y: nn(r.runs[m].avg), color: LA_COL[m] })),
+    { name: 'Perfect CSI', x: t, y: nn(r.genie.avg), color: LA_COL.genie, dash: true }] });
+  const sm = r.modes.map(m => r.runs[m].summary);
+  const items = r.modes.map(m => [r.runs[m].summary.tput.toFixed(1) + ' Mbit/s', nm(m) + `: first transmissions failed ${pct(r.runs[m].summary.bler1)}`]);
+  items.push([r.genie.tput.toFixed(1) + ' Mbit/s', 'with perfect CSI of every slot (estimate at 10 % errors)'],
+    [(S.csi_delay * 0.5).toFixed(1) + ' ms', `report age when first used; a report every ${S.csi_period * 0.5} ms`],
+    [S.rtt + ' slots', `HARQ round trip: K1 = ${S.k1} (TS 38.214 5.3) plus ${S.gnb_delay} for the gNB`],
+    [r.fd + ' Hz', `maximum Doppler at ${num('la-v')} km/h, 3.5 GHz`], [`${r.ports} × ${r.rx}`, `gNB ports × UE antennas, ${r.n_prb} PRBs`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']);
+  kpi('la-kpi', items);
+  const rows = [['Throughput (Mbit/s)', x => x.tput.toFixed(2)], ['Spectral efficiency (bit/s/Hz)', x => x.se.toFixed(2)],
+    ['First transmissions failed', x => pct(x.bler1)], ['Blocks lost after 4 transmissions', x => pct(x.resid)],
+    ['Slots spent on retransmissions', x => pct(x.retx)], ['Mean MCS of new blocks', x => (x.mcs == null ? 'n/a' : x.mcs.toFixed(1))],
+    ['Mean rank', x => (x.rank == null ? 'n/a' : x.rank.toFixed(2))], ['New blocks', x => x.n_tb]];
+  $('la-tab').innerHTML = `<table><thead><tr><th>${r.slots} slots at ${r.snr} dB</th>${sm.map(x => `<th>${x.name}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map(([k, f]) => `<tr><td>${k}</td>${sm.map(x => `<td>${f(x)}</td>`).join('')}</tr>`).join('') +
+    `<tr><td>CSI reports (ms: CQI, rank)</td><td colspan="${sm.length}">${r.reports.map(x => `${x.t}: ${x.cqi}, ${x.ri}`).join(' · ')}</td></tr></tbody></table>`;
+}
+
+function laReport(r) {
+  const prb = r.sinr[0].map((_, i) => i);
+  $('la-t1').textContent = `SINR of each layer with the reported precoder (rank ${r.rank})`;
+  lineChart($('la-c1'), { xLabel: 'PRB', yLabel: 'SINR (dB)', unit: 'dB', series: [
+    ...r.sinr.map((y, j) => ({ name: 'Layer ' + (j + 1), x: prb, y, color: MANY[j] })),
+    ...(r.thr != null ? [{ name: `CQI ${r.cqi}: ${r.thr} dB`, x: [0, prb.length - 1], y: [r.thr, r.thr], color: '#fbb315', dash: true }] : [])] });
+  $('la-t2').textContent = r.subband ? `Sub-band CQI (subbands of ${r.subband} PRBs)` : 'Sub-band CQI';
+  const mid = r.sb_first.map((a, i) => (a + r.sb_last[i]) / 2);
+  lineChart($('la-c2'), { xLabel: 'PRB', yLabel: 'CQI index', yRange: [0, 15.5], series: [
+    { name: 'Sub-band CQI', x: mid, y: r.sb_cqi, stems: true, color: '#00a888' },
+    { name: 'Wideband CQI ' + r.cqi, x: [0, prb.length - 1], y: [r.cqi, r.cqi], color: '#e76624', dash: true }] });
+  $('la-t3').textContent = 'Bits per resource element the UE expects at each rank';
+  const rk = Object.keys(r.rates).map(Number);
+  lineChart($('la-c3'), { xLabel: 'Rank', yLabel: 'bit per RE (CQI efficiency × rank)', xRange: [0.5, rk.length + 0.5],
+    yRange: [0, 1.15 * Math.max(...rk.map(k => r.rates[k]), 0.1)], series: [
+    { name: 'Rank tried', x: rk, y: rk.map(k => r.rates[k]), stems: true, color: '#9aa3ae' },
+    { name: 'Reported rank ' + r.rank, x: [r.rank], y: [r.rates[r.rank]], stems: true, color: '#338ced' }] });
+  $('la-t4').textContent = 'The report against SNR (same channel)';
+  const w = r.sweep;
+  lineChart($('la-c4'), { xLabel: 'SNR (dB)', yLabel: 'CQI index, rank, bit per RE', series: [
+    { name: 'Wideband CQI', x: w.snr, y: w.cqi, color: '#e76624', markers: true },
+    { name: 'Rank', x: w.snr, y: w.rank, color: '#338ced', markers: true },
+    { name: 'Bits per RE', x: w.snr, y: w.eff, color: '#00a888', markers: true }] });
+  kpi('la-kpi', [['RI ' + r.rank, 'rank the UE reports'], ['CQI ' + r.cqi, r.qm ? `Qm ${r.qm}, rate ${r.rate}/1024` : 'out of range'],
+    [r.eff_sinr + ' dB', 'effective SINR (MIESM) of all REs and layers'], [r.pmi_bits + ' bits', 'PMI (Type I single panel)'],
+    [`${r.ports} × ${r.rx}`, `gNB ports × UE antennas, ${r.n_prb} PRBs at ${r.snr} dB`], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const i1 = Object.entries(r.i1).map(([k, v]) => `${k} = ${Array.isArray(v) ? '(' + v.join(', ') + ')' : v}`).join(', ');
+  $('la-tab').innerHTML = `<table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>` +
+    `<tr><td>Rank indicator</td><td>${r.rank} (bits per RE tried: ${rk.map(k => `rank ${k}: ${r.rates[k].toFixed(2)}`).join(', ')})</td></tr>` +
+    `<tr><td>PMI, wideband part</td><td>${i1}</td></tr><tr><td>PMI, per subband (i2)</td><td>${r.i2.join(', ')}</td></tr>` +
+    `<tr><td>Wideband CQI</td><td>${r.cqi}${r.thr != null ? ` (needs ${r.thr} dB on AWGN${r.thr_next != null ? `; CQI ${r.cqi + 1} needs ${r.thr_next} dB` : ''})` : ''}</td></tr>` +
+    `<tr><td>Sub-band CQI</td><td>${r.sb_cqi.join(', ') || 'none (fewer than 24 PRBs)'}</td></tr>` +
+    `<tr><td>2-bit sub-band offsets (Table 5.2.2.1-1: 0, 1, ≥2, ≤−1)</td><td>${r.sb_codes.join(', ')}</td></tr></tbody></table>`;
+}
+
+function laCurves(r) {
+  const P = r.points, Q = { 2: 'QPSK', 4: '16QAM', 6: '64QAM', 8: '256QAM', 10: '1024QAM' };
+  const cqk = { qam64: 'table1', qam256: 'table2', qam1024: 'table4', qam64LowSE: 'table3' }[r.mcs_table];
+  $('la-t1').textContent = 'Bits per resource element against the SNR for 10 % block errors';
+  lineChart($('la-c1'), { xLabel: 'SNR (dB)', yLabel: 'bit per RE', xRange: [-14, 34], series: [
+    { name: 'Shannon log2(1 + SNR)', x: r.grid, y: r.shannon, color: '#ffffff', dash: true },
+    ...Object.keys(r.bicm).map((q, i) => ({ name: Q[q] + ' limit (BICM)', x: r.grid, y: r.bicm[q], color: MANY[i] })),
+    { name: 'MCS (' + r.mcs_table + ')', x: P.map(p => p.thr), y: P.map(p => p.eff), scatter: true, color: '#fbb315' },
+    { name: 'CQI (' + cqk + (cqk === 'table3' ? ', 1e-5 target' : '') + ')', x: r.cqi[cqk], y: r.cqi_eff[cqk], markers: true, color: '#ff6b6b' }] });
+  $('la-t2').textContent = `Live: MCS ${r.sel} (${Q[r.qm]}, rate ${r.rate}/1024) on 52 PRBs, TBS ${r.live.tbs.toLocaleString()}, ${r.live.C} code block${r.live.C > 1 ? 's' : ''}`;
+  const lo = 0.5 / Math.max(...r.live.blocks);
+  const cut = v => v.map(y => (y > 0 ? y : NaN));
+  lineChart($('la-c2'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [Math.min(lo, 1e-3), 1.05], series: [
+    { name: 'Shipped curve', x: r.ship.snr, y: cut(r.ship.bler), color: '#9aa3ae' },
+    { name: 'Simulated now', x: r.live.snr, y: cut(r.live.bler), color: '#338ced', markers: true },
+    { name: 'Normal approx.', x: r.live.snr, y: cut(r.normal_curve), color: '#fbb315', dash: true }] });
+  $('la-t3').textContent = 'Gap between the 10 % point and the BICM limit';
+  lineChart($('la-c3'), { xLabel: 'Code rate × 1024', yLabel: 'Gap (dB)', unit: 'dB', yRange: [0, 2.5], series:
+    Object.keys(r.gaps).map((q, i) => ({ name: Q[q], x: r.gaps[q].rate, y: r.gaps[q].gap, color: MANY[i], markers: true })) });
+  $('la-t4').textContent = 'SNR each CQI index needs';
+  const TN = { table1: 'Table 1, 64QAM', table2: 'Table 2, 256QAM', table3: 'Table 3, 1e-5', table4: 'Table 4, 1024QAM' };
+  lineChart($('la-c4'), { xLabel: 'CQI index', yLabel: 'SNR (dB)', unit: 'dB', series: Object.keys(r.cqi).map((k, i) => ({
+    name: TN[k], x: r.cqi[k].map((_, j) => j + 1), y: r.cqi[k], color: MANY[i], markers: true })) });
+  kpi('la-kpi', [[r.thr + ' dB', `MCS ${r.sel}: 10 % block errors (shipped curve)`],
+    [r.normal + ' dB', `normal approximation at 10 % (${(r.thr - r.normal).toFixed(2)} dB to the left; moved onto the curve in the chart)`],
+    [(r.normal5 - r.normal).toFixed(2) + ' dB', 'from 10 % to 1e-5 by the normal approximation'], [P.length + ' MCS', 'in the table, each simulated to its 10 % point'],
+    [r.ref.n_re.toLocaleString() + ' REs', `CSI reference resource: ${r.ref.n_prb} PRBs, ${r.ref.symbols} symbols, ${r.ref.dmrs_symbols} with DM-RS`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('la-tab').innerHTML = `<table><thead><tr><th>MCS (${r.mcs_table})</th><th>Modulation</th><th>Rate × 1024</th><th>bit per RE</th><th>SNR for 10 % BLER (dB)</th></tr></thead><tbody>` +
+    P.map(p => `<tr><td>${p.i}</td><td>${Q[p.qm]}</td><td>${p.rate}</td><td>${p.eff.toFixed(4)}</td><td>${p.thr.toFixed(2)}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function laHarq(r) {
+  const k = [1, 2, 3, 4], s = r.snr, m = r.mid, C = { chase: '#e76624', ir: '#338ced' }, N = { chase: 'Chase', ir: 'IR' };
+  const NL = { chase: 'Chase combining', ir: 'Incremental redundancy' };
+  $('la-t1').textContent = `Share of blocks still wrong after each transmission at ${s[m]} dB (chase: rv 0 each time; IR: rv ${r.rvs.ir.join(', ')})`;
+  lineChart($('la-c1'), { xLabel: 'Transmissions', yLabel: 'Blocks still wrong', yRange: [0, 1.05], xRange: [0.8, 4.2], series:
+    ['chase', 'ir'].map(x => ({ name: N[x], x: k, y: r.res[x].after[m], color: C[x], markers: true })) });
+  $('la-t2').textContent = 'Throughput, share of one block per slot';
+  lineChart($('la-c2'), { xLabel: 'SNR (dB)', yLabel: 'Share', yRange: [0, 1.05], series: ['chase', 'ir'].map(x => ({ name: N[x], x: s, y: r.res[x].tput, color: C[x], markers: true })) });
+  $('la-t3').textContent = 'Transmissions per block';
+  lineChart($('la-c3'), { xLabel: 'SNR (dB)', yLabel: 'Transmissions', yRange: [0.9, 4.1], series: ['chase', 'ir'].map(x => ({ name: N[x], x: s, y: r.res[x].tx, color: C[x], markers: true })) });
+  $('la-t4').textContent = 'Blocks lost after four transmissions';
+  lineChart($('la-c4'), { xLabel: 'SNR (dB)', yLabel: 'Share of blocks', yRange: [0, 1.05], series: ['chase', 'ir'].map(x => ({ name: N[x], x: s, y: r.res[x].resid, color: C[x], markers: true })) });
+  kpi('la-kpi', [[`MCS ${r.mcs}`, `64QAM, rate ${r.rate}/1024, TBS ${r.tbs.toLocaleString()} on 12 PRBs`],
+    [pct(r.res.ir.after[m][1]) + ' · ' + pct(r.res.chase.after[m][1]), `still wrong after two transmissions at ${s[m]} dB: incremental redundancy · chase`],
+    [r.channel, '1 × 2, perfect channel knowledge'], [r.n_tb + ' blocks', 'per SNR'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('la-tab').innerHTML = `<table><thead><tr><th>SNR (dB)</th>${['chase', 'ir'].map(x => `<th>${NL[x]}: blocks still wrong after 1, 2, 3, 4 transmissions</th>`).join('')}</tr></thead><tbody>` +
+    s.map((v, i) => `<tr><td>${v}</td>${['chase', 'ir'].map(x => `<td>${r.res[x].after[i].map(b => b.toFixed(3)).join(' · ')}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+}
+
+runner('la-run', async () => {
+  const what = $('la-what').value;
+  const r = await linkCall('adaptation', { what, ports: $('la-ports').value, ue: $('la-ue').value, channel: $('la-model').value,
+    speed_kmh: num('la-v'), snr_db: num('la-s'), period: parseInt($('la-per').value), slots: num('la-n'),
+    n_prb: what === 'report' ? 24 : 12, olla: $('la-ol').value, target: num('la-tg'), step_db: num('la-st'),
+    combining: $('la-hc').value, cqi_table: $('la-qt').value, mcs_table: $('la-mt').value, mcs: num('la-mcs'), blocks: num('la-nb'),
+    harq_mcs: num('la-hm'), harq_channel: $('la-hch').value, harq_snr: num('la-hs'), harq_blocks: num('la-hn') });
+  if (r.error) { kpi('la-kpi', [['Not possible', r.error]]); laClear(); return; }
+  ({ loop: laLoop, report: laReport, curves: laCurves, harq: laHarq })[r.what](r);
+});
