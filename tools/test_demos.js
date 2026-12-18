@@ -7,6 +7,7 @@
 //       'pyodide/python_stdlib.zip' 'pyodide/pyodide-lock.json' 'pyodide/package.json'
 //   python -m http.server 8765        # from the repository root
 //   PYODIDE_DIR=/tmp/pyodist/pyodide node tools/test_demos.js [button ids...]
+//   PAGE=link node tools/test_demos.js        # the Propagon Link demos at /link/
 // Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -23,7 +24,7 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
     const ct = f.endsWith('.wasm') ? 'application/wasm' : f.endsWith('.js') || f.endsWith('.mjs') ? 'application/javascript' : f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
     route.fulfill({ body: fs.readFileSync(f), contentType: ct, headers: { 'access-control-allow-origin': '*' } });
   });
-  await page.goto('http://localhost:8765/demos/');
+  await page.goto('http://localhost:8765/' + (process.env.PAGE || 'demos') + '/');
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.$$eval('button[id$="-run"]', bs => bs.map(b => b.id));
   for (const arg of ids) {
     // "button@select=value" sets a control first, e.g. ai-run@ai-use=beam
