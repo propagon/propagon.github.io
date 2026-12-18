@@ -1148,3 +1148,154 @@ runner('wf-run', async () => {
   if (r.error) { kpi('wf-kpi', [['Not possible', r.error]]); return; }
   ({ frames: wfFrames, link: wfLink, paper: wfPaper, papr: wfPapr })[r.what](r);
 });
+
+// --- Link 3.0 module 2: sensing waveforms -----------------------------------------------------------
+const SN_SCENE_SNR = { three: '-8', street: '0', pair: '10' };
+const SN_PROC = { matched: 'matched filter', cyclic: 'periodic matched filter', reciprocal: 'reciprocal filter', skipped: 'not possible: one prefix per frame' };
+const SN_MOD = { qpsk: 'QPSK', '16qam': '16QAM', '64qam': '64QAM', '256qam': '256QAM', gaussian: 'Gaussian symbols' };
+const SN_TGT = { vehicle: 'car', 'vehicle-5': 'car', human: 'person' };
+const snShow = () => { const w = $('sn-what').value;
+  document.querySelectorAll('#sn [data-sn]').forEach(l => { l.style.display = l.dataset.sn.split(' ').includes(w) ? '' : 'none'; }); };
+$('sn-what').addEventListener('change', snShow);
+$('sn-scene').addEventListener('change', () => { $('sn-snr').value = SN_SCENE_SNR[$('sn-scene').value]; });
+$('sn-tg').addEventListener('change', () => { $('sn-v').value = $('sn-tg').value === 'human' ? '5' : '72'; });
+snShow();
+const snClear = () => ['sn-c1', 'sn-c2', 'sn-c3', 'sn-c4', 'sn-tab', 'sn-note'].forEach(id => $(id).innerHTML = '');
+const snF = (v, d = 2) => { if (v == null || !isFinite(v)) return '–'; const s = (+v).toFixed(d); return /^-0\.?0*$/.test(s) ? s.slice(1) : s; };
+const snCross = (rs, vs, dx, dy) => rs.flatMap((r, i) => [[[r - dx, r + dx], [vs[i], vs[i]]], [[r, r], [vs[i] - dy, vs[i] + dy]]]);
+
+function snMap(host, m, truth, est, height) {      // range-Doppler map: + truth, o estimates
+  const x0 = m.r[0], x1 = m.r[m.r.length - 1], y0 = m.v[0], y1 = m.v[m.v.length - 1];
+  const inside = (r, v) => r >= x0 && r <= x1 && v >= y0 && v <= y1;
+  const tr = truth ? truth.r.map((r, i) => [r, truth.v[i]]).filter(([r, v]) => inside(r, v)) : [];
+  const es = est ? est.r.map((r, i) => [r, est.v[i]]).filter(([r, v]) => inside(r, v)) : [];
+  heatmap(host, { z: m.z, x: m.r, y: m.v, xLabel: 'Range (m)', yLabel: 'Velocity (m/s, + away)', unit: 'dB', height,
+    polys: tr.length ? snCross(tr.map(p => p[0]), tr.map(p => p[1]), 0.035 * (x1 - x0), 0.065 * (y1 - y0)) : undefined,
+    points: es.length ? { x: es.map(p => p[0]), y: es.map(p => p[1]) } : undefined });
+}
+
+function snErrBars(host, rows, nrx) {      // each found target's errors in units of its bound
+  const qs = [['range', 0, '#338ced'], ['velocity', 1, '#e76624'], ...(nrx > 1 ? [['angle', 2, '#00a888']] : [])];
+  const top = 3;
+  host.innerHTML = rows.map(x => {
+    if (!x.found) return `<div style="display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px"><span style="width:150px;flex:none;color:#cfd6df">${x.name}, ${x.range} m</span><span style="color:#9aa3ae">not detected</span></div>`;
+    const bars = qs.map(([n, i, c]) => { const e = Math.abs(x.est[i] - [x.range, x.velocity, x.angle][i]) / x.crb[i];
+      return `<span style="display:flex;align-items:center;gap:6px;margin:2px 0"><span style="width:62px;flex:none;color:#9aa3ae;font-size:12px">${n}</span><span style="flex:1;height:10px;background:#14181d;position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:${(100 * Math.min(e, top) / top).toFixed(1)}%;background:${c}"></span><span style="position:absolute;left:${(100 / top).toFixed(1)}%;top:-2px;bottom:-2px;border-left:1px dashed #9aa3ae"></span></span><span style="width:44px;flex:none;text-align:right;color:#f2f4f7;font-size:12px">${e.toFixed(2)}</span></span>`; }).join('');
+    return `<div style="display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px"><span style="width:150px;flex:none;color:#cfd6df">${x.name}, ${x.range} m</span><span style="flex:1">${bars}</span></div>`;
+  }).join('') + '<p class="tick" style="margin-top:8px">Bars: |error| / bound, 0 to 3; the dashed line is one bound. Over many frames the errors scatter with a standard deviation of one bound.</p>';
+}
+
+function snFrame(r) {
+  const res = r.res, w = r.wave, col = WF_COL[w] || '#338ced', tw = r.rows[r.weak];
+  $('sn-t1').textContent = `Range-Doppler map of one ${w} frame, ${SN_MOD[r.scheme]}, ${SN_PROC[r.processing]}, ${r.n_rx} antenna${r.n_rx > 1 ? 's' : ''} (+ truth, ○ estimates)`;
+  snMap($('sn-c1'), r.map, { r: r.rows.map(x => x.range), v: r.rows.map(x => x.velocity) }, r.est);
+  const lo = Math.min(-5, ...r.cut_r.y), hi = Math.max(...r.cut_r.y, ...r.cut_r.thr) + 3;
+  $('sn-t2').textContent = `Range cut at ${r.cut_r.v} m/s, through the weakest target (${tw.name}, ${tw.range} m)`;
+  lineChart($('sn-c2'), { xLabel: 'Range (m)', yLabel: 'Over the noise (dB)', unit: 'dB', yRange: [lo, hi], series: [
+    { name: 'map', x: r.cut_r.x, y: r.cut_r.y, color: col }, { name: 'CFAR threshold', x: r.cut_r.x, y: r.cut_r.thr, color: '#ffffff', dash: true },
+    { name: tw.name, x: [tw.range, tw.range], y: [lo, hi], color: '#68717d' }] });
+  const lv = Math.min(-5, ...r.cut_v.y), hv = Math.max(...r.cut_v.y, ...r.cut_v.thr) + 3;
+  $('sn-t3').textContent = `Velocity cut at ${r.cut_v.r} m, through the same target (${tw.velocity} m/s)`;
+  lineChart($('sn-c3'), { xLabel: 'Velocity (m/s, + away)', yLabel: 'Over the noise (dB)', unit: 'dB', yRange: [lv, hv], series: [
+    { name: 'map', x: r.cut_v.x, y: r.cut_v.y, color: col }, { name: 'CFAR threshold', x: r.cut_v.x, y: r.cut_v.thr, color: '#ffffff', dash: true },
+    { name: tw.name, x: [tw.velocity, tw.velocity], y: [lv, hv], color: '#68717d' }] });
+  $('sn-t4').textContent = 'Each estimate\'s error in units of its Cramér-Rao bound';
+  snErrBars($('sn-c4'), r.rows, r.n_rx);
+  const other = r.detections - r.found;
+  kpi('sn-kpi', [[`${r.found} of ${r.n_targets}`, `targets found${other ? `; ${other} other detection${other > 1 ? 's' : ''}` : ''}`],
+    [`${snF(res.range_resolution)} m · ${snF(res.velocity_resolution, 1)} m/s`, 'range · velocity resolution'],
+    [`${Math.round(res.prefix_range)} m · ±${Math.round(res.max_velocity)} m/s`, `inside the prefix · unambiguous velocity (one block: ${Math.round(res.block_range)} m)`],
+    [`${r.peak} dB`, `map peak over the noise; ${r.n} symbols integrate ${r.gain} dB`],
+    [`${r.median} dB`, `median cell over the noise (noise alone: ${r.noise_median} dB; higher: data sidelobes)`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const sl = r.median > r.noise_median + 1.5;
+  $('sn-note').textContent = `${r.describe}: ${r.n} symbols in ${r.samples} samples (${r.us} µs, ${r.fs_mhz} MHz) at ${r.fc_ghz} GHz. The map is the frame's echo correlated with the frame that was sent; each detection is then refined by maximum likelihood on the received samples, so the estimates hardly depend on the processing, which only finds the cells. ` +
+    (sl ? `The median cell is ${r.median} dB above the noise: the random data of the strongest echoes leaves a floor of sidelobes over the whole map, and a weak target must rise above it. ` : 'The map floor is the noise: the data leaves no sidelobes here. ') +
+    (r.scene === 'pair' ? 'Compare OFDM with QPSK (no periodic sidelobes at all), OFDM with 16QAM (sidelobes 5 dB below single carrier) and DFT-s-OFDM or AFDM (single-carrier sidelobes), or switch to the reciprocal filter, which has no data sidelobes.' : '');
+  const e = (x, i, d) => (x.found ? snF(x.est[i] - [x.range, x.velocity, x.angle][i], d) : '–');
+  $('sn-tab').innerHTML = `<table><thead><tr><th>Target</th><th>Range</th><th>Velocity</th><th>Angle</th><th>SNR per sample · integrated</th><th>Estimate</th><th>Error</th><th>Bound (one standard deviation)</th></tr></thead><tbody>` +
+    r.rows.map(x => `<tr><td>${x.name}</td><td>${x.range} m</td><td>${x.velocity} m/s</td><td>${x.angle}°</td><td>${x.snr} · ${x.int} dB</td><td>${x.found ? `${snF(x.est[0])} m, ${snF(x.est[1])} m/s${r.n_rx > 1 ? `, ${snF(x.est[2], 1)}°` : ''}` : 'not detected'}</td><td>${x.found ? `${e(x, 0, 3)} m, ${e(x, 1)} m/s${r.n_rx > 1 ? `, ${e(x, 2)}°` : ''}` : '–'}</td><td>±${snF(x.crb[0], 3)} m, ±${snF(x.crb[1], 3)} m/s${r.n_rx > 1 ? `, ±${snF(x.crb[2])}°` : ''}</td></tr>`).join('') +
+    r.extra.map(x => `<tr><td style="color:#9aa3ae">other detection</td><td>${x.range} m</td><td>${x.velocity} m/s</td><td></td><td>${x.snr} dB fitted</td><td></td><td></td><td></td></tr>`).join('') + '</tbody></table>';
+}
+
+function snAccuracy(r) {
+  const ok = r.res.filter(x => x.processing !== 'skipped'), skip = r.res.filter(x => x.processing === 'skipped');
+  const mean = k => r.snr.map((_, j) => { const v = ok.map(x => x[k][j]).filter(v => v != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; });
+  $('sn-t1').textContent = `Detection probability, one target at ${r.target[0]} m and ${r.target[1]} m/s, ${SN_MOD[r.scheme]}, ${SN_PROC[r.processing]}`;
+  lineChart($('sn-c1'), { xLabel: 'SNR per sample (dB)', yLabel: 'Detection probability', yRange: [0, 1.02], series: ok.map(x => ({ name: x.name, x: r.snr, y: x.pd, color: WF_COL[x.name], markers: true })) });
+  const pos = (a, x) => a.map((v, j) => (v == null || !(v > 0) || (x && x.pd[j] < 0.5) ? NaN : v));
+  $('sn-t2').textContent = 'Range RMSE of the detections and the Cramér-Rao bound (dashed), where half or more are detected';
+  lineChart($('sn-c2'), { xLabel: 'SNR per sample (dB)', yLabel: 'Range RMSE (m)', yLog: true, unit: 'm', series: [...ok.map(x => ({ name: x.name, x: r.snr, y: pos(x.rmse_r, x), color: WF_COL[x.name], markers: true })),
+    { name: 'bound', x: r.snr, y: pos(mean('crb_r')), color: '#ffffff', dash: true }] });
+  $('sn-t3').textContent = 'Velocity RMSE and the bound (dashed)';
+  lineChart($('sn-c3'), { xLabel: 'SNR per sample (dB)', yLabel: 'Velocity RMSE (m/s)', yLog: true, unit: 'm/s', series: [...ok.map(x => ({ name: x.name, x: r.snr, y: pos(x.rmse_v, x), color: WF_COL[x.name], markers: true })),
+    { name: 'bound', x: r.snr, y: pos(mean('crb_v')), color: '#ffffff', dash: true }] });
+  $('sn-t4').textContent = `RMSE over the bound: range (solid) and velocity (dashed), ${r.frames} frames per SNR`;
+  const ratio = (x, a, b) => x[a].map((v, j) => (v == null || x[b][j] == null || x.pd[j] < 0.9 ? NaN : v / x[b][j]));
+  lineChart($('sn-c4'), { xLabel: 'SNR per sample (dB)', yLabel: 'RMSE / bound', yRange: [0, 2], series: [
+    ...ok.map(x => ({ name: x.name, x: r.snr, y: ratio(x, 'rmse_r', 'crb_r'), color: WF_COL[x.name], markers: true })),
+    ...ok.map(x => ({ name: x.name + ', velocity', x: r.snr, y: ratio(x, 'rmse_v', 'crb_v'), color: WF_COL[x.name], dash: true }))] });
+  const at90 = x => { for (let j = 1; j < r.snr.length; j++) if (x.pd[j] >= 0.9 && x.pd[j - 1] < 0.9) return r.snr[j - 1] + (0.9 - x.pd[j - 1]) / (x.pd[j] - x.pd[j - 1]) * (r.snr[j] - r.snr[j - 1]);
+    return x.pd[0] >= 0.9 ? -Infinity : NaN; };
+  const f90 = x => { const v = at90(x); return v === -Infinity ? `< ${r.snr[0]} dB` : isFinite(v) ? v.toFixed(1) + ' dB' : `> ${r.snr[r.snr.length - 1]} dB`; };
+  kpi('sn-kpi', [...ok.slice(0, 4).map(x => [f90(x), `${x.name}: SNR per sample for 90 % detection`]),
+    [`${r.gain} dB`, `integration gain of ${r.n} symbols (${r.describe}, ${r.fs_mhz} MHz)`], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const avg = a => { const v = a.filter(isFinite); return v.length ? (v.reduce((p, q) => p + q, 0) / v.length).toFixed(2) : '–'; };
+  $('sn-note').textContent = `Every frame carries new random data and a new target phase; every SNR reuses the frame's noise, scaled, and all waveforms see the same noise. The bound is conditional on the frame that was sent (the radar knows its data). Once a target is detected every waveform reaches its bound, and the bounds of all of them are within a few percent: same bandwidth, same duration. Ratios scatter by about ${Math.round(100 / Math.sqrt(2 * r.frames))} % with ${r.frames} frames.` +
+    (skip.length ? ` ${skip.map(x => x.name).join(', ')}: ${SN_PROC.skipped}.` : '');
+  $('sn-tab').innerHTML = `<table><thead><tr><th>Waveform</th><th>Processing</th><th>90 % detection</th><th>Other detections per frame</th><th>Range RMSE / bound</th><th>Velocity RMSE / bound</th>${r.n_rx > 1 ? '<th>Angle RMSE / bound</th>' : ''}</tr></thead><tbody>` +
+    r.res.map(x => x.processing === 'skipped' ? `<tr><td>${x.name}</td><td colspan="${r.n_rx > 1 ? 6 : 5}">${SN_PROC.skipped}</td></tr>` :
+      `<tr><td>${x.name}</td><td>${SN_PROC[x.processing]}</td><td>${f90(x)}</td><td>${avg(x.fa)}</td><td>${avg(ratio(x, 'rmse_r', 'crb_r'))}</td><td>${avg(ratio(x, 'rmse_v', 'crb_v'))}</td>${r.n_rx > 1 ? `<td>${avg(ratio(x, 'rmse_a', 'crb_a'))}</td>` : ''}</tr>`).join('') + '</tbody></table>';
+}
+
+function snSidelobes(r) {
+  const L = r.lag, col = WF_COL[L.name];
+  $('sn-t1').textContent = `Mean ranging sidelobe of ${L.name} per lag, ${SN_MOD[r.scheme]}${r.activity < 1 ? `, ${r.activity * 100} % of the symbols used` : ''} (in units of 1/n, n = ${r.n})`;
+  lineChart($('sn-c1'), { xLabel: 'Lag (samples)', yLabel: 'E|r_k|² / n', series: [{ name: 'Monte Carlo', x: L.x, y: L.mc, color: col, scatter: true },
+    { name: 'exact', x: L.x, y: L.theory, color: '#ffffff' }] });
+  const fam = [['OFDM', 'OFDM'], ['OTFS', 'OTFS'], ['DFT-s-OFDM', 'single carrier']];
+  const mus = [1, 1.5, 2, 2.5, 3, 3.5, 4.2];
+  const ser = fam.map(([n, label]) => { const x = r.rows.find(q => q.name === n); return { name: label, x: mus, y: mus.map(m => x.at2 + x.slope * (m - 2)), color: WF_COL[n] }; });
+  ser.push({ name: 'your data', x: fam.map(() => r.mu4), y: fam.map(([n]) => { const x = r.rows.find(q => q.name === n); return x.at2 + x.slope * (r.mu4 - 2); }), color: '#fbb315', scatter: true });
+  $('sn-t2').textContent = `Mean sidelobe against the kurtosis of the data (yours: ${r.mu4}); single carrier is DFT-s-OFDM, CP-OTFS, AFDM and OCDM`;
+  lineChart($('sn-c2'), { xLabel: 'Kurtosis μ₄ of the symbols', yLabel: 'Mean sidelobe · n', xRange: [1, 4.2], series: ser });
+  const row = n => r.rows.find(q => q.name === n);
+  kpi('sn-kpi', [...['OFDM', 'DFT-s-OFDM', 'OTFS', 'AFDM'].map(n => [row(n).theory.toFixed(3), `${n}: mean sidelobe · n`]), [r.mu4.toFixed(3), `kurtosis of ${SN_MOD[r.scheme]}${r.activity < 1 ? ' (sparse)' : ''}`],
+    [r.frames + ' frames', 'Monte Carlo, 64 × 8'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('sn-note').textContent = `The periodic autocorrelation of one frame of random data, summed over its blocks (64 lags for a prefix per block, 512 for one per frame): the zero-Doppler cut of the radar's ambiguity function. The exact mean is |tr A|² + ‖A‖² + (μ₄ − 2) Σ|A_ii|² with A = Vᴴ(I ⊗ J_k)V, which gives OFDM (μ₄ − 1) at every lag and single carrier, CP-OTFS, AFDM and OCDM 1; OTFS has OFDM's level at multiples of 64 lags. QAM and PSK have μ₄ < 2, so OFDM has the lowest sidelobes (none for PSK); sparse symbols have μ₄ > 2 and favour single carrier; Gaussian symbols tie. Liu et al., "CP-OFDM achieves the lowest average ranging sidelobe under QAM/PSK constellations", arXiv:2407.06691.`;
+  $('sn-tab').innerHTML = `<table><thead><tr><th>Waveform</th><th>Lags per block</th><th>Mean sidelobe · n, exact</th><th>Monte Carlo</th><th>Mean sidelobe below the peak</th><th>Change per unit of kurtosis</th></tr></thead><tbody>` +
+    r.rows.map(x => `<tr><td>${x.name}</td><td>${x.lags}</td><td>${x.theory.toFixed(4)}</td><td>${x.mc.toFixed(4)}</td><td>${x.psl == null ? 'no sidelobes' : x.psl.toFixed(1) + ' dB'}</td><td>${x.slope.toFixed(3)}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function snIsac(r) {
+  const tg = SN_TGT[r.target], rm = { ls: 'removed with the known frame', mti: 'notched at zero Doppler', none: 'kept' }[r.removal];
+  $('sn-t1').textContent = `Received map with the static background (+ the ${tg}'s strongest paths)`;
+  snMap($('sn-c1'), r.before, r.truth, null, 300);
+  $('sn-t2').textContent = `After the background is ${rm} (○ detections)`;
+  snMap($('sn-c2'), r.after, r.truth, r.est, 300);
+  $('sn-t3').textContent = `Range cut at ${r.cut.v} m/s, the ${tg}'s velocity: before and after the background is ${{ ls: 'removed', mti: 'notched', none: 'kept' }[r.removal]}`;
+  const lo = Math.min(-5, ...r.cut.after), hi = Math.max(...r.cut.before, ...r.cut.thr) + 3;
+  lineChart($('sn-c3'), { xLabel: 'Range (m)', yLabel: 'Over the noise (dB)', unit: 'dB', yRange: [lo, hi], series: [
+    { name: 'before', x: r.cut.x, y: r.cut.before, color: '#68717d' }, { name: 'after', x: r.cut.x, y: r.cut.after, color: '#338ced' },
+    { name: 'CFAR threshold', x: r.cut.x, y: r.cut.thr, color: '#ffffff', dash: true }, { name: tg, x: [r.range, r.range], y: [lo, hi], color: '#e76624', dash: true }] });
+  kpi('sn-kpi', [[r.found ? 'Found' : 'Not found', `the ${tg} at ${r.range} m, ${r.radial} m/s (${r.los ? 'line of sight' : 'no line of sight'})`],
+    [r.target_db == null ? '–' : r.target_db + ' dB', `${tg}, ${r.target_paths} paths, SNR per sample`], [r.background_db + ' dB', `background, ${r.paths - r.target_paths} paths`],
+    [`${r.median_before} → ${r.median_after} dB`, 'median map cell over the noise'], [`${r.detections}`, 'detections after the likelihood test'],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('sn-note').textContent = `TR 38.901 Clause 7.9 ISAC channel at ${r.fc_ghz} GHz, ${r.scenario}: the base station (${r.h} m high, one omni antenna, ${r.power} dBm, noise figure 7 dB, noise ${r.noise_dbm} dBm in ${r.fs_mhz} MHz) senses its own echoes (monostatic). One ${r.describe} OFDM frame of QPSK data. The background channel (the scene's static scatterers) is ${r.target_db == null ? '' : Math.round(r.background_db - r.target_db) + ' dB '}stronger than the ${tg}, and the random data spreads its echo over the whole map as sidelobes. ` +
+    { ls: 'Removing it with a least-squares filter on the known frame takes its sidelobes away too, so the map falls to the noise.', mti: 'A notch at zero Doppler removes the static echo only where it repeats exactly from block to block; with the matched filter the data changes every block, so most of its sidelobes stay.', none: 'Kept, its sidelobes cover the map and the detections are the background itself.' }[r.removal] +
+    (Math.abs(r.radial) < 0.5 * r.v_res && r.removal !== 'none' ? ` The ${tg} moves at ${Math.abs(r.radial)} m/s, less than the frame's velocity resolution (${r.v_res} m/s): within one frame it looks static, so removing the static background removes most of it too. Slow targets need a longer look (many frames).` : '') +
+    (r.los ? '' : ` In this drop the ${tg}'s links are not in line of sight, which leaves it weak and adds echoes over other paths: try another drop.`);
+  $('sn-tab').innerHTML = `<table><thead><tr><th>Detection</th><th>Range</th><th>Velocity</th><th>Fitted SNR per sample</th></tr></thead><tbody>` +
+    (r.est.r.length ? r.est.r.map((x, i) => `<tr><td>${i + 1}</td><td>${snF(x)} m</td><td>${snF(r.est.v[i])} m/s</td><td>${snF(r.est.snr[i], 1)} dB</td></tr>`).join('') : '<tr><td colspan="4">nothing above the threshold</td></tr>') + '</tbody></table>';
+}
+
+runner('sn-run', async () => {
+  const r = await linkCall('sensing', { what: $('sn-what').value, scene: $('sn-scene').value, kind: $('sn-kind').value, processing: $('sn-proc').value,
+    scheme: $('sn-mod').value, grid: $('sn-g').value, n_rx: num('sn-rx'), snr_db: num('sn-snr'), p_fa: num('sn-pfa'), wset: $('sn-set').value,
+    frames: $('sn-what').value === 'sidelobes' ? num('sn-mc') : num('sn-n'), activity: num('sn-act'), scenario: $('sn-sc').value, target: $('sn-tg').value,
+    distance: num('sn-d'), speed_kmh: num('sn-v'), power_dbm: num('sn-pw'), removal: $('sn-rm').value, seed: num('sn-seed') });
+  snClear();
+  if (r.error) { kpi('sn-kpi', [['Not possible', r.error]]); return; }
+  ({ map: snFrame, accuracy: snAccuracy, sidelobes: snSidelobes, isac: snIsac })[r.what](r);
+});

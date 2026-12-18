@@ -119,10 +119,26 @@ waveforms:
   delay-Doppler pilots (OTFS, AFDM), scattered and block pilots (OFDM, DFT-s-OFDM) and a
   delay-Doppler path estimator; PAPR; and :func:`run_waveforms`, coded comparisons on
   high-mobility and sub-THz channels with hardware impairments.
-"""
-__version__ = "2.1.0"
 
-from . import abstraction, adaptation, conformance, impairments, waveforms  # noqa: F401
+Module 2 (Link 2.2), sensing waveforms (joint communication and sensing):
+
+* :mod:`~propagon.link.sensing` - monostatic radar on the communication frames of every
+  waveform: point targets and TR 38.901 ISAC channels as echoes, matched, periodic and
+  reciprocal (OFDM radar) range-Doppler processing, static clutter removal, ordered-statistic
+  and cell-averaging CFAR, maximum-likelihood range, velocity and angle estimation with the
+  Cramer-Rao bound of the same frame, the exact mean ranging sidelobes of random data for any
+  waveform and constellation, and :func:`run_sensing`, detection and accuracy versus SNR.
+"""
+__version__ = "2.2.0"
+
+from . import (  # noqa: F401
+                         abstraction,
+                         adaptation,
+                         conformance,
+                         impairments,
+                         sensing,
+                         waveforms,
+)
 from .abstraction import (  # noqa: F401
                          ESM_METHODS,
                          L2SBlock,
@@ -334,6 +350,27 @@ from .sch import (  # noqa: F401
                          sch_layout,
                          tbs_lbrm,
                          transport_block_size,
+)
+from .sensing import (  # noqa: F401
+                         RadarTarget,
+                         RangeDopplerMap,
+                         SensingResult,
+                         TargetEstimate,
+                         cfar,
+                         detect_targets,
+                         estimate_targets,
+                         isac_paths,
+                         radar_echo,
+                         radar_paths,
+                         radar_snr_db,
+                         range_doppler,
+                         ranging_sidelobes,
+                         ranging_sidelobes_theory,
+                         remove_static,
+                         run_sensing,
+                         sensing_crb,
+                         sensing_resolution,
+                         symbol_kurtosis,
 )
 from .sequences import (  # noqa: F401
                          descramble,

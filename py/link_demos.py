@@ -2065,3 +2065,265 @@ def waveforms(what="frames", scenario="train", speed_kmh=500.0, grid="16x8", kin
         return {"error": f"unknown mode {what}"}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --------------------------------------------------------------------------- Link 3.0 module 2: sensing waveforms
+_SN_FC, _SN_SCS = 28e9, 120e3
+# scenes: range (m), range rate (m/s, positive away), angle (deg), radar cross-section (dBsm); the SNR of every
+# echo follows the radar equation relative to the strongest (R^-4 and the cross-section), except "pair"
+_SN_SCENES = {"three": [(42.0, -15.0, 20.0, 0.0), (70.0, 8.0, -10.0, 2.7), (160.0, 30.0, 35.0, 15.2)],
+              "street": [(18.0, -1.4, -35.0, -5.0), (35.0, 13.9, 12.0, 10.0), (48.0, -16.7, 28.0, 10.0),
+                         (66.0, 0.0, -20.0, 5.0), (92.0, 22.2, 5.0, 20.0), (130.0, -25.0, -8.0, 10.0)],
+              "pair": [(30.0, 10.0, 0.0, None), (55.0, -12.0, 0.0, None)]}
+_SN_PAIR_DB = (0.0, -29.0)                   # the masking pair: a strong echo and one 29 dB weaker
+_SN_NAMES = {"three": ["car", "cyclist", "truck"], "street": ["pedestrian", "car", "car", "pole", "truck", "car"],
+             "pair": ["strong target", "weak target"]}
+
+
+def _sn_targets(scene, snr_db):
+    """The scene's targets with the strongest echo at ``snr_db`` per sample."""
+    from propagon.link import sensing as S
+    rows = _SN_SCENES[scene]
+    if scene == "pair":
+        rel = list(_SN_PAIR_DB)
+    else:
+        rel = [float(S.radar_snr_db(r, rcs)) for r, _, _, rcs in rows]
+    top = max(rel)
+    return [S.RadarTarget(r, v, a, float(snr_db) + p - top) for (r, v, a, _), p in zip(rows, rel)]
+
+
+def _sn_grid(grid):
+    M, N = (int(v) for v in str(grid).lower().split("x"))
+    return M, N
+
+
+def _sn_cut_threshold(S, rd, ks, ls, p_fa):
+    """CFAR threshold (dB over the noise) of map cells (ks, ls), as detect_targets uses it."""
+    import math
+    od, orr = rd.oversample
+    guard, train = (math.ceil(2 * od), 2 * int(orr)), (math.ceil(4 * od), 8 * int(orr))
+    thr = S._os_threshold(rd.power, np.asarray(ks), np.asarray(ls), guard, train, rd.n_rx, p_fa, 0.75)
+    return 10 * np.log10(np.maximum(thr / (rd.n_rx * rd.noise), 1e-30))
+
+
+def _sn_noise_median_db(S, n_rx):
+    """Median (dB) of a noise-only map cell: a sum of ``n_rx`` unit exponentials over ``n_rx``."""
+    lo, hi = 0.0, 2.0
+    for _ in range(60):
+        m = 0.5 * (lo + hi)
+        lo, hi = (m, hi) if float(S._gamma_q(int(n_rx), n_rx * m)) > 0.5 else (lo, m)
+    return round(float(10 * np.log10(0.5 * (lo + hi))), 2)
+
+
+def _sn_map_out(rd, vmax, floor=-5.0):
+    """Map SNR (dB over the noise) with rows of ascending velocity, cropped to |v| <= vmax."""
+    v = rd.velocity[::-1]
+    z = rd.snr_db[::-1]
+    keep = np.abs(v) <= vmax
+    z = np.maximum(z[keep], floor)
+    return {"z": [_f(rw, 1) for rw in z], "v": _f(v[keep], 2), "r": _f(rd.range, 2)}
+
+
+def _sn_map(S, W, scene, kind, processing, scheme, grid, n_rx, snr_db, p_fa, seed):
+    M, N = _sn_grid(grid)
+    w = W.waveform(kind, M, N, _SN_SCS)
+    if processing != "matched" and not w._per_block:
+        return {"error": f"{w.name} has one prefix per frame, so it has no per-block (cyclic or reciprocal) "
+                         "processing: use the matched filter"}
+    fs = w.sample_rate
+    res = S.sensing_resolution(w, _SN_FC)
+    tg = _sn_targets(scene, snr_db)
+    rng = np.random.default_rng([seed, 0])
+    s = w.modulate(S.random_symbols(scheme, w.n, rng))
+    paths = S.radar_paths(tg, _SN_FC, n_rx, rng=rng)
+    phases = np.angle(paths.gain[0])
+    fixed = [S.RadarTarget(t.range, t.velocity, t.angle, t.snr_db, p) for t, p in zip(tg, phases)]
+    y = S.radar_echo(w, s, paths, 1.0, rng=[seed, 1])
+    max_range = 200.0
+    Q = -(-w.n_samples // (w.n_sub + w.n_cp)) if processing == "matched" else w.n_blocks
+    ov = 4 if fs < 15e6 else 2
+    rd = S.range_doppler(w, s, y, processing, 1.0, max_range=max_range, n_doppler=max(2 * Q, 64), oversample=ov,
+                         fc=_SN_FC)
+    cells = S.detect_targets(rd, p_fa)
+    est = S.estimate_targets(w, s, y, rd, cells, _SN_FC, 1.0, p_fa=p_fa)
+    match = S._associate(est, fixed, _SN_FC, res, n_rx)
+    crb = S.sensing_crb(w, s, fixed, _SN_FC, 1.0, n_rx, n_out=y.shape[1])
+    used = {id(e) for e in match.values()}
+    rows = []
+    for i, t in enumerate(fixed):
+        e = match.get(i)
+        rows.append({"name": _SN_NAMES[scene][i], "range": t.range, "velocity": t.velocity, "angle": t.angle,
+                     "snr": round(t.snr_db, 1), "int": round(float(t.snr_db + 10 * np.log10(w.n)), 1),
+                     "found": e is not None,
+                     "est": None if e is None else [round(float(e.range), 3), round(float(e.velocity), 3),
+                                                    round(float(e.angle), 2)],
+                     "crb": [float(f"{c:.3g}") if np.isfinite(c) else None for c in crb[i]]})
+    extra = [{"range": round(float(e.range), 2), "velocity": round(float(e.velocity), 2), "snr": round(float(e.snr_db), 1)}
+             for e in est if id(e) not in used]
+    vmax = min(150.0, res["max_velocity"])
+    out = {"map": _sn_map_out(rd, vmax), "rows": rows, "extra": extra,
+           "est": {"r": _f([e.range for e in est], 2), "v": _f([e.velocity for e in est], 2)}}
+    # cuts through the weakest target: along range at its velocity, along velocity at its range
+    iw = int(np.argmin([t.snr_db for t in fixed]))
+    tw = fixed[iw]
+    k = int(np.argmin(np.abs(rd.velocity - tw.velocity)))
+    li = int(np.argmin(np.abs(rd.range - tw.range)))
+    nl = rd.power.shape[1]
+    snr = rd.snr_db
+    vel = rd.velocity
+    order = np.argsort(vel)
+    keep = order[np.abs(vel[order]) <= vmax]
+    out["cut_r"] = {"x": _f(rd.range, 2), "y": _f(snr[k], 2), "thr": _f(_sn_cut_threshold(S, rd, [k] * nl, range(nl), p_fa), 2),
+                    "v": round(float(vel[k]), 2)}
+    out["cut_v"] = {"x": _f(vel[keep], 2), "y": _f(snr[keep, li], 2),
+                    "thr": _f(_sn_cut_threshold(S, rd, keep, [li] * keep.size, p_fa), 2), "r": round(float(rd.range[li]), 2)}
+    out["weak"] = iw
+    out.update(wave=w.name, describe=w.describe(), n=w.n, samples=w.n_samples, us=round(w.duration * 1e6, 1),
+               fs_mhz=round(fs / 1e6, 3), res={k_: round(float(v_), 3) for k_, v_ in res.items()},
+               peak=round(float(snr.max()), 1), median=round(float(np.median(snr)), 1), gain=round(float(10 * np.log10(w.n)), 1),
+               found=len(match), n_targets=len(fixed), detections=len(est), max_range=max_range,
+               noise_median=_sn_noise_median_db(S, n_rx))
+    return out
+
+
+def _sn_accuracy(S, W, wset, scheme, processing, n_rx, frames, p_fa, seed):
+    kinds = ("ofdm", "dfts-ofdm", "otfs", "afdm") if wset == "main" else ("ofdm", "dfts-ofdm", "cp-otfs", "otfs", "afdm", "ocdm")
+    wfs = [W.waveform(k, 64, 32, _SN_SCS) for k in kinds]
+    tg = [S.RadarTarget(60.0, 15.0, 20.0 if n_rx > 1 else 0.0, -10.0)]
+    shift = 2.5 * round(10 * np.log10(n_rx) / 2.5)          # more antennas: the same curves at lower SNR
+    snr = np.array([-25.0, -22.5, -20.0, -17.5, -15.0, -10.0, -5.0]) - shift
+    res = S.run_sensing(wfs, tg, snr, _SN_FC, scheme, n_rx, processing, frames, p_fa=p_fa, rng=seed)
+
+    def nan(a):
+        return [None if not np.isfinite(v) else float(f"{v:.4g}") for v in np.asarray(a, float).ravel()]
+
+    out = []
+    for name, r in res.items():
+        out.append({"name": name, "processing": r.processing, "pd": _f(r.pd[:, 0], 3), "fa": _f(r.false_alarms, 3),
+                    "rmse_r": nan(r.rmse[:, 0, 0]), "crb_r": nan(r.crb[:, 0, 0]),
+                    "rmse_v": nan(r.rmse[:, 0, 1]), "crb_v": nan(r.crb[:, 0, 1]),
+                    "rmse_a": nan(r.rmse[:, 0, 2]), "crb_a": nan(r.crb[:, 0, 2])})
+    w0 = wfs[0]
+    reso = S.sensing_resolution(w0, _SN_FC)
+    return {"snr": _f(snr, 2), "res": out, "frames": int(frames), "target": [tg[0].range, tg[0].velocity, tg[0].angle],
+            "describe": w0.describe(), "fs_mhz": round(w0.sample_rate / 1e6, 3), "n": w0.n,
+            "gain": round(float(10 * np.log10(w0.n)), 1), "reso": {k: round(float(v), 3) for k, v in reso.items()}}
+
+
+def _sn_sidelobes(S, W, kind, scheme, activity, frames, seed):
+    kinds = ("ofdm", "dfts-ofdm", "cp-otfs", "otfs", "afdm", "ocdm")
+    rows, lag = [], None
+    for i, k in enumerate(kinds):
+        w = W.waveform(k, 64, 8, _SN_SCS)
+        th = S.ranging_sidelobes_theory(w, scheme, activity) * w.n
+        mc = S.ranging_sidelobes(w, scheme, frames, activity, rng=[seed, i]) * w.n
+        a2 = S.ranging_sidelobes_theory(w, kurtosis=2.0)[1:].mean() * w.n
+        a3 = S.ranging_sidelobes_theory(w, kurtosis=3.0)[1:].mean() * w.n
+        rows.append({"name": w.name, "kind": k, "theory": round(float(th[1:].mean()), 4) + 0.0,
+                     "mc": round(float(mc[1:].mean()), 4) + 0.0,
+                     "lags": int(th.size), "at2": round(float(a2), 4), "slope": round(float(a3 - a2), 4),
+                     "psl": None if th[1:].mean() < 1e-9 else round(float(10 * np.log10(th[0] / th[1:].mean())), 1)})
+        if k == kind:
+            lag = {"x": list(range(1, th.size)), "theory": _f(th[1:], 4), "mc": _f(mc[1:], 4), "name": w.name}
+    marks = [{"name": n, "mu4": round(S.symbol_kurtosis(sc, a), 3)} for n, sc, a in
+             (("QPSK", "qpsk", 1.0), ("16QAM", "16qam", 1.0), ("64QAM", "64qam", 1.0), ("256QAM", "256qam", 1.0),
+              ("Gaussian", "gaussian", 1.0), ("QPSK, half the symbols", "qpsk", 0.5))]
+    return {"rows": rows, "lag": lag, "mu4": round(S.symbol_kurtosis(scheme, activity), 3), "marks": marks,
+            "frames": int(frames), "n": 512, "scheme": scheme, "activity": activity}
+
+
+_SN_TGT = {"vehicle": ("vehicle", 0.0), "vehicle-5": ("vehicle-5", 0.0), "human": ("human", 0.0)}
+
+
+def _sn_isac(S, W, scenario, target, distance, speed_kmh, power_dbm, removal, p_fa, seed):
+    from propagon.antenna import AntennaArray
+    from propagon.isac import ISACSimulation, SensingNode, SensingTarget
+    w = W.waveform("ofdm", 256, 32, _SN_SCS)
+    fs = w.sample_rate
+    kind, alt = _SN_TGT[target]
+    h = {"UMi": 10.0, "UMa": 25.0, "RMa": 35.0}[scenario]
+    ang = np.deg2rad(20.0)
+    pos = [float(distance) * np.cos(ang), float(distance) * np.sin(ang), alt]
+    sim = ISACSimulation(scenario, _SN_FC, seed=seed)
+    trp = SensingNode([0, 0, h], "trp", array=AntennaArray.omni("V"))
+    tgt = SensingTarget(pos, kind, velocity=(-float(speed_kmh) / 3.6, 0, 0))
+    ch = sim.run(trp, None, [tgt], background=True)
+    noise = S.thermal_noise_dbm(fs, 7.0)
+    p, comp = S.isac_paths(ch, tx_power_dbm=float(power_dbm), noise_dbm=noise)
+    s = w.modulate(S.random_symbols("qpsk", w.n, np.random.default_rng([seed, 1])))
+    y = S.radar_echo(w, s, p, 1.0, rng=[seed, 2])
+    max_range = 300.0
+    Q = -(-w.n_samples // (w.n_sub + w.n_cp))
+    kw = {"max_range": max_range, "n_doppler": 2 * Q, "oversample": 2, "fc": _SN_FC}
+    rd0 = S.range_doppler(w, s, y, "matched", 1.0, **kw)
+    yc = S.remove_static(w, s, y, max_range=max_range)[0] if removal == "ls" else y
+    rd = S.range_doppler(w, s, yc, "matched", 1.0, mti=(removal == "mti"), **kw)
+    est = S.estimate_targets(w, s, yc, rd, S.detect_targets(rd, p_fa), _SN_FC, 1.0, p_fa=p_fa)
+    g = np.mean(np.abs(p.gain) ** 2, axis=0)
+    t_ = comp == 0
+    rr = S.C * np.asarray(p.delay) / 2
+    vv = -S.C * np.asarray(p.doppler) / (2 * _SN_FC)
+    it = np.flatnonzero(t_)
+    top = it[np.argsort(-g[it])[:12]] if it.size else it
+    link = ch.info["links"][0]
+    geo = float(np.linalg.norm(np.asarray(pos) - np.array([0, 0, h])))
+    radial = float(np.dot(np.asarray(tgt.velocity), (np.asarray(pos) - np.array([0, 0, h])) / geo))
+    hit = [e for e in est if abs(e.range - geo) < 6.0 and abs(e.velocity - radial) < 6.0]
+    vmax = 60.0
+    k = int(np.argmin(np.abs(rd.velocity - radial)))
+    nl = rd.power.shape[1]
+    cut = {"x": _f(rd.range, 2), "before": _f(rd0.snr_db[k], 2), "after": _f(rd.snr_db[k], 2),
+           "thr": _f(_sn_cut_threshold(S, rd, [k] * nl, range(nl), p_fa), 2), "v": round(float(rd.velocity[k]), 2)}
+    return {"before": _sn_map_out(rd0, vmax), "after": _sn_map_out(rd, vmax), "cut": cut,
+            "est": {"r": _f([e.range for e in est], 2), "v": _f([e.velocity for e in est], 2),
+                    "snr": _f([e.snr_db for e in est], 1)},
+            "truth": {"r": _f(rr[top], 2), "v": _f(vv[top], 2), "p": _f(10 * np.log10(np.maximum(g[top], 1e-30)), 1)},
+            "target_db": round(float(10 * np.log10(max(g[t_].sum(), 1e-30))), 1) if it.size else None,
+            "background_db": round(float(10 * np.log10(max(g[~t_].sum(), 1e-30))), 1),
+            "paths": int(p.n_paths), "target_paths": int(it.size), "los": bool(link["los_tx"]),
+            "range": round(geo, 2), "radial": round(radial, 2), "found": len(hit), "detections": len(est),
+            "peak_before": round(float(rd0.snr_db.max()), 1), "peak_after": round(float(rd.snr_db.max()), 1),
+            "median_before": round(float(np.median(rd0.snr_db)), 1), "median_after": round(float(np.median(rd.snr_db)), 1),
+            "noise_dbm": round(noise, 1), "describe": w.describe(), "fs_mhz": round(fs / 1e6, 3), "h": h,
+            "v_res": round(float(S.sensing_resolution(w, _SN_FC)["velocity_resolution"]), 2),
+            "kind": kind, "gain": round(float(10 * np.log10(w.n)), 1)}
+
+
+def sensing(what="map", scene="three", kind="ofdm", processing="matched", scheme="qpsk", grid="256x32", n_rx=4,
+            snr_db=-8.0, p_fa=1e-5, wset="main", frames=12, activity=1.0, scenario="UMi", target="vehicle",
+            distance=40.0, speed_kmh=72.0, power_dbm=40.0, removal="ls", seed=1):
+    """Link 3.0 module 2: sensing waveforms (joint communication and sensing), monostatic radar at 28 GHz with
+    120 kHz subcarriers on the frames of the 6G waveforms.
+
+    ``what="map"``: one data frame, a scene of targets (``scene``), the range-Doppler map of ``kind`` with
+    ``processing``, CFAR detections (``p_fa``), maximum-likelihood estimates against the truth and the
+    Cramer-Rao bound, and cuts through the weakest target with the threshold.  ``"accuracy"``: detection
+    probability and RMSE against the bound versus SNR for several waveforms (``wset``, ``frames``).
+    ``"sidelobes"``: the mean ranging sidelobe of random data per lag and per waveform, theory and Monte Carlo
+    (Liu et al., arXiv:2407.06691).  ``"isac"``: a TR 38.901 Clause 7.9 ISAC channel (a TRP senses one target
+    over the static background), the map before and after the static background is removed.
+    """
+    from propagon.link import sensing as S
+    from propagon.link import waveforms as W
+    t0 = time.time()
+    seed = int(seed)
+    p_fa = float(p_fa)
+    out = {"version": L.__version__, "what": what, "fc_ghz": _SN_FC / 1e9, "scs_khz": _SN_SCS / 1e3, "p_fa": p_fa}
+    if what == "map":
+        r = _sn_map(S, W, scene, kind, processing, scheme, grid, int(n_rx), float(snr_db), p_fa, seed)
+        out.update(scene=scene, kind=kind, processing=processing, scheme=scheme, n_rx=int(n_rx), snr=float(snr_db))
+    elif what == "accuracy":
+        r = _sn_accuracy(S, W, wset, scheme, processing, int(n_rx), int(min(max(int(frames), 1), 100)), p_fa, seed)
+        out.update(scheme=scheme, processing=processing, n_rx=int(n_rx))
+    elif what == "sidelobes":
+        r = _sn_sidelobes(S, W, kind, scheme, float(activity), int(min(max(int(frames), 20), 1000)), seed)
+    elif what == "isac":
+        r = _sn_isac(S, W, scenario, target, float(distance), float(speed_kmh), float(power_dbm), removal, p_fa, seed)
+        out.update(scenario=scenario, target=target, removal=removal, power=float(power_dbm))
+    else:
+        return {"error": f"unknown mode {what}"}
+    if "error" in r:
+        return r
+    out.update(r)
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out
