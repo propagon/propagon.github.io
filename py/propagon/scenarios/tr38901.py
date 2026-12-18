@@ -553,8 +553,10 @@ class InF(Scenario):
     ``variant`` selects the sub-scenario: ``"SL"`` (sparse clutter, low BS),
     ``"DL"`` (dense clutter, low BS), ``"SH"`` (sparse, high BS), ``"DH"``
     (dense, high BS) or ``"HH"`` (BS and UE above the clutter, always LOS).
-    ``hall`` is (length, width, height) in metres; the default is the
-    120 x 60 x 10 m hall of TR 38.901 Table 7.8-7. ``clutter_density`` (r),
+    ``hall`` is (length, width, height) in metres; the default is the small
+    120 x 60 x 10 m hall of TR 38.901 Table 7.8-7, which that table uses for
+    InF-SL and InF-DH (InF-DL and InF-SH calibrate in the 300 x 150 x 10 m hall,
+    ``hall=(300, 150, 10)``). ``clutter_density`` (r),
     ``clutter_size`` (d_clutter) and ``clutter_height`` (h_c) default to the
     Table 7.8-7 values for the variant.
     """
