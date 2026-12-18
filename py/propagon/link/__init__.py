@@ -3,8 +3,7 @@
 Powered by JuliaSpace LLC.
 
 Propagon Link has its own version line (``propagon.link.__version__``), separate from the
-channel model's. Link 1.0 is the NR physical layer in five modules; this release holds
-modules 1 to 4.
+channel model's. Link 1.0 is the NR physical layer in five modules, all in this release.
 
 Module 1, modulation and OFDM:
 
@@ -51,9 +50,17 @@ Module 4, receivers:
   max-log ML) and the codeword-to-layer mapping of TS 38.211 7.3.1.3;
 * :func:`run_coded` with ``estimator`` / ``detector`` and up to four layers, and
   :func:`run_estimation` for the accuracy of the channel estimate.
-"""
-__version__ = "0.4.0"
 
+Module 5, validation against the PUSCH performance requirements of TS 38.104 clause 8.2.1:
+
+* :mod:`~propagon.link.conformance` - the requirement tables, the fixed reference channels of
+  Annex A (each recomputed by :func:`~propagon.link.conformance.check_frc`), the fading
+  channels of Annex G, HARQ throughput (:func:`run_harq`) and :func:`validate`, which finds
+  the SNR where the simulated link reaches the required throughput.
+"""
+__version__ = "1.0.0"
+
+from . import conformance  # noqa: F401
 from .channel import (  # noqa: F401
                          apply_channel_freq,
                          apply_channel_time,
@@ -63,6 +70,16 @@ from .channel import (  # noqa: F401
                          frequency_channel,
                          snr_to_n0,
                          time_taps,
+)
+from .conformance import (  # noqa: F401
+                         FRC,
+                         Requirement,
+                         ThroughputResult,
+                         ValidationResult,
+                         conformance_channel,
+                         pusch_requirements,
+                         run_harq,
+                         validate,
 )
 from .control import (  # noqa: F401
                          dci_code,

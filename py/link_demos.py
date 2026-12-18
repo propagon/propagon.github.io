@@ -594,3 +594,41 @@ def receivers(what="estimation", channel="TDL-C", ds_ns=300.0, speed_kmh=30.0, m
                        "peak": round(info.tbs / (1e-3 / (scs / 15)) / 1e6, 2)}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+_RECEIVERS = {"lmmse": "lmmse", "ls": "ls", "perfect": "perfect"}
+
+
+def validation(req="8.2.1.2-1:0", n_tb=20, receiver="lmmse", seed=1):
+    """Module 5: one PUSCH performance requirement of TS 38.104 (Tables 8.2.1.2-x), simulated
+    live: the FRC recomputed, the HARQ throughput over the Annex G channel from 6 dB below the
+    required SNR up to it, the SNR where it reaches the required fraction and the margin."""
+    from propagon.link import conformance as V
+
+    t0 = time.time()
+    table, i = str(req).split(":")
+    r = V.pusch_requirements(table)[int(i)]
+    if r.frc_mismatch:
+        return {"error": r.frc_mismatch}
+    n_tb = int(min(max(int(n_tb), 4), 200))
+    car, ch = V.pusch_slot(r)
+    snr = np.round(r.snr_db + np.arange(-6.0, 0.01, 1.0), 2)
+    res = V.run_harq(car, ch, r.frc.qm, r.frc.rate, snr, channel=r.channel, n_rx=r.n_rx, n_tb=n_tb,
+                     estimator=_RECEIVERS.get(str(receiver), "lmmse"), rng=np.random.default_rng([int(seed), 5]))
+    frac = r.fraction / 100
+    s = res.snr_at(frac)
+    at = float(res.throughput[-1])
+    chk = V.check_frc(r.frc)
+    f = r.frc
+    return {"version": L.__version__, "req": r.as_dict(),
+            "frc": {"name": f.name, "table": f.table, "layers": f.layers, "n_rb": f.n_rb, "scs": f.scs_khz,
+                    "symbols": f.n_symbols, "dmrs_symbols": f.n_dmrs_symbols, "qm": f.qm, "rate": f.code_rate_1024,
+                    "check": {k: [int(a), int(b)] for k, (a, b) in chk.items() if a is not None},
+                    "notes": [list(n) for n in f.notes]},
+            "snr": _f(snr, 2), "tput": _f(res.throughput, 4), "bler1": _f(res.bler_first, 4),
+            "resid": _f(res.residual_bler, 4), "tx": _f(res.transmissions, 3),
+            "crossing": None if np.isnan(s) else (None if s == -np.inf else round(float(s), 2)),
+            "below": bool(s == -np.inf), "margin": None if not np.isfinite(s) else round(float(r.snr_db - s), 2),
+            "at_req": round(at, 4), "passed": bool(at >= frac), "fraction": r.fraction,
+            "tbs": res.tbs, "G": res.G, "code_blocks": res.code_blocks, "n_tb": n_tb, "receiver": str(receiver),
+            "doppler": res.settings["max_doppler_hz"], "ms": int(1000 * (time.time() - t0))}

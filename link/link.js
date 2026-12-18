@@ -233,3 +233,100 @@ runner('rx-run', async () => {
     { name: 'LMMSE', x: sn.k, y: sn.lmmse, color: C2 },
     { name: 'DM-RS blocks', x: sn.pilots.k, y: sn.pilots.db, scatter: true, color: '#fbb315' }] });
 });
+
+// --- Module 5: validation against the PUSCH requirements of TS 38.104 ------------------------------
+const VA_COL = { 'TDLA30-10': '#338ced', 'TDLB100-400': '#e76624', 'TDLC300-100': '#00a888' };
+const VA_NAME = { 'TDLA30-10': 'TDLA30, 10 Hz', 'TDLB100-400': 'TDLB100, 400 Hz', 'TDLC300-100': 'TDLC300, 100 Hz' };
+let VA_REPORT = null;
+const vaKey = d => d.table + ':' + d.index;
+const sgn = v => (v > 0 ? '+' : '') + v.toFixed(2);
+const vaSetup = d => `${d.n_tx}Tx ${d.n_rx}Rx · ${d.channel} · ${d.mod} ${d.rate}/1024`;
+
+function vaScatter(host, rows) {           // simulated against required SNR, one point per requirement
+  host.innerHTML = '';
+  const W = 640, H = 430, m = { l: 58, r: 14, t: 12, b: 50 };
+  const all = rows.flatMap(d => [d.req, d.sim]).filter(v => v != null);
+  const lo = Math.floor(Math.min(...all) / 5) * 5, hi = Math.ceil(Math.max(...all) / 5) * 5;
+  const X = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r), Y = v => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+  const wrap = document.createElement('div'); wrap.style.position = 'relative'; host.appendChild(wrap);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Simulated against required SNR for each requirement' }, wrap);
+  for (let t = lo; t <= hi + 1e-9; t += 5) {
+    sv('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, svg);
+    sv('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = t;
+    sv('line', { x1: X(t), x2: X(t), y1: H - m.b, y2: H - m.b + 5, class: 'axis' }, svg);
+    sv('text', { x: X(t), y: H - m.b + 18, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = t;
+  }
+  sv('line', { x1: X(lo), y1: Y(lo), x2: X(hi), y2: Y(hi), stroke: '#cfd6df', 'stroke-opacity': 0.6, 'stroke-dasharray': '6 4', 'stroke-width': 1.5 }, svg);
+  const ang = -Math.atan2(H - m.t - m.b, W - m.l - m.r) * 180 / Math.PI, ux = X(lo + 0.3 * (hi - lo)), uy = Y(lo + 0.3 * (hi - lo)) - 8;
+  sv('text', { x: ux, y: uy, transform: `rotate(${ang} ${ux} ${uy})`, 'text-anchor': 'middle', class: 'dl' }, svg).textContent = 'requirement (same SNR)';
+  sv('text', { x: W - m.r - 8, y: H - m.b - 10, 'text-anchor': 'end', class: 'lab' }, svg).textContent = 'below the line: less SNR than required';
+  sv('text', { x: (m.l + W - m.r) / 2, y: H - 10, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'Required SNR in TS 38.104 (dB)';
+  const yc = (m.t + H - m.b) / 2;
+  sv('text', { x: 14, y: yc, transform: `rotate(-90 14 ${yc})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'SNR Propagon Link needs (dB)';
+  const pts = rows.filter(d => d.sim != null).map(d => ({ d, x: X(d.req), y: Y(d.sim) }));
+  pts.forEach(p => sv('circle', { cx: p.x, cy: p.y, r: p.d.n_tx > 1 ? 5.5 : 4.5, fill: VA_COL[p.d.channel] || '#cfd6df', 'fill-opacity': p.d.n_tx > 1 ? 0.55 : 0.95,
+    stroke: p.d.passed ? '#0a0c0f' : '#ff6b6b', 'stroke-width': p.d.passed ? 1 : 2.5 }, svg));
+  const lg = document.createElement('div'); lg.className = 'legend';
+  lg.innerHTML = Object.keys(VA_COL).map(c => `<span><i style="background:${VA_COL[c]};height:10px;width:10px;border-radius:50%"></i>${VA_NAME[c]}</span>`).join('') +
+    '<span>faint: 2 to 4 layers</span>';
+  host.appendChild(lg);
+  const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);
+  const near = ev => { const R = svg.getBoundingClientRect(), px = (ev.clientX - R.left) * W / R.width, py = (ev.clientY - R.top) * H / R.height;
+    let best = null, bd = 14 * 14; for (const p of pts) { const dd = (p.x - px) ** 2 + (p.y - py) ** 2; if (dd < bd) { bd = dd; best = p; } } return [best, R]; };
+  svg.addEventListener('mousemove', ev => {
+    const [p, R] = near(ev);
+    if (!p) { tip.style.display = 'none'; return; }
+    const d = p.d;
+    tip.innerHTML = `<b>Table ${d.table}</b><br>${vaSetup(d)}<br>${d.frc}, ${d.bw} MHz, ${d.scs} kHz, type ${d.mapping}<br>` +
+      `Required ${d.req} dB · Propagon ${d.sim.toFixed(2)} dB<br>Margin ${sgn(d.margin)} dB · ${d.passed ? 'met' : 'not met'}`;
+    tip.style.display = 'block'; tip.style.left = Math.min(ev.clientX - R.left + 14, R.width - 240) + 'px'; tip.style.top = (ev.clientY - R.top + 10) + 'px';
+  });
+  svg.addEventListener('mouseleave', () => tip.style.display = 'none');
+  svg.addEventListener('click', ev => { const [p] = near(ev); if (p && $('va-req').querySelector(`option[value="${vaKey(p.d)}"]`)) $('va-req').value = vaKey(p.d); });
+}
+
+fetch('validation.json').then(r => r.json()).then(rep => {
+  VA_REPORT = rep;
+  const res = rep.results, met = res.filter(d => d.passed).length;
+  const mg = res.map(d => d.margin).filter(v => v != null).sort((a, b) => a - b);
+  const med = mg.length % 2 ? mg[(mg.length - 1) / 2] : (mg[mg.length / 2 - 1] + mg[mg.length / 2]) / 2;
+  $('va-ntb').textContent = rep.n_tb;
+  kpi('va-rkpi', [[rep.frcs.reproduced + ' of ' + rep.frcs.total, 'FRCs of Annex A reproduced (TBS, CRCs, code blocks, bits per slot)'],
+    [met + ' of ' + res.length, 'requirements met'], [mg[0].toFixed(1) + ' to ' + mg[mg.length - 1].toFixed(1) + ' dB', 'margin to the requirement (median ' + med.toFixed(1) + ' dB)'],
+    [rep.n_tb, 'transport blocks per SNR'], ['Link ' + rep.link_version, 'report']]);
+  $('va-t0').textContent = `Report: SNR at the required throughput, ${res.length} requirements`;
+  vaScatter($('va-sc'), res);
+  $('va-sum').textContent = `All ${res.length} results of the report`;
+  $('va-rtab').innerHTML = '<table><thead><tr><th>Table</th><th>Antennas</th><th>Channel</th><th>FRC</th><th>Modulation</th><th>TBS (bits)</th><th>Throughput</th><th>Required (dB)</th><th>Propagon (dB)</th><th>Margin (dB)</th><th>Result</th></tr></thead><tbody>' +
+    res.map(d => `<tr><td>${d.table}</td><td>${d.n_tx}Tx ${d.n_rx}Rx</td><td>${d.channel}</td><td>${d.frc}</td><td>${d.mod} ${d.rate}/1024</td><td>${d.tbs.toLocaleString()}</td><td>${d.fraction} %</td><td>${d.req}</td><td>${d.sim == null ? 'n/a' : d.sim.toFixed(2)}</td><td>${d.margin == null ? 'n/a' : sgn(d.margin)}</td><td>${d.passed ? 'met' : 'not met'}</td></tr>`).join('') + '</tbody></table>';
+}).catch(e => { $('va-rkpi').textContent = 'The report did not load: ' + e.message; });
+
+runner('va-run', async () => {
+  const key = $('va-req').value;
+  const r = await linkCall('validation', { req: key, n_tb: num('va-n'), receiver: $('va-rcv').value });
+  if (r.error) { kpi('va-kpi', [['Not run', r.error]]); ['va-c1', 'va-tab'].forEach(id => $(id).innerHTML = ''); return; }
+  const q = r.req, fr = r.fraction, rep = VA_REPORT && VA_REPORT.results.find(d => vaKey(d) === key);
+  const rcv = { lmmse: 'LMMSE estimate', ls: 'LS estimate', perfect: 'perfect channel' }[r.receiver];
+  const cr = r.crossing == null ? (r.below ? 'below ' + r.snr[0] + ' dB' : 'not reached') : r.crossing.toFixed(2) + ' dB';
+  const ok = Object.values(r.frc.check).filter(([a, b]) => a === b).length, nchk = Object.keys(r.frc.check).length;
+  kpi('va-kpi', [[q.snr_db + ' dB', 'required for ' + fr + ' % (Table ' + q.table + ')'], [cr, 'Propagon Link, ' + rcv + ', ' + r.n_tb + ' blocks'],
+    [r.margin == null ? 'n/a' : sgn(r.margin) + ' dB', 'margin' + (rep && rep.margin != null ? ' (report: ' + sgn(rep.margin) + ' dB)' : '')],
+    [(100 * r.at_req).toFixed(0) + ' %', 'throughput at the required SNR: ' + (r.passed ? 'met' : 'not met')],
+    [r.tbs.toLocaleString(), 'TBS, ' + r.code_blocks + ' code block' + (r.code_blocks > 1 ? 's' : '') + ', ' + r.G.toLocaleString() + ' coded bits per slot'],
+    [ok + ' of ' + nchk, 'FRC fields reproduced'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const x0 = r.snr[0] - 0.5, x1 = r.snr[r.snr.length - 1] + 0.5;
+  const ser = [{ name: 'live, ' + r.n_tb + ' blocks', x: r.snr, y: r.tput.map(v => 100 * v), markers: true, color: '#338ced' }];
+  if (rep) {
+    const k = rep.snr.map((s, j) => j).filter(j => rep.snr[j] >= x0 && rep.snr[j] <= x1);
+    ser.push({ name: 'report, ' + VA_REPORT.n_tb + ' blocks', x: k.map(j => rep.snr[j]), y: k.map(j => 100 * rep.tput[j]), dash: true, color: '#9aa3ae' });
+  }
+  ser.push({ name: fr + ' % of maximum', x: [x0, x1], y: [fr, fr], dash: true, color: '#fbb315' });
+  ser.push({ name: 'required SNR', x: [q.snr_db, q.snr_db], y: [0, 100], color: '#ff6b6b' });
+  ser.push({ name: 'requirement: ' + fr + ' % at ' + q.snr_db + ' dB', x: [q.snr_db], y: [fr], markers: true, color: '#ff6b6b' });   // 5 series: legend only
+  $('va-t1').textContent = `Live run: ${q.n_tx}Tx ${q.n_rx}Rx, ${q.channel}, ${q.modulation} ${q.code_rate_1024}/1024, ${q.bandwidth_mhz} MHz, ${q.scs_khz} kHz`;
+  lineChart($('va-c1'), { xLabel: 'SNR (dB)', yLabel: 'Throughput (% of maximum)', unit: '%', xRange: [x0, x1], yRange: [0, 100], series: ser });
+  const F = { payload: 'Payload (TBS)', tbs_slot_grid: 'TBS from the slot grid', tb_crc: 'Transport block CRC', n_code_blocks: 'Code blocks', k_prime: "Code block size K'", cb_crc: 'Code block CRC', bits_per_slot: 'Coded bits per slot', re_per_slot: 'Data REs per slot (all layers)' };
+  $('va-tab').innerHTML = `<table><thead><tr><th>${r.frc.name} (Table ${r.frc.table})</th><th>TS 38.104 Annex A</th><th>Propagon Link</th><th></th></tr></thead><tbody>` +
+    Object.entries(r.frc.check).map(([k, [a, b]]) => `<tr><td>${F[k] || k}</td><td>${a.toLocaleString()}</td><td>${b.toLocaleString()}</td><td>${a === b ? 'same' : 'differs'}</td></tr>`).join('') +
+    `<tr><td>Slot</td><td colspan="3">${r.frc.layers} layer${r.frc.layers > 1 ? 's' : ''}, ${r.frc.n_rb} RB at ${r.frc.scs} kHz, ${r.frc.symbols} symbols with ${r.frc.dmrs_symbols} DM-RS, Doppler ${r.doppler} Hz, HARQ RV 0, 2, 3, 1, retransmissions 8 slots apart</td></tr></tbody></table>`;
+});
