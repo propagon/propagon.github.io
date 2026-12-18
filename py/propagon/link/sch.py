@@ -197,6 +197,24 @@ class SCHResult:
     layout: SCHLayout
 
 
+def sch_combine(llr, A: int, R, Qm: int, n_layers: int = 1, rv: int = 0, tbs_lbrm=None,
+                buffer=None) -> np.ndarray:
+    """Add the LLRs (..., G) of one transmission to the soft buffer (..., C, N) without decoding:
+    the rate recovery of :func:`sch_decode`, for the repetitions of a transport block that the
+    receiver combines before it decodes (PUSCH repetition, slot aggregation)."""
+    y = np.asarray(llr, dtype=np.float64)
+    lead, G = y.shape[:-1], y.shape[-1]
+    y = y.reshape(-1, G)
+    B = y.shape[0]
+    lay = sch_layout(A, R, G, Qm, n_layers, tbs_lbrm)
+    starts = np.concatenate([[0], np.cumsum(lay.E)])
+    buf = None if buffer is None else np.asarray(buffer, dtype=np.float64).reshape(B, lay.C, lay.N)
+    soft = np.stack([ldpc_rate_recover(y[:, starts[r]:starts[r + 1]], rv, Qm, lay.bg, lay.Z, lay.n_filler,
+                                       lay.ncb, None if buf is None else buf[:, r]) for r in range(lay.C)],
+                    axis=1)
+    return soft.reshape(lead + (lay.C, lay.N))
+
+
 def sch_decode(llr, A: int, R, Qm: int, n_layers: int = 1, rv: int = 0, tbs_lbrm=None, buffer=None,
                max_iter: int = 20, algorithm: str = "bp", **kw) -> SCHResult:
     """Decode LLRs (..., G) of one transport block transmission.

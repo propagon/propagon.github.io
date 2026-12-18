@@ -40,6 +40,11 @@ class ChannelEstimate:
     expected error variance of each entry per layer (from the noise only: interpolation
     error of a fast-changing channel comes on top), ``pilots`` the block estimates of every
     layer for plots: ``{"k": centres, "l": occasion centres, "h": (n_rx, n_occasions, n_blocks)}``.
+    ``occasions`` (with ``estimate_channel(..., occasions=True)``) holds, per layer, the
+    frequency-filtered estimate of every DM-RS occasion before time interpolation:
+    ``{"l": occasion centres, "H": (n_rx, n_occasions, n_sc_alloc), "err": (n_occasions,
+    n_sc_alloc), "k": allocated subcarriers}``.  ``frequency_offset`` (Hz) is the carrier
+    frequency offset a bundled estimate assumed (:func:`estimate_bundle`).
     """
 
     H: np.ndarray
@@ -47,6 +52,8 @@ class ChannelEstimate:
     err_var: np.ndarray
     pilots: list = field(default_factory=list)
     method: str = "lmmse"
+    occasions: list = field(default_factory=list)
+    frequency_offset: float = 0.0
 
     def nmse(self, H_true) -> float:
         """Normalised mean squared error against the true channel over the allocation."""
@@ -307,7 +314,8 @@ def delay_profile(block, n0: float, scs: float, max_delay: float, groups=None):
 
 def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lmmse",
                      time: str = "linear", delay_spread: float | None = None,
-                     max_delay: float | None = None, prg: int | None = None) -> ChannelEstimate:
+                     max_delay: float | None = None, prg: int | None = None,
+                     occasions: bool = False) -> ChannelEstimate:
     """Estimate the channel of every layer on the whole allocation from the received grid.
 
     ``y`` is ``(n_rx, n_sc, n_symbols)`` (after the OFDM receiver), ``sg`` the slot as
@@ -322,7 +330,8 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
     ``prg`` (PRBs) is the PRB bundling of TS 38.214 5.1.2.3: the precoder may change from one
     precoding resource block group to the next (PRGs of ``prg`` PRBs aligned to common RB 0),
     so the estimate of each PRG uses only its own DM-RS, and the measured delay profile
-    averages the profiles of the PRGs, each from its own blocks.
+    averages the profiles of the PRGs, each from its own blocks.  ``occasions`` keeps the
+    estimate of every DM-RS occasion before time interpolation (for :func:`estimate_bundle`).
     """
     y = np.asarray(y)
     if y.ndim == 2:
@@ -344,6 +353,7 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
     err = np.zeros(sg.n_layers)
     t_cp = c.cp_samples(1) / c.sample_rate
     model = delay_spread is not None or max_delay is not None
+    occ = []
 
     for j, b in enumerate(per_layer):
         kc, h, g = b["k"], b["h"], b["g"]                        # h (R, n_occ, nb)
@@ -388,4 +398,116 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
         Ht = np.einsum("so,rok->skr", Wt, Hf)                    # (n_sym, n_k, R)
         H[S:S + ls_.size, ks[0]:ks[-1] + 1, :, j] = Ht
         err[j] = float(np.mean((Wt ** 2) @ ef))
-    return ChannelEstimate(H=H, n0=n0, err_var=err, pilots=per_layer, method=method)
+        if occasions:
+            occ.append({"l": np.asarray(b["l"], float), "H": Hf, "err": ef, "k": ks})
+    return ChannelEstimate(H=H, n0=n0, err_var=err, pilots=per_layer, method=method, occasions=occ)
+
+
+def _bessel_j0(x):
+    """J0(x) = (1/pi) int_0^pi cos(x sin t) dt (Simpson's rule, exact to ~1e-12 for |x| < 60)."""
+    t = np.linspace(0.0, np.pi, 257)
+    w = np.ones(t.size)
+    w[1:-1:2], w[2:-1:2] = 4.0, 2.0
+    x = np.asarray(x, float)
+    return (np.cos(np.multiply.outer(x, np.sin(t))) @ w) * (t[1] - t[0]) / (3 * np.pi)
+
+
+def estimate_bundle(ys, sg: SlotGrid, slots, max_doppler: float, n0: float | None = None,
+                    method: str = "lmmse", delay_spread: float | None = None,
+                    frequency_offset=None) -> list:
+    """Joint channel estimate over a DM-RS bundling window (TS 38.214 6.1.7).
+
+    With DM-RS bundling the UE keeps phase continuity and power consistency over the slots of
+    the time-domain window, so the receiver can filter the DM-RS of all of them together.
+    ``ys`` are the received grids ``(n_rx, n_sc, n_symbols)`` of the window's slots, all with
+    the slot ``sg``, and ``slots`` their slot indices (the slots need not be consecutive).  Each
+    DM-RS occasion is first estimated over frequency as :func:`estimate_channel` does (one noise
+    variance for the window, the mean of the slots' estimates); the occasions of all slots
+    are then combined over time with the Wiener filter of the classical (Jakes) Doppler
+    spectrum, ``R(dt) = J0(2 pi f_D dt)``, for ``max_doppler`` f_D (Hz; the receiver is
+    assumed to know it), instead of the linear interpolation within each slot.
+
+    ``frequency_offset`` (Hz) is a carrier frequency offset that is left on the signal, such as
+    the residual of a satellite UE's Doppler pre-compensation: the channel then rotates by
+    ``e^{j 2 pi f_o t}`` and its time correlation becomes ``J0(2 pi f_D dt) e^{j 2 pi f_o dt}``,
+    which the filter uses.  ``"estimate"`` measures it from the DM-RS first
+    (:func:`estimate_frequency_offset`).  Without it a bundle longer than the offset's
+    coherence (a few tens of Hz over 4 to 8 slots) averages channel estimates of different
+    phase and loses more than it gains.
+
+    Returns one :class:`ChannelEstimate` per slot; ``err_var`` is the filter's error variance
+    under that model (noise and time interpolation), averaged over the data symbols.
+    """
+    ys = [np.asarray(y)[None] if np.asarray(y).ndim == 2 else np.asarray(y) for y in ys]
+    c = sg.carrier
+    if n0 is None:
+        n0 = float(np.mean([estimate_noise(y, sg, ls_blocks(y, sg)) for y in ys]))
+    ests = [estimate_channel(y, sg, n0=n0, method=method, delay_spread=delay_spread, occasions=True)
+            for y in ys]
+    if isinstance(frequency_offset, str):
+        if frequency_offset != "estimate":
+            raise ValueError("frequency_offset must be a number (Hz), None or 'estimate'")
+        frequency_offset = estimate_frequency_offset(ests, sg, slots)
+    fo = 0.0 if frequency_offset is None else float(frequency_offset)
+    slot_s = 1e-3 / (c.scs_khz / 15)
+    t_sym = c.symbol_times(1, where="centre")
+    S = sg.channel.start_symbol
+    ls_ = np.arange(S, S + sg.n_symbols)
+    t_out = np.concatenate([s * slot_s + t_sym[ls_] for s in slots])           # data symbols of the window
+    out = [ChannelEstimate(H=np.zeros_like(e.H), n0=n0, err_var=np.zeros(sg.n_layers), pilots=e.pilots,
+                           method=method + "+bundle", frequency_offset=fo) for e in ests]
+    for j in range(sg.n_layers):
+        oc = [e.occasions[j] for e in ests]
+        ks = oc[0]["k"]
+        t_occ = np.concatenate([s * slot_s + np.interp(o["l"], np.arange(t_sym.size), t_sym)
+                                for s, o in zip(slots, oc)])
+        Hf = np.concatenate([o["H"] for o in oc], axis=1)                      # (R, n_occ_all, K)
+        ef = np.concatenate([o["err"] for o in oc], axis=0)                    # (n_occ_all, K)
+        P = max(float(np.mean(np.abs(Hf) ** 2) - np.mean(ef)), 0.1 * float(np.mean(np.abs(Hf) ** 2)), 1e-30)
+        e_rel = ef.mean(axis=1) / P                                            # one filter for all subcarriers
+        dpp = t_occ[:, None] - t_occ[None, :]
+        dtp = t_out[:, None] - t_occ[None, :]
+        Rpp = _bessel_j0(2 * np.pi * max_doppler * np.abs(dpp)) * np.exp(2j * np.pi * fo * dpp)
+        Rtp = _bessel_j0(2 * np.pi * max_doppler * np.abs(dtp)) * np.exp(2j * np.pi * fo * dtp)
+        A = Rpp + np.diag(e_rel)
+        W = np.linalg.solve(A.T, Rtp.T).T                                      # (n_out, n_occ_all)
+        mse = P * np.clip(1.0 - np.real(np.sum(W * Rtp.conj(), axis=1)), 0.0, None)
+        Ht = np.einsum("so,rok->skr", W, Hf)
+        n = ls_.size
+        for i, est in enumerate(out):
+            est.H[S:S + n, ks[0]:ks[-1] + 1, :, j] = Ht[i * n:(i + 1) * n]
+            est.err_var[j] = float(np.mean(mse[i * n:(i + 1) * n]))
+    return out
+
+
+def estimate_frequency_offset(ests, sg: SlotGrid, slots) -> float:
+    """Carrier frequency offset (Hz) from the DM-RS occasions of one or more slots.
+
+    ``ests`` are :class:`ChannelEstimate` of the slots with ``occasions`` kept (as
+    :func:`estimate_channel` returns with ``occasions=True``) and ``slots`` their slot indices.
+    The phase advance between DM-RS occasions within a slot, summed over subcarriers, antennas
+    and slots, gives a coarse estimate (unambiguous to half the inverse of their spacing, about
+    780 Hz for 15 kHz and DM-RS symbols 2 and 11); the advance from one slot to the next at the
+    same DM-RS symbol, after removing it, refines it (only with two or more slots).  A Doppler
+    spectrum symmetric about zero, such as the classical one of the fading, does not bias it.
+    """
+    c = sg.carrier
+    slot_s = 1e-3 / (c.scs_khz / 15)
+    t_sym = c.symbol_times(1, where="centre")
+    z_in, dt_in = 0j, []
+    for e in ests:
+        for o in e.occasions:
+            H, t = o["H"], np.interp(o["l"], np.arange(t_sym.size), t_sym)
+            for a in range(H.shape[1] - 1):
+                z_in += np.sum(np.conj(H[:, a]) * H[:, a + 1])
+                dt_in.append(t[a + 1] - t[a])
+    f = float(np.angle(z_in) / (2 * np.pi * np.mean(dt_in))) if dt_in else 0.0
+    if len(ests) > 1:
+        z, Ts = 0j, []
+        for i in range(len(ests) - 1):
+            T = (slots[i + 1] - slots[i]) * slot_s
+            for o0, o1 in zip(ests[i].occasions, ests[i + 1].occasions):
+                z += np.sum(np.conj(o0["H"]) * o1["H"]) * np.exp(-2j * np.pi * f * T)
+            Ts.append(T)
+        f += float(np.angle(z) / (2 * np.pi * np.mean(Ts)))
+    return f

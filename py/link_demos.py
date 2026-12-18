@@ -2462,3 +2462,365 @@ def neural(what="speed", scheme="16qam", model="A", ds_ns=100.0, dmrs=0, snr_db=
         return {"error": f"unknown mode {what}"}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --- Link 3.0 module 4 (Link 3.0.0): satellite links ----------------------------------------------------
+_NT_ALT = {"300": 300e3, "600": 600e3, "1200": 1200e3, "8000": 8000e3}
+
+
+def _nt_req(key):
+    from propagon.link import ntn as NT
+    table, i = str(key).split(":")
+    return NT.pusch_requirements(table)[int(i)]
+
+
+def _nt_live(NT, key, n_tb, receiver, seed):
+    """One TS 38.108 requirement simulated live, from 7 dB below the required SNR up to it."""
+    from propagon.link.conformance import check_frc
+    r = _nt_req(key)
+    n_tb = int(min(max(int(n_tb), 4), 200))
+    snr = np.round(r.snr_db + np.arange(-7.0, 0.01, 1.0), 2)
+    res = NT.run(r, snr, n_tb=n_tb, rng=np.random.default_rng([int(seed), 6]),
+                 estimator=_RECEIVERS.get(str(receiver), "lmmse"))
+    rep = r.target_bler is not None
+    target = r.target_bler if rep else r.fraction / 100
+    s = NT.snr_at_bler(res, target) if rep else res.snr_at(target)
+    at = float(res.residual_bler[-1] if rep else res.throughput[-1])
+    chk = check_frc(r.frc)
+    f = r.frc
+    return {"req": r.as_dict(), "kind": r.kind, "target": r.target,
+            "frc": {"name": f.name, "table": f.table, "n_rb": f.n_rb, "scs": f.scs_khz, "symbols": f.n_symbols,
+                    "dmrs_symbols": f.n_dmrs_symbols, "qm": f.qm, "rate": f.code_rate_1024,
+                    "check": {k: [int(a), int(b)] for k, (a, b) in chk.items() if a is not None}},
+            "snr": _f(snr, 2), "tput": _f(res.throughput, 4), "bler1": _f(res.bler_first, 4),
+            "resid": _f(res.residual_bler, 4), "tx": _f(res.transmissions, 3),
+            "crossing": None if np.isnan(s) else (None if s == -np.inf else round(float(s), 2)),
+            "below": bool(s == -np.inf), "margin": None if not np.isfinite(s) else round(float(r.snr_db - s), 2),
+            "at_req": round(at, 4), "passed": bool(at <= target if rep else at >= target),
+            "tbs": int(res.tbs), "G": int(res.G), "code_blocks": int(res.code_blocks), "n_tb": n_tb,
+            "receiver": str(receiver), "doppler": res.settings["max_doppler_hz"], "aggregation": r.aggregation,
+            "bundling": r.bundling, "rv": res.settings["rv"][:4 * r.aggregation]}
+
+
+def _nt_pass(NT, altitude_km, max_el, fc_ghz, update_ms, hold, ppm, ue, gnss_m):
+    alt = _NT_ALT.get(str(altitude_km), 600e3)
+    fc = float(fc_ghz) * 1e9
+    T = NT.visible_time(alt, float(max_el), 10.0)
+    times = np.linspace(-T, T, 241)
+    v, known = (float(x) for x in str(ue).split(","))
+    link = NT.service_link(alt, fc, times=times, max_elevation_deg=float(max_el), ue_velocity=(v, 0.0, 0.0))
+    kw = dict(gnss_error_m=float(gnss_m), ephemeris_error_m=float(gnss_m), ephemeris_velocity_error_mps=0.01 * float(gnss_m),
+              rng=1, ue_velocity_known=bool(known), frequency_error_ppm=float(ppm))
+    p = NT.precompensate(link, update_interval_s=float(update_ms) / 1e3, hold=str(hold), **kw)
+    rows = []
+    for name, u, h in [("continuous", 0.0, "zero"), ("every 10 ms, held", 0.01, "zero"), ("every 100 ms, held", 0.1, "zero"),
+                       ("every 1 s, held", 1.0, "zero"), ("every 1 s, extrapolated", 1.0, "linear")]:
+        q = NT.precompensate(link, update_interval_s=u, hold=h, **kw).summary()
+        rows.append({"case": name, "cfo": round(q["max_abs_cfo_hz"], 1), "rms": round(q["rms_cfo_hz"], 1),
+                     "timing": round(q["max_abs_timing_us"], 3)})
+    s = p.summary()
+    return {"t": _f(times, 2), "el": _f(link.elevation_deg, 2), "doppler_khz": _f(link.doppler_hz / 1e3, 3),
+            "rate": _f(link.doppler_rate_hz_s, 2), "rtt_ms": _f(link.rtt_s * 1e3, 3),
+            "cfo": _f(p.residual_cfo_hz, 2), "timing_us": _f(p.residual_timing_s * 1e6, 4),
+            "summary": {k: round(float(x), 3) for k, x in s.items()}, "rows": rows,
+            "visible_s": round(2 * T, 1), "fc": fc, "altitude_km": alt / 1e3, "max_el": float(max_el),
+            "ppm_of_fc": round(float(np.max(np.abs(link.doppler_hz))) / fc * 1e6, 2)}
+
+
+def _nt_bundle(NT, snr_db, fd_hz, n, seed):
+    """Channel estimation over a bundle of four slots (G-FR1-NTN-A3-7, 6 PRBs, one antenna, NTN-TDLA100
+    delays) with a residual frequency offset: per slot, bundled ignoring the offset, bundled with the
+    offset estimated from the DM-RS, bundled with it known."""
+    from propagon.link import channel as _ch
+    from propagon.link.conformance import _freq_response, pusch_slot
+    from propagon.link.dmrs import slot_grid
+    from propagon.link.estimation import estimate_bundle, estimate_channel
+    from propagon.link.modulation import modulate, random_bits
+    req = NT.pusch_requirements("8.2.5.2-1", n_rx=1)[0]
+    car, ch = pusch_slot(req.frc, mapping="A")
+    sg = slot_grid(car, ch)
+    tdl, _ = NT.ntn_channel("NTN-TDLA100-200")
+    t_sym = car.symbol_times(1, where="centre")
+    K = 4
+    times = np.concatenate([a * 1e-3 + t_sym for a in range(K)])
+    f = car.subcarrier_frequencies()
+    n0 = 10 ** (-float(snr_db) / 10)
+    offs = np.array([0.0, 25.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0])
+    keys = ("slot", "ignored", "estimated", "known")
+    err = {k: np.zeros(offs.size) for k in keys}
+    fo_hat = np.zeros((offs.size, int(n)))
+    dm = np.zeros(14, bool)
+    dm[list(sg.dmrs_symbols)] = True
+    for b in range(int(n)):
+        rng = np.random.default_rng([int(seed), 11, b])
+        c0 = tdl.channel(times=times, max_doppler=float(fd_hz), n_rx=1, n_tx=1, rng=rng).coeff
+        xs = [modulate(random_bits(sg.n_data_re * 2, rng), "qpsk") for _ in range(K)]
+        ws = [rng.standard_normal((2, 1, f.size, 14)) for _ in range(K)]
+        for i, fo in enumerate(offs):
+            c = c0 * np.exp(2j * np.pi * fo * times)[:, None, None, None]
+            ys, Hs = [], []
+            for a in range(K):
+                H = _freq_response(c[a * 14:(a + 1) * 14], tdl.taps()[0], f)
+                y = _ch.apply_channel_freq(sg.map(xs[a][None]), H)
+                ys.append(y + np.sqrt(n0 / 2) * (ws[a][0] + 1j * ws[a][1]))
+                Hs.append(H[..., 0])                                  # (14, K, R)
+            ests = {"slot": [estimate_channel(y, sg) for y in ys],
+                    "ignored": estimate_bundle(ys, sg, list(range(K)), float(fd_hz)),
+                    "estimated": estimate_bundle(ys, sg, list(range(K)), float(fd_hz), frequency_offset="estimate"),
+                    "known": estimate_bundle(ys, sg, list(range(K)), float(fd_hz), frequency_offset=float(fo))}
+            fo_hat[i, b] = ests["estimated"][0].frequency_offset
+            for k in keys:
+                e = 0.0
+                for x, H in zip(ests[k], Hs):
+                    He = x.H[..., 0]                                      # (symbols, K, R), zero off the allocation
+                    on = (He != 0) & ~dm[:, None, None]
+                    e += float(np.mean(np.abs(He - H)[on] ** 2))
+                err[k][i] += e / K
+    return {"offsets": _f(offs, 1), "nmse_db": {k: _f(10 * np.log10(err[k] / int(n)), 2) for k in keys},
+            "fo_mean": _f(np.mean(fo_hat, axis=1), 1), "fo_std": _f(np.std(fo_hat, axis=1), 1),
+            "snr": float(snr_db), "fd": float(fd_hz), "bundles": int(n), "frc": req.frc.name,
+            "dmrs_symbols": [int(s_) for s_ in sg.dmrs_symbols]}
+
+
+def _nt_harq(NT, elevation_deg, scs_khz):
+    alts = np.unique(np.concatenate([np.round(np.geomspace(300e3, 35786e3, 40), -3), [600e3, 1200e3, 8000e3]]))
+    out = {"alt_km": _f(alts / 1e3, 0), "el": float(elevation_deg), "scs": int(scs_khz)}
+    for pay in ("regenerative", "transparent"):
+        h = [NT.harq_round_trip(a, float(elevation_deg), scs_khz=int(scs_khz), payload=pay) for a in alts]
+        out[pay] = {"rtt_ms": _f([x["rtt_s"] * 1e3 for x in h], 3), "need": [int(x["processes_needed"]) for x in h],
+                    "s16": _f([x["share"][16] for x in h], 4), "s32": _f([x["share"][32] for x in h], 4)}
+    rows = []
+    for name, a in [("LEO 600 km", 600e3), ("LEO 1200 km", 1200e3), ("MEO 8000 km", 8000e3), ("GEO", 35786e3)]:
+        for pay in ("regenerative", "transparent"):
+            x = NT.harq_round_trip(a, float(elevation_deg), scs_khz=int(scs_khz), payload=pay)
+            rows.append({"orbit": name, "payload": pay, "rtt_ms": round(x["rtt_s"] * 1e3, 2), "need": int(x["processes_needed"]),
+                         "s16": round(x["share"][16], 3), "s32": round(x["share"][32], 3)})
+    out["rows"] = rows
+    return out
+
+
+def satellite(what="live", req="8.2.5.2-1:0", n_tb=20, receiver="lmmse", altitude_km="600", max_el=90.0, fc_ghz=2.0,
+              update_ms=0.0, hold="zero", ppm=0.0, ue="0,1", gnss_m=0.0, snr_db=0.0, fd_hz=10.0, bundles=6,
+              elevation_deg=30.0, scs_khz=15, seed=1):
+    """Link 3.0 module 4: satellite links.  ``what="live"``: one TS 38.108 PUSCH requirement of the satellite
+    access node simulated live.  ``"pass"``: Doppler, Doppler rate and delay of the service link along a pass
+    and what the UE's pre-compensation leaves.  ``"bundling"``: channel estimation over a DM-RS bundle with a
+    residual frequency offset.  ``"harq"``: the HARQ round trip and the share of slots 16 or 32 processes fill."""
+    from propagon.link import ntn as NT
+    t0 = time.time()
+    out = {"version": L.__version__, "what": what}
+    if what == "live":
+        out.update(_nt_live(NT, req, n_tb, receiver, seed))
+    elif what == "pass":
+        out.update(_nt_pass(NT, altitude_km, max_el, fc_ghz, update_ms, hold, ppm, ue, gnss_m))
+    elif what == "bundling":
+        out.update(_nt_bundle(NT, snr_db, fd_hz, int(min(max(int(bundles), 1), 40)), seed))
+    elif what == "harq":
+        out.update(_nt_harq(NT, elevation_deg, scs_khz))
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out
+
+
+# --- Link 3.0 module 4 (Link 3.0.0): RIS-assisted links --------------------------------------------------
+_RI_TX = np.array([30.0, -20.0, 10.0])            # base station, 37 m from the surface
+_RI_RX = np.array([5.0, 4.0, 1.5])                # two-antenna UE, 6.6 m from the surface
+_RI_FC = 28e9
+
+
+def _ri_surface(n):
+    from propagon.ris import RIS
+    n = int(min(max(int(n), 4), 64))
+    return RIS(position=[0, 0, 3.0], rows=n, cols=n, fc=_RI_FC)
+
+
+def _ri_block(block):
+    return float("inf") if str(block) == "none" else float(block)
+
+
+def _ri_link(R, n, block, n_rb=12, rx=None, times=None, scale="ideal"):
+    car = L.Carrier(n_rb=int(n_rb), scs_khz=120)
+    b = _ri_block(block)
+    return R.ris_channel(_ri_surface(n), _RI_TX, _RI_RX if rx is None else rx, car, times=times,
+                         direct=None if np.isinf(b) else "los", direct_loss_db=0.0 if np.isinf(b) else b,
+                         n_rx=2, scale=scale), car
+
+
+def _ri_map(R, n, block, bits):
+    """Received power over the floor (UE height) with the surface focused on the UE, against a far-field
+    beam steered in the UE's direction, at the carrier."""
+    import copy
+    rc, _ = _ri_link(R, n, block, n_rb=1, scale=1.0)
+    v = R.configure(rc, bits=None if str(bits) == "none" else int(bits))
+    s = _ri_surface(n)
+    u_i = (_RI_TX - s.position) / np.linalg.norm(_RI_TX - s.position)
+    u_r = (_RI_RX - s.position) / np.linalg.norm(_RI_RX - s.position)
+    st = copy.copy(s)
+    st.steer(u_i, u_r, bits=None if str(bits) == "none" else int(bits))
+    v_st = np.exp(1j * st.phase)
+    xs, ys = np.linspace(0.0, 10.0, 51), np.linspace(-1.0, 9.0, 51)
+    P = np.array([[x, y, _RI_RX[2]] for y in ys for x in xs])
+    surf = copy.copy(s)
+    surf.phase = np.zeros(s.n_cells)
+    g, _ = surf.cascade(np.repeat(_RI_TX[None], len(P), 0), P, _RI_FC)          # (points, M)
+    lam = 299_792_458.0 / _RI_FC
+    b = _ri_block(block)
+    d = np.linalg.norm(P - _RI_TX, axis=1)
+    hd = 0.0 if np.isinf(b) else lam / (4 * np.pi * d) * 10 ** (-b / 20) * np.exp(-2j * np.pi * d / lam)
+    db = lambda h: 10 * np.log10(np.abs(h) ** 2 + 1e-30)
+    m_focus, m_steer = db(hd + g @ v), db(hd + g @ v_st)
+    # along the line from the surface through the UE
+    r = np.linspace(1.0, 16.0, 121)
+    Q = s.position + r[:, None] * (_RI_RX - s.position) / np.linalg.norm(_RI_RX - s.position)
+    gq, _ = surf.cascade(np.repeat(_RI_TX[None], len(Q), 0), Q, _RI_FC)
+    dq = np.linalg.norm(Q - _RI_TX, axis=1)
+    hq = 0.0 if np.isinf(b) else lam / (4 * np.pi * dq) * 10 ** (-b / 20) * np.exp(-2j * np.pi * dq / lam)
+    ref = rc.gain_db(v)
+    rand = np.exp(2j * np.pi * np.random.default_rng(0).random(s.n_cells))
+    side = s.rows * lam / 2
+    rcw, _ = _ri_link(R, n, block, n_rb=24, scale=1.0)                       # the gains over 24 PRBs
+    vw = R.configure(rcw, bits=None if str(bits) == "none" else int(bits))
+    return {"x": _f(xs, 2), "y": _f(ys, 2), "focus": [_f(m_focus[i * xs.size:(i + 1) * xs.size] - ref, 1) for i in range(ys.size)],
+            "steer": [_f(m_steer[i * xs.size:(i + 1) * xs.size] - ref, 1) for i in range(ys.size)],
+            "r": _f(r, 2), "line_focus": _f(db(hq + gq @ v) - ref, 2), "line_steer": _f(db(hq + gq @ v_st) - ref, 2),
+            "ue": _f(_RI_RX, 2), "ue_dist": round(float(np.linalg.norm(_RI_RX - s.position)), 2),
+            "fraunhofer": round(float(2 * (np.sqrt(2) * side) ** 2 / lam), 1),
+            "gains": {"configured": round(rcw.gain_db(vw), 2), "steered": round(rcw.gain_db(v_st), 2),
+                      "random": round(rcw.gain_db(rand), 2),
+                      "off": round(rcw.gain_db(np.zeros(s.n_cells)), 2) if not np.isinf(b) else None,
+                      "unblocked": round(rcw.gain_db(np.zeros(s.n_cells)) + b, 2) if not np.isinf(b) else None}}
+
+
+def _ri_size(R, block):
+    """Gain against the number of cells, on the link (with the selected direct path) and for the surface's
+    path alone, and the loss of b-bit phases (surface alone, and on the link)."""
+    from propagon.ris import ris_power_far_field
+    sizes = [8, 12, 16, 24, 32, 48]
+    out = {"n": sizes, "cont": [], "alone": [], "b1": [], "b2": [], "b3": [], "lb1": [], "lb2": [], "lb3": [], "ff": []}
+    blocked = not np.isinf(_ri_block(block))
+
+    def gains(rc):
+        g0 = rc.gain_db(R.configure(rc, sweeps=1))
+        return g0, [round(g0 - rc.gain_db(R.configure(rc, bits=b, sweeps=1)), 3) for b in (1, 2, 3)]
+
+    for n in sizes:
+        g_a, l_a = gains(_ri_link(R, n, "none", n_rb=1, scale=1.0)[0])
+        g_l, l_l = gains(_ri_link(R, n, block, n_rb=1, scale=1.0)[0]) if blocked else (g_a, l_a)
+        out["cont"].append(round(g_l, 2))
+        out["alone"].append(round(g_a, 2))
+        for b in (1, 2, 3):
+            out[f"b{b}"].append(l_a[b - 1])
+            out[f"lb{b}"].append(l_l[b - 1])
+        ff = R.ris_channel(_ri_surface(n), [80.0, 0, 3.0], [40.0, 0.5, 3.0], L.Carrier(n_rb=1, scs_khz=120), direct=None, scale=1.0)
+        out["ff"].append([round(ff.gain_db(R.configure(ff, sweeps=1)), 2),
+                          round(float(10 * np.log10(ris_power_far_field(_ri_surface(n), 80.0, 40.0))), 2)])
+    b = _ri_block(block)
+    rc, _ = _ri_link(R, 8, block, n_rb=1, scale=1.0)
+    out["off"] = None if np.isinf(b) else round(rc.gain_db(np.zeros(rc.n_cells)), 2)
+    out["unblocked"] = None if np.isinf(b) else round(out["off"] + b, 2)
+    out["wz"] = {str(b): round(float(R.quantisation_loss_db(b)), 3) for b in (1, 2, 3)}
+    return out
+
+
+_RI_SCHEMES = [("dft", (1, 1)), ("dft", (2, 2)), ("dft", (4, 4)), ("dft", (8, 8)), ("hadamard", (4, 4)), ("onoff", (4, 4))]
+
+
+def _ri_train(R, n, block, bits, seed):
+    rc, _ = _ri_link(R, n, block, n_rb=12)
+    snrs = [-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0]
+    b = None if str(bits) == "none" else int(bits)
+    ideal = rc.gain_db(R.configure(rc, bits=b))
+    out = {"snr": snrs, "schemes": [], "ideal": round(ideal, 2)}
+    for kind, grp in _RI_SCHEMES:
+        if grp[0] > rc.ris.rows:
+            continue
+        loss, err, T = [], [], 0
+        for s_ in snrs:
+            e = R.estimate_cascaded(rc, s_, kind=kind, group=grp, rng=np.random.default_rng([int(seed), 7]))
+            loss.append(round(ideal - rc.gain_db(e.configure(bits=b, sweeps=1)), 2))
+            err.append(round(e.nmse_db, 2))
+            T = e.n_symbols
+        out["schemes"].append({"kind": kind, "group": list(grp), "symbols": int(T), "loss": loss, "nmse": err})
+    cb = R.steering_codebook(rc.ris, _RI_TX, 32, 16, bits=b)
+    sw = []
+    for s_ in snrs:
+        j, _, true = R.sweep(rc, cb, s_, rng=np.random.default_rng([int(seed), 8]))
+        sw.append(round(ideal - float(10 * np.log10(true[j])), 2))
+    out["sweep"] = {"symbols": int(len(cb)), "loss": sw}
+    return out
+
+
+def _ri_coded(R, n, block, bits, kind, group, pilot_snr, seed):
+    from propagon.link.dmrs import DMRSConfig, SharedChannel
+    rc, car = _ri_link(R, n, block, n_rb=12)
+    b = None if str(bits) == "none" else int(bits)
+    g = tuple(int(x) for x in str(group).split("x"))
+    cb = R.steering_codebook(rc.ris, _RI_TX, 32, 16, bits=b)
+    rng = np.random.default_rng([int(seed), 9])
+    est = R.estimate_cascaded(rc, float(pilot_snr), kind=str(kind), group=g, rng=rng)
+    configs = {"ideal": R.configure(rc, bits=b),
+               "trained": est.configure(bits=b, sweeps=1),
+               "sweep": cb[R.sweep(rc, cb, float(pilot_snr), rng=rng)[0]]}
+    pd = SharedChannel(link="downlink", mapping="A", start_symbol=0, n_symbols=14, ports=(0,),
+                       dmrs=DMRSConfig(additional_position=1), rnti=1, n_id=0)
+    snr = np.arange(-4.0, 10.1, 2.0)
+    out = {"snr": _f(snr, 1), "bler": {}, "gain": {}, "symbols": {"trained": int(est.n_symbols), "sweep": int(len(cb))}}
+    for name, v in configs.items():
+        r = L.run_coded(car, mcs_index=10, table="qam64", snr_db=snr, channel=rc.channel(v, 0), normalize=False,
+                        n_blocks=8, pdsch=pd, estimator="lmmse", rng=int(seed), target_errors=4)
+        out["bler"][name] = _f(r.bler, 4)
+        out["gain"][name] = round(rc.gain_db(v), 2)
+        out["tbs"] = int(r.tbs) if hasattr(r, "tbs") else None
+    off = rc.gain_db(np.zeros(rc.n_cells)) if np.isfinite(_ri_block(block)) else None
+    out["gain"]["off"] = None if off is None else round(off, 2)
+    return out
+
+
+def _ri_loop(R, n, block, bits, kind, group, period_ms, speed, seed):
+    t = np.arange(0.0, 2.0, 0.02)
+    rx = np.stack([np.full_like(t, 5.0), 4.0 - float(speed) + float(speed) * t, np.full_like(t, 1.5)], 1)
+    rc, _ = _ri_link(R, n, block, n_rb=1, rx=rx, times=t)
+    b = None if str(bits) == "none" else int(bits)
+    g = tuple(int(x) for x in str(group).split("x"))
+    per = max(1, int(round(float(period_ms) / 20.0)))
+    spb = 14 * 160                                          # symbols per 20 ms step at 120 kHz
+    cb = R.steering_codebook(rc.ris, _RI_TX, 32, 16, bits=b)
+    rows = {}
+    for name, kw in [("fixed", dict(method="fixed")), ("ideal", dict(method="ideal", period=per)),
+                     ("trained", dict(method="estimate", period=per, kind=str(kind), group=g)),
+                     ("sweep", dict(method="sweep", period=per, codebook=cb))]:
+        r = R.run_loop(rc, 10.0, bits=b, symbols_per_step=spb, rng=np.random.default_rng([int(seed), 10]), **kw)
+        s = r.summary()
+        rows[name] = {"snr": _f(r.snr_db, 2), "rate": _f(r.rate, 3), "loss": round(s["mean_loss_db"], 2),
+                      "mean_rate": round(s["rate"], 3), "net": round(s["net_rate"], 3), "overhead": round(100 * s["overhead"], 3),
+                      "updates": int(s["updates"]), "symbols": int(r.settings["n_symbols"])}
+        ideal_db = r.ideal_db
+    return {"t": _f(t, 2), "ideal_db": _f(ideal_db, 2), "rows": rows, "period_ms": per * 20, "speed": float(speed)}
+
+
+def surface(what="map", n=32, block="30", bits="none", kind="dft", group="4x4", pilot_snr=10.0, period_ms=100.0,
+            speed=1.5, seed=1):
+    """Link 3.0 module 4: a link through a reconfigurable intelligent surface (an n x n surface of
+    half-wavelength cells at 28 GHz, the base station 37 m away, a two-antenna UE 6.6 m away, the direct path
+    weakened by ``block`` dB).  ``what``: ``"map"`` (power over the floor, focused against steered),
+    ``"size"`` (gain against the surface size and b-bit phases), ``"train"`` (training and estimation of the
+    cascaded channel against the pilot SNR), ``"link"`` (the coded link with the surface configured each way),
+    ``"loop"`` (the UE walks while the surface is reconfigured)."""
+    from propagon.link import ris as R
+    t0 = time.time()
+    out = {"version": L.__version__, "what": what, "n": int(n), "block": str(block), "bits": str(bits)}
+    if what == "map":
+        out.update(_ri_map(R, n, block, bits))
+    elif what == "size":
+        out.update(_ri_size(R, block))
+    elif what == "train":
+        out.update(_ri_train(R, n, block, bits, seed))
+    elif what == "link":
+        out.update(_ri_coded(R, n, block, bits, kind, group, pilot_snr, seed))
+    elif what == "loop":
+        out.update(_ri_loop(R, n, block, bits, kind, group, period_ms, speed, seed))
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

@@ -291,7 +291,8 @@ class ThroughputResult:
 def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400", n_rx: int = 2,
              n_tb: int = 100, max_transmissions: int = MAX_TRANSMISSIONS, rv_sequence=RV_SEQUENCE,
              rtt_slots: int = 8, estimator: str = "lmmse", detector: str = "mmse", rng=None,
-             batch: int | None = None, max_iter: int = 20, cell_id: int = 0) -> ThroughputResult:
+             batch: int | None = None, max_iter: int = 20, cell_id: int = 0, aggregation: int = 1,
+             bundling: bool = False, cfo_hz=0.0, frequency_offset=None) -> ThroughputResult:
     """Throughput of a PUSCH (or PDSCH) with HARQ over a fading channel, per SNR.
 
     Each transport block gets its own realisation of ``channel`` (a Table G.2.2-1 name, or a
@@ -308,13 +309,31 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
     transmission takes one slot).  SNR is per receive antenna, Es/N0 with the average channel
     gain 1, as TS 38.104 8.1.1 defines it.  Every SNR sees the same blocks, channels and noise
     (scaled), so the curve is smooth in SNR.
+
+    ``aggregation`` K > 1 makes every HARQ transmission K consecutive slots (PUSCH repetition
+    type A, slot aggregation) whose redundancy versions run through ``rv_sequence`` from one
+    occasion to the next (TS 38.108 8.2.4/8.2.5: the effective sequence 0, 2, 3, 1); the
+    receiver combines the K slots and decodes once, and the maximum throughput is one block
+    per transmission.  Transmission k starts ``k * max(rtt_slots, K)`` slots after the first.
+    ``bundling`` estimates the channel jointly over the K slots of a transmission (DM-RS
+    bundling with a time-domain window of K slots, :func:`~propagon.link.estimate_bundle`,
+    with the channel's maximum Doppler) instead of slot by slot.
+
+    ``cfo_hz`` is a carrier frequency offset left on the signal (Hz; one value, or one per
+    transport block, cycled), such as the residual of a satellite UE's Doppler
+    pre-compensation: every tap rotates by ``e^{j 2 pi f t}`` over the block's slots (the
+    common phase; the inter-carrier interference, below -20 dB for offsets under 5 % of the
+    subcarrier spacing, is left out).  ``frequency_offset`` is what the bundled estimator
+    assumes: None (no offset), ``"estimate"`` (from the DM-RS of the bundle,
+    :func:`~propagon.link.estimation.estimate_frequency_offset`), ``"known"`` (the true
+    offset) or a value in Hz.
     """
     from . import channel as _ch
     from .detection import detect, layer_map
     from .dmrs import slot_grid
-    from .estimation import estimate_channel
+    from .estimation import estimate_bundle, estimate_channel
     from .modulation import modulate, random_bits
-    from .sch import sch_decode, sch_encode, sch_layout
+    from .sch import sch_combine, sch_decode, sch_encode, sch_layout
     from .sequences import descramble, scramble
     from .sim import _precoder
 
@@ -334,11 +353,15 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
     S = snrs.size
     n0s = 10 ** (-snrs / 10)
     nmax = int(max_transmissions)
-    rvs = [int(rv_sequence[k % len(rv_sequence)]) for k in range(nmax)]
+    K = int(aggregation)
+    cfo = np.atleast_1d(np.asarray(cfo_hz, float))
+    rvs = [int(rv_sequence[j % len(rv_sequence)]) for j in range(nmax * K)]       # per occasion
     slot_s = 1e-3 / (carrier.scs_khz / 15)
     nsym = carrier.symbols_per_slot
     t_sym = carrier.symbol_times(1, where="centre")
-    times = np.concatenate([k * rtt_slots * slot_s + t_sym for k in range(nmax)])
+    gap = max(int(rtt_slots), K)
+    slot_of = [k * gap + a for k in range(nmax) for a in range(K)]                 # slot of occasion k K + a
+    times = np.concatenate([s * slot_s + t_sym for s in slot_of])
     f = carrier.subcarrier_frequencies()
     delays = tdl.taps()[0]
     if batch is None:                  # keep the soft buffers of a batch near 64 MB
@@ -354,34 +377,53 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
         tb = np.stack([random_bits(tbs, np.random.default_rng([base, int(i)])) for i in idx])
         coeff = [tdl.channel(times=times, max_doppler=fd, n_rx=n_rx, n_tx=v,
                              rng=np.random.default_rng([base, int(i), 1])).coeff for i in idx]
+        if np.any(cfo != 0):
+            coeff = [c_ * np.exp(2j * np.pi * cfo[int(i) % cfo.size] * times)[:, None, None, None]
+                     for c_, i in zip(coeff, idx)]
         need = np.ones((S, m), bool)               # still to deliver
         buf = np.zeros((S, m, lay.C, lay.N))
         for k in range(nmax):
             if not need.any():
                 break
             cols = np.flatnonzero(need.any(axis=0))
-            cw = sch_encode(tb[cols], rate, G, qm, v, rv=rvs[k])
+            occ = [k * K + a for a in range(K)]
+            cws = [sch_encode(tb[cols], rate, G, qm, v, rv=rvs[o]) for o in occ]
             pairs, llrs = [], []
-            for a, j in enumerate(cols):
-                H = _freq_response(coeff[j][k * nsym:(k + 1) * nsym], delays, f)  # (14, K, R, U)
-                Heff = np.einsum("skru,uv->skrv", H, W)
-                grid = sg.map(layer_map(modulate(scramble(cw[a], c_init), sch), v))
-                rx = _ch.apply_channel_freq(np.einsum("uv,vks->uks", W, grid), H)
-                w = np.random.default_rng([base, int(idx[j]), 2, k]).standard_normal((2,) + rx.shape)
-                w = (w[0] + 1j * w[1]) / np.sqrt(2)
+            for c_, j in enumerate(cols):
+                rxs, Heffs, ws = [], [], []
+                for a, o in enumerate(occ):
+                    H = _freq_response(coeff[j][o * nsym:(o + 1) * nsym], delays, f)  # (14, K, R, U)
+                    Heffs.append(np.einsum("skru,uv->skrv", H, W))
+                    grid = sg.map(layer_map(modulate(scramble(cws[a][c_], c_init), sch), v))
+                    rxs.append(_ch.apply_channel_freq(np.einsum("uv,vks->uks", W, grid), H))
+                    seed = [base, int(idx[j]), 2, k] if K == 1 else [base, int(idx[j]), 2, k, a]
+                    w = np.random.default_rng(seed).standard_normal((2,) + rxs[-1].shape)
+                    ws.append((w[0] + 1j * w[1]) / np.sqrt(2))
                 for s in np.flatnonzero(need[:, j]):
-                    y = rx + np.sqrt(n0s[s]) * w
+                    ys = [r + np.sqrt(n0s[s]) * w for r, w in zip(rxs, ws)]
                     if estimator == "perfect":
-                        Hr, n0r = Heff, n0s[s]
+                        est = [(Hx, n0s[s]) for Hx in Heffs]
+                    elif bundling and K > 1:
+                        fo = cfo[int(idx[j]) % cfo.size] if frequency_offset == "known" else frequency_offset
+                        eb = estimate_bundle(ys, sg, [slot_of[o] for o in occ], fd, method=estimator,
+                                             frequency_offset=fo)
+                        est = [(e.H, e.n0 + float(np.sum(e.err_var))) for e in eb]
                     else:
-                        est = estimate_channel(y, sg, method=estimator)
-                        Hr, n0r = est.H, est.n0 + float(np.sum(est.err_var))
-                    L = detect(sg.extract(y).T, sg.extract_channel(Hr), n0r, sch, detector)
+                        est = []
+                        for y in ys:
+                            e = estimate_channel(y, sg, method=estimator)
+                            est.append((e.H, e.n0 + float(np.sum(e.err_var))))
                     pairs.append((s, j))
-                    llrs.append(descramble(L.reshape(-1), c_init))
+                    llrs.append([descramble(detect(sg.extract(y).T, sg.extract_channel(Hr), n0r, sch,
+                                                   detector).reshape(-1), c_init)
+                                 for y, (Hr, n0r) in zip(ys, est)])
             ss = np.array([p[0] for p in pairs])
             jj = np.array([p[1] for p in pairs])
-            res = sch_decode(np.stack(llrs), tbs, rate, qm, v, rv=rvs[k], buffer=buf[ss, jj],
+            L_occ = np.asarray(llrs)                                     # (pairs, K, G)
+            soft = buf[ss, jj]
+            for a in range(K - 1):                                       # repetitions: combine first
+                soft = sch_combine(L_occ[:, a], tbs, rate, qm, v, rv=rvs[occ[a]], buffer=soft)
+            res = sch_decode(L_occ[:, K - 1], tbs, rate, qm, v, rv=rvs[occ[-1]], buffer=soft,
                              max_iter=max_iter)
             buf[ss, jj] = res.buffer
             np.add.at(n_tx, ss, 1)
@@ -399,7 +441,10 @@ def run_harq(carrier, pusch, qm: int, rate: float, snr_db, channel="TDLB100-400"
                             n_rx=int(n_rx), G=int(G), code_blocks=lay.C, seconds=time.time() - t0,
                             settings={"channel": channel if isinstance(channel, str) else tdl.name,
                                       "max_doppler_hz": fd, "rtt_slots": rtt_slots, "rv": rvs,
-                                      "estimator": estimator, "detector": detector})
+                                      "estimator": estimator, "detector": detector,
+                                      "aggregation": K, "bundling": bool(bundling and K > 1),
+                                      "cfo_hz": cfo.tolist() if cfo.size > 1 else float(cfo[0]),
+                                      "frequency_offset": frequency_offset})
 
 
 # ---------------------------------------------------------------------------------------------

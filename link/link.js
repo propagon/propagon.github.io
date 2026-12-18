@@ -242,8 +242,10 @@ const vaKey = d => d.table + ':' + d.index;
 const sgn = v => (v > 0 ? '+' : '') + v.toFixed(2);
 const vaSetup = d => `${d.n_tx}Tx ${d.n_rx}Rx · ${d.channel} · ${d.mod} ${d.rate}/1024`;
 
-function vaScatter(host, rows) {           // simulated against required SNR, one point per requirement
+function vaScatter(host, rows, o = {}) {   // simulated against required SNR, one point per requirement
   host.innerHTML = '';
+  const col = o.col || VA_COL, names = o.names || VA_NAME, key = o.key || (d => d.channel), faint = o.faint || (d => d.n_tx > 1),
+    pick = o.pick || 'va-req', keyOf = o.keyOf || vaKey;
   const W = 640, H = 430, m = { l: 58, r: 14, t: 12, b: 50 };
   const all = rows.flatMap(d => [d.req, d.sim]).filter(v => v != null);
   const lo = Math.floor(Math.min(...all) / 5) * 5, hi = Math.ceil(Math.max(...all) / 5) * 5;
@@ -260,15 +262,15 @@ function vaScatter(host, rows) {           // simulated against required SNR, on
   const ang = -Math.atan2(H - m.t - m.b, W - m.l - m.r) * 180 / Math.PI, ux = X(lo + 0.3 * (hi - lo)), uy = Y(lo + 0.3 * (hi - lo)) - 8;
   sv('text', { x: ux, y: uy, transform: `rotate(${ang} ${ux} ${uy})`, 'text-anchor': 'middle', class: 'dl' }, svg).textContent = 'requirement (same SNR)';
   sv('text', { x: W - m.r - 8, y: H - m.b - 10, 'text-anchor': 'end', class: 'lab' }, svg).textContent = 'below the line: less SNR than required';
-  sv('text', { x: (m.l + W - m.r) / 2, y: H - 10, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'Required SNR in TS 38.104 (dB)';
+  sv('text', { x: (m.l + W - m.r) / 2, y: H - 10, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = `Required SNR in ${o.spec || 'TS 38.104'} (dB)`;
   const yc = (m.t + H - m.b) / 2;
   sv('text', { x: 14, y: yc, transform: `rotate(-90 14 ${yc})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'SNR Propagon Link needs (dB)';
   const pts = rows.filter(d => d.sim != null).map(d => ({ d, x: X(d.req), y: Y(d.sim) }));
-  pts.forEach(p => sv('circle', { cx: p.x, cy: p.y, r: p.d.n_tx > 1 ? 5.5 : 4.5, fill: VA_COL[p.d.channel] || '#cfd6df', 'fill-opacity': p.d.n_tx > 1 ? 0.55 : 0.95,
+  pts.forEach(p => sv('circle', { cx: p.x, cy: p.y, r: faint(p.d) ? 5.5 : 4.5, fill: col[key(p.d)] || '#cfd6df', 'fill-opacity': faint(p.d) ? 0.55 : 0.95,
     stroke: p.d.passed ? '#0a0c0f' : '#ff6b6b', 'stroke-width': p.d.passed ? 1 : 2.5 }, svg));
   const lg = document.createElement('div'); lg.className = 'legend';
-  lg.innerHTML = Object.keys(VA_COL).map(c => `<span><i style="background:${VA_COL[c]};height:10px;width:10px;border-radius:50%"></i>${VA_NAME[c]}</span>`).join('') +
-    '<span>faint: 2 to 4 layers</span>';
+  lg.innerHTML = Object.keys(col).map(c => `<span><i style="background:${col[c]};height:10px;width:10px;border-radius:50%"></i>${names[c]}</span>`).join('') +
+    `<span>${o.faintLabel || 'faint: 2 to 4 layers'}</span>`;
   host.appendChild(lg);
   const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);
   const near = ev => { const R = svg.getBoundingClientRect(), px = (ev.clientX - R.left) * W / R.width, py = (ev.clientY - R.top) * H / R.height;
@@ -277,12 +279,12 @@ function vaScatter(host, rows) {           // simulated against required SNR, on
     const [p, R] = near(ev);
     if (!p) { tip.style.display = 'none'; return; }
     const d = p.d;
-    tip.innerHTML = `<b>Table ${d.table}</b><br>${vaSetup(d)}<br>${d.frc}, ${d.bw} MHz, ${d.scs} kHz, type ${d.mapping}<br>` +
+    tip.innerHTML = `<b>Table ${d.table}</b><br>${o.setup ? o.setup(d) : vaSetup(d)}<br>${d.frc}, ${d.bw} MHz, ${d.scs} kHz, type ${d.mapping}<br>` +
       `Required ${d.req} dB · Propagon ${d.sim.toFixed(2)} dB<br>Margin ${sgn(d.margin)} dB · ${d.passed ? 'met' : 'not met'}`;
     tip.style.display = 'block'; tip.style.left = Math.min(ev.clientX - R.left + 14, R.width - 240) + 'px'; tip.style.top = (ev.clientY - R.top + 10) + 'px';
   });
   svg.addEventListener('mouseleave', () => tip.style.display = 'none');
-  svg.addEventListener('click', ev => { const [p] = near(ev); if (p && $('va-req').querySelector(`option[value="${vaKey(p.d)}"]`)) $('va-req').value = vaKey(p.d); });
+  svg.addEventListener('click', ev => { const [p] = near(ev); if (p && $(pick).querySelector(`option[value="${keyOf(p.d)}"]`)) { $(pick).value = keyOf(p.d); if (o.onPick) o.onPick(p.d); } });
 }
 
 fetch('validation.json').then(r => r.json()).then(rep => {
@@ -1411,4 +1413,269 @@ runner('nx-run', async () => {
     snr_db: num('nx-snr'), speed_kmh: num('nx-v'), slots: parseInt($('nx-n').value), rate: $('nx-rate').value, seed: parseInt($('nx-seed').value) || 1 });
   if (r.error) { $('nx-note').textContent = r.error; return; }
   ({ speed: nxSweep, snr: nxSweep, slot: nxSlot, link: nxLink, training: nxTraining })[w](r);
+});
+
+// ---- Link 3.0 module 4: satellite links (TS 38.108, pre-compensation, bundling, HARQ)
+const noEnds = id => $(id).querySelectorAll('text.dl').forEach(t => t.remove());   // legend only: long names would be cut at the right edge
+
+const NT_KIND = { throughput: 'PUSCH with HARQ', repetition: 'Repetition type A', bundling: 'DM-RS bundling' };
+const NT_COL = { throughput: '#338ced', repetition: '#e76624', bundling: '#00a888' };
+let NT_REPORT = null;
+const ntShow = () => { const w = $('nt-what').value;
+  document.querySelectorAll('[data-nt]').forEach(e => e.style.display = e.dataset.nt.split(' ').includes(w) ? '' : 'none'); };
+$('nt-what').addEventListener('change', ntShow); ntShow();
+const ntClear = () => ['nt-kpi', 'nt-c1', 'nt-c2', 'nt-c3', 'nt-c4', 'nt-tab', 'nt-note'].forEach(id => $(id).innerHTML = '');
+const ntKey = d => d.table + ':' + d.index;
+const ntTable = (cols, rows) => `<table class="tbl"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(rw => `<tr>${rw.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const ntDb = v => (v == null || !isFinite(v) ? 'n/a' : v.toFixed(2) + ' dB');
+const ntWhat = d => NT_KIND[d.kind] + (d.aggregation > 1 ? ` over ${d.aggregation} slots` : '');
+const NT_BUNDLE = { 'per slot, no offset': ['#9aa3ae', false], 'per slot, 200 Hz': ['#9aa3ae', true], 'bundle, no offset': ['#338ced', false],
+  'bundle, 50 Hz': ['#fbb315', false], 'bundle, 200 Hz': ['#ff6b6b', false], 'bundle, 200 Hz, offset estimated': ['#00a888', false] };
+
+function ntReport() {
+  const rep = NT_REPORT;
+  if (!rep) { $('nt-note').textContent = 'The report did not load.'; return; }
+  const res = rep.results, met = res.filter(d => d.passed).length;
+  const by = k => res.filter(d => d.kind === k).map(d => d.margin).filter(v => v != null);
+  const span = a => (a.length ? `${Math.min(...a).toFixed(1)} to ${Math.max(...a).toFixed(1)} dB` : 'n/a');
+  kpi('nt-kpi', [[met + ' of ' + res.length, 'TS 38.108 requirements met'], [rep.frcs.reproduced + ' of ' + rep.frcs.total, 'FRCs of Annex A reproduced'],
+    [span(by('throughput')), 'margin, PUSCH with HARQ (16 rows)'], [span(by('repetition')), 'margin, repetition (8 rows)'],
+    [span(by('bundling')), 'margin, DM-RS bundling (8 rows)'], ['Link ' + rep.link_version, 'report']]);
+  $('nt-t1').textContent = `Report: SNR at each requirement's target, ${res.length} requirements of TS 38.108`;
+  vaScatter($('nt-c1'), res, { spec: 'TS 38.108', col: NT_COL, names: NT_KIND, key: d => d.kind, faint: d => d.n_rx > 1, faintLabel: 'faint: two receive antennas',
+    pick: 'nt-req', keyOf: ntKey, setup: d => `${ntWhat(d)} · 1Tx ${d.n_rx}Rx · ${d.channel} · ${d.mod} ${d.rate}/1024`,
+    onPick: () => { $('nt-what').value = 'live'; ntShow(); } });
+  const b = rep.physics.bundling;
+  $('nt-t2').textContent = `A residual frequency offset against DM-RS bundling: ${b.frc}, 4 slots, 1 Rx, ${b.channel}, ${b.n_tb} blocks`;
+  lineChart($('nt-c2'), { xLabel: 'SNR (dB)', yLabel: 'Throughput (% of maximum)', unit: '%', yRange: [0, 100],
+    series: b.rows.filter(x => NT_BUNDLE[x.case]).map(x => ({ name: x.case, x: b.snr, y: x.tput.map(v => 100 * v), color: NT_BUNDLE[x.case][0], dash: NT_BUNDLE[x.case][1] }))
+      .concat([{ name: '70 %', x: [b.snr[0], b.snr[b.snr.length - 1]], y: [70, 70], dash: true, color: '#68717d' }]) });
+  const t = rep.terrestrial;
+  $('nt-tab').innerHTML = ntTable(['Cross-check', 'What', 'Channel', 'FRC', 'Target', 'Required', 'Propagon Link', 'Margin'],
+    t.map(x => [x.table, x.bundling ? `DM-RS bundling over ${x.aggregation} slots` : `Repetition type A over ${x.aggregation} slots`, x.channel, x.frc, x.target,
+      x.req + ' dB', ntDb(x.sim) + ` (${x.n_tb} blocks)`, x.margin == null ? 'n/a' : sgn(x.margin) + ' dB'])) +
+    ntTable(['Residual offset and DM-RS bundling (' + b.n_tb + ' blocks)', 'SNR for 70 % throughput'], b.rows.map(x => [x.case, x.snr70 == null ? 'never reached' : ntDb(x.snr70)]));
+  $('nt-note').textContent = `Each point is one requirement: ${rep.receiver}; up to ${rep.harq.max_transmissions} HARQ transmissions ${rep.harq.rtt_slots} slots apart (more for the aggregated rows). Below the diagonal Propagon Link needs less SNR than the requirement allows; 3GPP adds an implementation margin on top of its companies' simulations, so a correct receiver chain lands below it. The right chart is the 8.2.5.2-1 row with one antenna on a slowly fading channel: slot by slot an offset does not matter, a bundle that assumes none averages slots whose phases have turned, and estimating the offset from the DM-RS brings the bundling gain back.`;
+  $('nt-sum').textContent = `All ${res.length} results of the report`;
+  $('nt-rtab').innerHTML = ntTable(['Table', 'What', 'Antennas', 'Channel', 'FRC', 'Modulation', 'TBS (bits)', 'Target', 'Required (dB)', 'Propagon (dB)', 'Margin (dB)', 'Result'],
+    res.map(d => [d.table, ntWhat(d), `1Tx ${d.n_rx}Rx`, d.channel, d.frc, `${d.mod} ${d.rate}/1024, ${d.n_rb} RB`, d.tbs.toLocaleString(),
+      d.target_bler ? '1 % residual BLER' : d.fraction + ' % throughput', d.req, d.sim == null ? 'n/a' : d.sim.toFixed(2), d.margin == null ? 'n/a' : sgn(d.margin), d.passed ? 'met' : 'not met']));
+}
+
+fetch('ntn_validation.json').then(r => r.json()).then(rep => { NT_REPORT = rep; if ($('nt-what').value === 'report') ntReport(); })
+  .catch(e => { $('nt-note').textContent = 'The report did not load: ' + e.message; });
+
+function ntLive(r) {
+  const q = r.req, rep = NT_REPORT && NT_REPORT.results.find(d => ntKey(d) === $('nt-req').value), bl = r.kind === 'repetition';
+  const rcv = { lmmse: 'LMMSE estimate', ls: 'LS estimate', perfect: 'perfect channel' }[r.receiver];
+  const cr = r.crossing == null ? (r.below ? 'below ' + r.snr[0] + ' dB' : 'not reached') : r.crossing.toFixed(2) + ' dB';
+  const ok = Object.values(r.frc.check).filter(([a, b]) => a === b).length, nchk = Object.keys(r.frc.check).length;
+  kpi('nt-kpi', [[q.snr_db + ' dB', 'required for ' + r.target + ' (Table ' + q.table + ')'], [cr, 'Propagon Link, ' + rcv + ', ' + r.n_tb + ' blocks'],
+    [r.margin == null ? 'n/a' : sgn(r.margin) + ' dB', 'margin' + (rep && rep.margin != null ? ` (report, ${rep.n_tb} blocks: ${sgn(rep.margin)} dB)` : '')],
+    [bl ? (100 * r.at_req).toFixed(1) + ' %' : (100 * r.at_req).toFixed(0) + ' %', (bl ? 'residual BLER' : 'throughput') + ' at the required SNR: ' + (r.passed ? 'met' : 'not met')],
+    [r.tbs.toLocaleString(), `TBS, ${r.G.toLocaleString()} coded bits per slot`], [r.aggregation > 1 ? r.aggregation + ' slots' : '1 slot', r.bundling ? 'per transmission, DM-RS bundled' : 'per transmission'],
+    [ok + ' of ' + nchk, 'FRC fields reproduced'], [(r.ms / 1000).toFixed(1) + ' s', 'in your browser']]);
+  const x0 = r.snr[0] - 0.5, x1 = r.snr[r.snr.length - 1] + 0.5, inR = rep ? rep.snr.map((s, j) => j).filter(j => rep.snr[j] >= x0 && rep.snr[j] <= x1) : [];
+  const ser = [{ name: 'live, ' + r.n_tb + ' blocks', x: r.snr, y: r.tput.map(v => 100 * v), markers: true, color: '#338ced' }];
+  if (rep) ser.push({ name: `report, ${rep.n_tb} blocks`, x: inR.map(j => rep.snr[j]), y: inR.map(j => 100 * rep.tput[j]), dash: true, color: '#9aa3ae' });
+  if (!bl) ser.push({ name: q.fraction + ' % of maximum', x: [x0, x1], y: [q.fraction, q.fraction], dash: true, color: '#fbb315' });
+  ser.push({ name: 'required SNR', x: [q.snr_db, q.snr_db], y: [0, 100], color: '#ff6b6b' });
+  $('nt-t1').textContent = `Throughput: ${ntWhat(r)}, 1Tx ${q.n_rx}Rx, ${q.channel}, ${q.modulation} ${q.code_rate_1024}/1024, ${q.n_rb} RB, ${q.scs_khz} kHz`;
+  lineChart($('nt-c1'), { xLabel: 'SNR (dB)', yLabel: 'Throughput (% of maximum)', unit: '%', xRange: [x0, x1], yRange: [0, 100], series: ser });
+  const lo = 0.5 / Math.max(r.n_tb, rep ? rep.n_tb : 1), fl = v => Math.max(v, lo);
+  const s2 = [{ name: 'residual BLER, live', x: r.snr, y: r.resid.map(fl), markers: true, color: '#e76624' },
+    { name: 'first transmission, live', x: r.snr, y: r.bler1.map(fl), color: '#338ced' }];
+  if (rep) s2.push({ name: `residual BLER, report`, x: inR.map(j => rep.snr[j]), y: inR.map(j => fl(rep.resid[j])), dash: true, color: '#9aa3ae' });
+  if (bl) s2.push({ name: '1 % (the requirement)', x: [x0, x1], y: [0.01, 0.01], dash: true, color: '#fbb315' });
+  $('nt-t2').textContent = bl ? 'Residual BLER after up to four transmissions: the repetition requirement' : 'Block error rate after the first and after the last transmission';
+  lineChart($('nt-c2'), { xLabel: 'SNR (dB)', yLabel: 'Block error rate', yLog: true, xRange: [x0, x1], yRange: [lo, 1], series: s2 });
+  noEnds('nt-c1'); noEnds('nt-c2');
+  const F = { payload: 'Payload (TBS)', tbs_slot_grid: 'TBS from the slot grid', tb_crc: 'Transport block CRC', n_code_blocks: 'Code blocks', k_prime: "Code block size K'", cb_crc: 'Code block CRC', bits_per_slot: 'Coded bits per slot', re_per_slot: 'Data REs per slot' };
+  $('nt-tab').innerHTML = ntTable([`${r.frc.name} (Table ${r.frc.table})`, 'TS 38.108 Annex A', 'Propagon Link', ''],
+    Object.entries(r.frc.check).map(([k, [a, b]]) => [F[k] || k, a.toLocaleString(), b.toLocaleString(), a === b ? 'same' : 'differs']));
+  $('nt-note').textContent = `Every transmission ${r.aggregation > 1 ? 'is ' + r.aggregation + ' consecutive slots whose redundancy versions run ' + r.rv.slice(0, Math.min(8, r.rv.length)).join(', ') + (r.rv.length > 8 ? ' …' : '') + ' (' + (r.bundling ? 'the channel estimated jointly over them, DM-RS bundling' : 'combined before decoding') + ')' : 'has redundancy version 0, 2, 3 or 1 in turn'}; up to four transmissions, the fading Doppler ${r.doppler} Hz. Every SNR sees the same blocks, channels and noise. ${bl ? 'With few blocks the residual BLER cannot resolve 1 %: the report used 1000 blocks per SNR.' : ''}`;
+}
+
+function ntPass(r) {
+  const s = r.summary, km = r.altitude_km, t = r.t;
+  kpi('nt-kpi', [[(r.visible_s / 60).toFixed(1) + ' min', `above 10°, ${km >= 2000 ? 'MEO' : 'LEO'} ${km} km, highest ${r.max_el}°`],
+    [(s.max_abs_doppler_hz / 1e3).toFixed(1) + ' kHz', `largest Doppler shift (${r.ppm_of_fc} ppm of ${r.fc / 1e9} GHz)`], [s.max_abs_doppler_rate_hz_s.toFixed(0) + ' Hz/s', 'largest Doppler rate'],
+    [`${Math.min(...r.rtt_ms).toFixed(1)}–${Math.max(...r.rtt_ms).toFixed(1)} ms`, 'round trip of the service link'],
+    [s.max_abs_cfo_hz.toFixed(1) + ' Hz', 'largest residual offset after pre-compensation'], [s.max_abs_timing_us.toFixed(2) + ' µs', 'largest residual timing error']]);
+  $('nt-t1').textContent = `Doppler shift of the uplink carrier at the satellite (${r.fc / 1e9} GHz)`;
+  lineChart($('nt-c1'), { xLabel: 'Time from the closest approach (s)', yLabel: 'Doppler shift (kHz)', unit: 'kHz', series: [{ name: 'Doppler shift', x: t, y: r.doppler_khz, color: '#338ced' }] });
+  $('nt-t2').textContent = `Doppler rate of the uplink carrier at the satellite (${r.fc / 1e9} GHz)`;
+  lineChart($('nt-c2'), { xLabel: 'Time from the closest approach (s)', yLabel: 'Doppler rate (Hz/s)', unit: 'Hz/s', series: [{ name: 'Doppler rate', x: t, y: r.rate, color: '#e76624' }] });
+  $('nt-t3').textContent = 'Residual frequency offset at the satellite after the UE\'s pre-compensation';
+  lineChart($('nt-c3'), { xLabel: 'Time from the closest approach (s)', yLabel: 'Residual offset (Hz)', unit: 'Hz', series: [{ name: 'residual offset', x: t, y: r.cfo, color: '#00a888' }] });
+  $('nt-t4').textContent = 'Residual timing error (the cyclic prefix lasts 4.7 microseconds at 15 kHz)';
+  lineChart($('nt-c4'), { xLabel: 'Time from the closest approach (s)', yLabel: 'Timing error (µs)', unit: 'µs', series: [{ name: 'timing error', x: t, y: r.timing_us, color: '#fbb315' }] });
+  $('nt-tab').innerHTML = ntTable(['Pre-compensation updated (same pass, UE and errors)', 'Largest residual offset', 'RMS offset', 'Largest timing error'],
+    r.rows.map(x => [x.case, x.cfo + ' Hz', x.rms + ' Hz', x.timing + ' µs']));
+  $('nt-note').textContent = 'The UE computes the Doppler shift and the round trip of its service link from its GNSS position and the satellite\'s ephemeris, shifts its uplink carrier and advances its timing to cancel them (TS 38.300 16.14.2.2). Each value is the worst case of an update interval: just before the next update. What remains is what the satellite access node must handle; the common shift of the cell and the feeder link are the network\'s. Circular orbit over a spherical Earth, Earth rotation left out.';
+}
+
+function ntBundle(r) {
+  const o = r.offsets, N = { slot: 'per slot', ignored: 'bundle, no offset assumed', estimated: 'bundle, offset estimated', known: 'bundle, offset known' };
+  const C = { slot: '#9aa3ae', ignored: '#ff6b6b', estimated: '#00a888', known: '#ffffff' };
+  const i200 = o.indexOf(200);
+  kpi('nt-kpi', ['slot', 'ignored', 'estimated', 'known'].map(k => [r.nmse_db[k][i200].toFixed(1) + ' dB', N[k] + ', estimation error at 200 Hz'])
+    .concat([[r.fo_mean[i200].toFixed(0) + ' ± ' + r.fo_std[i200].toFixed(0) + ' Hz', 'offset estimated from the DM-RS (200 Hz true)'], [(r.ms / 1000).toFixed(1) + ' s', 'in your browser']]));
+  $('nt-t1').textContent = `Channel estimation error over a bundle of four slots, ${r.frc} (6 PRBs), ${r.snr} dB, ${r.fd} Hz fading`;
+  lineChart($('nt-c1'), { xLabel: 'Residual frequency offset (Hz)', yLabel: 'Estimation error (dB)', unit: 'dB',
+    series: ['slot', 'ignored', 'estimated', 'known'].map(k => ({ name: N[k], x: o, y: r.nmse_db[k], color: C[k], dash: k === 'known', markers: true })) });
+  $('nt-t2').textContent = 'The offset estimated from the DM-RS of the bundle';
+  lineChart($('nt-c2'), { xLabel: 'True offset (Hz)', yLabel: 'Estimated offset (Hz)', unit: 'Hz', series: [
+    { name: 'mean', x: o, y: r.fo_mean, color: '#00a888', markers: true },
+    { name: '± one standard deviation', x: o.concat([o[0]], o), y: r.fo_mean.map((m, i) => m + r.fo_std[i]).concat([NaN], r.fo_mean.map((m, i) => m - r.fo_std[i])), color: '#00a888', dash: true },
+    { name: 'true', x: o, y: o, color: '#68717d' }] });
+  noEnds('nt-c1'); noEnds('nt-c2');
+  const b = NT_REPORT && NT_REPORT.physics.bundling;
+  $('nt-tab').innerHTML = b ? ntTable([`What it costs in the coded link: ${b.frc}, 1 Rx, ${b.channel}, ${b.n_tb} blocks (report)`, 'SNR for 70 % throughput'],
+    b.rows.map(x => [x.case, x.snr70 == null ? 'never reached' : ntDb(x.snr70)])) : '';
+  $('nt-note').textContent = `Error of the channel estimate on the data symbols, relative to the channel power, over ${r.bundles} bundles per offset (the same channels and noise for every offset); DM-RS on symbols ${r.dmrs_symbols.join(' and ')} of every slot. Slot by slot the estimate interpolates between two DM-RS symbols 0.64 ms apart, so only large offsets hurt it. The bundled estimator filters the DM-RS of all four slots together with the Doppler correlation of the fading; if it assumes no offset, slots whose phases have turned are averaged and the estimate falls apart within tens of Hz. With the offset estimated from the phase advance between DM-RS symbols, it keeps its gain at any offset here.`;
+}
+
+function ntHarq(r) {
+  const a = r.alt_km, R = r.regenerative, T = r.transparent;
+  const i6 = a.indexOf(600);
+  kpi('nt-kpi', [[T.rtt_ms[i6].toFixed(1) + ' ms', `round trip at ${a[i6]} km, transparent payload`], [T.need[i6], 'HARQ processes needed there'],
+    [(100 * T.s16[i6]).toFixed(0) + ' %', 'of the slots 16 processes fill'], [R.need[i6], 'processes needed with the gNB on board']]);
+  $('nt-t1').textContent = `Round trip of a HARQ process, user at ${r.el}°, gateway at 10°`;
+  lineChart($('nt-c1'), { xLabel: 'Altitude (km)', yLabel: 'Round trip (ms)', xLog: true, yLog: true, unit: 'ms', series: [
+    { name: 'transparent (gNB on the ground)', x: a, y: T.rtt_ms, color: '#e76624' }, { name: 'regenerative (gNB on board)', x: a, y: R.rtt_ms, color: '#338ced' }] });
+  $('nt-t2').textContent = `Share of the slots one user can fill, ${r.scs} kHz`;
+  lineChart($('nt-c2'), { xLabel: 'Altitude (km)', yLabel: 'Slots filled (%)', xLog: true, unit: '%', yRange: [0, 105], series: [
+    { name: '16 processes, transparent', x: a, y: T.s16.map(v => 100 * v), color: '#e76624' }, { name: '32 processes, transparent', x: a, y: T.s32.map(v => 100 * v), color: '#e76624', dash: true },
+    { name: '16 processes, regenerative', x: a, y: R.s16.map(v => 100 * v), color: '#338ced' }, { name: '32 processes, regenerative', x: a, y: R.s32.map(v => 100 * v), color: '#338ced', dash: true }] });
+  noEnds('nt-c1'); noEnds('nt-c2');
+  $('nt-tab').innerHTML = ntTable(['Orbit', 'Payload', 'Round trip', 'Processes needed', '16 processes fill', '32 processes fill'],
+    r.rows.map(x => [x.orbit, x.payload, x.rtt_ms + ' ms', x.need, (100 * x.s16).toFixed(0) + ' %', (100 * x.s32).toFixed(0) + ' %']));
+  $('nt-note').textContent = 'A HARQ process can only send a new block once the feedback of the last one is back, so continuous transmission needs as many processes as slots fit in the round trip, plus the processing time (8 slots here, as in Propagon\'s TS 38.104 runs). NR has 16 uplink HARQ processes, or 32 with the UE capability (TS 38.214 6.1). Beyond that, NTN lets the network disable HARQ feedback or use HARQ mode B, so a process is reused before its feedback arrives (TS 38.300 16.14.2.1), at the cost of the retransmission gain.';
+}
+
+runner('nt-run', async () => {
+  const w = $('nt-what').value;
+  ntClear();
+  if (w === 'report') { ntReport(); return; }
+  const r = await linkCall('satellite', { what: w, req: $('nt-req').value, n_tb: num('nt-n'), receiver: $('nt-rcv').value,
+    altitude_km: $('nt-alt').value, max_el: num('nt-el'), fc_ghz: num('nt-fc'), update_ms: num('nt-upd'), hold: $('nt-hold').value,
+    ppm: num('nt-ppm'), ue: $('nt-ue').value, gnss_m: num('nt-gnss'), snr_db: num('nt-snr'), fd_hz: num('nt-fd'), bundles: num('nt-b'),
+    elevation_deg: num('nt-uel'), scs_khz: num('nt-scs'), seed: parseInt($('nt-seed').value) || 1 });
+  if (r.error) { $('nt-note').textContent = r.error; return; }
+  ({ live: ntLive, pass: ntPass, bundling: ntBundle, harq: ntHarq })[w](r);
+});
+
+// ---- Link 3.0 module 4: RIS-assisted links (configuration, training, coded link, the loop)
+const riShow = () => { const w = $('ri-what').value;
+  document.querySelectorAll('[data-ri]').forEach(e => e.style.display = e.dataset.ri.split(' ').includes(w) ? '' : 'none'); };
+$('ri-what').addEventListener('change', riShow); riShow();
+const riClear = () => ['ri-kpi', 'ri-c1', 'ri-c2', 'ri-tab', 'ri-note'].forEach(id => $(id).innerHTML = '');
+const RI_BLOCK = { 30: 'behind a wall (−30 dB)', 20: 'behind foliage (−20 dB)', 0: 'clear', none: 'none' };
+const riDb = v => (v == null ? 'n/a' : v.toFixed(1) + ' dB');
+const riBits = b => (b === 'none' ? 'continuous phases' : b + '-bit phases');
+
+function riMap(r) {
+  const g = r.gains;
+  kpi('ri-kpi', [[riDb(g.configured), 'path gain with the surface configured for the user (24 PRBs)'], [riDb(g.steered), 'with a far-field beam steered at it'],
+    [riDb(g.random), 'with a random configuration'], [g.off == null ? 'none' : riDb(g.off), 'direct path alone, ' + RI_BLOCK[r.block]],
+    [g.unblocked == null ? 'n/a' : riDb(g.unblocked), 'the direct path without the blockage'], [r.ue_dist + ' m', `user to surface (Fraunhofer distance ${r.fraunhofer} m)`]]);
+  $('ri-t1').textContent = `Power on the floor (1.5 m) with the surface focused on the user, ${r.n} × ${r.n} cells, ${riBits(r.bits)}, at 28 GHz`;
+  heatmap($('ri-c1'), { z: r.focus, x: r.x, y: r.y, xLabel: 'x (m, away from the surface)', yLabel: 'y (m)', unit: 'dB', hi: 3, lo: -30, height: 360,
+    points: { x: [r.ue[0]], y: [r.ue[1]], name: 'the user' } });
+  $('ri-t2').textContent = 'Along the line from the surface through the user';
+  const ly = r.line_focus.concat(r.line_steer), y0 = Math.min(-15, Math.floor(Math.min(...ly)) - 2), y1 = Math.ceil(Math.max(...ly)) + 2;
+  lineChart($('ri-c2'), { xLabel: 'Distance from the surface (m)', yLabel: 'Power against the configured link (dB)', unit: 'dB', yRange: [y0, y1], series: [
+    { name: 'focused on the user', x: r.r, y: r.line_focus, color: '#338ced' }, { name: 'far-field beam towards it', x: r.r, y: r.line_steer, color: '#e76624', dash: true },
+    { name: 'the user', x: [r.ue_dist, r.ue_dist], y: [y0, y1], color: '#68717d' }] });
+  noEnds('ri-c2');
+  $('ri-note').textContent = `0 dB is the power the configured surface delivers at the user. The surface hangs 3 m up at x = 0, y = 0, facing along x; the line runs from its centre through the user, so it starts above the floor. The base station is at (30, −20, 10) m, so its wave reaches the surface from the side; the surface sends it on towards the user. The configuration is the one with the most received power over the band and both receive antennas; the far-field beam is the classical steering towards the user's direction. Within the surface's Fraunhofer distance the focus ends in range as well as in angle; at 6.6 m the two configurations are almost alike, and the map shows the beam's width (about ${(0.886 * 0.0107 / (r.n * 0.00535) * r.ue_dist).toFixed(2)} m at the user).`;
+}
+
+function riSize(r) {
+  const n2 = r.n.map(n => n * n), i8 = r.n.indexOf(8), i32 = r.n.indexOf(32), blocked = r.off != null;
+  kpi('ri-kpi', [[riDb(r.cont[i32]), 'path gain, 32 × 32 cells, continuous phases' + (blocked ? ', with the direct path' : '')],
+    [riDb(r.alone[i32]), 'the surface\'s path alone'], [blocked ? riDb(r.off) : 'none', blocked ? 'direct path alone, ' + RI_BLOCK[r.block] : 'direct path'],
+    [r.wz['1'].toFixed(2) + ' / ' + r.wz['2'].toFixed(2) + ' / ' + r.wz['3'].toFixed(2) + ' dB', '1-, 2-, 3-bit loss on a large surface (Wu & Zhang)'],
+    [r.b1[i8].toFixed(2) + ' dB', '1-bit loss of an 8 × 8 surface']]);
+  $('ri-t1').textContent = 'Path gain of the link against the number of cells';
+  const ser = [];
+  if (blocked) ser.push({ name: 'configured, with the direct path', x: n2, y: r.cont, color: '#338ced', markers: true });
+  ser.push({ name: 'the surface\'s path alone', x: n2, y: r.alone, color: blocked ? '#9cc7f5' : '#338ced', markers: true },
+    { name: 'N² growth: 12 dB per doubling of the side', x: n2, y: n2.map(v => r.alone[0] + 20 * Math.log10(v / n2[0])), color: '#68717d', dash: true });
+  if (blocked) ser.push({ name: 'direct path alone', x: [n2[0], n2[n2.length - 1]], y: [r.off, r.off], color: '#ff6b6b', dash: true },
+    { name: 'without the blockage', x: [n2[0], n2[n2.length - 1]], y: [r.unblocked, r.unblocked], color: '#00a888', dash: true });
+  lineChart($('ri-c1'), { xLabel: 'Cells', yLabel: 'Path gain (dB)', xLog: true, unit: 'dB', series: ser });
+  noEnds('ri-c1');
+  $('ri-t2').textContent = 'Loss of b-bit phases against continuous ones, the surface\'s path alone';
+  const C = { 1: '#e76624', 2: '#fbb315', 3: '#00a888' };
+  lineChart($('ri-c2'), { xLabel: 'Cells', yLabel: 'Loss (dB)', xLog: true, unit: 'dB', yRange: [0, 4.5], series: [1, 2, 3].flatMap(b => [
+    { name: b + ' bit', x: n2, y: r['b' + b], color: C[b], markers: true }, { name: b + ' bit, large surface', x: [n2[0], n2[n2.length - 1]], y: [r.wz[b], r.wz[b]], color: C[b], dash: true }]) });
+  $('ri-tab').innerHTML = ntTable(['Cells', blocked ? 'Path gain on the link' : 'Path gain', 'Surface alone', 'Loss, 1 / 2 / 3 bits (alone)', blocked ? 'Loss, 1 / 2 / 3 bits (link)' : '', 'Far field (80 m, 40 m): configured', 'Tang et al. formula'].filter(h => h !== ''),
+    r.n.map((n, i) => [`${n} × ${n}`, riDb(r.cont[i]), riDb(r.alone[i]), [1, 2, 3].map(b => r['b' + b][i].toFixed(2)).join(' / ') + ' dB']
+      .concat(blocked ? [[1, 2, 3].map(b => r['lb' + b][i].toFixed(2)).join(' / ') + ' dB'] : [])
+      .concat([r.ff[i][0].toFixed(2) + ' dB', r.ff[i][1].toFixed(2) + ' dB'])));
+  $('ri-note').textContent = 'Every cell adds a path, and configured, their amplitudes add up: the surface\'s power grows with the square of the number of cells, 12 dB per doubling of the side (the grey line).'
+    + (blocked ? ' On the link the direct path adds to it, so small surfaces gain less over the direct path alone than the surface\'s own growth suggests, and their phase shifters cost less (right-hand column of the table).' : '')
+    + ' Phase shifters with b bits round each cell\'s phase. On a large surface the phases the configuration asks for spread evenly around the circle, and the loss tends to (2^b/π · sin(π/2^b))² (Wu & Zhang, IEEE TCOM 2020); a small surface asks for phases spread over less of the circle, which one common rotation lines up with the levels, so it loses less. In the far field the configured gain equals Tang et al.\'s closed form (IEEE TWC 2021).';
+}
+
+const RI_SCH = { 'dft:1': '#338ced', 'dft:2': '#9cc7f5', 'dft:4': '#00a888', 'dft:8': '#5fd3a5', 'hadamard:4': '#fbb315', 'onoff:4': '#ff6b6b' };
+const riSchName = s => `${{ dft: 'DFT', hadamard: 'Hadamard', onoff: 'one tile at a time' }[s.kind]}, ${s.group[0] === 1 ? 'every cell' : s.group[0] + ' × ' + s.group[1] + ' tiles'} (${s.symbols} symbols)`;
+
+function riTrain(r) {
+  const i10 = r.snr.indexOf(10), best = r.schemes.reduce((a, s) => (s.loss[i10] < a.loss[i10] ? s : a));
+  kpi('ri-kpi', [[best.loss[i10].toFixed(2) + ' dB', `best at 10 dB pilot SNR: ${riSchName(best)}`], [r.sweep.loss[i10].toFixed(2) + ' dB', `beam sweep, ${r.sweep.symbols} beams`],
+    [(r.ms / 1000).toFixed(1) + ' s', 'in your browser']]);
+  $('ri-t1').textContent = `Loss of the trained configuration against the ideal one, ${r.n} × ${r.n} cells, ${riBits(r.bits)}`;
+  lineChart($('ri-c1'), { xLabel: 'Pilot SNR (dB)', yLabel: 'Loss (dB)', unit: 'dB', yRange: [0, 22], series: r.schemes.map(s => ({ name: riSchName(s), x: r.snr, y: s.loss, color: RI_SCH[s.kind + ':' + s.group[0]], markers: true }))
+    .concat([{ name: `beam sweep (${r.sweep.symbols} symbols)`, x: r.snr, y: r.sweep.loss, color: '#ffffff', dash: true }]) });
+  $('ri-t2').textContent = 'Error of the estimate (direct path and every tile)';
+  lineChart($('ri-c2'), { xLabel: 'Pilot SNR (dB)', yLabel: 'Estimation error (dB)', unit: 'dB', series: r.schemes.map(s => ({ name: riSchName(s), x: r.snr, y: s.nmse, color: RI_SCH[s.kind + ':' + s.group[0]] })) });
+  $('ri-tab').innerHTML = ntTable(['Training', ...r.snr.map(v => v + ' dB')], r.schemes.map(s => [riSchName(s), ...s.loss.map(v => v.toFixed(2))])
+    .concat([[`beam sweep (${r.sweep.symbols} symbols)`, ...r.sweep.loss.map(v => v.toFixed(2))]]));
+  $('ri-note').textContent = 'The base station sends one pilot OFDM symbol per surface setting and the receiver solves for the direct path and every tile\'s cascaded channel by least squares on each subcarrier and antenna. DFT patterns (and Hadamard ones, which a 1-bit surface can set) give every unknown the noise variance n0/T with T symbols; switching one tile on at a time leaves n0 for the direct path and 2·n0 for every tile (Jensen & De Carvalho, ICASSP 2020), which buries each tile in the noise. Larger tiles need fewer symbols and less pilot SNR, but cannot match the phase of every cell (Zheng & Zhang, IEEE WCL 2020). The pilot SNR is that of the configured link per subcarrier.';
+}
+
+function riLink(r) {
+  const at10 = k => { const y = r.bler[k]; for (let i = 0; i < y.length; i++) if (y[i] <= 0.1) { if (!i) return '≤ ' + r.snr[0] + ' dB';
+    const t = (Math.log(Math.max(y[i - 1], 1e-3)) - Math.log(0.1)) / (Math.log(Math.max(y[i - 1], 1e-3)) - Math.log(Math.max(y[i], 1e-3))); return (r.snr[i - 1] + t * (r.snr[i] - r.snr[i - 1])).toFixed(1) + ' dB'; } return 'above ' + r.snr[r.snr.length - 1] + ' dB'; };
+  const N = { ideal: 'configured from the true channel', trained: `trained (${r.symbols.trained} pilot symbols)`, sweep: `beam sweep (${r.symbols.sweep} beams)` };
+  const C = { ideal: '#ffffff', trained: '#00a888', sweep: '#e76624' };
+  kpi('ri-kpi', Object.keys(N).map(k => [at10(k), `${N[k]}: SNR at 10 % BLER (gain ${riDb(r.gain[k])})`])
+    .concat([[r.gain.off == null ? 'none' : riDb(r.gain.off), 'gain of the direct path alone'], [(r.ms / 1000).toFixed(1) + ' s', 'in your browser']]));
+  $('ri-t1').textContent = `Block error rate, MCS 10 (16QAM, rate 0.33), 12 PRBs at 120 kHz, ${r.n} × ${r.n} cells, ${riBits(r.bits)}`;
+  const lo = 0.5 / 8;
+  lineChart($('ri-c1'), { xLabel: 'SNR of the ideally configured link (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1],
+    series: Object.keys(N).map(k => ({ name: N[k], x: r.snr, y: r.bler[k].map(v => Math.max(v, lo)), color: C[k], dash: k === 'ideal', markers: true })) });
+  $('ri-t2').textContent = 'Throughput';
+  lineChart($('ri-c2'), { xLabel: 'SNR of the ideally configured link (dB)', yLabel: 'Throughput (Mbit/s)', unit: 'Mbit/s',
+    series: Object.keys(N).map(k => ({ name: N[k], x: r.snr, y: r.bler[k].map(v => r.tbs * (1 - v) / 0.125e-3 / 1e6), color: C[k], dash: k === 'ideal' })) });
+  noEnds('ri-c1'); noEnds('ri-c2');
+  $('ri-tab').innerHTML = ntTable(['SNR (dB)', ...Object.values(N)], r.snr.map((x, i) => [x, ...Object.keys(N).map(k => r.bler[k][i].toFixed(3))]));
+  $('ri-note').textContent = 'Each configuration\'s channel (the direct path and one tap per cell) carries an LDPC-coded PDSCH with DM-RS on symbols 2 and 11, LMMSE channel estimation and MMSE detection, 8 slots per SNR (a point stops after 4 block errors; a point without errors sits on the bottom edge of the left chart). The SNR axis is the SNR the ideally configured surface gives; a worse configuration delivers less power at the same transmit power, so its curve moves right by its gain.';
+}
+
+function riLoop(r) {
+  const R = r.rows, N = { fixed: 'configured once', ideal: `ideal, every ${r.period_ms} ms`, trained: `trained, every ${r.period_ms} ms`, sweep: `beam sweep, every ${r.period_ms} ms` };
+  const C = { fixed: '#ff6b6b', ideal: '#ffffff', trained: '#00a888', sweep: '#e76624' };
+  kpi('ri-kpi', Object.keys(N).map(k => [R[k].net.toFixed(2) + ' bit/s/Hz', `${N[k]}: ${R[k].loss.toFixed(1)} dB lost, ${R[k].overhead.toFixed(2)} % overhead`]).concat([[(r.ms / 1000).toFixed(1) + ' s', 'in your browser']]));
+  $('ri-t1').textContent = `SNR while the user moves at ${r.speed} m/s, ${r.n} × ${r.n} cells, ${riBits(r.bits)}`;
+  lineChart($('ri-c1'), { xLabel: 'Time (s)', yLabel: 'SNR (dB)', unit: 'dB', series: [{ name: 'best configuration at every instant', x: r.t, y: r.ideal_db, color: '#68717d', dash: true }]
+    .concat(Object.keys(N).map(k => ({ name: N[k], x: r.t, y: R[k].snr, color: C[k], dash: k === 'ideal' }))) });
+  $('ri-t2').textContent = 'Spectral efficiency of the data (before the training overhead)';
+  lineChart($('ri-c2'), { xLabel: 'Time (s)', yLabel: 'Rate (bit/s/Hz)', unit: 'bit/s/Hz', series: Object.keys(N).map(k => ({ name: N[k], x: r.t, y: R[k].rate, color: C[k], dash: k === 'ideal' })) });
+  noEnds('ri-c2');
+  $('ri-tab').innerHTML = ntTable(['Surface', 'Mean loss', 'Rate', 'Training overhead', 'Net rate', 'Updates', 'Pilot symbols per update'],
+    Object.keys(N).map(k => [N[k], R[k].loss.toFixed(2) + ' dB', R[k].mean_rate.toFixed(3), R[k].overhead.toFixed(2) + ' %', R[k].net.toFixed(3), R[k].updates, R[k].symbols]));
+  $('ri-note').textContent = `The user walks along y for 2 s (one step per 20 ms, 160 slots of 120 kHz) and the surface keeps its configuration between updates, so the focus slides off the user. 10 dB is the SNR of the best configuration at the start. The training takes its pilot symbols from the slots of the update, so the overhead is the pilot symbols over the symbols between updates; the rate is the Shannon rate over the band. A beam sweep needs no estimate but many symbols and lands on the nearest beam of its grid.`;
+}
+
+runner('ri-run', async () => {
+  const w = $('ri-what').value;
+  riClear();
+  const r = await linkCall('surface', { what: w, n: num('ri-n'), block: $('ri-block').value, bits: $('ri-bits').value, kind: $('ri-kind').value,
+    group: $('ri-grp').value, pilot_snr: num('ri-snr'), period_ms: num('ri-per'), speed: num('ri-v'), seed: parseInt($('ri-seed').value) || 1 });
+  if (r.error) { $('ri-note').textContent = r.error; return; }
+  ({ map: riMap, size: riSize, train: riTrain, link: riLink, loop: riLoop })[w](r);
 });

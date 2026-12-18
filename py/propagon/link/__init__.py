@@ -4,8 +4,8 @@ Powered by JuliaSpace LLC.
 
 Propagon Link has its own version line (``propagon.link.__version__``), separate from the
 channel model's. Link 1.0 is the NR physical layer in five modules; Link 2.0 (MIMO and
-adaptation, five more modules) is complete; Link 3.0 (the 6G physical layer) ships its modules
-as Link 2.x.
+adaptation, five more modules) and Link 3.0 (the 6G physical layer, four modules shipped as
+Link 2.1 to 2.3 and 3.0.0) are complete.
 
 Module 1, modulation and OFDM:
 
@@ -141,8 +141,23 @@ Module 3 (Link 2.3), neural receivers:
 * :mod:`~propagon.link.nn` - the NumPy network toolkit under it (convolutions with dilation,
   layer norm, residual blocks, Adam, JSON storage), so receivers train here and run in the
   browser.
+
+Module 4 (Link 3.0.0, completing Link 3.0), RIS and satellite links:
+
+* :mod:`~propagon.link.ntn` - the PUSCH requirements of a satellite access node (TS 38.108
+  clause 8.2: PUSCH with HARQ, repetition type A, DM-RS bundling) on the NTN fading channels
+  of Annex D with the FRCs of Annex A, slot aggregation and joint estimation over the bundle
+  (:func:`estimate_bundle`, with the residual frequency offset estimated from the DM-RS:
+  :func:`estimate_frequency_offset`); the service link along a pass (delay, Doppler shift and
+  rate), the UE's Doppler and timing pre-compensation and what it leaves, and HARQ over the
+  long round trip;
+* :mod:`~propagon.link.ris` - the wideband channel of a link through a reconfigurable
+  intelligent surface (linear in the cells' reflections, on any Propagon direct channel), its
+  configuration with continuous or b-bit phases, training and least-squares estimation of
+  the cascaded channel (DFT, Hadamard, on/off patterns, cell groups), beam sweeps over a
+  steering codebook, and the surface reconfigured in the loop while the receiver moves.
 """
-__version__ = "2.3.0"
+__version__ = "3.0.0"
 
 from . import (  # noqa: F401
                          abstraction,
@@ -151,6 +166,8 @@ from . import (  # noqa: F401
                          impairments,
                          neural,
                          nn,
+                         ntn,
+                         ris,
                          sensing,
                          waveforms,
 )
@@ -251,7 +268,9 @@ from .equalizer import equalize  # noqa: F401
 from .estimation import (  # noqa: F401
                          ChannelEstimate,
                          delay_profile,
+                         estimate_bundle,
                          estimate_channel,
+                         estimate_frequency_offset,
                          estimate_noise,
                          frequency_correlation,
                          ls_blocks,
@@ -305,6 +324,25 @@ from .modulation import (  # noqa: F401
                          modulate,
                          random_bits,
 )
+from .neural import (  # noqa: F401
+                         NeuralReceiver,
+                         TrainingResult,
+                         bmd_rate,
+                         evaluate_receivers,
+                         load_receiver,
+                         train_receiver,
+)
+from .ntn import (  # noqa: F401
+                         NTNRequirement,
+                         NTNValidation,
+                         Precompensation,
+                         ServiceLink,
+                         harq_round_trip,
+                         ntn_channel,
+                         precompensate,
+                         service_link,
+                         visible_time,
+)
 from .numerology import (  # noqa: F401
                          KAPPA,
                          NUMEROLOGIES,
@@ -353,6 +391,16 @@ from .precoding import (  # noqa: F401
                          type2_report,
                          zf_precoder,
 )
+from .ris import (  # noqa: F401
+                         CascadedEstimate,
+                         LoopResult,
+                         RISChannel,
+                         estimate_cascaded,
+                         quantisation_loss_db,
+                         ris_channel,
+                         steering_codebook,
+                         training_patterns,
+)
 from .sch import (  # noqa: F401
                          SCHLayout,
                          SCHResult,
@@ -360,19 +408,12 @@ from .sch import (  # noqa: F401
                          lbrm_prb,
                          mcs,
                          mcs_table,
+                         sch_combine,
                          sch_decode,
                          sch_encode,
                          sch_layout,
                          tbs_lbrm,
                          transport_block_size,
-)
-from .neural import (  # noqa: F401
-                         NeuralReceiver,
-                         TrainingResult,
-                         bmd_rate,
-                         evaluate_receivers,
-                         load_receiver,
-                         train_receiver,
 )
 from .sensing import (  # noqa: F401
                          RadarTarget,
