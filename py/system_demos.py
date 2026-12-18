@@ -47,7 +47,7 @@ def _hexagons(net):
     return [[_f(s[0] + r * np.cos(a), 1), _f(s[1] + r * np.sin(a), 1)] for s in net.area[1]]
 
 
-def layout(preset="38.901-UMa", fc_ghz=0.0, ues_per_cell=10, bias_db=0.0, grid=61, seed=1, shadowing=True):
+def layout(preset="38.901-UMa", fc_ghz=0.0, ues_per_cell=10, bias_db=0.0, grid=61, seed=1, shadowing=False):
     """Build a preset network, drop users, compute the link budget and a
     spatially consistent SINR map of the central area."""
     warnings.simplefilter("ignore")
@@ -96,12 +96,13 @@ def layout(preset="38.901-UMa", fc_ghz=0.0, ues_per_cell=10, bias_db=0.0, grid=6
         xs = np.linspace(x0, x1, g)
         ys = np.linspace(y0, y1, max(5, int(round(g * (y1 - y0) / (x1 - x0)))))
     mp = ps.sinr_map(net, xs, ys, seed=seed, bias_db=bias, association="coupling" if cal else "rsrp",
-                     release=18 if cal else 19, n_sinusoids=64, shadowing=bool(shadowing))
+                     release=18 if cal else 19, n_sinusoids=64, shadowing=bool(shadowing),
+                     los_mode="random" if shadowing else "expected")
     inmap = (np.abs(pos[:, 0] - xs.mean()) <= (xs[-1] - xs[0]) / 2) & (np.abs(pos[:, 1] - ys.mean()) <= (ys[-1] - ys[0]) / 2)
     mp_s = np.unique(pos[inmap, :2].round(1), axis=0)
     out["map_sites"] = dict(x=_f(mp_s[:, 0], 1), y=_f(mp_s[:, 1], 1))
     out["map"] = dict(x=_f(xs, 1), y=_f(ys, 1), z=[_f(r, 1) for r in mp["sinr_db"]],
-                      polys=_boundaries(mp["best_server"], xs, ys),
+                      polys=_boundaries(mp["best_server"], xs, ys) if not shadowing else [],
                       n_servers=int(len(np.unique(mp["best_server"]))))
     # ---- CDFs ----
     cl = -lb.coupling_serving_db

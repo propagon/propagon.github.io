@@ -66,9 +66,9 @@ m = sinr_map(net, x, y)                          # spatially consistent best-ser
         <tr><td><code>M.2412-Rural-A/B/C</code></td><td>Table 5c and Sec. 8.3.3</td><td>ISD 1732 m (C: 6000 m), 35 m, 0.7 or 4 GHz, 49 dBm, rural macro channel</td></tr>
         <tr><td><code>M.2412-UMa-mMTC-A/B</code>, <code>-URLLC-A/B</code></td><td>Tables 5d and 5e, Sec. 8.3.4</td><td>ISD 500 or 1732 m at 25 m</td></tr>
       </tbody></table>
-      <p>Where the sources leave a choice to the evaluator, Propagon's choice is recorded in <code>net.info["source"]</code>: micro sites uniform in the macro sector's third of the hexagon (at least 40 m from the macro site and 20 m apart), one TRxP per micro site, a 40 m user cluster radius, and the electrical tilt of the large rural and URLLC cells.</p>
+      <p>Where the sources leave a choice to the evaluator, Propagon's choice is recorded in <code>net.info["source"]</code>: micro sites uniform in the macro sector's third of the hexagon (at least 40 m from the macro site and 20 m apart), one TRxP per micro site with a 5 dBi omni antenna on the macro carrier, a 40 m user cluster radius, and the electrical tilt of the large rural and URLLC cells.</p>
       <p><b>Users.</b> <code>DropRule</code> sets the indoor share, the in-car share of outdoor users, the high-loss share, building heights N<sub>fl</sub> ~ U(4, 8) with floors n<sub>fl</sub> ~ U(1, N<sub>fl</sub>) at 3 (n<sub>fl</sub> - 1) + 1.5 m, indoor distances, the minimum distance to any site and clustered hotspots.</p>
-      <p><b>Link budget.</b> For every user and cell: TR 38.901 path loss and LOS probability, shadow fading drawn with the other six large-scale parameters and their cross-correlations (one draw per user and site), O2I or car penetration loss and the BS array gain towards the user. Users attach by RSRP with an optional per-layer bias (range extension for small cells) or by coupling loss as in the 3GPP calibration. SINR counts every co-channel cell, scaled by its load; geometry is the SIR. <code>sinr_map</code> draws LOS and shadowing from spatially consistent random fields per site.</p>
+      <p><b>Link budget.</b> For every user and cell: TR 38.901 path loss and LOS probability, shadow fading drawn with the other six large-scale parameters and their cross-correlations (one draw per user and site), O2I or car penetration loss and the BS array gain towards the user. Users attach by RSRP with an optional per-layer bias (range extension for small cells) or by coupling loss as in the 3GPP calibration. SINR counts every co-channel cell, scaled by its load; geometry is the SIR. <code>sinr_map</code> draws LOS and shadowing from spatially consistent random fields per site, or gives the smooth average map (LOS-probability weighted path gain, no shadowing).</p>
       <p><b>Check against 3GPP.</b> <code>calibrate_layout</code> compares coupling loss and geometry with the average of the companies in the TR 38.901 calibration campaign. With about 34 000 users: indoor office within 0.2 dB everywhere; UMa and UMi geometry within 0.6 dB at every percentile; outdoor coupling loss 0.8 to 1.4 dB lower than the 3GPP average.</p>
     </article>
   </div>
@@ -76,7 +76,7 @@ m = sinr_map(net, x, y)                          # spatially consistent best-ser
   <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
   <section class="demo" id="layout-demo">
     <div class="demo-head"><div><span class="cap">Module 1 · Layouts</span><h2 style="margin-top:8px">Build a network</h2>
-      <p>Pick a published layout. Propagon drops the users, computes every user's link to every cell, attaches each user and shows the network, a SINR map with cell borders, and the coupling-loss, geometry and SINR distributions. For the TR 38.901 cases the dashed lines are the 3GPP company average.</p></div></div>
+      <p>Pick a published layout. Propagon drops the users, computes every user's link to every cell, attaches each user and shows the network, a SINR map (the average map shows cell borders) and the coupling-loss, geometry and SINR distributions. For the TR 38.901 cases the dashed lines are the 3GPP company average.</p></div></div>
     <div class="controls">
       <label>Layout<select id="sy-preset">
         <option value="38.901-UMa" selected>TR 38.901 UMa (calibration)</option><option value="38.901-UMi">TR 38.901 UMi (calibration)</option><option value="38.901-InH">TR 38.901 indoor office (calibration)</option>
@@ -87,14 +87,14 @@ m = sinr_map(net, x, y)                          # spatially consistent best-ser
       <label>Carrier for 38.901 (GHz)<select id="sy-fc"><option value="6" selected>6</option><option value="30">30</option><option value="70">70</option></select></label>
       <label>UEs per cell<input id="sy-n" type="number" value="10" min="1" max="30" step="1"></label>
       <label>Micro bias (dB)<input id="sy-bias" type="number" value="0" min="0" max="15" step="1"></label>
-      <label>Map shadowing<select id="sy-sf"><option value="on" selected>On (spatially consistent)</option><option value="off">Off (median map)</option></select></label>
+      <label>SINR map<select id="sy-sf"><option value="off" selected>Average (LOS-weighted, no shadowing)</option><option value="on">One realisation (LOS and shadowing)</option></select></label>
       <label>Seed<input id="sy-seed" type="number" value="1" min="0" max="999" step="1"></label>
       <button class="btn" type="button" id="sy-run">Run</button>
     </div>
     <div class="kpis" id="sy-kpi"></div>
     <div class="grid2">
       <div class="card"><h4>Network and users (central area)</h4><div id="sy-c1"></div></div>
-      <div class="card"><h4>Downlink SINR map, full load, with cell borders</h4><div id="sy-c2"></div></div>
+      <div class="card"><h4>Downlink SINR map, full load</h4><div id="sy-c2"></div></div>
       <div class="card"><h4>Coupling loss CDF (serving cell)</h4><div id="sy-c3"></div></div>
       <div class="card"><h4>Geometry and SINR CDF</h4><div id="sy-c4"></div></div>
     </div>

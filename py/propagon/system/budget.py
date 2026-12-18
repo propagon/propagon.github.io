@@ -153,7 +153,7 @@ def _scenario(name, release):
 def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
                 association: str = "rsrp", bias_db: dict | None = None,
                 spatial_consistency: bool = False, shadowing: bool = True, rng=None,
-                n_sinusoids: int = 256) -> LinkBudget:
+                n_sinusoids: int = 256, los_mode: str = "random") -> LinkBudget:
     """Large-scale link budget of every user to every cell.
 
     ``association``: ``"rsrp"`` (strongest received power per subcarrier plus
@@ -166,7 +166,13 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
     ``spatial_consistency=True`` draws the LOS state and the shadow fading
     of every site from 2-D random fields (exponential correlation with the
     scenario's LOS and SF decorrelation distances, ``n_sinusoids`` sinusoids
-    each); the other large-scale parameters stay independent per link."""
+    each); the other large-scale parameters stay independent per link.
+
+    ``los_mode="expected"`` replaces the random LOS state by the LOS-probability
+    weighted path gain, p G_LOS + (1 - p) G_NLOS (``los`` is then p >= 0.5); with
+    ``shadowing=False`` this gives smooth average maps."""
+    if los_mode not in ("random", "expected"):
+        raise ValueError("los_mode must be 'random' or 'expected'")
     rng = rng or np.random.default_rng(seed)
     U, C = len(ues), net.n_cells
     geo = net.geometry(ues.position)
@@ -207,7 +213,15 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
             u_los = rng.random(dd.shape)
         lo = u_los < p_los
         u_env = rng.random((2,) + dd.shape)
-        p, sf_sig = sc.pathloss(dd, d3, h_bs, h_ut[:, None], f, lo, u_env=u_env)
+        if los_mode == "expected":
+            lo = p_los >= 0.5
+            p_l, s_l = sc.pathloss(dd, d3, h_bs, h_ut[:, None], f, np.ones_like(lo), u_env=u_env)
+            p_n, s_n = sc.pathloss(dd, d3, h_bs, h_ut[:, None], f, np.zeros_like(lo), u_env=u_env)
+            pw = np.clip(p_los, 0.0, 1.0)
+            p = -10 * np.log10(pw * 10 ** (-np.asarray(p_l) / 10) + (1 - pw) * 10 ** (-np.asarray(p_n) / 10))
+            sf_sig = np.where(lo, s_l, s_n)
+        else:
+            p, sf_sig = sc.pathloss(dd, d3, h_bs, h_ut[:, None], f, lo, u_env=u_env)
         state = np.where(indoor, 2, np.where(lo, 0, 1))
         names = ("LOS", "NLOS", "O2I") if not sc.indoor else ("LOS", "NLOS", "NLOS")
         par = [sc.params(nm, f, 100.0, 1.5, h_bs) for nm in names]
@@ -280,10 +294,12 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
 
 def sinr_map(net: Network, x, y, z: float = 1.5, seed: int | None = 0, shadowing: bool = True,
              association: str = "rsrp", bias_db: dict | None = None, release: int = 19,
-             n_sinusoids: int = 128) -> dict:
+             n_sinusoids: int = 128, los_mode: str = "random") -> dict:
     """Best-server, SINR, geometry and coupling-loss maps on the grid ``x`` by
     ``y`` (outdoor receivers at height ``z``) with spatially consistent
-    LOS states and shadowing. Returns arrays of shape (ny, nx)."""
+    LOS states and shadowing. ``shadowing=False, los_mode="expected"`` gives
+    the average map (LOS-probability weighted path gain, no shadowing).
+    Returns arrays of shape (ny, nx)."""
     x = np.asarray(x, float)
     y = np.asarray(y, float)
     X, Y = np.meshgrid(x, y)
@@ -291,7 +307,7 @@ def sinr_map(net: Network, x, y, z: float = 1.5, seed: int | None = 0, shadowing
     ues = UEs(np.c_[X.ravel(), Y.ravel(), np.full(n, float(z))], np.zeros(n, bool), np.zeros(n, bool),
               np.zeros(n, bool), np.zeros(n), np.ones(n, int), net.ue_noise_figure_db, net.ue_antenna_gain_db)
     lb = link_budget(net, ues, seed=seed, spatial_consistency=True, shadowing=shadowing, association=association,
-                     bias_db=bias_db, release=release, n_sinusoids=n_sinusoids)
+                     bias_db=bias_db, release=release, n_sinusoids=n_sinusoids, los_mode=los_mode)
     shp = X.shape
     return dict(x=x, y=y, best_server=lb.serving.reshape(shp), sinr_db=lb.sinr_db().reshape(shp),
                 geometry_db=lb.geometry_db.reshape(shp), coupling_db=lb.coupling_serving_db.reshape(shp),

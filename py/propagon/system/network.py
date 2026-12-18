@@ -338,8 +338,8 @@ class Network:
         """Drop ``per_cell`` small-cell sites at random in every macro cell's
         area (Report ITU-R M.2412 Sec. 8.3.2: 3 micro sites per macro TRxP).
 
-        Each small cell is one TRxP with an omnidirectional-azimuth antenna
-        (default: one isotropic element). Placement (Propagon's rule): uniform
+        Each small cell is one TRxP with an omnidirectional antenna (default:
+        5 dBi, the small-cell antenna of TR 36.872). Placement (Propagon's rule): uniform
         in the macro sector's third of the hexagon, at least
         ``min_macro_distance`` from the macro site and ``min_spacing`` from
         other small cells in the same sector (TR 36.872 uses 75 m and 40 m for
@@ -373,7 +373,7 @@ class Network:
                 placed.append(p)
             for k, p in enumerate(placed):
                 xy = mc.position[:2] + p
-                ant = antenna or AntennaArray(1, 1, "V", "omni", fc=fc or mc.fc)
+                ant = antenna or _with_gain_offset(AntennaArray(1, 1, "V", "omni", fc=fc or mc.fc), 5.0)
                 net.cells.append(Cell(np.r_[xy, h_bs], next_site, 0.0, 0.0, ant, power_dbm, fc or mc.fc,
                                       bandwidth or mc.bandwidth, scenario, layer, 5.0, f"{layer}-{next_site}"))
                 next_site += 1
@@ -445,7 +445,8 @@ class Network:
                 net = net.add_small_cells(3, h_bs=10.0, scenario="UMi", power_dbm=33.0, seed=seed,
                                           min_macro_distance=40.0, min_spacing=20.0)
                 net.ue_rule = replace(rule, cluster_fraction=1.0, cluster_radius=40.0, min_distance=10.0)
-                src += "; micro placement, one TRxP per micro site, 40 m UE cluster radius: Propagon choices"
+                src += ("; micro placement, one TRxP per micro site with a 5 dBi omni antenna on the macro carrier, "
+                        "40 m UE cluster radius: Propagon choices")
         elif env == "Rural":
             f = {"A": 0.7e9, "B": 4e9, "C": 0.7e9}[conf]
             isd = 6000.0 if conf == "C" else 1732.0
