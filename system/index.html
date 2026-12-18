@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Propagon System · system-level simulator</title>
+<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, fading channels, traffic, scheduling, link adaptation, IMT-2020 / 3GPP KPIs and the 3GPP IMT-2020 calibration, running in your browser. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+</head>
+<body>
+<header class="site" data-page="system" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../#thz" data-nav="tech">Technology</a><a href="../#progress" data-nav="progress">Progress</a><a href="../#next" data-nav="next">Next version</a><a href="../demos/" data-nav="demos">Demos</a><a href="../docs/" data-nav="docs">Docs</a><a href="../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Propagon System</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">New product · Propagon System <span id="sys-ver">1.0</span></span>
+  <h1 style="margin-top:12px">Propagon System</h1>
+  <p class="lead">The open-source system-level simulator built on Propagon channels: networks of many cells and users, with the layouts, SINR, throughput and KPIs that 3GPP and ITU-R evaluations use. It has its own version line and ships inside the <code>propagon</code> package as <code>propagon.system</code>. Like everything on this site, the demos below run the real Python package in your browser.</p>
+
+  <h2 style="margin-top:56px" id="status">System 1.0 · multi-cell networks</h2>
+  <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+    <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#layouts" style="text-decoration:underline">Layouts</a></td><td><span class="pill done">Done · System 0.1</span></td><td>Hexagonal multi-site deployments with wrap-around, macro plus small cells, indoor floors and sites from real maps; presets from TR 38.901 and the IMT-2020 test environments of ITU-R M.2412; user drops; coupling loss, association, SINR and geometry; SINR maps.</td></tr>
+      <tr><td><a href="#traffic" style="text-decoration:underline">Users and traffic</a></td><td><span class="pill done">Done · System 0.2</span></td><td>Fast-fading MIMO channels per resource block for every user and its strongest sites, checked against the 3GPP full calibration; full-buffer, FTP models 1 to 3, XR and cloud-gaming traffic from TR 38.838.</td></tr>
+      <tr><td><a href="#scheduling" style="text-decoration:underline">Scheduling</a></td><td><span class="pill done">Done · System 0.3</span></td><td>Slot-level downlink and uplink simulation: proportional-fair and round-robin schedulers on NR resource block groups, link adaptation from delayed CSI with an outer loop, HARQ, uplink power control, and a link-abstraction interface that Propagon Link will plug into.</td></tr>
+      <tr><td><a href="#kpis" style="text-decoration:underline">KPIs</a></td><td><span class="pill done">Done · System 0.4</span></td><td>The metrics of IMT-2020 and 3GPP evaluations: average and 5th-percentile user spectral efficiency, user experienced data rate and area traffic capacity (ITU-R M.2410), user and user-perceived throughput, served and normalized cell throughput, resource utilization and file dropping (TR 36.814), packet delay, XR satisfaction and XR capacity (TR 38.838), over several user drops.</td></tr>
+      <tr><td><a href="#calibration" style="text-decoration:underline">Calibration</a></td><td><span class="pill done">Done · System 1.0</span></td><td>The ten sub-6 GHz configurations of the 3GPP IMT-2020 self-evaluation calibration (RP-180524) rebuilt with their antenna sub-arrays and beams: coupling gain and downlink geometry next to the average and the range of the 12 to 20 companies that took part. Geometry is within 1.1 dB of their average at the median in all ten.</td></tr>
+    </tbody></table></div>
+  <p style="color:var(--mute);margin-top:12px">Later versions: System 2.0 (mobility, multi-user MIMO, interference and spectrum, NTN and ISAC networks) and System 3.0 (6G network digital twin). See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
+
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="layouts">Layouts (module 1)</h2>
+<pre><code>from propagon.system import Network, DropRule, link_budget, sinr_map, calibrate_layout
+
+net = Network.preset("M.2412-DenseUrban-C")      # 57 macro TRxPs + 171 micro sites
+ues = net.drop_ues(seed=1)                       # 10 UEs per TRxP, 80 % indoor, 20 % in cars
+lb = link_budget(net, ues, seed=1, bias_db={"micro": 6})
+lb.serving, lb.coupling_serving_db, lb.sinr_db(), lb.geometry_db, lb.summary()
+m = sinr_map(net, x, y)                          # spatially consistent best-server and SINR maps</code></pre>
+      <p><b>Layouts.</b> <code>Network.hexagonal</code> builds hexagonal grids (19 sites with three sectors and the geographical wrap-around of TR 38.901 by default), <code>Network.indoor</code> one floor with a grid of ceiling sites, <code>Network.from_sites</code> a network from any list of <code>propagon.coverage.Site</code> objects (for example base stations planned on a real 3D map with Propagon 2.0), and <code>add_small_cells</code> drops micro sites in every macro sector.</p>
+      <table><thead><tr><th>Preset</th><th>Source</th><th>What it sets</th></tr></thead><tbody>
+        <tr><td><code>38.901-UMa</code>, <code>-UMi</code>, <code>-InH</code></td><td>TR 38.901 V19.5.0 Table 7.8-1</td><td>19 sites x 3 sectors at 500 / 200 m, or 12 indoor sites; 10-element columns with 102 / 110 degree tilt; 49 / 44 / 24 dBm; 20 MHz (100 MHz above 10 GHz); UT noise figure 9 dB; 80 % indoor, half behind high-loss walls</td></tr>
+        <tr><td><code>M.2412-InH-A/B/C</code></td><td>Report ITU-R M.2412-0, Table 5a and Sec. 8.3.1</td><td>12 ceiling TRxPs 20 m apart on 120 m x 50 m; 4 / 30 / 70 GHz; 24 / 23 / 21 dBm; 5 dBi elements</td></tr>
+        <tr><td><code>M.2412-DenseUrban-A/B/C</code></td><td>Table 5b and Sec. 8.3.2</td><td>Macro ISD 200 m at 25 m; 4 or 30 GHz; C adds three micro sites per macro TRxP (10 m, 33 dBm) with users clustered around them</td></tr>
+        <tr><td><code>M.2412-Rural-A/B/C</code></td><td>Table 5c and Sec. 8.3.3</td><td>ISD 1732 m (C: 6000 m), 35 m, 0.7 or 4 GHz, 49 dBm, rural macro channel</td></tr>
+        <tr><td><code>M.2412-UMa-mMTC-A/B</code>, <code>-URLLC-A/B</code></td><td>Tables 5d and 5e, Sec. 8.3.4</td><td>ISD 500 or 1732 m at 25 m</td></tr>
+      </tbody></table>
+      <p>Where the sources leave a choice to the evaluator, Propagon's choice is recorded in <code>net.info["source"]</code>: micro sites uniform in the macro sector's third of the hexagon (at least 40 m from the macro site and 20 m apart), one TRxP per micro site with a 5 dBi omni antenna on the macro carrier, a 40 m user cluster radius, and the electrical tilt of the large rural and URLLC cells.</p>
+      <p><b>Users.</b> <code>DropRule</code> sets the indoor share, the in-car share of outdoor users, the high-loss share, building heights N<sub>fl</sub> ~ U(4, 8) with floors n<sub>fl</sub> ~ U(1, N<sub>fl</sub>) at 3 (n<sub>fl</sub> - 1) + 1.5 m, indoor distances, the minimum distance to any site and clustered hotspots.</p>
+      <p><b>Link budget.</b> For every user and cell: TR 38.901 path loss and LOS probability, shadow fading drawn with the other six large-scale parameters and their cross-correlations (one draw per user and site), O2I or car penetration loss and the BS array gain towards the user. Users attach by RSRP with an optional per-layer bias (range extension for small cells) or by coupling loss as in the 3GPP calibration. SINR counts every co-channel cell, scaled by its load; geometry is the SIR. <code>sinr_map</code> draws LOS and shadowing from spatially consistent random fields per site, or gives the smooth average map (LOS-probability weighted path gain, no shadowing).</p>
+      <p><b>Check against 3GPP.</b> <code>calibrate_layout</code> compares coupling loss and geometry with the average of the companies in the TR 38.901 calibration campaign. With about 34 000 users: indoor office within 0.2 dB everywhere; UMa and UMi geometry within 0.6 dB at every percentile; outdoor coupling loss 0.8 to 1.4 dB lower than the 3GPP average.</p>
+    </article>
+  </div>
+
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="traffic">Users and traffic (module 2)</h2>
+<pre><code>from propagon.system import NetworkChannel, XRTraffic, FTPModel3, calibrate_full
+
+ch = NetworkChannel(lb, n_sites=7, ue_antenna=pg.AntennaArray(1, 1, "X", "omni"), scs=30e3)
+H = ch.response(t=0.0)             # per user: (cells, resource blocks, UE antennas, BS ports)
+Ht = ch.response(t=np.arange(0, 0.1, 1e-3))   # 100 slots: Doppler from each user's speed
+pk = XRTraffic("VR", rate_mbps=30).arrivals(n_ues=570, duration=1.0, seed=1)
+pk.ue, pk.t, pk.bits, pk.pdb       # per packet: user, arrival (s), size (bit), delay budget (s)</code></pre>
+      <p><b>Fast fading for the whole network.</b> For every user and each of its <code>n_sites</code> strongest sites, Propagon draws one set of clusters with the steps of TR 38.901 Sec. 7.5 (delays, powers, angles, ray coupling, cross-polarization, LOS ray with the K factor). The large-scale parameters come from the same correlated draw as the link budget, so a link's shadowing, K factor and spreads belong together, and the sectors of a site share its clusters. The channel of every resource block follows eq. 7.5-22 and 7.5-28 with the polarized fields of the BS ports and UE elements and the Doppler shift of every ray. BS port patterns are precomputed on a 1 degree grid (within 0.2 % of the element-by-element result). Cells outside the explicit set count with their large-scale power.</p>
+      <p><b>Check against 3GPP.</b> <code>calibrate_full</code> reproduces the TR 38.901 Table 7.8-2 full calibration: BS antenna configuration 1 (two 4 x 4 cross-polarized panels, one port per panel and polarization), a two-element isotropic UT and attachment by the port-0 RSRP. With about 5 000 users per case, against the average of the companies: coupling loss within 1.7 dB at the median, wideband SIR within 0.7 dB at the median and 2.2 dB at every percentile, for UMa, UMi and indoor office at 6, 30 and 70 GHz.</p>
+      <table><thead><tr><th>Traffic model</th><th>Source</th><th>What it generates</th></tr></thead><tbody>
+        <tr><td><code>FullBuffer()</code></td><td></td><td>every user always has data</td></tr>
+        <tr><td><code>FTPModel1(rate, file_bytes=2e6)</code></td><td>TR 36.814 Table A.2.1.3.1-1</td><td>users arrive per cell by a Poisson process and download one file each</td></tr>
+        <tr><td><code>FTPModel2(file_bytes=0.5e6, reading_s=5)</code></td><td>TR 36.814 Table A.2.1.3.1-2</td><td>fixed users with an exponential reading time between files</td></tr>
+        <tr><td><code>FTPModel3(rate, file_bytes=0.5e6)</code></td><td>TR 36.872, TR 36.889</td><td>Poisson file arrivals for every user</td></tr>
+        <tr><td><code>XRTraffic("VR" | "AR" | "CG", rate_mbps)</code></td><td>TR 38.838 V17.0.0 Clause 5.1.1, Tables 5.3.1-1 and 5.4.1-1</td><td>one packet per video frame (60 fps), truncated-Gaussian sizes and jitter, a random offset per user, optional dual-eye buffer, delay budget 10 or 15 ms</td></tr>
+        <tr><td><code>PeriodicTraffic.pose_ul()</code>, <code>.audio(rate)</code></td><td>TR 38.838 Tables 5.2-1 and 5.1.2.2-1</td><td>XR uplink pose and control (100 bytes every 4 ms) and audio or data streams</td></tr>
+      </tbody></table>
+      <p><code>mixed_arrivals</code> combines several models on chosen user groups; every flow keeps its name and its link direction, and <code>packets.only("DL")</code> splits them again.</p>
+    </article>
+  </div>
+
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="scheduling">Scheduling (module 3)</h2>
+<pre><code>from propagon.system import SystemSimulation, XRTraffic, TableAbstraction
+
+r = SystemSimulation(lb, scheduler="pf", direction="DL", n_slots=400).run()   # full buffer
+r.summary()          # cell and user throughput, initial BLER, RBG use, mean MCS
+r.tb                 # every transport block: user, cell, slot, MCS, TBS, PRBs, SINR, transmissions
+r = SystemSimulation(lb, traffic=XRTraffic("CG", 8), n_slots=2000).run()
+r.packets["done"] - r.packets["t"]          # delay of every packet (NaN: not delivered)</code></pre>
+      <p><b>Slot loop.</b> In every slot, packets arrive in per-user buffers and packets past their delay budget are dropped. HARQ retransmissions that are due get their resource block groups (RBGs) first. Then each cell's scheduler shares its free RBGs among its users from CSI measured four slots earlier plus the outer-loop offset, link adaptation picks the MCS and the transport block size, the physical layer gives every scheduled sample its SINR with the channels and precoders of that slot, and the link abstraction decides whether each transport block is decoded. Users attach to the cell with the strongest port-0 RSRP of their fading channels, as in the 3GPP full calibration.</p>
+      <p><b>Link abstraction, the interface to Propagon Link.</b> The simulator asks the link level which MCS a link can use, how many bits it carries, the effective SINR of a transmission and the probability that it fails. <code>LinkAbstraction</code> is that interface. The NR rules in it are exact and come from the specifications: the MCS tables and the transport block size procedure of TS 38.214 V19.5.0 Clause 5.1.3, RBG sizes from Table 5.1.2.2.1-1, and the code-block segmentation and LDPC base-graph choice of TS 38.212. The SINR-to-BLER part is a placeholder until Propagon Link's decoder curves exist: <code>MIESMAbstraction</code> maps the per-sample SINRs to one effective SINR through the mutual information of the NR QAM constellations and gives each LDPC code block its error probability from the finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, 2010) with a 1 dB implementation loss. With 10 PRBs, MCS table 1 reaches 10 % BLER between -5.9 dB (MCS 0) and 19.6 dB (MCS 28). <code>TableAbstraction</code> takes BLER curves per MCS instead, which is where link-level results plug in.</p>
+      <p><b>Schedulers, link adaptation and HARQ.</b> <code>ProportionalFair</code> gives each free RBG to the user with the largest rate over average throughput, <code>RoundRobin</code> serves the longest-waiting user first, and <code>MaxRate</code> ignores fairness; any subclass of <code>Scheduler</code> works. Link adaptation picks the highest MCS whose 10 % BLER threshold lies below the effective SINR of the CSI; the outer loop moves the offset down 0.5 dB after a failed first transmission and up by a ninth of that after a successful one, so first transmissions settle at 10 % BLER. HARQ uses chase combining with up to four transmissions and an 8-slot round trip. Users that cannot be reached even after four combined transmissions are not scheduled.</p>
+      <p><b>Downlink and uplink.</b> Downlink: one layer per user, eigen-beamforming from the delayed CSI (no codebook), equal power per PRB and an MMSE-IRC receiver that sees the precoders the four strongest cells actually use in that slot; the other cells add their large-scale power. Uplink: open-loop power control of TS 38.213 V19.5.0 Clause 7.1.1 (P0 = -90 dBm, alpha = 0.8, 23 dBm maximum by default, Propagon's choices), allocations limited by the power headroom, MMSE-IRC over the BS ports, and CSI from the sounding channel with the interference averaged over 20 slots.</p>
+      <p><b>Check.</b> TR 38.901 UMa layout (57 cells with wrap-around, ISD 500 m) at 3.5 GHz and 20 MHz, BS antenna configuration 1 (4 ports), 10 users per cell, full buffer, 400 slots:</p>
+      <table><thead><tr><th>Run</th><th>Cell throughput</th><th>Spectral efficiency</th><th>5 % user throughput</th><th>Median user throughput</th><th>Initial BLER</th></tr></thead><tbody>
+        <tr><td>Downlink, proportional fair</td><td>49.3 Mbps</td><td>2.47 b/s/Hz</td><td>1.26 Mbps</td><td>4.64 Mbps</td><td>10.2 %</td></tr>
+        <tr><td>Downlink, round robin</td><td>44.3 Mbps</td><td>2.22 b/s/Hz</td><td>1.03 Mbps</td><td>4.16 Mbps</td><td>10.8 %</td></tr>
+        <tr><td>Uplink, proportional fair</td><td>28.3 Mbps</td><td>1.42 b/s/Hz</td><td>0.25 Mbps</td><td>2.56 Mbps</td><td>11.6 %</td></tr>
+        <tr><td>Uplink, round robin</td><td>26.8 Mbps</td><td>1.34 b/s/Hz</td><td>0.05 Mbps</td><td>2.30 Mbps</td><td>10.8 %</td></tr>
+      </tbody></table>
+      <p>Proportional fair beats round robin both on average and at the cell edge, and the outer loop holds first transmissions near the 10 % target. Module 5 checks the network model itself against the <a href="#calibration" style="text-decoration:underline">3GPP IMT-2020 calibration</a>.</p>
+      <p><b>Limits of this module.</b> One layer per user (rank adaptation and multi-user MIMO come with System 2.0), no PMI codebook, the placeholder BLER model above, a fixed slot format (12 data symbols, 12 DMRS resource elements per PRB), no buffer-status or scheduling-request delay in the uplink, and 90 % of the channel bandwidth as PRBs unless <code>n_prb</code> is given.</p>
+    </article>
+  </div>
+
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="kpis">KPIs (module 4)</h2>
+<pre><code>from propagon.system import kpis, run_drops, run_loads, xr_capacity, FTPModel3, XRTraffic
+
+fb = kpis(run_drops(net, n_drops=3, per_cell=10, n_slots=400))       # full buffer, three user drops
+fb.se_avg, fb.se_user_p5, fb.user_experienced_rate_bps; print(fb.table())
+fb.compare_imt2020("DenseUrban-eMBB")                                   # IMT-2020 minimum requirements
+ftp = kpis(run_drops(net, traffic=FTPModel3(rate=1.0), n_slots=2000), full_buffer=fb)
+ftp.upt_bps, ftp.resource_utilization, ftp.nct, ftp.hm_nct
+res = run_loads(net, [2, 4, 6], n_drops=2, traffic=XRTraffic("CG", 30), n_slots=1000)
+sat = [kpis(res[n]).satisfied_ues for n in (2, 4, 6)]
+xr_capacity([2, 4, 6], sat)                                             # UEs per cell with 90 % satisfied</code></pre>
+      <p><code>kpis(results)</code> takes one simulation result or the results of several user drops and returns a <code>KPIReport</code> with <code>summary()</code>, <code>table()</code> and <code>cdf(...)</code>; per-user values pool all drops, as ITU-R M.2412 asks. <code>run_loads</code> runs a network at several loads with nested drops: a user keeps its position, LOS state and shadow fading at every load, so the points of a capacity curve differ in the number of users rather than in where the users happen to be.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>KPI</th><th>Definition</th><th>Source</th></tr></thead><tbody>
+        <tr><td>Average spectral efficiency <code>se_avg</code></td><td>Correctly received bits of all users / (T W M), M TRxPs, W the channel bandwidth, pooled over drops</td><td>ITU-R M.2410-0 eq. 5, M.2412-0 Sec. 7.1.1</td></tr>
+        <tr><td>5th percentile user spectral efficiency <code>se_user_p5</code></td><td>5 % point of R<sub>i</sub>(T<sub>i</sub>) / (T<sub>i</sub> W), T<sub>i</sub> the user's active session time (T for full buffer)</td><td>M.2410-0 eq. 4, M.2412-0 Sec. 7.1.2</td></tr>
+        <tr><td>User experienced data rate</td><td>W times the 5th percentile user spectral efficiency</td><td>M.2410-0 eq. 3</td></tr>
+        <tr><td>Area traffic capacity</td><td>TRxP density times W times the average spectral efficiency</td><td>M.2410-0 eq. 6</td></tr>
+        <tr><td>User throughput</td><td>Delivered bits / T per user: mean, 5 %, 50 % and 95 % points (full buffer)</td><td>TR 36.814 A.2.1.4</td></tr>
+        <tr><td>User perceived throughput <code>upt_bps</code></td><td>Per file: size / time from its arrival in the transmit buffer to the delivery of its last bit; a dropped file counts as 0</td><td>TR 36.814 A.2.1.3.2, A.2.1.3.3</td></tr>
+        <tr><td>Served cell throughput, NCT, HM-NCT</td><td>Delivered data / T / cells without the data of dropped files; over the full-buffer served throughput, and over the harmonic mean of the full-buffer cell throughput (2 % best and worst users removed)</td><td>TR 36.814 A.2.1.3.2</td></tr>
+        <tr><td>Resource utilization</td><td>Used PRBs / available PRBs</td><td>TR 36.814 A.2.1.3.2</td></tr>
+        <tr><td>MAC error rate</td><td>Transport blocks lost after the last HARQ transmission; users above 3 % are reported</td><td>TR 36.814 A.2.1.3.3</td></tr>
+        <tr><td>Packet delay</td><td>From arrival at the gNB to successful delivery; a packet later than its delay budget (PDB) fails</td><td>TR 38.838 V17.0.0 Clause 5.1.1.3</td></tr>
+        <tr><td>Satisfied XR UEs</td><td>Share of UEs with more than X % of their packets within the PDB (X = 99 %)</td><td>TR 38.838 Clauses 5.1.1.4, 7.2.1</td></tr>
+        <tr><td>XR capacity</td><td>Largest number of UEs per cell with at least Y % of the UEs satisfied (Y = 90 %), interpolated between loads</td><td>TR 38.838 Clause 7.2.2</td></tr>
+      </tbody></table></div>
+      <p><b>IMT-2020 requirements.</b> <code>IMT2020</code> holds the minimum requirements of Report ITU-R M.2410-0: average spectral efficiency 9, 7.8 and 3.3 bit/s/Hz/TRxP in the downlink and 6.75, 5.4 and 1.6 in the uplink, and 5th percentile user spectral efficiency 0.3, 0.225 and 0.12 (downlink) and 0.21, 0.15 and 0.045 bit/s/Hz (uplink), for the Indoor Hotspot, Dense Urban and Rural eMBB test environments; user experienced data rate 100 Mbit/s downlink and 50 Mbit/s uplink (Dense Urban); area traffic capacity 10 Mbit/s/m<sup>2</sup> (Indoor Hotspot, downlink). They hold for the test environments of M.2412-0, with their massive-MIMO base stations, so <code>compare_imt2020</code> means something only for runs set up that way.</p>
+      <p><b>Choices the sources leave open (Propagon's).</b> Packets whose delay budget would end after the simulated time are not judged. Files still in transfer at the end count in the served throughput with the bits already delivered but have no per-file throughput or delay, so a run should be long compared with the transfer times. The active session time of a user with bursty traffic is the union of its packets' intervals from arrival to delivery, drop or the end of the run.</p>
+      <p><b>Example</b> (<code>examples/system/04_kpis.py</code>): the 21-cell network of module 3 at 3.5 GHz and 20 MHz, 4 users per cell, two drops, full buffer, reaches 2.42 bit/s/Hz/TRxP and a 5th percentile user spectral efficiency of 0.144 bit/s/Hz, short of the IMT-2020 Dense Urban requirements (7.8 and 0.225), which assume massive MIMO and multi-user MIMO (System 2.0). FTP model 3 at 0.5, 1 and 2 files/s per user loads the cells to 17, 29 and 54 % resource utilization, with a median user perceived throughput of 63, 67 and 33 Mbps.</p>
+    </article>
+  </div>
+
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="calibration">Calibration (module 5)</h2>
+<pre><code>from propagon.system import calibrate_imt2020, reference_imt2020, IMT2020_CASES
+
+res = calibrate_imt2020("UMa-URLLC-A", drops=3, seed=1)    # about 1 minute
+print(res.table())                        # 5 / 50 / 95 %: Propagon, 3GPP mean, company range
+res.summary()                             # median error, largest error over 5..95 %, share in range
+reference_imt2020("Rural-C", "geometry")   # 3GPP mean, median, min, max, std at 0..100 %</code></pre>
+      <p>Before 3GPP submitted 5G NR to ITU-R as an IMT-2020 technology, the companies that evaluated it calibrated their system-level simulators against each other on the test environments of Report ITU-R M.2412-0: the same layouts, antennas and user attachment, and two metrics, the coupling gain and the downlink geometry (wideband SINR with white noise). 12 to 20 companies reported curves for each configuration; the parameters are in 3GPP RP-180524 and the averages in TR 37.910 Annex A. Propagon bundles the statistics of the company curves (mean, median, lowest, highest and standard deviation at every percentile) for all 25 configurations of the 3GPP workbooks.</p>
+      <p><code>calibrate_imt2020(case)</code> rebuilds the ten configurations below 6 GHz of channel model B, the TR 38.901 based variant of M.2412-0. Base stations are panels of cross-polarized elements with the M.2412-0 element patterns, split into transceiver sub-arrays with the 2D DFT weights of RP-180524 (the electrical tilt, or one of the 12 analog beams in Dense Urban). Every user gets its TR 38.901 fast-fading channel to every TRxP and attaches to the TRxP (and beam) with the strongest port-0 RSRP (TR 36.873 eq. 8.1-1). Coupling gain is that RSRP over the transmit power; geometry is the serving RSRP over the RSRP of all other TRxPs plus the noise in 10 MHz.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Configuration</th><th>Coupling gain at the median, Propagon − 3GPP mean (dB)</th><th>Geometry at the median (dB)</th><th>Largest geometry error, 5 to 95 % (dB)</th><th>Geometry percentiles inside the company range</th><th>Companies at the median (dB)</th></tr></thead><tbody>
+        <tr><td>Indoor Hotspot, 12 TRxPs (4 GHz)</td><td>−0.03</td><td>+0.38</td><td>1.20</td><td>95 %</td><td>±0.93</td></tr>
+        <tr><td>Indoor Hotspot, 36 TRxPs (4 GHz)</td><td>+0.09</td><td>−0.07</td><td>0.57</td><td>100 %</td><td>±0.41</td></tr>
+        <tr><td>Dense Urban, 12 analog beams (4 GHz)</td><td>−1.00</td><td>−1.06</td><td>2.18</td><td>53 %</td><td>±1.25</td></tr>
+        <tr><td>Rural A (700 MHz)</td><td>+1.02</td><td>−0.16</td><td>0.59</td><td>100 %</td><td>±1.17</td></tr>
+        <tr><td>Rural B (4 GHz)</td><td>+0.33</td><td>−0.53</td><td>0.87</td><td>95 %</td><td>±0.90</td></tr>
+        <tr><td>Rural C, 6 km cells (700 MHz)</td><td>+0.40</td><td>−0.78</td><td>0.89</td><td>95 %</td><td>±1.07</td></tr>
+        <tr><td>Urban Macro mMTC, ISD 500 m</td><td>−1.97</td><td>−0.12</td><td>0.74</td><td>100 %</td><td>±0.60</td></tr>
+        <tr><td>Urban Macro mMTC, ISD 1732 m</td><td>−0.74</td><td>−0.07</td><td>0.91</td><td>100 %</td><td>±0.59</td></tr>
+        <tr><td>Urban Macro URLLC (4 GHz)</td><td>+0.42</td><td>−0.24</td><td>0.51</td><td>100 %</td><td>±0.95</td></tr>
+        <tr><td>Urban Macro URLLC (700 MHz)</td><td>+0.12</td><td>+0.49</td><td>0.60</td><td>100 %</td><td>±1.34</td></tr>
+      </tbody></table></div>
+      <p>Three drops of 10 users per TRxP, seed 1 (<code>examples/system/05_calibration.py</code>, about 8 minutes). The last column is how far the farthest company is from the average. TR 37.910 notes that the companies' geometry curves are typically within 1 to 2 dB of their average; Propagon's is within 1.1 dB of it at the median in all ten configurations, and within 0.9 dB at every percentile from 5 to 95 % in eight.</p>
+      <p><b>Known differences.</b> Dense Urban: both metrics are about 1 dB low (geometry up to 2.2 dB in the upper half); the analog beam selection is the part of the setup that the companies' descriptions leave most open. Urban Macro mMTC at 500 m: the coupling gain is 2 dB low at the median while the geometry matches; the companies are unusually close together there, and Propagon's 20 % high-loss buildings pull the median down more than theirs (without high-loss users the median matches). Not covered: channel model A (the IMT-Advanced based variant; its 3GPP curves are bundled) and the 30 and 70 GHz configurations.</p>
+      <p><b>Fixes to the module 1 presets</b> found by the calibration: Indoor Hotspot uses the open-office LOS probability of M.2412-0, Rural C the path loss for 6 km cells (<code>"RMa-LMLC"</code>), URLLC users are 80 % outdoor with low-loss buildings, mMTC users are at 1.5 m, rural indoor distances are at most 10 m, and the rural, mMTC and URLLC tilts come from RP-180524.</p>
+    </article>
+  </div>
+
+  <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
+  <section class="demo" id="layout-demo">
+    <div class="demo-head"><div><span class="cap">Module 1 · Layouts</span><h2 style="margin-top:8px">Build a network</h2>
+      <p>Pick a published layout. Propagon drops the users, computes every user's link to every cell, attaches each user and shows the network, a SINR map (the average map shows cell borders) and the coupling-loss, geometry and SINR distributions. For the TR 38.901 cases the dashed lines are the 3GPP company average.</p></div></div>
+    <div class="controls">
+      <label>Layout<select id="sy-preset">
+        <option value="38.901-UMa" selected>TR 38.901 UMa (calibration)</option><option value="38.901-UMi">TR 38.901 UMi (calibration)</option><option value="38.901-InH">TR 38.901 indoor office (calibration)</option>
+        <option value="M.2412-DenseUrban-A">IMT-2020 Dense Urban A (4 GHz)</option><option value="M.2412-DenseUrban-B">IMT-2020 Dense Urban B (30 GHz)</option><option value="M.2412-DenseUrban-C">IMT-2020 Dense Urban C (macro + micro)</option>
+        <option value="M.2412-InH-A">IMT-2020 Indoor Hotspot A (4 GHz)</option><option value="M.2412-InH-B">IMT-2020 Indoor Hotspot B (30 GHz)</option>
+        <option value="M.2412-Rural-A">IMT-2020 Rural A (700 MHz)</option><option value="M.2412-Rural-C">IMT-2020 Rural C (ISD 6 km)</option>
+        <option value="M.2412-UMa-URLLC-A">IMT-2020 Urban Macro URLLC A</option></select></label>
+      <label>Carrier for 38.901 (GHz)<select id="sy-fc"><option value="6" selected>6</option><option value="30">30</option><option value="70">70</option></select></label>
+      <label>UEs per cell<input id="sy-n" type="number" value="10" min="1" max="30" step="1"></label>
+      <label>Micro bias (dB)<input id="sy-bias" type="number" value="0" min="0" max="15" step="1"></label>
+      <label>SINR map<select id="sy-sf"><option value="off" selected>Average (LOS-weighted, no shadowing)</option><option value="on">One realisation (LOS and shadowing)</option></select></label>
+      <label>Seed<input id="sy-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="sy-run">Run</button>
+    </div>
+    <div class="kpis" id="sy-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Network and users (central area)</h4><div id="sy-c1"></div></div>
+      <div class="card"><h4>Downlink SINR map, full load</h4><div id="sy-c2"></div></div>
+      <div class="card"><h4>Coupling loss CDF (serving cell)</h4><div id="sy-c3"></div></div>
+      <div class="card"><h4>Geometry and SINR CDF</h4><div id="sy-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="sy-src"></p>
+  </section>
+
+  <section class="demo" id="traffic-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">Module 2 · Users and traffic</span><h2 style="margin-top:8px">Fading channels and traffic</h2>
+      <p>Propagon drops users in a TR 38.901 calibration network, builds every user's fast-fading MIMO channel to its seven strongest sites and compares the wideband SIR and coupling loss with the 3GPP full calibration (dashed). It also shows how one user's channel (one BS port to one UE antenna) changes over 18 MHz and about eight Doppler periods at the speed you pick, and the packets that a traffic model sends to the first ten users. With a few hundred users the CDFs are noisy near the median (the docs give the result for 5 000 users per case).</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="su-scen"><option value="UMa" selected>TR 38.901 UMa</option><option value="UMi">TR 38.901 UMi</option><option value="InH">TR 38.901 indoor office</option></select></label>
+      <label>Carrier (GHz)<select id="su-fc"><option value="6" selected>6</option><option value="30">30</option><option value="70">70</option></select></label>
+      <label>UEs per cell<input id="su-n" type="number" value="3" min="1" max="5" step="1"></label>
+      <label>Speed for the fading chart<select id="su-v"><option value="3">3 km/h</option><option value="30" selected>30 km/h</option><option value="60">60 km/h</option><option value="120">120 km/h</option></select></label>
+      <label>Traffic<select id="su-tr"><option value="xr-vr" selected>XR VR, 30 Mbps, 60 fps</option><option value="xr-ar">XR AR, 45 Mbps, 60 fps</option><option value="cg">Cloud gaming, 8 Mbps</option><option value="ftp3">FTP model 3, 0.5 MB, 2 files/s per user</option><option value="ftp1">FTP model 1, 2 MB, 2 users/s per cell</option></select></label>
+      <label>Seed<input id="su-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="su-run">Run</button>
+    </div>
+    <div class="kpis" id="su-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Wideband SIR with fast fading (CDF)</h4><div id="su-c1"></div></div>
+      <div class="card"><h4>Coupling loss with fast fading (CDF)</h4><div id="su-c2"></div></div>
+      <div class="card"><h4 id="su-fad-t">One user's channel over frequency and time</h4><div id="su-c3"></div></div>
+      <div class="card"><h4>Packet arrivals, first ten users</h4><div id="su-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="su-src"></p>
+  </section>
+
+  <section class="demo" id="scheduling-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">Module 3 · Scheduling</span><h2 style="margin-top:8px">Run the network slot by slot</h2>
+      <p>A 7-site, 21-cell urban macro network with wrap-around at 3.5 GHz (BS antenna configuration 1, 46 dBm per 20 MHz) runs slot by slot: scheduling, link adaptation, HARQ and, in the uplink, power control. The first chart keeps your previous run (dashed) so you can compare schedulers or loads. XR video needs the 100 MHz carrier that TR 38.838 uses; at 20 MHz it overloads the cells. With bursty traffic the interference changes from slot to slot, so first transmissions fail more often than the 10 % target in short runs. A full-buffer run takes about 10 s in the browser.</p></div></div>
+    <div class="controls">
+      <label>Link<select id="sc-dir"><option value="DL" selected>Downlink</option><option value="UL">Uplink</option></select></label>
+      <label>Scheduler<select id="sc-sch"><option value="pf" selected>Proportional fair</option><option value="rr">Round robin</option><option value="max-rate">Max rate</option></select></label>
+      <label>Traffic<select id="sc-tr"><option value="full" selected>Full buffer</option><option value="ftp3">FTP model 3, 0.5 MB, 1 file/s per user (1000 slots)</option><option value="cg">Cloud gaming, 8 Mbps (downlink)</option><option value="vr">XR VR, 30 Mbps (downlink)</option></select></label>
+      <label>Bandwidth<select id="sc-bw"><option value="20" selected>20 MHz</option><option value="100">100 MHz</option></select></label>
+      <label>UEs per cell<input id="sc-n" type="number" value="4" min="1" max="8" step="1"></label>
+      <label>Slots (0.5 ms)<input id="sc-slots" type="number" value="200" min="50" max="1000" step="50"></label>
+      <label>Seed<input id="sc-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="sc-run">Run</button>
+    </div>
+    <div class="kpis" id="sc-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="sc-t1">User throughput (CDF)</h4><div id="sc-c1"></div></div>
+      <div class="card"><h4>Link adaptation: MCS of every transport block against its SINR</h4><div id="sc-c2"></div></div>
+      <div class="card"><h4>Delivered throughput per cell over time</h4><div id="sc-c3"></div></div>
+      <div class="card"><h4 id="sc-t4">Resource grid of the busiest cell</h4><div id="sc-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="sc-src"></p>
+  </section>
+
+  <section class="demo" id="kpi-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">Module 4 · KPIs</span><h2 style="margin-top:8px">Evaluate the network</h2>
+      <p>The 21-cell network of the scheduling demo, evaluated the way IMT-2020 and 3GPP evaluations report results. <b>Spectral efficiency</b> runs full buffer on 20 MHz and computes the average and the 5th percentile user spectral efficiency of Report ITU-R M.2410-0, next to the IMT-2020 Dense Urban requirements; those assume the massive-MIMO base stations of the IMT-2020 test environment, so this network with 4 antenna ports and one layer per user falls short of them. <b>XR capacity</b> runs a TR 38.838 video stream on 100 MHz at three loads around the number of UEs per cell you pick: a UE is satisfied when more than 99 % of its frames arrive within the delay budget, and the capacity is the load at which 90 % of the UEs are satisfied. Each load keeps the users of the lighter loads (nested drops). Short runs judge only a few frames per UE, so one late frame makes a UE unsatisfied.</p></div></div>
+    <div class="controls">
+      <label>Evaluation<select id="kp-mode"><option value="se" selected>Spectral efficiency (full buffer, 20 MHz)</option><option value="xr-cg30">XR capacity: cloud gaming 30 Mbps, 15 ms</option><option value="xr-cg">XR capacity: cloud gaming 8 Mbps, 15 ms</option><option value="xr-vr">XR capacity: VR 30 Mbps, 10 ms</option></select></label>
+      <label>Link<select id="kp-dir"><option value="DL" selected>Downlink</option><option value="UL">Uplink</option></select></label>
+      <label><span id="kp-nl">UEs per cell</span><input id="kp-n" type="number" value="6" min="1" max="16" step="1"></label>
+      <label>Slots (0.5 ms)<input id="kp-slots" type="number" value="200" min="100" max="600" step="50"></label>
+      <label>Seed<input id="kp-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="kp-run">Run</button>
+    </div>
+    <div class="kpis" id="kp-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="kp-t1">User spectral efficiency (CDF)</h4><div id="kp-c1"></div></div>
+      <div class="card"><h4 id="kp-t2">User throughput (CDF)</h4><div id="kp-c2"></div></div>
+      <div class="card"><h4 id="kp-t3">Effective SINR of the transmissions (CDF)</h4><div id="kp-c3"></div></div>
+      <div class="card"><h4 id="kp-t4">Users: SINR against spectral efficiency</h4><div id="kp-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="kp-src"></p>
+  </section>
+
+  <section class="demo" id="calibration-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">Module 5 · Calibration</span><h2 style="margin-top:8px">Check against 3GPP</h2>
+      <p>Pick one of the ten IMT-2020 calibration configurations. Propagon drops the users, builds every user's fading channels with the 3GPP antenna sub-arrays, attaches it by port-0 RSRP and compares the coupling gain and the downlink geometry with the average of the companies (dashed) and the range from the lowest to the highest company (shaded). A small drop is noisy: a few tenths of a dB at the median and more in the tails are sampling. The table above uses three full drops.</p></div></div>
+    <div class="controls">
+      <label>Configuration<select id="cb-env"><option value="InH-A-12">Indoor Hotspot, 12 TRxPs (4 GHz)</option><option value="InH-A-36">Indoor Hotspot, 36 TRxPs (4 GHz)</option><option value="DenseUrban-A">Dense Urban, 12 analog beams (4 GHz)</option><option value="Rural-A">Rural A (700 MHz)</option><option value="Rural-B">Rural B (4 GHz)</option><option value="Rural-C">Rural C, 6 km cells (700 MHz)</option><option value="UMa-mMTC-A">Urban Macro mMTC, ISD 500 m</option><option value="UMa-mMTC-B">Urban Macro mMTC, ISD 1732 m</option><option value="UMa-URLLC-A" selected>Urban Macro URLLC (4 GHz)</option><option value="UMa-URLLC-B">Urban Macro URLLC (700 MHz)</option></select></label>
+      <label>UEs per TRxP<input id="cb-n" type="number" value="4" min="1" max="10" step="1"></label>
+      <label>Sites with fading channels<select id="cb-sites"><option value="7" selected>7 strongest (fast)</option><option value="19">All 19, as 3GPP (slower)</option></select></label>
+      <label>Seed<input id="cb-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="cb-run">Run</button>
+    </div>
+    <div class="kpis" id="cb-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Coupling gain (CDF)</h4><div id="cb-c1"></div></div>
+      <div class="card"><h4>Downlink geometry (CDF)</h4><div id="cb-c2"></div></div>
+      <div class="card"><h4>Propagon minus the 3GPP average, per percentile</h4><div id="cb-c3"></div></div>
+      <div class="card"><h4 id="cb-t4">Base station port 0: vertical pattern</h4><div id="cb-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="cb-src"></p>
+  </section>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js"></script>
+<script src="../assets/runtime.js"></script>
+<script src="system.js"></script>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>
