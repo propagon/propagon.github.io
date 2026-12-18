@@ -160,6 +160,14 @@ class UEs:
     def height(self) -> np.ndarray:
         return self.position[:, 2]
 
+    def subset(self, idx) -> "UEs":
+        """The users ``idx`` (indices or a boolean mask), in that order."""
+        idx = np.asarray(idx)
+        take = lambda a: None if a is None else np.asarray(a)[idx]
+        return UEs(self.position[idx], self.indoor[idx], self.in_car[idx], self.high_loss[idx], self.d_in[idx],
+                   self.floor[idx], self.noise_figure_db, self.antenna_gain_db, take(self.speed_kmh),
+                   self.o2i_model, take(self.cluster))
+
 
 @dataclass
 class DropRule:

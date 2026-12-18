@@ -126,3 +126,86 @@ runner('sc-run', async () => {
     (prev ? `Dashed in the first chart: previous run (${prev.label}). ` : '') +
     `Link adaptation chart: blue blocks were decoded at the first transmission, orange ones needed a retransmission; the white staircase is each MCS's 10 % BLER threshold over ${r.thr.n_prb} PRBs. Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// ---- module 4: KPIs ----
+const KP_N = { se: 6, 'xr-cg30': 4, 'xr-cg': 8, 'xr-vr': 2 };     // a sensible default load per evaluation
+const KP_TR = {   // TR 38.838 V17.0.0 Clause 7.3.1.1.3: FR1 urban macro downlink, 100 MHz, SU-MIMO, 64 TxRU base stations
+  'xr-cg30': 'a mean of 8.36 UEs per cell (5.4 to 10.33 across companies)',
+  'xr-cg': '17.5 to 32.9 UEs per cell across companies',
+  'xr-vr': 'a mean of 6.26 UEs per cell (4.4 to 8 across companies)' };
+let kpMode = $('kp-mode').value, kpPrev = null;
+const kpSync = user => {
+  const m = $('kp-mode').value, xr = m !== 'se';
+  [...$('kp-dir').options].forEach(o => { if (o.value === 'UL') o.disabled = xr; });   // the XR streams are downlink
+  if (xr) $('kp-dir').value = 'DL';
+  $('kp-nl').textContent = xr ? 'UEs per cell (middle load)' : 'UEs per cell';
+  if (user && m !== kpMode) $('kp-n').value = KP_N[m];
+  kpMode = m;
+};
+$('kp-mode').addEventListener('change', () => kpSync(true));
+kpSync(false);
+const pct = v => v == null ? 'n/a' : (100 * v).toFixed(1) + ' %';
+runner('kp-run', async () => {
+  const mode = $('kp-mode').value;
+  const r = await sysCall('kpi_demo', { mode, direction: $('kp-dir').value, ues_per_cell: num('kp-n'),
+    slots: num('kp-slots'), seed: num('kp-seed') });
+  const grey = '#9aa3ae';
+  if (r.mode === 'se') {
+    const s = r.summary, I = r.imt;
+    kpi('kp-kpi', [[s.se_avg.toFixed(2), `bit/s/Hz/TRxP average spectral efficiency (IMT-2020 Dense Urban: ${I.se_avg.requirement})`],
+      [s.se_user_p5.toFixed(3), `bit/s/Hz 5th percentile user spectral efficiency (requirement ${I.se_user_p5.requirement})`],
+      [s.user_experienced_rate_mbps.toFixed(2) + ' Mbps', `user experienced data rate on ${r.bandwidth_mhz} MHz`],
+      [s.cell_throughput_mbps.toFixed(1) + ' Mbps', 'served cell throughput'],
+      [pct(s.initial_bler), 'initial BLER'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+    const req = I.se_user_p5.requirement, label = `${r.direction}, ${r.ues_per_cell} UEs/cell, ${r.n_slots} slots, seed ${num('kp-seed')}`;
+    $('kp-t1').textContent = `User spectral efficiency (CDF) and the IMT-2020 Dense Urban 5th percentile requirement (${r.direction})`;
+    const c1 = [{ name: 'This run', x: r.norm.x, y: r.norm.y }];
+    const prev = kpPrev && kpPrev.label !== label ? kpPrev : null;
+    if (prev) c1.push({ name: 'Previous run', x: prev.x, y: prev.y, dash: true, color: '#e76624' });
+    c1.push({ name: 'Requirement', x: [req, req], y: [0, 1], dash: true, color: grey });
+    c1.push({ name: '5 % of users', x: [0, Math.max(...r.norm.x, req)], y: [0.05, 0.05], dash: true, color: '#5c6670' });
+    lineChart($('kp-c1'), { xLabel: 'User spectral efficiency (bit/s/Hz)', yLabel: 'CDF', yRange: [0, 1], xRange: [0, Math.max(...r.norm.x, req)], series: c1 });
+    kpPrev = { label, x: r.norm.x, y: r.norm.y };
+    $('kp-t2').textContent = 'User throughput (CDF)';
+    lineChart($('kp-c2'), { xLabel: 'User throughput (Mbps)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'This run', x: r.tp.x, y: r.tp.y }] });
+    $('kp-t3').textContent = 'Effective SINR of the transmissions (CDF)';
+    lineChart($('kp-c3'), { xLabel: 'Effective SINR (dB)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: 'All transport blocks', x: r.sinr.x, y: r.sinr.y }] });
+    $('kp-t4').textContent = 'Users: median SINR against spectral efficiency';
+    const p5 = s.se_user_p5, xs = r.scatter.x;
+    lineChart($('kp-c4'), { xLabel: 'Median effective SINR of the user (dB)', yLabel: 'User spectral efficiency (bit/s/Hz)', series: [
+      { name: 'Users', x: xs, y: r.scatter.y, scatter: true, color: '#3d8bfd' },
+      { name: '5th percentile', x: [Math.min(...xs), Math.max(...xs)], y: [p5, p5], dash: true, color: '#e76624' }] });
+    $('kp-src').textContent = `${r.n_cells} cells (7 sites with wrap-around, 3.5 GHz, BS antenna configuration 1), ${r.n_ues} users, full buffer, ${r.n_slots} slots of 0.5 ms, proportional fair. ` +
+      `The IMT-2020 numbers are the minimum requirements of Report ITU-R M.2410-0 for the Dense Urban eMBB test environment (${I.se_avg.requirement} bit/s/Hz/TRxP average, ${req} bit/s/Hz 5th percentile in the ${r.direction === 'DL' ? 'downlink' : 'uplink'}). ` +
+      (prev ? `Dashed in the first chart: previous run (${prev.label}). ` : '') + `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+    return;
+  }
+  const R = r.rows, mid = R[Math.floor(R.length / 2)], L = r.loads;
+  const cap = r.capacity == null ? `below ${L[0]}` : r.capacity_is_bound ? `${L[L.length - 1]} or more` : r.capacity.toFixed(1);
+  kpi('kp-kpi', [[cap, 'UEs per cell: XR capacity (90 % satisfied)'], ...R.map(w => [pct(w.satisfied), `UEs satisfied at ${w.load} per cell`]),
+    [pct(mid.within), `frames within ${r.pdb_ms} ms at ${mid.load} UEs per cell`], [pct(mid.ru), `PRBs used at ${mid.load} UEs per cell`],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const xr = [0, L[L.length - 1] + 1];
+  $('kp-t1').textContent = 'Satisfied UEs against load (TR 38.838 capacity)';
+  const c1 = [{ name: 'Satisfied UEs', x: L, y: R.map(w => 100 * w.satisfied), markers: true },
+    { name: '90 % target', x: xr, y: [90, 90], dash: true, color: grey }];
+  if (r.capacity != null && !r.capacity_is_bound) c1.push({ name: 'Capacity', x: [r.capacity, r.capacity], y: [0, 90], dash: true, color: '#e76624' });
+  lineChart($('kp-c1'), { xLabel: 'UEs per cell', yLabel: 'Satisfied UEs (%)', unit: '%', xRange: xr, yRange: [0, 100], series: c1 });
+  $('kp-t2').textContent = 'Every UE: frames on time against its SINR (satisfied above 99 %)';
+  const c2 = R.map(w => ({ name: `${w.load} UEs/cell`, x: w.ue.x, y: w.ue.y, scatter: true }));
+  const sx = R.flatMap(w => w.ue.x);
+  c2.push({ name: '99 %', x: [Math.min(...sx), Math.max(...sx)], y: [99, 99], dash: true, color: grey });
+  lineChart($('kp-c2'), { xLabel: 'Median effective SINR of the UE (dB)', yLabel: 'Frames on time (%)', unit: '%', yRange: [0, 100], series: c2 });
+  $('kp-t3').textContent = 'Frame delay (CDF; frames that missed the budget keep it below 1)';
+  const c3 = R.map(w => ({ name: `${w.load} UEs/cell`, x: w.delay.x, y: w.delay.y }));
+  c3.push({ name: `Budget ${r.pdb_ms} ms`, x: [r.pdb_ms, r.pdb_ms], y: [0, 1], dash: true, color: grey });
+  lineChart($('kp-c3'), { xLabel: 'Frame delay (ms)', yLabel: 'CDF', yRange: [0, 1], xRange: [0, r.pdb_ms * 1.1], series: c3 });
+  $('kp-t4').textContent = 'Load: PRBs used and frames on time (within the delay budget)';
+  lineChart($('kp-c4'), { xLabel: 'UEs per cell', yLabel: 'Share (%)', unit: '%', xRange: xr, yRange: [0, 100], series: [
+    { name: 'PRBs used', x: L, y: R.map(w => 100 * w.ru), markers: true },
+    { name: 'Frames on time', x: L, y: R.map(w => 100 * w.within), markers: true, color: '#00a888' }] });
+  $('kp-src').textContent = `${r.stream}, delay budget ${r.pdb_ms} ms, downlink on ${r.bandwidth_mhz} MHz: ${r.n_cells} cells (7 sites with wrap-around, 3.5 GHz, 4 antenna ports, one layer per user), ` +
+    `${L.join(', ')} UEs per cell, ${r.n_slots} slots of 0.5 ms; ${R.map(w => w.judged).join(', ')} frames judged. ` +
+    (R.some(w => w.ue.unserved) ? `UEs never scheduled (beyond the reach of MCS 0 with four transmissions) are missing from the second chart: ${R.map(w => w.ue.unserved).join(', ')}. ` : '') +
+    `For this stream TR 38.838 reports ${KP_TR[mode]} in urban macro with 64-transceiver massive-MIMO base stations; this network has 4 antenna ports. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});

@@ -159,8 +159,10 @@ class SimulationResult:
     ``mcs``, ``tbs``, ``n_prb``, ``sinr_db`` = effective SINR of the first
     transmission, ``n_tx`` = transmissions used, ``ok``). Per packet:
     ``packets`` dict of arrays (``ue``, ``t``, ``bits``, ``pdb``, ``flow``,
-    ``done`` = completion time or NaN, ``dropped``). Per cell: ``rbg_use``
-    (fraction of RBGs used over the run; a cell that serves no user stays
+    ``done`` = completion time or NaN, ``dropped``, ``drop_t`` = time of
+    the drop, ``acked_bits`` = bits delivered, also of packets not
+    completed). Per cell: ``rbg_use`` and ``prb_use``
+    (fraction of RBGs, and of PRBs, used over the run; a cell that serves no user stays
     idle, which happens with few users per cell because users attach to the
     strongest cell, not the one they were dropped in). ``slot_bits``:
     bits delivered in the network per slot. ``grid``: for the cells in
@@ -181,6 +183,7 @@ class SimulationResult:
     slot_bits: np.ndarray
     config: dict = field(default_factory=dict)
     grid: dict = field(default_factory=dict)
+    prb_use: np.ndarray | None = None
 
     @property
     def duration(self) -> float:
@@ -492,6 +495,7 @@ class SystemSimulation:
             p_ack = np.zeros(P)
             p_done = np.full(P, np.nan)
             p_drop = np.zeros(P, bool)
+            p_drop_t = np.full(P, np.nan)
             queues = [deque() for _ in range(U)]
             ptr = 0
         unsent = np.zeros(U)                                    # bits waiting (not in flight)
@@ -503,6 +507,7 @@ class SystemSimulation:
         first_tx = np.zeros(U, int)
         first_nack = np.zeros(U, int)
         rbg_used = np.zeros(C)
+        prb_used = np.zeros(C)
         slot_bits = np.zeros(self.n_slots)
         grid = {int(c): np.full((self.n_slots, K), -1, np.int32) for c in self.record_cells}
         tb_log = {k: [] for k in ("ue", "cell", "slot", "mcs", "tbs", "n_prb", "sinr_db", "n_tx", "ok")}
@@ -540,6 +545,7 @@ class SystemSimulation:
                         while q and t - p_t[q[0]] > p_pdb[q[0]]:
                             i = q.popleft()
                             p_drop[i] = True
+                            p_drop_t[i] = t
                             unsent[u] -= p_bits[i] - p_sent[i]
             need = np.full(U, np.inf) if self.full else unsent.copy()
             csi_db, csi_v = csi_hist[0]
@@ -610,6 +616,7 @@ class SystemSimulation:
             H = self.pack.at(t)
             act = owner >= 0
             rbg_used += act.mean(1)
+            prb_used += (act * self.rbg_prb[None, :]).sum(1) / self.nprb
             for c, g in grid.items():
                 g[n] = owner[c]
             if ul:
@@ -706,16 +713,17 @@ class SystemSimulation:
         res_pk = None
         if self.pk is not None:
             res_pk = dict(ue=p_ue, t=p_t, bits=p_bits, pdb=p_pdb, flow=self.pk.flow, names=self.pk.names,
-                          done=p_done, dropped=p_drop)
+                          done=p_done, dropped=p_drop, drop_t=p_drop_t, acked_bits=p_ack)
         tb = {k: np.array(v) for k, v in tb_log.items()}
         cfg = dict(scheduler=self.sched.name, abstraction=type(self.ab).__name__, scs=self.scs_, n_prb=self.nprb,
                    rbg=int(self.rbg_prb[0]), n_rbg=self.K, n_links=self.L, Nr=self.Nr, Nt=self.Nt,
                    csi_delay=self.csi_delay, csi_interference=self.csi_interference,
                    harq_max_tx=self.harq_max_tx, harq_rtt=self.harq_rtt, full_buffer=self.full,
-                   tb_in_flight=len(pending))
+                   tb_in_flight=len(pending), bandwidth_hz=float(net.cells[0].bandwidth), n_cells=C,
+                   attach=self.attach)
         return SimulationResult(self.direction.upper(), self.n_slots, self.slot_s, serving.copy(), delivered, served,
                                 first_tx, first_nack, olla, tb, res_pk, rbg_used / self.n_slots, slot_bits, cfg,
-                                grid)
+                                grid, prb_used / self.n_slots)
 
     @staticmethod
     def _log(log, tb, n, eff, ok):

@@ -28,6 +28,15 @@ the link abstraction of :mod:`propagon.system.abstraction`
 the default :class:`MIESMAbstraction` placeholder and
 :class:`TableAbstraction` for link-level BLER tables, for example from
 Propagon Link).
+
+Module 4 (KPIs): :func:`kpis` and :class:`KPIReport` with the metrics of
+TR 36.814 (user and user-perceived throughput, served and normalized cell
+throughput, resource utilization, file dropping), Reports ITU-R M.2410-0 and
+M.2412-0 (average and 5th percentile user spectral efficiency, user
+experienced data rate, area traffic capacity, :data:`IMT2020` requirements)
+and TR 38.838 (packet delay, XR UE satisfaction, :func:`xr_capacity`);
+:func:`run_drops` for several user drops and :func:`run_loads` for nested
+drops at several loads (capacity curves).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -41,5 +50,8 @@ from .abstraction import (MCS, LinkAbstraction, MIESMAbstraction, TableAbstracti
                           rbg_size, tbs)
 from .scheduler import MaxRate, OuterLoop, ProportionalFair, RoundRobin, Scheduler  # noqa: F401
 from .simulation import SimulationResult, SystemSimulation  # noqa: F401
+from . import kpi  # noqa: F401
+from .kpi import (IMT2020, KPIReport, harmonic_mean_cell_throughput, kpis, run_drops, run_loads,  # noqa: F401
+                  xr_capacity)
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

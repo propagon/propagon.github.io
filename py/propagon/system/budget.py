@@ -190,6 +190,22 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
     for i, c in enumerate(net.cells):
         groups.setdefault((c.scenario, round(c.fc), round(c.height, 3)), []).append(i)
     fields = {}
+    if spatial_consistency:
+        # every field first, before any draw whose size depends on the number of users:
+        # a user then gets the same LOS state and shadow fading in every drop of the same
+        # seed that contains it (nested drops, see kpi.run_loads)
+        for (scen, fc, h_bs), idx in groups.items():
+            sc = _scenario(scen, release)
+            names = ("LOS", "NLOS", "O2I") if not sc.indoor else ("LOS", "NLOS", "NLOS")
+            par = [sc.params(nm, fc / 1e9, 100.0, 1.5, h_bs) for nm in names]
+            for s in np.unique(site[np.asarray(idx)]):
+                if ("los", scen, fc, int(s)) not in fields:
+                    fields[("los", scen, fc, int(s))] = GaussianField(sc.los_corr_dist, rng, n_sinusoids)
+                for st in range(3):
+                    key = ("sf", scen, fc, int(s), st)
+                    if key not in fields:
+                        cd = par[st].corr_dist.get("SF", 10.0) if isinstance(par[st].corr_dist, dict) else 10.0
+                        fields[key] = GaussianField(max(float(cd), 1.0), rng, n_sinusoids)
     for (scen, fc, h_bs), idx in groups.items():
         idx = np.asarray(idx)
         sc = _scenario(scen, release)
@@ -201,14 +217,13 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
         d_in = np.where(indoor, ues.d_in[:, None], 0.0)
         d_out = np.maximum(dd - d_in, 0.0)
         p_los = sc.los_probability(d_out, h_ut[:, None], h_bs)
+        names = ("LOS", "NLOS", "O2I") if not sc.indoor else ("LOS", "NLOS", "NLOS")
+        par = [sc.params(nm, f, 100.0, 1.5, h_bs) for nm in names]
         if spatial_consistency:
             u_los = np.empty_like(dd)
             for k, s in enumerate(sites_g):
-                key = ("los", scen, fc, int(s))
-                if key not in fields:
-                    fields[key] = GaussianField(sc.los_corr_dist, rng, n_sinusoids)
                 xy = ues.position[:, :2] - (geo["image"][:, first[k]] - net.cells[first[k]].position[:2])
-                u_los[:, k] = _phi(fields[key](xy))
+                u_los[:, k] = _phi(fields[("los", scen, fc, int(s))](xy))
         else:
             u_los = rng.random(dd.shape)
         lo = u_los < p_los
@@ -223,8 +238,6 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
         else:
             p, sf_sig = sc.pathloss(dd, d3, h_bs, h_ut[:, None], f, lo, u_env=u_env)
         state = np.where(indoor, 2, np.where(lo, 0, 1))
-        names = ("LOS", "NLOS", "O2I") if not sc.indoor else ("LOS", "NLOS", "NLOS")
-        par = [sc.params(nm, f, 100.0, 1.5, h_bs) for nm in names]
         sq = [psd_sqrt(q.corr) for q in par]
         if spatial_consistency:
             # shadow fading (first LSP; the Cholesky factor keeps it uncorrelated with the
@@ -236,11 +249,7 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
                     m = state[:, k] == st
                     if not m.any():
                         continue
-                    key = ("sf", scen, fc, int(s), st)
-                    if key not in fields:
-                        cd = par[st].corr_dist.get("SF", 10.0) if isinstance(par[st].corr_dist, dict) else 10.0
-                        fields[key] = GaussianField(max(float(cd), 1.0), rng, n_sinusoids)
-                    z[m, k, 0] = fields[key](xy[m])
+                    z[m, k, 0] = fields[("sf", scen, fc, int(s), st)](xy[m])
         else:
             z = rng.standard_normal(dd.shape + (len(LSP_NAMES),))
         xs = np.zeros_like(z)

@@ -285,3 +285,95 @@ def scheduling(direction="DL", scheduler="pf", traffic="full", ues_per_cell=4, s
                        cell=c, users=len(users))
     out["ms"] = round((time.time() - t0) * 1e3)
     return out
+
+
+def _kpi_net(bw):
+    net = ps.Network.hexagonal(isd=500, n_rings=1, wrap_around=True, fc=3.5e9, bandwidth=bw,
+                               power_dbm=46.0 + 10 * np.log10(bw / 20e6))
+    arr = ps.config1_bs_array(3.5e9)
+    for c in net.cells:
+        c.antenna = arr
+    return net
+
+
+XR_STREAMS = {   # TR 38.838 Table 5.1.1.1-1 streams: (application, Mbps); PDB from the application
+    "xr-cg30": ("CG", 30.0),
+    "xr-cg": ("CG", 8.0),
+    "xr-vr": ("VR", 30.0),
+}
+
+
+def kpi_demo(mode="se", direction="DL", ues_per_cell=6, slots=200, seed=1):
+    """KPIs of the 21-cell network of the scheduling demo. ``mode="se"``:
+    full buffer on 20 MHz, spectral efficiencies per Report ITU-R M.2410-0
+    next to the IMT-2020 Dense Urban requirements. ``mode`` in
+    :data:`XR_STREAMS`: downlink XR on 100 MHz at three loads around
+    ``ues_per_cell`` (nested drops), with the satisfied UEs and the XR
+    capacity of TR 38.838 Clause 7.2."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    seed = int(seed)
+    n = int(max(1, min(int(ues_per_cell), 16)))
+    n_slots = int(max(100, min(int(slots), 600)))
+    direction = "UL" if str(direction).upper() == "UL" else "DL"
+    xr = mode in XR_STREAMS
+    out = dict(version=propagon.__version__, system_version=ps.__version__, mode="xr" if xr else "se",
+               direction="DL" if xr else direction, n_slots=n_slots, slot_ms=0.5)
+    if not xr:
+        net = _kpi_net(20e6)
+        res = ps.run_drops(net, n_drops=1, per_cell=n, seed=seed, n_slots=n_slots, direction=direction)
+        k = ps.kpis(res)
+        s = k.summary()
+        out.update(summary=s, imt=k.compare_imt2020("DenseUrban-eMBB"), n_ues=k.n_users, n_cells=k.n_cells,
+                   bandwidth_mhz=k.bandwidth_hz / 1e6, ues_per_cell=n)
+        x, y = k.cdf("normalized_throughput", 61)
+        out["norm"] = dict(x=_f(x, 4), y=_f(y, 3))
+        x, y = k.cdf("sinr", 61)
+        out["sinr"] = dict(x=_f(x, 2), y=_f(y, 3))
+        x, y = k.cdf("user_throughput", 61)
+        out["tp"] = dict(x=_f(x / 1e6, 3), y=_f(y, 3))
+        r = res[0]
+        tb = r.tb
+        u_sinr = np.full(len(r.delivered_bits), np.nan)
+        for u in np.unique(tb["ue"]):
+            u_sinr[u] = np.median(tb["sinr_db"][tb["ue"] == u])
+        keep = np.isfinite(u_sinr)
+        out["scatter"] = dict(x=_f(u_sinr[keep], 2), y=_f(r.throughput_bps()[keep] / k.bandwidth_hz, 4),
+                              unserved=int((~keep).sum()))
+    else:
+        app, rate = XR_STREAMS[mode]
+        net = _kpi_net(100e6)
+        loads = sorted({max(1, n // 2), n, n + max(1, n // 2)})
+        tr = ps.XRTraffic(app, rate)
+        res = ps.run_loads(net, loads, n_drops=1, seed=seed, n_slots=n_slots, direction="DL", traffic=tr)
+        rows = []
+        for L in loads:
+            k = ps.kpis(res[L])
+            xs, ys = k.cdf("delay", 61)
+            # per UE: share of its judged frames on time, against its median effective SINR
+            r0 = res[L][0]
+            pk, tb = r0.packets, r0.tb
+            U = len(r0.delivered_bits)
+            judged = np.isfinite(pk["pdb"]) & (pk["t"] + pk["pdb"] <= r0.duration + 1e-9)
+            ok = judged & np.isfinite(pk["done"]) & (pk["done"] - pk["t"] <= pk["pdb"] + 1e-9)
+            n_p = np.bincount(pk["ue"][judged], minlength=U)
+            s_p = np.bincount(pk["ue"][judged], weights=ok[judged].astype(float), minlength=U)
+            med = np.full(U, np.nan)
+            for u in np.unique(tb["ue"]):
+                med[u] = np.median(tb["sinr_db"][tb["ue"] == u])
+            m = (n_p > 0) & np.isfinite(med)
+            rows.append(dict(load=L, satisfied=k.satisfied_ues, within=k.files["within_pdb"],
+                             served=k.served_cell_throughput_bps / 1e6, offered=L * rate, ru=k.resource_utilization,
+                             delay=dict(x=_f(xs * 1e3, 2), y=_f(ys, 3)),
+                             ue=dict(x=_f(med[m], 2), y=_f(100 * s_p[m] / n_p[m], 1),
+                                     unserved=int(((n_p > 0) & ~np.isfinite(med)).sum())),
+                             ues=int(len(k.xr_success)), judged=int(k.files["judged"]), bler=k.initial_bler))
+        cap = ps.xr_capacity(loads, [r["satisfied"] for r in rows])
+        out.update(loads=loads, rows=[{kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in r.items()}
+                                      for r in rows],
+                   capacity=None if not np.isfinite(cap) else round(cap, 2),
+                   capacity_is_bound=bool(np.isfinite(cap) and cap >= loads[-1]), n_cells=net.n_cells,
+                   bandwidth_mhz=100.0, pdb_ms=tr.pdb_ms, rate_mbps=rate, fps=tr.fps, stream=tr.name,
+                   app=app, x=0.99, y=0.9)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
