@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Propagon Link · link-level simulator</title>
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation and OFDM per 3GPP TS 38.211, live in your browser. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+</head>
+<body>
+<header class="site" data-page="link" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../#thz" data-nav="tech">Technology</a><a href="../#progress" data-nav="progress">Progress</a><a href="../#next" data-nav="next">Next version</a><a href="../demos/" data-nav="demos">Demos</a><a href="../docs/" data-nav="docs">Docs</a><a href="../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Propagon Link</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Propagon Link · Link 0.1 · module 1 of Link 1.0</span>
+  <h1 style="margin-top:12px">From channels to bits</h1>
+  <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
+  <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
+
+  <section class="demo" id="roadmap">
+    <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions, fourteen modules</h2>
+      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Each finished module ships as a Link 0.x release until Link 1.0 is complete.</p></div></div>
+    <div class="status" style="overflow-x:auto;margin-top:24px"><table>
+      <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
+      <tbody>
+        <tr><td>Link 1.0</td><td>Modulation and OFDM</td><td><span class="pill done">Done · Link 0.1</span></td><td>pi/2-BPSK to 1024QAM (TS 38.211 Clause 5.1) with exact and max-log soft demapping, all NR numerologies, cyclic prefixes and bandwidths (TS 38.211 Clause 4, TS 38.104), OFDM with windowing, Propagon channels per resource element or sample by sample, ZF and MMSE equalisers, exact BER curves</td><td><a href="#ofdm" style="text-decoration:underline">Demo</a></td></tr>
+        <tr><td>Link 1.0</td><td>Coding</td><td><span class="pill plan">Planned</span></td><td>CRC, LDPC and polar codes with rate matching, as in TS 38.212</td><td></td></tr>
+        <tr><td>Link 1.0</td><td>Reference signals</td><td><span class="pill plan">Planned</span></td><td>DMRS, CSI-RS, SRS and PT-RS following TS 38.211</td><td></td></tr>
+        <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill plan">Planned</span></td><td>LS and LMMSE channel estimation, MMSE and sphere-decoding detection, soft demapping</td><td></td></tr>
+        <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill plan">Planned</span></td><td>BLER curves checked against published 3GPP link-level results</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill plan">Planned</span></td><td>Type I and Type II codebooks, SVD and zero forcing, up to 8 layers</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill plan">Planned</span></td><td>SSB and CSI-RS beam sweeps, hybrid beamforming, near-field beam focusing</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Link adaptation and HARQ</td><td><span class="pill plan">Planned</span></td><td>CQI, PMI and RI reporting, MCS selection, HARQ with chase combining and incremental redundancy</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Hardware impairments</td><td><span class="pill plan">Planned</span></td><td>Phase noise, PA non-linearity, IQ imbalance, low-resolution converters, carrier and timing offsets</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Link-to-system abstraction</td><td><span class="pill plan">Planned</span></td><td>EESM and MIESM effective-SINR tables calibrated on the link simulator, for Propagon System</td><td></td></tr>
+        <tr><td>Link 3.0</td><td>6G waveforms</td><td><span class="pill plan">Planned</span></td><td>OTFS, AFDM and DFT-s-OFDM variants with sub-THz and high-mobility channels</td><td></td></tr>
+        <tr><td>Link 3.0</td><td>Sensing waveforms</td><td><span class="pill plan">Planned</span></td><td>Joint communication and sensing: range, velocity and angle accuracy next to BLER</td><td></td></tr>
+        <tr><td>Link 3.0</td><td>Neural receivers</td><td><span class="pill plan">Planned</span></td><td>Trainable receivers on the differentiable channel of Propagon 3.0</td><td></td></tr>
+        <tr><td>Link 3.0</td><td>RIS and NTN links</td><td><span class="pill plan">Planned</span></td><td>RIS optimisation in the loop and satellite links with Doppler pre-compensation</td><td></td></tr>
+      </tbody></table></div>
+  </section>
+
+  <section class="demo" id="ofdm">
+    <div class="demo-head"><div><span class="cap">Link 1.0 · Module 1 · Modulation and OFDM</span><h2 style="margin-top:8px">NR modulation and OFDM over a Propagon channel</h2>
+      <p>Random bits are mapped to the chosen modulation exactly as TS 38.211 Clause 5.1 defines it, placed on the resource grid of an NR carrier (its size from TS 38.104), turned into OFDM symbols with the Clause 5.3.1 cyclic prefixes, and sent through a Propagon channel sample by sample, so movement spreads energy into neighbouring subcarriers and echoes longer than the cyclic prefix leak into the next symbol. The receiver removes the prefix, equalises each resource element (MMSE, perfect channel knowledge, several antennas combined) and computes soft bits. No coding yet: that is module 2.
+      <ul>
+        <li><b>BER vs SNR:</b> simulated uncoded bit error rate against the exact AWGN curve and flat Rayleigh fading. In AWGN the two lie on top of each other.</li>
+        <li><b>Constellation:</b> the equalised symbols at 20 dB (or the highest SNR below it).</li>
+        <li><b>Spectrum:</b> rectangular OFDM against windowed overlap-add (WOLA), which pulls in the out-of-band emission.</li>
+        <li><b>Channel:</b> the gain of every resource element in the slot.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Modulation<select id="lo-mod"><option value="pi/2-bpsk">pi/2-BPSK</option><option value="qpsk">QPSK</option><option value="16qam">16QAM</option><option value="64qam" selected>64QAM</option><option value="256qam">256QAM</option><option value="1024qam">1024QAM</option></select></label>
+      <label>Bandwidth<select id="lo-bw"><option value="5,15">5 MHz · 15 kHz</option><option value="10,15">10 MHz · 15 kHz</option><option value="20,30" selected>20 MHz · 30 kHz</option><option value="50,30">50 MHz · 30 kHz</option><option value="100,30">100 MHz · 30 kHz</option><option value="100,60">100 MHz · 60 kHz</option><option value="100,120">100 MHz · 120 kHz (FR2)</option><option value="400,120">400 MHz · 120 kHz (FR2)</option></select></label>
+      <label>Channel<select id="lo-model"><option value="AWGN">AWGN</option><option value="TDL-A">TDL-A (NLOS)</option><option value="TDL-C" selected>TDL-C (NLOS)</option><option value="TDL-D">TDL-D (LOS)</option><option value="UMa">3GPP UMa drop</option></select></label>
+      <label>Delay spread (ns)<input id="lo-ds" type="number" value="100" min="10" max="1000" step="10"></label>
+      <label>Speed (km/h)<input id="lo-v" type="number" value="30" min="0" max="1000" step="10"></label>
+      <label>Carrier (GHz)<input id="lo-fc" type="number" value="3.5" min="0.5" max="100" step="0.5"></label>
+      <label>RX antennas<select id="lo-rx"><option>1</option><option selected>2</option><option>4</option></select></label>
+      <label>WOLA window (samples)<input id="lo-w" type="number" value="0" min="0" max="64" step="4"></label>
+      <label>Max SNR (dB)<input id="lo-snr" type="number" value="40" min="10" max="60" step="5"></label>
+      <label>Seed<input id="lo-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="lo-run">Run</button>
+    </div>
+    <div class="kpis" id="lo-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Uncoded BER vs SNR (Es/N0)</h4><div id="lo-c1"></div></div>
+      <div class="card"><h4 id="lo-t2">Equalised constellation</h4><div id="lo-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="lo-t3">Spectrum: rectangular vs windowed OFDM</h4><div id="lo-c3"></div></div>
+      <div class="card"><h4>Channel gain per resource element, first antenna (dB)</h4><div id="lo-c4"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="docs">
+    <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
+    <article class="doc" style="margin-top:24px">
+      <p><code>pip install propagon</code> includes Propagon Link once the next Propagon release is out (until then, install from the GitHub repository). Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
+<pre><code>import propagon as pg
+from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=100, scs_khz=30)          # 273 RB (TS 38.104), nfft 4096, 122.88 MHz
+bits = L.random_bits(c.n_sc * 14 * 8, rng=1)
+grid = L.modulate(bits, "256qam").reshape(1, c.n_sc, 14, order="F")
+x = L.ofdm_modulate(grid, c, window=64)               # TS 38.211 5.3.1 + WOLA
+
+tdl = pg.cdl.TDL.from_3gpp("C", delay_spread=100e-9)
+ch = tdl.channel(fc=3.5e9, speed=30, times=L.channel_times(c, 1, per_sample=2), rng=2)
+y = L.apply_channel_time(x, ch, c.sample_rate, n0=L.snr_to_n0(30))   # Doppler, ISI, noise
+Y = L.ofdm_demodulate(y, c, 1)                        # FFT window 3/4 into the CP
+H = L.frequency_channel(ch, c, 1)                     # perfect CSI per resource element
+x_hat, var = L.equalize(Y, H, L.snr_to_n0(30), "mmse")
+llr = L.demodulate(x_hat[0].ravel(order="F"), "256qam", var[0].ravel(order="F"))
+
+r = L.run_uncoded(c, "64qam", [10, 15, 20, 25], channel=ch, domain="time")   # whole chain</code></pre>
+      <ul>
+        <li><strong>Carrier.</strong> Numerologies mu = 0 to 6 (15 to 960 kHz), normal and extended CP. CP lengths are those of TS 38.211 Clause 5.3.1 in units of T<sub>c</sub>: 144&kappa;2<sup>-&mu;</sup>, plus 16&kappa; for symbols 0 and 7&middot;2<sup>&mu;</sup> of each subframe, so every half subframe lasts exactly 0.5 ms; 512&kappa;2<sup>-&mu;</sup> for extended CP. Any FFT size from 128 up; by default the smallest power of two with 15 % guard. <code>n_rb(100, 30)</code> reads the TS 38.104 Tables 5.3.2-1 to 5.3.2-3 (FR1, FR2-1, FR2-2).</li>
+        <li><strong>Modulation.</strong> <code>modulate</code> and <code>demodulate</code> for pi/2-BPSK, BPSK, QPSK, 16QAM, 64QAM, 256QAM and 1024QAM, exact (log-sum-exp) or max-log, with a noise variance per symbol from the equaliser.</li>
+        <li><strong>OFDM.</strong> <code>ofdm_modulate(grid, carrier, window=W)</code> with raised-cosine WOLA ramps of W samples; <code>ofdm_demodulate</code> places the FFT window anywhere in the CP (<code>cp_fraction</code>, default 0.75) and removes the resulting phase ramp; <code>psd</code>, <code>papr_ccdf</code>.</li>
+        <li><strong>Channels.</strong> Any <code>propagon.Channel</code>: <code>frequency_channel</code> gives one gain per resource element (interpolated to each symbol centre), <code>apply_channel_time</code> convolves sample by sample with the band-limited channel, linear in time between snapshots. Snapshots at <code>channel_times(carrier, n_slots)</code>, or <code>per_sample=k</code> for fast fading.</li>
+        <li><strong>Equalisers and metrics.</strong> <code>equalize(y, H, n0, "zf" | "mmse")</code> for any number of antennas and layers, with the post-equalisation noise variance; <code>ber_awgn</code> (exact, from the decision regions of the Gray mapping), <code>ber_rayleigh</code>, <code>ser_awgn</code>, <code>evm</code>.</li>
+        <li><strong>Checks.</strong> Every numerology fills 1 ms exactly; the mappings equal the written-out Clause 5.1 formulas; simulated AWGN BER equals the exact curve; time- and frequency-domain channels agree to -60 dB when the channel is static and fits in the CP; inter-carrier interference equals (&pi;&epsilon;)<sup>2</sup>/3 for a frequency offset and (&pi;f<sub>D</sub>/&Delta;f)<sup>2</sup>/6 for the classical Doppler spectrum.</li>
+      </ul>
+      <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
+    </article>
+  </section>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js"></script>
+<script src="../assets/runtime.js"></script>
+<script src="link.js"></script>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>
