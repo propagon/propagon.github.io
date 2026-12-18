@@ -206,7 +206,7 @@ class FTPModel3(TrafficModel):
 
     def arrivals(self, n_ues, duration, seed=0, rng=None, **kw):
         rng = rng or np.random.default_rng(seed)
-        n = rng.poisson(self.rate * duration, n_ues)
+        n = rng.poisson(self.rate * duration, n_ues).astype(np.intp)       # intp: 32-bit builds (Pyodide)
         ue = np.repeat(np.arange(n_ues), n)
         t = rng.uniform(0.0, duration, ue.size)
         return Packets(ue, t, np.full(ue.size, self.file_bytes * 8.0), np.full(ue.size, np.inf),

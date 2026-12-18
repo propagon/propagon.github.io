@@ -18,6 +18,16 @@ strongest sites, Doppler, port patterns) and the traffic models of
 :mod:`propagon.system.traffic` (full buffer, FTP models 1-3, XR per TR
 38.838, periodic streams); :func:`calibrate_full` checks coupling loss and
 wideband SIR with fast fading against the 3GPP campaign.
+
+Module 3 (scheduling): :class:`SystemSimulation`, a slot-level downlink and
+uplink simulator (round-robin, proportional-fair and max-rate schedulers on
+RBGs, delayed CSI, eigen-beamforming and MMSE-IRC, HARQ with chase
+combining, outer-loop link adaptation, TS 38.213 uplink power control) and
+the link abstraction of :mod:`propagon.system.abstraction`
+(:class:`LinkAbstraction` interface with NR MCS/TBS tables from TS 38.214,
+the default :class:`MIESMAbstraction` placeholder and
+:class:`TableAbstraction` for link-level BLER tables, for example from
+Propagon Link).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -26,5 +36,10 @@ from .fading import NetworkChannel, PortPattern  # noqa: F401
 from . import traffic  # noqa: F401
 from .traffic import (FTPModel1, FTPModel2, FTPModel3, FullBuffer, Packets, PeriodicTraffic,  # noqa: F401
                       XRTraffic, mixed_arrivals)
+from . import abstraction  # noqa: F401
+from .abstraction import (MCS, LinkAbstraction, MIESMAbstraction, TableAbstraction, mcs_table,  # noqa: F401
+                          rbg_size, tbs)
+from .scheduler import MaxRate, OuterLoop, ProportionalFair, RoundRobin, Scheduler  # noqa: F401
+from .simulation import SimulationResult, SystemSimulation  # noqa: F401
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

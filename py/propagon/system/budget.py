@@ -289,7 +289,7 @@ def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,
     noise = thermal_noise_dbm(bw[serving], ues.noise_figure_db)
     return LinkBudget(net, ues, coupling, pl, los, gain, z_all, serving, rx, noise, association,
                       info=dict(release=release, spatial_consistency=spatial_consistency, shadowing=shadowing,
-                                sf_db=sf_all, o2i_db=o2i))
+                                sf_db=sf_all, o2i_db=o2i, bias_db=dict(bias_db or {})))
 
 
 def sinr_map(net: Network, x, y, z: float = 1.5, seed: int | None = 0, shadowing: bool = True,

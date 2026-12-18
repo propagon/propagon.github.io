@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon System · system-level simulator</title>
-<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, link budgets, SINR maps, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, fading channels, traffic, scheduling and link adaptation, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">New product · Propagon System <span id="sys-ver">0.2</span></span>
+  <span class="cap">New product · Propagon System <span id="sys-ver">0.3</span></span>
   <h1 style="margin-top:12px">Propagon System</h1>
   <p class="lead">The open-source system-level simulator built on Propagon channels: networks of many cells and users, with the layouts, SINR, throughput and KPIs that 3GPP and ITU-R evaluations use. It has its own version line and ships inside the <code>propagon</code> package as <code>propagon.system</code>. Like everything on this site, the demos below run the real Python package in your browser.</p>
 
@@ -42,7 +42,7 @@
     <tbody>
       <tr><td><a href="#layouts" style="text-decoration:underline">Layouts</a></td><td><span class="pill done">Done · System 0.1</span></td><td>Hexagonal multi-site deployments with wrap-around, macro plus small cells, indoor floors and sites from real maps; presets from TR 38.901 and the IMT-2020 test environments of ITU-R M.2412; user drops; coupling loss, association, SINR and geometry; SINR maps.</td></tr>
       <tr><td><a href="#traffic" style="text-decoration:underline">Users and traffic</a></td><td><span class="pill done">Done · System 0.2</span></td><td>Fast-fading MIMO channels per resource block for every user and its strongest sites, checked against the 3GPP full calibration; full-buffer, FTP models 1 to 3, XR and cloud-gaming traffic from TR 38.838.</td></tr>
-      <tr><td>Scheduling</td><td><span class="pill plan">Planned</span></td><td>Round-robin and proportional-fair schedulers, power control, link adaptation through a link-abstraction interface that Propagon Link will plug into.</td></tr>
+      <tr><td><a href="#scheduling" style="text-decoration:underline">Scheduling</a></td><td><span class="pill done">Done · System 0.3</span></td><td>Slot-level downlink and uplink simulation: proportional-fair and round-robin schedulers on NR resource block groups, link adaptation from delayed CSI with an outer loop, HARQ, uplink power control, and a link-abstraction interface that Propagon Link will plug into.</td></tr>
       <tr><td>KPIs</td><td><span class="pill plan">Planned</span></td><td>SINR, throughput and latency CDFs, cell-edge and spectral efficiency, outage.</td></tr>
       <tr><td>Calibration</td><td><span class="pill plan">Planned</span></td><td>System-level results checked against the 3GPP calibration campaigns and the IMT-2020 evaluations.</td></tr>
     </tbody></table></div>
@@ -97,6 +97,32 @@ pk.ue, pk.t, pk.bits, pk.pdb       # per packet: user, arrival (s), size (bit), 
     </article>
   </div>
 
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="scheduling">Scheduling (module 3)</h2>
+<pre><code>from propagon.system import SystemSimulation, XRTraffic, TableAbstraction
+
+r = SystemSimulation(lb, scheduler="pf", direction="DL", n_slots=400).run()   # full buffer
+r.summary()          # cell and user throughput, initial BLER, RBG use, mean MCS
+r.tb                 # every transport block: user, cell, slot, MCS, TBS, PRBs, SINR, transmissions
+r = SystemSimulation(lb, traffic=XRTraffic("CG", 8), n_slots=2000).run()
+r.packets["done"] - r.packets["t"]          # delay of every packet (NaN: not delivered)</code></pre>
+      <p><b>Slot loop.</b> In every slot, packets arrive in per-user buffers and packets past their delay budget are dropped. HARQ retransmissions that are due get their resource block groups (RBGs) first. Then each cell's scheduler shares its free RBGs among its users from CSI measured four slots earlier plus the outer-loop offset, link adaptation picks the MCS and the transport block size, the physical layer gives every scheduled sample its SINR with the channels and precoders of that slot, and the link abstraction decides whether each transport block is decoded. Users attach to the cell with the strongest port-0 RSRP of their fading channels, as in the 3GPP full calibration.</p>
+      <p><b>Link abstraction, the interface to Propagon Link.</b> The simulator asks the link level which MCS a link can use, how many bits it carries, the effective SINR of a transmission and the probability that it fails. <code>LinkAbstraction</code> is that interface. The NR rules in it are exact and come from the specifications: the MCS tables and the transport block size procedure of TS 38.214 V19.5.0 Clause 5.1.3, RBG sizes from Table 5.1.2.2.1-1, and the code-block segmentation and LDPC base-graph choice of TS 38.212. The SINR-to-BLER part is a placeholder until Propagon Link's decoder curves exist: <code>MIESMAbstraction</code> maps the per-sample SINRs to one effective SINR through the mutual information of the NR QAM constellations and gives each LDPC code block its error probability from the finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, 2010) with a 1 dB implementation loss. With 10 PRBs, MCS table 1 reaches 10 % BLER between -5.9 dB (MCS 0) and 19.6 dB (MCS 28). <code>TableAbstraction</code> takes BLER curves per MCS instead, which is where link-level results plug in.</p>
+      <p><b>Schedulers, link adaptation and HARQ.</b> <code>ProportionalFair</code> gives each free RBG to the user with the largest rate over average throughput, <code>RoundRobin</code> serves the longest-waiting user first, and <code>MaxRate</code> ignores fairness; any subclass of <code>Scheduler</code> works. Link adaptation picks the highest MCS whose 10 % BLER threshold lies below the effective SINR of the CSI; the outer loop moves the offset down 0.5 dB after a failed first transmission and up by a ninth of that after a successful one, so first transmissions settle at 10 % BLER. HARQ uses chase combining with up to four transmissions and an 8-slot round trip. Users that cannot be reached even after four combined transmissions are not scheduled.</p>
+      <p><b>Downlink and uplink.</b> Downlink: one layer per user, eigen-beamforming from the delayed CSI (no codebook), equal power per PRB and an MMSE-IRC receiver that sees the precoders the four strongest cells actually use in that slot; the other cells add their large-scale power. Uplink: open-loop power control of TS 38.213 V19.5.0 Clause 7.1.1 (P0 = -90 dBm, alpha = 0.8, 23 dBm maximum by default, Propagon's choices), allocations limited by the power headroom, MMSE-IRC over the BS ports, and CSI from the sounding channel with the interference averaged over 20 slots.</p>
+      <p><b>Check.</b> TR 38.901 UMa layout (57 cells with wrap-around, ISD 500 m) at 3.5 GHz and 20 MHz, BS antenna configuration 1 (4 ports), 10 users per cell, full buffer, 400 slots:</p>
+      <table><thead><tr><th>Run</th><th>Cell throughput</th><th>Spectral efficiency</th><th>5 % user throughput</th><th>Median user throughput</th><th>Initial BLER</th></tr></thead><tbody>
+        <tr><td>Downlink, proportional fair</td><td>49.3 Mbps</td><td>2.47 b/s/Hz</td><td>1.26 Mbps</td><td>4.64 Mbps</td><td>10.2 %</td></tr>
+        <tr><td>Downlink, round robin</td><td>44.3 Mbps</td><td>2.22 b/s/Hz</td><td>1.03 Mbps</td><td>4.16 Mbps</td><td>10.8 %</td></tr>
+        <tr><td>Uplink, proportional fair</td><td>28.3 Mbps</td><td>1.42 b/s/Hz</td><td>0.25 Mbps</td><td>2.56 Mbps</td><td>11.6 %</td></tr>
+        <tr><td>Uplink, round robin</td><td>26.8 Mbps</td><td>1.34 b/s/Hz</td><td>0.05 Mbps</td><td>2.30 Mbps</td><td>10.8 %</td></tr>
+      </tbody></table>
+      <p>Proportional fair beats round robin both on average and at the cell edge, and the outer loop holds first transmissions near the 10 % target. The comparison with published 3GPP and IMT-2020 system-level results is module 5.</p>
+      <p><b>Limits of this module.</b> One layer per user (rank adaptation and multi-user MIMO come with System 2.0), no PMI codebook, the placeholder BLER model above, a fixed slot format (12 data symbols, 12 DMRS resource elements per PRB), no buffer-status or scheduling-request delay in the uplink, and 90 % of the channel bandwidth as PRBs unless <code>n_prb</code> is given.</p>
+    </article>
+  </div>
+
   <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
   <section class="demo" id="layout-demo">
     <div class="demo-head"><div><span class="cap">Module 1 · Layouts</span><h2 style="margin-top:8px">Build a network</h2>
@@ -145,6 +171,29 @@ pk.ue, pk.t, pk.bits, pk.pdb       # per packet: user, arrival (s), size (bit), 
       <div class="card"><h4>Packet arrivals, first ten users</h4><div id="su-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="su-src"></p>
+  </section>
+
+  <section class="demo" id="scheduling-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">Module 3 · Scheduling</span><h2 style="margin-top:8px">Run the network slot by slot</h2>
+      <p>A 7-site, 21-cell urban macro network with wrap-around at 3.5 GHz (BS antenna configuration 1, 46 dBm per 20 MHz) runs slot by slot: scheduling, link adaptation, HARQ and, in the uplink, power control. The first chart keeps your previous run (dashed) so you can compare schedulers or loads. XR video needs the 100 MHz carrier that TR 38.838 uses; at 20 MHz it overloads the cells. With bursty traffic the interference changes from slot to slot, so first transmissions fail more often than the 10 % target in short runs. A full-buffer run takes about 10 s in the browser.</p></div></div>
+    <div class="controls">
+      <label>Link<select id="sc-dir"><option value="DL" selected>Downlink</option><option value="UL">Uplink</option></select></label>
+      <label>Scheduler<select id="sc-sch"><option value="pf" selected>Proportional fair</option><option value="rr">Round robin</option><option value="max-rate">Max rate</option></select></label>
+      <label>Traffic<select id="sc-tr"><option value="full" selected>Full buffer</option><option value="ftp3">FTP model 3, 0.5 MB, 1 file/s per user (1000 slots)</option><option value="cg">Cloud gaming, 8 Mbps (downlink)</option><option value="vr">XR VR, 30 Mbps (downlink)</option></select></label>
+      <label>Bandwidth<select id="sc-bw"><option value="20" selected>20 MHz</option><option value="100">100 MHz</option></select></label>
+      <label>UEs per cell<input id="sc-n" type="number" value="4" min="1" max="8" step="1"></label>
+      <label>Slots (0.5 ms)<input id="sc-slots" type="number" value="200" min="50" max="1000" step="50"></label>
+      <label>Seed<input id="sc-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="sc-run">Run</button>
+    </div>
+    <div class="kpis" id="sc-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="sc-t1">User throughput (CDF)</h4><div id="sc-c1"></div></div>
+      <div class="card"><h4>Link adaptation: MCS of every transport block against its SINR</h4><div id="sc-c2"></div></div>
+      <div class="card"><h4>Delivered throughput per cell over time</h4><div id="sc-c3"></div></div>
+      <div class="card"><h4 id="sc-t4">Resource grid of the busiest cell</h4><div id="sc-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="sc-src"></p>
   </section>
 </div>
 </main>

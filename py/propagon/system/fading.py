@@ -228,6 +228,9 @@ class NetworkChannel:
         np.maximum.at(best_site, (np.arange(U)[:, None].repeat(net.n_cells, 1), site[None].repeat(U, 0)),
                       lb.coupling_db)
         order = np.argsort(-best_site, axis=1)[:, :min(self.n_sites, n_s)]
+        srv_site = site[lb.serving]
+        miss = ~(order == srv_site[:, None]).any(1)
+        order[miss, -1] = srv_site[miss]                                  # the serving site is always explicit
         self.sites = order                                                # (U, S)
         self.links = [np.where(np.isin(site, order[u]))[0] for u in range(U)]   # explicit cells per UE
         scen_cache = {}

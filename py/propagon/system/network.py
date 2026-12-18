@@ -51,6 +51,25 @@ SQ3 = math.sqrt(3.0)
 # Cells
 # --------------------------------------------------------------------------- #
 
+
+
+def _wrap_offsets(isd: float, n_rings: int) -> np.ndarray:
+    """Translation vectors of the six mirror clusters of a hexagonal layout of
+    ``n_rings`` rings (plus 0): the cluster lattice vector is
+    (n + 1) b1 + n b2, of length sqrt(3n^2 + 3n + 1) ISD (19 sites: the
+    TR 38.901 wrap-around; 7 sites: the same construction)."""
+    if n_rings == 2:
+        return wraparound_offsets(isd)
+    b1 = np.array([1.0, 0.0]) * isd
+    b2 = np.array([0.5, np.sqrt(3) / 2]) * isd
+    t = (n_rings + 1) * b1 + n_rings * b2
+    out = [np.zeros(2)]
+    for k in range(6):
+        a = k * np.pi / 3
+        R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+        out.append(R @ t)
+    return np.array(out)
+
 @dataclass
 class Cell:
     """One cell (a sector or TRxP).
@@ -275,7 +294,7 @@ class Network:
                 cells.append(Cell(np.r_[xy, h_bs], s, az0[k] % 360.0, downtilt, antenna, power_dbm, fc,
                                   bandwidth, scenario, layer, bs_noise_figure_db, f"{layer}-{s}-{k + 1}"))
         rule = ue_rule or DropRule(min_distance=35.0 if h_bs > 15 else 10.0)
-        return cls(cells, ("hex", sites, float(isd)), wraparound_offsets(isd) if wrap_around else None,
+        return cls(cells, ("hex", sites, float(isd)), _wrap_offsets(isd, n_rings) if wrap_around else None,
                    rule, **kw)
 
     @classmethod

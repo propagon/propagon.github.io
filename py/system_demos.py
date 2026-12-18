@@ -197,3 +197,91 @@ def users_traffic(scenario="UMa", fc_ghz=6, ues_per_cell=2, traffic="xr-vr", spe
                           per_cell_mbps=round(pk.offered_bps(dur) / n_cells / 1e6, 1))
     out["ms"] = round((time.time() - t0) * 1e3)
     return out
+
+
+SCHED_TRAFFIC = {
+    "full": lambda: None,
+    "ftp3": lambda: ps.FTPModel3(rate=1.0),
+    "cg": lambda: ps.XRTraffic("CG", rate_mbps=8),
+    "vr": lambda: ps.XRTraffic("VR", rate_mbps=30),
+}
+
+
+def scheduling(direction="DL", scheduler="pf", traffic="full", ues_per_cell=4, slots=200, bandwidth_mhz=20, seed=1):
+    """A slot-level run of a 7-site (21-cell) UMa network with wrap-around at
+    3.5 GHz, BS antenna configuration 1 (46 dBm per 20 MHz): scheduling, link
+    adaptation, HARQ and power control with the default link abstraction."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    seed = int(seed)
+    per_cell = int(max(1, min(int(ues_per_cell), 8)))
+    n_slots = int(max(50, min(int(slots), 1000)))
+    direction = "UL" if str(direction).upper() == "UL" else "DL"
+    bw = 100e6 if float(bandwidth_mhz) >= 100 else 20e6
+    net = ps.Network.hexagonal(isd=500, n_rings=1, wrap_around=True, fc=3.5e9, bandwidth=bw,
+                               power_dbm=46.0 + 10 * np.log10(bw / 20e6))
+    arr = ps.config1_bs_array(3.5e9)
+    for c in net.cells:
+        c.antenna = arr
+    ues = net.drop_ues(per_cell=per_cell, seed=seed)
+    lb = ps.link_budget(net, ues, seed=seed)
+    tr = SCHED_TRAFFIC.get(traffic, SCHED_TRAFFIC["full"])()
+    if direction == "UL" and isinstance(tr, ps.XRTraffic):
+        tr = None                                   # XR video is a downlink flow
+    sim = ps.SystemSimulation(lb, traffic=tr, scheduler=scheduler, direction=direction, n_slots=n_slots,
+                              seed=seed, record_cells=tuple(range(net.n_cells)))
+    r = sim.run()
+    s = r.summary()
+    out = dict(version=propagon.__version__, system_version=ps.__version__, direction=direction,
+               scheduler=r.config["scheduler"], traffic="full buffer" if tr is None else tr.name,
+               n_ues=len(ues), n_cells=net.n_cells, n_slots=n_slots, slot_ms=r.slot_s * 1e3,
+               n_prb=r.config["n_prb"], rbg=r.config["rbg"], n_rbg=r.config["n_rbg"], summary=s,
+               se=round(s["cell_throughput_mbps"] * 1e6 / bw, 2), bandwidth_mhz=bw / 1e6)
+    # ---- user throughput, or packet delays ----
+    tp = r.throughput_bps() / 1e6
+    out["tp"] = dict(zip(("x", "y"), _cdf(tp)))
+    if r.packets is not None and len(r.packets["t"]):
+        pk = r.packets
+        d = (pk["done"] - pk["t"]) * 1e3
+        xr = bool(np.all(np.isfinite(pk["pdb"])))
+        # XR: only packets whose delay budget ended within the run; files: every file that arrived
+        judged = pk["t"] + pk["pdb"] <= r.duration + 1e-9 if xr else np.ones(len(d), bool)
+        dj = np.where(np.isfinite(d), d, np.inf)[judged]
+        q = np.linspace(0, 1, 61)
+        x = np.quantile(dj, q) if dj.size else np.zeros(0)
+        keep = np.isfinite(x)                          # undelivered: the CDF stops below 1
+        ok = np.isfinite(dj)
+        out["delay"] = dict(kind="xr" if xr else "file", x=_f(x[keep], 2), y=_f(q[keep], 3), n=int(dj.size),
+                            delivered=int(ok.sum()), pdb_ms=float(np.median(pk["pdb"]) * 1e3) if xr else None,
+                            within=round(100 * float(np.mean(dj <= pk["pdb"][judged] * 1e3)), 1) if xr and dj.size else None,
+                            median_ms=round(float(np.median(dj[ok])), 1) if ok.any() else None)
+        out["offered_mbps"] = round(float(pk["bits"].sum()) / r.duration / net.n_cells / 1e6, 1)
+    # ---- link adaptation: effective SINR and MCS of the transport blocks ----
+    tb = r.tb
+    n = len(tb["mcs"])
+    rng = np.random.default_rng(0)
+    pick = rng.choice(n, min(n, 1500), replace=False) if n else np.zeros(0, int)
+    first = (tb["n_tx"] == 1) & tb["ok"]
+    out["tb"] = dict(ok=dict(x=_f(tb["sinr_db"][pick][first[pick]], 1), y=[int(v) for v in tb["mcs"][pick][first[pick]]]),
+                     retx=dict(x=_f(tb["sinr_db"][pick][~first[pick]], 1), y=[int(v) for v in tb["mcs"][pick][~first[pick]]]))
+    n_prb = int(np.median(tb["n_prb"])) if n else 10
+    thr = sim.ab.thresholds_db(n_prb, 0.1)
+    out["thr"] = dict(x=_f(np.repeat(thr, 2)[1:], 2), y=[int(v) for v in np.repeat(np.arange(len(thr)), 2)[:-1]],
+                      n_prb=n_prb)
+    # ---- throughput per cell over time (5 ms moving average) ----
+    w = max(1, int(round(5e-3 / r.slot_s)))
+    sb = np.convolve(r.slot_bits, np.ones(w) / w, mode="valid") / r.slot_s / net.n_cells / 1e6
+    tt = (np.arange(len(sb)) + w) * r.slot_s * 1e3
+    step = max(1, len(sb) // 200)
+    out["time"] = dict(x=_f(tt[::step], 2), y=_f(sb[::step], 2))
+    # ---- resource grid of the busiest cell ----
+    cnt = np.bincount(r.serving, minlength=net.n_cells)
+    c = int(np.argmax(cnt))
+    g = r.grid[c][:min(n_slots, 200)]                   # (slots, RBG)
+    users = np.flatnonzero(r.serving == c)
+    loc = {int(u): i + 1 for i, u in enumerate(users)}
+    z = [[None if v < 0 else loc.get(int(v), None) for v in g[:, k]] for k in range(g.shape[1])]
+    out["grid"] = dict(z=z, x=_f(np.arange(g.shape[0]) * r.slot_s * 1e3, 2), y=list(range(g.shape[1])),
+                       cell=c, users=len(users))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
