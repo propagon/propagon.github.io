@@ -1566,7 +1566,8 @@ def _hw_rf(I, amp_db, ph_deg, lo_dbc, bits, ppm, fc, rng):
         ev_raw.append(round(evm_of(yy)[0], 3))
         ev_cfo.append(round(evm_of(yy, cfo=True)[0], 3))
     req = I.requirements()["ts38101_1"]
-    return {"f_mhz": _f(f / 1e6, 3), "spec": spec, "irr": round(I.image_rejection_db(amp_db, ph_deg), 2),
+    irr = I.image_rejection_db(amp_db, ph_deg)
+    return {"f_mhz": _f(f / 1e6, 3), "spec": spec, "irr": round(irr, 2) if np.isfinite(irr) else None,
             "image_limit": [v["db"] for v in req["iq_image"]], "leak_limit": [v["dbc"] for v in req["carrier_leakage"]],
             "evm": {"iq": round(e_iq, 3), "iq_comp": round(e_iqc, 3), "lo": round(e_lo, 3), "cfo": round(e_f, 3),
                     "cfo_corr": round(e_fc, 3), "adc": round(e_adc, 3)},

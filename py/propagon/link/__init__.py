@@ -216,6 +216,7 @@ from .ldpc import (  # noqa: F401
                          ldpc_decode,
                          ldpc_encode,
                          ldpc_k0,
+                         ldpc_observable,
                          ldpc_rate_match,
                          ldpc_rate_recover,
                          ldpc_segmentation,

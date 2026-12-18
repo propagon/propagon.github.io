@@ -754,7 +754,7 @@ function hwPa(r) {
     ...(r.limits.evm != null ? [hwLine(`Limit ${r.limits.evm} %`, b0, b1, r.limits.evm, HW.lim)] : [])] });
   const ph = v => hwInterp(r.am.r, r.am.phase, v).toFixed(1) + '°';
   const items = k.map(m => [`${r.res[m].evm.toFixed(2)} % · ${r.res[m].aclr.toFixed(1)} dB`, `${N[m]}: EVM and worst ACLR at ${r.ibo} dB back-off`]);
-  items.push([`${r.limits.evm} % · ${r.limits.aclr == null ? 'n/a' : r.limits.aclr + ' dB'}`, `BS limits for ${r.scheme} (TS 38.104 6.5.2, 6.6.3)`],
+  items.push([`${r.limits.evm == null ? 'n/a' : r.limits.evm + ' %'} · ${r.limits.aclr == null ? 'n/a' : r.limits.aclr + ' dB'}`, `BS limits for ${r.scheme}: EVM and ACLR (TS 38.104 ${r.band === 'fr2' ? '9.6.2, 9.7.3' : '6.5.2, 6.6.3'})`],
     [r.papr_db.toFixed(1) + ' dB', 'peak-to-average power ratio (99.99 %)'],
     [ph(r.rms_in) + ' · ' + ph(Math.min(r.peak_in, r.am.r[r.am.r.length - 1])), 'AM/PM at the mean input and at the peak'],
     [r.saturation.toFixed(3), 'input amplitude where the output saturates'],
@@ -768,7 +768,8 @@ function hwPa(r) {
 }
 
 function hwRf(r) {
-  $('hw-t1').textContent = `Spectrum with data in the upper half only: image rejection ${r.irr} dB`;
+  const irr = r.irr == null ? 'no image' : r.irr + ' dB';
+  $('hw-t1').textContent = `Spectrum with data in the upper half only: image rejection ${irr}`;
   lineChart($('hw-c1'), { xLabel: 'Frequency (MHz)', yLabel: 'PSD (dB)', unit: 'dB', yRange: [-80, 5], series: [
     { name: 'Ideal', x: r.f_mhz, y: r.spec.ideal, color: HW.ideal }, { name: 'IQ + LO', x: r.f_mhz, y: r.spec.imp, color: HW.pa },
     { name: 'Compensated', x: r.f_mhz, y: r.spec.comp, color: HW.comp }] });
@@ -784,7 +785,7 @@ function hwRf(r) {
     { name: 'Not corrected', x: r.ppm.ppm, y: r.ppm.raw, color: HW.no, markers: true },
     { name: 'Corrected', x: r.ppm.ppm, y: r.ppm.cfo, color: HW.comp, markers: true }] });
   const e = r.evm;
-  kpi('hw-kpi', [[r.irr + ' dB', `image rejection (limit ${-r.image_limit[0]} dB above 10 dBm, TS 38.101-1)`],
+  kpi('hw-kpi', [[irr, `image rejection (limit ${-r.image_limit[0]} dB above 10 dBm, TS 38.101-1)`],
     [e.iq.toFixed(2) + ' % → ' + e.iq_comp.toFixed(2) + ' %', 'EVM from IQ imbalance, before and after compensation'],
     [e.lo.toFixed(2) + ' %', `EVM from LO leakage at ${r.lo_dbc} dBc (limit ${r.leak_limit[0]} dBc above 10 dBm)`],
     [e.adc.toFixed(2) + ' %', `EVM from a ${r.bits}-bit ADC`],

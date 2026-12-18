@@ -20,6 +20,7 @@ from .crc import crc_attach, crc_check
 from .ldpc import (
     ldpc_decode,
     ldpc_encode,
+    ldpc_observable,
     ldpc_rate_match,
     ldpc_rate_recover,
     ldpc_segmentation,
@@ -215,9 +216,11 @@ def sch_decode(llr, A: int, R, Qm: int, n_layers: int = 1, rv: int = 0, tbs_lbrm
                     axis=1)
     res = ldpc_decode(soft, lay.bg, lay.Z, lay.n_filler, max_iter=max_iter, algorithm=algorithm, **kw)
     cb = res.bits[..., :lay.Kp]
-    # A bit whose LLR is still exactly 0 was never observed (e.g. rv 1 or 2 alone): its 0 is a
-    # guess, and an all-zero guess would pass the zero-initialised CRC, so such blocks fail.
-    seen = ~np.any(res.llr[..., :lay.Kp] == 0, axis=-1)
+    # A bit that no channel information reaches (e.g. rv 1 or 2 alone) is decided 0 as a guess,
+    # and an all-zero guess would pass the zero-initialised CRC, so such blocks fail.  Which
+    # bits those are comes from erasure decoding, not from a zero in the decoder's output:
+    # saturated messages can cancel to an exact zero at high SNR.
+    seen = np.all(ldpc_observable(soft, lay.bg, lay.Z, lay.n_filler, max_iter)[..., :lay.Kp], axis=-1)
     if lay.C == 1:
         b = cb[:, 0]
         cb_ok = res.converged & seen

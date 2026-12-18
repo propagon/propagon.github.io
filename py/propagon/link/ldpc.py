@@ -261,6 +261,45 @@ def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, alg
                       iters.reshape(lead), conv.reshape(lead))
 
 
+def ldpc_observable(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20) -> np.ndarray:
+    """Which bits of ``c`` (..., K) any channel information reaches, as erasure decoding finds it.
+
+    ``llr`` are rate-recovered LLRs (..., N) as for :func:`ldpc_decode`.  A bit is observed when
+    its LLR is not zero (filler bits are known), or when a parity check has it as its only
+    unobserved bit, repeated over the rows in the decoder's order for up to ``max_iter``
+    iterations.  These are the bits that belief propagation leaves at exactly zero; testing the
+    decoder's output for zeros instead would also catch saturated messages that cancel at high
+    SNR, where every bit is observed.
+    """
+    g = _graph(bg, Z)
+    y = np.asarray(llr)
+    if y.shape[-1] != g.N:
+        raise ValueError(f"expected N = {g.N} LLRs per block, got {y.shape[-1]}")
+    lead = y.shape[:-1]
+    y = y.reshape(-1, g.N)
+    n = y.shape[0]
+    known = np.zeros((g.cols * Z, n), bool)
+    known[2 * Z:] = (y != 0).T
+    if n_filler:
+        known[g.K - n_filler:g.K] = True
+    used = np.flatnonzero(np.any(known.reshape(g.cols, Z * n), axis=1))
+    last = int(used.max()) if used.size else g.kb + 3
+    n_rows = min(g.rows, max(4, last - g.kb + 1))
+    ptr = g.row_ptr
+    for _ in range(int(max_iter)):
+        changed = False
+        for i in range(n_rows):
+            idx = g.var_idx[ptr[i]:ptr[i + 1]]
+            k = known[idx]
+            one = np.count_nonzero(~k, axis=0) == 1          # exactly one unobserved bit
+            if one.any():
+                known[idx] = k | one[None]
+                changed = True
+        if not changed:
+            break
+    return known[:g.K].T.reshape(lead + (g.K,))
+
+
 def _decode_batch(y, g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop):
     """Decode one batch ``y`` (n, N): a-posteriori LLRs (n, K), iterations (n,), converged (n,)."""
     n = y.shape[0]
