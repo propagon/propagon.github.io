@@ -66,9 +66,9 @@ def progress_block(d):
         f"<td>{html.escape(what)}</td><td>{link or '<a href=\"parity/\" style=\"text-decoration:underline\">Checklist</a>'}</td></tr>"
         for v, ti, st, what, link in MILESTONES)
     return f"""<details class="ver" open>
-      <summary><span class="vt">QuaDRiGa parity · versions 1.3 to 1.9</span><span class="pill wip">In progress</span><span class="vn">{done} of {len(MILESTONES)} releases · {t['score']:.0f} % parity</span></summary>
+      <summary><span class="vt">QuaDRiGa parity · versions 1.3 to 1.9</span><span class="pill {'done' if done == len(MILESTONES) else 'wip'}">{'Done · v1.9.0' if done == len(MILESTONES) else 'In progress'}</span><span class="vn">{done} of {len(MILESTONES)} releases · {t['score']:.0f} % parity</span></summary>
       <div class="bar" role="img" aria-label="{t['score']:.0f} percent of {d['reference']} features"><i style="width:{t['score']}%"></i></div>
-      <p style="color:var(--mute);margin-top:14px">Before more 2.0 features, Propagon is matching {d['reference']} feature for feature. {t['present']} of {t['total']} features are present, {t['partial']} partial and {t['missing']} still to build (partial counts half). Every item is on the <a href="parity/" style="text-decoration:underline">parity checklist</a>. Propagon is written from the 3GPP specifications and the published papers; it contains no QuaDRiGa code.</p>
+      <p style="color:var(--mute);margin-top:14px">Releases 1.3 to 1.9 matched {d['reference']} feature by feature as far as public sources allow: {t['present']} of {t['total']} features are present, {t['partial']} partial and {t['missing']} missing (partial counts half). What is missing is mostly scenario parameter sets whose sources could not be obtained, and MATLAB-specific tools. Every item is on the <a href="parity/" style="text-decoration:underline">parity checklist</a>. Propagon is written from the 3GPP specifications and the published papers; it contains no QuaDRiGa code.</p>
       <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Release</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
@@ -78,6 +78,11 @@ def progress_block(d):
 
 
 def page(d):
+    if PAGE.exists():   # keep the page's own head, header and footer; rebuild only <main>
+        cur = PAGE.read_text(encoding="utf-8")
+        head = cur[:cur.index("<main")]
+        foot = cur[cur.index("</main>") + len("</main>"):]
+        return head + body_html(d) + foot
     tpl = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     head = tpl[:tpl.index("<main")]
     foot = tpl[tpl.index("</main>") + len("</main>"):]
@@ -97,6 +102,10 @@ details.ver .vn{color:var(--mute);font-size:13px;letter-spacing:.1em;text-transf
 </style>
 </head>"""
     head = head.replace("</head>", css, 1)
+    return head + body_html(d) + foot
+
+
+def body_html(d):
     t = d["total"]
     secs = []
     for s in d["sections"]:
@@ -111,7 +120,7 @@ details.ver .vn{color:var(--mute);font-size:13px;letter-spacing:.1em;text-transf
 <div class="wrap">
   <span class="cap">QuaDRiGa parity · generated from the simulator's docs/quadriga-parity.md</span>
   <h1 style="margin-top:12px">QuaDRiGa parity checklist</h1>
-  <p class="lead">Every class, method, option, scenario, antenna model and documented behaviour of {d["reference"]}, and where Propagon stands on it. Releases 1.3 to 1.9 close the gaps; 2.0 work resumes after that.</p>
+  <p class="lead">Every class, method, option, scenario, antenna model and documented behaviour of {d["reference"]}, and where Propagon stands on it. Releases 1.3 to 1.9 closed the gaps that public sources allow; 2.0 is complete.</p>
   <div class="kpis" style="margin-top:32px"><span><b>{t["score"]:.0f} %</b>parity (partial counts half)</span><span><b>{t["present"]}</b>present</span><span><b>{t["partial"]}</b>partial</span><span><b>{t["missing"]}</b>missing</span><span><b>{t["total"]}</b>features audited</span></div>
   <div class="bar" role="img" aria-label="{t["score"]:.0f} percent" style="margin-top:20px"><i style="width:{t["score"]}%"></i></div>
   <div style="margin-top:40px">
@@ -120,7 +129,7 @@ details.ver .vn{color:var(--mute);font-size:13px;letter-spacing:.1em;text-transf
   <p style="color:var(--mute);margin-top:40px">QuaDRiGa is developed by Fraunhofer HHI and licensed for non-commercial use. Propagon is an independent implementation written from the 3GPP specifications and the published literature, and contains no QuaDRiGa code or configuration files. See the <a href="../#progress" style="text-decoration:underline">release plan</a>.</p>
 </div>
 </main>'''
-    return head + body + foot
+    return body
 
 
 def main(src):
