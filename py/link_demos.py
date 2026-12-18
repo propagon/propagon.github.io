@@ -336,3 +336,176 @@ def coded(bandwidth="5,15", table="qam64", mcs_list="0,5,10,15,20,25", channel="
                     "slot_us": round(slot_s * 1e6, 1)},
         "blocks": blocks, "fading": fading, "ms": int(1000 * (time.time() - t0)),
     }
+
+
+# --- Module 3: reference signals ------------------------------------------------------------------
+def _sign_text(w):
+    out = []
+    for v in np.asarray(w).ravel():
+        v = complex(v)
+        out.append({1: "+1", -1: "-1"}.get(v.real, "") if abs(v.imag) < 1e-9 else ("+j" if v.imag > 0 else "-j"))
+    return " ".join(out)
+
+
+def _csi_symbols(spec, dmrs_syms, start, ns):
+    """l0 (and l1) for a CSI-RS row clear of the DM-RS symbols, latest symbols first."""
+    lp = max(spec["l_prime"])
+    off = {0: set(), 1: set()}
+    for _, _, li, ld in spec["locations"]:
+        off[li] |= {ld + b for b in range(lp + 1)}
+    bad = set(dmrs_syms)
+    for l0 in range(ns - 1, -1, -1):
+        s0 = {l0 + o for o in off[0]}
+        if max(s0) >= ns or min(s0) < start or s0 & bad:
+            continue
+        if not off[1]:
+            return l0, 8
+        for l1 in range(12, 1, -1):
+            s1 = {l1 + o for o in off[1]}
+            if max(s1) < ns and min(s1) >= start and not s1 & bad and not s1 & s0:
+                return l0, l1
+    return None
+
+
+def _srs_option(c, option, n_symbols_slot):
+    """SRS option of the demo -> SRSConfig on the largest bandwidth row that fits the carrier."""
+    if option == "off":
+        return None
+    ports, comb, nsym, hop = {"1c2": (1, 2, 1, False), "2c4": (2, 4, 1, False), "4c4": (4, 4, 2, False),
+                             "hop": (1, 2, 4, True)}[option]
+    from propagon.link.tables import rs_tables
+    rows = rs_tables()["srs"]["bandwidth"]
+    c_srs = max(r[0] for r in rows if r[1] <= c.n_rb)
+    row = rows[c_srs]
+    b_srs, b_hop = 0, 0
+    if hop:
+        b_srs = 1
+        while b_srs < 3 and int(np.prod([row[2 + 2 * b] for b in range(1, b_srs + 1)])) < 4:
+            b_srs += 1
+    return L.SRSConfig(n_ports=ports, comb=comb, n_symbols=nsym, start_position=nsym - 1, repetition=1,
+                       c_srs=c_srs, b_srs=b_srs, b_hop=b_hop, cyclic_shift=0)
+
+
+def refsig(direction="downlink", bandwidth="20,30", mapping="A", start=2, length=12, dmrs_type=1, dmrs_len=1,
+           add_pos=1, layers=2, enhanced=False, ptrs="1,2", csi_row=4, srs="1c2", cell_id=1, mcs=15,
+           prbs=2, first_prb=0, seed=1):
+    """Module 3: the reference signals of an NR slot (TS 38.211 7.4.1 / 6.4.1): RE map, overhead,
+    TBS, DM-RS port parameters, and the PAPR of low-PAPR against Gold sequences."""
+    t0 = time.time()
+    bw, scs = (float(v) for v in str(bandwidth).split(","))
+    c = L.Carrier(bandwidth_mhz=bw, scs_khz=scs)
+    ns = c.symbols_per_slot
+    dl = direction == "downlink"
+    link = "downlink" if dl else "uplink"
+    start, length, layers, cell_id = int(start), int(length), int(layers), int(cell_id)
+    notes = []
+    try:
+        cfg = L.DMRSConfig(config_type=int(dmrs_type), length=int(dmrs_len), additional_position=int(add_pos),
+                           enhanced=bool(enhanced))
+        ok = L.supported_ports(cfg, link)
+        if layers > len(ok):
+            raise ValueError(f"this DM-RS carries at most {len(ok)} ports: choose double-symbol DM-RS, "
+                             "type 2 or enhanced multiplexing for more layers")
+        ports = tuple(ok[:layers])
+        cw = L.codeword_layers(layers, link)      # 5 to 8 PDSCH layers: two codewords (TS 38.211 Table 7.3.1.3-1)
+        srs_cfg = None if dl else _srs_option(c, srs, ns)
+        if srs_cfg is not None and start + length > ns - srs_cfg.n_symbols:
+            length = ns - srs_cfg.n_symbols - start
+            notes.append(f"PUSCH shortened to {length} symbols to leave the SRS symbols free")
+            if length < 1:
+                raise ValueError("no symbols left for the PUSCH before the SRS")
+        pt = None
+        if dl and ptrs != "off":
+            tl, kf = (int(v) for v in str(ptrs).split(","))
+            pt = L.PTRSConfig(time_density=tl, frequency_density=kf)
+        ch = L.SharedChannel(link=link, mapping=mapping, start_symbol=start, n_symbols=length, ports=ports,
+                             dmrs=cfg, ptrs=pt, rnti=0x4601)
+        dsyms = [lb + lp for lb in L.dmrs_positions(ch, ns) for lp in range(cfg.length)]
+        csi = None
+        if dl and int(csi_row) > 0:
+            from propagon.link.tables import rs_tables
+            spec = rs_tables()["csi_rs"]["rows"][int(csi_row) - 1]
+            pick = _csi_symbols(spec, dsyms, start, ns)
+            if pick is None:
+                notes.append(f"CSI-RS row {csi_row} does not fit next to these DM-RS symbols")
+            else:
+                need = 1 + max(loc[0] for loc in spec["locations"])
+                nbits = {1: 4, 2: 12, 4: 3}.get(int(csi_row), 6)
+                bm = ("0" * nbits + "1" * need)[-nbits:]
+                dens = max(d for d in spec["density"] if d >= 1)
+                csi = L.csi_rs(c, L.CSIRSConfig(row=int(csi_row), bitmap=bm, l0=pick[0], l1=pick[1], density=dens,
+                                                scrambling_id=cell_id))
+        g = L.slot_grid(c, ch, cell_id=cell_id, reserved=None if csi is None else csi.re)
+        s = L.srs(c, srs_cfg) if srs_cfg is not None else None
+    except (ValueError, NotImplementedError) as e:
+        return {"error": str(e)}
+    params = L.dmrs_parameters(link, cfg.config_type)
+    used = {params[p][0] for p in ports}
+    k = g.kinds()
+    kinds = np.zeros(k.shape, int)
+    kinds[k == 1] = 1
+    for lam in range(3):
+        kinds[k == 2 + lam] = 2 + lam if lam in used else 7
+    kinds[k == 5] = 5
+    if csi is not None:
+        kinds[csi.re] = 6
+    if s is not None:
+        kinds[s.re.any(axis=0)] = 8
+    if dl:
+        kinds[:, :start] = 9
+    nshow = max(1, min(int(prbs), c.n_rb))
+    f0 = max(0, min(int(first_prb), c.n_rb - nshow))
+    shown = kinds[12 * f0:12 * (f0 + nshow)]
+    names = {0: "empty", 1: "data", 2: "DM-RS, CDM group 0", 3: "DM-RS, CDM group 1", 4: "DM-RS, CDM group 2",
+             5: "PT-RS", 6: "CSI-RS (data rate-matched around)", 7: "DM-RS group without data (other users' ports)",
+             8: "SRS", 9: "control region (PDCCH), before the PDSCH"}
+    counts = {int(v): int(np.count_nonzero(kinds == v)) for v in np.unique(kinds)}
+    legend = [[v, names[v], counts[v]] for v in sorted(counts)]
+    qm, R = L.mcs(int(mcs))
+    tbs_cw = [g.tbs(qm, R, codeword=q) for q in range(len(cw))]
+    tbs0 = sum(L.transport_block_size(qm, R, c.n_rb, n_symb=length, n_dmrs_prb=0, n_layers=v) for v in cw)
+    alloc = c.n_rb * 12 * length
+    lb0 = g.dmrs_symbols[0]
+    table = []
+    for j, p in enumerate(ports):
+        lam, delta, wf, wt = params[p]
+        table.append({"port": p + (1000 if dl else 0), "cdm": lam, "delta": delta, "wf": _sign_text(wf),
+                      "wt": _sign_text(wt), "cinit": L.dmrs_cinit(0, lb0, cell_id, 0, 0, ns),
+                      "re": int(np.count_nonzero(g.dmrs[j]))})
+    # PAPR of one OFDM symbol: low-PAPR (SRS) and Gold QPSK (DM-RS) on comb 2, 64QAM data on all subcarriers
+    rng = np.random.default_rng(int(seed))
+    n_sc, over = c.n_sc, 4 * c.nfft
+    bins = (np.arange(n_sc) - n_sc // 2) % over
+    m = n_sc // 2
+    papr = {"srs": [], "dmrs": [], "data": []}
+    for _ in range(300):
+        for key in papr:
+            X = np.zeros(over, complex)
+            if key == "srs":
+                X[bins[0::2]] = L.low_papr_sequence(int(rng.integers(30)), 0, m, 2 * np.pi * int(rng.integers(8)) / 8)
+            elif key == "dmrs":
+                X[bins[0::2]] = L.qpsk_sequence(int(rng.integers(1 << 31)), m)
+            else:
+                X[bins] = L.modulate(L.random_bits(6 * n_sc, rng), "64qam")
+            x = np.fft.ifft(X)
+            p = np.abs(x) ** 2
+            papr[key].append(10 * np.log10(p.max() / p.mean()))
+    lv = np.round(np.arange(0, 13.01, 0.25), 2)
+    ccdf = {key: [float(np.mean(np.asarray(v) > t)) for t in lv] for key, v in papr.items()}
+    return {
+        "version": L.__version__, "link": link,
+        "grid": {"kinds": shown.tolist(), "first_prb": f0, "prbs": nshow, "symbols": ns},
+        "legend": legend, "ports": table, "notes": notes,
+        "kpi": {"data_re": g.n_data_re, "alloc_re": alloc, "overhead": round(100 * (1 - g.n_data_re / alloc), 1),
+                "n_dmrs_prb": g.n_dmrs_prb, "dmrs_symbols": g.dmrs_symbols, "ptrs_symbols": g.ptrs_symbols,
+                "beta_db": round(float(20 * np.log10(g.beta_dmrs)), 2), "nodata": g.cdm_groups_without_data,
+                "tbs": sum(tbs_cw), "tbs_cw": tbs_cw, "cw_layers": list(cw), "tbs0": tbs0, "mcs": int(mcs), "qm": qm, "rate": round(float(R) * 1024, 1),
+                "cinit": g.scrambling_cinit, "csi_re": 0 if csi is None else csi.n_re,
+                "csi_ports": 0 if csi is None else len(csi.ports),
+                "srs_re": 0 if s is None else int(np.count_nonzero(s.re.any(axis=0))),
+                "srs_symbols": [] if s is None else s.symbols, "srs_k0": [] if s is None else [x[0] for x in s.k0],
+                "length": length, "n_rb": c.n_rb, "layers": layers},
+        "papr": {"levels": _f(lv, 2), "srs": ccdf["srs"], "dmrs": ccdf["dmrs"], "data": ccdf["data"],
+                 "median": {key: round(float(np.median(v)), 2) for key, v in papr.items()}},
+        "ms": int(1000 * (time.time() - t0)),
+    }

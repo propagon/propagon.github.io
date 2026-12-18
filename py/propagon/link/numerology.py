@@ -76,6 +76,8 @@ class Carrier:
 
     Give either ``n_rb`` or ``bandwidth_mhz`` (looked up in TS 38.104). ``nfft`` defaults to
     the smallest power of two with at least ``n_sc / 0.85`` points (4096 for 273 RB).
+    ``n_start`` is N_grid^start, the common resource block where the carrier's grid begins
+    (TS 38.211 4.4.2); reference-signal sequences count from common resource block 0.
     """
 
     n_rb: int | None = None
@@ -84,6 +86,7 @@ class Carrier:
     bandwidth_mhz: float | None = None
     nfft: int | None = None
     fr: str | None = None
+    n_start: int = 0
     mu: int = field(init=False)
 
     def __post_init__(self):
@@ -96,6 +99,8 @@ class Carrier:
             self.n_rb = n_rb(self.bandwidth_mhz, self.scs_khz, self.fr)
         if self.n_rb < 1 or self.n_rb > 275:
             raise ValueError("n_rb must be 1..275")
+        if self.n_start < 0:
+            raise ValueError("n_start must be >= 0")
         if self.nfft is None:
             self.nfft = max(128, 1 << math.ceil(math.log2(self.n_sc / 0.85)))
         if self.nfft & (self.nfft - 1) or self.nfft < 128:

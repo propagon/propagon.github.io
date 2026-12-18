@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon Link · link-level simulator</title>
-<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM (TS 38.211) and channel coding (TS 38.212, TS 38.214), live in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211) and channel coding (TS 38.212, TS 38.214), live in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 0.2 · modules 1 and 2 of Link 1.0</span>
+  <span class="cap">Propagon Link · Link 0.3 · modules 1 to 3 of Link 1.0</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -45,7 +45,7 @@
       <tbody>
         <tr><td>Link 1.0</td><td>Modulation and OFDM</td><td><span class="pill done">Done · Link 0.1</span></td><td>pi/2-BPSK to 1024QAM (TS 38.211 Clause 5.1) with exact and max-log soft demapping, all NR numerologies, cyclic prefixes and bandwidths (TS 38.211 Clause 4, TS 38.104), OFDM with windowing, Propagon channels per resource element or sample by sample, ZF and MMSE equalisers, exact BER curves</td><td><a href="#ofdm" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Coding</td><td><span class="pill done">Done · Link 0.2</span></td><td>All six CRCs, LDPC (both base graphs, every lifting size, belief propagation and min-sum decoding), polar codes with CRC-aided list decoding, Reed-Muller and repetition codes, rate matching and HARQ soft combining (TS 38.212 Clauses 5 to 7); MCS tables and transport block sizes (TS 38.214 Clause 5.1.3)</td><td><a href="#coding" style="text-decoration:underline">Codes</a> · <a href="#coded" style="text-decoration:underline">Link</a></td></tr>
-        <tr><td>Link 1.0</td><td>Reference signals</td><td><span class="pill plan">Planned</span></td><td>DMRS, CSI-RS, SRS and PT-RS following TS 38.211</td><td></td></tr>
+        <tr><td>Link 1.0</td><td>Reference signals</td><td><span class="pill done">Done · Link 0.3</span></td><td>Gold and low-PAPR sequences, PDSCH and PUSCH scrambling, DM-RS (types 1 and 2, basic and enhanced, single and double symbol, mapping types A and B), PT-RS, CSI-RS (all 18 patterns), SRS (combs, cyclic shifts, frequency and group hopping), and the slot grid with rate matching and the TBS overhead (TS 38.211 Clauses 5.2, 6.4.1, 7.4.1; TS 38.214)</td><td><a href="#rs" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill plan">Planned</span></td><td>LS and LMMSE channel estimation, MMSE and sphere-decoding detection, soft demapping</td><td></td></tr>
         <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill plan">Planned</span></td><td>BLER curves checked against published 3GPP link-level results</td><td></td></tr>
         <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill plan">Planned</span></td><td>Type I and Type II codebooks, SVD and zero forcing, up to 8 layers</td><td></td></tr>
@@ -123,7 +123,7 @@
 
   <section class="demo" id="coded">
     <div class="demo-head"><div><span class="cap">Link 1.0 · Module 2 · Coded link</span><h2 style="margin-top:8px">Throughput of every MCS over a Propagon channel</h2>
-      <p>Each slot carries one transport block on every resource element of the carrier. The MCS sets the modulation and target code rate (TS 38.214 Table 5.1.3.1-1, -2 or -3), the transport block size follows Clause 5.1.3.2, the DL-SCH chain of TS 38.212 Clause 7.2 codes it, and the receiver equalises with perfect channel knowledge (channel estimation arrives with modules 3 and 4) and decodes it. For each MCS the SNR rises from the Shannon limit of its spectral efficiency in steps until a whole run of slots is received without error; an SNR point stops early once enough slots have failed.
+      <p>Each slot carries one transport block on every resource element of the carrier. The MCS sets the modulation and target code rate (TS 38.214 Table 5.1.3.1-1, -2 or -3), the transport block size follows Clause 5.1.3.2, the DL-SCH chain of TS 38.212 Clause 7.2 codes it, and the receiver equalises with perfect channel knowledge (channel estimation from the reference signals of module 3 arrives with module 4) and decodes it. For each MCS the SNR rises from the Shannon limit of its spectral efficiency in steps until a whole run of slots is received without error; an SNR point stops early once enough slots have failed.
       <ul>
         <li><b>BLER:</b> transport block error rate of each MCS (the TB CRC decides).</li>
         <li><b>Throughput:</b> transport block size &times; (1 &minus; BLER) per slot, with the envelope (the best MCS at each SNR, what ideal link adaptation reaches) and the Shannon limit of the same resource elements.</li>
@@ -147,6 +147,42 @@
       <div class="card"><h4>Throughput vs SNR (Mbit/s)</h4><div id="tp-c2"></div></div>
     </div>
     <div class="status" style="overflow-x:auto;margin-top:16px" id="tp-tab"></div>
+  </section>
+
+  <section class="demo" id="rs">
+    <div class="demo-head"><div><span class="cap">Link 1.0 · Module 3 · Reference signals</span><h2 style="margin-top:8px">Every resource element of an NR slot</h2>
+      <p>The receiver needs known symbols to measure the channel, and the network needs them to measure the link. TS 38.211 defines them all: the DM-RS that each layer of the PDSCH or PUSCH carries (configuration types 1 and 2, one or two symbols, extra positions for fast channels, ports multiplexed by comb offsets and orthogonal cover codes), the PT-RS that tracks phase noise, the CSI-RS the UE measures for CSI reports (18 patterns of 1 to 32 ports) and the SRS the UE sends for uplink sounding (combs, cyclic shifts, frequency hopping). Their sequences come from the Gold sequence of Clause 5.2.1 (QPSK) or from the low-PAPR sequences of Clause 5.2.2 (Zadoff-Chu). This demo builds the slot exactly as the specification places these signals.
+      <ul>
+        <li><b>Resource elements:</b> what each RE of the first PRBs carries. DM-RS REs of CDM groups without data stay free for other users' ports; data is rate-matched around the CSI-RS; PT-RS is dropped where it would hit a CSI-RS.</li>
+        <li><b>PAPR:</b> peak-to-average power of one OFDM symbol. The SRS low-PAPR sequence keeps a flat envelope, Gold QPSK and data do not.</li>
+        <li><b>Table:</b> the DM-RS parameters of each layer (TS 38.211 Tables 7.4.1.1.2-1/-2 or 6.4.1.1.3-1/-2) and the c_init of its first symbol.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Direction<select id="rs-dir"><option value="downlink" selected>Downlink: PDSCH, PT-RS, CSI-RS</option><option value="uplink">Uplink: PUSCH, SRS</option></select></label>
+      <label>Bandwidth<select id="rs-bw"><option value="5,15">5 MHz · 15 kHz</option><option value="10,30">10 MHz · 30 kHz</option><option value="20,30" selected>20 MHz · 30 kHz</option><option value="100,30">100 MHz · 30 kHz</option></select></label>
+      <label>Mapping type<select id="rs-map"><option value="A" selected>A (slot based)</option><option value="B">B (mini-slot)</option></select></label>
+      <label>First symbol<input id="rs-s" type="number" value="2" min="0" max="12" step="1"></label>
+      <label>Symbols<input id="rs-l" type="number" value="12" min="2" max="14" step="1"></label>
+      <label>DM-RS type<select id="rs-type"><option value="1" selected>Type 1 (comb)</option><option value="2">Type 2 (pairs)</option></select></label>
+      <label>DM-RS length<select id="rs-len"><option value="1" selected>Single symbol</option><option value="2">Double symbol</option></select></label>
+      <label>Additional positions<select id="rs-add"><option value="0">pos0</option><option value="1" selected>pos1</option><option value="2">pos2</option><option value="3">pos3</option></select></label>
+      <label>Multiplexing<select id="rs-enh"><option value="0" selected>Basic</option><option value="1">Enhanced (dmrs-TypeEnh)</option></select></label>
+      <label>Layers (uplink up to 4)<select id="rs-lay"><option>1</option><option selected>2</option><option>4</option><option>6</option><option>8</option></select></label>
+      <label>PT-RS (downlink)<select id="rs-pt"><option value="off">Off</option><option value="1,2" selected>Every symbol, every 2nd PRB</option><option value="2,2">Every 2nd symbol, every 2nd PRB</option><option value="4,4">Every 4th symbol, every 4th PRB</option></select></label>
+      <label>CSI-RS row (downlink)<select id="rs-row"><option value="0">None</option><option value="1">1 · 1 port, density 3 (TRS)</option><option value="2">2 · 1 port</option><option value="3">3 · 2 ports</option><option value="4" selected>4 · 4 ports</option><option value="6">6 · 8 ports</option><option value="8">8 · 8 ports, CDM4</option><option value="11">11 · 16 ports</option><option value="15">15 · 24 ports, CDM8</option><option value="18">18 · 32 ports, CDM8</option></select></label>
+      <label>SRS (uplink)<select id="rs-srs"><option value="off">Off</option><option value="1c2" selected>1 port, comb 2</option><option value="2c4">2 ports, comb 4</option><option value="4c4">4 ports, comb 4, 2 symbols</option><option value="hop">1 port, 4 symbols, hopping</option></select></label>
+      <label>MCS for the TBS<input id="rs-mcs" type="number" value="15" min="0" max="28" step="1"></label>
+      <label>Cell ID<input id="rs-id" type="number" value="1" min="0" max="1007" step="1"></label>
+      <label>PRBs shown<select id="rs-prb"><option>1</option><option selected>2</option><option>4</option></select></label>
+      <label>First PRB shown<input id="rs-f" type="number" value="0" min="0" max="272" step="1"></label>
+      <button class="btn" type="button" id="rs-run">Run</button>
+    </div>
+    <div class="kpis" id="rs-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="rs-t1">Resource elements of the slot</h4><div id="rs-c1"></div><div id="rs-leg" style="margin-top:8px"></div></div>
+      <div class="card"><h4>PAPR of one OFDM symbol (CCDF)</h4><div id="rs-c2"></div><p id="rs-n2" style="color:var(--mute);font-size:13px;margin-top:8px"></p></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="rs-tab"></div>
   </section>
 
   <section class="demo" id="docs">
@@ -201,6 +237,28 @@ r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10]
         <li><strong>Control.</strong> <code>dci_encode</code> and <code>dci_decode</code> (RNTI-scrambled CRC, blind detection), <code>uci_encode</code> and <code>uci_decode</code> (polar for 12 bits and more, repetition, simplex and Reed-Muller codes with maximum-likelihood decoding for 1 to 11 bits).</li>
         <li><strong>Shared channel.</strong> <code>mcs</code>, <code>mcs_table</code>, <code>transport_block_size</code>, <code>tbs_lbrm</code>, <code>sch_encode</code>, <code>sch_decode</code>; <code>run_coded</code> for a whole coded link over any Propagon channel.</li>
         <li><strong>Checks.</strong> CRCs equal long division and catalogue values; every lifting size gives codewords; the layered decoder equals a per-check reference; LDPC and DCI block error rates sit within 1.3 to 1.5 dB of the finite-length bound and never beat it; successive-cancellation decoding follows density evolution (Gaussian approximation) for punctured, shortened and repeated polar codes; all 10,170 transport block sizes segment cleanly.</li>
+      </ul>
+      <h3>Reference signals and scrambling (module 3)</h3>
+<pre><code>from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)          # 51 RB
+pdsch = L.SharedChannel(start_symbol=2, n_symbols=12, ports=(0, 1),
+                        dmrs=L.DMRSConfig(config_type=1, additional_position=1),
+                        ptrs=L.PTRSConfig(time_density=1, frequency_density=2), rnti=0x4601)
+csi = L.csi_rs(c, L.CSIRSConfig(row=4, bitmap="001", l0=13))         # 4 ports, FD-CDM2
+g = L.slot_grid(c, pdsch, slot=3, cell_id=1, reserved=csi.re)       # data avoids the CSI-RS
+tbs = g.tbs(*L.mcs(15))                              # TS 38.214 5.1.3.2 with N_DMRS^PRB
+bits = L.scramble(L.random_bits(2 * g.n_data_re * 4), g.scrambling_cinit)
+grid = g.map(L.modulate(bits, "16qam").reshape(2, -1))   # (layers, subcarriers, symbols)
+s = L.srs(c, L.SRSConfig(n_ports=2, comb=4, c_srs=12, b_srs=1, periodicity=5), slot=5)
+r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2))   # with DM-RS overhead</code></pre>
+      <ul>
+        <li><strong>Sequences and scrambling.</strong> <code>gold_sequence</code> (Clause 5.2.1, many c_init at once), <code>qpsk_sequence</code>, <code>low_papr_sequence</code> (Clause 5.2.2: Zadoff-Chu from 36 subcarriers, Tables 5.2.2.2-1 to -4 below), <code>scrambling_cinit</code>, <code>scramble</code>, <code>descramble</code> for LLRs.</li>
+        <li><strong>DM-RS.</strong> <code>DMRSConfig</code> (type 1 or 2, basic or enhanced, single or double symbol, additional positions, type A position, scrambling IDs, n_SCID, per-CDM-group scrambling), <code>dmrs_positions</code> (Tables 7.4.1.1.2-3/-4, 6.4.1.1.3-3/-4), <code>dmrs_cinit</code>, <code>dmrs_parameters</code>, <code>supported_ports</code>.</li>
+        <li><strong>PT-RS.</strong> <code>PTRSConfig</code>, <code>ptrs_symbols</code> (the time algorithm of Clause 7.4.1.2.2), <code>ptrs_density</code> (TS 38.214 Clause 5.1.6.3).</li>
+        <li><strong>Slot.</strong> <code>SharedChannel</code> and <code>slot_grid</code>: DM-RS and PT-RS with their power ratios (TS 38.214 Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1), data REs, N_DMRS^PRB, <code>tbs()</code>, <code>map()</code> and <code>extract()</code> in the Clause 7.3.1.5 order. A PDSCH carries up to 8 layers, in two codewords from 5 layers (Table 7.3.1.3-1, one TBS each: <code>tbs(Qm, R, codeword=q)</code>); a PUSCH up to 4.</li>
+        <li><strong>CSI-RS and SRS.</strong> <code>csi_rs</code> for all 18 rows of Table 7.4.1.5.3-1 (NZP or ZP, densities 3, 1 and 0.5); <code>srs</code> with 1 to 8 ports, combs 2, 4 and 8, cyclic shifts, the 64 bandwidth configurations, frequency hopping, group and sequence hopping.</li>
+        <li><strong>Checks.</strong> The Gold sequence equals the bit-by-bit recursion; ports of every DM-RS configuration are orthogonal; values follow both n_SCID rules; positions, N_DMRS^PRB and power ratios match the tables; all 18 CSI-RS rows give N &times; density REs per PRB with orthogonal ports; SRS ports on one comb are orthogonal and hopping visits every sub-band once per period.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

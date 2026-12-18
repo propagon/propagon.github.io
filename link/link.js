@@ -111,3 +111,76 @@ runner('tp-run', async () => {
   $('tp-tab').innerHTML = '<table><thead><tr><th>MCS</th><th>Modulation</th><th>Code rate</th><th>Bits per RE</th><th>TBS (bits)</th><th>Code blocks</th><th>SNR at 10 % BLER</th><th>Peak (Mbit/s)</th></tr></thead><tbody>' +
     r.rows.map(x => `<tr><td>${x.mcs}</td><td>${x.mod}</td><td>${x.rate.toFixed(3)}</td><td>${x.se.toFixed(2)}</td><td>${x.tbs.toLocaleString()}</td><td>${x.C} · BG${x.bg}</td><td>${dB(x.s10)}</td><td>${x.peak.toFixed(2)}</td></tr>`).join('') + '</tbody></table>';
 });
+
+// --- Module 3: reference signals ------------------------------------------------------------------
+const RS_COLORS = { 0: '#0d1116', 1: '#2b3a4d', 2: '#338ced', 3: '#00a888', 4: '#9b8cff', 5: '#fbb315', 6: '#e76624', 7: '#68717d', 8: '#ff6b6b', 9: '#151b22' };
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (t, a, p) => { const e = document.createElementNS(SVGNS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+
+function reMap(host, o) {                 // categorical RE grid: rows = subcarriers (lowest at the bottom), columns = symbols
+  host.innerHTML = '';
+  const rows = o.kinds.length, cols = o.kinds[0].length;
+  const W = 640, m = { l: 70, r: 10, t: 8, b: 46 }, cw = (W - m.l - m.r) / cols;
+  const ch = Math.max(5, Math.min(24, 380 / rows)), H = m.t + m.b + ch * rows;
+  const wrap = document.createElement('div'); wrap.style.position = 'relative'; host.appendChild(wrap);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': o.title || 'Resource elements' }, wrap);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+    sv('rect', { x: m.l + c * cw + 0.5, y: m.t + (rows - 1 - r) * ch + 0.5, width: cw - 1, height: ch - 1, fill: RS_COLORS[o.kinds[r][c]] }, svg);
+  const nb = Math.round(rows / 12);
+  for (let b = 0; b <= nb; b++) sv('line', { x1: m.l - 4, x2: W - m.r, y1: m.t + b * 12 * ch, y2: m.t + b * 12 * ch, stroke: '#cfd6df', 'stroke-width': 1.2, opacity: 0.55 }, svg);
+  for (let c = 0; c < cols; c++) sv('text', { x: m.l + (c + 0.5) * cw, y: H - m.b + 16, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = c;
+  for (let b = 0; b < nb; b++) sv('text', { x: m.l - 8, y: m.t + (nb - b - 0.5) * 12 * ch + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = 'PRB ' + (o.firstPrb + b);
+  sv('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = 'OFDM symbol in the slot (subcarriers upwards, 12 per PRB)';
+  const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);
+  svg.addEventListener('mousemove', ev => {
+    const R = svg.getBoundingClientRect(), px = (ev.clientX - R.left) * W / R.width, py = (ev.clientY - R.top) * H / R.height;
+    const c = Math.floor((px - m.l) / cw), r = rows - 1 - Math.floor((py - m.t) / ch);
+    if (c < 0 || c >= cols || r < 0 || r >= rows) { tip.style.display = 'none'; return; }
+    const k = 12 * o.firstPrb + r;
+    tip.innerHTML = `Symbol ${c}, subcarrier ${k} (PRB ${Math.floor(k / 12)})<br><b>${o.names[o.kinds[r][c]] || ''}</b>`;
+    tip.style.display = 'block'; tip.style.left = Math.min(ev.clientX - R.left + 14, R.width - 190) + 'px'; tip.style.top = (ev.clientY - R.top + 10) + 'px';
+  });
+  svg.addEventListener('mouseleave', () => tip.style.display = 'none');
+}
+
+$('rs-dir').addEventListener('change', () => {
+  const dl = $('rs-dir').value === 'downlink';
+  $('rs-s').value = dl ? 2 : 0; $('rs-l').value = dl ? 12 : 14;
+  if (!dl && parseInt($('rs-lay').value) > 4) $('rs-lay').value = '4';   // a PUSCH carries up to 4 layers
+  [...$('rs-lay').options].forEach(o => { o.disabled = !dl && parseInt(o.value) > 4; });
+});
+
+runner('rs-run', async () => {
+  const r = await linkCall('refsig', { direction: $('rs-dir').value, bandwidth: $('rs-bw').value, mapping: $('rs-map').value,
+    start: num('rs-s'), length: num('rs-l'), dmrs_type: parseInt($('rs-type').value), dmrs_len: parseInt($('rs-len').value),
+    add_pos: parseInt($('rs-add').value), layers: parseInt($('rs-lay').value), enhanced: $('rs-enh').value === '1',
+    ptrs: $('rs-pt').value, csi_row: parseInt($('rs-row').value), srs: $('rs-srs').value, cell_id: num('rs-id'),
+    mcs: num('rs-mcs'), prbs: parseInt($('rs-prb').value), first_prb: num('rs-f') });
+  if (r.error) {
+    kpi('rs-kpi', [['Not allowed', r.error]]);
+    ['rs-c1', 'rs-c2', 'rs-leg', 'rs-tab', 'rs-n2'].forEach(id => $(id).innerHTML = '');
+    return;
+  }
+  const k = r.kpi, dl = r.link === 'downlink';
+  const items = [[k.data_re.toLocaleString(), 'data REs of ' + k.alloc_re.toLocaleString() + ' (' + k.overhead + ' % reference signals)'],
+    [k.n_dmrs_prb, 'N_DMRS^PRB (DM-RS REs per PRB for the TBS)'], [k.dmrs_symbols.join(', '), 'DM-RS symbols'],
+    [k.tbs_cw.map(t => t.toLocaleString()).join(' + '), 'TBS at MCS ' + k.mcs + ', ' + k.layers + ' layer' + (k.layers > 1 ? 's' : '') +
+      (k.cw_layers.length > 1 ? ' in two codewords of ' + k.cw_layers.join(' and ') + ' layers' : '') + ' (' + k.tbs0.toLocaleString() + ' without DM-RS)'],
+    [(k.beta_db > 0 ? '+' : '') + k.beta_db + ' dB', 'DM-RS power boost (' + k.nodata + ' CDM group' + (k.nodata > 1 ? 's' : '') + ' without data)']];
+  if (dl) items.push([k.ptrs_symbols.length ? k.ptrs_symbols.join(', ') : 'none', 'PT-RS symbols'], [k.csi_re ? k.csi_re.toLocaleString() : 'none', 'CSI-RS REs' + (k.csi_ports ? ' (' + k.csi_ports + (k.csi_ports > 1 ? ' ports)' : ' port)') : '')]);
+  else items.push([k.srs_symbols.length ? k.srs_symbols.join(', ') : 'none', 'SRS symbols' + (k.srs_k0.length > 1 ? ' (start subcarriers ' + k.srs_k0.join(', ') + ')' : '')]);
+  items.push(['0x' + k.cinit.toString(16), 'scrambling c_init'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']);
+  kpi('rs-kpi', items);
+  const names = Object.fromEntries(r.legend.map(([v, n]) => [v, n]));
+  $('rs-t1').textContent = `Resource elements of the slot, PRB ${r.grid.first_prb}` + (r.grid.prbs > 1 ? ` to ${r.grid.first_prb + r.grid.prbs - 1}` : '') + (r.notes.length ? ' · ' + r.notes.join('; ') : '');
+  reMap($('rs-c1'), { kinds: r.grid.kinds, firstPrb: r.grid.first_prb, names, title: 'Resource elements of the slot' });
+  $('rs-leg').innerHTML = r.legend.map(([v, n, cnt]) => `<span style="display:inline-flex;align-items:center;gap:7px;margin:3px 16px 3px 0;font-size:13px;color:#c9ced6"><i style="display:inline-block;width:12px;height:12px;background:${RS_COLORS[v]};border:1px solid #ffffff30"></i>${n} · ${cnt.toLocaleString()}</span>`).join('');
+  const p = r.papr, md = p.median, cut = a => a.map(v => (v > 0 ? v : NaN));
+  $('rs-n2').textContent = `Median PAPR over 300 symbols at 4x oversampling: SRS ${md.srs} dB, DM-RS ${md.dmrs} dB, 64QAM data ${md.data} dB.`;
+  lineChart($('rs-c2'), { xLabel: 'PAPR (dB)', yLabel: 'P(PAPR > x)', yLog: true, yRange: [3e-3, 1.2], xRange: [2, 13], series: [
+    { name: 'SRS low-PAPR', x: p.levels, y: cut(p.srs), color: '#ff6b6b' },
+    { name: 'DM-RS Gold', x: p.levels, y: cut(p.dmrs), color: '#338ced' },
+    { name: '64QAM data', x: p.levels, y: cut(p.data), color: '#cfd6df', dash: true }] });
+  $('rs-tab').innerHTML = '<table><thead><tr><th>Layer</th><th>DM-RS port</th><th>CDM group</th><th>&Delta; (subcarriers)</th><th>w<sub>f</sub>(k&prime;)</th><th>w<sub>t</sub>(l&prime;)</th><th>c_init, slot 0, symbol ' + k.dmrs_symbols[0] + '</th><th>REs in the slot</th></tr></thead><tbody>' +
+    r.ports.map((x, i) => `<tr><td>${i}</td><td>${x.port}</td><td>${x.cdm}</td><td>${x.delta}</td><td>${x.wf}</td><td>${x.wt}</td><td>${x.cinit.toLocaleString()}</td><td>${x.re.toLocaleString()}</td></tr>`).join('') + '</tbody></table>';
+});

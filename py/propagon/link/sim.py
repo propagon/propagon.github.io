@@ -154,19 +154,23 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
               channel=None, n_blocks: int = 10, domain: str = "freq", equalizer: str = "mmse",
               demapper: str = "maxlog", channel_factory=None, rng=None, normalize: bool = True,
               tx_weights=None, max_iter: int = 20, algorithm: str = "bp", n_prb: int | None = None,
-              target_errors: int | None = None, batch: int | None = None) -> CodedLinkResult:
+              target_errors: int | None = None, batch: int | None = None, pdsch=None,
+              cell_id: int = 0) -> CodedLinkResult:
     """Simulate an LDPC-coded single-layer link (one transport block per slot): BLER per SNR.
 
-    The MCS sets ``Qm`` and the target rate (TS 38.214 Table 5.1.3.1-``table``); all 14 symbols
-    of each slot carry data (reference signals arrive in a later module), the TBS follows
-    TS 38.214 5.1.3.2 with 156 REs per PRB, and the DL-SCH chain of TS 38.212 7.2 (CRC,
-    segmentation, LDPC, rate matching rv 0) carries it.  Perfect channel knowledge, as in
-    :func:`run_uncoded`.  ``n_blocks`` transport blocks per SNR, each over its own channel
-    drop when ``channel_factory(rng)`` is given (else the same ``channel``, new noise); every
-    SNR sees the same drops.  With ``target_errors`` an SNR point stops once it has that many
-    block errors (``blocks`` gives the slots each SNR ran).  Slots are simulated ``batch`` at a
-    time and all their code blocks decoded together (default: about two million LLRs a batch,
-    at most ``target_errors`` slots).
+    The MCS sets ``Qm`` and the target rate (TS 38.214 Table 5.1.3.1-``table``) and the DL-SCH
+    chain of TS 38.212 7.2 (CRC, segmentation, LDPC, rate matching rv 0) carries the block.
+    Without ``pdsch`` all symbols of each slot carry data on ``n_prb`` RBs in the middle of the
+    carrier and the TBS counts 156 REs per PRB.  With ``pdsch`` (a
+    :class:`~propagon.link.SharedChannel` with one port) the slot holds that allocation: its
+    DM-RS and PT-RS take their REs, the TBS uses N_DMRS^PRB, the bits are scrambled with the
+    channel's RNTI and n_ID (``cell_id`` when n_ID is None) and mapped k first, then l.
+    Perfect channel knowledge, as in :func:`run_uncoded`.  ``n_blocks`` transport blocks per
+    SNR, each over its own channel drop when ``channel_factory(rng)`` is given (else the same
+    ``channel``, new noise); every SNR sees the same drops.  With ``target_errors`` an SNR point
+    stops once it has that many block errors (``blocks`` gives the slots each SNR ran).  Slots
+    are simulated ``batch`` at a time and all their code blocks decoded together (default:
+    about two million LLRs a batch, at most ``target_errors`` slots).
     """
     from .sch import mcs, sch_decode, sch_encode, sch_layout, transport_block_size
 
@@ -175,11 +179,23 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     qm, R = mcs(mcs_index, table)
     sch = {1: "pi/2-bpsk", 2: "qpsk", 4: "16qam", 6: "64qam", 8: "256qam", 10: "1024qam"}[qm]
     sch = scheme_name(sch)
-    n_prb = carrier.n_rb if n_prb is None else int(n_prb)
-    n_sc = 12 * n_prb
     sym = carrier.symbols_per_slot
-    G = n_sc * sym * qm
-    tbs = transport_block_size(qm, R, n_prb, n_symb=sym, n_dmrs_prb=0)
+    if pdsch is not None:
+        from .dmrs import slot_grid
+        from .sequences import descramble, scramble
+        sg = slot_grid(carrier, pdsch, cell_id=cell_id)
+        if sg.n_layers != 1:
+            raise NotImplementedError("run_coded carries one layer (MIMO arrives with the receivers module)")
+        n_prb = sg.rb[1]
+        G = sg.n_data_re * qm
+        tbs = sg.tbs(qm, R)
+        c_init = sg.scrambling_cinit
+    else:
+        sg = None
+        n_prb = carrier.n_rb if n_prb is None else int(n_prb)
+        G = 12 * n_prb * sym * qm
+        tbs = transport_block_size(qm, R, n_prb, n_symb=sym, n_dmrs_prb=0)
+    n_sc = 12 * n_prb
     lay = sch_layout(tbs, R, G, qm)
     snrs = np.atleast_1d(np.asarray(snr_db, float))
     nb = max(1, int(n_blocks))
@@ -215,8 +231,11 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
                     H = H / g
                     ch = ch.copy()
                     ch.coeff = ch.coeff / g
-            grid = np.zeros((1, carrier.n_sc, sym), complex)
-            grid[0, lo:lo + n_sc] = modulate(cw[j], sch).reshape(n_sc, sym, order="F")
+            if sg is not None:
+                grid = sg.map(modulate(scramble(cw[j], c_init), sch)[None])
+            else:
+                grid = np.zeros((1, carrier.n_sc, sym), complex)
+                grid[0, lo:lo + n_sc] = modulate(cw[j], sch).reshape(n_sc, sym, order="F")
             if domain == "time":
                 tx = ofdm_modulate(grid, carrier)
                 rx = tx if ch is None else _ch.apply_channel_time(tx, ch, carrier.sample_rate)
@@ -227,10 +246,14 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
                 ry = _ch.awgn(rx, n0=n0, rng=rng)
                 y = ofdm_demodulate(ry, carrier, 1) if domain == "time" else ry
                 xh, var = equalize(y, H, n0, equalizer)
-                xh = xh[0, lo:lo + n_sc].reshape(-1, order="F")
-                var = var[0, lo:lo + n_sc].reshape(-1, order="F")
-                llrs[a, j] = demodulate(xh, sch, var, demapper)
-                raw[i] += np.sum((llrs[a, j] < 0) != cw[j])
+                if sg is not None:
+                    llr = descramble(demodulate(sg.extract(xh[0]), sch, sg.extract(var[0]), demapper), c_init)
+                else:
+                    xh = xh[0, lo:lo + n_sc].reshape(-1, order="F")
+                    var = var[0, lo:lo + n_sc].reshape(-1, order="F")
+                    llr = demodulate(xh, sch, var, demapper)
+                llrs[a, j] = llr
+                raw[i] += np.sum((llr < 0) != cw[j])
         res = sch_decode(llrs, tbs, R, qm, max_iter=max_iter, algorithm=algorithm)
         errs_tb[act] += np.sum(~res.tb_ok, axis=1)
         errs_b[act] += np.sum(res.bits != tb[None], axis=(1, 2))

@@ -4,7 +4,7 @@ Powered by JuliaSpace LLC.
 
 Propagon Link has its own version line (``propagon.link.__version__``), separate from the
 channel model's. Link 1.0 is the NR physical layer in five modules; this release holds
-modules 1 and 2.
+modules 1 to 3.
 
 Module 1, modulation and OFDM:
 
@@ -31,8 +31,19 @@ Module 2, channel coding (TS 38.212, MCS and TBS from TS 38.214):
 * :mod:`~propagon.link.control` - DCI and UCI coding chains, small block codes for 1 to 11 bits;
 * :mod:`~propagon.link.sch` - MCS tables, TBS, the DL-SCH / UL-SCH chain with HARQ combining;
 * :func:`run_coded` - LDPC-coded link, BLER and throughput versus SNR.
+
+Module 3, reference signals and scrambling (TS 38.211 Clause 5.2, 6.4.1, 7.3.1.1, 7.4.1):
+
+* :mod:`~propagon.link.sequences` - Gold sequence, low-PAPR sequences type 1, PDSCH / PUSCH
+  scrambling;
+* :mod:`~propagon.link.dmrs` - PDSCH and PUSCH DM-RS (types 1 and 2, basic and enhanced,
+  single and double symbol, mapping types A and B), PDSCH PT-RS, the slot grid with data REs
+  and N_DMRS^PRB for the TBS;
+* :mod:`~propagon.link.csirs` - CSI-RS rows 1 to 18 (NZP and ZP);
+* :mod:`~propagon.link.srs` - SRS with 1 to 8 ports, combs 2, 4, 8, frequency and group /
+  sequence hopping.
 """
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .channel import (  # noqa: F401
                          apply_channel_freq,
@@ -56,6 +67,22 @@ from .control import (  # noqa: F401
 )
 from .crc import POLYNOMIALS as CRC_POLYNOMIALS  # noqa: F401
 from .crc import crc_attach, crc_check, crc_length, crc_parity  # noqa: F401
+from .csirs import CSIRS, CSIRSConfig, csi_rs  # noqa: F401
+from .dmrs import (  # noqa: F401
+                         MAX_LAYERS,
+                         DMRSConfig,
+                         PTRSConfig,
+                         SharedChannel,
+                         SlotGrid,
+                         codeword_layers,
+                         dmrs_cinit,
+                         dmrs_parameters,
+                         dmrs_positions,
+                         ptrs_density,
+                         ptrs_symbols,
+                         slot_grid,
+                         supported_ports,
+)
 from .equalizer import equalize  # noqa: F401
 from .ldpc import (  # noqa: F401
                          LDPCResult,
@@ -126,4 +153,14 @@ from .sch import (  # noqa: F401
                          tbs_lbrm,
                          transport_block_size,
 )
+from .sequences import (  # noqa: F401
+                         descramble,
+                         gold_sequence,
+                         low_papr_base,
+                         low_papr_sequence,
+                         qpsk_sequence,
+                         scramble,
+                         scrambling_cinit,
+)
 from .sim import CodedLinkResult, LinkResult, run_coded, run_uncoded  # noqa: F401
+from .srs import SRS, SRSConfig, srs  # noqa: F401
