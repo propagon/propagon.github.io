@@ -67,10 +67,42 @@ MIMO precoding (TS 38.214 5.2.2.2):
 * :func:`run_coded` with ``csi``: the gNB precodes each subband with the PMI the UE reported
   ``csi.delay`` slots earlier, up to eight layers on two codewords, and the receiver
   estimates the channel per PRB bundle (PRG).
+
+Module 2 (Link 1.2), beam management:
+
+* :mod:`~propagon.link.ssb` - the SS/PBCH block (PSS, SSS, PBCH DM-RS and PBCH of TS 38.211
+  7.3.3, 7.4.1.4, 7.4.2, 7.4.3), the BCH chain of TS 38.212 7.1 with the MIB of TS 38.331,
+  the candidate block positions of TS 38.213 4.1 (Cases A to G), and cell search (PSS timing
+  and frequency offset, SSS, block index from the DM-RS, MIB decoding) with
+  :func:`run_cell_search` for detection rates;
+* :mod:`~propagon.link.beams` - beam codebooks and patterns, L1-RSRP measurement and the
+  report mapping of TS 38.133 / TS 38.214, the P1 / P2 / P3 procedures
+  (:func:`beam_management`), hybrid precoding (OMP, beam selection, sub-connected, quantised
+  phase shifters) and near-field beam focusing with the polar-domain codebook.
 """
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 from . import conformance  # noqa: F401
+from .beams import (  # noqa: F401
+                         BeamCodebook,
+                         BeamManagementResult,
+                         HybridResult,
+                         L1RSRPReport,
+                         beam_channel,
+                         beam_gain,
+                         beam_management,
+                         diff_rsrp_code,
+                         focus_beam,
+                         grid_beams,
+                         hybrid_precoding,
+                         l1_rsrp_report,
+                         measure_rsrp,
+                         polar_codebook,
+                         rsrp_code,
+                         spectral_efficiency,
+                         spherical_response,
+                         svd_beamforming,
+)
 from .channel import (  # noqa: F401
                          apply_channel_freq,
                          apply_channel_time,
@@ -240,3 +272,23 @@ from .sim import (  # noqa: F401
                          run_uncoded,
 )
 from .srs import SRS, SRSConfig, srs  # noqa: F401
+from .ssb import (  # noqa: F401
+                         CellSearchResult,
+                         CellSearchStats,
+                         PBCHResult,
+                         cell_id,
+                         cell_search,
+                         mib_decode,
+                         mib_encode,
+                         pbch_decode,
+                         pbch_dmrs,
+                         pbch_encode,
+                         pss,
+                         run_cell_search,
+                         ssb_candidates,
+                         ssb_grid,
+                         ssb_resources,
+                         ssb_times,
+                         ssb_waveform,
+                         sss,
+)

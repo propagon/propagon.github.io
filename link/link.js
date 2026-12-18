@@ -383,3 +383,157 @@ runner('pc-run', async () => {
     r.keys.map(k => { const t = T[k]; return `<tr><td>${t.name}</td><td>${t.rank}</td><td>${t.se.toFixed(2)}</td><td>${t.pct.toFixed(1)} %</td><td>${t.bits}</td><td>${t.aged.toFixed(1)} %</td><td>${t.report || 'none'}</td></tr>`; }).join('') +
     '</tbody></table>' + extra;
 });
+
+// --- Link 2.0 module 2 (Link 1.2): beam management, cell search, hybrid and near-field beams ------
+const BM_COL = { p1: '#fbb315', p2: '#338ced', p3: '#00a888', exhaustive: '#ffffff', optimum: '#9aa3ae',
+  digital: '#ffffff', omp: '#338ced', beams: '#fbb315', subarray: '#00a888', omp_q: '#e76624' };
+const bmShow = () => { const w = $('bm-what').value;
+  document.querySelectorAll('#bm [data-bm]').forEach(l => { l.style.display = l.dataset.bm.split(' ').includes(w) ? '' : 'none'; }); };
+$('bm-what').addEventListener('change', bmShow); bmShow();
+const bmClusters = (cl, peak = 0) => { const k = cl.aod.map((a, i) => i).filter(i => Math.abs(cl.aod[i]) <= 90);
+  return { x: k.map(i => cl.aod[i]), y: k.map(i => cl.db[i] + peak) }; };
+const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+const f1 = v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+const rsrpRange = c => (c <= 16 ? 'below −140 dBm' : c >= 113 ? '−44 dBm or more' : `${-157 + c} to ${-156 + c} dBm`);
+
+function bmSweep(r) {
+  const N = r.names, s0 = r.snr[r.i0], P = r.pattern, rep = r.report;
+  const nb = r.rsrp_ssb[0].length, nq = r.rsrp_ssb.length;
+  $('bm-t1').textContent = `P1: SS-RSRP of every SSB beam with every UE beam (first drop, ${s0} dB)`;
+  heatmap($('bm-c1'), { x: [...Array(nb).keys()], y: [...Array(nq).keys()], z: r.rsrp_ssb, xLabel: 'SSB beam (SSB index)', yLabel: 'UE beam',
+    unit: 'dBm', floor: 25, points: { x: [r.choice.ssb], y: [r.choice.ue_p1], name: 'strongest pair, kept by P1' } });
+  const pk = Math.max(...P.csirs), cl = bmClusters(P.clusters);
+  $('bm-t2').textContent = 'Beams picked in the first drop (dB below the CSI-RS beam peak) and the CDL clusters (dB below the strongest)';
+  lineChart($('bm-c2'), { xLabel: 'Azimuth of departure (°)', yLabel: 'dB below the peak', unit: 'dB', xRange: [-90, 90], yRange: [-35, 1], series: [
+    { name: `SSB beam ${r.choice.ssb}`, x: P.az, y: P.ssb.map(v => v - pk), color: BM_COL.p1 },
+    { name: `CSI-RS beam ${r.choice.csirs}`, x: P.az, y: P.csirs.map(v => v - pk), color: BM_COL.p2 },
+    { name: 'CDL clusters', x: cl.x, y: cl.y, stems: true, color: '#9b8cff' }] });
+  $('bm-t3').textContent = `Loss against exhaustive search, ${r.drops} drops at ${s0} dB`;
+  lineChart($('bm-c3'), { xLabel: 'Loss against exhaustive search (dB)', yLabel: 'Share of drops (%)', unit: '%', yRange: [0, 102],
+    series: ['p1', 'p2', 'p3'].map(k => ({ name: { p1: 'P1', p2: 'P1 + P2', p3: 'P1 + P2 + P3' }[k], x: r.loss[k], y: r.loss[k].map((_, i) => 100 * (i + 1) / r.loss[k].length), color: BM_COL[k], markers: true })) });
+  $('bm-t4').textContent = `Mean beamforming gain over ${r.drops} drops`;
+  lineChart($('bm-c4'), { xLabel: 'SNR per antenna pair, before beamforming (dB)', yLabel: 'Gain over one antenna pair (dB)', unit: 'dB',
+    series: r.keys.map(k => ({ name: N[k], x: r.snr, y: r.mean[k], color: BM_COL[k], markers: true, dash: k === 'exhaustive' || k === 'optimum' })) });
+  kpi('bm-kpi', [[`${r.n_ssb} × ${r.n_ue}`, `SSB beams × UE beams in P1: ${r.resources.p1} SSBs in ${r.resources.p1_bursts} bursts, ${r.p1_ms} ms at the 20 ms period`],
+    [`${r.resources.p2} + ${r.resources.p3}`, `CSI-RS beams in P2 + P3, against ${r.resources.exhaustive.toLocaleString()} pairs for an exhaustive search`],
+    [['p1', 'p2', 'p3'].map(k => avg(r.loss[k]).toFixed(1)).join(' · ') + ' dB', `mean loss against exhaustive after P1 · P2 · P3 at ${s0} dB`],
+    [Math.max(...P.ssb).toFixed(1) + ' · ' + pk.toFixed(1) + ' dBi', `peak gain of the SSB beam (${r.n_ssb} beams) · CSI-RS beam (${r.n_narrow} beams), ${r.elements} elements`],
+    [rep.bits + ' bits', 'L1-RSRP report of 4 beams'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const cri = Math.ceil(Math.log2(r.resources.p2));
+  $('bm-tab').innerHTML = `<table><thead><tr><th>L1-RSRP report, first drop</th><th>CSI-RS beam</th><th>Azimuth, zenith</th><th>Measured RSRP</th><th>Reported</th><th>Meaning (TS 38.133 10.1.6.1)</th></tr></thead><tbody>` +
+    rep.indices.map((c, i) => `<tr><td>${['Strongest', 'Second', 'Third', 'Fourth'][i]}: CRI ${c}</td><td>${rep.beams[i]}</td><td>${rep.az[i]}°, ${rep.zen[i]}°</td><td>${rep.dbm[i].toFixed(1)} dBm</td>` +
+      `<td>${i === 0 ? 'RSRP_' + rep.code + ' (7 bits)' : 'DIFFRSRP_' + rep.diff[i - 1] + ' (4 bits)'}</td>` +
+      `<td>${i === 0 ? rsrpRange(rep.code) : `${2 * rep.diff[i - 1]} to ${2 * rep.diff[i - 1] + 2} dB below the strongest`}</td></tr>`).join('') +
+    `<tr><td>Payload</td><td colspan="5">${rep.bits} bits: ${rep.indices.length} CRIs of ${cri} bits, one 7-bit RSRP and ${rep.indices.length - 1} differential RSRPs of 4 bits (TS 38.212 Table 6.3.1.1.2-6). Noise ${r.noise_dbm} dBm per resource element (120 kHz, 10 dB noise figure).</td></tr></tbody></table>`;
+}
+
+function bmSearch(r) {
+  const R = r.rates, sh = r.shot, T = sh.true, F = sh.found, mib = F.mib;
+  const SC = { cell_id: ['Cell ID (PSS and SSS)', '#338ced'], timing: ['Timing', '#9b8cff'], ssb_index: ['SSB index', '#fbb315'],
+    pbch: ['PBCH (CRC passes)', '#e76624'], success: ['All steps', '#ffffff'] };
+  $('bm-t1').textContent = `Cell search success over ${r.trials} trials per SNR`;
+  lineChart($('bm-c1'), { xLabel: 'SNR per resource element and antenna (dB)', yLabel: 'Trials (%)', unit: '%', yRange: [0, 102],
+    series: Object.keys(SC).map(k => ({ name: SC[k][0], x: r.snr, y: R[k].map(v => 100 * v), color: SC[k][1], markers: true, dash: k === 'success' })) });
+  const pm = Math.max(...sh.pss.m.flat());
+  $('bm-t2').textContent = `PSS correlation of one received block at ${sh.snr} dB, for each of the three PSS sequences (N_ID2 = 0, 1, 2)`;
+  lineChart($('bm-c2'), { xLabel: 'Time (µs)', yLabel: 'Normalised PSS metric', series: [
+    ...[0, 1, 2].map(n => ({ name: `PSS ${n}${n === T.n2 ? ' (sent)' : ''}`, x: sh.pss.t_us, y: sh.pss.m[n], color: ['#338ced', '#e76624', '#00a888'][n] })),
+    { name: 'PSS start', x: [T.timing / r.fs_mhz], y: [pm], stems: true, color: '#fbb315' }] });
+  $('bm-t3').textContent = `SSS correlation over the 336 cell-ID groups (with N_ID2 = ${F.n2})`;
+  lineChart($('bm-c3'), { xLabel: 'N_ID1 (cell-ID group)', yLabel: 'Normalised SSS metric', xRange: [0, 335], yRange: [0, 1.05], series: [
+    { name: 'SSS metric', x: sh.sss.map((_, i) => i), y: sh.sss, color: '#338ced' },
+    { name: `sent: ${T.n1}`, x: [T.n1], y: [1.02], markers: true, color: '#fbb315' }] });
+  const idx = r.positions.ms.map((_, i) => i);
+  $('bm-t4').textContent = `The ${r.positions.n} candidate SSB positions in a half frame (TS 38.213 4.1, Case ${r.case}, ${r.scs} kHz)`;
+  lineChart($('bm-c4'), { xLabel: 'Start in the half frame (ms)', yLabel: 'SSB index', xRange: [0, 5], yRange: [-0.5, r.l_max - 0.5], series: [
+    { name: 'candidates', x: r.positions.ms, y: idx, scatter: true, color: '#9aa3ae' },
+    { name: `sent block ${T.ssb}`, x: [r.positions.ms[T.ssb]], y: [T.ssb], markers: true, color: '#fbb315' }] });
+  const ok = F.crc && F.cell === T.cell && F.ssb === T.ssb;
+  const i90 = R.success.findIndex(v => v >= 0.9);
+  kpi('bm-kpi', [[ok ? 'Found' : 'Missed', `cell ${T.cell}, block ${T.ssb} at ${sh.snr} dB`],
+    [i90 >= 0 ? r.snr[i90] + ' dB' : 'not reached', 'lowest SNR with 90 % of searches complete'],
+    [`Case ${r.case}`, `${r.scs} kHz, L_max = ${r.l_max}`], [r.fs_mhz + ' MHz', 'sample rate (256-point FFT over the 20 SSB resource blocks)'],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const mark = (a, b) => (a === b ? 'same' : 'differs');
+  const rows = [['Timing (sample where the PSS symbol starts, after its CP)', T.timing, F.timing], ['Carrier offset (kHz)', T.cfo_khz, F.cfo_khz],
+    ['N_ID2 from the PSS', T.n2, F.n2], ['N_ID1 from the SSS', T.n1, F.n1], ['Cell ID = 3 N_ID1 + N_ID2', T.cell, F.cell],
+    [`SSB index (PBCH DM-RS${r.l_max > 8 ? ', MSBs from the PBCH' : ''})`, T.ssb, F.ssb], ['PBCH CRC', 'n/a', F.crc ? 'passes' : 'fails'],
+    ['System frame number (MIB and PBCH payload)', T.sfn, mib ? mib.sfn : 'not decoded'], ['ssb-SubcarrierOffset (k_SSB)', T.mib.k_ssb, mib ? mib.k_ssb : 'not decoded'],
+    ['controlResourceSetZero · searchSpaceZero', T.mib.coreset_zero + ' · ' + T.mib.search_space_zero, mib ? mib.coreset_zero + ' · ' + mib.search_space_zero : 'not decoded']];
+  $('bm-tab').innerHTML = `<table><thead><tr><th>One received block at ${sh.snr} dB</th><th>Sent</th><th>Found</th><th></th></tr></thead><tbody>` +
+    rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td>${typeof b === 'number' && /offset \(kHz/.test(a) ? (Math.abs(b - c) * 1e3).toFixed(0) + ' Hz error' : b === 'n/a' ? '' : mark(b, c)}</td></tr>`).join('') +
+    `<tr><td>PBCH DM-RS metric per hypothesis of i_SSB</td><td colspan="3">${sh.dmrs.map(v => v.toFixed(2)).join(' · ')}</td></tr></tbody></table>`;
+}
+
+function bmHybrid(r) {
+  const N = r.names, P = r.pattern;
+  $('bm-t1').textContent = `Spectral efficiency, ${r.ns} stream${r.ns > 1 ? 's' : ''}, mean over ${r.drops} drops`;
+  lineChart($('bm-c1'), { xLabel: 'SNR per antenna pair, before beamforming (dB)', yLabel: 'bit/s/Hz', unit: 'bit/s/Hz',
+    series: r.keys.map(k => ({ name: N[k], x: r.snr, y: r.se[k], color: BM_COL[k], markers: true, dash: k === 'omp_q' })) });
+  const span = [r.rf.omp[0], r.rf.omp[r.rf.omp.length - 1]];
+  $('bm-t2').textContent = `RF chains at the gNB, ${r.s0} dB (${r.nsw} drops): OMP drives every element from every RF chain, the sub-connected array one block per RF chain`;
+  lineChart($('bm-c2'), { xLabel: 'RF chains', yLabel: 'bit/s/Hz', unit: 'bit/s/Hz', series: [
+    { name: 'OMP', x: r.rf.omp, y: r.rf.se_omp, color: BM_COL.omp, markers: true },
+    ...(r.rf.sub.length ? [{ name: 'Sub-connected', x: r.rf.sub, y: r.rf.se_sub, color: BM_COL.subarray, markers: true }] : []),
+    { name: 'Fully digital', x: span, y: [r.rf.digital, r.rf.digital], color: BM_COL.digital, dash: true }] });
+  $('bm-t3').textContent = `Phase-shifter resolution, OMP with ${r.nrf} RF chains at ${r.s0} dB`;
+  lineChart($('bm-c3'), { xLabel: 'Phase-shifter bits', yLabel: 'bit/s/Hz', unit: 'bit/s/Hz', series: [
+    { name: 'Quantised', x: r.bits.b, y: r.bits.se, color: BM_COL.omp_q, markers: true },
+    ...(r.bits.unq != null ? [{ name: 'Exact phases', x: [1, 6], y: [r.bits.unq, r.bits.unq], color: BM_COL.omp, dash: true }] : []),
+    { name: 'Fully digital', x: [1, 6], y: [r.rf.digital, r.rf.digital], color: BM_COL.digital, dash: true }] });
+  const pk = Math.max(...P.beams.flat()), cl = bmClusters(P.clusters);
+  $('bm-t4').textContent = `Analog beams OMP picked in the first drop (dB below the strongest, azimuth cut at zenith ${P.zen}°) and the CDL clusters (dB below the strongest)`;
+  lineChart($('bm-c4'), { xLabel: 'Azimuth of departure (°)', yLabel: 'dB below the strongest beam', unit: 'dB', xRange: [-90, 90], yRange: [-35, 1], series: [
+    ...P.beams.map((b, i) => ({ name: 'RF chain ' + (i + 1), x: P.az, y: b.map(v => v - pk), color: MANY[i % MANY.length] })),
+    { name: 'CDL clusters', x: cl.x, y: cl.y, stems: true, color: '#9aa3ae' }] });
+  const i0 = r.snr.indexOf(r.s0), io = r.rf.omp.indexOf(r.nrf);
+  const share = i0 >= 0 ? 100 * r.se.omp[i0] / r.se.digital[i0] : io >= 0 ? 100 * r.rf.se_omp[io] / r.rf.digital : NaN;
+  kpi('bm-kpi', [[`${r.elements} × ${r.ue_elements}`, 'gNB × UE antennas'], [r.nrf + ' RF chains', `for ${r.ns} stream${r.ns > 1 ? 's' : ''}; fully digital needs ${r.elements}`],
+    [isFinite(share) ? share.toFixed(0) + ' %' : 'n/a', `of the fully digital rate with OMP at ${r.s0} dB`],
+    [`${r.dict[0]} · ${r.dict[1]}`, 'beams in the gNB · UE dictionaries'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const cols = r.snr.map((s, i) => i).filter(i => i % 2 === 0);
+  $('bm-tab').innerHTML = `<table><thead><tr><th>bit/s/Hz at SNR (dB)</th>${cols.map(i => `<th>${r.snr[i]}</th>`).join('')}<th>Share of digital at ${r.snr[cols[cols.length - 1]]} dB</th></tr></thead><tbody>` +
+    r.keys.map(k => `<tr><td>${N[k]}</td>${cols.map(i => `<td>${r.se[k][i].toFixed(2)}</td>`).join('')}<td>${(100 * r.se[k][cols[cols.length - 1]] / r.se.digital[cols[cols.length - 1]]).toFixed(1)} %</td></tr>`).join('') +
+    '</tbody></table>';
+}
+
+function bmNear(r) {
+  const u = r.user, lo = -25;
+  $('bm-t1').textContent = `Gain toward ${u.angle}° against distance: ${r.N} elements at ${r.fc} GHz`;
+  lineChart($('bm-c1'), { xLabel: 'Distance (m)', yLabel: 'Gain against perfect focusing (dB)', unit: 'dB', xLog: true, yRange: [lo, 1], series: [
+    { name: 'Far-field beam toward the user', x: r.dists, y: r.far, color: '#9aa3ae' },
+    { name: `Best DFT beam (${r.codebook.far} far-field beams)`, x: r.dists, y: r.dft, color: '#fbb315', markers: true },
+    { name: `Best polar-codebook beam (${r.codebook.size.toLocaleString()} beams)`, x: r.dists, y: r.polar, color: '#00a888', markers: true },
+    { name: `Rayleigh distance ${r.d_r} m`, x: [r.d_r], y: [0], stems: true, color: '#e76624' },
+    { name: `user at ${u.d} m`, x: [u.d], y: [0], stems: true, color: '#ffffff' }] });
+  const hm = z => ({ x: r.hm.x, y: r.hm.y, z, xLabel: 'Distance from the array, broadside (m)', yLabel: 'Along the array (m)', unit: 'dB', floor: 30,
+    points: { x: [u.x], y: [u.y], name: 'user' } });
+  $('bm-t2').textContent = `Beam focused on the user (${u.d} m, ${u.angle}°)`;
+  heatmap($('bm-c2'), hm(r.hm.focus));
+  $('bm-t3').textContent = 'Far-field beam toward the same angle';
+  heatmap($('bm-c3'), hm(r.hm.far));
+  $('bm-t4').textContent = `Depth of focus along ${u.angle}°`;
+  lineChart($('bm-c4'), { xLabel: 'Distance (m)', yLabel: 'Gain against perfect focusing (dB)', unit: 'dB', xLog: true, yRange: [lo, 1], series: [
+    { name: `Focused at ${u.d} m`, x: r.dists, y: r.depth.focus, color: '#00a888' },
+    { name: 'Far-field beam', x: r.dists, y: r.depth.far, color: '#9aa3ae', dash: true },
+    { name: 'user', x: [u.d], y: [0], stems: true, color: '#ffffff' }] });
+  kpi('bm-kpi', [[r.N + ' elements', `half-wavelength line array, ${r.aperture} m long (λ = ${r.lam_mm} mm)`], [r.d_r + ' m', 'Rayleigh distance 2D²/λ'],
+    [`${f1(u.far_db)} · ${f1(u.dft_db)} · ${f1(u.polar_db)} dB`, 'at the user: far-field beam · best DFT beam · best polar beam'],
+    [r.codebook.size.toLocaleString(), `beams in the polar codebook (${r.codebook.far} at infinity, distance rings from ${r.codebook.rho_min} m)`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const picks = [0.01, 0.03, 0.1, 0.3, 1].map(f => r.dists.reduce((b, d, i) => (Math.abs(Math.log(d / (f * r.d_r))) < Math.abs(Math.log(r.dists[b] / (f * r.d_r))) ? i : b), 0));
+  $('bm-tab').innerHTML = `<table><thead><tr><th>Distance (share of the Rayleigh distance)</th><th>Far-field beam</th><th>Best DFT beam</th><th>Best polar beam</th></tr></thead><tbody>` +
+    [...new Set(picks)].map(i => `<tr><td>${r.dists[i].toFixed(1)} m (${(r.dists[i] / r.d_r).toFixed(2)})</td><td>${f1(r.far[i])} dB</td><td>${f1(r.dft[i])} dB</td><td>${f1(r.polar[i])} dB</td></tr>`).join('') +
+    '</tbody></table>';
+}
+
+runner('bm-run', async () => {
+  const what = $('bm-what').value;
+  const r = await linkCall('beams', { what, panel: $('bm-panel').value, ue: $('bm-ue').value, ssb: $('bm-ssb').value, ssb_sub: $('bm-sub').value,
+    channel: $('bm-model').value, snr_db: num('bm-s'), refine: parseInt($('bm-ref').value), ue_beams: parseInt($('bm-ub').value), drops: num('bm-n'),
+    scs: $('bm-scs').value, search_channel: $('bm-sch').value, n_rx: parseInt($('bm-rx').value), cfo: num('bm-off'), trials: num('bm-tr'),
+    shot_snr: num('bm-shot'), streams: parseInt($('bm-ns').value), rf: parseInt($('bm-rf').value), bits: $('bm-bits').value,
+    elements: parseInt($('bm-el').value), nf_fc_ghz: num('bm-nf'), distance: num('bm-d'), angle: num('bm-ang'), oversample: parseInt($('bm-os').value) });
+  if (r.error) { kpi('bm-kpi', [['Not possible', r.error]]); ['bm-c1', 'bm-c2', 'bm-c3', 'bm-c4', 'bm-tab'].forEach(id => $(id).innerHTML = ''); return; }
+  ({ sweep: bmSweep, search: bmSearch, hybrid: bmHybrid, nearfield: bmNear })[r.what](r);
+});

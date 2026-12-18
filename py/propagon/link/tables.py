@@ -11,7 +11,11 @@
   port layouts, Type II K^(2), enhanced Type II paramCombination and amplitudes
   (``tools/extract_38214_csi_tables.py``);
 * ``ts38104_pusch.json`` - TS 38.104 V20.1.0 PUSCH requirements and fixed reference channels
-  (``tools/extract_38104_pusch_tables.py``).
+  (``tools/extract_38104_pusch_tables.py``);
+* ``beam_management.json`` - SS/PBCH block resources (TS 38.211 V19.5.0), candidate block
+  positions (TS 38.213 V19.5.0), L1-RSRP report mapping (TS 38.133 V20.1.0), frequency ranges
+  (TS 38.104 V20.1.0), the PBCH payload interleaver (TS 38.212 V19.4.0) and the MIB fields
+  (TS 38.331 V19.4.0) (``tools/extract_beam_tables.py``).
 """
 import json
 import os
@@ -38,3 +42,8 @@ def mcs_tables() -> dict:
 @cache
 def rs_tables() -> dict:
     return _load("ts38211_rs.json")
+
+
+@cache
+def beam_tables() -> dict:
+    return _load("beam_management.json")

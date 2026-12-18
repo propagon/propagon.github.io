@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon Link · link-level simulator</title>
-<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, validated against the TS 38.104 PUSCH requirements, and MIMO precoding with the TS 38.214 codebooks, live in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, validated against the TS 38.104 PUSCH requirements, MIMO precoding with the TS 38.214 codebooks, and beam management with cell search, hybrid and near-field beamforming, live in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,14 +32,14 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 1.1 · NR physical layer and MIMO precoding</span>
+  <span class="cap">Propagon Link · Link 1.2 · NR physical layer, MIMO precoding and beam management</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
 
   <section class="demo" id="roadmap">
     <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions, fourteen modules</h2>
-      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete and Link 2.0 has started: its first module, MIMO precoding, shipped as Link 1.1. The modules of Link 2.0 ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
+      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete and Link 2.0 is under way: MIMO precoding shipped as Link 1.1 and beam management as Link 1.2. The modules of Link 2.0 ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
     <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
@@ -49,7 +49,7 @@
         <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill done">Done · Link 0.4</span></td><td>Channel and noise estimation from the DM-RS (least squares per CDM block, linear or LMMSE interpolation with the measured delay profile), soft MIMO detection (ZF, MMSE, K-best sphere decoding, maximum likelihood), coded links with up to 4 layers and estimated channels</td><td><a href="#rx" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill done">Done · Link 1.0</span></td><td>The PUSCH performance requirements of TS 38.104 (Clause 8.2.1): all 101 FR1 reference channels of Annex A recomputed, HARQ throughput over the TDLA30, TDLB100 and TDLC300 channels of Annex G against the required SNR of every row of seven tables (94 of 94 met, 1.7 to 4.2 dB margin)</td><td><a href="#val" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill done">Done · Link 1.1</span></td><td>The CSI codebooks of TS 38.214 Clause 5.2.2.2: Type I single panel (2 to 32 ports, 1 to 8 layers, both codebook modes), Type II and enhanced Type II, with PMI and rank selection; SVD, zero-forcing and regularised zero-forcing precoders; PRB bundling in the receiver, CSI ageing, closed-loop coded links with up to 8 layers on two codewords</td><td><a href="#pc" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill plan">Planned</span></td><td>SSB and CSI-RS beam sweeps, hybrid beamforming, near-field beam focusing</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill done">Done · Link 1.2</span></td><td>The SS/PBCH block (PSS, SSS, PBCH DM-RS, TS 38.211 Clause 7.4) with BCH coding and the MIB (TS 38.212 7.1, TS 38.331), candidate SSB positions of Cases A to G (TS 38.213 4.1), complete cell search; beam sweeps P1, P2 and P3 with L1-RSRP measurement and reports (TS 38.215, TS 38.214 5.2.1.4, TS 38.133); hybrid beamforming (OMP, swept beams, sub-connected arrays, quantised phase shifters) and near-field focusing with a polar codebook</td><td><a href="#bm" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>Link adaptation and HARQ</td><td><span class="pill plan">Planned</span></td><td>CQI, PMI and RI reporting, MCS selection, HARQ with chase combining and incremental redundancy</td><td></td></tr>
         <tr><td>Link 2.0</td><td>Hardware impairments</td><td><span class="pill plan">Planned</span></td><td>Phase noise, PA non-linearity, IQ imbalance, low-resolution converters, carrier and timing offsets</td><td></td></tr>
         <tr><td>Link 2.0</td><td>Link-to-system abstraction</td><td><span class="pill plan">Planned</span></td><td>EESM and MIESM effective-SINR tables calibrated on the link simulator, for Propagon System</td><td></td></tr>
@@ -275,6 +275,54 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="pc-tab"></div>
   </section>
 
+  <section class="demo" id="bm">
+    <div class="demo-head"><div><span class="cap">Link 2.0 · Module 2 · Beam management · Link 1.2</span><h2 style="margin-top:8px">Find the cell, then the beam</h2>
+      <p>At millimetre wave a gNB must point a narrow beam at the UE before it can send data, and the UE must find the cell first. The UE finds an SS/PBCH block (SSB): the PSS gives the timing and N<sub>ID</sub><sup>(2)</sup>, the SSS gives N<sub>ID</sub><sup>(1)</sup> and so the cell ID, the PBCH DM-RS gives the block index, and the polar-coded PBCH carries the MIB (TS 38.211 7.4.2 and 7.4.3, TS 38.212 7.1, TS 38.213 4.1). Then the beams are found in three steps (TR 38.802 6.1.6.1). In <b>P1</b> the gNB sweeps wide beams, one per SSB, while the UE tries its own beams, and the strongest pair is kept. In <b>P2</b> the gNB tries a few narrow beams around it on CSI-RS, and the UE reports the best four as L1-RSRP (TS 38.214 5.2.1.4). In <b>P3</b> the gNB repeats the chosen beam while the UE refines its own. Choose what to run:
+      <ul>
+        <li><b>Beam sweep:</b> an 8 × 8 panel of 3GPP antennas at 28 GHz sends 16 SSB beams from its central 4 × 4 elements and has 128 narrow beams; the UE has 4 antennas and 8 beams. On CDL drops in random directions, the gain after P1, P2 and P3 is compared with an exhaustive search over every narrow beam pair and with the digital optimum (the strongest eigenmode). The table shows the L1-RSRP report with its 7-bit and 4-bit codes (TS 38.133 10.1.6.1).</li>
+        <li><b>Cell search:</b> complete initial access on one SSB with noise, a random timing, a carrier offset up to the chosen share of the subcarrier spacing and a TDL channel: PSS, SSS, PBCH DM-RS, then PBCH decoding with its CRC and the MIB. Success rates over many trials, and one received block step by step.</li>
+        <li><b>Hybrid beamforming:</b> a few RF chains drive all antennas through phase shifters. Orthogonal matching pursuit (OMP, El Ayach et al., arXiv:1305.2460), the best non-overlapping beams of a sweep, and a sub-connected array where each RF chain drives its own block, against the fully digital SVD precoder; then phase shifters with 1 to 6 bits.</li>
+        <li><b>Near field:</b> a long line array focuses on a point instead of a direction when the UE is closer than the Rayleigh distance 2D²/λ. A far-field DFT codebook loses gain there; a polar codebook that also samples the distance (Cui and Dai, arXiv:2108.07581) does not.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Run<select id="bm-what"><option value="sweep" selected>Beam sweep (P1, P2, P3)</option><option value="search">Cell search</option><option value="hybrid">Hybrid beamforming</option><option value="nearfield">Near field</option></select></label>
+      <label data-bm="sweep hybrid">gNB panel<select id="bm-panel"><option value="4x4">4 × 4</option><option value="8x8" selected>8 × 8</option><option value="8x16">8 × 16</option></select></label>
+      <label data-bm="sweep hybrid">UE antennas<select id="bm-ue"><option value="1x2">1 × 2</option><option value="1x4" selected>1 × 4</option><option value="2x4">2 × 4</option></select></label>
+      <label data-bm="sweep hybrid">Channel<select id="bm-model"><option value="CDL-A,100">CDL-A, 100 ns</option><option value="CDL-B,100">CDL-B, 100 ns</option><option value="CDL-C,100" selected>CDL-C, 100 ns</option><option value="CDL-D,30">CDL-D (LOS), 30 ns</option><option value="CDL-E,30">CDL-E (LOS), 30 ns</option></select></label>
+      <label data-bm="sweep hybrid">SNR per antenna pair (dB)<input id="bm-s" type="number" value="-10" min="-30" max="20" step="5"></label>
+      <label data-bm="sweep">SSB beams<select id="bm-ssb"><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option><option value="64">64</option></select></label>
+      <label data-bm="sweep">SSB beams from<select id="bm-sub"><option value="2x2">2 × 2 elements</option><option value="4x4" selected>4 × 4 elements</option><option value="full">the whole panel</option></select></label>
+      <label data-bm="sweep">CSI-RS beams in P2<select id="bm-ref"><option value="4">4</option><option value="8" selected>8</option><option value="16">16</option></select></label>
+      <label data-bm="sweep">UE beams<select id="bm-ub"><option value="4">4</option><option value="8" selected>8</option><option value="16">16</option></select></label>
+      <label data-bm="sweep hybrid">Drops<input id="bm-n" type="number" value="12" min="1" max="40" step="1"></label>
+      <label data-bm="search">Subcarrier spacing<select id="bm-scs"><option value="15">15 kHz, Case A, 3.5 GHz</option><option value="30" selected>30 kHz, Case C, 3.5 GHz</option><option value="120">120 kHz, Case D, 28 GHz</option></select></label>
+      <label data-bm="search">Channel<select id="bm-sch"><option value="AWGN">AWGN</option><option value="TDL-A,30">TDL-A, 30 ns</option><option value="TDL-C,300" selected>TDL-C, 300 ns</option><option value="TDL-D,30">TDL-D (LOS), 30 ns</option></select></label>
+      <label data-bm="search">UE antennas<select id="bm-rx"><option value="1" selected>1</option><option value="2">2</option></select></label>
+      <label data-bm="search">Carrier offset up to (subcarriers)<input id="bm-off" type="number" value="0.3" min="0" max="0.5" step="0.05"></label>
+      <label data-bm="search">Trials per SNR<input id="bm-tr" type="number" value="30" min="5" max="400" step="5"></label>
+      <label data-bm="search">SNR of the block shown (dB)<input id="bm-shot" type="number" value="-3" min="-15" max="20" step="1"></label>
+      <label data-bm="hybrid">Streams<select id="bm-ns"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></label>
+      <label data-bm="hybrid">RF chains<select id="bm-rf"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="6">6</option><option value="8">8</option></select></label>
+      <label data-bm="hybrid">Phase shifters<select id="bm-bits"><option value="none">exact</option><option value="1">1 bit</option><option value="2" selected>2 bits</option><option value="3">3 bits</option><option value="4">4 bits</option></select></label>
+      <label data-bm="nearfield">Array elements<select id="bm-el"><option value="64">64</option><option value="128">128</option><option value="256" selected>256</option><option value="512">512</option></select></label>
+      <label data-bm="nearfield">Carrier (GHz)<select id="bm-nf"><option value="7">7</option><option value="28" selected>28</option><option value="100">100</option><option value="300">300</option></select></label>
+      <label data-bm="nearfield">User distance (m)<input id="bm-d" type="number" value="10" min="0.5" max="2000" step="1"></label>
+      <label data-bm="nearfield">User angle (°)<input id="bm-ang" type="number" value="20" min="-60" max="60" step="5"></label>
+      <label data-bm="nearfield">Codebook angle grid<select id="bm-os"><option value="1">1× (N angles)</option><option value="2" selected>2× oversampled</option></select></label>
+      <button class="btn" type="button" id="bm-run">Run</button>
+    </div>
+    <div class="kpis" id="bm-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="bm-t1">P1: SS-RSRP of every beam pair</h4><div id="bm-c1"></div></div>
+      <div class="card"><h4 id="bm-t2">Beams the gNB picked</h4><div id="bm-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="bm-t3">Loss against exhaustive search</h4><div id="bm-c3"></div></div>
+      <div class="card"><h4 id="bm-t4">Mean beamforming gain</h4><div id="bm-c4"></div></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="bm-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
@@ -432,6 +480,49 @@ print(r.bler, r.pmi_bits)</code></pre>
         <li><strong>Link.</strong> <code>run_coded(csi=CSIConfig(...))</code>: the UE measures slot 0, the gNB sends <code>delay</code> slots later, data and DM-RS of each PRB carry the reported precoder, and the receiver's channel estimate stays inside each PRB bundle (2 or 4 PRBs, TS 38.214 5.1.2.3). Five to eight layers carry two codewords, each its own transport block.</li>
         <li><strong>Result.</strong> On CDL-C with 300 ns delay spread, 16 ports and 4 UE antennas at 20 dB, Type I reaches about 95 % of the SVD rate with 9 to 14 bits, enhanced Type II about 98 % with 255 bits, and Type II about 60 %, because it stops at two layers. With two layers of 64QAM, Type I needs 1.5 to 4 dB more SNR than the other reports for 10 % BLER (it depends on the drops).</li>
         <li><strong>Checks.</strong> 22 tests: the extracted tables, unit power and orthogonal layers of every Type I precoder, entries of five tables against the written-out formulas, the PMI search against brute force, a DFT beam found exactly, Type II and enhanced Type II rebuilding a channel on their grids exactly, codebooks ranked against SVD, rank selection, zero forcing, the coded link with each codebook, two codewords, CSI ageing and PRB bundling.</li>
+      </ul>
+      <h3>Beam management (Link 2.0 module 2, Link 1.2)</h3>
+<pre><code>import numpy as np
+from propagon import AntennaArray, link as L
+from propagon.cdl import CDL, TDL
+
+# SS/PBCH block, BCH and cell search
+mib = L.mib_encode(sfn=517, k_ssb=6, coreset_zero=4, search_space_zero=2)
+bits = L.pbch_encode(mib, 901, 517, half_frame=1, l_max=8, i_ssb=5)    # 864 coded bits
+x, car, k0 = L.ssb_waveform(901, scs_khz=30, i_ssb=5, pbch_bits=bits)   # one slot, 20 RB
+res = L.cell_search(L.awgn(x, 0.0, rng=1), car, k0)
+print(res.n_id_cell, res.ssb_index, res.cfo_hz, res.pbch.mib())
+st = L.run_cell_search((-9, -6, -3, 0), trials=100, channel=TDL.from_3gpp("C", 300e-9), n_rx=2)
+print(L.ssb_candidates("D", 28.0), L.ssb_times("D", 28.0))          # 64 blocks, Case D
+
+# P1 / P2 / P3 at 28 GHz
+fc = 28e9
+gnb = AntennaArray(rows=8, cols=8, element="3gpp")
+ue = AntennaArray(rows=1, cols=4)
+ssb = L.grid_beams(gnb, fc, 8, 2, (-60, 60), (90, 120), active=(4, 4))   # 16 wide beams
+narrow = L.grid_beams(gnb, fc, 32, 8, (-60, 60), (80, 130))             # 256 narrow beams
+ueb = L.grid_beams(ue, fc, 8, 1, (-90, 90))
+ch = CDL.from_3gpp("C", 100e-9).scale_angles(mean_aod=20.0, mean_zod=100.0, mean_aoa=-30.0,
+                                             mean_zoa=90.0).channel(fc, tx_array=gnb, rx_array=ue, rng=2)
+r = L.beam_management(ch, ssb, narrow, ueb, snr_db=-10.0, rng=3)
+print(r.gain_db, r.resources, r.report.indices, r.report.rsrp_dbm)
+
+# hybrid precoding and near-field focusing
+H = L.beams.channel_freq(ch, np.arange(-16, 16) * 360e3)[0]
+h = L.hybrid_precoding(H, n_streams=1, n_rf=2, tx=narrow, rx=ueb, method="omp", phase_bits=2)
+print(L.spectral_efficiency(H, h.F, h.W, [-20, 0]))
+sin_t, dist = L.polar_codebook(256, fc, rho_min=2.0)</code></pre>
+      <ul>
+        <li><strong>SS/PBCH block.</strong> PSS and SSS (TS 38.211 7.4.2; cell ID = 3 N<sub>ID</sub><sup>(1)</sup> + N<sub>ID</sub><sup>(2)</sup>), the PBCH DM-RS (7.4.1.4.1, whose sequence carries the 2 or 3 LSBs of the block index), PBCH scrambling (7.3.3.1) and the resource grid of Table 7.4.3.1-1, extracted from the 3GPP Word file of TS 38.211 V19.5.0 (its DM-RS rows are equation pictures and are written out). <code>ssb_grid</code> and <code>ssb_waveform</code> build one block with a PSS boost of 0 or 3 dB (TS 38.213 4.1).</li>
+        <li><strong>BCH.</strong> <code>mib_encode</code> writes the BCCH-BCH-Message of TS 38.331 V19.4.0 (a 1-bit CHOICE and the MIB fields, 24 bits, widths read from the ASN.1 in the Word file). <code>pbch_encode</code> follows TS 38.212 V19.4.0 7.1: the 8 timing bits (SFN LSBs, half frame, block-index MSBs or the k<sub>SSB</sub> MSB), the interleaver G(j) of Table 7.1.1-1 (extracted), the first scrambling with M = A − 3 to A − 6, CRC24C and a polar code with K = 56, E = 864. <code>pbch_decode</code> runs CRC-aided list decoding and undoes it all.</li>
+        <li><strong>Candidate positions.</strong> <code>ssb_candidates(case, fc_ghz, shared_spectrum, paired)</code> gives the first symbols of Cases A to G with the rules of TS 38.213 V19.5.0 Clause 4.1 (read from the clause text), and <code>ssb_times</code> their start times: L<sub>max</sub> = 4 or 8 below 7.125 GHz (10 or 20 with shared spectrum) and 64 in FR2.</li>
+        <li><strong>Cell search.</strong> <code>cell_search</code>: PSS correlation in two halves (robust to a carrier offset) gives the timing, N<sub>ID</sub><sup>(2)</sup> and a coarse offset; the SSS is correlated with the PSS channel and the winner refines the offset; the DM-RS gives the block index; the PBCH is equalised with a smoothed DM-RS estimate and decoded. <code>run_cell_search</code> gives the success rates: with one antenna in AWGN all steps succeed 98 % of the time at −3 dB per resource element; on TDL-C 300 ns with two antennas and offsets up to 0.3 subcarriers, 93 % at −3 dB and 99 % at 0 dB. Offsets up to half a subcarrier (a UE searches whole subcarriers on a raster first); one block per attempt, without combining bursts.</li>
+        <li><strong>Beams.</strong> <code>grid_beams</code> makes beams uniform in sin(azimuth) and cos(zenith), from the whole panel or a centred sub-array for wide SSB beams, with optional phase quantisation; <code>beam_gain</code> gives the pattern in dBi with the element pattern; <code>beam_channel</code> turns a Propagon channel into the channel of every beam pair.</li>
+        <li><strong>L1-RSRP.</strong> <code>measure_rsrp</code> estimates RSRP as TS 38.215 V19.4.0 5.1.1 and 5.1.2 define it, from least-squares estimates per resource block with the noise bias removed. <code>l1_rsrp_report</code> reports up to four beams as TS 38.214 5.2.1.4.3 says: the strongest as a 7-bit RSRP (−140 to −44 dBm in 1 dB steps) and the others as 4-bit differences in 2 dB steps, from TS 38.133 V20.1.0 Tables 10.1.6.1-1 and -2 (extracted, and checked against the 1 dB and 2 dB rules), with ⌈log<sub>2</sub> K⌉ bits per CRI or SSBRI (TS 38.212 Table 6.3.1.1.2-6).</li>
+        <li><strong>P1, P2, P3.</strong> <code>beam_management</code> runs the procedures of TR 38.802 V14.2.0 6.1.6.1 on one channel and returns the gain after each step, of the exhaustive search over all narrow beam pairs and of the digital optimum, with the resources each step uses and the report. 8 × 8 gNB, 1 × 4 UE, CDL-C 100 ns at 28 GHz, −10 dB per antenna pair, 50 drops: P1 13.9 dB, P2 19.4 dB, P3 19.5 dB, exhaustive search 19.8 dB with 2,048 instead of 144 measurements, optimum 21.5 dB. A sweep of 16 SSB beams with 8 UE beams takes 8 SSB bursts, 141 ms at the 20 ms period.</li>
+        <li><strong>Hybrid beamforming.</strong> <code>hybrid_precoding</code> with one analog matrix for the whole band: <code>"omp"</code> picks analog beams by simultaneous orthogonal matching pursuit to fit the SVD precoders of all subcarriers (El Ayach et al., arXiv:1305.2460, wideband form); <code>"beams"</code> takes the strongest non-overlapping beam pairs of a sweep, as NR does; <code>"subarray"</code> gives each RF chain its own block with phase-only weights. The digital part is the SVD of the effective channel, whitened for the analog combiner. 2 streams, 2 × 4 UE, 0 dB: fully digital 13.1 bit/s/Hz, OMP with 4 RF chains 12.4, with 2-bit phase shifters 11.6, sub-connected 12.2, two swept beam pairs 10.8.</li>
+        <li><strong>Near field.</strong> <code>spherical_response</code> uses the exact distance to every element, <code>focus_beam</code> focuses on a point, and <code>polar_codebook</code> samples sin θ uniformly and the distance in rings (Cui and Dai, arXiv:2108.07581; <code>oversample</code> refines the angle grid). A 256-element array at 28 GHz is 1.37 m long with a Rayleigh distance of 348 m: a far-field beam toward a user at 20° loses 15.7 dB at 4 m, 10.8 dB at 12 m and 3.8 dB at 40 m against perfect focusing, and the best beam of a 2× oversampled polar codebook (6,108 beams) at most 1.5 dB.</li>
+        <li><strong>Checks.</strong> 19 tests: PSS and SSS against the formulas written out again, the resource grid, the MIB fields, the payload interleaver, BCH round trips for L<sub>max</sub> 4, 8 and 64, the candidate positions of every case, cell search with timing, offset, block index and MIB, success rates, beam directions and widths, the RSRP bias and report codes, P1 to P3 against the exhaustive search, hybrid precoding against SVD, near-field focusing and the polar codebook.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

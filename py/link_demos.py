@@ -824,3 +824,299 @@ def precoding(what="compare", ports="16", ue="4", channel="CDL-C,300", speed_kmh
                        "peak": round(info.tbs / 0.5e-3 / 1e6, 2)}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --- Link 1.2: beam management ------------------------------------------------------------------
+_BM_PANEL = {"4x4": (4, 4), "8x8": (8, 8), "8x16": (8, 16)}         # gNB rows x columns, V-pol 3GPP element
+_BM_UE = {"1x2": (1, 2), "1x4": (1, 4), "2x4": (2, 4)}
+_BM_SSB = {"8": (8, 1), "16": (8, 2), "32": (16, 2), "64": (16, 4)}  # SSB beams: azimuth x elevation
+_BM_NAME = {"p1": "P1: SSB beam", "p2": "P1 + P2: CSI-RS beam", "p3": "P1 + P2 + P3: UE beam refined",
+            "exhaustive": "Exhaustive search", "optimum": "Digital optimum"}
+_BM_SEARCH = {"15": (15.0, 8, 3.5e9, "A"), "30": (30.0, 8, 3.5e9, "C"), "120": (120.0, 64, 28e9, "D")}
+
+
+def _bm_arrays(panel, ue, fc):
+    pr, pc = _BM_PANEL[str(panel)]
+    ur, uc = _BM_UE[str(ue)]
+    return (pg.AntennaArray(rows=pr, cols=pc, polarization="V", element="3gpp", fc=fc),
+            pg.AntennaArray(rows=ur, cols=uc, polarization="V", fc=fc))
+
+
+def _bm_model(channel, rng):
+    name, ds = str(channel).split(",")
+    return cdl.CDL.from_3gpp(name.split("-")[1], delay_spread=float(ds) * 1e-9).scale_angles(
+        mean_aod=float(rng.uniform(-50, 50)), mean_zod=float(rng.uniform(95, 110)),
+        mean_aoa=float(rng.uniform(-60, 60)), mean_zoa=90.0)
+
+
+def _bm_cut(arr, fc, W, zen):
+    az = np.arange(-90.0, 90.1, 1.0)
+    g = L.beam_gain(arr, fc, W, zen, az)
+    return az, 10 * np.log10(np.maximum(g, 1e-3))
+
+
+def _bm_sweep(fc, panel, ue, ssb, ssb_sub, channel, snr_db, refine, ue_beams, drops, seed):
+    from propagon.link import beams as B
+    tx, rx = _bm_arrays(panel, ue, fc)
+    na, ne = _BM_SSB[str(ssb)]
+    sub = None if ssb_sub == "full" else tuple(int(x) for x in str(ssb_sub).split("x"))
+    if sub is not None and (sub[0] > tx.rows or sub[1] > tx.cols):
+        return {"error": f"the SSB sub-array {ssb_sub} is larger than the {panel} panel"}
+    cb_ssb = L.grid_beams(tx, fc, na, ne, (-60, 60), (90, 120), active=sub)
+    narrow = L.grid_beams(tx, fc, 2 * tx.cols, tx.rows, (-60, 60), (80, 130))
+    cb_ue = L.grid_beams(rx, fc, int(ue_beams), 1, (-90, 90))
+    refine = int(min(max(int(refine), 1), narrow.n_beams))
+    drops = int(min(max(int(drops), 1), 60))
+    rng = np.random.default_rng([seed, 21])
+    snrs = float(snr_db) + np.arange(-15.0, 10.1, 5.0)
+    keys = list(_BM_NAME)
+    gains = {k: np.zeros((drops, snrs.size)) for k in keys}
+    first = None
+    i0 = int(np.argmin(np.abs(snrs - float(snr_db))))
+    for d in range(drops):
+        m = _bm_model(channel, rng)
+        ch = m.channel(fc, tx_array=tx, rx_array=rx, rng=rng)
+        for j, s in enumerate(snrs):
+            r = L.beam_management(ch, cb_ssb, narrow, cb_ue, snr_db=float(s), refine=refine, rng=rng)
+            for k in keys:
+                gains[k][d, j] = r.gain_db[k]
+            if d == 0 and j == i0:
+                first, model0 = r, m
+    r = first
+    zen = float(cb_ssb.zenith[r.choice["ssb"]])
+    az, g_ssb = _bm_cut(tx, fc, cb_ssb.weights[:, r.choice["ssb"]], zen)
+    _, g_csi = _bm_cut(tx, fc, narrow.weights[:, r.choice["csirs"]], float(narrow.zenith[r.choice["csirs"]]))
+    _, g_ue = _bm_cut(rx, fc, cb_ue.weights[:, r.choice["ue_p3"]], 90.0)
+    pw = np.asarray(model0.powers_db, float)
+    t_ssb = L.ssb_times("D", fc / 1e9)
+    n_ssb = cb_ssb.n_beams
+    t_burst = float(t_ssb[n_ssb - 1]) + 4 * (1e-3 / 8 / 14)          # end of the last SSB used (120 kHz)
+    q = cb_ue.n_beams
+    loss = {k: _f(np.sort(gains["exhaustive"][:, i0] - gains[k][:, i0]), 2) for k in ("p1", "p2", "p3")}
+    rep = r.report
+    return {"keys": keys, "names": _BM_NAME, "snr": _f(snrs, 1), "i0": i0,
+            "mean": {k: _f(gains[k].mean(axis=0), 2) for k in keys}, "loss": loss,
+            "rsrp_ssb": [_f(row, 1) for row in r.rsrp_ssb], "choice": r.choice,
+            "ssb_dirs": {"az": _f(cb_ssb.azimuth, 1), "zen": _f(cb_ssb.zenith, 1)},
+            "pattern": {"az": _f(az, 1), "ssb": _f(g_ssb, 2), "csirs": _f(g_csi, 2), "ue": _f(g_ue, 2),
+                        "zen": round(zen, 1), "clusters": {"aod": _f(model0.aod, 1), "db": _f(pw - pw.max(), 2)}},
+            "resources": r.resources, "p1_ms": round(1e3 * ((q - 1) * 20e-3 + t_burst), 1),
+            "burst_ms": round(1e3 * t_burst, 3), "n_ssb": n_ssb, "n_narrow": narrow.n_beams, "n_ue": q,
+            "elements": tx.n_elements, "ue_elements": rx.n_elements, "drops": drops,
+            "report": {"indices": [int(x) for x in rep.indices], "code": rep.rsrp_code,
+                       "diff": [int(x) for x in rep.diff_codes], "dbm": _f(rep.rsrp_dbm, 1), "bits": rep.bits,
+                       "beams": [int(r.choice["candidates"][i]) for i in rep.indices],
+                       "az": [round(float(narrow.azimuth[r.choice["candidates"][i]]), 1) for i in rep.indices],
+                       "zen": [round(float(narrow.zenith[r.choice["candidates"][i]]), 1) for i in rep.indices]},
+            "gain_db": {k: round(v, 2) for k, v in r.gain_db.items()},
+            "noise_dbm": round(B.noise_dbm_per_re(120.0, 10.0), 1)}
+
+
+def _bm_search(scs, channel, n_rx, cfo, trials, shot_snr, seed):
+    from propagon.link import ssb as S
+    scs_khz, l_max, fc, case = _BM_SEARCH[str(scs)]
+    model = None if channel == "AWGN" else cdl.TDL.from_3gpp(channel.split(",")[0].split("-")[1],
+                                                             delay_spread=float(channel.split(",")[1]) * 1e-9)
+    trials = int(min(max(int(trials), 5), 400))
+    snrs = np.arange(-15.0, 3.1, 3.0)
+    st = L.run_cell_search(snrs, trials=trials, scs_khz=scs_khz, channel=model, n_rx=int(n_rx), fc=fc,
+                           cfo=float(cfo), l_max=l_max, rng=np.random.default_rng([seed, 31]))
+    # one received block, step by step
+    rng = np.random.default_rng([seed, 32])
+    nid, issb, sfn = int(rng.integers(0, 1008)), int(rng.integers(0, l_max)), int(rng.integers(0, 1024))
+    sent = {"k_ssb": int(rng.integers(0, 16)), "coreset_zero": int(rng.integers(0, 16)),
+            "search_space_zero": int(rng.integers(0, 16))}
+    mib = L.mib_encode(sfn=sfn, **sent)
+    bits = L.pbch_encode(mib, nid, sfn, 0, l_max, issb)
+    x, car, k0 = L.ssb_waveform(nid, scs_khz, 2, issb, l_max, 0, bits)
+    y = np.repeat(x[None], int(n_rx), axis=0) if model is None else L.apply_channel_time(
+        x[None], model.channel(fc, n_rx=int(n_rx), n_tx=1, rng=rng), car.sample_rate)
+    off = int(rng.integers(0, car.nfft))
+    eps = float(rng.uniform(-cfo, cfo)) * car.scs if cfo else 0.0
+    y = np.concatenate([np.zeros((y.shape[0], off)), y, np.zeros((y.shape[0], car.nfft))], axis=1)
+    y = y * np.exp(2j * np.pi * eps * np.arange(y.shape[1]) / car.sample_rate)[None]
+    y = L.awgn(y, float(shot_snr), rng=rng)
+    res = L.cell_search(y, car, k0, l_max)
+    # PSS metric per sample (the same normalised correlation the search uses), max per 8 samples
+    reps = S._pss_replicas(car.nfft, tuple(int(b) for b in car.fft_bins()[k0:k0 + 240][56:183]))
+    c1, c2 = S._correlate(y, reps)
+    energy = np.convolve(np.sum(np.abs(y) ** 2, axis=0), np.ones(car.nfft), mode="valid")
+    met = (np.sum(np.abs(c1) ** 2, axis=1) + np.sum(np.abs(c2) ** 2, axis=1)) / np.maximum(energy, 1e-30)
+    blk = 8
+    T = met.shape[1] // blk * blk
+    pss_t = met[:, :T].reshape(3, -1, blk).max(axis=2)
+    t_us = (np.arange(pss_t.shape[1]) * blk) / car.sample_rate * 1e6
+    t_ssb = L.ssb_times(case, fc / 1e9)
+    mib_out = res.pbch.mib() if bool(res.pbch.crc_ok) else None
+    return {"snr": _f(snrs, 1), "rates": {k: _f(getattr(st, k), 3) for k in ("cell_id", "timing", "ssb_index", "pbch", "success")},
+            "cfo_err": _f(st.cfo_error_hz / 1e3, 2), "trials": trials, "l_max": l_max, "case": case, "scs": scs_khz,
+            "shot": {"snr": float(shot_snr), "true": {"cell": nid, "n1": nid // 3, "n2": nid % 3, "ssb": issb, "sfn": sfn,
+                                                      "timing": off + int(car.symbol_starts(1)[2]) + car.cp_samples(1),
+                                                      "cfo_khz": round(eps / 1e3, 2), "mib": sent},
+                     "found": {"cell": res.n_id_cell, "n1": res.n_id1, "n2": res.n_id2, "ssb": res.ssb_index,
+                               "timing": res.timing, "cfo_khz": round(res.cfo_hz / 1e3, 2),
+                               "crc": bool(res.pbch.crc_ok), "mib": mib_out},
+                     "pss": {"t_us": _f(t_us, 2), "m": [_f(v, 4) for v in pss_t]},
+                     "sss": _f(res.sss_metric / max(float(np.max(res.sss_metric)), 1e-30), 4),
+                     "dmrs": _f(res.dmrs_metric / max(float(np.max(res.dmrs_metric)), 1e-30), 4)},
+            "positions": {"ms": _f(t_ssb * 1e3, 4), "n": int(t_ssb.size)}, "fs_mhz": round(car.sample_rate / 1e6, 3)}
+
+
+def _bm_hybrid(fc, panel, ue, channel, streams, rf, bits, snr_db, drops, seed):
+    from propagon.link import beams as B
+    tx, rx = _bm_arrays(panel, ue, fc)
+    ns = int(streams)
+    S, U = tx.n_elements, rx.n_elements
+    if ns > U:
+        return {"error": f"{ns} streams need at least {ns} UE antennas"}
+    nrf = int(min(max(int(rf), ns), 16))
+    pb = None if str(bits) == "none" else int(bits)
+    dt = L.grid_beams(tx, fc, 2 * tx.cols, 2 * tx.rows, (-60, 60), (80, 130))
+    dr = L.grid_beams(rx, fc, 4 * rx.cols, 2 * rx.rows if rx.rows > 1 else 1, (-90, 90), (45, 135))
+    snrs = np.arange(-30.0, 10.1, 5.0)
+    rng = np.random.default_rng([seed, 41])
+    f = (np.arange(32) - 16) * 3.125e6                       # 100 MHz, 32 samples
+    drops = int(min(max(int(drops), 1), 40))
+    sub_ok = S % nrf == 0
+    keys = ["digital", "omp", "beams"] + (["subarray"] if sub_ok else []) + (["omp_q"] if pb is not None else [])
+    se = {k: np.zeros(snrs.size) for k in keys}
+    rf_list = [r for r in (1, 2, 3, 4, 6, 8, 12, 16) if ns <= r <= max(nrf, 8)]
+    rf_sub = [r for r in rf_list if S % r == 0]
+    bit_list = [1, 2, 3, 4, 5, 6]
+    s0 = float(snr_db)
+    by_rf = {"omp": np.zeros(len(rf_list)), "subarray": np.zeros(len(rf_sub))}
+    by_bits = np.zeros(len(bit_list))
+    dig0 = dig_sw = 0.0
+    first = None
+    for d in range(drops):
+        m = _bm_model(channel, rng)
+        H = B.channel_freq(m.channel(fc, tx_array=tx, rx_array=rx, rng=rng), f)[0]
+        H = H / np.sqrt(np.mean(np.abs(H) ** 2))
+        F, W = L.svd_beamforming(H, ns)
+        se["digital"] += L.spectral_efficiency(H, F, W, snrs)
+        dig0 += L.spectral_efficiency(H, F, W, [s0])[0]
+        h_omp = L.hybrid_precoding(H, ns, nrf, dt, dr, method="omp")
+        se["omp"] += L.spectral_efficiency(H, h_omp.F, h_omp.W, snrs)
+        h = L.hybrid_precoding(H, ns, max(ns, min(nrf, U)), dt, dr, method="beams")
+        se["beams"] += L.spectral_efficiency(H, h.F, h.W, snrs)
+        if sub_ok:
+            h = L.hybrid_precoding(H, ns, nrf, method="subarray")
+            se["subarray"] += L.spectral_efficiency(H, h.F, h.W, snrs)
+        if pb is not None:
+            h = L.hybrid_precoding(H, ns, nrf, dt, dr, method="omp", phase_bits=pb)
+            se["omp_q"] += L.spectral_efficiency(H, h.F, h.W, snrs)
+        if d < min(drops, 4):                                 # RF-chain and phase-bit sweeps on a few drops
+            dig_sw += L.spectral_efficiency(H, F, W, [s0])[0]
+            for i, r in enumerate(rf_list):
+                h = L.hybrid_precoding(H, ns, r, dt, dr, method="omp")
+                by_rf["omp"][i] += L.spectral_efficiency(H, h.F, h.W, [s0])[0]
+            for i, r in enumerate(rf_sub):
+                h = L.hybrid_precoding(H, ns, r, method="subarray")
+                by_rf["subarray"][i] += L.spectral_efficiency(H, h.F, h.W, [s0])[0]
+            for i, b in enumerate(bit_list):
+                h = L.hybrid_precoding(H, ns, nrf, dt, dr, method="omp", phase_bits=b)
+                by_bits[i] += L.spectral_efficiency(H, h.F, h.W, [s0])[0]
+        if d == 0:
+            first, model0 = h_omp, m
+    nsw = min(drops, 4)
+    zen = float(np.mean(model0.zod))
+    az = np.arange(-90.0, 90.1, 1.0)
+    pats = [_f(10 * np.log10(np.maximum(L.beam_gain(tx, fc, first.F_rf[:, i], zen, az)[:, 0], 1e-3)), 2)
+            for i in range(first.F_rf.shape[1])]
+    pw = np.asarray(model0.powers_db, float)
+    names = {"digital": f"Fully digital ({S} x {U} RF chains)", "omp": f"OMP, {nrf} RF chains",
+             "beams": f"Best swept beams, {max(ns, min(nrf, U))} RF chains", "subarray": f"Sub-connected, {nrf} RF chains",
+             "omp_q": f"OMP, {nrf} RF chains, {pb}-bit phase shifters"}
+    return {"keys": keys, "names": names, "snr": _f(snrs, 1), "se": {k: _f(v / drops, 3) for k, v in se.items()},
+            "rf": {"omp": rf_list, "sub": rf_sub, "se_omp": _f(by_rf["omp"] / nsw, 3), "se_sub": _f(by_rf["subarray"] / nsw, 3),
+                   "digital": round(float(dig_sw / min(drops, 4)), 3), "digital_all": round(float(dig0 / drops), 3)},
+            "bits": {"b": bit_list, "se": _f(by_bits / nsw, 3),
+                     "unq": round(float(by_rf["omp"][rf_list.index(nrf)] / nsw), 3) if nrf in rf_list else None},
+            "pattern": {"az": _f(az, 1), "beams": pats, "zen": round(zen, 1),
+                        "clusters": {"aod": _f(model0.aod, 1), "db": _f(pw - pw.max(), 2)}},
+            "s0": s0, "ns": ns, "nrf": nrf, "pb": pb, "elements": S, "ue_elements": U, "drops": drops, "nsw": nsw,
+            "dict": [dt.n_beams, dr.n_beams]}
+
+
+def _bm_nearfield(elements, nf_fc_ghz, distance, angle, oversample, seed):
+    from propagon.link import beams as B
+    N = int(elements)
+    fc = float(nf_fc_ghz) * 1e9
+    lam = B.C0 / fc
+    pos = B.ula_positions(N, fc)
+    D = float(pos[-1, 1] - pos[0, 1])
+    d_r = float(pg.xlmimo.rayleigh_distance(pg.AntennaArray(rows=1, cols=N, fc=fc)))
+    th = np.deg2rad(float(angle))
+    u = np.array([np.cos(th), np.sin(th), 0.0])
+    st, rr = L.polar_codebook(N, fc, rho_min=max(1.0, 2 * D), oversample=int(oversample))   # from twice the aperture
+    ff = np.isinf(rr)
+    win = 6.0 / N
+
+    def best(a, sin_t, sel=None):
+        keep = np.abs(st - sin_t) <= win
+        if sel is not None:
+            keep &= sel
+        A = np.conj(B.spherical_response(pos, fc, B.polar_points(st[keep], rr[keep])))
+        return float(np.max(np.abs(A @ a) ** 2)) / N ** 2
+
+    dists = np.geomspace(max(0.5, 0.5 * D), 3 * d_r, 40)
+    g_ff, g_dft, g_pol = [], [], []
+    w_ff = np.conj(B.spherical_response(pos, fc, 1e9 * u)) / np.sqrt(N)
+    for r in dists:
+        a = B.spherical_response(pos, fc, r * u)
+        g_ff.append(np.abs(w_ff @ a) ** 2 / N)
+        g_dft.append(best(a, np.sin(th), ff))
+        g_pol.append(best(a, np.sin(th)))
+    dist = float(distance)
+    xu = dist * u
+    w_f = B.focus_beam(pos, fc, xu)
+    # depth: focused at the user, gain along the user's direction
+    a_line = B.spherical_response(pos, fc, dists[:, None] * u[None])
+    depth_f = np.abs(a_line @ w_f) ** 2 / N
+    depth_ff = np.abs(a_line @ w_ff) ** 2 / N
+    # heat maps around the user
+    xs = np.linspace(max(0.3, 0.2 * dist * np.cos(th)), 2.0 * dist * np.cos(th) + 1.0, 90)
+    half = max(0.6 * dist, 1.0)
+    ys = np.linspace(dist * np.sin(th) - half, dist * np.sin(th) + half, 90)
+    X, Y = np.meshgrid(xs, ys)
+    P = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    Agrid = B.spherical_response(pos, fc, P)                     # (ny, nx, N)
+    hm_f = 10 * np.log10(np.maximum(np.abs(Agrid @ w_f) ** 2 / N, 1e-4))
+    hm_ff = 10 * np.log10(np.maximum(np.abs(Agrid @ w_ff) ** 2 / N, 1e-4))
+    a_u = B.spherical_response(pos, fc, xu)
+    return {"N": N, "fc": float(nf_fc_ghz), "aperture": round(D, 3), "d_r": round(d_r, 1), "lam_mm": round(lam * 1e3, 3),
+            "dists": _f(dists, 3), "far": _f(10 * np.log10(np.maximum(g_ff, 1e-4)), 2),
+            "dft": _f(10 * np.log10(np.maximum(g_dft, 1e-4)), 2), "polar": _f(10 * np.log10(np.maximum(g_pol, 1e-4)), 2),
+            "depth": {"focus": _f(10 * np.log10(np.maximum(depth_f, 1e-4)), 2), "far": _f(10 * np.log10(np.maximum(depth_ff, 1e-4)), 2)},
+            "user": {"d": dist, "angle": float(angle), "x": round(float(xu[0]), 3), "y": round(float(xu[1]), 3),
+                     "far_db": round(float(10 * np.log10(max(np.abs(w_ff @ a_u) ** 2 / N, 1e-4))), 2),
+                     "dft_db": round(float(10 * np.log10(max(best(a_u, np.sin(th), ff), 1e-4))), 2),
+                     "polar_db": round(float(10 * np.log10(max(best(a_u, np.sin(th)), 1e-4))), 2)},
+            "codebook": {"size": int(st.size), "far": int(np.sum(ff)), "rho_min": round(max(1.0, 2 * D), 2)},
+            "hm": {"x": _f(xs, 3), "y": _f(ys, 3), "focus": [_f(r, 1) for r in hm_f], "far": [_f(r, 1) for r in hm_ff]}}
+
+
+def beams(what="sweep", fc_ghz=28.0, panel="8x8", ue="1x4", ssb="16", ssb_sub="4x4", channel="CDL-C,100",
+          snr_db=-10.0, refine=8, ue_beams=8, drops=12, scs="30", search_channel="TDL-C,300", n_rx=1, cfo=0.3,
+          trials=30, shot_snr=-3.0, streams=2, rf=4, bits="2", elements=256, nf_fc_ghz=28.0, distance=10.0,
+          angle=20.0, oversample=2, seed=1):
+    """Link 1.2 (Link 2.0 module 2): beam management.
+
+    ``what="sweep"``: P1 / P2 / P3 on CDL drops at FR2 against an exhaustive search; ``"search"``:
+    cell search (PSS, SSS, PBCH DM-RS, MIB) and its detection rates; ``"hybrid"``: hybrid
+    precoding against fully digital; ``"nearfield"``: near-field focusing and the polar codebook.
+    """
+    t0 = time.time()
+    if what == "search":
+        out = _bm_search(scs, search_channel, n_rx, float(cfo), trials, shot_snr, int(seed))
+    elif what == "hybrid":
+        out = _bm_hybrid(float(fc_ghz) * 1e9, panel, ue, channel, streams, rf, bits, float(snr_db), drops, int(seed))
+    elif what == "nearfield":
+        out = _bm_nearfield(elements, nf_fc_ghz, distance, angle, oversample, int(seed))
+    else:
+        out = _bm_sweep(float(fc_ghz) * 1e9, panel, ue, ssb, ssb_sub, channel, float(snr_db), refine, ue_beams,
+                        drops, int(seed))
+    out["what"] = what
+    out["ms"] = int(1000 * (time.time() - t0))
+    out["version"] = L.__version__
+    return out
