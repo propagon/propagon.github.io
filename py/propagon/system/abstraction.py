@@ -19,7 +19,7 @@ implementations come with Propagon System:
 
 MCS tables, transport block sizes, RBG sizes and CQI tables follow TS 38.214
 V19.5.0 (tables extracted from the specification by
-``tools/extract_38214_tables.py`` into ``data/nr_38214_tables.json``).
+``tools/extract_38214_system_tables.py`` into ``data/nr_38214_tables.json``).
 """
 from __future__ import annotations
 
