@@ -209,3 +209,57 @@ runner('kp-run', async () => {
     (R.some(w => w.ue.unserved) ? `UEs never scheduled (beyond the reach of MCS 0 with four transmissions) are missing from the second chart: ${R.map(w => w.ue.unserved).join(', ')}. ` : '') +
     `For this stream TR 38.838 reports ${KP_TR[mode]} in urban macro with 64-transceiver massive-MIMO base stations; this network has 4 antenna ports. Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// ---- module 5: calibration against the 3GPP IMT-2020 self-evaluation ----
+const cbSync = user => {
+  const v = $('cb-env').value;
+  $('cb-sites').disabled = v.startsWith('InH');
+  if (user) $('cb-n').value = v === 'InH-A-12' ? 10 : 4;   // the small indoor layout is fast: more users
+};
+$('cb-env').addEventListener('change', () => cbSync(true));
+cbSync(false);
+const cbBand = (lo, hi, y) => ({ x: lo.concat(hi.slice().reverse()), y: y.concat(y.slice().reverse()) });
+runner('cb-run', async () => {
+  const r = await sysCall('imt2020', { case: $('cb-env').value, ues_per_trxp: num('cb-n'), sites: num('cb-sites'), seed: num('cb-seed') });
+  const s = r.summary, cg = s.coupling_gain, g = s.geometry, orange = '#e76624', grey = '#9aa3ae';
+  const trxp = Math.round(r.n_ues / r.ues_per_trxp);
+  kpi('cb-kpi', [[r.n_ues, `users on ${trxp} TRxPs`],
+    [cg.median_db.toFixed(1) + ' dB', `median coupling gain (3GPP average ${cg.ref_median_db.toFixed(1)} dB)`],
+    [g.median_db.toFixed(1) + ' dB', `median geometry (3GPP average ${g.ref_median_db.toFixed(1)} dB)`],
+    [Math.round(100 * g.within_company_range) + ' %', 'of the geometry percentiles 5 to 95 % inside the company range'],
+    [g.max_error_5_95_db.toFixed(2) + ' dB', 'largest geometry difference to the average, 5 to 95 %'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const cdf = (id, m, xl) => {
+    const M = r[m], k = [1, 100];   // company curves from 1 to 99 %
+    const lo = M.lo.slice(...k), hi = M.hi.slice(...k), q = M.q.slice(...k);
+    lineChart($(id), { xLabel: xl, yLabel: 'CDF', yRange: [0, 1],
+      areas: [{ name: `${M.companies} companies: lowest to highest`, ...cbBand(lo, hi, q), color: grey }],
+      series: [{ name: 'Propagon', x: M.x, y: M.y }, { name: '3GPP average', x: M.mean.slice(...k), y: q, dash: true, color: orange }] });
+  };
+  cdf('cb-c1', 'coupling_gain', 'Coupling gain, serving TRxP (dB)');
+  cdf('cb-c2', 'geometry', 'Geometry, wideband SINR with noise (dB)');
+  const pc = r.geometry.q.map(v => Math.round(100 * v)).slice(5, 96);
+  const sl = a => a.slice(5, 96);
+  lineChart($('cb-c3'), { xLabel: 'Percentile (%)', yLabel: 'Difference (dB)', unit: 'dB', xRange: [5, 95],
+    areas: [{ name: 'Geometry: company range', x: pc.concat(pc.slice().reverse()), y: sl(r.geometry.err_lo).concat(sl(r.geometry.err_hi).reverse()), color: grey }],
+    series: [{ name: 'Coupling gain', x: pc, y: sl(r.coupling_gain.err), color: '#00a888' }, { name: 'Geometry', x: pc, y: sl(r.geometry.err), color: '#338ced' },
+      { name: '3GPP average', x: [5, 95], y: [0, 0], dash: true, color: orange }] });
+  if (r.pattern) {
+    const P = r.pattern, top = P.gmax + 3, bot = P.gmax - 40;
+    $('cb-t4').textContent = `Base station port 0: vertical pattern (${P.gmax} dBi at zenith ${P.peak}°)`;
+    lineChart($('cb-c4'), { xLabel: 'Zenith angle (°; 90 = horizon, 180 = straight down)', yLabel: 'Gain (dBi)', unit: 'dBi', xRange: [0, 180], yRange: [bot, top],
+      series: [{ name: 'Port 0', x: P.x, y: P.y }, { name: `Peak ${P.peak}°`, x: [P.peak, P.peak], y: [bot, top], dash: true, color: orange }] });
+  } else {
+    $('cb-t4').textContent = 'Analog beams chosen by the users';
+    const b = r.beams.map((_, i) => i + 1);
+    lineChart($('cb-c4'), { xLabel: 'Beam (1 to 6: zenith 112.5°, 7 to 12: 157.5°; azimuth −56° to 56° in each row)', yLabel: 'Users', unit: '', xRange: [0.5, b.length + 0.5],
+      yRange: [0, Math.max(...r.beams) * 1.1 + 1], series: [{ name: 'Users per beam', x: b, y: r.beams, stems: true }] });
+  }
+  const p = r.params, inh = r.case.startsWith('InH');
+  const sites = inh ? 'fading channels to all sites' : r.n_sites >= 19 ? 'fading channels to all 19 sites (57 TRxPs, wrap-around)' :
+    `fading channels to the ${r.n_sites} strongest sites (the others add their line-of-sight gain)`;
+  $('cb-src').textContent = `${r.label}: ${r.n_ues} users, ${r.ues_per_trxp} per TRxP, one drop, seed ${num('cb-seed')}, ${sites}. ` +
+    `${p.fc_ghz} GHz, ${p.power_dbm} dBm per TRxP${p.isd ? ', ISD ' + p.isd + ' m' : ''}, TR 38.901 ${p.scenario}; BS ${p.bs} elements (${p.element === 'ceiling' ? 'ceiling' : 'sector'} element) in ${p.txru} sub-arrays, ` +
+    `${p.tilt == null ? '12 analog beams' : 'electrical tilt ' + p.tilt + '°'}; UE ${p.ue} elements. 3GPP: ${r.geometry.companies} companies (RP-180524, sheet ${p.sheet}). ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});

@@ -398,7 +398,7 @@ class Network:
                 if any(np.hypot(*(p - q)) < min_spacing for q in placed):
                     continue
                 placed.append(p)
-            for k, p in enumerate(placed):
+            for p in placed:
                 xy = mc.position[:2] + p
                 ant = antenna or _with_gain_offset(AntennaArray(1, 1, "V", "omni", fc=fc or mc.fc), 5.0)
                 net.cells.append(Cell(np.r_[xy, h_bs], next_site, 0.0, 0.0, ant, power_dbm, fc or mc.fc,
@@ -453,7 +453,7 @@ class Network:
                                         "C": (70e9, 21.0, 7.0, 10.0, 5.0)}[conf]
             bw = 20e6 if conf == "A" else 80e6
             ant = _with_gain_offset(AntennaArray(1, 1, "V", "3gpp", fc=f), 5.0 - 8.0)  # 5 dBi element
-            net = cls.indoor(sectors=1, fc=f, bandwidth=bw, power_dbm=p, antenna=ant, scenario="InH-Office-Mixed",
+            net = cls.indoor(sectors=1, fc=f, bandwidth=bw, power_dbm=p, antenna=ant, scenario="InH-Office-Open",
                              ue_rule=DropRule(indoor=0.0, min_distance=0.0, h_ut=1.5, floors=(1, 1),
                                               speed_kmh=(3.0, 3.0, 3.0)), **kw)
             for c in net.cells:
@@ -462,7 +462,7 @@ class Network:
         elif env == "DenseUrban":
             f = {"A": 4e9, "B": 30e9, "C": 4e9}[conf]
             hi = f > 10e9
-            rule = DropRule(indoor=0.8, in_car=1.0, high_loss=0.2, floors=(4, 8), min_distance=35.0,
+            rule = DropRule(indoor=0.8, in_car=1.0, high_loss=0.2, floors=(4, 8), min_distance=10.0,
                             speed_kmh=(3.0, 3.0, 30.0))
             net = cls.hexagonal(200.0, h_bs=25.0, scenario="UMa", fc=f, bandwidth=80e6 if hi else 20e6,
                                 power_dbm=40.0 if hi else 44.0, electrical_tilt=102.0, ue_rule=rule,
@@ -478,21 +478,30 @@ class Network:
             f = {"A": 0.7e9, "B": 4e9, "C": 0.7e9}[conf]
             isd = 6000.0 if conf == "C" else 1732.0
             ind, car = (0.4, 1 / 3) if conf == "C" else (0.5, 1.0)
-            rule = DropRule(indoor=ind, in_car=car, high_loss=0.0, floors=(1, 1), min_distance=35.0,
-                            speed_kmh=(3.0, 3.0, 30.0 if conf == "C" else 120.0))
-            net = cls.hexagonal(isd, h_bs=35.0, scenario="RMa", fc=f, bandwidth=20e6, power_dbm=49.0,
-                                electrical_tilt=96.0 if conf == "C" else 98.0, ue_rule=rule, **kw)
+            rule = DropRule(indoor=ind, in_car=car, high_loss=0.0, floors=(1, 1), min_distance=10.0,
+                            d_in_max=10.0, speed_kmh=(3.0, 3.0, 30.0 if conf == "C" else 120.0))
+            net = cls.hexagonal(isd, h_bs=35.0, scenario="RMa-LMLC" if conf == "C" else "RMa", fc=f,
+                                bandwidth=20e6, power_dbm=49.0, electrical_tilt=96.0 if conf == "C" else 100.0,
+                                ue_rule=rule, **kw)
             net.ue_noise_figure_db = 7.0
-            src += "; electrical tilt: Propagon choice"
+            src += ("; LMLC NLOS path loss of Table A1-5 for C; electrical tilt and 10 m minimum distance "
+                    "from the 3GPP IMT-2020 calibration (RP-180524 Table 3)")
         elif env in ("UMa-mMTC", "UMa-URLLC"):
-            isd = {"A": 500.0, "B": 1732.0}[conf]
-            f = 0.7e9 if env == "UMa-mMTC" or conf == "B" else 4e9
-            rule = DropRule(indoor=0.8, in_car=0.0, high_loss=0.2, floors=(4, 8), min_distance=35.0,
-                            speed_kmh=(3.0, 3.0, 3.0))
+            mmtc = env == "UMa-mMTC"
+            isd = 1732.0 if mmtc and conf == "B" else 500.0
+            f = 0.7e9 if mmtc or conf == "B" else 4e9
+            if mmtc:     # Table 5d: 80 % indoor, 20 % high loss, 3 km/h
+                rule = DropRule(indoor=0.8, in_car=0.0, high_loss=0.2, floors=(1, 1), min_distance=10.0,
+                                speed_kmh=(3.0, 3.0, 3.0))
+            else:        # Table 5e: 80 % outdoor at 30 km/h, 20 % indoor, low loss
+                rule = DropRule(indoor=0.2, in_car=0.0, high_loss=0.0, floors=(1, 1), min_distance=10.0,
+                                speed_kmh=(3.0, 30.0, 30.0))
+            tilt = 93.0 if mmtc and conf == "B" else 99.0
             net = cls.hexagonal(isd, h_bs=25.0, scenario="UMa", fc=f, bandwidth=20e6, power_dbm=49.0,
-                                electrical_tilt=102.0 if isd < 1000 else 96.0, ue_rule=rule, **kw)
+                                electrical_tilt=tilt, ue_rule=rule, **kw)
             net.ue_noise_figure_db = 7.0
-            src += "; URLLC/mMTC cells use the eMBB 20 MHz power; electrical tilt: Propagon choice"
+            src += ("; electrical tilt and 10 m minimum distance from the 3GPP IMT-2020 calibration "
+                    "(RP-180524 Tables 4 and 5)")
         else:
             raise ValueError(f"unknown preset {name!r}; choose from {cls.PRESETS}")
         net.name = name

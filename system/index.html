@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon System · system-level simulator</title>
-<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, fading channels, traffic, scheduling, link adaptation and IMT-2020 / 3GPP KPIs, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, fading channels, traffic, scheduling, link adaptation, IMT-2020 / 3GPP KPIs and the 3GPP IMT-2020 calibration, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">New product · Propagon System <span id="sys-ver">0.4</span></span>
+  <span class="cap">New product · Propagon System <span id="sys-ver">1.0</span></span>
   <h1 style="margin-top:12px">Propagon System</h1>
   <p class="lead">The open-source system-level simulator built on Propagon channels: networks of many cells and users, with the layouts, SINR, throughput and KPIs that 3GPP and ITU-R evaluations use. It has its own version line and ships inside the <code>propagon</code> package as <code>propagon.system</code>. Like everything on this site, the demos below run the real Python package in your browser.</p>
 
@@ -44,7 +44,7 @@
       <tr><td><a href="#traffic" style="text-decoration:underline">Users and traffic</a></td><td><span class="pill done">Done · System 0.2</span></td><td>Fast-fading MIMO channels per resource block for every user and its strongest sites, checked against the 3GPP full calibration; full-buffer, FTP models 1 to 3, XR and cloud-gaming traffic from TR 38.838.</td></tr>
       <tr><td><a href="#scheduling" style="text-decoration:underline">Scheduling</a></td><td><span class="pill done">Done · System 0.3</span></td><td>Slot-level downlink and uplink simulation: proportional-fair and round-robin schedulers on NR resource block groups, link adaptation from delayed CSI with an outer loop, HARQ, uplink power control, and a link-abstraction interface that Propagon Link will plug into.</td></tr>
       <tr><td><a href="#kpis" style="text-decoration:underline">KPIs</a></td><td><span class="pill done">Done · System 0.4</span></td><td>The metrics of IMT-2020 and 3GPP evaluations: average and 5th-percentile user spectral efficiency, user experienced data rate and area traffic capacity (ITU-R M.2410), user and user-perceived throughput, served and normalized cell throughput, resource utilization and file dropping (TR 36.814), packet delay, XR satisfaction and XR capacity (TR 38.838), over several user drops.</td></tr>
-      <tr><td>Calibration</td><td><span class="pill plan">Planned</span></td><td>System-level results checked against the 3GPP calibration campaigns and the IMT-2020 evaluations.</td></tr>
+      <tr><td><a href="#calibration" style="text-decoration:underline">Calibration</a></td><td><span class="pill done">Done · System 1.0</span></td><td>The ten sub-6 GHz configurations of the 3GPP IMT-2020 self-evaluation calibration (RP-180524) rebuilt with their antenna sub-arrays and beams: coupling gain and downlink geometry next to the average and the range of the 12 to 20 companies that took part. Geometry is within 1.1 dB of their average at the median in all ten.</td></tr>
     </tbody></table></div>
   <p style="color:var(--mute);margin-top:12px">Later versions: System 2.0 (mobility, multi-user MIMO, interference and spectrum, NTN and ISAC networks) and System 3.0 (6G network digital twin). See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
 
@@ -118,7 +118,7 @@ r.packets["done"] - r.packets["t"]          # delay of every packet (NaN: not de
         <tr><td>Uplink, proportional fair</td><td>28.3 Mbps</td><td>1.42 b/s/Hz</td><td>0.25 Mbps</td><td>2.56 Mbps</td><td>11.6 %</td></tr>
         <tr><td>Uplink, round robin</td><td>26.8 Mbps</td><td>1.34 b/s/Hz</td><td>0.05 Mbps</td><td>2.30 Mbps</td><td>10.8 %</td></tr>
       </tbody></table>
-      <p>Proportional fair beats round robin both on average and at the cell edge, and the outer loop holds first transmissions near the 10 % target. The comparison with published 3GPP and IMT-2020 system-level results is module 5.</p>
+      <p>Proportional fair beats round robin both on average and at the cell edge, and the outer loop holds first transmissions near the 10 % target. Module 5 checks the network model itself against the <a href="#calibration" style="text-decoration:underline">3GPP IMT-2020 calibration</a>.</p>
       <p><b>Limits of this module.</b> One layer per user (rank adaptation and multi-user MIMO come with System 2.0), no PMI codebook, the placeholder BLER model above, a fixed slot format (12 data symbols, 12 DMRS resource elements per PRB), no buffer-status or scheduling-request delay in the uplink, and 90 % of the channel bandwidth as PRBs unless <code>n_prb</code> is given.</p>
     </article>
   </div>
@@ -154,6 +154,35 @@ xr_capacity([2, 4, 6], sat)                                             # UEs pe
       <p><b>IMT-2020 requirements.</b> <code>IMT2020</code> holds the minimum requirements of Report ITU-R M.2410-0: average spectral efficiency 9, 7.8 and 3.3 bit/s/Hz/TRxP in the downlink and 6.75, 5.4 and 1.6 in the uplink, and 5th percentile user spectral efficiency 0.3, 0.225 and 0.12 (downlink) and 0.21, 0.15 and 0.045 bit/s/Hz (uplink), for the Indoor Hotspot, Dense Urban and Rural eMBB test environments; user experienced data rate 100 Mbit/s downlink and 50 Mbit/s uplink (Dense Urban); area traffic capacity 10 Mbit/s/m<sup>2</sup> (Indoor Hotspot, downlink). They hold for the test environments of M.2412-0, with their massive-MIMO base stations, so <code>compare_imt2020</code> means something only for runs set up that way.</p>
       <p><b>Choices the sources leave open (Propagon's).</b> Packets whose delay budget would end after the simulated time are not judged. Files still in transfer at the end count in the served throughput with the bits already delivered but have no per-file throughput or delay, so a run should be long compared with the transfer times. The active session time of a user with bursty traffic is the union of its packets' intervals from arrival to delivery, drop or the end of the run.</p>
       <p><b>Example</b> (<code>examples/system/04_kpis.py</code>): the 21-cell network of module 3 at 3.5 GHz and 20 MHz, 4 users per cell, two drops, full buffer, reaches 2.42 bit/s/Hz/TRxP and a 5th percentile user spectral efficiency of 0.144 bit/s/Hz, short of the IMT-2020 Dense Urban requirements (7.8 and 0.225), which assume massive MIMO and multi-user MIMO (System 2.0). FTP model 3 at 0.5, 1 and 2 files/s per user loads the cells to 17, 29 and 54 % resource utilization, with a median user perceived throughput of 63, 67 and 33 Mbps.</p>
+    </article>
+  </div>
+
+  <div class="layout" style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="calibration">Calibration (module 5)</h2>
+<pre><code>from propagon.system import calibrate_imt2020, reference_imt2020, IMT2020_CASES
+
+res = calibrate_imt2020("UMa-URLLC-A", drops=3, seed=1)    # about 1 minute
+print(res.table())                        # 5 / 50 / 95 %: Propagon, 3GPP mean, company range
+res.summary()                             # median error, largest error over 5..95 %, share in range
+reference_imt2020("Rural-C", "geometry")   # 3GPP mean, median, min, max, std at 0..100 %</code></pre>
+      <p>Before 3GPP submitted 5G NR to ITU-R as an IMT-2020 technology, the companies that evaluated it calibrated their system-level simulators against each other on the test environments of Report ITU-R M.2412-0: the same layouts, antennas and user attachment, and two metrics, the coupling gain and the downlink geometry (wideband SINR with white noise). 12 to 20 companies reported curves for each configuration; the parameters are in 3GPP RP-180524 and the averages in TR 37.910 Annex A. Propagon bundles the statistics of the company curves (mean, median, lowest, highest and standard deviation at every percentile) for all 25 configurations of the 3GPP workbooks.</p>
+      <p><code>calibrate_imt2020(case)</code> rebuilds the ten configurations below 6 GHz of channel model B, the TR 38.901 based variant of M.2412-0. Base stations are panels of cross-polarized elements with the M.2412-0 element patterns, split into transceiver sub-arrays with the 2D DFT weights of RP-180524 (the electrical tilt, or one of the 12 analog beams in Dense Urban). Every user gets its TR 38.901 fast-fading channel to every TRxP and attaches to the TRxP (and beam) with the strongest port-0 RSRP (TR 36.873 eq. 8.1-1). Coupling gain is that RSRP over the transmit power; geometry is the serving RSRP over the RSRP of all other TRxPs plus the noise in 10 MHz.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Configuration</th><th>Coupling gain at the median, Propagon − 3GPP mean (dB)</th><th>Geometry at the median (dB)</th><th>Largest geometry error, 5 to 95 % (dB)</th><th>Geometry percentiles inside the company range</th><th>Companies at the median (dB)</th></tr></thead><tbody>
+        <tr><td>Indoor Hotspot, 12 TRxPs (4 GHz)</td><td>−0.03</td><td>+0.38</td><td>1.20</td><td>95 %</td><td>±0.93</td></tr>
+        <tr><td>Indoor Hotspot, 36 TRxPs (4 GHz)</td><td>+0.09</td><td>−0.07</td><td>0.57</td><td>100 %</td><td>±0.41</td></tr>
+        <tr><td>Dense Urban, 12 analog beams (4 GHz)</td><td>−1.00</td><td>−1.06</td><td>2.18</td><td>53 %</td><td>±1.25</td></tr>
+        <tr><td>Rural A (700 MHz)</td><td>+1.02</td><td>−0.16</td><td>0.59</td><td>100 %</td><td>±1.17</td></tr>
+        <tr><td>Rural B (4 GHz)</td><td>+0.33</td><td>−0.53</td><td>0.87</td><td>95 %</td><td>±0.90</td></tr>
+        <tr><td>Rural C, 6 km cells (700 MHz)</td><td>+0.40</td><td>−0.78</td><td>0.89</td><td>95 %</td><td>±1.07</td></tr>
+        <tr><td>Urban Macro mMTC, ISD 500 m</td><td>−1.97</td><td>−0.12</td><td>0.74</td><td>100 %</td><td>±0.60</td></tr>
+        <tr><td>Urban Macro mMTC, ISD 1732 m</td><td>−0.74</td><td>−0.07</td><td>0.91</td><td>100 %</td><td>±0.59</td></tr>
+        <tr><td>Urban Macro URLLC (4 GHz)</td><td>+0.42</td><td>−0.24</td><td>0.51</td><td>100 %</td><td>±0.95</td></tr>
+        <tr><td>Urban Macro URLLC (700 MHz)</td><td>+0.12</td><td>+0.49</td><td>0.60</td><td>100 %</td><td>±1.34</td></tr>
+      </tbody></table></div>
+      <p>Three drops of 10 users per TRxP, seed 1 (<code>examples/system/05_calibration.py</code>, about 8 minutes). The last column is how far the farthest company is from the average. TR 37.910 notes that the companies' geometry curves are typically within 1 to 2 dB of their average; Propagon's is within 1.1 dB of it at the median in all ten configurations, and within 0.9 dB at every percentile from 5 to 95 % in eight.</p>
+      <p><b>Known differences.</b> Dense Urban: both metrics are about 1 dB low (geometry up to 2.2 dB in the upper half); the analog beam selection is the part of the setup that the companies' descriptions leave most open. Urban Macro mMTC at 500 m: the coupling gain is 2 dB low at the median while the geometry matches; the companies are unusually close together there, and Propagon's 20 % high-loss buildings pull the median down more than theirs (without high-loss users the median matches). Not covered: channel model A (the IMT-Advanced based variant; its 3GPP curves are bundled) and the 30 and 70 GHz configurations.</p>
+      <p><b>Fixes to the module 1 presets</b> found by the calibration: Indoor Hotspot uses the open-office LOS probability of M.2412-0, Rural C the path loss for 6 km cells (<code>"RMa-LMLC"</code>), URLLC users are 80 % outdoor with low-loss buildings, mMTC users are at 1.5 m, rural indoor distances are at most 10 m, and the rural, mMTC and URLLC tilts come from RP-180524.</p>
     </article>
   </div>
 
@@ -249,6 +278,26 @@ xr_capacity([2, 4, 6], sat)                                             # UEs pe
       <div class="card"><h4 id="kp-t4">Users: SINR against spectral efficiency</h4><div id="kp-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="kp-src"></p>
+  </section>
+
+  <section class="demo" id="calibration-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">Module 5 · Calibration</span><h2 style="margin-top:8px">Check against 3GPP</h2>
+      <p>Pick one of the ten IMT-2020 calibration configurations. Propagon drops the users, builds every user's fading channels with the 3GPP antenna sub-arrays, attaches it by port-0 RSRP and compares the coupling gain and the downlink geometry with the average of the companies (dashed) and the range from the lowest to the highest company (shaded). A small drop is noisy: a few tenths of a dB at the median and more in the tails are sampling. The table above uses three full drops.</p></div></div>
+    <div class="controls">
+      <label>Configuration<select id="cb-env"><option value="InH-A-12">Indoor Hotspot, 12 TRxPs (4 GHz)</option><option value="InH-A-36">Indoor Hotspot, 36 TRxPs (4 GHz)</option><option value="DenseUrban-A">Dense Urban, 12 analog beams (4 GHz)</option><option value="Rural-A">Rural A (700 MHz)</option><option value="Rural-B">Rural B (4 GHz)</option><option value="Rural-C">Rural C, 6 km cells (700 MHz)</option><option value="UMa-mMTC-A">Urban Macro mMTC, ISD 500 m</option><option value="UMa-mMTC-B">Urban Macro mMTC, ISD 1732 m</option><option value="UMa-URLLC-A" selected>Urban Macro URLLC (4 GHz)</option><option value="UMa-URLLC-B">Urban Macro URLLC (700 MHz)</option></select></label>
+      <label>UEs per TRxP<input id="cb-n" type="number" value="4" min="1" max="10" step="1"></label>
+      <label>Sites with fading channels<select id="cb-sites"><option value="7" selected>7 strongest (fast)</option><option value="19">All 19, as 3GPP (slower)</option></select></label>
+      <label>Seed<input id="cb-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="cb-run">Run</button>
+    </div>
+    <div class="kpis" id="cb-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Coupling gain (CDF)</h4><div id="cb-c1"></div></div>
+      <div class="card"><h4>Downlink geometry (CDF)</h4><div id="cb-c2"></div></div>
+      <div class="card"><h4>Propagon minus the 3GPP average, per percentile</h4><div id="cb-c3"></div></div>
+      <div class="card"><h4 id="cb-t4">Base station port 0: vertical pattern</h4><div id="cb-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="cb-src"></p>
   </section>
 </div>
 </main>

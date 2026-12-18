@@ -32,8 +32,8 @@ import numpy as np
 from ..antenna import AntennaArray
 from ..clusters import generate_clusters
 from ..geometry import SPEED_OF_LIGHT
-from ..scenarios.tr38901 import LSP_NAMES, get_scenario
-from .budget import LinkBudget
+from ..scenarios.tr38901 import LSP_NAMES
+from .budget import LinkBudget, resolve_scenario
 
 
 def _unit(theta_deg, phi_deg):
@@ -80,13 +80,32 @@ class PortPattern:
         self.centres = (w2.T @ pos) / np.maximum(w2.sum(0), 1e-30)[:, None]   # (Pp, 3)
         n_p = W.shape[1]
         out = np.zeros(T.shape + (n_p, 2), complex)
-        ft, fp = arr.field_local(T, P)                                  # (Nt, Np, E)
         k = 2 * np.pi / lam
-        for q in range(n_p):
-            e = np.nonzero(np.abs(W[:, q]) > 0)[0]
-            ph_e = np.exp(1j * k * (d @ (pos[e] - self.centres[q]).T))  # (Nt, Np, e)
-            out[..., q, 0] = (ft[..., e] * ph_e) @ W[e, q]
-            out[..., q, 1] = (fp[..., e] * ph_e) @ W[e, q]
+        shared = getattr(arr, "element_pattern", None)
+        if shared is not None and hasattr(arr, "_interp") and arr.n_patterns < pos.shape[0]:
+            # elements share a few sampled patterns (PatternArray): field = pattern x array factor
+            ut, up = arr._interp(np.pi / 2 - T, P)                      # (Nt, Np, K) distinct patterns
+            af_cache = {}
+            for q in range(n_p):
+                e = np.nonzero(np.abs(W[:, q]) > 0)[0]
+                for kp in np.unique(shared[e]):
+                    ee = e[shared[e] == kp]
+                    off = pos[ee] - self.centres[q]
+                    w = W[ee, q]
+                    w0 = w[0] / abs(w[0])                  # sub-arrays that differ by a phase share one AF
+                    key = ((np.round(off, 9) + 0.0).tobytes(), (np.round(w / w0, 9) + 0.0).tobytes())
+                    if key not in af_cache:
+                        af_cache[key] = np.exp(1j * k * (d @ off.T)) @ (w / w0)          # (Nt, Np)
+                    af = af_cache[key] * w0
+                    out[..., q, 0] += ut[..., kp] * af
+                    out[..., q, 1] += up[..., kp] * af
+        else:
+            ft, fp = arr.field_local(T, P)                              # (Nt, Np, E)
+            for q in range(n_p):
+                e = np.nonzero(np.abs(W[:, q]) > 0)[0]
+                ph_e = np.exp(1j * k * (d @ (pos[e] - self.centres[q]).T))  # (Nt, Np, e)
+                out[..., q, 0] = (ft[..., e] * ph_e) @ W[e, q]
+                out[..., q, 1] = (fp[..., e] * ph_e) @ W[e, q]
         self.grid = out
         self.k = k
 
@@ -168,6 +187,45 @@ class LinkRays:
     ds: float              # rms delay spread used (s)
 
 
+def site_rays(lb: LinkBudget, u: int, s: int, rng, release: int = 19, geo: dict | None = None,
+              cache: dict | None = None) -> "LinkRays":
+    """Rays of the link between user ``u`` and site ``s`` (TR 38.901 Sec. 7.5
+    steps 5 to 11) from the correlated large-scale parameters of the link
+    budget; the sectors of a site share them. ``geo``: the network geometry
+    for the users (computed if ``None``); ``cache``: a dict for scenario
+    objects shared between calls."""
+    net, ues = lb.network, lb.ues
+    if geo is None:
+        geo = net.geometry(ues.position)
+    cache = {} if cache is None else cache
+    c0 = int(np.flatnonzero(net.site_of_cell == s)[0])
+    cell = net.cells[c0]
+    key = (cell.scenario, round(cell.fc))
+    if key not in cache:
+        cache[key] = resolve_scenario(cell.scenario, release)
+    sc = cache[key]
+    f = cell.fc / 1e9
+    indoor = bool(ues.indoor[u]) and not sc.indoor
+    los = bool(lb.los[u, c0]) and not indoor
+    st = "O2I" if indoor else ("LOS" if los else "NLOS")
+    if sc.indoor and st == "O2I":
+        st = "NLOS"
+    p = sc.params(st, f, float(geo["d2d"][u, c0]), float(ues.height[u]), cell.height)
+    x = lb.lsp_z[u, c0]
+    lsp = {}
+    for nm in LSP_NAMES[2:]:
+        v = 10 ** (p.mu[nm] + p.sigma[nm] * x[_LSP_IDX[nm]])
+        lsp[nm] = min(v, 104.0) if nm in ("ASD", "ASA") else (min(v, 52.0) if nm[0] == "Z" else v)
+    lsp["K"] = p.mu["K"] + p.sigma["K"] * x[_LSP_IDX["K"]] if los else -np.inf
+    aod, zod = float(geo["azimuth"][u, c0]), float(geo["zenith"][u, c0])
+    la = dict(aod=aod, zod=zod, aoa=aod + 180.0, zoa=180.0 - zod)
+    cs = generate_clusters(p, lsp, los, la, st == "O2I", rng)
+    return NetworkChannel._rays(cs, la, los)
+
+
+_LSP_IDX = {nm: i for i, nm in enumerate(LSP_NAMES)}
+
+
 @dataclass
 class NetworkChannel:
     """Fast-fading channels of every UE to its strongest sites.
@@ -233,35 +291,10 @@ class NetworkChannel:
         order[miss, -1] = srv_site[miss]                                  # the serving site is always explicit
         self.sites = order                                                # (U, S)
         self.links = [np.where(np.isin(site, order[u]))[0] for u in range(U)]   # explicit cells per UE
-        scen_cache = {}
-        lsp_idx = {nm: i for i, nm in enumerate(LSP_NAMES)}
+        cache = {}
         for u in range(U):
             for s in order[u]:
-                cells = np.where(site == s)[0]
-                c0 = int(cells[0])
-                cell = net.cells[c0]
-                key = (cell.scenario, round(cell.fc))
-                if key not in scen_cache:
-                    scen_cache[key] = get_scenario(cell.scenario, self.release if cell.scenario in ("UMa", "UMi")
-                                                   else None)
-                sc = scen_cache[key]
-                f = cell.fc / 1e9
-                indoor = bool(ues.indoor[u]) and not sc.indoor
-                los = bool(lb.los[u, c0]) and not indoor
-                st = "O2I" if indoor else ("LOS" if los else "NLOS")
-                if sc.indoor and st == "O2I":
-                    st = "NLOS"
-                p = sc.params(st, f, float(geo["d2d"][u, c0]), float(ues.height[u]), cell.height)
-                x = lb.lsp_z[u, c0]
-                lsp = {}
-                for nm in LSP_NAMES[2:]:
-                    v = 10 ** (p.mu[nm] + p.sigma[nm] * x[lsp_idx[nm]])
-                    lsp[nm] = min(v, 104.0) if nm in ("ASD", "ASA") else (min(v, 52.0) if nm[0] == "Z" else v)
-                lsp["K"] = p.mu["K"] + p.sigma["K"] * x[lsp_idx["K"]] if los else -np.inf
-                aod, zod = float(geo["azimuth"][u, c0]), float(geo["zenith"][u, c0])
-                la = dict(aod=aod, zod=zod, aoa=aod + 180.0, zoa=180.0 - zod)
-                cs = generate_clusters(p, lsp, los, la, st == "O2I", rng)
-                self.rays[(u, int(s))] = self._rays(cs, la, los)
+                self.rays[(u, int(s))] = site_rays(lb, u, int(s), rng, self.release, geo, cache)
 
     # ------------------------------------------------------------------ #
     @staticmethod

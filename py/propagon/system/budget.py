@@ -26,7 +26,7 @@ import numpy as np
 
 from ..antenna import array_gain_db
 from ..random_fields import GaussianField, _phi
-from ..scenarios.tr38901 import LSP_NAMES, car_loss, get_scenario, o2i_loss
+from ..scenarios.tr38901 import LSP_NAMES, RMa, car_loss, get_scenario, o2i_loss
 from ..simulation import psd_sqrt
 from .network import Network, UEs
 
@@ -145,9 +145,36 @@ class LinkBudget:
 
 # --------------------------------------------------------------------------- #
 
+class RMaLMLC(RMa):
+    """RMa with the low-mobility large-cell (LMLC) NLOS path loss of Report
+    ITU-R M.2412-0 Table A1-5: PL_NLOS = max(PL_LOS, PL'_NLOS - 12 dB), for
+    d_2D up to 21 km (the Rural-eMBB configuration C, ISD 6 km)."""
+
+    name = "RMa-LMLC"
+
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
+        shape = np.broadcast(np.asarray(d2d), np.asarray(h_ut), np.asarray(los)).shape
+        pl_l, sf_l = RMa.pathloss(self, d2d, d3d, h_bs, h_ut, fc, np.ones(shape, bool), u_env)
+        pl_n, sf_n = RMa.pathloss(self, d2d, d3d, h_bs, h_ut, fc, np.zeros(shape, bool), u_env)
+        # RMa gives max(PL_LOS, PL'_NLOS), so max(PL_LOS, that - 12) = max(PL_LOS, PL'_NLOS - 12)
+        return np.where(los, pl_l, np.maximum(pl_l, pl_n - 12.0)), np.where(los, sf_l, sf_n)
+
+
+#: scenarios that exist only in Propagon System (name -> class)
+SYSTEM_SCENARIOS = {"RMa-LMLC": RMaLMLC}
+
+
+def resolve_scenario(name, release=None):
+    """Scenario object for a cell's ``scenario``: the TR 38.901 scenarios of
+    :func:`propagon.scenarios.get_scenario` (``release`` applies to UMa and
+    UMi) plus :data:`SYSTEM_SCENARIOS`."""
+    if isinstance(name, str) and name in SYSTEM_SCENARIOS:
+        return SYSTEM_SCENARIOS[name]()
+    return get_scenario(name, release if name in ("UMa", "UMi") else None)
+
+
 def _scenario(name, release):
-    sc = get_scenario(name, release if name in ("UMa", "UMi") else None)
-    return sc
+    return resolve_scenario(name, release)
 
 
 def link_budget(net: Network, ues: UEs, seed: int | None = 0, release: int = 19,

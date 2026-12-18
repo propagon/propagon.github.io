@@ -37,6 +37,12 @@ experienced data rate, area traffic capacity, :data:`IMT2020` requirements)
 and TR 38.838 (packet delay, XR UE satisfaction, :func:`xr_capacity`);
 :func:`run_drops` for several user drops and :func:`run_loads` for nested
 drops at several loads (capacity curves).
+
+Module 5 (calibration): :func:`calibrate_imt2020` rebuilds the configurations
+of the 3GPP IMT-2020 self-evaluation calibration (RP-180524, 12 to 20
+companies per configuration, averages in TR 37.910 Annex A) with their antenna sub-arrays, beam sets and
+port-0 RSRP attachment, and compares coupling gain and DL geometry with the
+companies' mean and range (:func:`reference_imt2020`).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -53,5 +59,10 @@ from .simulation import SimulationResult, SystemSimulation  # noqa: F401
 from . import kpi  # noqa: F401
 from .kpi import (IMT2020, KPIReport, harmonic_mean_cell_throughput, kpis, run_drops, run_loads,  # noqa: F401
                   xr_capacity)
+from .budget import RMaLMLC, resolve_scenario  # noqa: F401
+from . import imt2020  # noqa: F401
+from .imt2020 import CASES as IMT2020_CASES  # noqa: F401
+from .imt2020 import (IMT2020Calibration, bs_array_imt2020, calibrate_imt2020, network_imt2020,  # noqa: F401
+                      reference_imt2020, ue_array_imt2020)
 
-__version__ = "0.4.0"
+__version__ = "1.0.0"

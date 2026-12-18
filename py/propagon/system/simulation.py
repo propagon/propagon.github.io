@@ -29,7 +29,7 @@ from ..antenna import AntennaArray
 from .abstraction import LinkAbstraction, MIESMAbstraction, rbg_size
 from .budget import LinkBudget, thermal_noise_dbm
 from .fading import NetworkChannel
-from .scheduler import OuterLoop, ProportionalFair, make_scheduler
+from .scheduler import OuterLoop, make_scheduler
 from .traffic import FullBuffer, FTPModel1, Packets
 
 __all__ = ["SystemSimulation", "SimulationResult"]
@@ -441,7 +441,7 @@ class SystemSimulation:
         the BS ports), plus noise; returns (R (C, S, Nt, Nt), mean
         interference per port (C, S))."""
         C = owner.shape[0]
-        S, Nt, L, spr = self.pack.S, self.Nt, self.L, self.spr
+        S, Nt, spr = self.pack.S, self.Nt, self.spr
         R = np.zeros((C, S, Nt, Nt), np.complex64)
         Ires = np.zeros((C, S))
         Hu = H[:, :, :, 0, :]                                                         # (U, L, S, Nt)

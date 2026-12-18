@@ -10,6 +10,7 @@ import numpy as np
 
 import propagon
 from propagon import system as ps
+from propagon.antenna import array_gain_db
 from propagon.system.calibration import PERCENTILES, reference_cdf
 
 
@@ -375,5 +376,66 @@ def kpi_demo(mode="se", direction="DL", ues_per_cell=6, slots=200, seed=1):
                    capacity_is_bound=bool(np.isfinite(cap) and cap >= loads[-1]), n_cells=net.n_cells,
                    bandwidth_mhz=100.0, pdb_ms=tr.pdb_ms, rate_mbps=rate, fps=tr.fps, stream=tr.name,
                    app=app, x=0.99, y=0.9)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
+
+
+# ---- module 5: calibration against the IMT-2020 self-evaluation campaign ----
+IMT_LABELS = {
+    "InH-A-12": "Indoor Hotspot, 4 GHz, 12 TRxP",
+    "InH-A-36": "Indoor Hotspot, 4 GHz, 36 TRxP",
+    "DenseUrban-A": "Dense Urban, 4 GHz, 12 analog beams",
+    "Rural-A": "Rural, 700 MHz, ISD 1732 m",
+    "Rural-B": "Rural, 4 GHz, ISD 1732 m",
+    "Rural-C": "Rural LMLC, 700 MHz, ISD 6 km",
+    "UMa-mMTC-A": "Urban Macro mMTC, 700 MHz, ISD 500 m",
+    "UMa-mMTC-B": "Urban Macro mMTC, 700 MHz, ISD 1732 m",
+    "UMa-URLLC-A": "Urban Macro URLLC, 4 GHz",
+    "UMa-URLLC-B": "Urban Macro URLLC, 700 MHz",
+}
+
+
+def imt2020(case="UMa-URLLC-A", ues_per_trxp=4, sites=7, seed=1):
+    """One configuration of the 3GPP IMT-2020 self-evaluation calibration
+    (RP-180524): Propagon's coupling gain and DL geometry CDFs next to the
+    mean and the range of the companies (TR 37.910 Annex A)."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    case = case if case in ps.IMT2020_CASES else "UMa-URLLC-A"
+    c = ps.IMT2020_CASES[case]
+    n = int(max(1, min(int(ues_per_trxp), 10)))
+    s = int(sites)
+    n_sites = None if (c["env"] == "InH" or s <= 0 or s >= 19) else max(1, s)
+    r = ps.calibrate_imt2020(case, drops=1, ues_per_trxp=n, n_sites=n_sites, seed=int(seed))
+    q = np.arange(101)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, case=case,
+               label=IMT_LABELS.get(case, case), n_ues=int(r.n_ues), n_sites=int(r.info["n_sites"]),
+               n_beams=int(r.info["n_beams"]), n_txru=int(r.info["n_txru"]), ues_per_trxp=n,
+               summary=r.summary())
+    for m in ("coupling_gain", "geometry"):
+        ref = r.reference(m)
+        v = r.coupling_gain_db if m == "coupling_gain" else r.geometry_db
+        x, y = _cdf(v, 81)
+        p = r.percentiles(m, q)
+        out[m] = dict(x=x, y=y, mean=_f(ref["mean"], 2), lo=_f(ref["min"], 2), hi=_f(ref["max"], 2),
+                      q=_f(q / 100, 2), companies=len(ref["companies"]),
+                      err=_f(p - ref["mean"], 2), err_lo=_f(ref["min"] - ref["mean"], 2),
+                      err_hi=_f(ref["max"] - ref["mean"], 2))
+    if r.info["n_beams"] > 1:
+        out["beams"] = np.bincount(r.beam, minlength=r.info["n_beams"]).tolist()
+        out["beam_dirs"] = [[round(float(np.degrees(ph)), 2), round(float(np.degrees(th)), 1)]
+                           for ph, th in ps.imt2020.DU_BEAMS]
+    else:   # port 0 of the BS: vertical cut through the boresight (global zenith angle)
+        arr, _, _ = ps.bs_array_imt2020(case)
+        arr.coupling = arr.coupling[:, :1]
+        z = np.arange(0.0, 180.5, 1.0)
+        g = array_gain_db(arr, z, np.zeros_like(z), orientation=(0.0, float(c["downtilt"]), 0.0))
+        out["pattern"] = dict(x=_f(z, 1), y=_f(g, 2), peak=float(z[np.argmax(g)]), gmax=round(float(g.max()), 1))
+    M, N, P = c["bs"]
+    Mp, Np = c["txru"]
+    out["params"] = dict(fc_ghz=c["fc"] / 1e9, isd=c.get("isd"), power_dbm=c["power_dbm"], scenario=c["scenario"],
+                         bs=f"({M},{N},{P})", txru=f"({Mp},{Np},{P})", tilt=c["tilt"],
+                         ue=f"({c['ue'][0]},{c['ue'][1]},{c['ue'][2]})", element=c["element"],
+                         sheet=c["sheet"])
     out["ms"] = round((time.time() - t0) * 1e3)
     return out

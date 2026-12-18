@@ -28,7 +28,9 @@ function lineChart(host, o) {
   host.innerHTML = '';
   const W = 640, H = 340, m = { l: 58, r: 96, t: 16, b: 46 };
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': o.title || '' }, host);
-  const xs = o.series.flatMap(s => s.x), ys = o.series.flatMap(s => s.y).filter(v => isFinite(v));
+  const areas = o.areas || [];   // shaded polygons behind the lines: {x, y, color, name}
+  const xs = o.series.flatMap(s => s.x).concat(areas.flatMap(a => a.x)).filter(v => isFinite(v)),
+        ys = o.series.flatMap(s => s.y).concat(areas.flatMap(a => a.y)).filter(v => isFinite(v));
   let [x0, x1] = o.xRange || [Math.min(...xs), Math.max(...xs)];
   let [y0, y1] = o.yRange || [Math.min(...ys), Math.max(...ys)];
   if (!o.yRange && !o.yLog) { const pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad; }
@@ -42,6 +44,8 @@ function lineChart(host, o) {
   el('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'axis' }, g);
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, g).textContent = o.xLabel || '';
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, g).textContent = o.yLabel || '';
+  areas.forEach(a => el('polygon', { points: a.x.map((x, j) => `${X(Math.max(x0, Math.min(x1, x))).toFixed(1)},${Y(Math.max(y0, Math.min(y1, a.y[j]))).toFixed(1)}`).join(' '),
+    fill: a.color || '#9aa3ae', 'fill-opacity': a.opacity || 0.22, stroke: 'none' }, svg));
   const ends = [];
   o.series.forEach((s, i) => {
     const c = s.color || PG_COLORS[i % PG_COLORS.length];
@@ -56,9 +60,10 @@ function lineChart(host, o) {
     ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
     ends.forEach(e => el('text', { x: W - m.r + 8, y: e.y + 4, class: 'dl' }, svg).textContent = e.name);
   }
-  if (o.series.length > 1) {
+  if (o.series.length + areas.length > 1) {
     const lg = document.createElement('div'); lg.className = 'legend';
-    lg.innerHTML = o.series.map((s, i) => `<span><i style="background:${s.color || PG_COLORS[i]};${s.dash ? 'background:repeating-linear-gradient(90deg,' + (s.color || PG_COLORS[i]) + ' 0 6px,transparent 6px 10px)' : ''}"></i>${s.name}</span>`).join('');
+    lg.innerHTML = o.series.map((s, i) => `<span><i style="background:${s.color || PG_COLORS[i]};${s.dash ? 'background:repeating-linear-gradient(90deg,' + (s.color || PG_COLORS[i]) + ' 0 6px,transparent 6px 10px)' : ''}"></i>${s.name}</span>`).join('')
+      + areas.map(a => `<span><i style="background:${a.color || '#9aa3ae'};opacity:0.5;height:10px"></i>${a.name || ''}</span>`).join('');
     host.insertBefore(lg, svg);
   }
   // hover crosshair + tooltip
