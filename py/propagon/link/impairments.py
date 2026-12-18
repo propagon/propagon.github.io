@@ -490,7 +490,7 @@ class PowerAmplifier:
         """``(r, output amplitude, phase in degrees)`` of the memoryless characteristic."""
         r = np.linspace(0, 1.2 if self.model in pa_models() else 2.0, 121) if r is None else np.asarray(r, float)
         g = self.gain(r)
-        ph = np.degrees(np.angle(g / g[0])) if abs(g[0]) > 0 else np.degrees(np.angle(g))
+        ph = np.degrees(np.angle(g * np.conj(g[0]))) if abs(g[0]) > 0 else np.degrees(np.angle(g))
         return r, np.abs(g) * r, ph
 
     def _gmp(self, x):
