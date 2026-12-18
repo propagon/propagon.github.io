@@ -6,7 +6,12 @@
   (``tools/extract_38214_tables.py``);
 * ``ts38211_rs.json`` - TS 38.211 V19.5.0 reference-signal tables (low-PAPR phases, DM-RS,
   PT-RS, CSI-RS, SRS) and the TS 38.214 V19.5.0 DM-RS / PT-RS power ratios
-  (``tools/extract_38211_rs_tables.py``).
+  (``tools/extract_38211_rs_tables.py``);
+* ``ts38214_csi.json`` - TS 38.214 V19.5.0 CSI tables: subband sizes, the (N1, N2) / (O1, O2)
+  port layouts, Type II K^(2), enhanced Type II paramCombination and amplitudes
+  (``tools/extract_38214_csi_tables.py``);
+* ``ts38104_pusch.json`` - TS 38.104 V20.1.0 PUSCH requirements and fixed reference channels
+  (``tools/extract_38104_pusch_tables.py``).
 """
 import json
 import os

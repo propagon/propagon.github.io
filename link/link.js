@@ -330,3 +330,56 @@ runner('va-run', async () => {
     Object.entries(r.frc.check).map(([k, [a, b]]) => `<tr><td>${F[k] || k}</td><td>${a.toLocaleString()}</td><td>${b.toLocaleString()}</td><td>${a === b ? 'same' : 'differs'}</td></tr>`).join('') +
     `<tr><td>Slot</td><td colspan="3">${r.frc.layers} layer${r.frc.layers > 1 ? 's' : ''}, ${r.frc.n_rb} RB at ${r.frc.scs} kHz, ${r.frc.symbols} symbols with ${r.frc.dmrs_symbols} DM-RS, Doppler ${r.doppler} Hz, HARQ RV 0, 2, 3, 1, retransmissions 8 slots apart</td></tr></tbody></table>`;
 });
+
+// --- Link 2.0 module 1 (Link 1.1): MIMO precoding with the TS 38.214 codebooks --------------------
+const PC_COL = { identity: '#9aa3ae', type1: '#338ced', type1sb: '#9cc7f5', type2: '#e76624', etype2: '#00a888', svd: '#ffffff' };
+
+runner('pc-run', async () => {
+  const r = await linkCall('precoding', { what: $('pc-what').value, ports: $('pc-ports').value, ue: $('pc-ue').value,
+    channel: $('pc-model').value, speed_kmh: num('pc-v'), snr_db: num('pc-s'), subband: parseInt($('pc-sb').value),
+    param_combination: parseInt($('pc-pc').value), delay: num('pc-d'), layers: parseInt($('pc-l').value), mcs: num('pc-mcs'),
+    blocks: num('pc-n') });
+  if (r.error) { kpi('pc-kpi', [['Not allowed', r.error]]); ['pc-c1', 'pc-c2', 'pc-c3', 'pc-c4', 'pc-tab'].forEach(id => $(id).innerHTML = ''); return; }
+  const T = r.table, N = r.names, pn = r.panel, row = r.pc_row, a = r.age, b = r.beam;
+  const items = [[r.ports + ' ports', `gNB panel: (N1, N2) = (${pn.n1}, ${pn.n2}), (O1, O2) = (${pn.o1}, ${pn.o2})`], [r.rx, 'UE antennas'],
+    [r.type1_size.toLocaleString(), 'Type I precoders for one layer'],
+    ['#' + r.pc, `enhanced Type II: L = ${row[1]}, p = ${row[2]}${row[3] ? ' (' + row[3] + ' for 3, 4 layers)' : ''}, β = ${row[4]}`]];
+  const line = (keys, x, y, extra = {}) => keys.map(k => ({ name: N[k], x, y: y(k), color: PC_COL[k], dash: k === 'type1sb', ...extra }));
+  let extra = '';
+  if (r.link) {
+    const k = r.link, cv = k.curves;
+    $('pc-t1').textContent = `Block error rate: ${k.layers} layer${k.layers > 1 ? 's' : ''}, MCS ${k.mcs}, report ${k.delay} slot${k.delay === 1 ? '' : 's'} old`;
+    const lo = 0.5 / Math.max(...Object.values(cv).map(x => Math.max(...x.blocks)));
+    const cut = v => v.map(y => (y > 0 ? y : NaN));
+    lineChart($('pc-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1.05], series: line(k.keys, k.snr, key => cut(cv[key].bler), { markers: true }) });
+    $('pc-t2').textContent = 'Throughput';
+    lineChart($('pc-c2'), { xLabel: 'SNR (dB)', yLabel: 'Throughput (Mbit/s)', unit: 'Mbit/s', yRange: [0, 1.05 * k.peak], series: [
+      ...line(k.keys, k.snr, key => cv[key].tput, { markers: true }), { name: 'one block per slot', x: [k.snr[0], k.snr[k.snr.length - 1]], y: [k.peak, k.peak], dash: true, color: '#fbb315' }] });
+    items.push([k.tbs.toLocaleString(), `TBS (Qm ${k.qm}, rate ${k.rate}/1024)`],
+      [k.keys.map(key => dB1(cross10(k.snr, cv[key].bler))).join(' · '), 'SNR at 10 % BLER: ' + k.keys.map(key => N[key]).join(' · ')]);
+    extra = `<table style="margin-top:16px"><thead><tr><th>SNR (dB)</th>${k.keys.map(key => `<th>${N[key]}: BLER · Mbit/s</th>`).join('')}</tr></thead><tbody>` +
+      k.snr.map((s, i) => `<tr><td>${s}</td>${k.keys.map(key => `<td>${cv[key].bler[i].toFixed(3)} · ${cv[key].tput[i].toFixed(1)}</td>`).join('')}</tr>`).join('') +
+      `<tr><td>PMI bits</td>${k.keys.map(key => `<td>${cv[key].bits}</td>`).join('')}</tr>` +
+      `<tr><td>Estimate NMSE (dB)</td>${k.keys.map(key => `<td>${cv[key].nmse ? cv[key].nmse[0] + ' to ' + cv[key].nmse[cv[key].nmse.length - 1] : 'n/a'}</td>`).join('')}</tr></tbody></table>`;
+  } else {
+    const c = r.curve;
+    $('pc-t1').textContent = 'Spectral efficiency at the best rank';
+    lineChart($('pc-c1'), { xLabel: 'SNR (dB)', yLabel: 'bit/s/Hz', unit: 'bit/s/Hz', series: line(r.keys, c.snr, k => c.se[k], { markers: true }) });
+    $('pc-t2').textContent = 'Rank the UE reports (mean over drops)';
+    lineChart($('pc-c2'), { xLabel: 'SNR (dB)', yLabel: 'Layers', yRange: [0.5, Math.max(...r.keys.map(k => Math.max(...c.rank[k]))) + 0.5],
+      series: line(r.keys, c.snr, k => c.rank[k], { markers: true }) });
+    items.push([T.type1.pct.toFixed(0) + ' % · ' + T.etype2.pct.toFixed(0) + ' %', `of the SVD rate with Type I · enhanced Type II at ${r.snr} dB`]);
+  }
+  items.push([r.fd + ' Hz', 'maximum Doppler at ' + num('pc-v') + ' km/h'], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']);
+  kpi('pc-kpi', items);
+  $('pc-t3').textContent = `Beam of layer 1 on the first PRB at ${r.snr} dB (azimuth cut at zenith ${b.zod}°)`;
+  lineChart($('pc-c3'), { xLabel: 'Azimuth of departure (°)', yLabel: 'dB below the peak', unit: 'dB', xRange: [-180, 180], yRange: [-30, 1], series: [
+    ...line(['type1', 'type2', 'etype2', 'svd'], b.az, k => b.g[k]),
+    { name: 'CDL clusters (power)', x: b.clusters.aod, y: b.clusters.db, stems: true, color: '#fbb315' }] });
+  $('pc-t4').textContent = `Ageing of the report at ${num('pc-v')} km/h and ${r.snr} dB`;
+  lineChart($('pc-c4'), { xLabel: 'Age of the report (ms)', yLabel: 'Share of the ideal precoder (%)', unit: '%', series: line(r.keys, a.ms, k => a.se[k]) });
+  const end = a.ms[a.ms.length - 1];
+  $('pc-tab').innerHTML = `<table><thead><tr><th>At ${r.snr} dB, ${r.n_prb} PRBs, subbands of ${r.subband}</th><th>Rank</th><th>bit/s/Hz</th><th>Share of SVD</th><th>PMI bits</th><th>Share of ideal, report ${end} ms old</th><th>Report of the first drop</th></tr></thead><tbody>` +
+    r.keys.map(k => { const t = T[k]; return `<tr><td>${t.name}</td><td>${t.rank}</td><td>${t.se.toFixed(2)}</td><td>${t.pct.toFixed(1)} %</td><td>${t.bits}</td><td>${t.aged.toFixed(1)} %</td><td>${t.report || 'none'}</td></tr>`; }).join('') +
+    '</tbody></table>' + extra;
+});

@@ -632,3 +632,195 @@ def validation(req="8.2.1.2-1:0", n_tb=20, receiver="lmmse", seed=1):
             "at_req": round(at, 4), "passed": bool(at >= frac), "fraction": r.fraction,
             "tbs": res.tbs, "G": res.G, "code_blocks": res.code_blocks, "n_tb": n_tb, "receiver": str(receiver),
             "doppler": res.settings["max_doppler_hz"], "ms": int(1000 * (time.time() - t0))}
+
+
+# --- Link 1.1 (Link 2.0 module 1): MIMO precoding with the TS 38.214 codebooks ---------------------
+_PC_PANEL = {"4": (1, 2), "8": (1, 4), "16": (2, 4), "32": (2, 8)}     # gNB rows x columns, cross-polarised
+_PC_UE = {"2": 1, "4": 2}                                                # UE cross-polarised pairs
+_PC_NAME = {"identity": "No precoding", "type1": "Type I wideband", "type1sb": "Type I subband",
+            "type2": "Type II", "etype2": "Enhanced Type II", "svd": "SVD per PRG"}
+_PC_FC = 3.5e9
+
+
+def _pc_setup(ports, ue, channel):
+    rows, cols = _PC_PANEL[str(ports)]
+    tx = pg.AntennaArray(rows=rows, cols=cols, polarization="X", element="3gpp")
+    rx = pg.AntennaArray(rows=1, cols=_PC_UE[str(ue)], polarization="X")
+    name, ds = str(channel).split(",")
+    model = cdl.CDL.from_3gpp(name.split("-")[1], delay_spread=float(ds) * 1e-9)
+    return tx, rx, model
+
+
+def _pc_schemes(pn, sb, pc):
+    n1n2, P = (pn.n1, pn.n2), pn.ports
+    pc = int(pc)
+    if P == 4:
+        pc = min(pc, 2)                       # paramCombination 3 to 8 need more than 4 ports
+    elif P < 32:
+        pc = min(pc, 6)                       # 7 and 8 need 32 ports
+    cfg = {"identity": L.CSIConfig(codebook="identity"),
+           "type1": L.CSIConfig(codebook="type1", n1n2=n1n2),
+           "type1sb": L.CSIConfig(codebook="type1", n1n2=n1n2, subband_size=sb),
+           "type2": L.CSIConfig(codebook="type2", n1n2=n1n2, subband_size=sb),
+           "etype2": L.CSIConfig(codebook="etype2", n1n2=n1n2, subband_size=sb, param_combination=pc),
+           "svd": L.CSIConfig(codebook="svd")}
+    return cfg, pc
+
+
+def _pc_prb_channel(ch, car, perm):
+    """Channel at the middle subcarrier of every PRB for each snapshot: (T, n_prb, n_rx, P), CSI-RS port order."""
+    from propagon.link import channel as _ch
+    f = car.subcarrier_frequencies()[6::12]
+    tau = _ch._delays(ch)                                              # (T, paths)
+    E = np.exp(-2j * np.pi * f[None, :, None] * tau[:, None, :])
+    return np.einsum("trup,tkp->tkru", np.asarray(ch.coeff), E)[..., perm]
+
+
+def _pc_pattern(tx, perm, w, zod):
+    """Radiated power of port weights ``w`` (CSI-RS port order) along an azimuth cut at zenith ``zod``."""
+    from propagon.geometry import unit_vector
+    arr = tx.with_fc(_PC_FC)
+    az = np.arange(-180.0, 180.1, 2.0)
+    d = unit_vector(np.deg2rad(zod), np.deg2rad(az))
+    ft, fp = arr.field_gcs(d, (0.0, 0.0, 0.0))
+    a = np.exp(2j * np.pi * _PC_FC / 299792458.0 * d @ arr.positions_gcs((0.0, 0.0, 0.0)).T)
+    we = np.zeros(arr.n_elements, complex)
+    we[perm] = w / np.linalg.norm(w)
+    g = np.abs((ft * a) @ we) ** 2 + np.abs((fp * a) @ we) ** 2
+    return az, 10 * np.log10(np.maximum(g / g.max(), 1e-4))
+
+
+def _pc_summary(key, rep):
+    i1 = rep.i1
+    if key.startswith("type1"):
+        i2 = [int(x) for x in np.ravel(rep.i2)]
+        return f"i1 = ({i1['i11']}, {i1['i12']}, {i1['i13']}), i2 = {i2[0] if len(set(i2)) == 1 else i2}"
+    if key == "type2":
+        return "beams (n1, n2) = " + " ".join(f"({a},{b})" for a, b in zip(i1["n1"], i1["n2"]))
+    if key == "etype2":
+        nz = [int(x) for x in np.asarray(i1["bitmap"]).reshape(rep.layers, -1).sum(axis=1)]
+        return f"L = {i1['L']}, M = {i1['M']}, K0 = {i1['K0']}, coefficients per layer {nz}"
+    return ""
+
+
+def precoding(what="compare", ports="16", ue="4", channel="CDL-C,300", speed_kmh=30.0, snr_db=20.0, subband=4,
+              param_combination=6, delay=2, layers=2, mcs=20, blocks=8, drops=4, seed=1):
+    """Link 1.1 (Link 2.0 module 1): the CSI codebooks of TS 38.214 5.2.2.2 on a CDL channel.
+
+    ``what="compare"``: spectral efficiency of each scheme at its best rank against SNR (the UE
+    picks rank and PMI at every SNR), the beam each one forms, and how the rate decays as the
+    report ages.  ``what="link"``: the coded link (LDPC, LMMSE estimation, MMSE detection) with
+    the precoder of each report, measured ``delay`` slots before the data.
+    """
+    t0 = time.time()
+    car = L.Carrier(scs_khz=30, n_rb=24)
+    tx, rx, model = _pc_setup(ports, ue, channel)
+    perm = L.port_order(tx)
+    pn = L.precoding.array_panel(tx)
+    P, n_rx = pn.ports, rx.n_ports
+    sb = int(subband)
+    cfgs, pc = _pc_schemes(pn, sb, param_combination)
+    sp = float(speed_kmh) / 3.6
+    seed, drops = int(seed), int(min(max(int(drops), 1), 16))
+    D = 16                                                             # CSI ageing: 16 slots = 8 ms
+    rng = np.random.default_rng([seed, 11])
+    times = L.channel_times(car, D + 1)[::car.symbols_per_slot]       # first symbol of each slot
+    Hs = [_pc_prb_channel(model.channel(_PC_FC, tx_array=tx, rx_array=rx, rng=rng, speed=sp, times=times), car, perm)
+          for _ in range(drops)]
+    # unit mean gain per antenna pair at the measurement, as run_coded normalises each slot: the
+    # SNR is per receive antenna for the power of one transmit antenna (the precoders sum to 1)
+    Hs = [H / np.sqrt(np.mean(np.abs(H[0]) ** 2)) for H in Hs]
+    n_prb = car.n_rb
+    s_sel = float(snr_db)
+    n0 = 10 ** (-s_sel / 10)
+    keys = list(cfgs)
+    # spectral efficiency at the best rank against SNR: the UE picks rank and PMI at every SNR
+    if what == "compare":
+        grid = np.arange(-5.0, 30.1, 5.0)
+        curve = {k: {"se": np.zeros(grid.size), "rank": np.zeros(grid.size)} for k in keys}
+        for H in Hs:
+            for i, s in enumerate(grid):
+                for k in keys:
+                    rr = L.select_rank(H[0], 10 ** (-s / 10), cfgs[k])
+                    curve[k]["se"][i] += rr.report.rate / n_prb / drops
+                    curve[k]["rank"][i] += rr.rank / drops
+        se_curve = {"snr": _f(grid, 1), "se": {k: _f(c["se"], 3) for k, c in curve.items()},
+                    "rank": {k: _f(c["rank"], 2) for k, c in curve.items()}}
+    # reports at the chosen SNR: rank, rate, bits, and how the rate decays as the report ages,
+    # against the ideal precoder (unquantised SVD per PRG at its best rank) on the same channel
+    ideal = np.zeros(D + 1)
+    for H in Hs:
+        ideal += np.array([L.select_rank(H[d], n0, cfgs["svd"]).report.rate / n_prb for d in range(D + 1)])
+    tab, age, reps0 = {}, {}, {}
+    for k in keys:
+        se, rk, bits, a = 0.0, 0.0, 0.0, np.zeros(D + 1)
+        for j, H in enumerate(Hs):
+            rr = L.select_rank(H[0], n0, cfgs[k])
+            W = rr.report.per_prb()
+            a += np.array([L.rate(H[d], W, n0).mean() for d in range(D + 1)])
+            se += rr.report.rate / n_prb
+            rk += rr.rank
+            bits += rr.report.bits
+            if j == 0:
+                reps0[k] = rr.report
+        tab[k] = {"name": _PC_NAME[k], "rank": round(rk / drops, 2), "se": round(se / drops, 3),
+                  "bits": round(bits / drops, 1), "report": _pc_summary(k, reps0[k])}
+        age[k] = _f(100 * a / ideal, 2)
+    for k in keys:
+        tab[k]["pct"] = round(100 * tab[k]["se"] / tab["svd"]["se"], 1)
+        tab[k]["aged"] = age[k][-1]
+    zod = float(model.mean("zod"))
+    beams = {}
+    for k in ("type1", "type2", "etype2", "svd"):
+        az, g = _pc_pattern(tx, perm, reps0[k].per_prb()[0, :, 0], zod)
+        beams[k] = _f(g, 2)
+    pw = np.asarray(model.powers_db, float)
+    out = {"version": L.__version__, "what": what, "ports": P, "rx": n_rx,
+           "panel": {"n1": pn.n1, "n2": pn.n2, "o1": pn.o1, "o2": pn.o2},
+           "pc": pc, "pc_row": next(r for r in L.precoding.csi_tables()["etype2_param"] if r[0] == pc),
+           "subband": sb, "n_prb": n_prb, "snr": s_sel, "keys": keys, "names": _PC_NAME, "table": tab,
+           "age": {"slots": list(range(D + 1)), "ms": _f(np.arange(D + 1) * 0.5, 2), "se": age},
+           "fd": round(sp * _PC_FC / 299792458.0, 1),
+           "beam": {"az": _f(az, 1), "zod": round(zod, 1), "g": beams,
+                    "clusters": {"aod": _f(model.aod, 1), "db": _f(pw - pw.max(), 2)}},
+           "type1_size": int(L.type1_codebook(pn, 1).size)}
+    if what == "compare":
+        out["curve"] = se_curve
+    if what == "link":
+        v = int(min(int(layers), n_rx, P))
+        qm, R = L.mcs(int(mcs))
+        cfg = L.DMRSConfig(config_type=1, additional_position=1)
+        pdsch = L.SharedChannel(ports=tuple(L.supported_ports(cfg)[:v]), dmrs=cfg, start_symbol=2)
+        # SNR grid: from where the unquantised SVD precoder's capacity meets the MCS rate
+        fine = np.arange(-10.0, 45.1, 1.0)
+        svd = np.zeros(fine.size)
+        for H in Hs:
+            W = L.svd_precoder(H[0], v, L.subbands(n_prb, 4)).per_prb()
+            svd += np.array([L.rate(H[0], W, 10 ** (-s / 10)).mean() for s in fine])
+        s0 = float(fine[np.argmax(svd / drops >= v * qm * R)]) if np.any(svd / drops >= v * qm * R) else 30.0
+        snr = np.round(s0 + 1.0 + 1.5 * np.arange(8), 1)
+        d = int(min(max(int(delay), 0), 16))
+        blocks = int(min(max(int(blocks), 4), 100))
+        link_keys = [k for k in ("type1", "type2", "etype2", "svd") if not (k == "type2" and v > 2)]
+        curves = {}
+        info = None
+        for k in link_keys:
+            csi = L.CSIConfig(**{**cfgs[k].__dict__, "delay": d, "snr_db": float(snr[len(snr) // 2]),
+                                 "port_order": tuple(int(x) for x in perm)})
+
+            def factory(r):
+                return model.channel(_PC_FC, tx_array=tx, rx_array=rx, rng=r, speed=sp, times=L.channel_times(car, d + 1))
+            try:
+                r = L.run_coded(car, int(mcs), "qam64", snr, channel_factory=factory, n_blocks=blocks, pdsch=pdsch,
+                                rng=np.random.default_rng([seed, 13]), estimator="lmmse", csi=csi,
+                                target_errors=max(3, blocks // 2))
+            except (ValueError, NotImplementedError) as e:
+                return {"error": str(e)}
+            curves[k] = {"bler": _f(r.bler, 4), "tput": _f(r.throughput_mbps, 3), "blocks": r.blocks.tolist(),
+                         "bits": r.pmi_bits, "nmse": None if r.nmse is None else _sig(10 * np.log10(r.nmse))}
+            info = r
+        out["link"] = {"snr": _f(snr, 1), "keys": link_keys, "curves": curves, "layers": v, "mcs": int(mcs), "qm": qm,
+                       "rate": round(float(R) * 1024, 1), "tbs": info.tbs, "delay": d, "s0": s0,
+                       "peak": round(info.tbs / 0.5e-3 / 1e6, 2)}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

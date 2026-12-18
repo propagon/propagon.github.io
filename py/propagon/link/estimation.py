@@ -167,14 +167,20 @@ def _noise_delay_domain(per_layer, scs: float, max_delay: float):
     return num / den if den > 0 else None
 
 
-def estimate_noise(y, sg: SlotGrid, blocks=None) -> float:
+def _prg_index(k, carrier, prg):
+    """PRG of subcarrier positions ``k`` (PRGs of ``prg`` PRBs aligned to common RB 0)."""
+    return (carrier.n_start + np.floor(np.asarray(k, float) / 12).astype(int)) // int(prg)
+
+
+def estimate_noise(y, sg: SlotGrid, blocks=None, prg: int | None = None) -> float:
     """Noise variance per RE from the DM-RS.
 
     In order of preference: the DM-RS REs of CDM groups without data that no layer uses (empty
     in a single-user simulation); the delay-domain taps of the block estimates beyond 1.25
-    times the cyclic prefix (Hann-windowed IDFT, needs at least 24 blocks); the least-squares
+    times the cyclic prefix (Hann-windowed IDFT, needs at least 24 blocks; skipped with PRB
+    bundling ``prg``, whose precoder steps would leak into those taps); the least-squares
     residual of blocks with more REs than layers (biased upwards by channel variation across a
-    block at high SNR); second differences of the block estimates.
+    block at high SNR); second differences of the block estimates (within each PRG).
     """
     y = np.asarray(y)
     if y.ndim == 2:
@@ -186,7 +192,7 @@ def estimate_noise(y, sg: SlotGrid, blocks=None) -> float:
         return float(np.mean(np.abs(y[:, empty]) ** 2))
     per_layer, res_e, res_dof = ls_blocks(y, sg) if blocks is None else blocks
     c = sg.carrier
-    n0 = _noise_delay_domain(per_layer, c.scs, c.cp_samples(1) / c.sample_rate)
+    n0 = None if prg is not None else _noise_delay_domain(per_layer, c.scs, c.cp_samples(1) / c.sample_rate)
     if n0 is not None:
         return n0
     if res_dof > 0:
@@ -199,8 +205,12 @@ def estimate_noise(y, sg: SlotGrid, blocks=None) -> float:
         if h.shape[-1] < 3:
             continue
         d2 = h[..., 2:] - 2 * h[..., 1:-1] + h[..., :-2]
-        num += float(np.sum(np.abs(d2) ** 2))
         gg = g[:, 2:] + 4 * g[:, 1:-1] + g[:, :-2]
+        if prg is not None:
+            q = _prg_index(b["k"], c, prg)
+            same = (q[2:] == q[:-2])
+            d2, gg = d2[..., same], gg[:, same]
+        num += float(np.sum(np.abs(d2) ** 2))
         den += float(np.sum(gg)) * h.shape[0]
     if den == 0:
         raise ValueError("cannot estimate the noise from this DM-RS: give n0")
@@ -247,29 +257,47 @@ def _lmmse_freq(kc, ks, err, power, corr, prb: int = 12, margin: int = 24):
     return W, ev
 
 
-def delay_profile(block, n0: float, scs: float, max_delay: float):
+def delay_profile(block, n0: float, scs: float, max_delay: float, groups=None):
     """Power delay profile of one layer from its block estimates: ``(delays (s), powers)``, powers
     summing to 1, or None when no tap rises above the noise.
 
     Hann-windowed IDFT of the block estimates over frequency, averaged over antennas and
     occasions, minus the noise per tap; taps from four resolution steps before delay 0 to
     1.25 ``max_delay`` plus four steps, kept where they exceed the noise by three standard
-    deviations of its average.
+    deviations of its average.  With ``groups`` (a group index per block, such as the PRG of
+    each block) each group is transformed on its own, zero-padded to a common delay grid, and
+    their profiles averaged: the precoder may change between groups, and within a group the
+    coarse profile it resolves is all the interpolation needs.
     """
     kc, h, g = block["k"], block["h"], block["g"]
     nb = kc.size
-    if nb < 8:
-        return None
-    span = 1.0 / (float(np.median(np.diff(kc))) * scs)
-    w = np.hanning(nb + 2)[1:-1]
-    z = np.fft.ifft(h * w, axis=-1) * np.sqrt(nb)
-    p = np.mean(np.abs(z) ** 2, axis=(0, 1))
-    noise = n0 * float(np.mean(w ** 2 * g))
-    t = np.arange(nb)
-    res = span / nb
-    tau = np.where(t < nb / 2, t, t - nb) * res
-    n_avg = h.shape[0] * h.shape[1]
-    keep = (tau >= -4 * res) & (tau <= 1.25 * max_delay + 4 * res) & (p > noise * (1 + 3 / np.sqrt(n_avg)))
+    span = 1.0 / (float(np.median(np.diff(kc))) * scs) if nb > 1 else 0.0
+    if groups is None:
+        if nb < 8:
+            return None
+        sets, n_fft = [np.arange(nb)], nb
+    else:
+        q = np.asarray(groups)
+        sets = [np.flatnonzero(q == u) for u in np.unique(q)]
+        sets = [s for s in sets if s.size >= 4]
+        if not sets:
+            return None
+        n_fft = int(2 ** np.ceil(np.log2(4 * max(s.size for s in sets))))
+    p = np.zeros(n_fft)
+    noise = 0.0
+    for s in sets:
+        w = np.hanning(s.size + 2)[1:-1]
+        z = np.fft.ifft(h[..., s] * w, n=n_fft, axis=-1) * (n_fft / np.sqrt(s.size))
+        p += np.mean(np.abs(z) ** 2, axis=(0, 1))
+        noise += n0 * float(np.mean(w ** 2 * g[:, s]))
+    p /= len(sets)
+    noise /= len(sets)
+    t = np.arange(n_fft)
+    res = span / n_fft
+    tau = np.where(t < n_fft / 2, t, t - n_fft) * res
+    n_avg = h.shape[0] * h.shape[1] * len(sets)
+    step = span / (nb if groups is None else max(s.size for s in sets))
+    keep = (tau >= -4 * step) & (tau <= 1.25 * max_delay + 4 * step) & (p > noise * (1 + 3 / np.sqrt(n_avg)))
     P = np.where(keep, p - noise, 0.0)
     if P.sum() <= 0:
         return None
@@ -279,7 +307,7 @@ def delay_profile(block, n0: float, scs: float, max_delay: float):
 
 def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lmmse",
                      time: str = "linear", delay_spread: float | None = None,
-                     max_delay: float | None = None) -> ChannelEstimate:
+                     max_delay: float | None = None, prg: int | None = None) -> ChannelEstimate:
     """Estimate the channel of every layer on the whole allocation from the received grid.
 
     ``y`` is ``(n_rx, n_sc, n_symbols)`` (after the OFDM receiver), ``sg`` the slot as
@@ -290,6 +318,11 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
     block estimates themselves (:func:`delay_profile`, per layer and slot), or of an
     exponential profile of RMS ``delay_spread`` (s), or of a uniform one over ``max_delay``
     (s); with none of them and no tap above the noise, uniform over the cyclic prefix.
+
+    ``prg`` (PRBs) is the PRB bundling of TS 38.214 5.1.2.3: the precoder may change from one
+    precoding resource block group to the next (PRGs of ``prg`` PRBs aligned to common RB 0),
+    so the estimate of each PRG uses only its own DM-RS, and the measured delay profile
+    averages the profiles of the PRGs, each from its own blocks.
     """
     y = np.asarray(y)
     if y.ndim == 2:
@@ -302,7 +335,7 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
     R = y.shape[0]
     blocks = ls_blocks(y, sg)
     per_layer = blocks[0]
-    n0 = estimate_noise(y, sg, blocks) if n0 is None else float(n0)
+    n0 = estimate_noise(y, sg, blocks, prg=prg) if n0 is None else float(n0)
     K, NS = c.n_sc, c.symbols_per_slot
     ks = np.arange(12 * sg.rb[0], 12 * (sg.rb[0] + sg.rb[1]))
     S = sg.channel.start_symbol
@@ -314,7 +347,8 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
 
     for j, b in enumerate(per_layer):
         kc, h, g = b["k"], b["h"], b["g"]                        # h (R, n_occ, nb)
-        pdp = None if (model or method == "ls") else delay_profile(b, n0, c.scs, t_cp)
+        pdp = None if (model or method == "ls") else delay_profile(
+            b, n0, c.scs, t_cp, groups=None if prg is None else _prg_index(kc, c, prg))
         if pdp is not None:
             def corr(dk, tau=pdp[0], pw=pdp[1]):
                 return np.exp(-2j * np.pi * np.multiply.outer(np.asarray(dk, float) * c.scs, tau)) @ pw
@@ -325,14 +359,27 @@ def estimate_channel(y, sg: SlotGrid, n0: float | None = None, method: str = "lm
         n_occ = h.shape[1]
         Hf = np.zeros((R, n_occ, ks.size), complex)
         ef = np.zeros((n_occ, ks.size))
+        if prg is None:
+            parts = [(np.arange(ks.size), np.arange(kc.size))]
+        else:
+            qt, qb = _prg_index(ks, c, prg), _prg_index(kc, c, prg)
+            parts = []
+            for q in np.unique(qt):
+                sb = np.flatnonzero(qb == q)
+                if sb.size == 0:
+                    sb = np.array([int(np.argmin(np.abs(kc - ks[qt == q].mean())))])
+                parts.append((np.flatnonzero(qt == q), sb))
         for o in range(n_occ):
             e = n0 * g[o]
-            if method == "ls":
-                Wf = _interp_matrix(kc, ks)
-                ef[o] = (Wf ** 2) @ e
-            else:
-                power = max(float(np.mean(np.abs(h[:, o]) ** 2) - np.mean(e)), 0.1 * float(np.mean(np.abs(h[:, o]) ** 2)), 1e-30)
-                Wf, ef[o] = _lmmse_freq(kc, ks, e, power, corr)
+            power = max(float(np.mean(np.abs(h[:, o]) ** 2) - np.mean(e)), 0.1 * float(np.mean(np.abs(h[:, o]) ** 2)), 1e-30)
+            Wf = np.zeros((ks.size, kc.size), complex)
+            for st, sb in parts:
+                if method == "ls":
+                    w = _interp_matrix(kc[sb], ks[st])
+                    ef[o, st] = (w ** 2) @ e[sb]
+                else:
+                    w, ef[o, st] = _lmmse_freq(kc[sb], ks[st], e[sb], power, corr)
+                Wf[np.ix_(st, sb)] = w
             Hf[:, o] = h[:, o] @ Wf.T
         if time == "average" or n_occ == 1:
             Wt = np.full((ls_.size, n_occ), 1.0 / n_occ)

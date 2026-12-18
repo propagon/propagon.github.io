@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon Link · link-level simulator</title>
-<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, validated against the TS 38.104 PUSCH requirements, live in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, validated against the TS 38.104 PUSCH requirements, and MIMO precoding with the TS 38.214 codebooks, live in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,14 +32,14 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 1.0 · NR physical layer, all five modules</span>
+  <span class="cap">Propagon Link · Link 1.1 · NR physical layer and MIMO precoding</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
 
   <section class="demo" id="roadmap">
     <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions, fourteen modules</h2>
-      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete. The modules of Link 2.0 will ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
+      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete and Link 2.0 has started: its first module, MIMO precoding, shipped as Link 1.1. The modules of Link 2.0 ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
     <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
@@ -48,7 +48,7 @@
         <tr><td>Link 1.0</td><td>Reference signals</td><td><span class="pill done">Done · Link 0.3</span></td><td>Gold and low-PAPR sequences, PDSCH and PUSCH scrambling, DM-RS (types 1 and 2, basic and enhanced, single and double symbol, mapping types A and B), PT-RS, CSI-RS (all 18 patterns), SRS (combs, cyclic shifts, frequency and group hopping), and the slot grid with rate matching and the TBS overhead (TS 38.211 Clauses 5.2, 6.4.1, 7.4.1; TS 38.214)</td><td><a href="#rs" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill done">Done · Link 0.4</span></td><td>Channel and noise estimation from the DM-RS (least squares per CDM block, linear or LMMSE interpolation with the measured delay profile), soft MIMO detection (ZF, MMSE, K-best sphere decoding, maximum likelihood), coded links with up to 4 layers and estimated channels</td><td><a href="#rx" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill done">Done · Link 1.0</span></td><td>The PUSCH performance requirements of TS 38.104 (Clause 8.2.1): all 101 FR1 reference channels of Annex A recomputed, HARQ throughput over the TDLA30, TDLB100 and TDLC300 channels of Annex G against the required SNR of every row of seven tables (94 of 94 met, 1.7 to 4.2 dB margin)</td><td><a href="#val" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill plan">Planned</span></td><td>Type I and Type II codebooks, SVD and zero forcing, up to 8 layers</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill done">Done · Link 1.1</span></td><td>The CSI codebooks of TS 38.214 Clause 5.2.2.2: Type I single panel (2 to 32 ports, 1 to 8 layers, both codebook modes), Type II and enhanced Type II, with PMI and rank selection; SVD, zero-forcing and regularised zero-forcing precoders; PRB bundling in the receiver, CSI ageing, closed-loop coded links with up to 8 layers on two codewords</td><td><a href="#pc" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill plan">Planned</span></td><td>SSB and CSI-RS beam sweeps, hybrid beamforming, near-field beam focusing</td><td></td></tr>
         <tr><td>Link 2.0</td><td>Link adaptation and HARQ</td><td><span class="pill plan">Planned</span></td><td>CQI, PMI and RI reporting, MCS selection, HARQ with chase combining and incremental redundancy</td><td></td></tr>
         <tr><td>Link 2.0</td><td>Hardware impairments</td><td><span class="pill plan">Planned</span></td><td>Phase noise, PA non-linearity, IQ imbalance, low-resolution converters, carrier and timing offsets</td><td></td></tr>
@@ -239,6 +239,42 @@
     <details class="tbl" style="margin-top:12px"><summary id="va-sum">All results of the report</summary><div class="status" style="overflow-x:auto" id="va-rtab"></div></details>
   </section>
 
+  <section class="demo" id="pc">
+    <div class="demo-head"><div><span class="cap">Link 2.0 · Module 1 · MIMO precoding · Link 1.1</span><h2 style="margin-top:8px">Feed back the channel, then precode</h2>
+      <p>A base station with many antennas can only aim its layers at a UE if the UE tells it what the channel looks like. In NR the UE measures the CSI-RS and reports a rank and a precoding matrix indicator (PMI) from a codebook of TS 38.214. <b>Type I</b> picks DFT beams of the panel from a fixed grid and co-phases the two polarisations, in about 10 bits. <b>Type II</b> combines up to four beams with quantised amplitudes and phases in every subband, in about 300 bits, for one or two layers. <b>Enhanced Type II</b> compresses those coefficients across the subbands with a few DFT bases, which reaches four layers for fewer bits. The demo puts a panel of cross-polarised 3GPP antennas at the gNB and 2 or 4 antennas at the UE, draws CDL channels at 3.5 GHz over 24 PRBs at 30 kHz, and lets the UE pick the rank and the PMI with the highest mutual information, as a real UE would.
+      <ul>
+        <li><b>Spectral efficiency</b> of each report at the rank the UE picks, averaged over four channel drops, next to the unquantised SVD precoder per group of 4 PRBs (what the codebooks approximate) and no precoding (layer j on port j). Type II stops at two layers, so it falls behind at high SNR.</li>
+        <li><b>Beam:</b> the radiation pattern of layer 1 on the first PRB, in azimuth, against the departure angles and powers of the CDL clusters.</li>
+        <li><b>Ageing:</b> the rate of a report measured up to 8 ms before the data, as a share of the ideal precoder on the channel at transmission. The faster the UE, the sooner a detailed report goes stale.</li>
+        <li><b>Coded link</b> (choose it under Run): BLER and throughput of 64QAM on the chosen number of layers, precoded with each report measured "CSI delay" slots before the data, with LMMSE channel estimation inside the PRB bundles and MMSE detection. It takes about 25 s.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Run<select id="pc-what"><option value="compare" selected>Compare codebooks</option><option value="link">Coded link (BLER)</option></select></label>
+      <label>gNB panel<select id="pc-ports"><option value="4">4 ports, 2 × 1</option><option value="8">8 ports, 4 × 1</option><option value="16" selected>16 ports, 4 × 2</option><option value="32">32 ports, 8 × 2</option></select></label>
+      <label>UE antennas<select id="pc-ue"><option value="2">2</option><option value="4" selected>4</option></select></label>
+      <label>Channel<select id="pc-model"><option value="CDL-A,300">CDL-A, 300 ns</option><option value="CDL-B,100">CDL-B, 100 ns</option><option value="CDL-C,300" selected>CDL-C, 300 ns</option><option value="CDL-C,1000">CDL-C, 1000 ns</option><option value="CDL-D,30">CDL-D (LOS), 30 ns</option><option value="CDL-E,100">CDL-E (LOS), 100 ns</option></select></label>
+      <label>Speed (km/h)<input id="pc-v" type="number" value="30" min="0" max="500" step="10"></label>
+      <label>SNR for beam, table, ageing (dB)<input id="pc-s" type="number" value="20" min="-10" max="40" step="5"></label>
+      <label>Subband (PRBs)<select id="pc-sb"><option value="4" selected>4</option><option value="8">8</option></select></label>
+      <label>Enhanced Type II<select id="pc-pc"><option value="1">1: L = 2, p = ¼, β = ¼</option><option value="2">2: L = 2, p = ¼, β = ½</option><option value="3">3: L = 4, p = ¼, β = ¼</option><option value="4">4: L = 4, p = ¼, β = ½</option><option value="5">5: L = 4, p = ¼, β = ¾</option><option value="6" selected>6: L = 4, p = ½, β = ½</option><option value="7">7: L = 6, p = ¼, β = ½ (32 ports)</option><option value="8">8: L = 6, p = ¼, β = ¾ (32 ports)</option></select></label>
+      <label>Layers (link)<select id="pc-l"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></label>
+      <label>MCS (link)<input id="pc-mcs" type="number" value="20" min="0" max="28" step="1"></label>
+      <label>CSI delay (slots, link)<input id="pc-d" type="number" value="2" min="0" max="16" step="1"></label>
+      <label>Slots per SNR (link)<input id="pc-n" type="number" value="8" min="4" max="100" step="2"></label>
+      <button class="btn" type="button" id="pc-run">Run</button>
+    </div>
+    <div class="kpis" id="pc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="pc-t1">Spectral efficiency at the best rank</h4><div id="pc-c1"></div></div>
+      <div class="card"><h4 id="pc-t2">Rank the UE reports</h4><div id="pc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="pc-t3">Beam of layer 1</h4><div id="pc-c3"></div></div>
+      <div class="card"><h4 id="pc-t4">Ageing of the report</h4><div id="pc-c4"></div></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="pc-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
@@ -363,6 +399,39 @@ t = L.run_harq(car, pusch, r.frc.qm, r.frc.rate, [-8, -7, -6], channel="TDLB100-
         <li><strong>Search.</strong> <code>validate</code> runs a coarse pass, then all transport blocks at 0.5 dB steps around the crossing and at the required SNR, on the same blocks and noise, and reports the SNR where the throughput reaches the required fraction, the margin and whether the requirement is met.</li>
         <li><strong>Result.</strong> With LMMSE channel estimation and MMSE detection, Propagon Link meets all 94 requirements of Tables 8.2.1.2-1, -4, -8 and -15 to -18 with 1.7 to 4.2 dB margin (median 3.3 dB), 150 transport blocks per SNR. The report is <a href="https://github.com/propagon/propagon/blob/main/docs/link-validation.json" style="text-decoration:underline">docs/link-validation.json</a>, made by <code>examples/link/05_validation.py --full</code>; the other tables repeat these cases at larger bandwidths.</li>
         <li><strong>Spec quirks.</strong> Table 8.2.1.2-20 (15 kHz) names 30 kHz FRCs in six rows, which are flagged and not run; five FRC names appear in two Annex A tables with different layers (pass <code>table=</code>); Table A.9-1 writes its code rate as 682/1024 and its title 682.5/1024 (the same TBS).</li>
+      </ul>
+      <h3>MIMO precoding (Link 2.0 module 1, Link 1.1)</h3>
+<pre><code>import numpy as np
+from propagon import AntennaArray, link as L
+from propagon.cdl import CDL
+
+gnb = AntennaArray(rows=2, cols=4, polarization="X", element="3gpp")   # 16 CSI-RS ports, N1 = 4, N2 = 2
+ue = AntennaArray(rows=1, cols=2, polarization="X")                       # 4 UE antennas
+perm = tuple(L.port_order(gnb).tolist())                                  # CSI-RS port n -> antenna
+car = L.Carrier(scs_khz=30, n_rb=24)
+ch = CDL.from_3gpp("C", delay_spread=300e-9).channel(3.5e9, tx_array=gnb, rx_array=ue, rng=1,
+                                                      times=L.channel_times(car, 3))
+H = L.frequency_channel(ch, car, 1)[0][6::12][:, :, list(perm)]          # one sample per PRB
+
+rr = L.select_rank(H, 0.01, L.CSIConfig(codebook="etype2", subband_size=4))
+print(rr.rank, rr.report.bits, rr.report.rate / 24)    # rank, PMI bits, bit/s/Hz
+W = rr.report.per_prb()                                 # (24, 16, rank) precoder of every PRB
+cb = L.type1_codebook(L.panel(16), 2)                   # every Type I precoder for 2 layers
+
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)
+csi = L.CSIConfig(codebook="type1", delay=2, port_order=perm)   # PMI measured 2 slots before
+r = L.run_coded(car, 20, "qam64", [2, 4, 6], pdsch=pdsch, csi=csi, estimator="lmmse",
+                channel_factory=lambda g: CDL.from_3gpp("C", delay_spread=300e-9).channel(
+                    3.5e9, tx_array=gnb, rx_array=ue, rng=g, times=L.channel_times(car, 3)))
+print(r.bler, r.pmi_bits)</code></pre>
+      <ul>
+        <li><strong>Tables.</strong> The panel layouts (N1, N2) and oversampling (O1, O2) of Table 5.2.2.2.1-2, the subband sizes of Table 5.2.1.4-2 and the enhanced Type II parameters and amplitudes of Tables 5.2.2.2.5-1 to -3 are extracted from the 3GPP Word file of TS 38.214 V19.5.0; the codebook formulas, which are equation pictures in that file, were rendered and read, and are written out with their table numbers. A subband size the table does not allow for the band gives a warning.</li>
+        <li><strong>Type I single panel.</strong> <code>type1_precoder</code>, <code>type1_codebook</code>: 2 to 32 ports, 1 to 8 layers, codebook modes 1 and 2 (78,892 precoders over all layouts and ranks). <code>select_type1</code> picks the wideband i1 whose best i2 per subband gives the largest summed mutual information, then i2 per subband. With 2 or 4 layers, i2 only co-phases the polarisations of the same beams, which leaves the mutual information unchanged, so subband reports pay off with 1 or 3 layers.</li>
+        <li><strong>Type II and enhanced Type II.</strong> How a UE gets its indices is not specified. Propagon takes the L strongest orthogonal DFT beams of the wideband covariance, projects the dominant eigenvectors of each subband onto them and quantises as the clauses say (Type II: wideband and subband amplitudes, 8-PSK or QPSK phases; enhanced Type II: M DFT bases across the subbands, the K0 strongest coefficients in a bitmap, reference and differential amplitudes, 16-PSK phases). The precoder is rebuilt from the quantised indices, so the gNB applies exactly what the report says; <code>bits</code> counts the payload.</li>
+        <li><strong>References.</strong> <code>svd_precoder</code> (dominant eigenvectors per PRB group), <code>zf_precoder</code>, <code>rzf_precoder</code>, and <code>rate</code> (mutual information or post-MMSE). <code>select_rank</code> tries every rank the codebook, the ports and the UE antennas allow (Type II: 2; enhanced Type II: 4, or 2 with parameter combinations 7 and 8; Type I: 8).</li>
+        <li><strong>Link.</strong> <code>run_coded(csi=CSIConfig(...))</code>: the UE measures slot 0, the gNB sends <code>delay</code> slots later, data and DM-RS of each PRB carry the reported precoder, and the receiver's channel estimate stays inside each PRB bundle (2 or 4 PRBs, TS 38.214 5.1.2.3). Five to eight layers carry two codewords, each its own transport block.</li>
+        <li><strong>Result.</strong> On CDL-C with 300 ns delay spread, 16 ports and 4 UE antennas at 20 dB, Type I reaches about 95 % of the SVD rate with 9 to 14 bits, enhanced Type II about 98 % with 255 bits, and Type II about 60 %, because it stops at two layers. With two layers of 64QAM, Type I needs 1.5 to 4 dB more SNR than the other reports for 10 % BLER (it depends on the drops).</li>
+        <li><strong>Checks.</strong> 22 tests: the extracted tables, unit power and orthogonal layers of every Type I precoder, entries of five tables against the written-out formulas, the PMI search against brute force, a DFT beam found exactly, Type II and enhanced Type II rebuilding a channel on their grids exactly, codebooks ranked against SVD, rank selection, zero forcing, the coded link with each codebook, two codewords, CSI ageing and PRB bundling.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

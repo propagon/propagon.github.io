@@ -57,8 +57,18 @@ Module 5, validation against the PUSCH performance requirements of TS 38.104 cla
   Annex A (each recomputed by :func:`~propagon.link.conformance.check_frc`), the fading
   channels of Annex G, HARQ throughput (:func:`run_harq`) and :func:`validate`, which finds
   the SNR where the simulated link reaches the required throughput.
+
+Link 2.0 adds MIMO and link adaptation; its modules ship as Link 1.x.  Module 1 (Link 1.1),
+MIMO precoding (TS 38.214 5.2.2.2):
+
+* :mod:`~propagon.link.precoding` - the Type I single-panel (2 to 32 ports, 1 to 8 layers),
+  Type II and enhanced Type II codebooks, PMI selection per subband and rank selection,
+  SVD and (regularised) zero-forcing precoders, and :class:`CSIConfig`;
+* :func:`run_coded` with ``csi``: the gNB precodes each subband with the PMI the UE reported
+  ``csi.delay`` slots earlier, up to eight layers on two codewords, and the receiver
+  estimates the channel per PRB bundle (PRG).
 """
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from . import conformance  # noqa: F401
 from .channel import (  # noqa: F401
@@ -175,6 +185,29 @@ from .polar import (  # noqa: F401
                          polar_rate_recover,
                          select_path,
 )
+from .precoding import (  # noqa: F401
+                         Codebook,
+                         CSIConfig,
+                         Panel,
+                         PMIReport,
+                         RankReport,
+                         csi_report,
+                         etype2_report,
+                         etype2_units,
+                         panel,
+                         port_order,
+                         rate,
+                         rzf_precoder,
+                         select_rank,
+                         select_type1,
+                         subband_sizes,
+                         subbands,
+                         svd_precoder,
+                         type1_codebook,
+                         type1_precoder,
+                         type2_report,
+                         zf_precoder,
+)
 from .sch import (  # noqa: F401
                          SCHLayout,
                          SCHResult,
@@ -201,6 +234,7 @@ from .sim import (  # noqa: F401
                          CodedLinkResult,
                          EstimationResult,
                          LinkResult,
+                         csi_precoder,
                          run_coded,
                          run_estimation,
                          run_uncoded,
