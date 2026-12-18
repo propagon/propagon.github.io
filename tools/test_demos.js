@@ -25,15 +25,22 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
   });
   await page.goto('http://localhost:8765/demos/');
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.$$eval('button[id$="-run"]', bs => bs.map(b => b.id));
-  for (const id of ids) {
+  for (const arg of ids) {
+    // "button@select=value" sets a control first, e.g. ai-run@ai-use=beam
+    const [id, set] = arg.split('@');
     const pre = id.split('-')[0];
+    if (set) {
+      const [sel, val] = set.split('=');
+      await page.selectOption('#' + sel, val);
+      await page.$$eval('[id^="' + pre + '-c"]', els => els.forEach(e => { e.innerHTML = ''; }));
+    }
     const t0 = Date.now();
     await page.click('#' + id);
     try {
       await page.waitForFunction(p => { const c = document.querySelector('#' + p + '-c1') || document.querySelector('[id^="' + p + '-c"]'); return c && c.querySelector('svg, canvas'); }, pre, { timeout: 240000 });
       const kpi = await page.$eval('#' + pre + '-kpi', e => e.innerText).catch(() => '');
-      console.log('OK', id, ((Date.now() - t0) / 1000).toFixed(1) + 's', kpi.replace(/\n/g, ' | ').slice(0, 300));
-    } catch (e) { console.log('FAIL', id, e.message.split('\n')[0]); }
+      console.log('OK', arg, ((Date.now() - t0) / 1000).toFixed(1) + 's', kpi.replace(/\n/g, ' | ').slice(0, 300));
+    } catch (e) { console.log('FAIL', arg, e.message.split('\n')[0]); }
     const st = await page.$eval('[data-runtime-status]', e => e.textContent);
     if (/error|Error/.test(st)) console.log('status:', st);
   }

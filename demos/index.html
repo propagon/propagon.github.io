@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Live demos · version 2.0</span>
+  <span class="cap">Live demos · versions 2.0 and 3.0</span>
   <h1 style="margin-top:12px">Run Propagon in your browser</h1>
   <p class="lead">Each demo runs the real Propagon Python package in your browser through Pyodide and NumPy. Nothing is precomputed and nothing is sent to a server. One demo is added for every finished module. To build your own setup on a map and download it with ns-3 traces, open the <a href="../app/" style="text-decoration:underline">web app</a>.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -502,6 +502,34 @@
       <div class="card"><h4>Median omnidirectional delay spread vs frequency</h4><div id="ms-c3"></div></div>
       <div class="card"><h4>Path loss budget vs distance</h4><div id="ms-c4"></div></div>
     </div>
+  </section>
+
+  <section class="demo" id="aidata">
+    <div class="demo-head"><div><span class="cap">Module · 3.0 · AI/ML datasets</span><h2 style="margin-top:8px">Training data for AI in the air interface</h2>
+      <p>The first 3.0 module generates labelled datasets for the three AI/ML use cases that 3GPP studied in TR 38.843, with the evaluation assumptions of that study:
+      <ul>
+        <li><b>CSI feedback:</b> the 2 GHz macro channel at every resource block from 32 (or 16) base-station ports to 4 (or 2) UE antennas, with the dominant eigenvectors per subband that a compression model learns to feed back. The prediction variant takes a snapshot every 5 ms on moving UEs.</li>
+        <li><b>Beam management:</b> the 30 GHz received power of every pair of 32 base-station beams and 8 UE beams (two panels), for static UEs or UEs on the trajectories of the study.</li>
+        <li><b>Positioning:</b> impulse responses from the 18 base stations of a 120 x 60 m factory hall, with the true position as the label.</li>
+      </ul>
+      Each run also scores a simple non-AI baseline with the study's metric (SGCS for CSI, Top-1 beam accuracy, position error). An AI model trained on the data should beat it. The file you download opens with <code>propagon.ai.load_dataset</code> or <code>numpy.load</code>.</p></div></div>
+    <div class="controls">
+      <label>Use case<select id="ai-use"><option value="csi" selected>CSI compression (Table 6.2.1-1)</option><option value="csi-prediction">CSI prediction, 5 ms snapshots</option><option value="beam">Beam prediction, spatial (Table 6.3.1-1)</option><option value="beam-temporal">Beam prediction, temporal trajectories</option><option value="positioning">Positioning, factory hall (Table 6.4.1-1)</option></select></label>
+      <label>UEs<input id="ai-n" type="number" value="40" min="4" max="150" step="1"></label>
+      <label>Seed<input id="ai-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="ai-run">Run</button>
+      <button class="btn" type="button" id="ai-dl">Download .npz</button>
+    </div>
+    <div class="kpis" id="ai-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ai-t1">Sample</h4><div id="ai-c1"></div></div>
+      <div class="card"><h4 id="ai-t2">Baseline</h4><div id="ai-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ai-t3">Distribution</h4><div id="ai-c3"></div></div>
+      <div class="card"><h4 id="ai-t4">Where the samples are</h4><div id="ai-c4"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h4>Dataset contents</h4><pre id="ai-sum" style="margin:0;font:13px/1.6 'JetBrains Mono',monospace;color:#d5dae1;white-space:pre-wrap">Press Run.</pre></div>
   </section>
 
   <section class="demo" id="gpu">
