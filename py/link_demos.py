@@ -1290,6 +1290,7 @@ def adaptation(what="loop", ports="4", ue="2", channel="CDL-C,300", speed_kmh=30
     elif what == "harq":
         from propagon.link import conformance as V
         i = int(harq_mcs)
+        mcs_table = "qam64"                       # the HARQ mode always uses the 64QAM table
         try:
             qm, R = L.mcs(i, mcs_table)
         except (ValueError, IndexError) as e:
