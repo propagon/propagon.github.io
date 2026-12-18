@@ -1312,3 +1312,332 @@ def adaptation(what="loop", ports="4", ue="2", channel="CDL-C,300", speed_kmh=30
                    tbs=tbs, G=G, n_tb=n_tb, channel=str(harq_channel), rvs={"chase": [0, 0, 0, 0], "ir": list(A.rv_sequence(0))})
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --------------------------------------------------------------------------- Link 1.4: impairments
+_HW_SCS = (15, 30, 60, 120, 240, 480, 960)
+
+
+def _hw_pn(name, fc, side):
+    if name in (None, "", "none"):
+        return None
+    if name.startswith("wiener"):
+        return L.PhaseNoise.wiener(float(name.split(":")[1]))
+    return L.PhaseNoise.from_3gpp(name, fc, side)
+
+
+def _hw_carrier(scs, n_rb, nfft=None):
+    scs = float(scs)
+    if scs >= 480:
+        n_rb = min(int(n_rb), 32)
+    return L.Carrier(n_rb=int(n_rb), scs_khz=scs, nfft=nfft)
+
+
+def _hw_slots(car, ch, n_slots, scheme, rng):
+    q = L.bits_per_symbol(scheme)
+    sg = L.slot_grid(car, ch)
+    grids = [L.slot_grid(car, ch, slot=s).map(L.modulate(rng.integers(0, 2, sg.n_data_re * q), scheme)[None])[0]
+             for s in range(n_slots)]
+    return sg, np.concatenate(grids, axis=1)
+
+
+def _hw_pick(z, n, rng):
+    z = np.asarray(z).ravel()
+    if z.size > n:
+        z = z[rng.choice(z.size, n, replace=False)]
+    return {"re": _f(z.real, 3), "im": _f(z.imag, 3)}
+
+
+def _hw_band(fc):
+    return "FR2" if fc > 7.125e9 else "FR1"
+
+
+def impairments(what="pn", pn_tx="38.803-ex2", pn_rx="38.803-ex2", fc_ghz=28.0, scs_khz=120, scheme="64QAM",
+                pa_model="28GHz-CMOS", memory=False, dpd="both", backoff_db=10.0, band="fr2", rapp_p=2.0,
+                iq_amp_db=0.5, iq_phase_deg=3.0, lo_dbc=-30.0, adc_bits=6, ppm=0.1, rf_fc_ghz=3.5,
+                link_fc_ghz=28.0, link_pn="38.803-ex2", link_pa="28GHz-CMOS", link_ibo=12.0, link_dpd=True,
+                link_iq=True, link_adc=8, link_ppm=0.1, ptrs_l=1, ptrs_k=2, mcs=27, n_rb=24, blocks=8,
+                snr_lo=18.0, snr_hi=30.0, seed=1):
+    """Link 1.4 (Link 2.0 module 4): hardware impairments.
+
+    ``what="pn"``: phase noise models (TX = BS side, RX = UE side) at ``fc_ghz``, their CPE and
+    ICI against the subcarrier spacing, and one slot simulated at ``scs_khz``.  ``"pa"``: a PA
+    model at ``backoff_db`` (with or without memory and DPD), its AM/AM and AM/PM, spectrum, EVM
+    (TS 38.104 Annex B / C) and ACLR against the back-off.  ``"rf"``: IQ imbalance, LO leakage,
+    ADC bits and frequency error on a 20 MHz carrier.  ``"link"``: a coded link through the whole
+    chain, without tracking, with the PT-RS and with CFO correction and the PT-RS.
+    """
+    from propagon.link import impairments as I
+    t0 = time.time()
+    seed = int(seed)
+    rng = np.random.default_rng([seed, 41])
+    out = {"version": L.__version__, "what": what}
+    try:
+        if what == "pn":
+            out.update(_hw_phase_noise(I, pn_tx, pn_rx, float(fc_ghz) * 1e9, float(scs_khz), scheme, rng))
+        elif what == "pa":
+            out.update(_hw_pa(I, pa_model, bool(memory), str(dpd), float(backoff_db), str(band), scheme,
+                              float(rapp_p), rng))
+        elif what == "rf":
+            out.update(_hw_rf(I, float(iq_amp_db), float(iq_phase_deg), float(lo_dbc), int(adc_bits), float(ppm),
+                              float(rf_fc_ghz) * 1e9, rng))
+        elif what == "link":
+            out.update(_hw_link(I, float(link_fc_ghz) * 1e9, link_pn, link_pa, float(link_ibo), bool(link_dpd),
+                                bool(link_iq), int(link_adc), float(link_ppm), int(ptrs_l), int(ptrs_k), int(mcs),
+                                int(n_rb), int(blocks), float(snr_lo), float(snr_hi), seed))
+        else:
+            return {"error": f"unknown mode {what!r}"}
+    except ValueError as e:
+        return {"error": str(e)}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out
+
+
+def _hw_phase_noise(I, pn_tx, pn_rx, fc, scs, scheme, rng):
+    tx, rx = _hw_pn(pn_tx, fc, "bs"), _hw_pn(pn_rx, fc, "ue")
+    pns = [p for p in (tx, rx) if p is not None]
+    f = np.geomspace(1e3, 1e9, 121)
+    psd = {k: (_f(p.psd_db(f), 2) if p is not None else None) for k, p in (("tx", tx), ("rx", rx))}
+    names = {"tx": tx.name if tx else "none", "rx": rx.name if rx else "none"}
+    if not pns:
+        raise ValueError("choose a phase noise model for the transmitter or the receiver")
+    tot = sum(p.psd(f) for p in pns)
+    sweep = {"scs": list(_HW_SCS), "no": [], "cpe": [], "ici": [], "cpe_deg": []}
+    for s in _HW_SCS:
+        r = I.phase_noise_evm(pns, s * 1e3)
+        sweep["no"].append(round(r["evm_no_tracking"], 3))
+        sweep["cpe"].append(round(r["evm_cpe_corrected"], 3))
+        sweep["ici"].append(round(float(10 * np.log10(r["ici"])), 2))
+        sweep["cpe_deg"].append(round(float(np.degrees(np.sqrt(r["cpe"]))), 3))
+    car = _hw_carrier(scs, 24)
+    th = I.phase_noise_evm(pns, scs * 1e3, car.sample_rate)
+    ch = L.SharedChannel(dmrs=L.DMRSConfig(additional_position=0))
+    n_slots = 24
+    sg, ideal = _hw_slots(car, ch, n_slots, scheme, rng)
+    x = L.ofdm_modulate(ideal, car)
+    n = x.size
+    phi = np.zeros(n)
+    for p in pns:
+        phi = phi + p.generate(n, car.sample_rate, rng=rng)
+    Y = L.ofdm_demodulate(x * np.exp(1j * phi), car, n_slots)
+    S = car.symbols_per_slot
+    d = sg.data
+    e_no, e_cpe, z_no, z_cpe, cpe_sym = [], [], [], [], []
+    for s in range(n_slots):
+        Ys, Is = Y[:, s * S:(s + 1) * S], ideal[:, s * S:(s + 1) * S]
+        ref = np.angle(np.vdot(Is[:, 2], Ys[:, 2]))                      # the DM-RS symbol's phase
+        Zn = Ys * np.exp(-1j * ref)
+        cp = np.angle(np.sum(np.conj(Is) * Ys, axis=0))
+        Zc = Ys * np.exp(-1j * cp)[None]
+        e_no.append(np.sum(np.abs(Zn[d] - Is[d]) ** 2) / np.sum(np.abs(Is[d]) ** 2))
+        e_cpe.append(np.sum(np.abs(Zc[d] - Is[d]) ** 2) / np.sum(np.abs(Is[d]) ** 2))
+        z_no.append(Zn[d])
+        z_cpe.append(Zc[d])
+        if s == 0:
+            cpe_sym = cp - ref
+    spl = car.slot_samples(1)
+    stride = max(1, spl // 600)
+    t_us = np.arange(0, spl, stride) / car.sample_rate * 1e6
+    ph0 = phi[:spl:stride] - phi[car.symbol_starts(1)[2] + car.cp_lengths(1)[2]: car.symbol_starts(1)[3]].mean()
+    starts = car.symbol_starts(1)
+    mids = (starts + car.cp_lengths(1) + car.nfft / 2) / car.sample_rate * 1e6
+    return {"f": _sig(f, 4), "psd": psd, "psd_total": _f(10 * np.log10(tot), 2), "names": names, "sweep": sweep,
+            "scs": scs, "fc_ghz": fc / 1e9, "n_rb": car.n_rb, "nfft": car.nfft, "fs_mhz": round(car.sample_rate / 1e6, 2),
+            "theory": {"no": round(th["evm_no_tracking"], 3), "cpe": round(th["evm_cpe_corrected"], 3),
+                       "ici_db": round(float(10 * np.log10(th["ici"])), 2), "cpe_deg": round(float(np.degrees(np.sqrt(th["cpe"]))), 3)},
+            "sim": {"no": round(100 * float(np.sqrt(np.mean(e_no))), 3), "cpe": round(100 * float(np.sqrt(np.mean(e_cpe))), 3)},
+            "rms_deg": round(float(np.degrees(np.sqrt(sum(p.variance(1e3, car.sample_rate / 2) for p in pns)))), 3),
+            "trace": {"t": _f(t_us, 3), "phase": _f(np.degrees(ph0), 3), "sym_t": _f(mids, 3),
+                      "sym_cpe": _f(np.degrees(cpe_sym), 3)},
+            "const": {"no": _hw_pick(np.concatenate(z_no), 1500, rng), "cpe": _hw_pick(np.concatenate(z_cpe), 1500, rng)},
+            "scheme": scheme, "slots": n_slots}
+
+
+def _hw_pa(I, model, memory, dpd, ibo, band, scheme, rapp_p, rng):
+    fr2 = band == "fr2"
+    fc = 28e9 if fr2 else 2.1e9
+    car = L.Carrier(n_rb=66, scs_khz=120, nfft=4096) if fr2 else L.Carrier(n_rb=51, scs_khz=30, nfft=4096)
+    params = {"p": rapp_p} if model == "rapp" else None
+    if model == "rapp" and memory:
+        memory = False
+    sg, ideal = _hw_slots(car, L.SharedChannel(), 1, scheme, rng)
+    cp, w = int(car.cp_lengths(1)[1]), I.evm_window(car)["w"]
+    x = L.ofdm_modulate(ideal, car, window=(cp - w) // 2)
+    modes = {"off": [False], "on": [True], "both": [False, True]}[dpd]
+
+    def amp(b, d):
+        return I.PowerAmplifier(model, memory=memory, backoff_db=b, dpd=d, params=params)
+
+    lim_aclr = I.aclr(x, car, fc=fc)["limit_db"]
+    lim_evm = I.evm_limit(scheme, fc=fc)
+    res, spec, const = {}, {}, {}
+    f, P0 = I.spectrum(x, car.sample_rate, nfft=2048)
+    norm = P0.max()
+    sel = np.arange(0, f.size, 4)
+    spec["ideal"] = _f(10 * np.log10(P0[sel] / norm + 1e-30), 2)
+    for d in modes:
+        key = "dpd" if d else "pa"
+        y = amp(ibo, d)(x, car.sample_rate)
+        m = L.measure_evm(y, car, sg, ideal)
+        a = I.aclr(y, car, fc=fc)
+        res[key] = {"evm": round(m.evm, 3), "aclr": round(a["worst_db"], 2), "aclr_all": {k: round(v, 2) for k, v in a["aclr_db"].items()}}
+        _, P = I.spectrum(y, car.sample_rate, nfft=2048)
+        spec[key] = _f(10 * np.log10(P[sel] / norm + 1e-30), 2)
+        const[key] = _hw_pick(m.symbols, 1500, rng)
+    sweep = {"ibo": [4, 6, 8, 10, 12, 14]}
+    for d in modes:
+        key = "dpd" if d else "pa"
+        ev, ac = [], []
+        for b in sweep["ibo"]:
+            y = amp(b, d)(x, car.sample_rate)
+            ev.append(round(L.measure_evm(y, car, sg, ideal).evm, 3))
+            ac.append(round(I.aclr(y, car, fc=fc)["worst_db"], 2))
+        sweep[key] = {"evm": ev, "aclr": ac}
+    pa = amp(ibo, False)
+    r, out_amp, ph = pa.am_am_pm(np.linspace(0, 1.2 if model != "rapp" else 2.0, 121))
+    papr = np.abs(x) / np.sqrt(np.mean(np.abs(x) ** 2))
+    rms_in = 10 ** (-ibo / 20) * (1.0 if model != "rapp" else 1.0)
+    return {"model": model, "label": pa.label, "memory": memory, "ibo": ibo, "band": band, "fc_ghz": fc / 1e9,
+            "n_rb": car.n_rb, "scs": car.scs_khz, "bw_mhz": I.channel_bandwidth(car), "fs_mhz": round(car.sample_rate / 1e6, 2),
+            "am": {"r": _f(r, 3), "out": _f(out_amp, 4), "phase": _f(ph, 3)}, "rms_in": round(rms_in, 4),
+            "peak_in": round(float(rms_in * np.quantile(papr, 0.9999)), 4),
+            "saturation": round(float(pa._input_limit() or 1.0), 3),
+            "f_mhz": _f(f[sel] / 1e6, 3), "spec": spec, "res": res, "sweep": sweep, "const": const,
+            "limits": {"aclr": lim_aclr, "evm": lim_evm}, "scheme": scheme,
+            "papr_db": round(float(20 * np.log10(np.quantile(papr, 0.9999))), 2), "w": I.evm_window(car)}
+
+
+def _hw_rf(I, amp_db, ph_deg, lo_dbc, bits, ppm, fc, rng):
+    car = L.Carrier(n_rb=51, scs_khz=30, nfft=1024)
+    fs = car.sample_rate
+    # a half-band slot (upper RBs only) shows the image on the other half
+    half = L.SharedChannel(rb_start=26, n_rb=25)
+    sgh, gh = _hw_slots(car, half, 1, "64QAM", rng)
+    xh = L.ofdm_modulate(gh, car)
+    yh = I.lo_leakage(I.iq_imbalance(xh, amp_db, ph_deg), lo_dbc)
+    zh = I.iq_compensate(yh)[0]
+    f, P0 = I.spectrum(xh, fs, nfft=1024)
+    _, P1 = I.spectrum(yh, fs, nfft=1024)
+    _, P2 = I.spectrum(zh, fs, nfft=1024)
+    ref = np.median(P0[P0 > P0.max() * 0.1])
+    spec = {"ideal": _f(10 * np.log10(P0 / ref + 1e-30), 2), "imp": _f(10 * np.log10(P1 / ref + 1e-30), 2),
+            "comp": _f(10 * np.log10(P2 / ref + 1e-30), 2)}
+    # two full slots: what each impairment does to 64QAM (the receiver's reference: each slot's
+    # DM-RS symbol, as a channel estimate without further tracking would give)
+    ch = L.SharedChannel(dmrs=L.DMRSConfig(additional_position=0))
+    sg, g = _hw_slots(car, ch, 2, "64QAM", rng)
+    x = L.ofdm_modulate(g, car)
+    S = car.symbols_per_slot
+    l0 = sg.dmrs_symbols[0]
+    hz = ppm * 1e-6 * fc
+
+    def evm_of(y, cfo=False):
+        if cfo:
+            y = I.correct_cfo(y, car, 2)[0]
+        Y = L.ofdm_demodulate(y, car, 2)
+        z, e2, den = [], 0.0, 0.0
+        for s in range(2):
+            Ys, Gs = Y[:, s * S:(s + 1) * S], g[:, s * S:(s + 1) * S]
+            gb = np.vdot(Gs[:, l0], Ys[:, l0]) / np.vdot(Gs[:, l0], Gs[:, l0])
+            Zs = Ys[sg.data] / gb
+            e2 += float(np.sum(np.abs(Zs - Gs[sg.data]) ** 2))
+            den += float(np.sum(np.abs(Gs[sg.data]) ** 2))
+            z.append(Zs)
+        return 100 * float(np.sqrt(e2 / den)), np.concatenate(z)
+
+    y_iq = I.iq_imbalance(x, amp_db, ph_deg)
+    e_iq, z_iq = evm_of(y_iq)
+    e_iqc, z_iqc = evm_of(I.iq_compensate(y_iq)[0])
+    e_lo, z_lo = evm_of(I.lo_leakage(x, lo_dbc))
+    y_f = I.frequency_offset(x, hz, fs)
+    e_f, z_f = evm_of(y_f)
+    e_fc, z_fc = evm_of(y_f, cfo=True)
+    bits_axis = list(range(1, 11))
+    sndr = [round(I.quantizer_sndr(b)["sndr_db"], 2) for b in bits_axis]
+    adc_sim = []
+    for b in bits_axis:
+        e, _ = evm_of(I.quantize(x, b))
+        adc_sim.append(round(float(-20 * np.log10(e / 100)), 2))
+    e_adc, z_adc = evm_of(I.quantize(x, bits))
+    ppm_axis = [0.0, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]
+    ev_raw, ev_cfo = [], []
+    for p in ppm_axis:
+        yy = I.frequency_offset(x, p * 1e-6 * fc, fs)
+        ev_raw.append(round(evm_of(yy)[0], 3))
+        ev_cfo.append(round(evm_of(yy, cfo=True)[0], 3))
+    req = I.requirements()["ts38101_1"]
+    return {"f_mhz": _f(f / 1e6, 3), "spec": spec, "irr": round(I.image_rejection_db(amp_db, ph_deg), 2),
+            "image_limit": [v["db"] for v in req["iq_image"]], "leak_limit": [v["dbc"] for v in req["carrier_leakage"]],
+            "evm": {"iq": round(e_iq, 3), "iq_comp": round(e_iqc, 3), "lo": round(e_lo, 3), "cfo": round(e_f, 3),
+                    "cfo_corr": round(e_fc, 3), "adc": round(e_adc, 3)},
+            "const": {"iq": _hw_pick(z_iq, 1200, rng), "iq_comp": _hw_pick(z_iqc, 1200, rng), "lo": _hw_pick(z_lo, 1200, rng),
+                      "cfo": _hw_pick(z_f, 1200, rng), "adc": _hw_pick(z_adc, 1200, rng)},
+            "adc": {"bits": bits_axis, "theory": sndr, "sim": adc_sim, "inband_db": round(float(10 * np.log10(car.nfft / car.n_sc)), 2)},
+            "ppm": {"ppm": ppm_axis, "raw": ev_raw, "cfo": ev_cfo, "fc_ghz": fc / 1e9, "scs": car.scs_khz},
+            "hz": round(hz, 1), "scs": car.scs_khz, "fc_ghz": fc / 1e9, "lo_dbc": lo_dbc, "bits": bits, "ppm_sel": ppm,
+            "freq_limits": {"bs_wa": I.requirements()["ts38104"]["frequency_error_ppm"]["wide_area"],
+                            "ue": req["frequency_error_ppm"]}}
+
+
+def _hw_budget(car, pd, fc, pn, pa, iq, adc, rng):
+    """EVM of each impairment alone and of all together (8 slots, no noise), as TS 38.104 Annex B
+    measures it: per slot the frequency offset and common phase removed, not each symbol's."""
+    from propagon.link import impairments as I
+    from propagon.link.numerology import bandwidth_table
+    try:
+        I.channel_bandwidth(car)
+    except ValueError:          # not a TS 38.104 bandwidth: the EVM window of the next larger one
+        tab = sorted(bandwidth_table("FR2-1" if car.scs_khz >= 120 else "FR1")[float(car.scs_khz)].items())
+        bw = next((b for b, n in tab if n >= car.n_rb), tab[-1][0])
+        car = L.Carrier(n_rb=car.n_rb, scs_khz=car.scs_khz, nfft=car.nfft, bandwidth_mhz=bw)
+    sg, ideal = _hw_slots(car, pd, 8, "64QAM", rng)
+    x = L.ofdm_modulate(ideal, car)
+    fs = car.sample_rate
+    parts = []
+    if pn != "none":
+        parts += [("Phase noise, gNB", {"tx_phase_noise": pn}), ("Phase noise, UE", {"rx_phase_noise": pn})]
+    if pa is not None:
+        parts.append(("Power amplifier", {"pa": pa}))
+    if iq:
+        parts.append(("IQ imbalance, compensated", {"rx_iq": (0.5, 3.0), "iq_compensation": True}))
+    if adc:
+        parts.append((f"ADC, {adc} bits", {"adc_bits": adc}))
+    allkw = {k: v for _, d in parts for k, v in d.items()}
+    if len(parts) > 1:
+        parts.append(("All together", allkw))
+    out = []
+    for j, (name, kw) in enumerate(parts):
+        imp = L.Impairments(fc=fc, **kw)
+        y = imp.receive(imp.transmit(x, fs, rng=[j, 1]), fs, rng=[j, 2])
+        out.append({"name": name, "evm": round(L.measure_evm(y, car, sg, ideal).evm, 3)})
+    return out
+
+
+def _hw_link(I, fc, pn, pa_model, ibo, dpd, iq, adc, ppm, ptrs_l, ptrs_k, mcs, n_rb, blocks, lo, hi, seed):
+    scs = 120.0 if fc > 7.125e9 else 30.0
+    n_rb = int(min(max(n_rb, 8), 66))
+    car = L.Carrier(n_rb=n_rb, scs_khz=scs)
+    pd = L.SharedChannel(dmrs=L.DMRSConfig(additional_position=0),
+                         ptrs=L.PTRSConfig(time_density=ptrs_l, frequency_density=ptrs_k))
+    pa = None if pa_model == "none" else I.PowerAmplifier(pa_model, backoff_db=ibo, dpd=dpd)
+    imp = L.Impairments(fc=fc, tx_phase_noise=None if pn == "none" else pn, rx_phase_noise=None if pn == "none" else pn,
+                        pa=pa, rx_iq=(0.5, 3.0) if iq else None, iq_compensation=iq, adc_bits=adc or None,
+                        frequency_error_ppm=ppm)
+    lo, hi = min(lo, hi), max(lo, hi)
+    snr = np.round(np.linspace(lo, hi, 5), 1)
+    nb = int(min(max(blocks, 4), 100))
+    qm, R = L.mcs(mcs, "qam64")
+    kw = {"mcs_index": mcs, "table": "qam64", "snr_db": snr, "n_blocks": nb, "pdsch": pd, "estimator": "ls",
+          "target_errors": max(2, nb // 2), "rng": np.random.default_rng([seed, 42])}
+    curves = {"ideal": L.run_coded(car, **kw)}
+    for name, tr in (("none", "none"), ("ptrs", "ptrs"), ("both", "cfo+ptrs")):
+        curves[name] = L.run_coded(car, impairments=imp, phase_tracking=tr, **kw)
+    sg = L.slot_grid(car, pd)
+    budget = _hw_budget(car, pd, fc, pn, pa, iq, adc, np.random.default_rng([seed, 43]))
+    return {"snr": _f(snr, 1), "bler": {k: _f(v.bler, 4) for k, v in curves.items()}, "budget": budget,
+            "tput": {k: _f(v.throughput_mbps, 3) for k, v in curves.items()},
+            "raw": {k: _sig(v.raw_ber, 3) for k, v in curves.items()}, "tbs": curves["ideal"].tbs, "qm": qm,
+            "rate": round(float(R * 1024), 1), "mcs": mcs, "n_rb": n_rb, "scs": scs, "fc_ghz": fc / 1e9, "blocks": nb,
+            "ptrs_re": int(sg.ptrs_re.sum()), "ptrs_symbols": len(sg.ptrs_symbols), "pa": pa.label if pa else "none",
+            "pn": pn, "ppm": ppm, "hz": round(ppm * 1e-6 * fc, 1), "adc": adc, "iq": iq, "ibo": ibo, "dpd": dpd,
+            "peak_mbps": round(curves["ideal"].tbs / (1e-3 * 15 / scs) / 1e6, 3)}

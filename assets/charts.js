@@ -13,7 +13,8 @@ function niceTicks(lo, hi, n = 5) {
   const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
   return out;
 }
-function logTicks(lo, hi) { const out = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo && v <= hi) out.push(v); } return out; }
+function logTicks(lo, hi, decadesOnly) { const out = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const m of (decadesOnly ? [1] : [1, 2, 5])) { const v = m * 10 ** e; if (v >= lo && v <= hi) out.push(v); } return out; }
+const fmtSI = v => v >= 1e9 ? +(v / 1e9).toPrecision(3) + 'G' : v >= 1e6 ? +(v / 1e6).toPrecision(3) + 'M' : v >= 1e4 ? +(v / 1e3).toPrecision(3) + 'k' : fmt(v);   // log x-axis labels
 
 function tableView(host, cols, rows) {
   const d = document.createElement('details'); d.className = 'tbl';
@@ -38,7 +39,7 @@ function lineChart(host, o) {
                    : v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
   const g = el('g', {}, svg);
   for (const t of (o.yLog ? logTicks(y0, y1).filter(v => /^1/.test(v.toExponential())) : niceTicks(y0, y1))) { el('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, g); el('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, g).textContent = fmt(t); }
-  for (const t of (o.xLog ? logTicks(x0, x1) : niceTicks(x0, x1, 6))) { el('line', { x1: X(t), x2: X(t), y1: H - m.b, y2: H - m.b + 5, class: 'axis' }, g); el('text', { x: X(t), y: H - m.b + 18, 'text-anchor': 'middle', class: 'tick' }, g).textContent = fmt(t); }
+  for (const t of (o.xLog ? logTicks(x0, x1, Math.log10(x1 / x0) > 3.5) : niceTicks(x0, x1, 6))) { el('line', { x1: X(t), x2: X(t), y1: H - m.b, y2: H - m.b + 5, class: 'axis' }, g); el('text', { x: X(t), y: H - m.b + 18, 'text-anchor': 'middle', class: 'tick' }, g).textContent = (o.xLog ? fmtSI : fmt)(t); }
   el('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'axis' }, g);
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, g).textContent = o.xLabel || '';
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, g).textContent = o.yLabel || '';
@@ -79,7 +80,8 @@ function lineChart(host, o) {
   hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; });
   const cols = [o.xLabel || 'x', ...o.series.map(s => s.name)];
   const s0 = o.series[0], every = Math.max(1, Math.floor(s0.x.length / 40));
-  tableView(host, cols, s0.x.filter((_, j) => j % every === 0).map((x, jj) => [x, ...o.series.map(s => s.y[jj * every])]));
+  const at = (s, x, j) => { const k = s === s0 || s.x === s0.x ? j : s.x.indexOf(x); return k >= 0 && isFinite(s.y[k]) ? s.y[k] : null; };   // same x only
+  tableView(host, cols, s0.x.map((x, j) => [x, j]).filter(([, j]) => j % every === 0).map(([x, j]) => [x, ...o.series.map(s => at(s, x, j))]));
 }
 
 // sequential single-hue ramp (dark surface -> light blue) for magnitudes

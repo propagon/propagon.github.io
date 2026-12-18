@@ -228,7 +228,8 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
               target_errors: int | None = None, batch: int | None = None, pdsch=None,
               cell_id: int = 0, estimator: str = "perfect", detector: str | None = None,
               k_best: int = 16, precoder=None, delay_spread: float | None = None,
-              time_interpolation: str = "linear", csi=None) -> CodedLinkResult:
+              time_interpolation: str = "linear", csi=None, impairments=None,
+              phase_tracking: str = "none") -> CodedLinkResult:
     """Simulate an LDPC-coded link (one or two transport blocks per slot): BLER per SNR.
 
     The MCS sets ``Qm`` and the target rate (TS 38.214 Table 5.1.3.1-``table``) and the DL-SCH
@@ -264,6 +265,14 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     has that many block errors (``blocks`` gives the slots each SNR ran).  Slots are simulated
     ``batch`` at a time and all their code blocks decoded together (default: about two
     million LLRs a batch, at most ``target_errors`` slots).
+
+    Hardware impairments: ``impairments`` (a :class:`~propagon.link.impairments.Impairments`)
+    runs the link in the time domain, its transmitter chain on each antenna's OFDM signal and
+    its receiver chain on the noisy received signal (the same draws at every SNR).
+    ``phase_tracking``: ``"none"``; ``"ptrs"`` - each symbol's common phase error from the
+    PT-RS (and the DM-RS) is removed before detection (needs ``pdsch`` with a PT-RS);
+    ``"cfo"`` - the slot's frequency offset, estimated from the cyclic prefix, is removed
+    before the FFT; ``"cfo+ptrs"`` - both.
     """
     from .detection import detect, layer_map
     from .estimation import estimate_channel
@@ -281,6 +290,14 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
         raise ValueError("estimator must be 'perfect', 'ls' or 'lmmse'")
     if csi is not None and precoder is not None:
         raise ValueError("give either a fixed precoder or a CSI configuration, not both")
+    if phase_tracking not in ("none", "ptrs", "cfo", "cfo+ptrs"):
+        raise ValueError("phase_tracking must be 'none', 'ptrs', 'cfo' or 'cfo+ptrs'")
+    track_ptrs = "ptrs" in phase_tracking
+    track_cfo = "cfo" in phase_tracking
+    if impairments is not None or track_cfo:
+        domain = "time"
+    if track_ptrs or track_cfo or impairments is not None:
+        from .impairments import correct_cfo, correct_phase, ptrs_phase
     v = 1
     cwl = (1,)
     if pdsch is not None:
@@ -293,11 +310,15 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
         Gs = [sg.n_data_re * qm * vc for vc in cwl]
         tbss = [sg.tbs(qm, R, codeword=c if len(cwl) > 1 else None) for c in range(len(cwl))]
         c_inits = [scrambling_cinit(pdsch.rnti, sg.n_id, q=c) for c in range(len(cwl))]
+        if track_ptrs and not sg.ptrs_symbols:
+            raise ValueError("phase_tracking='ptrs' needs a PT-RS: pdsch=SharedChannel(ptrs=PTRSConfig(...))")
     else:
         if estimator != "perfect":
             raise ValueError("channel estimation needs the DM-RS: pass pdsch=SharedChannel(...)")
         if csi is not None:
             raise ValueError("CSI-based precoding needs pdsch=SharedChannel(...)")
+        if track_ptrs:
+            raise ValueError("phase_tracking='ptrs' needs pdsch=SharedChannel(ptrs=PTRSConfig(...))")
         sg = None
         n_prb = carrier.n_rb if n_prb is None else int(n_prb)
         Gs = [12 * n_prb * sym * qm]
@@ -373,12 +394,18 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
                 grid[0, lo:lo + n_sc] = modulate(cws[0][j], sch).reshape(n_sc, sym, order="F")
             if domain == "time":
                 tx = ofdm_modulate(grid, carrier)
+                if impairments is not None:
+                    tx = impairments.transmit(tx, carrier.sample_rate, rng=np.random.default_rng([base, done + j, 3]))
                 rx = tx if ch is None else _ch.apply_channel_time(tx, ch, carrier.sample_rate, start_time=t_data)
             else:
                 rx = _ch.apply_channel_freq(grid, H)
             for a, i in enumerate(act):
                 n0 = float(_ch.snr_to_n0(snrs[i]))
                 ry = _ch.awgn(rx, n0=n0, rng=np.random.default_rng([base, done + j, 1]))
+                if impairments is not None:
+                    ry = impairments.receive(ry, carrier.sample_rate, rng=np.random.default_rng([base, done + j, 4]))
+                if track_cfo:
+                    ry = correct_cfo(ry, carrier)[0]
                 y = ofdm_demodulate(ry, carrier, 1) if domain == "time" else ry
                 if sg is None:
                     xh, var = equalize(y, H, n0, equalizer)
@@ -394,6 +421,8 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
                         Hr, n0r_ = est.H, est.n0 + float(np.sum(est.err_var))
                         nmse[i] += est.nmse(Heff)
                         n0r[i] += est.n0 / n0
+                    if track_ptrs:
+                        y = correct_phase(y, ptrs_phase(y, Hr, sg))
                     L = detect(sg.extract(y).T, sg.extract_channel(Hr), n0r_, sch, detector, k=k_best,
                                demapper=demapper)
                     llr, l0 = [], 0

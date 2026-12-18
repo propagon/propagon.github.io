@@ -20,7 +20,10 @@
   (TS 38.214 V19.5.0), DCI 1_1 HARQ fields (TS 38.212 V19.4.0), K1 (TS 38.213 V19.5.0), report
   periodicities and dl-DataToUL-ACK (TS 38.331 V19.4.0) (``tools/extract_adaptation_tables.py``);
 * ``link_awgn.json`` - AWGN block error curves of every MCS and CQI entry, simulated with
-  this package (``tools/calibrate_awgn.py``).
+  this package (``tools/calibrate_awgn.py``);
+* ``impairments.json`` - phase noise models (TR 38.803 V14.5.0, TR 38.808 V17.0.0), PA models
+  (TR 38.803 Annex A.1), BS RF requirements and EVM windows (TS 38.104 V20.1.0) and UE RF
+  requirements (TS 38.101-1 V20.1.0) (``tools/extract_impairment_tables.py``).
 """
 import json
 import os
@@ -57,3 +60,8 @@ def beam_tables() -> dict:
 @cache
 def adaptation_tables() -> dict:
     return _load("link_adaptation.json")
+
+
+@cache
+def impairment_tables() -> dict:
+    return _load("impairments.json")

@@ -684,3 +684,165 @@ runner('la-run', async () => {
   if (r.error) { kpi('la-kpi', [['Not possible', r.error]]); laClear(); return; }
   ({ loop: laLoop, report: laReport, curves: laCurves, harq: laHarq })[r.what](r);
 });
+
+// --- Link 2.0 module 4 (Link 1.4): hardware impairments ---------------------------------------
+const HW = { tx: '#338ced', rx: '#e76624', both: '#ffffff', no: '#ff6b6b', cpe: '#00a888', sim: '#fbb315', ideal: '#9aa3ae',
+  pa: '#e76624', dpd: '#338ced', lim: '#ff6b6b', comp: '#00a888', none: '#ff6b6b', ptrs: '#fbb315' };
+const hwShow = () => { const w = $('hw-what').value, rapp = $('hw-pa').value === 'rapp';
+  document.querySelectorAll('#hw [data-hw]').forEach(l => {
+    l.style.display = l.dataset.hw.split(' ').includes(w) && (!('rapp' in l.dataset) || rapp) ? '' : 'none'; }); };
+$('hw-what').addEventListener('change', hwShow);
+$('hw-pa').addEventListener('change', () => { const v = $('hw-pa').value;
+  if (v.startsWith('2.1')) $('hw-band').value = 'fr1'; else if (v.startsWith('28')) $('hw-band').value = 'fr2'; hwShow(); });
+hwShow();
+const hwClear = () => ['hw-c1', 'hw-c2', 'hw-c3', 'hw-c4', 'hw-tab'].forEach(id => $(id).innerHTML = '');
+const hwNum = a => a.map(v => (v == null ? NaN : v));
+const hwLine = (name, x0, x1, y, color) => ({ name, x: [x0, x1], y: [y, y], color, dash: true });
+const hwInterp = (xs, ys, x) => { for (let i = 1; i < xs.length; i++) if (xs[i] >= x) { const t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[i - 1] + t * (ys[i] - ys[i - 1]); } return ys[ys.length - 1]; };
+const hwConst = (host, sets) => lineChart(host, { xLabel: 'In-phase', yLabel: 'Quadrature', xRange: [-1.6, 1.6], yRange: [-1.6, 1.6],
+  series: sets.map(([name, z, color]) => ({ name, x: z.re, y: z.im, color, scatter: true })) });
+
+function hwPn(r) {
+  const s = [];
+  if (r.psd.tx) s.push({ name: 'gNB', x: r.f, y: hwNum(r.psd.tx), color: HW.tx });
+  if (r.psd.rx) s.push({ name: 'UE', x: r.f, y: hwNum(r.psd.rx), color: HW.rx });
+  if (r.psd.tx && r.psd.rx) s.push({ name: 'Both', x: r.f, y: hwNum(r.psd_total), color: HW.both, dash: true });
+  $('hw-t1').textContent = `Phase noise L(f) at ${r.fc_ghz} GHz`;
+  lineChart($('hw-c1'), { xLabel: 'Offset from the carrier (Hz)', yLabel: 'dBc/Hz', unit: 'dBc/Hz', xLog: true, series: s });
+  $('hw-t2').textContent = `EVM from phase noise against the subcarrier spacing (lines: theory; dots: ${r.slots} slots simulated at ${r.scs} kHz)`;
+  lineChart($('hw-c2'), { xLabel: 'Subcarrier spacing (kHz)', yLabel: 'EVM (%)', unit: '%', xLog: true, series: [
+    { name: 'No tracking', x: r.sweep.scs, y: r.sweep.no, color: HW.no, markers: true },
+    { name: 'CPE removed', x: r.sweep.scs, y: r.sweep.cpe, color: HW.cpe, markers: true },
+    { name: 'Simulated', x: [r.scs, r.scs, r.scs], y: [r.sim.no, NaN, r.sim.cpe], color: HW.sim, markers: true }] });
+  $('hw-t3').textContent = `Phase over one slot at ${r.scs} kHz, against its DM-RS symbol, and the CPE of each symbol`;
+  lineChart($('hw-c3'), { xLabel: 'Time (µs)', yLabel: 'Phase (degrees)', unit: '°', series: [
+    { name: 'Phase', x: r.trace.t, y: r.trace.phase, color: HW.tx },
+    { name: 'CPE per symbol', x: r.trace.sym_t, y: r.trace.sym_cpe, color: HW.sim, markers: true }] });
+  $('hw-t4').textContent = `${r.scheme} of ${r.slots} slots, equalised on the DM-RS symbol, without tracking and with each symbol's CPE removed`;
+  hwConst($('hw-c4'), [['No tracking', r.const.no, HW.no], ['CPE removed', r.const.cpe, HW.cpe]]);
+  kpi('hw-kpi', [[r.theory.cpe_deg.toFixed(2) + '°', `rms common phase error at ${r.scs} kHz, against the DM-RS symbol`],
+    [r.theory.ici_db.toFixed(1) + ' dB', 'inter-carrier interference: no tracking removes it'],
+    [r.theory.no.toFixed(2) + ' %', `EVM without tracking (theory; simulated ${r.sim.no.toFixed(2)} %)`],
+    [r.theory.cpe.toFixed(2) + ' %', `EVM with the CPE removed (theory; simulated ${r.sim.cpe.toFixed(2)} %)`],
+    [r.rms_deg.toFixed(2) + '°', 'rms phase from 1 kHz to half the sample rate'],
+    [r.n_rb + ' PRBs', `FFT ${r.nfft} at ${r.fs_mhz} MHz`], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('hw-tab').innerHTML = `<table><thead><tr><th>Subcarrier spacing</th><th>rms CPE</th><th>ICI</th><th>EVM, no tracking</th><th>EVM, CPE removed</th></tr></thead><tbody>` +
+    r.sweep.scs.map((v, i) => `<tr><td>${v} kHz</td><td>${r.sweep.cpe_deg[i].toFixed(2)}°</td><td>${r.sweep.ici[i].toFixed(1)} dB</td><td>${r.sweep.no[i].toFixed(2)} %</td><td>${r.sweep.cpe[i].toFixed(2)} %</td></tr>`).join('') +
+    `<tr><td>Models</td><td colspan="4">gNB: ${r.names.tx}; UE: ${r.names.rx}</td></tr></tbody></table>`;
+}
+
+function hwPa(r) {
+  const k = Object.keys(r.res), N = { pa: 'Without DPD', dpd: 'With DPD' };
+  const g = r.am.out[1] / r.am.r[1], top = Math.max(...r.am.out) * 1.05;
+  $('hw-t1').textContent = `AM/AM of the ${r.label}` + (r.memory ? ' (its static curve)' : '');
+  lineChart($('hw-c1'), { xLabel: 'Input amplitude (1 = top of the model range)', yLabel: 'Output amplitude', yRange: [0, top], series: [
+    { name: 'PA', x: r.am.r, y: r.am.out, color: HW.pa },
+    { name: 'Linear', x: [0, top / g], y: [0, top], color: HW.ideal, dash: true },
+    { name: 'Mean input', x: [r.rms_in, r.rms_in], y: [0, top], color: HW.cpe, dash: true },
+    { name: 'Peak (99.99 %)', x: [r.peak_in, r.peak_in], y: [0, top], color: HW.sim, dash: true }] });
+  $('hw-t2').textContent = `Spectrum at ${r.ibo} dB back-off (${r.bw_mhz} MHz carrier, ${r.fs_mhz} MHz sampling)`;
+  lineChart($('hw-c2'), { xLabel: 'Frequency (MHz)', yLabel: 'PSD (dB)', unit: 'dB', yRange: [-90, 5], series: [
+    { name: 'Ideal', x: r.f_mhz, y: r.spec.ideal, color: HW.ideal }, ...k.map(m => ({ name: N[m], x: r.f_mhz, y: r.spec[m], color: HW[m] }))] });
+  const b = r.sweep.ibo, b0 = b[0], b1 = b[b.length - 1];
+  $('hw-t3').textContent = 'Worst ACLR against the back-off';
+  lineChart($('hw-c3'), { xLabel: 'Back-off (dB)', yLabel: 'ACLR (dB)', unit: 'dB', series: [
+    ...k.map(m => ({ name: N[m], x: b, y: r.sweep[m].aclr, color: HW[m], markers: true })),
+    ...(r.limits.aclr != null ? [hwLine(`Limit ${r.limits.aclr} dB`, b0, b1, r.limits.aclr, HW.lim)] : [])] });
+  $('hw-t4').textContent = `${r.scheme} EVM against the back-off (TS 38.104 Annex ${r.band === 'fr2' ? 'C' : 'B'})`;
+  lineChart($('hw-c4'), { xLabel: 'Back-off (dB)', yLabel: 'EVM (%)', unit: '%', series: [
+    ...k.map(m => ({ name: N[m], x: b, y: r.sweep[m].evm, color: HW[m], markers: true })),
+    ...(r.limits.evm != null ? [hwLine(`Limit ${r.limits.evm} %`, b0, b1, r.limits.evm, HW.lim)] : [])] });
+  const ph = v => hwInterp(r.am.r, r.am.phase, v).toFixed(1) + '°';
+  const items = k.map(m => [`${r.res[m].evm.toFixed(2)} % · ${r.res[m].aclr.toFixed(1)} dB`, `${N[m]}: EVM and worst ACLR at ${r.ibo} dB back-off`]);
+  items.push([`${r.limits.evm} % · ${r.limits.aclr == null ? 'n/a' : r.limits.aclr + ' dB'}`, `BS limits for ${r.scheme} (TS 38.104 6.5.2, 6.6.3)`],
+    [r.papr_db.toFixed(1) + ' dB', 'peak-to-average power ratio (99.99 %)'],
+    [ph(r.rms_in) + ' · ' + ph(Math.min(r.peak_in, r.am.r[r.am.r.length - 1])), 'AM/PM at the mean input and at the peak'],
+    [r.saturation.toFixed(3), 'input amplitude where the output saturates'],
+    [`W = ${r.w.w}`, `EVM window in samples (Table ${r.w.table}: ${r.w.w_table} of ${r.w.nfft_table})`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']);
+  kpi('hw-kpi', items);
+  const adj = Object.keys(r.res[k[0]].aclr_all);
+  $('hw-tab').innerHTML = `<table><thead><tr><th>${r.ibo} dB back-off</th><th>EVM</th>${adj.map(a => `<th>ACLR at ${a} MHz</th>`).join('')}</tr></thead><tbody>` +
+    k.map(m => `<tr><td>${N[m]}</td><td>${r.res[m].evm.toFixed(2)} %</td>${adj.map(a => `<td>${r.res[m].aclr_all[a].toFixed(1)} dB</td>`).join('')}</tr>`).join('') +
+    `<tr><td>Back-off sweep</td><td colspan="${adj.length + 1}">` + k.map(m => `${N[m]}: ` + b.map((v, i) => `${v} dB → ${r.sweep[m].evm[i].toFixed(1)} %, ${r.sweep[m].aclr[i].toFixed(1)} dB`).join(' · ')).join('<br>') + '</td></tr></tbody></table>';
+}
+
+function hwRf(r) {
+  $('hw-t1').textContent = `Spectrum with data in the upper half only: image rejection ${r.irr} dB`;
+  lineChart($('hw-c1'), { xLabel: 'Frequency (MHz)', yLabel: 'PSD (dB)', unit: 'dB', yRange: [-80, 5], series: [
+    { name: 'Ideal', x: r.f_mhz, y: r.spec.ideal, color: HW.ideal }, { name: 'IQ + LO', x: r.f_mhz, y: r.spec.imp, color: HW.pa },
+    { name: 'Compensated', x: r.f_mhz, y: r.spec.comp, color: HW.comp }] });
+  $('hw-t2').textContent = '64QAM with IQ imbalance, before and after blind compensation';
+  hwConst($('hw-c2'), [['IQ imbalance', r.const.iq, HW.pa], ['Compensated', r.const.iq_comp, HW.comp]]);
+  $('hw-t3').textContent = `Converter: signal to noise and distortion against the bits (theory at Nyquist rate, and with the ${r.adc.inband_db} dB an oversampled carrier gains)`;
+  lineChart($('hw-c3'), { xLabel: 'Bits per I and Q', yLabel: 'SNDR (dB)', unit: 'dB', series: [
+    { name: 'Theory', x: r.adc.bits, y: r.adc.theory, color: HW.ideal, dash: true },
+    { name: 'Oversampled', x: r.adc.bits, y: r.adc.theory.map(v => v + r.adc.inband_db), color: HW.cpe, dash: true },
+    { name: 'Simulated OFDM', x: r.adc.bits, y: r.adc.sim, color: HW.tx, markers: true }] });
+  $('hw-t4').textContent = `EVM against the frequency error at ${r.fc_ghz} GHz, ${r.scs} kHz: not corrected, and corrected from the cyclic prefix`;
+  lineChart($('hw-c4'), { xLabel: 'Frequency error (ppm)', yLabel: 'EVM (%)', unit: '%', series: [
+    { name: 'Not corrected', x: r.ppm.ppm, y: r.ppm.raw, color: HW.no, markers: true },
+    { name: 'Corrected', x: r.ppm.ppm, y: r.ppm.cfo, color: HW.comp, markers: true }] });
+  const e = r.evm;
+  kpi('hw-kpi', [[r.irr + ' dB', `image rejection (limit ${-r.image_limit[0]} dB above 10 dBm, TS 38.101-1)`],
+    [e.iq.toFixed(2) + ' % → ' + e.iq_comp.toFixed(2) + ' %', 'EVM from IQ imbalance, before and after compensation'],
+    [e.lo.toFixed(2) + ' %', `EVM from LO leakage at ${r.lo_dbc} dBc (limit ${r.leak_limit[0]} dBc above 10 dBm)`],
+    [e.adc.toFixed(2) + ' %', `EVM from a ${r.bits}-bit ADC`],
+    [r.hz + ' Hz', `${r.ppm_sel} ppm at ${r.fc_ghz} GHz (limits: BS ${r.freq_limits.bs_wa} ppm, UE ${r.freq_limits.ue} ppm)`],
+    [e.cfo.toFixed(1) + ' % → ' + e.cfo_corr.toFixed(2) + ' %', 'EVM from that frequency error, before and after correction'],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const rows = [['IQ imbalance', e.iq], ['IQ imbalance, compensated', e.iq_comp], [`LO leakage, ${r.lo_dbc} dBc`, e.lo],
+    [`ADC, ${r.bits} bits`, e.adc], [`Frequency error, ${r.hz} Hz`, e.cfo], ['Frequency error, corrected', e.cfo_corr]];
+  $('hw-tab').innerHTML = '<table><thead><tr><th>Impairment alone (2 slots of 64QAM, 51 PRBs at 30 kHz)</th><th>EVM</th><th>SNR it allows</th></tr></thead><tbody>' +
+    rows.map(([n, v]) => `<tr><td>${n}</td><td>${v.toFixed(2)} %</td><td>${v > 0 ? (-20 * Math.log10(v / 100)).toFixed(1) + ' dB' : '∞'}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function hwBars(host, rows) {        // horizontal bars: EVM of each impairment alone
+  const mx = Math.max(...rows.map(x => x.evm), 1e-9) * 1.1;
+  host.innerHTML = rows.length ? rows.map(x => `<div style="display:flex;align-items:center;gap:10px;margin:8px 0;font-size:14px">
+    <span style="width:190px;flex:none;color:#cfd6df">${x.name}</span>
+    <span style="flex:1;background:#14181d;height:16px;position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:${(100 * x.evm / mx).toFixed(1)}%;background:${x.name === 'All together' ? '#ffffff' : '#338ced'}"></span></span>
+    <span style="width:150px;flex:none;text-align:right;color:#f2f4f7">${x.evm.toFixed(2)} % · ${(-20 * Math.log10(x.evm / 100)).toFixed(1)} dB</span></div>`).join('')
+    : '<p style="color:#9aa3ae">No impairment chosen.</p>';
+}
+
+function hwLink(r) {
+  const K = ['ideal', 'none', 'ptrs', 'both'];
+  const N = { ideal: 'No impairments', none: 'No tracking', ptrs: 'PT-RS', both: 'CFO + PT-RS' };
+  const C = { ideal: HW.ideal, none: HW.none, ptrs: HW.ptrs, both: HW.comp };
+  const lo = 1 / (2 * r.blocks), osc = ([...$('hw-lpn').options].find(o => o.value === r.pn) || { text: r.pn }).text;
+  $('hw-t1').textContent = `Block error rate: MCS ${r.mcs}, ${r.n_rb} PRBs at ${r.scs} kHz, ${r.fc_ghz} GHz`;
+  lineChart($('hw-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1.05],
+    series: K.map(c => ({ name: N[c], x: r.snr, y: r.bler[c].map(v => Math.max(v, lo)), color: C[c], markers: true })) });
+  $('hw-t2').textContent = 'Throughput';
+  lineChart($('hw-c2'), { xLabel: 'SNR (dB)', yLabel: 'Mbit/s', unit: 'Mbit/s', yRange: [0, r.peak_mbps * 1.05],
+    series: K.map(c => ({ name: N[c], x: r.snr, y: r.tput[c], color: C[c], markers: true })) });
+  const raw = K.flatMap(c => r.raw[c]).filter(v => v > 0), rlo = raw.length ? Math.max(1e-6, Math.min(...raw) / 2) : 1e-4;
+  $('hw-t3').textContent = 'Bit errors before decoding';
+  lineChart($('hw-c3'), { xLabel: 'SNR (dB)', yLabel: 'Raw BER', yLog: true, yRange: [rlo, 0.6],
+    series: K.map(c => ({ name: N[c], x: r.snr, y: r.raw[c].map(v => Math.max(v, rlo)), color: C[c], markers: true })) });
+  $('hw-t4').textContent = 'EVM of each impairment alone (no noise, TS 38.104 Annex B) and the SNR it allows';
+  hwBars($('hw-c4'), r.budget);
+  const all = r.budget.length ? r.budget[r.budget.length - 1] : null;
+  const at = c => { const i = r.bler[c].findIndex(v => v <= 0.1); return i < 0 ? `above ${r.snr[r.snr.length - 1]} dB` : `${r.snr[i]} dB`; };
+  kpi('hw-kpi', [[at('ideal'), 'first SNR with at most 10 % block errors, no impairments'], [at('both'), 'the same with impairments, CFO correction and PT-RS'],
+    [at('ptrs'), 'the same with the PT-RS only'], ...(all ? [[(-20 * Math.log10(all.evm / 100)).toFixed(1) + ' dB', `SNR the impairments allow (EVM ${all.evm.toFixed(2)} %)`]] : []),
+    [r.tbs.toLocaleString() + ' bits', `transport block: Qm ${r.qm}, rate ${r.rate}/1024`],
+    [r.ptrs_re + ' REs', `PT-RS per slot in ${r.ptrs_symbols} symbols`], [r.hz + ' Hz', `frequency error: ${r.ppm} ppm of ${r.fc_ghz} GHz`],
+    [r.ms + ' ms', `run time, ${r.blocks} blocks per SNR`], ['Link ' + r.version, 'Propagon Link']]);
+  $('hw-tab').innerHTML = `<table><thead><tr><th>Block error rate</th>${r.snr.map(s => `<th>${s} dB</th>`).join('')}</tr></thead><tbody>` +
+    K.map(c => `<tr><td>${N[c]}</td>${r.bler[c].map(v => `<td>${v.toFixed(2)}</td>`).join('')}</tr>`).join('') +
+    `<tr><td>Chain</td><td colspan="${r.snr.length}">oscillators: ${osc}; gNB PA: ${r.pa === 'none' ? 'ideal' : `${r.pa}, ${r.ibo} dB back-off`}; UE IQ imbalance: ${r.iq ? '0.5 dB, 3°, compensated' : 'none'}; UE ADC: ${r.adc ? r.adc + ' bits' : 'ideal'}; frequency error ${r.ppm} ppm; PT-RS ${r.ptrs_re} REs per slot</td></tr></tbody></table>`;
+}
+
+runner('hw-run', async () => {
+  const r = await linkCall('impairments', { what: $('hw-what').value, pn_tx: $('hw-ptx').value, pn_rx: $('hw-prx').value,
+    fc_ghz: num('hw-fc'), scs_khz: num('hw-scs'), scheme: $('hw-mod').value, pa_model: $('hw-pa').value, memory: $('hw-mem').value === '1',
+    dpd: $('hw-dpd').value, backoff_db: num('hw-ibo'), band: $('hw-band').value, rapp_p: num('hw-rp'),
+    iq_amp_db: num('hw-iqa'), iq_phase_deg: num('hw-iqp'), lo_dbc: num('hw-lo'), adc_bits: num('hw-adc'), ppm: num('hw-ppm'), rf_fc_ghz: num('hw-rfc'),
+    link_fc_ghz: num('hw-lfc'), link_pn: $('hw-lpn').value, link_pa: $('hw-lpa').value, link_ibo: num('hw-libo'), link_dpd: $('hw-ldpd').value === '1',
+    link_iq: $('hw-liq').value === '1', link_adc: num('hw-ladc'), link_ppm: num('hw-lppm'), ptrs_l: num('hw-pl'), ptrs_k: num('hw-pk'),
+    mcs: num('hw-mcs'), n_rb: num('hw-nrb'), blocks: num('hw-nb'), snr_lo: num('hw-slo'), snr_hi: num('hw-shi') });
+  if (r.error) { kpi('hw-kpi', [['Not possible', r.error]]); hwClear(); return; }
+  ({ pn: hwPn, pa: hwPa, rf: hwRf, link: hwLink })[r.what](r);
+});

@@ -87,10 +87,19 @@ Module 3 (Link 1.3), link adaptation and HARQ:
   reports (RI, PMI, wideband and sub-band CQI), MCS selection with an outer loop, HARQ
   timing and combining (chase or incremental redundancy), and :func:`run_adaptive`, the
   slot-by-slot closed loop.
-"""
-__version__ = "1.3.0"
 
-from . import adaptation, conformance  # noqa: F401
+Module 4 (Link 1.4), hardware impairments:
+
+* :mod:`~propagon.link.impairments` - oscillator phase noise (the TR 38.803 and TR 38.808
+  models, Wiener), power amplifiers (the four TR 38.803 PA models, memoryless or with memory,
+  Rapp, Saleh, Ghorbani) with digital predistortion, IQ imbalance and LO leakage, DAC / ADC
+  quantisation, carrier and sampling frequency errors and timing offsets; ACLR and the EVM of
+  TS 38.104 Annexes B and C; PT-RS phase tracking, CFO and IQ compensation; and
+  :func:`run_coded` with ``impairments`` and ``phase_tracking``.
+"""
+__version__ = "1.4.0"
+
+from . import adaptation, conformance, impairments  # noqa: F401
 from .adaptation import (  # noqa: F401
                          AdaptiveResult,
                          CSIFeedback,
@@ -184,6 +193,23 @@ from .estimation import (  # noqa: F401
                          estimate_noise,
                          frequency_correlation,
                          ls_blocks,
+)
+from .impairments import (  # noqa: F401
+                         EVMResult,
+                         Impairments,
+                         PhaseNoise,
+                         PowerAmplifier,
+                         aclr,
+                         cfo_estimate,
+                         correct_cfo,
+                         correct_phase,
+                         evm_limit,
+                         iq_compensate,
+                         iq_imbalance,
+                         measure_evm,
+                         phase_noise_evm,
+                         ptrs_phase,
+                         quantize,
 )
 from .ldpc import (  # noqa: F401
                          LDPCResult,
