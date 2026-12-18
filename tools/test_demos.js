@@ -7,6 +7,7 @@
 //       'pyodide/python_stdlib.zip' 'pyodide/pyodide-lock.json' 'pyodide/package.json'
 //   python -m http.server 8765        # from the repository root
 //   PYODIDE_DIR=/tmp/pyodist/pyodide node tools/test_demos.js [button ids...]
+//   PAGE=link node tools/test_demos.js        # the Propagon Link demos at /link/
 // Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');

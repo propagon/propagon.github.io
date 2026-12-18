@@ -20,7 +20,7 @@
   ];
   const url = it => it.href.startsWith('#') ? (onHome ? it.href : base + (it.k === 'home' ? '' : it.href)) : base + it.href;
   // Extra labels for places that are not swipe stops.
-  const extra = { join: { label: 'Early access', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' }, app: { label: 'Web app', at: 'demos' } };
+  const extra = { join: { label: 'Early access', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' }, app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' } };
 
   extra.system = { label: 'Propagon System', at: 'next' };   // the Propagon System page (/system/)
   const links = [...header.querySelectorAll('.links a[data-nav]')];

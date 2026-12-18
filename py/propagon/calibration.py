@@ -27,7 +27,7 @@ import numpy as np
 from .antenna import AntennaArray, array_gain_db
 from .clusters import generate_clusters
 from .layout import drop_in_hexagon, hex_sites, wraparound_offsets
-from .metrics import circular_angle_spread, rms_delay_spread
+from .metrics import angle_spread_25996, rms_delay_spread
 from .scenarios.tr38901 import LSP_NAMES, car_loss, get_scenario, o2i_loss
 from .simulation import psd_sqrt
 
@@ -219,10 +219,12 @@ def run_calibration(scenario: str = "UMa", fc: float = 6e9, n_ue: int = 2000,
                                  orientation=(0.0, mech, 0.0)) / 10)
         w = pw * (g if antenna_weighting else 1.0)
         out["ds"][u] = rms_delay_spread(tau, w) * 1e9
-        out["asd"][u] = circular_angle_spread(aod, w)
-        out["asa"][u] = circular_angle_spread(aoa, w)
-        out["zsd"][u] = circular_angle_spread(zod, w)
-        out["zsa"][u] = circular_angle_spread(zoa, w)
+        # Table 7.8-2 metric 3: angle spreads "according to circular angle spread
+        # definition of TR 25.996", which the 3GPP reference curves use
+        out["asd"][u] = angle_spread_25996(aod, w)
+        out["asa"][u] = angle_spread_25996(aoa, w)
+        out["zsd"][u] = angle_spread_25996(zod, w)
+        out["zsa"][u] = angle_spread_25996(zoa, w)
     los_frac = float(np.mean(los[np.arange(n_ue), s_site] & ~indoor))
     return CalibrationResult(scenario, fc, coupling, geometry, los_fraction=los_frac,
                              release=release, **out)
