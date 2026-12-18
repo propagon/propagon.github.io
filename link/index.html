@@ -32,14 +32,14 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 1.4 · NR physical layer, MIMO precoding, beam management, link adaptation and hardware impairments</span>
+  <span class="cap">Propagon Link · Link 2.0 · NR physical layer, MIMO precoding, beam management, link adaptation, hardware impairments and link-to-system abstraction</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
 
   <section class="demo" id="roadmap">
     <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions, fourteen modules</h2>
-      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 is complete and Link 2.0 is under way: MIMO precoding shipped as Link 1.1, beam management as Link 1.2, link adaptation with HARQ as Link 1.3 and hardware impairments as Link 1.4. The modules of Link 2.0 ship as Link 1.x releases, and Link 2.0 is tagged when all five are done.</p></div></div>
+      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. Link 1.0 and Link 2.0 are complete: MIMO precoding shipped as Link 1.1, beam management as Link 1.2, link adaptation with HARQ as Link 1.3, hardware impairments as Link 1.4, and the link-to-system abstraction completes Link 2.0 as Link 2.0.0. Link 3.0 is next.</p></div></div>
     <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
@@ -52,7 +52,7 @@
         <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill done">Done · Link 1.2</span></td><td>The SS/PBCH block (PSS, SSS, PBCH DM-RS, TS 38.211 Clause 7.4) with BCH coding and the MIB (TS 38.212 7.1, TS 38.331), candidate SSB positions of Cases A to G (TS 38.213 4.1), complete cell search; beam sweeps P1, P2 and P3 with L1-RSRP measurement and reports (TS 38.215, TS 38.214 5.2.1.4, TS 38.133); hybrid beamforming (OMP, swept beams, sub-connected arrays, quantised phase shifters) and near-field focusing with a polar codebook</td><td><a href="#bm" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>Link adaptation and HARQ</td><td><span class="pill done">Done · Link 1.3</span></td><td>The CQI tables and CSI reference resource of TS 38.214 5.2.2; AWGN reference curves of all 47 MCS and CQI entries; BICM mutual information and MIESM; CSI reports with RI, PMI, wideband and sub-band CQI; MCS selection with an outer loop; HARQ timing (N1, K1) and chase or incremental-redundancy combining; a slot-by-slot closed loop with delayed CSI</td><td><a href="#la" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 2.0</td><td>Hardware impairments</td><td><span class="pill done">Done · Link 1.4</span></td><td>The phase noise models of TR 38.803 and TR 38.808 with CPE and ICI; the power amplifiers of TR 38.803 Annex A (memoryless and with memory) with digital predistortion; IQ imbalance and compensation, LO leakage, low-resolution converters, carrier, clock and timing offsets; EVM as TS 38.104 Annexes B and C measure it, ACLR, and the limits of TS 38.104 and TS 38.101-1; PT-RS phase tracking and frequency correction in coded links</td><td><a href="#hw" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 2.0</td><td>Link-to-system abstraction</td><td><span class="pill plan">Planned</span></td><td>EESM and MIESM effective-SINR tables calibrated on the link simulator, for Propagon System</td><td></td></tr>
+        <tr><td>Link 2.0</td><td>Link-to-system abstraction</td><td><span class="pill done">Done · Link 2.0</span></td><td>MIESM, EESM, capacity and linear effective-SINR mappings with beta calibrated on 70,500 decoded TDL drops; a block error model per code block (every coded bit traced to its resource element by the rate matching of TS 38.212) fitted to the decoder's AWGN curves and checked on 2 to 273 PRBs; HARQ chase combining as the soft buffer adds LLRs and incremental redundancy per circular-buffer position; Propagon System's link abstraction interface</td><td><a href="#ab" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.0</td><td>6G waveforms</td><td><span class="pill plan">Planned</span></td><td>OTFS, AFDM and DFT-s-OFDM variants with sub-THz and high-mobility channels</td><td></td></tr>
         <tr><td>Link 3.0</td><td>Sensing waveforms</td><td><span class="pill plan">Planned</span></td><td>Joint communication and sensing: range, velocity and angle accuracy next to BLER</td><td></td></tr>
         <tr><td>Link 3.0</td><td>Neural receivers</td><td><span class="pill plan">Planned</span></td><td>Trainable receivers on the differentiable channel of Propagon 3.0</td><td></td></tr>
@@ -424,6 +424,40 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="hw-tab"></div>
   </section>
 
+  <section class="demo" id="ab">
+    <div class="demo-head"><div><span class="cap">Link 2.0 · Module 5 · Link-to-system abstraction · Link 2.0.0</span><h2 style="margin-top:8px">The decoder in one number</h2>
+      <p>A system simulation with thousands of users cannot run an LDPC decoder for every block it sends, so it asks a link abstraction: from the SINR of each resource element that carries a transport block, how likely is the block to fail? Propagon Link traces every coded bit of each LDPC code block to the resource element that carries it (rate matching and bit interleaving of TS 38.212 5.4.2), maps each code block's SINRs to one effective SINR, and turns that into an error probability with a model of the finite-length code fitted to its own decoder: a decoder loss and a slope for each modulation and code rate, from the 47 simulated AWGN curves of the MCS and CQI tables. The effective SINR mappings are calibrated on 70,500 fading drops decoded with the same receiver. Retransmissions combine bit by bit: chase combining adds the soft bits of the same symbols received again (worth a little less than adding their SINRs), incremental redundancy adds new parity bits. Choose what to run:
+      <ul>
+        <li><b>One fading drop:</b> a TDL channel over 52 PRBs at 30 kHz (the CSI reference resource) at the mean SINR that puts the calibrated MIESM where you choose relative to the MCS's 10 % point: the SINR of every subcarrier, the effective SINR and block error rate each mapping gives, the effective SINR of each code block, and transport blocks decoded live on the same drop to compare.</li>
+        <li><b>Block length on AWGN:</b> one MCS on allocations from 2 to 273 PRBs. Short blocks need more SNR and fall off more slowly; blocks with many code blocks need a little more again. The model against the decoder at each size.</li>
+        <li><b>Fading calibration:</b> how well each mapping (MIESM, EESM, capacity, linear average) predicts the decoder on frequency-selective drops, and the calibration factor beta of each one, from the shipped calibration.</li>
+        <li><b>HARQ:</b> block errors after each transmission with chase combining and with incremental redundancy (a protograph EXIT analysis of the LDPC code), and the model against the decoder: a first transmission that failed and its retransmission at another SNR, both at one SNR, and both on fading drops.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Run<select id="ab-what"><option value="esm" selected>One fading drop</option><option value="awgn">Block length on AWGN</option><option value="fading">Fading calibration</option><option value="harq">HARQ</option></select></label>
+      <label>MCS table<select id="ab-mt"><option value="qam64" selected>64QAM (Table 1)</option><option value="qam256">256QAM (Table 2)</option><option value="qam64LowSE">Low SE (Table 3)</option><option value="qam1024">1024QAM (Table 4)</option></select></label>
+      <label>MCS<input id="ab-mcs" type="number" value="12" min="0" max="28" step="1"></label>
+      <label data-ab="esm">Channel<select id="ab-model"><option value="TDL-A,30">TDL-A 30 ns</option><option value="TDL-B,100">TDL-B 100 ns</option><option value="TDL-C,300" selected>TDL-C 300 ns</option><option value="TDL-C,1000">TDL-C 1000 ns</option><option value="TDL-D,100">TDL-D 100 ns (LOS)</option></select></label>
+      <label data-ab="esm">Speed (km/h)<input id="ab-v" type="number" value="3" min="0" max="500" step="10"></label>
+      <label data-ab="esm">UE antennas<select id="ab-rx"><option value="1" selected>1</option><option value="2">2 (MRC)</option></select></label>
+      <label data-ab="esm">MIESM above the 10 % point (dB)<input id="ab-s" type="number" value="0" min="-3" max="3" step="0.25"></label>
+      <label data-ab="esm">Blocks to decode<input id="ab-nb" type="number" value="20" min="0" max="60" step="10"></label>
+      <label data-ab="esm">Drop<input id="ab-seed" type="number" value="1" min="1" max="999" step="1"></label>
+      <label data-ab="harq">First transmission<select id="ab-first"><option value="-1" selected>1 dB below the 10 % point</option><option value="-3">3 dB below the 10 % point</option></select></label>
+      <button class="btn" type="button" id="ab-run">Run</button>
+    </div>
+    <div class="kpis" id="ab-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ab-t1">SINR of each subcarrier</h4><div id="ab-c1"></div></div>
+      <div class="card"><h4 id="ab-t2">Where each mapping lands on the AWGN curve</h4><div id="ab-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ab-t3">Block error rate on this drop</h4><div id="ab-c3"></div></div>
+      <div class="card"><h4 id="ab-t4">Each code block</h4><div id="ab-c4"></div></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="ab-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
@@ -700,6 +734,39 @@ r = L.run_coded(L.Carrier(n_rb=66, scs_khz=120), 27, "qam64", [20, 24, 28], pdsc
         <li><strong>EVM.</strong> <code>measure_evm</code> follows TS 38.104 Annexes B and C: per slot the frequency offset and common phase removed, the FFT at both ends of the window W centred on each symbol's own cyclic prefix, a zero-forcing equalizer from the DM-RS averaged over the slots and smoothed over 19 subcarriers, and the larger of the two EVMs. It reads 3.16 % at 30 dB SNR, recovers a frequency offset exactly, and stays at zero with window ramps that end before W.</li>
         <li><strong>What it does to a link</strong> (example 9; 28 GHz downlink, 66 PRBs at 120 kHz, MCS 27 = 64QAM at rate 910/1024, LS estimation, one DM-RS and a PT-RS in every symbol; TR 38.803 example 2 oscillators, the 28 GHz CMOS PA at 12 dB with predistortion, 0.5 dB and 3 degree receiver IQ imbalance with compensation, an 8-bit ADC and 0.1 ppm). Without impairments the blocks get through from 22 dB. With them and no tracking none does up to 28 dB; the PT-RS alone brings the block error rate to 30 % at 28 dB, and removing the frequency offset first to 15 % at 24 dB and none at 28 dB.</li>
         <li><strong>Checks.</strong> 13 tests: the tables; the phase noise spectra against the values the reports give (example 1 floor, example 2 at 1 MHz for UE and BS, set 2, the 5 dB UE margin of set 1, Wiener) and the generated sequences against them; OFDM EVM from phase noise against the theory; the compression of each PA at |x| = 0.8 against TR 38.803; monotone AM/AM, normalisation, EVM falling with back-off, the memory models against the memoryless ones; ACLR against its limits and with predistortion; IQ image, LO leakage, quantizers against Max's tables; frequency and clock offsets; the EVM measurement of Annex B; PT-RS phase tracking; the chain; and coded links where PT-RS tracking and frequency correction lower the errors.</li>
+      </ul>
+      <h3>Link-to-system abstraction (Link 2.0 module 5, Link 2.0.0)</h3>
+<pre><code>from fractions import Fraction
+from propagon import link as L
+
+m = L.L2SModel()                                  # MIESM, beta calibrated on fading drops
+R = Fraction(434, 1024)                           # MCS 12 of the 64QAM table: 16QAM
+m.threshold(4, R)                                 # AWGN SNR (dB) for 10 % BLER on 52 PRBs: 4.99
+m.threshold(4, R, n_re=216)                       # on 2 PRBs (the TS 38.214 TBS for 216 REs)
+m.effective_sinr(sinr_db, 4, R)                   # one AWGN-equivalent SINR (dB) for many
+m.bler(5.0, 4, R, n_re=2808, layers=2)            # BLER at an effective SINR, any allocation
+
+# the SINR of every RE of a transmission -&gt; each code block and the transport block
+b = m.transmit(sinr_db, 6, Fraction(666, 1024))   # (n_re,) or (n_re, layers), frequency first
+b.cb_sinr_db, b.cb_bler, b.bler, b.tbs
+b2 = m.transmit(sinr2_db, 6, previous=b, rv=2)    # retransmission: IR (rv 2) or chase (rv 0)
+b2.bler, b2.conditional_bler                      # after combining; given that b failed
+
+L.esm(sinr_db, "eesm", qm=6, beta=24.9)           # the mappings on their own
+la = L.system_abstraction(table=2)                # Propagon System's LinkAbstraction</code></pre>
+      <ul>
+        <li><strong>What it is for.</strong> A system-level simulation cannot run the LDPC decoder for every transport block of every user, so Link 2.0.0 gives it a model of the decoder: from the SINR of every resource element of a transmission, the error probability of each code block and of the transport block, with HARQ. The model is fitted to Propagon Link's own receiver (max-log demapper, layered belief propagation with 20 iterations) and checked against it.</li>
+        <li><strong>Mappings.</strong> <code>esm</code>: MIESM, β I<sup>-1</sup>(mean I(SINR/β)) with the BICM mutual information of the NR constellation; EESM, −β ln mean exp(−SINR/β); capacity, 2<sup>mean log<sub>2</sub>(1+SINR)</sup> − 1; and the linear mean.</li>
+        <li><strong>Code blocks.</strong> The segmentation, base graph, lifting size, filler bits and rate matching of TS 38.212 (5.2.2, 5.3.2, 5.4.2) trace every rate-matched bit of every code block to its position in the circular buffer, its symbol and its bit level; layers follow TS 38.211 7.3.1.3 and the resource elements fill frequency first. Each code block gets the effective SINR of its own resource elements, so a fade over a third of the band can fail one code block of three.</li>
+        <li><strong>Error probability.</strong> The normal approximation of a code with n received coded bits and K' information bits on the BICM bit channel, P<sub>cb</sub> = Q((n I(s − δ) − K' + log<sub>2</sub>(n)/2) / (κ √(n V(s − δ)))), with a decoder loss δ (0.43 to 0.83 dB) and a slope factor κ (0.91 to 1.64) for each modulation and code rate, fitted by maximum likelihood to every simulated point of the 47 AWGN curves of Link 1.3; their 10 % points come back within 0.06 dB. The transport block fails when any code block fails; a code block whose information bits cannot be reached from the positions received fails for certain.</li>
+        <li><strong>Fading calibration.</strong> 70,500 static drops of TR 38.901 TDL-A, B, C and D (30 to 1000 ns, one or two receive antennas with maximum-ratio combining, 52 PRBs at 30 kHz), 1,500 for each of the 47 modulation and code rates near its 10 % point, decoded with code-block outcomes. β of MIESM is 0.97, 1.00, 0.95, 0.94 and 0.91 for QPSK to 1024QAM and of EESM 1.46, 4.90, 24.9, 98.2 and 418 (the model uses a line over the code rate per modulation). The shift of each mapping's effective SINR that best explains the decoder's outcomes, median (largest) over the 47: MIESM +0.01 (0.05) dB with no random error left; EESM with β per code rate +0.02 (0.13) dB, with one β per modulation −0.04 (0.55) dB and a 0.07 (0.33) dB random error; the capacity mapping −0.17 (0.95) dB and the linear average −0.73 (1.21) dB, both with random errors up to 1.55 dB.</li>
+        <li><strong>Allocation size.</strong> 60 decoder checks (12 MCS on 2, 6, 24, 106 and 273 PRBs): within 0.18 dB for transport blocks of 1,000 bits or more and within 0.15 dB from 300 bits; below 300 bits 0.2 to 0.7 dB optimistic, most for QPSK at the lowest code rates. One 52-PRB curve for every size instead is off by 0.92 dB rms and up to 5.8 dB.</li>
+        <li><strong>HARQ, chase combining.</strong> The soft buffer adds the max-log LLRs of each symbol received again, which carries less than adding the SINRs wherever the LLRs of 16QAM and higher are not linear in the received value: up to 0.65 dB at equal SINRs in the waterfall of each modulation, nothing for QPSK (<code>chase_sinr</code>, tabulated by Gauss-Hermite quadrature).</li>
+        <li><strong>HARQ, incremental redundancy.</strong> A retransmission with another redundancy version brings mostly parity bits of the extension part of the LDPC base graph, which belief propagation can only use through their parity checks, and at the low SNRs where retransmissions decode the max-log LLRs of 16QAM and up carry up to 9 % (16QAM) to 16 % (1024QAM) less than exact ones: averaging the information over the received positions is up to 1.9 dB optimistic. Link 2.0.0 runs a protograph EXIT analysis of the base graph instead (Liva and Chiani, IEEE Globecom 2007), with the max-log information of every circular-buffer position: the code block's effective SINR is the SINR at which its first transmission alone would leave the decoder the same margin. A change of modulation or allocation between transmissions works the same way. <code>conditional_bler</code> is the probability that the combined decoding fails given that the earlier ones did.</li>
+        <li><strong>HARQ checks against the decoder</strong> (52 PRBs, 7 MCS from QPSK 308/1024 to 1024QAM 853/1024, 300 transport blocks per point). A first transmission 1 or 3 dB short of its 10 % point and a retransmission at another SNR (28 checks): chase within 0.18 dB, incremental redundancy within 0.39 dB in the retransmission's SNR (0.14 dB of effective SINR). Both transmissions at one SNR (14 checks): within 0.03 dB (chase) and 0.12 dB (incremental redundancy). Both on their own fading drops at the same mean SNR (14 checks): the model predicts 881 blocks failing both with chase combining where the decoder failed 879, and 949 against 963 with incremental redundancy; the SINR shift that would make each check agree is within 0.09 dB (chase) and 0.06 dB (incremental redundancy).</li>
+        <li><strong>MIMO.</strong> Pass the SINR of every resource element and layer after detection, shape (n_re, layers). On 200 drops of a 2 × 2 TDL-B channel with two layers and MMSE detection, 16QAM 616/1024 around its 10 % point, the decoder failed 49.5 % of the transport blocks and the model predicted 48.8 %.</li>
+        <li><strong>Speed.</strong> About 0.1 ms per error rate once an allocation's code-block geometry is cached, 0.4 ms for a transmission with the SINR of every resource element on 52 PRBs, about 20 ms (AWGN) or 30 ms per code block (fading) for incremental redundancy; 2 to 3 times longer in the browser.</li>
+        <li><strong>Propagon System.</strong> <code>system_abstraction(table)</code> returns Propagon System's <code>LinkAbstraction</code> backed by this model: effective SINR with β per modulation, block error rates for any TBS and number of resource elements, and the AWGN thresholds of every MCS, so its MCS selection and schedulers use the calibrated model unchanged.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

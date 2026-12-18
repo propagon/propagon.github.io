@@ -847,3 +847,168 @@ runner('hw-run', async () => {
   if (r.error) { kpi('hw-kpi', [['Not possible', r.error]]); hwClear(); return; }
   ({ pn: hwPn, pa: hwPa, rf: hwRf, link: hwLink })[r.what](r);
 });
+
+// --- Link 2.0 module 5 (Link 2.0.0): link-to-system abstraction -----------------------------------
+const AB = { miesm: '#338ced', miesm1: '#9cc7f5', eesm: '#e76624', capacity: '#00a888', linear: '#9aa3ae', live: '#ffffff',
+  chase: '#e76624', ir: '#338ced', awgn: '#fbb315' };
+const AB_KEY = { 'MIESM': 'miesm', 'MIESM, beta 1': 'miesm1', 'EESM': 'eesm', 'Capacity': 'capacity', 'Linear average': 'linear' };
+const AB_Q = { 1: 'π/2-BPSK', 2: 'QPSK', 4: '16QAM', 6: '64QAM', 8: '256QAM', 10: '1024QAM' };
+const abShow = () => { const w = $('ab-what').value;
+  document.querySelectorAll('#ab [data-ab]').forEach(l => { l.style.display = l.dataset.ab.split(' ').includes(w) ? '' : 'none'; }); };
+$('ab-what').addEventListener('change', abShow); abShow();
+const abClear = () => ['ab-c1', 'ab-c2', 'ab-c3', 'ab-c4', 'ab-tab'].forEach(id => $(id).innerHTML = '');
+const abPos = a => a.map(v => (v > 0 ? v : NaN));
+const abPct = v => (v == null ? 'n/a' : v < 0.001 && v > 0 ? v.toExponential(1) : (100 * v).toFixed(1) + ' %');
+const abMcs = r => `MCS ${r.mcs} (${r.table}): ${AB_Q[r.qm]}, rate ${r.rate}/1024`;
+
+function abEsm(r) {
+  const n = r.sinr.length, f = r.f;
+  $('ab-t1').textContent = `SINR of each subcarrier, ${r.channel.replace(',', ' ')} ns, ${r.speed} km/h, ${r.rx} antenna${r.rx > 1 ? 's' : ''}`;
+  const line = (row, key) => ({ name: `${row.name}: ${row.esm.toFixed(2)} dB`, x: [f[0], f[f.length - 1]], y: [row.esm, row.esm], color: AB[key], dash: true });
+  lineChart($('ab-c1'), { xLabel: 'Frequency (MHz)', yLabel: 'SINR (dB)', unit: 'dB', series: [
+    { name: 'First data symbol', x: f, y: r.sinr[0], color: '#cfd6df' },
+    ...(r.speed > 0 ? [{ name: 'Last data symbol', x: f, y: r.sinr[n - 1], color: '#68717d' }] : []),
+    ...r.rows.filter(x => x.name !== 'MIESM, beta 1').map(x => line(x, AB_KEY[x.name]))] });
+  $('ab-t2').textContent = `Where each mapping lands on the AWGN curve of ${AB_Q[r.qm]} ${r.rate}/1024 (52 PRBs)`;
+  const lo = 1e-4;
+  const ser = [{ name: 'AWGN (model)', x: r.grid, y: abPos(r.awgn), color: AB.awgn }];
+  r.rows.forEach(x => ser.push({ name: x.name, x: [x.esm], y: [Math.max(x.bler, lo)], scatter: true, color: AB[AB_KEY[x.name]] }));
+  if (r.live) ser.push({ name: `Decoded on this drop: ${abPct(r.live.bler)}`, x: [r.grid[0], r.grid[r.grid.length - 1]],
+    y: [Math.max(r.live.bler, lo), Math.max(r.live.bler, lo)], color: AB.live, dash: true });
+  lineChart($('ab-c2'), { xLabel: 'Effective SINR (dB)', yLabel: 'Block error rate', yLog: true, yRange: [lo, 1.05], series: ser });
+  $('ab-t3').textContent = 'Block error rate on this drop against its mean SINR';
+  const s3 = r.rows.map(x => ({ name: x.name, x: r.shifts, y: abPos(r.sweep[x.name]), color: AB[AB_KEY[x.name]], dash: x.name === 'MIESM, beta 1' }));
+  if (r.live) s3.push({ name: `Decoded (${r.live.n} blocks)`, x: [r.snr], y: [Math.max(r.live.bler, lo)], scatter: true, color: AB.live });
+  lineChart($('ab-c3'), { xLabel: 'Mean SINR of the drop (dB)', yLabel: 'Block error rate', yLog: true, yRange: [lo, 1.05], series: s3 });
+  $('ab-t4').textContent = `Each of the ${r.C} code block${r.C > 1 ? 's' : ''}: error probability (MIESM) and decoded`;
+  const k = r.cb_sinr.map((_, i) => i + 1);
+  lineChart($('ab-c4'), { xLabel: 'Code block', yLabel: 'Error probability', yRange: [0, 1.05], xRange: [0.5, r.C + 0.5], series: [
+    { name: 'Model', x: k, y: r.cb_bler, stems: true, color: AB.miesm },
+    ...(r.live ? [{ name: 'Decoded', x: k, y: r.live.cb, scatter: true, color: AB.live }] : [])] });
+  const m = r.rows[0];
+  kpi('ab-kpi', [[m.esm.toFixed(2) + ' dB', `MIESM effective SINR (beta ${m.beta.toFixed(2)}) at a mean SINR of ${r.snr} dB`],
+    [abPct(m.bler), 'block error rate the model predicts'],
+    ...(r.live ? [[abPct(r.live.bler), `decoded: ${r.live.errors} of ${r.live.n} blocks failed`]] : []),
+    [r.thr.toFixed(2) + ' dB', `${abMcs(r)} reaches 10 % on AWGN`], [r.tbs.toLocaleString() + ' bits', `TBS, ${r.C} code block${r.C > 1 ? 's' : ''}, 52 PRBs`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('ab-tab').innerHTML = `<table><thead><tr><th>Mapping</th><th>beta</th><th>Effective SINR (dB)</th><th>Predicted block error rate</th></tr></thead><tbody>` +
+    r.rows.map(x => `<tr><td>${x.name}</td><td>${['Capacity', 'Linear average'].includes(x.name) ? '–' : x.beta.toFixed(3)}</td><td>${x.esm.toFixed(2)}</td><td>${abPct(x.bler)}</td></tr>`).join('') +
+    (r.live ? `<tr><td>Decoded on this drop</td><td></td><td></td><td>${abPct(r.live.bler)} (${r.live.errors} of ${r.live.n})</td></tr>` : '') +
+    `<tr><td>Code blocks (MIESM)</td><td colspan="3">${r.cb_sinr.map((s, i) => `${i + 1}: ${s.toFixed(2)} dB, ${abPct(r.cb_bler[i])}`).join(' · ')}</td></tr></tbody></table>`;
+}
+
+function abAwgn(r) {
+  const col = { 2: '#ff6b6b', 6: '#fbb315', 24: '#00a888', 52: '#338ced', 106: '#9b8cff', 273: '#cfd6df' };
+  $('ab-t1').textContent = `${abMcs(r)} on AWGN: the model on six allocations`;
+  const ser = r.sizes.map(n => ({ name: n + ' PRBs', x: r.grid, y: abPos(r.curves[n]), color: col[n] }));
+  if (r.ship) ser.push({ name: '52 PRBs, decoder', x: r.ship.snr, y: abPos(r.ship.bler), scatter: true, color: col[52] });
+  r.checks.forEach(c => ser.push({ name: c.n + ' PRBs, decoder', x: c.snr, y: abPos(c.bler), scatter: true, color: col[c.n] || '#ffffff' }));
+  lineChart($('ab-c1'), { xLabel: 'SNR (dB)', yLabel: 'Block error rate', yLog: true, yRange: [1e-3, 1.05], series: ser });
+  $('ab-t2').textContent = 'SNR for 10 % block errors against the allocation';
+  lineChart($('ab-c2'), { xLabel: 'PRBs', yLabel: 'SNR (dB)', unit: 'dB', xLog: true, series: [
+    { name: 'Model', x: r.prbs, y: r.line, color: AB.miesm, markers: true },
+    { name: 'One curve for every size', x: [r.prbs[0], r.prbs[r.prbs.length - 1]], y: [r.thr52, r.thr52], color: AB.linear, dash: true },
+    ...(r.checks.length || r.ship ? [{ name: 'Decoder', x: [...(r.ship ? [52] : []), ...r.checks.map(c => c.n)],
+      y: [...(r.ship ? [r.ship.thr] : []), ...r.checks.map(c => c.sim)], scatter: true, color: AB.live }] : [])] });
+  const qs = Object.keys(r.params), mc = ['#338ced', '#e76624', '#00a888', '#fbb315', '#9b8cff'];
+  $('ab-t3').textContent = 'Decoder loss fitted to each AWGN curve';
+  lineChart($('ab-c3'), { xLabel: 'Code rate × 1024', yLabel: 'Loss (dB)', unit: 'dB', series: qs.map((q, i) => ({
+    name: AB_Q[q], x: r.params[q].rate, y: r.params[q].delta, color: mc[i], markers: true })) });
+  $('ab-t4').textContent = 'Slope factor fitted to each AWGN curve (1 = the normal approximation)';
+  lineChart($('ab-c4'), { xLabel: 'Code rate × 1024', yLabel: 'Slope factor', series: qs.map((q, i) => ({
+    name: AB_Q[q], x: r.params[q].rate, y: r.params[q].kappa, color: mc[i], markers: true })) });
+  const S = r.summary;
+  kpi('ab-kpi', [[r.delta.toFixed(2) + ' dB', `decoder loss of ${abMcs(r)}`], [r.kappa.toFixed(2), 'slope factor'],
+    [r.thr52.toFixed(2) + ' dB', '10 % on 52 PRBs (model)' + (r.ship ? `; decoder ${r.ship.thr.toFixed(2)} dB` : '')],
+    [S.model.rms.toFixed(2) + ' dB', `model against the decoder on ${S.n} other allocations (rms; max ${S.model.max_abs.toFixed(2)})`],
+    [S.curve.rms.toFixed(2) + ' dB', `the 52-PRB curve used for every size (rms; max ${S.curve.max_abs.toFixed(2)})`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const rows = r.checks.map(c => `<tr><td>${c.n}</td><td>${c.tbs.toLocaleString()}</td><td>${c.C}</td><td>${c.sim.toFixed(2)}</td><td>${c.model.toFixed(2)}</td><td>${(c.model - c.sim >= 0 ? '+' : '') + (c.model - c.sim).toFixed(2)}</td><td>${(r.thr52 - c.sim >= 0 ? '+' : '') + (r.thr52 - c.sim).toFixed(2)}</td></tr>`);
+  $('ab-tab').innerHTML = rows.length ? `<table><thead><tr><th>PRBs</th><th>TBS</th><th>Code blocks</th><th>Decoder, 10 % (dB)</th><th>Model (dB)</th><th>Model error</th><th>52-PRB curve error</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+    : `<p>The decoder was checked on other allocations for 12 MCS (QPSK 30, 120, 308, 602; 16QAM 378, 553; 64QAM 466, 666, 873; 256QAM 711, 885; 1024QAM 853 per 1024). Pick one of them to see the checks.</p>`;
+}
+
+function abFading(r) {
+  const e = r.entry, A = e.acc, lo = 1e-3;
+  const M = [['miesm', 'MIESM'], ['eesm', 'EESM'], ['capacity', 'Capacity'], ['linear', 'Linear average']];
+  $('ab-t1').textContent = `${AB_Q[e.qm]} ${e.rate}/1024 on ${e.drops} fading drops: block errors against the effective SINR`;
+  const ser = [{ name: 'AWGN (model)', x: r.x, y: abPos(r.awgn), color: AB.awgn }];
+  M.forEach(([k, name]) => { const b = A[k].bins.filter(v => v[1] >= 20);
+    ser.push({ name, x: b.map(v => v[0]), y: b.map(v => Math.max(v[2] / v[1], lo)), markers: true, color: AB[k] }); });
+  lineChart($('ab-c1'), { xLabel: 'Effective SINR minus the AWGN 10 % point (dB)', yLabel: 'Block error rate', yLog: true, yRange: [lo, 1.05], series: ser });
+  const qs = Object.keys(r.betas), mc = ['#338ced', '#e76624', '#00a888', '#fbb315', '#9b8cff'];
+  const lineOf = (m, q) => { const [a, b] = r.lines[m][q], x = r.betas[q].rate; const x0 = Math.min(...x), x1 = Math.max(...x);
+    return { x: [x0, x1], y: [Math.exp(a + b * x0 / 1024), Math.exp(a + b * x1 / 1024)] }; };
+  $('ab-t2').textContent = 'EESM beta: each MCS (dots) and the line the model uses';
+  lineChart($('ab-c2'), { xLabel: 'Code rate × 1024', yLabel: 'beta', yLog: true, series: qs.flatMap((q, i) => [
+    { name: AB_Q[q], x: r.betas[q].rate, y: r.betas[q].eesm, scatter: true, color: mc[i] }, { name: AB_Q[q] + ' line', ...lineOf('eesm', q), color: mc[i] }]) });
+  $('ab-t3').textContent = 'MIESM beta: each MCS (dots) and the line the model uses';
+  lineChart($('ab-c3'), { xLabel: 'Code rate × 1024', yLabel: 'beta', yRange: [0, 2.5], series: qs.flatMap((q, i) => [
+    { name: AB_Q[q], x: r.betas[q].rate, y: r.betas[q].miesm, scatter: true, color: mc[i] }, { name: AB_Q[q] + ' line', ...lineOf('miesm', q), color: mc[i] }]) });
+  $('ab-t4').textContent = `Spread of each mapping for ${AB_Q[e.qm]}: the random dB error that explains the decoder's outcomes`;
+  lineChart($('ab-c4'), { xLabel: 'Code rate × 1024', yLabel: 'Spread (dB)', unit: 'dB', series: M.map(([k, name]) => ({
+    name, x: r.spread[k].rate, y: r.spread[k].sigma, color: AB[k], markers: true })) });
+  const md = r.median;
+  kpi('ab-kpi', [[md.miesm.sigma.toFixed(2) + ' dB', 'spread of calibrated MIESM (median of 47 MCS)'], [md.eesm.sigma.toFixed(2) + ' dB', 'calibrated EESM'],
+    [md.capacity.sigma.toFixed(2) + ' dB', 'capacity mapping'], [md.linear.sigma.toFixed(2) + ' dB', `linear average (and ${md.linear.bias.toFixed(2)} dB bias)`],
+    [e.beta.miesm.toFixed(3) + ' · ' + e.beta.eesm.toFixed(2), `beta of MIESM · EESM for ${AB_Q[e.qm]} ${e.rate}/1024`],
+    [r.total_drops.toLocaleString() + ' drops', `decoded: TDL-A/B/C/D, ${r.settings.delay_spreads_ns.join(', ')} ns, 1 or 2 antennas`],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const nm = { miesm: 'MIESM, beta per MCS', miesm_qm: 'MIESM, beta per modulation', miesm_beta1: 'MIESM, beta 1', eesm: 'EESM, beta per MCS',
+    eesm_qm: 'EESM, beta per modulation', capacity: 'Capacity', linear: 'Linear average' };
+  const bq = k => (k.startsWith('miesm') ? (k === 'miesm_beta1' ? 1 : k === 'miesm_qm' ? r.per_qm[e.qm].miesm : e.beta.miesm)
+    : k.startsWith('eesm') ? (k === 'eesm_qm' ? r.per_qm[e.qm].eesm : e.beta.eesm) : null);
+  $('ab-tab').innerHTML = `<table><thead><tr><th>${AB_Q[e.qm]} ${e.rate}/1024, ${e.drops} drops, ${e.errors} failed</th><th>beta</th><th>Bias (dB)</th><th>Spread (dB)</th><th>Log-likelihood</th></tr></thead><tbody>` +
+    Object.keys(nm).map(k => `<tr><td>${nm[k]}</td><td>${bq(k) == null ? '–' : bq(k).toFixed(3)}</td><td>${(A[k].bias_db >= 0 ? '+' : '') + A[k].bias_db.toFixed(2)}</td><td>${A[k].sigma_db.toFixed(2)}</td><td>${A[k].loglik_tb.toFixed(1)}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function abHarq(r) {
+  const g = r.grid, lo = 1e-4, nm = m => (m === 'ir' ? 'IR' : 'Chase');
+  $('ab-t1').textContent = `${abMcs(r)}: block errors after each transmission, every one at the same SNR`;
+  const ser = [{ name: '1 transmission', x: g, y: abPos(r.res.ir.after[0]), color: '#cfd6df' }];
+  [1, 2, 3].forEach(k => { ser.push({ name: `Chase, ${k + 1}`, x: g, y: abPos(r.res.chase.after[k]), color: AB.chase, dash: true });
+    ser.push({ name: `IR, ${k + 1}`, x: g, y: abPos(r.res.ir.after[k]), color: AB.ir }); });
+  r.equal.forEach(e => ser.push({ name: `${nm(e.mode)}, 2, decoder`, x: e.snr, y: e.sim.map(v => Math.max(v, lo)), scatter: true, color: AB[e.mode] }));
+  lineChart($('ab-c1'), { xLabel: 'SNR of each transmission (dB)', yLabel: 'Block error rate', yLog: true, yRange: [lo, 1.05], series: ser });
+  const ck = r.checks.filter(c => c.first_offset_db === r.first);
+  $('ab-t2').textContent = ck.length ? `A retransmission after a failed first one at ${ck[0].first_snr_db.toFixed(2)} dB: model and decoder`
+    : 'Checks against the decoder exist for QPSK 308 and 602, 16QAM 553, 64QAM 666 and 873, 256QAM 797, 1024QAM 853 (per 1024)';
+  if (ck.length) lineChart($('ab-c2'), { xLabel: 'SNR of the retransmission (dB)', yLabel: 'Block error rate after combining', yLog: true, yRange: [3e-3, 1.05],
+    series: ck.flatMap(c => [{ name: nm(c.mode) + ', model', x: c.snr2_db, y: abPos(c.bler_combined_model), color: AB[c.mode] },
+      { name: nm(c.mode) + ', decoder', x: c.snr2_db, y: abPos(c.bler_combined_sim), scatter: true, color: AB[c.mode] }]) });
+  else $('ab-c2').innerHTML = '';
+  $('ab-t3').textContent = 'Coded bits received after each transmission (all code blocks)';
+  const k4 = [1, 2, 3, 4];
+  lineChart($('ab-c3'), { xLabel: 'Transmissions', yLabel: 'Distinct coded bits', xRange: [0.6, 4.4], series: [
+    { name: 'Chase', x: k4, y: r.res.chase.bits, color: AB.chase, markers: true }, { name: 'IR (rv 0, 2, 3, 1)', x: k4, y: r.res.ir.bits, color: AB.ir, markers: true }] });
+  $('ab-t4').textContent = 'All checks: SNR for 10 % after two transmissions, model against decoder';
+  const ok = c => c.sim != null && isFinite(c.sim), all = r.all.filter(ok), eq = r.all_equal.filter(ok);
+  const xs = [...all, ...eq].map(c => c.sim), lim = [Math.min(...xs) - 1, Math.max(...xs) + 1];
+  const pick = (L, m) => ({ x: L.filter(c => c.mode === m).map(c => c.sim), y: L.filter(c => c.mode === m).map(c => c.model) });
+  lineChart($('ab-c4'), { xLabel: 'Decoder (dB)', yLabel: 'Model (dB)', unit: 'dB', xRange: lim, yRange: lim, series: [
+    { name: 'Equal', x: lim, y: lim, color: '#68717d', dash: true },
+    { name: 'Chase, retransmission at another SNR', ...pick(all, 'chase'), scatter: true, color: AB.chase },
+    { name: 'IR, retransmission at another SNR', ...pick(all, 'ir'), scatter: true, color: AB.ir },
+    { name: 'Chase, both at one SNR', ...pick(eq, 'chase'), scatter: true, color: '#fbb315' },
+    { name: 'IR, both at one SNR', ...pick(eq, 'ir'), scatter: true, color: '#9b8cff' }] });
+  const S = r.summary, mx = (m, k) => (S[m][k] ? S[m][k].max_abs.toFixed(2) + ' dB' : 'n/a');
+  kpi('ab-kpi', [[r.thr.toFixed(2) + ' dB', `${abMcs(r)}: 10 % with one transmission`],
+    [mx('chase', 'equal') + ' · ' + mx('ir', 'equal'), 'largest model error, both transmissions at one SNR: chase · IR'],
+    [S.chase.retx.model_error_db.max_abs.toFixed(2) + ' dB', 'chase: largest error for a retransmission at another SNR'],
+    [S.ir.retx.effective_sinr_error_db.max_abs.toFixed(2) + ' dB', `IR: largest error in effective SINR for a retransmission at another SNR (${S.ir.retx.model_error_db.max_abs.toFixed(1)} dB in its SNR)`],
+    [mx('chase', 'fading') + ' · ' + mx('ir', 'fading'), 'on fading drops: largest SINR shift that would match the decoder, chase · IR'],
+    [r.tbs.toLocaleString() + ' bits', `TBS on ${r.G.toLocaleString()} coded bits (52 PRBs)`], [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const rows = r.checks.map(c => `<tr><td>${c.mode === 'ir' ? 'IR, rv 2' : 'Chase, rv 0'}</td><td>first at ${c.first_snr_db.toFixed(2)} dB (${c.first_offset_db} dB), AWGN</td><td>${abPct(c.bler_first_sim)} · ${abPct(c.bler_first_model)}</td><td>10 % at ${c.threshold2_sim_db.toFixed(2)} · ${c.threshold2_model_db.toFixed(2)} dB</td></tr>`)
+    .concat(r.equal.map(e => `<tr><td>${e.mode === 'ir' ? 'IR, rv 0 then 2' : 'Chase, rv 0 twice'}</td><td>both at one SNR, AWGN</td><td></td><td>10 % at ${e.thr_sim.toFixed(2)} · ${e.thr_model.toFixed(2)} dB</td></tr>`))
+    .concat((r.fading || []).map(e => `<tr><td>${e.mode === 'ir' ? 'IR, rv 0 then 2' : 'Chase, rv 0 twice'}</td><td>each on its own TDL drop, same mean SNR (${e.tb} blocks)</td><td>${e.first} of ${e.tb} failed</td><td>${e.sim} · ${e.model.toFixed(0)} blocks fail both${e.bias == null ? '' : ` (matched by a ${e.bias >= 0 ? '+' : ''}${e.bias.toFixed(2)} dB shift)`}</td></tr>`));
+  $('ab-tab').innerHTML = `<table><thead><tr><th>Check</th><th>Transmissions</th><th>First: decoder · model</th><th>After two: decoder · model</th></tr></thead><tbody>` +
+    (rows.length ? rows.join('') : `<tr><td colspan="4">No decoder check for this MCS: see the scatter of all checks.</td></tr>`) + '</tbody></table>';
+}
+
+runner('ab-run', async () => {
+  const r = await linkCall('abstraction', { what: $('ab-what').value, channel: $('ab-model').value, speed_kmh: num('ab-v'),
+    n_rx: parseInt($('ab-rx').value), offset_db: num('ab-s'), table: $('ab-mt').value, mcs: num('ab-mcs'), blocks: num('ab-nb'),
+    first_db: num('ab-first'), seed: num('ab-seed') });
+  if (r.error) { kpi('ab-kpi', [['Not possible', r.error]]); abClear(); return; }
+  ({ esm: abEsm, awgn: abAwgn, fading: abFading, harq: abHarq })[r.what](r);
+});

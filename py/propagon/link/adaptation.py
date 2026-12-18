@@ -147,9 +147,10 @@ def _axis(qm: int):
     return axis_levels(SCHEME[int(qm)])
 
 
-def _mi_curve(qm: int, snr_db, order: int = 40):
+def _mi_curve(qm: int, snr_db, order: int = 40, per_bit: bool = False):
     """MI per coded bit and the variance of the bit information density at Es/N0 ``snr_db``,
-    by Gauss-Hermite quadrature over the noise of one axis (exact LLRs)."""
+    by Gauss-Hermite quadrature over the noise of one axis (exact LLRs).  With ``per_bit`` the
+    MI of each bit of an axis instead, ``(bits per axis, n)``, most significant bit first."""
     lv, lab = _axis(int(qm))
     t, w = np.polynomial.hermite.hermgauss(order)
     w = w / np.sqrt(np.pi)
@@ -157,6 +158,7 @@ def _mi_curve(qm: int, snr_db, order: int = 40):
     m = lab.shape[1]
     mi = np.zeros(snr.size)
     var = np.zeros(snr.size)
+    bits = np.zeros((m, snr.size))
     for c0 in range(0, snr.size, 64):
         s = snr[c0:c0 + 64]
         sig = 1 / np.sqrt(2 * s)                                        # noise std per axis, Es = 1
@@ -176,8 +178,11 @@ def _mi_curve(qm: int, snr_db, order: int = 40):
             e2 = np.einsum("slk,k->s", info ** 2, w) / lv.size
             acc_m += e1
             acc_v += e2 - e1 ** 2
+            bits[j, c0:c0 + 64] = e1
         mi[c0:c0 + 64] = acc_m / m
         var[c0:c0 + 64] = acc_v / m
+    if per_bit:
+        return np.clip(bits, 0.0, 1.0)
     return np.clip(mi, 0.0, 1.0), np.maximum(var, 0.0)
 
 

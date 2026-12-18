@@ -4,6 +4,7 @@ Each returns plain lists/dicts for the page's charts. They run the real propagon
 in the browser (Pyodide + NumPy); nothing is precomputed.
 """
 import time
+from fractions import Fraction
 
 import numpy as np
 
@@ -1642,3 +1643,210 @@ def _hw_link(I, fc, pn, pa_model, ibo, dpd, iq, adc, ppm, ptrs_l, ptrs_k, mcs, n
             "ptrs_re": int(sg.ptrs_re.sum()), "ptrs_symbols": len(sg.ptrs_symbols), "pa": pa.label if pa else "none",
             "pn": pn, "ppm": ppm, "hz": round(ppm * 1e-6 * fc, 1), "adc": adc, "iq": iq, "ibo": ibo, "dpd": dpd,
             "peak_mbps": round(curves["ideal"].tbs / (1e-3 * 15 / scs) / 1e6, 3)}
+
+
+# --------------------------------------------------------------------------- Link 2.0 module 5: abstraction
+_AB_DATA = (3, 4, 5, 6, 8, 9, 10, 12, 13)     # PDSCH symbols of the CSI reference resource without DM-RS
+_AB_NSC = 624                                  # 52 PRBs
+_AB_SCS = 30e3
+_AB_MODELS = {}
+
+
+def _ab_model(esm="miesm", beta="calibrated"):
+    from propagon.link import abstraction as AB
+    key = (esm, beta)
+    if key not in _AB_MODELS:
+        _AB_MODELS[key] = AB.L2SModel(esm, beta)
+    return _AB_MODELS[key]
+
+
+def _ab_rate(table, mcs):
+    qm, R = L.mcs(int(mcs), table)
+    return int(qm), R
+
+
+def _ab_gains(channel, speed_kmh, n_rx, rng):
+    """Post-MRC SNR gain (9 data symbols, 624 subcarriers) of one TDL drop, mean 1."""
+    name, ds = str(channel).split(",")
+    tdl = cdl.TDL.from_3gpp(name.split("-")[1], delay_spread=float(ds) * 1e-9)
+    t = np.array(_AB_DATA) / (14 * 2000.0)
+    ch = tdl.channel(fc=3.5e9, speed=float(speed_kmh) / 3.6, times=t, n_rx=int(n_rx), rng=rng)
+    f = (np.arange(_AB_NSC) - _AB_NSC // 2) * _AB_SCS
+    tau = np.asarray(ch.delays)[0]
+    H = np.einsum("fp,trp->trf", np.exp(-2j * np.pi * f[:, None] * tau[None]), np.asarray(ch.coeff)[:, :, 0, :])
+    g = np.sum(np.abs(H) ** 2, axis=1)
+    return g / g.mean(), f
+
+
+def _ab_decode(sinr_lin, qm, R, n, rng):
+    """Decode ``n`` transport blocks over per-RE SINRs (one AWGN channel per RE, the receiver
+    knows each RE's SINR): (TB failed, code blocks failed)."""
+    from propagon.link.adaptation import SCHEME
+    from propagon.link.modulation import demodulate, modulate, random_bits
+    from propagon.link.sch import sch_decode, sch_encode
+    tbs = L.transport_block_size(qm, R, n_re=sinr_lin.size)
+    G = sinr_lin.size * qm
+    bits = np.stack([random_bits(tbs, rng) for _ in range(n)])
+    x = modulate(sch_encode(bits, R, G, qm).reshape(-1), SCHEME[qm]).reshape(n, -1)
+    z = (rng.standard_normal(x.shape) + 1j * rng.standard_normal(x.shape)) / np.sqrt(2)
+    y = x + z / np.sqrt(sinr_lin)[None]
+    nv = np.broadcast_to(1 / sinr_lin, x.shape).reshape(-1)
+    llr = demodulate(y.reshape(-1), SCHEME[qm], nv, method="maxlog").reshape(n, -1)
+    res = sch_decode(llr, tbs, R, qm, 1)
+    ok = res.tb_ok & np.all(res.bits == bits, axis=1)
+    return ~ok, ~res.cb_ok
+
+
+def abstraction(what="esm", channel="TDL-C,300", speed_kmh=3.0, n_rx=1, offset_db=0.0, table="qam64", mcs=12,
+                blocks=20, first_db=-1.0, seed=1):
+    """Link 2.0 module 5: the link-to-system abstraction.
+
+    ``what="esm"``: one TDL drop (52 PRBs at 30 kHz, the 9 data symbols of the CSI reference
+    resource) at the mean SINR that puts its calibrated MIESM effective SINR ``offset_db``
+    above the MCS's 10 % point: each mapping's effective SINR and block error rate, the
+    effective SINR of each code block, and ``blocks`` transport blocks decoded live on the drop.
+    ``"awgn"``: the AWGN model of MCS ``mcs`` on allocations from 2 to 273 PRBs against the
+    decoder.  ``"fading"``: the fading calibration (beta, bias and spread of each mapping).
+    ``"harq"``: block errors after each transmission, chase combining against incremental
+    redundancy, and the checks against the decoder.
+    """
+    from propagon.link import abstraction as AB
+    from propagon.link import adaptation as A
+    t0 = time.time()
+    seed = int(seed)
+    data = AB.l2s_data()
+    try:
+        qm, R = _ab_rate(table, mcs)
+    except (ValueError, KeyError, IndexError):
+        return {"error": f"MCS {mcs} is not in the {table} table"}
+    r1024 = round(float(R * 1024), 1)
+    mi = _ab_model()
+    out = {"version": L.__version__, "what": what, "qm": qm, "rate": r1024, "mcs": int(mcs), "table": table}
+    if what == "esm":
+        rng = np.random.default_rng([seed, 51])
+        g, f = _ab_gains(channel, speed_kmh, n_rx, rng)
+        gdb = 10 * np.log10(np.maximum(g, 1e-12)).reshape(-1)
+        thr = mi.threshold(qm, R)
+        lo, hi = thr - 30.0, thr + 60.0                       # mean SINR that puts the MIESM at thr + offset
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if mi.effective_sinr(mid + gdb, qm, R) < thr + float(offset_db) else (lo, mid)
+        snr_db = round(0.5 * (lo + hi), 2)
+        sinr = snr_db + gdb.reshape(g.shape)                                          # (9, 624) dB
+        s = sinr.reshape(-1)
+        maps = [("MIESM", _ab_model()), ("MIESM, beta 1", _ab_model("miesm", 1.0)), ("EESM", _ab_model("eesm")),
+                ("Capacity", _ab_model("capacity")), ("Linear average", _ab_model("linear"))]
+        rows, sweep = [], {}
+        shifts = np.arange(-4.0, 4.01, 0.25)
+        for name, m in maps:
+            blk = m.transmit(s, qm, R)
+            rows.append({"name": name, "esm": round(m.effective_sinr(s, qm, R), 3), "beta": round(m.beta(qm, R), 3),
+                         "bler": round(blk.bler, 4)})
+            sweep[name] = _f([m.transmit(s + d, qm, R).bler for d in shifts], 4)
+        blk = mi.transmit(s, qm, R)
+        grid = np.round(np.arange(thr - 3.0, thr + 2.01, 0.1), 2)
+        live = None
+        nb = int(min(max(int(blocks), 0), 60))
+        if nb:
+            tb_err, cb_err = _ab_decode(10 ** (s / 10), qm, R, nb, np.random.default_rng([seed, 52]))
+            live = {"n": nb, "bler": round(float(tb_err.mean()), 4), "errors": int(tb_err.sum()),
+                    "cb": _f(cb_err.mean(axis=0), 4)}
+        out.update(f=_f(f / 1e6, 3), sinr=[_f(x, 2) for x in sinr], rows=rows, thr=round(thr, 3), grid=_f(grid, 2),
+                   awgn=_sig(mi.bler(grid, qm, R), 4), shifts=_f(float(snr_db) + shifts, 2), sweep=sweep,
+                   cb_sinr=_f(blk.cb_sinr_db, 3), cb_bler=_sig(blk.cb_bler, 4), C=int(blk.layout.C),
+                   tbs=int(blk.tbs), live=live, snr=float(snr_db), offset=float(offset_db), channel=channel, rx=int(n_rx),
+                   speed=float(speed_kmh))
+    elif what == "awgn":
+        ent = next((e for e in A.awgn_reference()["entries"] if e["qm"] == qm and abs(e["rate1024"] - r1024) < 0.01), None)
+        fit = next((e for e in data["awgn"] if e["qm"] == qm and abs(e["rate1024"] - r1024) < 0.01), None)
+        sizes = [2, 6, 24, 52, 106, 273]
+        thr52 = mi.threshold(qm, R)
+        grid = np.round(np.arange(thr52 - 3.5, thr52 + 2.01, 0.05), 2)
+        curves = {n: _sig(mi.bler(grid, qm, R, n_re=108 * n), 4) for n in sizes}
+        prbs = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 52, 64, 106, 160, 216, 273]
+        line = [round(mi.threshold(qm, R, n_re=108 * n), 3) for n in prbs]
+        checks = [e for e in data["sizes"]["entries"] if e["qm"] == qm and abs(e["rate1024"] - r1024) < 0.01]
+        params = {}
+        for e in data["awgn"]:
+            params.setdefault(str(e["qm"]), {"rate": [], "delta": [], "kappa": []})
+            params[str(e["qm"])]["rate"].append(e["rate1024"])
+            params[str(e["qm"])]["delta"].append(e["delta_db"])
+            params[str(e["qm"])]["kappa"].append(e["kappa"])
+        d, k = mi.decoder_params(qm, R)
+        out.update(grid=_f(grid, 2), curves={str(n): c for n, c in curves.items()}, sizes=sizes, prbs=prbs, line=line,
+                   ship=None if ent is None else {"snr": _f(ent["snr_db"], 2), "bler": _f(ent["bler"], 4),
+                                                   "thr": round(ent["threshold_db"], 3)},
+                   checks=[{"n": e["n_prb"], "sim": e["threshold_sim_db"], "model": e["threshold_model_db"],
+                            "tbs": e["tbs"], "C": e["C"], "snr": e["snr_db"], "bler": e["bler"]} for e in checks],
+                   params=params, delta=round(d, 3), kappa=round(k, 3), thr52=round(thr52, 3),
+                   fit=None if fit is None else {k2: fit[k2] for k2 in ("C", "bg", "Kp", "Z", "tbs", "threshold_sim_db",
+                                                                         "threshold_model_db")},
+                   summary={"model": data["sizes"]["model_error_db"], "curve": data["sizes"]["reference_curve_error_db"],
+                            "n": len(data["sizes"]["entries"])})
+    elif what == "fading":
+        fad = data["fading"]
+        ents = fad["entries"]
+        e = min((x for x in ents if x["qm"] == qm), key=lambda x: abs(x["rate1024"] - r1024))
+        thr = next(a["threshold_sim_db"] for a in data["awgn"] if a["qm"] == e["qm"] and a["rate1024"] == e["rate1024"])
+        Re = Fraction(e["rate1024"]).limit_denominator(4096) / 1024
+        xs = np.round(np.arange(-1.5, 1.51, 0.05), 2)
+        out.update(entry={"qm": e["qm"], "rate": e["rate1024"], "C": e["C"], "drops": e["drops"],
+                          "errors": e["tb_errors"], "beta": e["beta"], "beta_raw": e["beta_raw"],
+                          "acc": e["accuracy"], "thr": round(thr, 3)},
+                   x=_f(xs, 2), awgn=_sig(mi.bler(thr + xs, e["qm"], Re), 4), per_qm=fad["per_qm"],
+                   lines=fad["beta_lines"], settings=fad["settings"], total_drops=int(sum(x["drops"] for x in ents)),
+                   betas={str(q): {"rate": [x["rate1024"] for x in ents if x["qm"] == q],
+                                   "miesm": [x["beta_raw"]["miesm"] for x in ents if x["qm"] == q],
+                                   "eesm": [x["beta_raw"]["eesm"] for x in ents if x["qm"] == q],
+                                   "info_m": [x["information"]["miesm"] for x in ents if x["qm"] == q]}
+                          for q in sorted({x["qm"] for x in ents})},
+                   spread={k: {"rate": [x["rate1024"] for x in ents if x["qm"] == e["qm"]],
+                               "sigma": [x["accuracy"][k]["sigma_db"] for x in ents if x["qm"] == e["qm"]],
+                               "bias": [x["accuracy"][k]["bias_db"] for x in ents if x["qm"] == e["qm"]]}
+                           for k in ("miesm", "eesm", "capacity", "linear")},
+                   median={k: {"sigma": round(float(np.median([x["accuracy"][k]["sigma_db"] for x in ents])), 3),
+                               "bias": round(float(np.median([x["accuracy"][k]["bias_db"] for x in ents])), 3)}
+                           for k in ents[0]["accuracy"]})
+    elif what == "harq":
+        n = AB.REFERENCE_N_RE
+        thr = mi.threshold(qm, R)
+        grid = np.round(np.arange(thr - 8.0, thr + 1.01, 0.25), 2)
+        res = {}
+        for mode, rvs in (("chase", (0, 0, 0, 0)), ("ir", (0, 2, 3, 1))):
+            after = []
+            bits = []
+            for s0 in grid:
+                blk, row, nb = None, [], []
+                for rv in rvs:
+                    if blk is not None and blk.bler < 1e-7 and bits:   # decoded already: nothing to add
+                        row.append(0.0)
+                        continue
+                    blk = mi.transmit(np.full(n, s0), qm, R if blk is None else None, previous=blk, rv=rv)
+                    row.append(blk.bler)
+                    nb.append(int(blk.cb_bits.sum()))
+                after.append(row)
+                bits.append(nb)
+            res[mode] = {"after": [_sig(a, 4) for a in np.array(after).T], "bits": bits[0]}
+        def same(e):
+            return e["qm"] == qm and abs(e["rate1024"] - r1024) < 0.01
+
+        h, he = data["harq"], data.get("harq_equal", {"entries": []})
+        hf = data.get("harq_fading", {"entries": []})
+        out.update(grid=_f(grid, 2), thr=round(thr, 3), res=res, checks=[e for e in h["entries"] if same(e)],
+                   equal=[{"mode": e["mode"], "snr": e["snr_db"], "sim": e["bler_both_sim"], "model": e["bler_combined_model"],
+                           "thr_sim": e["threshold_sim_db"], "thr_model": e["threshold_model_db"]}
+                          for e in he["entries"] if same(e)],
+                   all=[{"qm": e["qm"], "rate": e["rate1024"], "mode": e["mode"], "first": e["first_offset_db"],
+                         "sim": e["threshold2_sim_db"], "model": e["threshold2_model_db"]} for e in h["entries"]],
+                   all_equal=[{"qm": e["qm"], "rate": e["rate1024"], "mode": e["mode"], "sim": e["threshold_sim_db"],
+                               "model": e["threshold_model_db"]} for e in he["entries"]],
+                   fading=[{"mode": e["mode"], "tb": e["tb"], "first": e["fail_first"], "sim": e["fail_both"],
+                            "model": e["predicted_both"], "bias": e["bias_db"], "centre": e["centre_db"]}
+                           for e in hf["entries"] if same(e)],
+                   summary={m: {"retx": h[m], "equal": he.get(m, {}).get("model_error_db"),
+                                "fading": hf.get(m, {}).get("bias_db")} for m in ("chase", "ir")},
+                   tbs=int(mi.transmit(np.full(n, thr), qm, R).tbs), G=n * qm, first=float(first_db))
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

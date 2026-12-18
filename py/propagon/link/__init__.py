@@ -3,7 +3,8 @@
 Powered by JuliaSpace LLC.
 
 Propagon Link has its own version line (``propagon.link.__version__``), separate from the
-channel model's. Link 1.0 is the NR physical layer in five modules, all in this release.
+channel model's. Link 1.0 is the NR physical layer in five modules; Link 2.0 (MIMO and
+adaptation, five more modules) is complete in this release.
 
 Module 1, modulation and OFDM:
 
@@ -96,10 +97,28 @@ Module 4 (Link 1.4), hardware impairments:
   quantisation, carrier and sampling frequency errors and timing offsets; ACLR and the EVM of
   TS 38.104 Annexes B and C; PT-RS phase tracking, CFO and IQ compensation; and
   :func:`run_coded` with ``impairments`` and ``phase_tracking``.
-"""
-__version__ = "1.4.0"
 
-from . import adaptation, conformance, impairments  # noqa: F401
+Module 5 (Link 2.0.0, completing Link 2.0), link-to-system abstraction:
+
+* :mod:`~propagon.link.abstraction` - effective SINR mappings (MIESM, EESM, capacity,
+  linear) and :class:`L2SModel`, the block error rate of a transport block of any size,
+  modulation and code rate from the SINR of each resource element: per code block, with the
+  bits traced through rate matching and bit interleaving, HARQ chase combining and
+  incremental redundancy, a finite-length decoder model fitted to Propagon Link's AWGN curves
+  and beta calibrated on fading drops; :func:`system_abstraction` puts it behind Propagon
+  System's interface.
+"""
+__version__ = "2.0.0"
+
+from . import abstraction, adaptation, conformance, impairments  # noqa: F401
+from .abstraction import (  # noqa: F401
+                         ESM_METHODS,
+                         L2SBlock,
+                         L2SModel,
+                         esm,
+                         l2s_data,
+                         system_abstraction,
+)
 from .adaptation import (  # noqa: F401
                          AdaptiveResult,
                          CSIFeedback,
