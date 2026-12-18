@@ -128,3 +128,72 @@ def layout(preset="38.901-UMa", fc_ghz=0.0, ues_per_cell=10, bias_db=0.0, grid=6
     out["n_ues"] = len(ues)
     out["n_cells"] = net.n_cells
     return out
+
+
+TRAFFIC = {
+    "xr-vr": lambda: ps.XRTraffic("VR", rate_mbps=30),
+    "xr-ar": lambda: ps.XRTraffic("AR", rate_mbps=45),
+    "cg": lambda: ps.XRTraffic("CG", rate_mbps=8),
+    "ftp3": lambda: ps.FTPModel3(rate=2.0),
+    "ftp1": lambda: ps.FTPModel1(rate=2.0),
+}
+
+
+def users_traffic(scenario="UMa", fc_ghz=6, ues_per_cell=2, traffic="xr-vr", speed_kmh=3, seed=1):
+    """Fast-fading channels of a TR 38.901 calibration drop (BS antenna
+    configuration 1), the wideband SIR and coupling loss against the 3GPP
+    full calibration, one user's channel over frequency and time, and the
+    packet arrivals of a traffic model."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    seed = int(seed)
+    fc = float(fc_ghz) * 1e9
+    per_cell = int(max(1, min(int(ues_per_cell), 5)))
+    r = ps.calibrate_full(scenario, fc, n_ue=per_cell * (57 if scenario != "InH" else 12), n_sites=7,
+                          seed=seed, n_prb=13 if fc < 10e9 else 16, keep=True)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, scenario=scenario,
+               fc_ghz=float(fc_ghz), n_ues=int(r["n"]))
+    p = (PERCENTILES / 100).tolist()
+    sir, cl = np.asarray(r["values"]["sir"]), -np.asarray(r["values"]["coupling_loss"])
+    out["sir"] = dict(zip(("x", "y"), _cdf(sir)))
+    out["cl"] = dict(zip(("x", "y"), _cdf(cl)))
+    ref_s, ref_c = r["sir"]["ref"], r["coupling_loss"]["ref"]
+    out["ref_sir"] = None if ref_s is None else dict(x=_f(ref_s), y=p)
+    out["ref_cl"] = None if ref_c is None else dict(x=_f(-np.asarray(ref_c)[::-1]), y=p)
+    out["err"] = dict(cl=None if ref_c is None else round(-r["coupling_loss"]["median_error_db"], 2),
+                      sir=None if ref_s is None else round(r["sir"]["median_error_db"], 2))
+    # ---- one user's serving-cell channel (BS port 0 to UE element 0) over 18 MHz ----
+    ch = r["channel"]
+    U = len(ch.lb.ues)
+    s_last = sir[-U:]
+    u = int(np.argsort(s_last)[U // 2])                                       # the median-SIR user
+    v = float(speed_kmh) / 3.6
+    ch.velocity[u] = [v, 0.0, 0.0]
+    f_d = v * fc / 299792458.0
+    k = int(round(18e6 / (12 * ch.scs)))
+    freqs = (np.arange(k) - (k - 1) / 2) * 12 * ch.scs
+    T = float(np.clip(8.0 / max(f_d, 1e-9), 0.005, 0.2))                    # about 8 Doppler periods
+    ts = np.linspace(0.0, T, 61)
+    link = int(np.where(ch.links[u] == r["serving"][u])[0][0])
+    H = ch.response(ts, users=[u], freqs=freqs)[0][:, link, :, 0, 0]          # (T, K)
+    g = 20 * np.log10(np.abs(H) + 1e-30)
+    g -= 10 * np.log10(np.mean(np.abs(H) ** 2))
+    site = int(ch.lb.network.site_of_cell[r["serving"][u]])
+    out["fading"] = dict(x=_f(freqs / 1e6, 2), y=_f(ts * 1e3, 2), z=[_f(row, 1) for row in g],
+                         user=u, sir=round(float(s_last[u]), 1), speed=float(speed_kmh),
+                         scs_khz=ch.scs / 1e3, doppler_hz=round(f_d, 1), window_ms=round(T * 1e3, 1),
+                         ds_ns=round(1e9 * ch.rays[(u, site)].ds), los=bool(ch.lb.los[u, r["serving"][u]]))
+    # ---- traffic ----
+    model = TRAFFIC.get(traffic, TRAFFIC["xr-vr"])()
+    n_show = 10
+    dur = 0.2 if isinstance(model, ps.XRTraffic) else 4.0
+    n_cells = 57 if scenario != "InH" else 12
+    kw = dict(n_cells=n_cells) if isinstance(model, ps.FTPModel1) else {}
+    pk = model.arrivals(r["n"], dur, seed=seed, **kw)
+    sel = pk.ue < n_show
+    out["traffic"] = dict(name=model.name, t=_f(pk.t[sel] * 1e3, 2), ue=[int(x) for x in pk.ue[sel]],
+                          kb=_f(pk.bits[sel] / 8e3, 1), duration_ms=dur * 1e3, n_show=n_show,
+                          summary=pk.summary(dur),
+                          per_cell_mbps=round(pk.offered_bps(dur) / n_cells / 1e6, 1))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
