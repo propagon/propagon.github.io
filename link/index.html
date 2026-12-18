@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon Link · link-level simulator</title>
-<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211) and channel coding (TS 38.212, TS 38.214), live in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM and reference signals (TS 38.211), channel coding (TS 38.212, TS 38.214), channel estimation and MIMO detection, live in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 0.3 · modules 1 to 3 of Link 1.0</span>
+  <span class="cap">Propagon Link · Link 0.4 · modules 1 to 4 of Link 1.0</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -46,7 +46,7 @@
         <tr><td>Link 1.0</td><td>Modulation and OFDM</td><td><span class="pill done">Done · Link 0.1</span></td><td>pi/2-BPSK to 1024QAM (TS 38.211 Clause 5.1) with exact and max-log soft demapping, all NR numerologies, cyclic prefixes and bandwidths (TS 38.211 Clause 4, TS 38.104), OFDM with windowing, Propagon channels per resource element or sample by sample, ZF and MMSE equalisers, exact BER curves</td><td><a href="#ofdm" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Coding</td><td><span class="pill done">Done · Link 0.2</span></td><td>All six CRCs, LDPC (both base graphs, every lifting size, belief propagation and min-sum decoding), polar codes with CRC-aided list decoding, Reed-Muller and repetition codes, rate matching and HARQ soft combining (TS 38.212 Clauses 5 to 7); MCS tables and transport block sizes (TS 38.214 Clause 5.1.3)</td><td><a href="#coding" style="text-decoration:underline">Codes</a> · <a href="#coded" style="text-decoration:underline">Link</a></td></tr>
         <tr><td>Link 1.0</td><td>Reference signals</td><td><span class="pill done">Done · Link 0.3</span></td><td>Gold and low-PAPR sequences, PDSCH and PUSCH scrambling, DM-RS (types 1 and 2, basic and enhanced, single and double symbol, mapping types A and B), PT-RS, CSI-RS (all 18 patterns), SRS (combs, cyclic shifts, frequency and group hopping), and the slot grid with rate matching and the TBS overhead (TS 38.211 Clauses 5.2, 6.4.1, 7.4.1; TS 38.214)</td><td><a href="#rs" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill plan">Planned</span></td><td>LS and LMMSE channel estimation, MMSE and sphere-decoding detection, soft demapping</td><td></td></tr>
+        <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill done">Done · Link 0.4</span></td><td>Channel and noise estimation from the DM-RS (least squares per CDM block, linear or LMMSE interpolation with the measured delay profile), soft MIMO detection (ZF, MMSE, K-best sphere decoding, maximum likelihood), coded links with up to 4 layers and estimated channels</td><td><a href="#rx" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill plan">Planned</span></td><td>BLER curves checked against published 3GPP link-level results</td><td></td></tr>
         <tr><td>Link 2.0</td><td>MIMO precoding</td><td><span class="pill plan">Planned</span></td><td>Type I and Type II codebooks, SVD and zero forcing, up to 8 layers</td><td></td></tr>
         <tr><td>Link 2.0</td><td>Beam management</td><td><span class="pill plan">Planned</span></td><td>SSB and CSI-RS beam sweeps, hybrid beamforming, near-field beam focusing</td><td></td></tr>
@@ -185,6 +185,36 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="rs-tab"></div>
   </section>
 
+  <section class="demo" id="rx">
+    <div class="demo-head"><div><span class="cap">Link 1.0 · Module 4 · Receivers</span><h2 style="margin-top:8px">Estimate the channel, then detect</h2>
+      <p>A real receiver does not know the channel: it measures it on the DM-RS. Least squares on each block of resource elements that one cover code spans separates the ports of a CDM group; interpolation then fills in the other subcarriers and symbols. Linear interpolation (LS) keeps all the noise of each block, while the LMMSE filter averages many blocks, using the frequency correlation of the delay profile it measures from the same pilots. The noise variance comes from the empty DM-RS resource elements, or from delays beyond the cyclic prefix. With several layers, a detector separates them (MMSE equalisation, K-best sphere decoding or maximum likelihood), and each gives soft bits to the LDPC decoder.
+      <ul>
+        <li><b>Estimation error:</b> the normalised mean squared error (NMSE) of the LS and LMMSE estimates over the whole allocation against SNR. The dashed lines show the error each estimator predicts from its own noise estimate. Where the solid lines leave the dashed ones, interpolation error and Doppler dominate.</li>
+        <li><b>One OFDM symbol:</b> the true channel of the first receive antenna and layer on a symbol between DM-RS occasions, its LS and LMMSE estimates, and the block estimates of the nearest DM-RS occasion.</li>
+        <li><b>Coded link</b> (choose it under Run): the BLER of one transport block per slot with the true channel, compared with LS and LMMSE estimates on the same slots, in 0.5 dB steps around the waterfall. One layer takes under 10 s, four layers about 30 s.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Run<select id="rx-what"><option value="estimation" selected>Channel estimation</option><option value="link">Coded link (BLER)</option></select></label>
+      <label>Channel<select id="rx-model"><option value="TDL-A,30">TDL-A, 30 ns</option><option value="TDL-C,300" selected>TDL-C, 300 ns</option><option value="TDL-D,100">TDL-D (LOS), 100 ns</option><option value="TDL-C,1000">TDL-C, 1000 ns</option></select></label>
+      <label>Speed (km/h)<input id="rx-v" type="number" value="30" min="0" max="500" step="10"></label>
+      <label>Layers and antennas<select id="rx-mimo"><option value="1x2" selected>1 layer, 2 receive</option><option value="2x2">2 layers, 2 receive</option><option value="2x4">2 layers, 4 receive</option><option value="4x4">4 layers, 4 receive</option></select></label>
+      <label>Bandwidth<select id="rx-bw"><option value="5,15">5 MHz · 15 kHz</option><option value="10,30" selected>10 MHz · 30 kHz</option><option value="20,30">20 MHz · 30 kHz</option></select></label>
+      <label>DM-RS type<select id="rx-type"><option value="1" selected>Type 1 (comb)</option><option value="2">Type 2 (pairs)</option></select></label>
+      <label>Additional DM-RS<select id="rx-add"><option value="0">pos0</option><option value="1" selected>pos1</option><option value="2">pos2</option></select></label>
+      <label>Symbol shown at SNR (dB)<input id="rx-s" type="number" value="10" min="-5" max="35" step="5"></label>
+      <label>MCS (link)<input id="rx-mcs" type="number" value="11" min="0" max="28" step="1"></label>
+      <label>Detector (link)<select id="rx-det"><option value="mmse" selected>MMSE</option><option value="kbest">K-best, 16 paths</option><option value="ml">Maximum likelihood</option><option value="zf">Zero forcing</option></select></label>
+      <label>Slots per SNR (link)<input id="rx-n" type="number" value="10" min="4" max="100" step="2"></label>
+      <button class="btn" type="button" id="rx-run">Run</button>
+    </div>
+    <div class="kpis" id="rx-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="rx-t1">Channel estimation error</h4><div id="rx-c1"></div></div>
+      <div class="card"><h4 id="rx-t2">One OFDM symbol</h4><div id="rx-c2"></div></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="rx-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
@@ -259,6 +289,34 @@ r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2)) 
         <li><strong>Slot.</strong> <code>SharedChannel</code> and <code>slot_grid</code>: DM-RS and PT-RS with their power ratios (TS 38.214 Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1), data REs, N_DMRS^PRB, <code>tbs()</code>, <code>map()</code> and <code>extract()</code> in the Clause 7.3.1.5 order. A PDSCH carries up to 8 layers, in two codewords from 5 layers (Table 7.3.1.3-1, one TBS each: <code>tbs(Qm, R, codeword=q)</code>); a PUSCH up to 4.</li>
         <li><strong>CSI-RS and SRS.</strong> <code>csi_rs</code> for all 18 rows of Table 7.4.1.5.3-1 (NZP or ZP, densities 3, 1 and 0.5); <code>srs</code> with 1 to 8 ports, combs 2, 4 and 8, cyclic shifts, the 64 bandwidth configurations, frequency hopping, group and sequence hopping.</li>
         <li><strong>Checks.</strong> The Gold sequence equals the bit-by-bit recursion; ports of every DM-RS configuration are orthogonal; values follow both n_SCID rules; positions, N_DMRS^PRB and power ratios match the tables; all 18 CSI-RS rows give N &times; density REs per PRB with orthogonal ports; SRS ports on one comb are orthogonal and hopping visits every sub-band once per period.</li>
+      </ul>
+      <h3>Receivers (module 4)</h3>
+<pre><code>import numpy as np
+from propagon import cdl
+from propagon import link as L
+from propagon.link import channel as C
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)      # 2 layers on DM-RS ports 1000, 1001
+g = L.slot_grid(c, pdsch)
+tdl = cdl.TDL.from_3gpp("C", delay_spread=300e-9)
+ch = tdl.channel(fc=3.5e9, speed=30 / 3.6, times=C.channel_times(c), n_rx=4, n_tx=2, rng=1)
+H = C.frequency_channel(ch, c) / np.sqrt(2)                # layer j on antenna j, power split
+bits = L.random_bits(2 * g.n_data_re * 4)
+y = C.apply_channel_freq(g.map(L.layer_map(L.modulate(bits, "16qam"), 2)), H, n0=0.05, rng=2)
+
+est = L.estimate_channel(y, g, method="lmmse")             # noise variance estimated too
+llr = L.detect(g.extract(y).T, g.extract_channel(est.H), est.n0, "16qam", "kbest", k=8)
+r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector="mmse",
+                channel_factory=lambda rng: tdl.channel(fc=3.5e9, times=C.channel_times(c),
+                                                        n_rx=2, n_tx=2, rng=rng))</code></pre>
+      <ul>
+        <li><strong>Channel estimation.</strong> <code>estimate_channel</code>: least squares on each CDM block (the resource elements one cover code spans), which separates the ports of a CDM group; then linear interpolation (<code>"ls"</code>) or an LMMSE filter (<code>"lmmse"</code>) over frequency, with the frequency correlation of the delay profile measured from the same pilots (<code>delay_profile</code>) or of a given exponential or uniform profile; then linear interpolation or averaging between DM-RS occasions. The result holds the estimate, the noise variance and the expected error per layer.</li>
+        <li><strong>Noise.</strong> <code>estimate_noise</code>: the DM-RS resource elements of CDM groups that carry no layer, else the delay-domain taps beyond the cyclic prefix.</li>
+        <li><strong>Detection.</strong> <code>detect</code>: ZF and MMSE with the post-equalisation variance, K-best sphere decoding and maximum likelihood (max-log), all giving LLRs per layer and bit; <code>layer_map</code> and <code>layer_demap</code> follow TS 38.211 Table 7.3.1.3-1.</li>
+        <li><strong>Link.</strong> <code>run_coded(pdsch=..., estimator=..., detector=...)</code> carries one codeword on up to 4 layers, reports the NMSE of the estimates and the noise-estimate error; <code>run_estimation</code> measures estimation accuracy without decoding. Each slot draws its transport block, channel and noise from its own random stream, so the perfect-channel, LS and LMMSE curves of the demo come from the same slots.</li>
+        <li><strong>Checks.</strong> Block least squares separates the ports of every DM-RS configuration exactly; the LS error matches theory; LMMSE gains more than 2.5 dB on TDL-A and TDL-C; noise estimates within 15 %; ML equals brute-force max-log; K-best without pruning equals ML; coded BLER ranks perfect, LMMSE, then LS.</li>
+        <li><strong>Known limit.</strong> Ports that share a CDM group leak into each other when the channel changes across the cover code, which sets an error floor near -22 dB for two layers on TDL-C with 300 ns delay spread at 30 kHz.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

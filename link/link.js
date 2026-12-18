@@ -184,3 +184,52 @@ runner('rs-run', async () => {
   $('rs-tab').innerHTML = '<table><thead><tr><th>Layer</th><th>DM-RS port</th><th>CDM group</th><th>&Delta; (subcarriers)</th><th>w<sub>f</sub>(k&prime;)</th><th>w<sub>t</sub>(l&prime;)</th><th>c_init, slot 0, symbol ' + k.dmrs_symbols[0] + '</th><th>REs in the slot</th></tr></thead><tbody>' +
     r.ports.map((x, i) => `<tr><td>${i}</td><td>${x.port}</td><td>${x.cdm}</td><td>${x.delta}</td><td>${x.wf}</td><td>${x.wt}</td><td>${x.cinit.toLocaleString()}</td><td>${x.re.toLocaleString()}</td></tr>`).join('') + '</tbody></table>';
 });
+
+// --- Module 4: receivers --------------------------------------------------------------------------
+// first SNR where the BLER is at most 10 %, interpolated in log BLER from the point before it
+const cross10 = (x, y) => { for (let i = 0; i < y.length; i++) if (y[i] <= 0.1) {
+  if (i === 0) return -Infinity;
+  const a = Math.log10(y[i - 1]), b = Math.log10(Math.max(y[i], 1e-3)); return x[i - 1] + (x[i] - x[i - 1]) * (a + 1) / (a - b); }
+  return NaN; };
+const dB1 = v => (v === -Infinity ? 'below range' : isFinite(v) ? v.toFixed(1) + ' dB' : 'not reached');
+
+runner('rx-run', async () => {
+  const [model, ds] = $('rx-model').value.split(',');
+  const r = await linkCall('receivers', { what: $('rx-what').value, channel: model, ds_ns: parseFloat(ds), speed_kmh: num('rx-v'),
+    mimo: $('rx-mimo').value, bandwidth: $('rx-bw').value, dmrs_type: parseInt($('rx-type').value), add_pos: parseInt($('rx-add').value),
+    mcs: num('rx-mcs'), detector: $('rx-det').value, blocks: num('rx-n'), show_snr: num('rx-s') });
+  if (r.error) { kpi('rx-kpi', [['Not allowed', r.error]]); ['rx-c1', 'rx-c2', 'rx-tab'].forEach(id => $(id).innerHTML = ''); return; }
+  const e = r.est, sn = r.snap, i0 = e.snr.indexOf(sn.snr);
+  const items = [[r.layers + ' × ' + r.rx, 'layers × receive antennas'], [r.dmrs.symbols.join(', '), 'DM-RS symbols (ports ' + r.dmrs.ports.join(', ') + ')'],
+    [e.ls[i0].toFixed(1) + ' / ' + e.lmmse[i0].toFixed(1) + ' dB', 'NMSE of LS / LMMSE at ' + sn.snr + ' dB'],
+    [(100 * (e.n0_ratio[i0] - 1)).toFixed(1) + ' %', 'noise variance estimate error at ' + sn.snr + ' dB']];
+  const C1 = '#ff6b6b', C2 = '#338ced';
+  if (r.link) {
+    const k = r.link, c = k.curves;
+    items.push([k.tbs.toLocaleString(), 'TBS at MCS ' + k.mcs + ' (Qm ' + k.qm + ', rate ' + k.rate + '/1024)'],
+      [dB1(cross10(k.snr, c.perfect.bler)) + ' · ' + dB1(cross10(k.snr, c.ls.bler)) + ' · ' + dB1(cross10(k.snr, c.lmmse.bler)), 'SNR at 10 % BLER: perfect · LS · LMMSE']);
+    $('rx-t1').textContent = 'Block error rate with ' + ({ mmse: 'MMSE', kbest: 'K-best', ml: 'ML', zf: 'ZF' })[k.detector] + ' detection';
+    const lo = 0.5 / Math.max(...Object.values(c).map(x => Math.max(...x.blocks)));
+    const cut = a => a.map(v => (v > 0 ? v : NaN));
+    lineChart($('rx-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1.05], series: [
+      { name: 'perfect channel', x: k.snr, y: cut(c.perfect.bler), markers: true, color: '#ffffff' },
+      { name: 'LS estimate', x: k.snr, y: cut(c.ls.bler), markers: true, color: C1 },
+      { name: 'LMMSE estimate', x: k.snr, y: cut(c.lmmse.bler), markers: true, color: C2 }] });
+    $('rx-tab').innerHTML = '<table><thead><tr><th>SNR (dB)</th><th>BLER perfect</th><th>BLER LS</th><th>BLER LMMSE</th><th>NMSE LS (dB)</th><th>NMSE LMMSE (dB)</th><th>Slots</th></tr></thead><tbody>' +
+      k.snr.map((s, i) => `<tr><td>${s}</td><td>${c.perfect.bler[i].toFixed(3)}</td><td>${c.ls.bler[i].toFixed(3)}</td><td>${c.lmmse.bler[i].toFixed(3)}</td><td>${c.ls.nmse[i].toFixed(1)}</td><td>${c.lmmse.nmse[i].toFixed(1)}</td><td>${c.perfect.blocks[i]} · ${c.ls.blocks[i]} · ${c.lmmse.blocks[i]}</td></tr>`).join('') + '</tbody></table>';
+  } else {
+    $('rx-t1').textContent = 'Channel estimation error';
+    lineChart($('rx-c1'), { xLabel: 'SNR (dB)', yLabel: 'NMSE (dB)', unit: 'dB', series: [
+      { name: 'LS', x: e.snr, y: e.ls, markers: true, color: C1 }, { name: 'LMMSE', x: e.snr, y: e.lmmse, markers: true, color: C2 },
+      { name: 'LS pred.', x: e.snr, y: e.ls_pred, dash: true, color: C1 }, { name: 'LMMSE pred.', x: e.snr, y: e.lmmse_pred, dash: true, color: C2 }] });
+    $('rx-tab').innerHTML = '<table><thead><tr><th>SNR (dB)</th><th>NMSE LS (dB)</th><th>predicted</th><th>NMSE LMMSE (dB)</th><th>predicted</th><th>estimated / true noise</th></tr></thead><tbody>' +
+      e.snr.map((s, i) => `<tr><td>${s}</td><td>${e.ls[i].toFixed(1)}</td><td>${e.ls_pred[i].toFixed(1)}</td><td>${e.lmmse[i].toFixed(1)}</td><td>${e.lmmse_pred[i].toFixed(1)}</td><td>${e.n0_ratio[i].toFixed(3)}</td></tr>`).join('') + '</tbody></table>';
+  }
+  items.push([r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']);
+  kpi('rx-kpi', items);
+  $('rx-t2').textContent = 'Symbol ' + sn.symbol + ' at ' + sn.snr + ' dB: channel of antenna 0, layer 0';
+  lineChart($('rx-c2'), { xLabel: 'Subcarrier', yLabel: 'Gain (dB)', unit: 'dB', series: [
+    { name: 'true', x: sn.k, y: sn.true, color: '#ffffff' }, { name: 'LS', x: sn.k, y: sn.ls, color: C1 },
+    { name: 'LMMSE', x: sn.k, y: sn.lmmse, color: C2 },
+    { name: 'DM-RS blocks', x: sn.pilots.k, y: sn.pilots.db, scatter: true, color: '#fbb315' }] });
+});

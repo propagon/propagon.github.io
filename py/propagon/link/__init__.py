@@ -4,7 +4,7 @@ Powered by JuliaSpace LLC.
 
 Propagon Link has its own version line (``propagon.link.__version__``), separate from the
 channel model's. Link 1.0 is the NR physical layer in five modules; this release holds
-modules 1 to 3.
+modules 1 to 4.
 
 Module 1, modulation and OFDM:
 
@@ -42,8 +42,17 @@ Module 3, reference signals and scrambling (TS 38.211 Clause 5.2, 6.4.1, 7.3.1.1
 * :mod:`~propagon.link.csirs` - CSI-RS rows 1 to 18 (NZP and ZP);
 * :mod:`~propagon.link.srs` - SRS with 1 to 8 ports, combs 2, 4, 8, frequency and group /
   sequence hopping.
+
+Module 4, receivers:
+
+* :mod:`~propagon.link.estimation` - channel estimation from the DM-RS (least squares per CDM
+  block, linear or LMMSE interpolation with a measured delay profile), noise estimation;
+* :mod:`~propagon.link.detection` - soft MIMO detection (ZF, MMSE, K-best sphere decoding,
+  max-log ML) and the codeword-to-layer mapping of TS 38.211 7.3.1.3;
+* :func:`run_coded` with ``estimator`` / ``detector`` and up to four layers, and
+  :func:`run_estimation` for the accuracy of the channel estimate.
 """
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from .channel import (  # noqa: F401
                          apply_channel_freq,
@@ -68,6 +77,7 @@ from .control import (  # noqa: F401
 from .crc import POLYNOMIALS as CRC_POLYNOMIALS  # noqa: F401
 from .crc import crc_attach, crc_check, crc_length, crc_parity  # noqa: F401
 from .csirs import CSIRS, CSIRSConfig, csi_rs  # noqa: F401
+from .detection import detect, layer_demap, layer_map  # noqa: F401
 from .dmrs import (  # noqa: F401
                          MAX_LAYERS,
                          DMRSConfig,
@@ -84,6 +94,14 @@ from .dmrs import (  # noqa: F401
                          supported_ports,
 )
 from .equalizer import equalize  # noqa: F401
+from .estimation import (  # noqa: F401
+                         ChannelEstimate,
+                         delay_profile,
+                         estimate_channel,
+                         estimate_noise,
+                         frequency_correlation,
+                         ls_blocks,
+)
 from .ldpc import (  # noqa: F401
                          LDPCResult,
                          ldpc_decode,
@@ -162,5 +180,12 @@ from .sequences import (  # noqa: F401
                          scramble,
                          scrambling_cinit,
 )
-from .sim import CodedLinkResult, LinkResult, run_coded, run_uncoded  # noqa: F401
+from .sim import (  # noqa: F401
+                         CodedLinkResult,
+                         EstimationResult,
+                         LinkResult,
+                         run_coded,
+                         run_estimation,
+                         run_uncoded,
+)
 from .srs import SRS, SRSConfig, srs  # noqa: F401

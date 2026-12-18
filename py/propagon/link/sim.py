@@ -141,13 +141,32 @@ class CodedLinkResult:
     carrier: Carrier
     blocks: np.ndarray          # transport blocks simulated at each SNR
     seconds: float = 0.0
+    layers: int = 1
+    estimator: str = "perfect"
+    detector: str = "mmse"
+    nmse: np.ndarray | None = None      # mean NMSE of the channel estimates per SNR (estimated channels)
+    n0_ratio: np.ndarray | None = None  # mean estimated / true noise variance per SNR
 
     def as_dict(self):
         out = {k: getattr(self, k) for k in ("tbs", "qm", "rate", "effective_rate", "G", "code_blocks",
-                                             "base_graph", "seconds")}
-        for k in ("snr_db", "bler", "ber", "raw_ber", "throughput_mbps", "iterations", "blocks"):
-            out[k] = np.asarray(getattr(self, k)).tolist()
+                                             "base_graph", "seconds", "layers", "estimator", "detector")}
+        for k in ("snr_db", "bler", "ber", "raw_ber", "throughput_mbps", "iterations", "blocks", "nmse", "n0_ratio"):
+            v = getattr(self, k)
+            out[k] = None if v is None else np.asarray(v).tolist()
         return out
+
+
+def _precoder(n_tx: int, v: int, precoder=None) -> np.ndarray:
+    """(n_tx, v) precoder of total power 1: the given matrix with unit-norm columns divided by
+    sqrt(v), or by default layer j on transmit antenna j."""
+    if precoder is None:
+        if n_tx < v:
+            raise ValueError(f"{v} layers need a channel with at least {v} transmit antennas, not {n_tx}")
+        W = np.eye(n_tx, v, dtype=complex)
+    else:
+        W = np.asarray(precoder, complex).reshape(n_tx, v)
+        W = W / np.linalg.norm(W, axis=0, keepdims=True)
+    return W / np.sqrt(v)
 
 
 def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db=(0, 2, 4, 6, 8, 10),
@@ -155,42 +174,68 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
               demapper: str = "maxlog", channel_factory=None, rng=None, normalize: bool = True,
               tx_weights=None, max_iter: int = 20, algorithm: str = "bp", n_prb: int | None = None,
               target_errors: int | None = None, batch: int | None = None, pdsch=None,
-              cell_id: int = 0) -> CodedLinkResult:
-    """Simulate an LDPC-coded single-layer link (one transport block per slot): BLER per SNR.
+              cell_id: int = 0, estimator: str = "perfect", detector: str | None = None,
+              k_best: int = 16, precoder=None, delay_spread: float | None = None,
+              time_interpolation: str = "linear") -> CodedLinkResult:
+    """Simulate an LDPC-coded link (one transport block per slot): BLER per SNR.
 
     The MCS sets ``Qm`` and the target rate (TS 38.214 Table 5.1.3.1-``table``) and the DL-SCH
     chain of TS 38.212 7.2 (CRC, segmentation, LDPC, rate matching rv 0) carries the block.
-    Without ``pdsch`` all symbols of each slot carry data on ``n_prb`` RBs in the middle of the
-    carrier and the TBS counts 156 REs per PRB.  With ``pdsch`` (a
-    :class:`~propagon.link.SharedChannel` with one port) the slot holds that allocation: its
-    DM-RS and PT-RS take their REs, the TBS uses N_DMRS^PRB, the bits are scrambled with the
-    channel's RNTI and n_ID (``cell_id`` when n_ID is None) and mapped k first, then l.
-    Perfect channel knowledge, as in :func:`run_uncoded`.  ``n_blocks`` transport blocks per
-    SNR, each over its own channel drop when ``channel_factory(rng)`` is given (else the same
-    ``channel``, new noise); every SNR sees the same drops.  With ``target_errors`` an SNR point
-    stops once it has that many block errors (``blocks`` gives the slots each SNR ran).  Slots
-    are simulated ``batch`` at a time and all their code blocks decoded together (default:
-    about two million LLRs a batch, at most ``target_errors`` slots).
+    Without ``pdsch`` all symbols of each slot carry data on one layer on ``n_prb`` RBs in the
+    middle of the carrier, the TBS counts 156 REs per PRB and the receiver knows the channel.
+    With ``pdsch`` (a :class:`~propagon.link.SharedChannel`) the slot holds that allocation:
+    its DM-RS and PT-RS take their REs, the TBS uses N_DMRS^PRB, the bits are scrambled with
+    the channel's RNTI and n_ID (``cell_id`` when n_ID is None), mapped onto the layers of its
+    ports (one codeword, up to 4 layers, TS 38.211 7.3.1.3) and k first, then l.  Layer j goes
+    to transmit antenna j (or through ``precoder``, an ``(n_tx, layers)`` matrix; total power
+    1), and the DM-RS is precoded with the data, so the receiver sees the effective channel.
+
+    Receiver: ``estimator`` ``"perfect"`` (the true effective channel and noise variance),
+    ``"ls"`` or ``"lmmse"`` (estimated from the DM-RS by
+    :func:`~propagon.link.estimate_channel`, noise variance too; the detector adds the
+    estimate's error variance to it); ``detector`` ``"zf"``, ``"mmse"`` (default: the
+    ``equalizer``), ``"kbest"`` (``k_best`` survivors) or ``"ml"`` (:func:`~propagon.link.detect`).
+
+    ``n_blocks`` transport blocks per SNR, each over its own channel drop when
+    ``channel_factory(rng)`` is given (else the same ``channel``, new noise).  Slot n draws its
+    transport block, channel drop and noise from its own stream (seeded from ``rng`` and n), and
+    the noise is the same draw scaled to each SNR: every SNR, estimator, detector, batch size and
+    ``target_errors`` setting sees the same slots, so comparisons between runs with the same
+    ``rng`` use common random numbers.  With ``target_errors`` an SNR point stops once it has
+    that many block errors (``blocks`` gives the slots each SNR ran).  Slots are simulated ``batch`` at a time
+    and all their code blocks decoded together (default: about two million LLRs a batch, at
+    most ``target_errors`` slots).
     """
+    from .detection import detect, layer_map
+    from .estimation import estimate_channel
     from .sch import mcs, sch_decode, sch_encode, sch_layout, transport_block_size
 
     t0 = time.time()
     rng = np.random.default_rng(rng)
+    base = int(rng.integers(0, 1 << 62))       # slot n uses streams [base, n] and [base, n, 1]
     qm, R = mcs(mcs_index, table)
     sch = {1: "pi/2-bpsk", 2: "qpsk", 4: "16qam", 6: "64qam", 8: "256qam", 10: "1024qam"}[qm]
     sch = scheme_name(sch)
     sym = carrier.symbols_per_slot
+    detector = equalizer if detector is None else detector
+    if estimator not in ("perfect", "ls", "lmmse"):
+        raise ValueError("estimator must be 'perfect', 'ls' or 'lmmse'")
+    v = 1
     if pdsch is not None:
         from .dmrs import slot_grid
         from .sequences import descramble, scramble
         sg = slot_grid(carrier, pdsch, cell_id=cell_id)
-        if sg.n_layers != 1:
-            raise NotImplementedError("run_coded carries one layer (MIMO arrives with the receivers module)")
+        v = sg.n_layers
+        if len(sg.codeword_layers) > 1:
+            raise NotImplementedError("run_coded carries one codeword (up to 4 layers); two codewords "
+                                      "arrive with Link 2.0")
         n_prb = sg.rb[1]
-        G = sg.n_data_re * qm
+        G = sg.n_data_re * qm * v
         tbs = sg.tbs(qm, R)
         c_init = sg.scrambling_cinit
     else:
+        if estimator != "perfect":
+            raise ValueError("channel estimation needs the DM-RS: pass pdsch=SharedChannel(...)")
         sg = None
         n_prb = carrier.n_rb if n_prb is None else int(n_prb)
         G = 12 * n_prb * sym * qm
@@ -209,33 +254,42 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     raw = np.zeros(snrs.size)
     its = np.zeros(snrs.size)
     blocks = np.zeros(snrs.size, int)
+    nmse = np.zeros(snrs.size)
+    n0r = np.zeros(snrs.size)
     active = np.ones(snrs.size, bool)
     lo = (carrier.n_sc - n_sc) // 2
     done = 0
     while done < nb and active.any():
         act = np.flatnonzero(active)
         m = min(batch, nb - done)
-        tb = random_bits(m * tbs, rng).reshape(m, tbs)
+        slot_rng = [np.random.default_rng([base, done + j]) for j in range(m)]
+        tb = np.stack([random_bits(tbs, r) for r in slot_rng])
         cw = sch_encode(tb, R, G, qm)
         llrs = np.empty((act.size, m, G))
         for j in range(m):
-            ch = channel_factory(rng) if channel_factory is not None else channel
-            if ch is not None and ch.coeff.shape[2] > 1:
+            ch = channel_factory(slot_rng[j]) if channel_factory is not None else channel
+            if ch is not None and ch.coeff.shape[2] > 1 and v == 1 and precoder is None:
                 ch = single_port(ch, tx_weights)
             if ch is None:
+                if v > 1:
+                    raise ValueError("several layers need a MIMO channel")
                 H = np.ones((sym, carrier.n_sc, 1, 1), complex)
             else:
                 H = _ch.frequency_channel(ch, carrier, 1)
                 if normalize:
-                    g = np.sqrt(np.mean(np.abs(H) ** 2) * H.shape[3])
+                    g = np.sqrt(np.mean(np.abs(H) ** 2) * (H.shape[3] if v == 1 and precoder is None else 1))
                     H = H / g
                     ch = ch.copy()
                     ch.coeff = ch.coeff / g
+            W = _precoder(H.shape[3], v, precoder) if (v > 1 or precoder is not None) else None
             if sg is not None:
-                grid = sg.map(modulate(scramble(cw[j], c_init), sch)[None])
+                grid = sg.map(layer_map(modulate(scramble(cw[j], c_init), sch), v))
+                if W is not None:
+                    grid = np.einsum("tv,vks->tks", W, grid)
             else:
                 grid = np.zeros((1, carrier.n_sc, sym), complex)
                 grid[0, lo:lo + n_sc] = modulate(cw[j], sch).reshape(n_sc, sym, order="F")
+            Heff = H if W is None else np.einsum("skrt,tv->skrv", H, W)
             if domain == "time":
                 tx = ofdm_modulate(grid, carrier)
                 rx = tx if ch is None else _ch.apply_channel_time(tx, ch, carrier.sample_rate)
@@ -243,15 +297,25 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
                 rx = _ch.apply_channel_freq(grid, H)
             for a, i in enumerate(act):
                 n0 = float(_ch.snr_to_n0(snrs[i]))
-                ry = _ch.awgn(rx, n0=n0, rng=rng)
+                ry = _ch.awgn(rx, n0=n0, rng=np.random.default_rng([base, done + j, 1]))
                 y = ofdm_demodulate(ry, carrier, 1) if domain == "time" else ry
-                xh, var = equalize(y, H, n0, equalizer)
-                if sg is not None:
-                    llr = descramble(demodulate(sg.extract(xh[0]), sch, sg.extract(var[0]), demapper), c_init)
-                else:
+                if sg is None:
+                    xh, var = equalize(y, H, n0, equalizer)
                     xh = xh[0, lo:lo + n_sc].reshape(-1, order="F")
                     var = var[0, lo:lo + n_sc].reshape(-1, order="F")
                     llr = demodulate(xh, sch, var, demapper)
+                else:
+                    if estimator == "perfect":
+                        Hr, n0r_ = Heff, n0
+                    else:
+                        est = estimate_channel(y, sg, method=estimator, delay_spread=delay_spread,
+                                               time=time_interpolation)
+                        Hr, n0r_ = est.H, est.n0 + float(np.sum(est.err_var))
+                        nmse[i] += est.nmse(Heff)
+                        n0r[i] += est.n0 / n0
+                    L = detect(sg.extract(y).T, sg.extract_channel(Hr), n0r_, sch, detector, k=k_best,
+                               demapper=demapper)
+                    llr = descramble(L.reshape(-1), c_init)
                 llrs[a, j] = llr
                 raw[i] += np.sum((llr < 0) != cw[j])
         res = sch_decode(llrs, tbs, R, qm, max_iter=max_iter, algorithm=algorithm)
@@ -265,7 +329,88 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     n_run = np.maximum(blocks, 1)
     bler = errs_tb / n_run
     slot_s = 1e-3 / (carrier.scs_khz / 15)
+    est = estimator != "perfect"
     return CodedLinkResult(snr_db=snrs, bler=bler, ber=errs_b / (n_run * tbs), raw_ber=raw / (n_run * G),
                            throughput_mbps=tbs * (1 - bler) / slot_s / 1e6, iterations=its / n_run, tbs=int(tbs),
                            qm=int(qm), rate=float(R), effective_rate=tbs / G, G=int(G), code_blocks=lay.C,
-                           base_graph=lay.bg, carrier=carrier, blocks=blocks, seconds=time.time() - t0)
+                           base_graph=lay.bg, carrier=carrier, blocks=blocks, seconds=time.time() - t0,
+                           layers=v, estimator=estimator, detector=detector if sg is not None else equalizer,
+                           nmse=nmse / n_run if est else None, n0_ratio=n0r / n_run if est else None)
+
+
+@dataclass
+class EstimationResult:
+    snr_db: np.ndarray
+    nmse: dict                  # method -> mean NMSE of the estimated effective channel per SNR
+    n0_ratio: np.ndarray        # mean estimated / true noise variance per SNR
+    predicted: dict             # method -> mean error variance the estimator predicts (per unit channel power)
+    layers: int
+    seconds: float = 0.0
+    last: dict = field(default_factory=dict)
+
+    def as_dict(self):
+        return {"snr_db": self.snr_db.tolist(), "layers": self.layers, "seconds": self.seconds,
+                "nmse": {k: np.asarray(v).tolist() for k, v in self.nmse.items()},
+                "predicted": {k: np.asarray(v).tolist() for k, v in self.predicted.items()},
+                "n0_ratio": self.n0_ratio.tolist()}
+
+
+def run_estimation(carrier: Carrier, pdsch, snr_db=(0, 5, 10, 15, 20, 25, 30), channel=None,
+                   channel_factory=None, n_drops: int = 10, methods=("ls", "lmmse"), domain: str = "freq",
+                   rng=None, normalize: bool = True, precoder=None, delay_spread: float | None = None,
+                   time_interpolation: str = "linear", cell_id: int = 0, keep: int = -1,
+                   scheme: str = "16qam") -> EstimationResult:
+    """Channel-estimation accuracy: NMSE of the DM-RS estimate of the effective channel per SNR.
+
+    Each drop sends one slot of ``pdsch`` (random ``scheme`` data on all layers, layer j on
+    transmit antenna j or through ``precoder``) and every method of ``methods`` (``"ls"``,
+    ``"lmmse"``) estimates it at every SNR from the same received grid.  ``result.last`` keeps
+    the true and estimated channels of the first drop at SNR index ``keep``.
+    """
+    from .dmrs import slot_grid
+    from .estimation import estimate_channel
+
+    t0 = time.time()
+    rng = np.random.default_rng(rng)
+    sg = slot_grid(carrier, pdsch, cell_id=cell_id)
+    v = sg.n_layers
+    snrs = np.atleast_1d(np.asarray(snr_db, float))
+    nm = {m: np.zeros(snrs.size) for m in methods}
+    pr = {m: np.zeros(snrs.size) for m in methods}
+    n0r = np.zeros(snrs.size)
+    last = {}
+    nd = max(1, int(n_drops))
+    for d in range(nd):
+        ch = channel_factory(rng) if channel_factory is not None else channel
+        if ch is None:
+            raise ValueError("give a channel or a channel_factory")
+        H = _ch.frequency_channel(ch, carrier, 1)
+        if normalize:
+            g = np.sqrt(np.mean(np.abs(H) ** 2))
+            H = H / g
+            ch = ch.copy()
+            ch.coeff = ch.coeff / g
+        W = _precoder(H.shape[3], v, precoder)
+        Heff = np.einsum("skrt,tv->skrv", H, W)
+        x = modulate(random_bits(sg.n_data_re * v * bits_per_symbol(scheme), rng), scheme).reshape(v, -1)
+        grid = np.einsum("tv,vks->tks", W, sg.map(x))
+        if domain == "time":
+            rx = _ch.apply_channel_time(ofdm_modulate(grid, carrier), ch, carrier.sample_rate)
+        else:
+            rx = _ch.apply_channel_freq(grid, H)
+        p = float(np.mean(np.abs(Heff[sg.dmrs_symbols[0], 12 * sg.rb[0]:12 * (sg.rb[0] + sg.rb[1])]) ** 2))
+        for i, s in enumerate(snrs):
+            n0 = float(_ch.snr_to_n0(s))
+            ry = _ch.awgn(rx, n0=n0, rng=rng)
+            y = ofdm_demodulate(ry, carrier, 1) if domain == "time" else ry
+            for k, m in enumerate(methods):
+                est = estimate_channel(y, sg, method=m, delay_spread=delay_spread, time=time_interpolation)
+                nm[m][i] += est.nmse(Heff) / nd
+                pr[m][i] += float(np.mean(est.err_var)) / p / nd
+                if k == 0:
+                    n0r[i] += est.n0 / n0 / nd
+                if d == 0 and i == keep % snrs.size:
+                    last[m] = est
+                    last["H"] = Heff
+    return EstimationResult(snr_db=snrs, nmse=nm, n0_ratio=n0r, predicted=pr, layers=v,
+                            seconds=time.time() - t0, last=last)

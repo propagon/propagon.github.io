@@ -398,6 +398,11 @@ class SlotGrid:
         kk, ll = self._order()
         return np.asarray(grid)[..., kk, ll]
 
+    def extract_channel(self, H) -> np.ndarray:
+        """The channel ``H (n_symbols, n_sc, n_rx, n_layers)`` on the data REs: ``(n_data_re, n_rx, n_layers)``."""
+        kk, ll = self._order()
+        return np.asarray(H)[ll, kk]
+
     def kinds(self) -> np.ndarray:
         """RE categories ``(n_sc, n_symbols)``: 0 empty, 1 data, 2 + λ DM-RS of CDM group λ, 5 PT-RS,
         6 reserved (rate-matched around)."""

@@ -509,3 +509,88 @@ def refsig(direction="downlink", bandwidth="20,30", mapping="A", start=2, length
                  "median": {key: round(float(np.median(v)), 2) for key, v in papr.items()}},
         "ms": int(1000 * (time.time() - t0)),
     }
+
+
+# ---------------------------------------------------------------------------------------------
+# Module 4: receivers (channel estimation from the DM-RS, MIMO detection)
+# ---------------------------------------------------------------------------------------------
+_MIMO = {"1x2": (1, 2), "2x2": (2, 2), "2x4": (2, 4), "4x4": (4, 4)}
+
+
+def receivers(what="estimation", channel="TDL-C", ds_ns=300.0, speed_kmh=30.0, mimo="1x2", bandwidth="10,30",
+              dmrs_type=1, add_pos=1, mcs=11, detector="mmse", blocks=10, show_snr=10.0, seed=1):
+    """Module 4: channel estimation from the DM-RS (LS and LMMSE) and, for ``what="link"``, the
+    coded BLER with perfect and estimated channels and the chosen MIMO detector."""
+    t0 = time.time()
+    bw, scs = (float(v) for v in str(bandwidth).split(","))
+    c = L.Carrier(bandwidth_mhz=bw, scs_khz=scs)
+    v, nrx = _MIMO[str(mimo)]
+    seed, blocks = int(seed), max(4, int(blocks))
+    try:
+        cfg = L.DMRSConfig(config_type=int(dmrs_type), additional_position=int(add_pos))
+        ok = L.supported_ports(cfg)
+        ports = tuple(ok[:v])
+        pdsch = L.SharedChannel(ports=ports, dmrs=cfg, start_symbol=2)
+        sg = L.slot_grid(c, pdsch)
+    except (ValueError, NotImplementedError) as e:
+        return {"error": str(e)}
+    sp = float(speed_kmh) / 3.6
+    tdl = cdl.TDL.from_3gpp(channel.split("-")[1], delay_spread=float(ds_ns) * 1e-9)
+    times = L.channel_times(c, 1)
+
+    def factory(r):
+        return tdl.channel(fc=3.5e9, speed=sp, times=times, n_rx=nrx, n_tx=v, rng=r)
+
+    snr_e = np.arange(-5.0, 35.1, 5.0)
+    keep = int(np.argmin(np.abs(snr_e - float(show_snr))))
+    er = L.run_estimation(c, pdsch, snr_e, channel_factory=factory, n_drops=4, rng=seed, keep=keep)
+    # one OFDM symbol between the DM-RS occasions: true and estimated channel, rx 0, layer 0
+    occ = sg.dmrs_symbols
+    l_show = (occ[0] + occ[-1]) // 2 if len(occ) > 1 else min(occ[0] + 3, c.symbols_per_slot - 1)
+    k_lo, k_hi = 12 * sg.rb[0], 12 * (sg.rb[0] + sg.rb[1])
+    kk = np.arange(k_lo, k_hi)
+    db = lambda x: 20 * np.log10(np.maximum(np.abs(x), 1e-6))   # noqa: E731
+    Ht = er.last["H"][l_show, k_lo:k_hi, 0, 0]
+    snap = {"k": kk.tolist(), "true": _f(db(Ht), 2), "symbol": int(l_show), "snr": float(snr_e[keep])}
+    for m in ("ls", "lmmse"):
+        snap[m] = _f(db(er.last[m].H[l_show, k_lo:k_hi, 0, 0]), 2)
+    pil = er.last["ls"].pilots[0]
+    o = int(np.argmin(np.abs(pil["l"] - l_show)))
+    snap["pilots"] = {"k": _f(pil["k"], 1), "db": _f(db(pil["h"][0, o]), 2), "occasion": _f([pil["l"][o]], 1)}
+    out = {"version": L.__version__, "what": what, "layers": v, "rx": nrx,
+           "carrier": {"n_rb": c.n_rb, "bw": bw, "scs": scs},
+           "dmrs": {"symbols": occ, "n_dmrs_prb": sg.n_dmrs_prb, "ports": [1000 + p for p in ports],
+                    "beta_db": round(float(20 * np.log10(sg.beta_dmrs)), 2)},
+           "est": {"snr": _f(snr_e, 1), "ls": _sig(10 * np.log10(er.nmse["ls"])),
+                   "lmmse": _sig(10 * np.log10(er.nmse["lmmse"])),
+                   "ls_pred": _sig(10 * np.log10(er.predicted["ls"])),
+                   "lmmse_pred": _sig(10 * np.log10(er.predicted["lmmse"])),
+                   "n0_ratio": _f(er.n0_ratio, 3)},
+           "snap": snap}
+    if what == "link":
+        qm, R = L.mcs(int(mcs))
+        if detector == "ml" and (2 ** qm) ** v > 4096:
+            return {"error": f"Maximum likelihood would test {(2 ** qm) ** v:,} symbol combinations per resource "
+                             f"element ({2 ** qm} points, {v} layers): too slow in the browser. Pick K-best "
+                             "(close to ML) or fewer layers or a lower MCS."}
+        se = qm * float(R)
+        # around the waterfall: Shannon threshold per layer, power split over the layers, array gain
+        s0 = 10 * np.log10(2 ** se - 1) + 10 * np.log10(v) - 10 * np.log10(nrx / v if nrx > v else 1)
+        snr = np.round(np.arange(np.floor(s0) - 1, np.floor(s0) + 3.5 + 1e-9, 0.5), 1)
+        curves = {}
+        info = None
+        for est in ("perfect", "ls", "lmmse"):
+            try:
+                r = L.run_coded(c, int(mcs), "qam64", snr, channel_factory=factory, n_blocks=blocks, pdsch=pdsch,
+                                rng=np.random.default_rng([seed, 7]), estimator=est, detector=detector,
+                                target_errors=max(3, blocks // 3))
+            except (ValueError, NotImplementedError) as e:
+                return {"error": str(e)}
+            curves[est] = {"bler": _f(r.bler, 4), "tput": _f(r.throughput_mbps, 3), "blocks": r.blocks.tolist(),
+                           "nmse": None if r.nmse is None else _sig(10 * np.log10(r.nmse))}
+            info = r
+        out["link"] = {"snr": _f(snr, 1), "curves": curves, "tbs": info.tbs, "qm": qm, "rate": round(float(R) * 1024, 1),
+                       "G": info.G, "code_blocks": info.code_blocks, "detector": detector, "mcs": int(mcs),
+                       "peak": round(info.tbs / (1e-3 / (scs / 15)) / 1e6, 2)}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out
