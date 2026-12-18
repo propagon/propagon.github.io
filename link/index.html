@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon Link · link-level simulator</title>
-<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation and OFDM per 3GPP TS 38.211, live in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon Link: an open-source link-level simulator for NR and 6G on Propagon channels. NR modulation, OFDM (TS 38.211) and channel coding (TS 38.212, TS 38.214), live in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Propagon Link · Link 0.1 · module 1 of Link 1.0</span>
+  <span class="cap">Propagon Link · Link 0.2 · modules 1 and 2 of Link 1.0</span>
   <h1 style="margin-top:12px">From channels to bits</h1>
   <p class="lead">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
@@ -44,7 +44,7 @@
       <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
         <tr><td>Link 1.0</td><td>Modulation and OFDM</td><td><span class="pill done">Done · Link 0.1</span></td><td>pi/2-BPSK to 1024QAM (TS 38.211 Clause 5.1) with exact and max-log soft demapping, all NR numerologies, cyclic prefixes and bandwidths (TS 38.211 Clause 4, TS 38.104), OFDM with windowing, Propagon channels per resource element or sample by sample, ZF and MMSE equalisers, exact BER curves</td><td><a href="#ofdm" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 1.0</td><td>Coding</td><td><span class="pill plan">Planned</span></td><td>CRC, LDPC and polar codes with rate matching, as in TS 38.212</td><td></td></tr>
+        <tr><td>Link 1.0</td><td>Coding</td><td><span class="pill done">Done · Link 0.2</span></td><td>All six CRCs, LDPC (both base graphs, every lifting size, belief propagation and min-sum decoding), polar codes with CRC-aided list decoding, Reed-Muller and repetition codes, rate matching and HARQ soft combining (TS 38.212 Clauses 5 to 7); MCS tables and transport block sizes (TS 38.214 Clause 5.1.3)</td><td><a href="#coding" style="text-decoration:underline">Codes</a> · <a href="#coded" style="text-decoration:underline">Link</a></td></tr>
         <tr><td>Link 1.0</td><td>Reference signals</td><td><span class="pill plan">Planned</span></td><td>DMRS, CSI-RS, SRS and PT-RS following TS 38.211</td><td></td></tr>
         <tr><td>Link 1.0</td><td>Receivers</td><td><span class="pill plan">Planned</span></td><td>LS and LMMSE channel estimation, MMSE and sphere-decoding detection, soft demapping</td><td></td></tr>
         <tr><td>Link 1.0</td><td>Validation</td><td><span class="pill plan">Planned</span></td><td>BLER curves checked against published 3GPP link-level results</td><td></td></tr>
@@ -62,7 +62,7 @@
 
   <section class="demo" id="ofdm">
     <div class="demo-head"><div><span class="cap">Link 1.0 · Module 1 · Modulation and OFDM</span><h2 style="margin-top:8px">NR modulation and OFDM over a Propagon channel</h2>
-      <p>Random bits are mapped to the chosen modulation exactly as TS 38.211 Clause 5.1 defines it, placed on the resource grid of an NR carrier (its size from TS 38.104), turned into OFDM symbols with the Clause 5.3.1 cyclic prefixes, and sent through a Propagon channel sample by sample, so movement spreads energy into neighbouring subcarriers and echoes longer than the cyclic prefix leak into the next symbol. The receiver removes the prefix, equalises each resource element (MMSE, perfect channel knowledge, several antennas combined) and computes soft bits. No coding yet: that is module 2.
+      <p>Random bits are mapped to the chosen modulation exactly as TS 38.211 Clause 5.1 defines it, placed on the resource grid of an NR carrier (its size from TS 38.104), turned into OFDM symbols with the Clause 5.3.1 cyclic prefixes, and sent through a Propagon channel sample by sample, so movement spreads energy into neighbouring subcarriers and echoes longer than the cyclic prefix leak into the next symbol. The receiver removes the prefix, equalises each resource element (MMSE, perfect channel knowledge, several antennas combined) and computes soft bits. No coding here: the next two demos add it.
       <ul>
         <li><b>BER vs SNR:</b> simulated uncoded bit error rate against the exact AWGN curve and flat Rayleigh fading. In AWGN the two lie on top of each other.</li>
         <li><b>Constellation:</b> the equalised symbols at 20 dB (or the highest SNR below it).</li>
@@ -93,6 +93,62 @@
     </div>
   </section>
 
+  <section class="demo" id="coding">
+    <div class="demo-head"><div><span class="cap">Link 1.0 · Module 2 · Channel coding</span><h2 style="margin-top:8px">NR codes against the best possible code</h2>
+      <p>Random payloads are encoded exactly as TS 38.212 specifies, sent as QPSK through white Gaussian noise and decoded. Each curve is set against two limits: the finite-length bound (the normal approximation of Polyanskiy, Poor and Verd&uacute;, the best block error rate any code of the same size could reach) and the capacity limit (the SNR below which no code of this rate works, however long).
+      <ul>
+        <li><b>LDPC (data):</b> a transport block of k bits gets its CRC, is split into code blocks, LDPC-encoded with base graph 1 or 2 and rate-matched to k/R bits (Clauses 7.2, 5.2.2, 5.3.2, 5.4.2), then decoded by layered belief propagation and by normalised min-sum.</li>
+        <li><b>Polar, DCI (downlink control):</b> k bits with CRC-24 and RNTI scrambling, interleaved, polar-encoded and rate-matched to the 108 &times; L bits of aggregation level L (Clause 7.3), decoded by successive cancellation and by CRC-aided list decoding.</li>
+        <li><b>Polar, UCI (uplink control):</b> k bits with CRC-6 or CRC-11, parity-check bits and the triangular interleaver (Clause 6.3.1.2).</li>
+        <li><b>Reed-Muller, UCI of 3 to 11 bits:</b> the (32, k) block code of Clause 5.3.3.3, decoded by maximum likelihood.</li>
+      </ul>
+      The second chart shows how each code is built: the LDPC base graph rows in use, the role of every polar bit index against its reliability, or the Reed-Muller basis.</p></div></div>
+    <div class="controls">
+      <label>Code<select id="cd-kind"><option value="ldpc" selected>LDPC, data channel</option><option value="dci">Polar, DCI</option><option value="uci">Polar, UCI</option><option value="rm">Reed-Muller, UCI</option></select></label>
+      <label>Payload k (bits)<input id="cd-k" type="number" value="500" min="3" max="8448" step="1"></label>
+      <label>Code rate (not DCI)<input id="cd-rate" type="number" value="0.5" min="0.05" max="0.92" step="0.05"></label>
+      <label>Aggregation level (DCI)<select id="cd-al"><option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option></select></label>
+      <label>List size (polar)<select id="cd-list"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option></select></label>
+      <label>LDPC iterations<input id="cd-iter" type="number" value="20" min="1" max="50" step="1"></label>
+      <label>Blocks per SNR<input id="cd-n" type="number" value="100" min="10" max="2000" step="10"></label>
+      <label>Seed<input id="cd-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="cd-run">Run</button>
+    </div>
+    <div class="kpis" id="cd-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Block error rate vs SNR (Es/N0, QPSK)</h4><div id="cd-c1"></div></div>
+      <div class="card"><h4 id="cd-t2">Code structure</h4><div id="cd-c2"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="coded">
+    <div class="demo-head"><div><span class="cap">Link 1.0 · Module 2 · Coded link</span><h2 style="margin-top:8px">Throughput of every MCS over a Propagon channel</h2>
+      <p>Each slot carries one transport block on every resource element of the carrier. The MCS sets the modulation and target code rate (TS 38.214 Table 5.1.3.1-1, -2 or -3), the transport block size follows Clause 5.1.3.2, the DL-SCH chain of TS 38.212 Clause 7.2 codes it, and the receiver equalises with perfect channel knowledge (channel estimation arrives with modules 3 and 4) and decodes it. For each MCS the SNR rises from the Shannon limit of its spectral efficiency in steps until a whole run of slots is received without error; an SNR point stops early once enough slots have failed.
+      <ul>
+        <li><b>BLER:</b> transport block error rate of each MCS (the TB CRC decides).</li>
+        <li><b>Throughput:</b> transport block size &times; (1 &minus; BLER) per slot, with the envelope (the best MCS at each SNR, what ideal link adaptation reaches) and the Shannon limit of the same resource elements.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Bandwidth<select id="tp-bw"><option value="5,15" selected>5 MHz · 15 kHz</option><option value="10,15">10 MHz · 15 kHz</option><option value="10,30">10 MHz · 30 kHz</option><option value="20,30">20 MHz · 30 kHz</option></select></label>
+      <label>MCS table<select id="tp-table"><option value="qam64" selected>64QAM (5.1.3.1-1)</option><option value="qam256">256QAM (5.1.3.1-2)</option><option value="qam64LowSE">64QAM low SE (5.1.3.1-3)</option></select></label>
+      <label>MCS indices<input id="tp-mcs" type="text" value="0, 5, 10, 15, 20, 25"></label>
+      <label>Channel<select id="tp-model"><option value="AWGN" selected>AWGN</option><option value="TDL-A">TDL-A (NLOS)</option><option value="TDL-C">TDL-C (NLOS)</option><option value="TDL-D">TDL-D (LOS)</option><option value="UMa">3GPP UMa drops</option></select></label>
+      <label>Delay spread (ns)<input id="tp-ds" type="number" value="100" min="10" max="1000" step="10"></label>
+      <label>Speed (km/h)<input id="tp-v" type="number" value="3" min="0" max="500" step="1"></label>
+      <label>RX antennas<select id="tp-rx"><option selected>1</option><option>2</option><option>4</option></select></label>
+      <label>Decoder<select id="tp-alg"><option value="bp" selected>Belief propagation</option><option value="nms">Normalised min-sum</option></select></label>
+      <label>Slots per SNR<input id="tp-n" type="number" value="10" min="4" max="200" step="2"></label>
+      <label>Seed<input id="tp-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="tp-run">Run</button>
+    </div>
+    <div class="kpis" id="tp-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Transport block error rate vs SNR (Es/N0 per antenna)</h4><div id="tp-c1"></div></div>
+      <div class="card"><h4>Throughput vs SNR (Mbit/s)</h4><div id="tp-c2"></div></div>
+    </div>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="tp-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
@@ -121,6 +177,30 @@ r = L.run_uncoded(c, "64qam", [10, 15, 20, 25], channel=ch, domain="time")   # w
         <li><strong>Channels.</strong> Any <code>propagon.Channel</code>: <code>frequency_channel</code> gives one gain per resource element (interpolated to each symbol centre), <code>apply_channel_time</code> convolves sample by sample with the band-limited channel, linear in time between snapshots. Snapshots at <code>channel_times(carrier, n_slots)</code>, or <code>per_sample=k</code> for fast fading.</li>
         <li><strong>Equalisers and metrics.</strong> <code>equalize(y, H, n0, "zf" | "mmse")</code> for any number of antennas and layers, with the post-equalisation noise variance; <code>ber_awgn</code> (exact, from the decision regions of the Gray mapping), <code>ber_rayleigh</code>, <code>ser_awgn</code>, <code>evm</code>.</li>
         <li><strong>Checks.</strong> Every numerology fills 1 ms exactly; the mappings equal the written-out Clause 5.1 formulas; simulated AWGN BER equals the exact curve; time- and frequency-domain channels agree to -60 dB when the channel is static and fits in the CP; inter-carrier interference equals (&pi;&epsilon;)<sup>2</sup>/3 for a frequency offset and (&pi;f<sub>D</sub>/&Delta;f)<sup>2</sup>/6 for the classical Doppler spectrum.</li>
+      </ul>
+      <h3>Channel coding (module 2)</h3>
+<pre><code>from propagon import link as L
+
+qm, R = L.mcs(15, "qam64")                          # TS 38.214 Table 5.1.3.1-1: 16QAM, 616/1024
+A = L.transport_block_size(qm, R, n_prb=51, n_symb=12, n_dmrs_prb=12)   # TS 38.214 5.1.3.2
+G = 51 * 132 * qm                                   # coded bits that fit the allocation
+f = L.sch_encode(L.random_bits(A, rng=1), R, G, qm, rv=0)   # CRC, segmentation, LDPC, rate matching
+n0 = L.snr_to_n0(9.0)
+llr = L.demodulate(L.awgn(L.modulate(f, "16qam"), n0=n0, rng=2), "16qam", n0)
+res = L.sch_decode(llr, A, R, qm, rv=0)             # res.tb_ok, res.bits; buffer=res.buffer for HARQ
+
+d = L.dci_encode(L.random_bits(40, rng=3), E=216, rnti=0x4601)        # polar, CRC24C + RNTI
+bits, ok = L.dci_decode(L.demodulate(L.awgn(L.modulate(d, "qpsk"), n0=n0, rng=4), "qpsk", n0),
+                        A=40, rnti=0x4601, list_size=8)             # CRC-aided list decoding
+r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10],
+                n_blocks=100, target_errors=10)    # BLER, throughput per SNR</code></pre>
+      <ul>
+        <li><strong>CRC.</strong> <code>crc_attach</code>, <code>crc_check</code>, <code>crc_parity</code> for CRC24A, B, C, CRC16, CRC11 and CRC6 (TS 38.212 Clause 5.1), any length and batch.</li>
+        <li><strong>LDPC.</strong> <code>ldpc_segmentation</code>, <code>ldpc_encode</code> (both base graphs, all 51 lifting sizes), <code>ldpc_decode</code> (layered; exact belief propagation or normalised, offset and plain min-sum; early stopping per block), <code>ldpc_rate_match</code> and <code>ldpc_rate_recover</code> (redundancy versions, limited buffer, filler bits, bit interleaving, soft combining).</li>
+        <li><strong>Polar.</strong> <code>polar_code</code> (mother code length, information, frozen and parity-check bits, interleavers, puncturing, shortening, repetition), <code>polar_encode</code>, <code>polar_rate_match</code>, <code>polar_rate_recover</code>, <code>polar_decode</code> (CRC-aided successive-cancellation list decoding, any list size).</li>
+        <li><strong>Control.</strong> <code>dci_encode</code> and <code>dci_decode</code> (RNTI-scrambled CRC, blind detection), <code>uci_encode</code> and <code>uci_decode</code> (polar for 12 bits and more, repetition, simplex and Reed-Muller codes with maximum-likelihood decoding for 1 to 11 bits).</li>
+        <li><strong>Shared channel.</strong> <code>mcs</code>, <code>mcs_table</code>, <code>transport_block_size</code>, <code>tbs_lbrm</code>, <code>sch_encode</code>, <code>sch_decode</code>; <code>run_coded</code> for a whole coded link over any Propagon channel.</li>
+        <li><strong>Checks.</strong> CRCs equal long division and catalogue values; every lifting size gives codewords; the layered decoder equals a per-check reference; LDPC and DCI block error rates sit within 1.3 to 1.5 dB of the finite-length bound and never beat it; successive-cancellation decoding follows density evolution (Gaussian approximation) for punctured, shortened and repeated polar codes; all 10,170 transport block sizes segment cleanly.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

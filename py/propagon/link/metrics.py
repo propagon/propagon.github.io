@@ -99,3 +99,42 @@ def ber_rayleigh(scheme: str, snr_db, n: int = 800) -> np.ndarray:
     lb = np.log(np.maximum(ber_awgn(scheme, grid), 1e-300))
     out = np.array([np.sum(w * np.exp(np.interp(v + xd, grid, lb))) for v in s])
     return out if np.ndim(snr_db) else out[0]
+
+
+def bler(bits_tx, bits_rx) -> float:
+    """Block error rate: share of blocks (last axis) with at least one wrong bit."""
+    a, b = np.asarray(bits_tx), np.asarray(bits_rx)
+    return float(np.mean(np.any(a != b, axis=-1))) if a.size else 0.0
+
+
+def _bi_awgn_density(snr):
+    """Mean and variance (bits) of the information density of BPSK in AWGN at Es/N0 = snr."""
+    mu = 4.0 * np.atleast_1d(np.asarray(snr, float))
+    x, w = np.polynomial.hermite_e.hermegauss(160)
+    w = w / w.sum()
+    llr = mu[:, None] + np.sqrt(2.0 * mu)[:, None] * x[None, :]   # LLR given bit 0: N(mu, 2 mu)
+    i = 1.0 - np.logaddexp(0.0, -llr) / math.log(2.0)
+    c = i @ w
+    v = ((i - c[:, None]) ** 2) @ w
+    return c, v
+
+
+def bi_awgn_capacity(snr_db) -> np.ndarray:
+    """Capacity (bits per channel use) of BPSK with uniform inputs in AWGN at Es/N0 = snr_db."""
+    c, _ = _bi_awgn_density(10.0 ** (np.asarray(snr_db, float) / 10.0))
+    return c.reshape(np.shape(snr_db))
+
+
+def bler_normal_approx(k: int, n: int, snr_db) -> np.ndarray:
+    """Normal approximation of the best block error rate of any ``(n, k)`` code with BPSK in AWGN.
+
+    ``P_e = Q((n C - k + log2(n) / 2) / sqrt(n V))`` with the capacity ``C`` and dispersion
+    ``V`` of the binary-input AWGN channel at Es/N0 = ``snr_db`` (Polyanskiy, Poor and Verdu,
+    IEEE Trans. Inf. Theory 56(5), 2010).  A reference for coded BLER curves: practical codes
+    of a few hundred to a few thousand bits sit within about 0.5 to 1.5 dB of it.
+    """
+    c, v = _bi_awgn_density(10.0 ** (np.asarray(snr_db, float) / 10.0))
+    num = n * c - k + 0.5 * math.log2(n)
+    sd = np.sqrt(n * v)                    # tends to 0 at very low SNR: the bound is then 1
+    arg = np.divide(num, sd, out=np.where(num >= 0, np.inf, -np.inf), where=sd > 0)
+    return _q(arg).reshape(np.shape(snr_db))
