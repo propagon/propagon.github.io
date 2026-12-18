@@ -2327,3 +2327,138 @@ def sensing(what="map", scene="three", kind="ofdm", processing="matched", scheme
     out.update(r)
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --------------------------------------------------------------------------------------------
+# Link 3.0 module 3: neural receivers
+_NX_RX = {}
+_NX_MCS = {"qpsk": (2, 5, 9), "16qam": (10, 13, 16), "64qam": (17, 20, 24)}   # TS 38.214 Table 5.1.3.1-1
+_NX_RATE = {"low": 0, "mid": 1, "high": 2}
+_NX_SNR0 = {"qpsk": (-4.0, -1.0, 3.0), "16qam": (3.0, 6.0, 9.0), "64qam": (9.0, 12.0, 16.0)}   # first SNR shown
+_NX_NAMES = {"perfect": "perfect CSI", "lmmse": "LMMSE + MMSE", "ls": "LS + MMSE", "neural": "neural"}
+
+
+def _nx_receiver(scheme):
+    from propagon.link import neural as N
+    if scheme not in _NX_RX:
+        _NX_RX[scheme] = N.load_receiver(scheme)
+    return _NX_RX[scheme]
+
+
+def _nx_pdsch(dmrs):
+    return L.SharedChannel(dmrs=L.DMRSConfig(additional_position=int(dmrs)))
+
+
+def _nx_sweep(N, rx, axis, model, ds, dmrs, snr_db, speed_kmh, slots, seed):
+    pd = _nx_pdsch(dmrs)
+    xs = [0, 30, 60, 120, 250, 500] if axis == "speed" else ([0, 4, 8, 12, 16, 20, 24] if rx.qm <= 4 else
+                                                            [4, 8, 12, 16, 20, 24, 28])
+    if rx.qm == 2 and axis == "snr":
+        xs = [-4, 0, 4, 8, 12, 16]
+    series = {k: [] for k in _NX_NAMES}
+    for i, x in enumerate(xs):
+        v, s = (x, snr_db) if axis == "speed" else (speed_kmh, x)
+        r = N.evaluate_receivers(rx, pdsch=pd, n=slots, model=model, delay_spread=ds, speed=v / 3.6, snr_db=s,
+                                 rng=[seed, i])
+        for k in series:
+            series[k].append(round(max(r[k]["bmd_rate"], -0.05), 4))
+    return {"x": xs, "series": series}
+
+
+def _nx_slot(N, rx, model, ds, dmrs, snr_db, speed_kmh, slots, seed):
+    pd = _nx_pdsch(dmrs)
+    c = L.Carrier(n_rb=6, scs_khz=30)
+    r = N.evaluate_receivers(rx, c, pd, n=slots, model=model, delay_spread=ds, speed=speed_kmh / 3.6, snr_db=snr_db,
+                             rng=[seed, 99])
+    per = {k: [None if not np.isfinite(v) else round(float(v), 4) for v in r[k]["per_symbol"]] for k in _NX_NAMES}
+    # one slot: the bit-metric rate of every resource element, LMMSE against neural
+    b = N.training_batch(rx, c, pd, 1, [seed, 7], (model,), (ds, ds), (speed_kmh / 3.6,) * 2, 4e9, (snr_db, snr_db),
+                         classical=True)
+    sg = b["sg"]
+    kk, ll = sg._order()
+    bits = b["bits"][0][kk, ll]
+    lm = N.classical_llr(b["y"][0], sg, rx.scheme, "lmmse")[:, 0]
+    nr = rx.logits(b["features"])[0][kk, ll]
+    maps = {}
+    for name, Lr in (("lmmse", lm * 2 ** N._best_log_scale(lm, bits)), ("neural", nr * 2 ** N._best_log_scale(nr, bits))):
+        z = np.where(bits > 0, Lr, -Lr)
+        rate = 1 - np.logaddexp(0.0, z).mean(axis=1) / np.log(2)        # per RE, averaged over its bits
+        grid = np.full((sg.data.shape[0], c.symbols_per_slot), np.nan)
+        grid[kk, ll] = rate
+        maps[name] = [[None if not np.isfinite(v) else round(float(max(v, -1.0)), 3) for v in row] for row in grid.T]
+    H = b["H"][0][:, :, 0, 0]                                           # (symbol, subcarrier), first antenna
+    # what the DM-RS cannot see: the true channel against its noise-free interpolation in time from the DM-RS
+    # symbols (linear between them, held flat outside, as the classical estimators do)
+    dm = [int(s) for s in sg.dmrs_symbols]
+    pos = np.interp(np.arange(H.shape[0]), dm, np.arange(len(dm)))
+    i0 = np.floor(pos).astype(int)
+    i1, f = np.minimum(i0 + 1, len(dm) - 1), (pos - i0)[:, None]
+    held = (1 - f) * H[dm][i0] + f * H[dm][i1]
+    miss = np.abs(H - held) ** 2 / np.mean(np.abs(H) ** 2)
+    return {"symbols": list(range(c.symbols_per_slot)), "per_symbol": per,
+            "dmrs_symbols": dm, "maps": maps,
+            "miss_db": [[round(float(10 * np.log10(max(v, 1e-5))), 2) for v in row] for row in miss],
+            "phase": [round(float(np.angle(H[s, 36] * np.conj(H[sg.dmrs_symbols[0], 36]))), 3)
+                      for s in range(c.symbols_per_slot)],
+            "summary": {k: round(r[k]["bmd_rate"], 4) for k in _NX_NAMES},
+            "ber": {k: round(r[k]["ber"], 5) for k in _NX_NAMES}}
+
+
+def _nx_link(rx, model, ds, dmrs, speed_kmh, slots, seed, rate):
+    c = L.Carrier(n_rb=6, scs_khz=30)
+    pd = _nx_pdsch(dmrs)
+    tdl = cdl.TDL.from_3gpp(model, delay_spread=ds)
+
+    def drop(g):
+        return tdl.channel(fc=4e9, speed=speed_kmh / 3.6, times=L.channel_times(c), n_rx=rx.n_rx, rng=g)
+    i = _NX_RATE.get(rate, 1)
+    mcs = _NX_MCS[rx.scheme][i]
+    qm, R = L.mcs(mcs, "qam64")
+    snrs = [_NX_SNR0[rx.scheme][i] - 3 + 3 * k for k in range(6)]
+    out = {"snr": snrs, "bler": {}, "blocks": {}, "tbs": None, "mcs": int(mcs), "qm": int(qm),
+           "rate": round(float(R), 4), "slots": slots}
+    for name in ("perfect", "lmmse", "neural"):
+        kw = {"receiver": rx} if name == "neural" else {"estimator": name}
+        res = L.run_coded(c, mcs, "qam64", snrs, channel_factory=drop, n_blocks=slots, pdsch=pd, rng=seed,
+                          target_errors=max(2, slots // 2), **kw)
+        out["bler"][name] = _f(res.bler, 4)
+        out["blocks"][name] = [int(b) for b in res.blocks]
+        out["tbs"] = int(res.tbs)
+    return out
+
+
+def neural(what="speed", scheme="16qam", model="A", ds_ns=100.0, dmrs=0, snr_db=15.0, speed_kmh=120.0, slots=8,
+           rate="mid", seed=1):
+    """Link 3.0 module 3: neural receivers.  The receivers trained for Propagon Link (one layer, two receive
+    antennas, 30 kHz subcarriers at 4 GHz, trained on TDL-B and TDL-C) against perfect CSI, LMMSE and LS, all on
+    the same slots of a TDL channel (``model``, ``ds_ns``) with ``dmrs`` additional DM-RS positions.
+
+    ``what="speed"`` / ``"snr"``: the BMD rate (bits per coded bit a decoder can reach with the LLRs) against
+    speed or SNR.  ``"slot"``: the BMD rate of every OFDM symbol and, on one slot, of every resource element for
+    LMMSE and the neural receiver, with the channel.  ``"link"``: the coded BLER of an MCS (``rate`` low, mid or
+    high for the modulation) on 6 PRBs for perfect CSI, LMMSE and the neural receiver (an SNR point stops after
+    ``slots / 2`` block errors).
+    ``"training"``: how the receiver learned (its training history) and its validation table.
+    """
+    from propagon.link import neural as N
+    t0 = time.time()
+    seed = int(seed)
+    rx = _nx_receiver(scheme)
+    ds = float(ds_ns) * 1e-9
+    slots = int(min(max(int(slots), 2), 64))
+    out = {"version": L.__version__, "what": what, "scheme": rx.scheme, "model": model, "ds_ns": float(ds_ns),
+           "dmrs": int(dmrs), "snr": float(snr_db), "speed": float(speed_kmh), "slots": slots,
+           "params": int(rx.n_params), "stages": int(rx.stages), "training": rx.info.get("training", {})}
+    if what in ("speed", "snr"):
+        out.update(_nx_sweep(N, rx, what, model, ds, int(dmrs), float(snr_db), float(speed_kmh), slots, seed))
+    elif what == "slot":
+        out.update(_nx_slot(N, rx, model, ds, int(dmrs), float(snr_db), float(speed_kmh), slots, seed))
+    elif what == "link":
+        out.update(_nx_link(rx, model, ds, int(dmrs), float(speed_kmh), slots, seed, rate))
+    elif what == "training":
+        out["history"] = rx.info.get("history", {})
+        out["validation"] = rx.info.get("validation", [])
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

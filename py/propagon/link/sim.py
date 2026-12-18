@@ -229,7 +229,7 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
               cell_id: int = 0, estimator: str = "perfect", detector: str | None = None,
               k_best: int = 16, precoder=None, delay_spread: float | None = None,
               time_interpolation: str = "linear", csi=None, impairments=None,
-              phase_tracking: str = "none") -> CodedLinkResult:
+              phase_tracking: str = "none", receiver=None) -> CodedLinkResult:
     """Simulate an LDPC-coded link (one or two transport blocks per slot): BLER per SNR.
 
     The MCS sets ``Qm`` and the target rate (TS 38.214 Table 5.1.3.1-``table``) and the DL-SCH
@@ -253,6 +253,9 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     :func:`~propagon.link.estimate_channel`, noise variance too; the detector adds the
     estimate's error variance to it); ``detector`` ``"zf"``, ``"mmse"`` (default: the
     ``equalizer``), ``"kbest"`` (``k_best`` survivors) or ``"ml"`` (:func:`~propagon.link.detect`).
+    ``receiver`` replaces estimation and detection with a learned receiver (a
+    :class:`~propagon.link.neural.NeuralReceiver`, or any object whose ``llr(y, sg)`` returns
+    the LLRs ``(n_data_re, layers, Qm)`` of a received slot); it needs ``pdsch``.
 
     ``n_blocks`` slots per SNR, each over its own channel drop when ``channel_factory(rng)``
     is given (else the same ``channel``, new noise).  Slot n draws its transport blocks,
@@ -288,6 +291,10 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
     detector = equalizer if detector is None else detector
     if estimator not in ("perfect", "ls", "lmmse"):
         raise ValueError("estimator must be 'perfect', 'ls' or 'lmmse'")
+    if receiver is not None:
+        if pdsch is None:
+            raise ValueError("a learned receiver needs the DM-RS: pass pdsch=SharedChannel(...)")
+        estimator = detector = "neural"
     if csi is not None and precoder is not None:
         raise ValueError("give either a fixed precoder or a CSI configuration, not both")
     if phase_tracking not in ("none", "ptrs", "cfo", "cfo+ptrs"):
@@ -313,7 +320,7 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
         if track_ptrs and not sg.ptrs_symbols:
             raise ValueError("phase_tracking='ptrs' needs a PT-RS: pdsch=SharedChannel(ptrs=PTRSConfig(...))")
     else:
-        if estimator != "perfect":
+        if estimator not in ("perfect", "neural"):
             raise ValueError("channel estimation needs the DM-RS: pass pdsch=SharedChannel(...)")
         if csi is not None:
             raise ValueError("CSI-based precoding needs pdsch=SharedChannel(...)")
@@ -412,6 +419,14 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
                     xh = xh[0, lo:lo + n_sc].reshape(-1, order="F")
                     var = var[0, lo:lo + n_sc].reshape(-1, order="F")
                     llr = [demodulate(xh, sch, var, demapper)]
+                elif receiver is not None:
+                    if track_ptrs:
+                        raise ValueError("phase_tracking='ptrs' needs a channel estimate; the learned receiver has none")
+                    L = np.asarray(receiver.llr(y, sg))
+                    llr, l0 = [], 0
+                    for c in range(ncw):
+                        llr.append(descramble(L[:, l0:l0 + cwl[c]].reshape(-1), c_inits[c]))
+                        l0 += cwl[c]
                 else:
                     if estimator == "perfect":
                         Hr, n0r_ = Heff, n0
@@ -443,7 +458,7 @@ def run_coded(carrier: Carrier, mcs_index: int = 9, table: str = "qam64", snr_db
             active &= errs_tb.sum(axis=0) < int(target_errors)
     n_run = np.maximum(blocks, 1)
     bler = errs_tb.sum(axis=0) / (n_run * ncw)
-    est = estimator != "perfect"
+    est = estimator not in ("perfect", "neural")
     thr = sum(tbss[c] * (1 - errs_tb[c] / n_run) for c in range(ncw))
     return CodedLinkResult(snr_db=snrs, bler=bler, ber=errs_b / (n_run * tbs), raw_ber=raw / (n_run * G),
                            throughput_mbps=thr / slot_s / 1e6, iterations=its / n_run, tbs=int(tbs),

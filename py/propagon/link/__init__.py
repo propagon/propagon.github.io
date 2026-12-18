@@ -128,14 +128,29 @@ Module 2 (Link 2.2), sensing waveforms (joint communication and sensing):
   and cell-averaging CFAR, maximum-likelihood range, velocity and angle estimation with the
   Cramer-Rao bound of the same frame, the exact mean ranging sidelobes of random data for any
   waveform and constellation, and :func:`run_sensing`, detection and accuracy versus SNR.
+
+Module 3 (Link 2.3), neural receivers:
+
+* :mod:`~propagon.link.neural` - :class:`NeuralReceiver`, a fully convolutional residual
+  network over the slot that turns the received grid of one layer into bit LLRs (classical
+  channel estimate and matched-filter outputs among its inputs, an optional second stage on
+  its own soft decisions), :func:`train_receiver` on random TDL slots, :func:`bmd_rate`,
+  :func:`evaluate_receivers` against perfect-CSI, LMMSE and LS receivers on the same slots,
+  ``run_coded(..., receiver=...)`` and the receivers trained for Propagon Link
+  (:func:`load_receiver`);
+* :mod:`~propagon.link.nn` - the NumPy network toolkit under it (convolutions with dilation,
+  layer norm, residual blocks, Adam, JSON storage), so receivers train here and run in the
+  browser.
 """
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 from . import (  # noqa: F401
                          abstraction,
                          adaptation,
                          conformance,
                          impairments,
+                         neural,
+                         nn,
                          sensing,
                          waveforms,
 )
@@ -350,6 +365,14 @@ from .sch import (  # noqa: F401
                          sch_layout,
                          tbs_lbrm,
                          transport_block_size,
+)
+from .neural import (  # noqa: F401
+                         NeuralReceiver,
+                         TrainingResult,
+                         bmd_rate,
+                         evaluate_receivers,
+                         load_receiver,
+                         train_receiver,
 )
 from .sensing import (  # noqa: F401
                          RadarTarget,

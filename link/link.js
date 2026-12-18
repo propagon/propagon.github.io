@@ -1299,3 +1299,116 @@ runner('sn-run', async () => {
   if (r.error) { kpi('sn-kpi', [['Not possible', r.error]]); return; }
   ({ map: snFrame, accuracy: snAccuracy, sidelobes: snSidelobes, isac: snIsac })[r.what](r);
 });
+
+// ---- Link 3.0 module 3: neural receivers
+const NX_COL = { perfect: '#ffffff', lmmse: '#338ced', ls: '#9aa3ae', neural: '#e76624' };
+const NX_NAME = { perfect: 'perfect CSI', lmmse: 'LMMSE + MMSE', ls: 'LS + MMSE', neural: 'neural' };
+const NX_MOD = { qpsk: 'QPSK', '16qam': '16QAM', '64qam': '64QAM' };
+const NX_DMRS = ['one DM-RS symbol', 'two DM-RS symbols', 'three DM-RS symbols'];
+const NX_KEYS = ['perfect', 'lmmse', 'ls', 'neural'], NX_DRAW = ['perfect', 'ls', 'lmmse', 'neural'];
+const nxShow = () => { const w = $('nx-what').value;
+  document.querySelectorAll('[data-nx]').forEach(e => e.style.display = e.dataset.nx.split(' ').includes(w) ? '' : 'none'); };
+const NX_SLOTS = { speed: '4', snr: '4', slot: '8', link: '8' };
+// the MCS of each code rate (TS 38.214 Table 5.1.3.1-1, as py/link_demos.py _NX_MCS)
+const NX_RATES = { qpsk: [[2, 0.19], [5, 0.37], [9, 0.66]], '16qam': [[10, 0.33], [13, 0.48], [16, 0.64]], '64qam': [[17, 0.43], [20, 0.55], [24, 0.75]] };
+const nxRates = () => { const t = NX_RATES[$('nx-mod').value];
+  [...$('nx-rate').options].forEach((o, i) => { o.textContent = `${['Low', 'Middle', 'High'][i]}: MCS ${t[i][0]}, rate ${t[i][1].toFixed(2)}`; }); };
+// a new modulation gets an SNR and a code rate where the receivers differ at 120 km/h with one DM-RS symbol
+$('nx-mod').addEventListener('change', () => { const m = $('nx-mod').value; nxRates();
+  $('nx-snr').value = { qpsk: '5', '16qam': '15', '64qam': '20' }[m]; $('nx-rate').value = { qpsk: 'high', '16qam': 'high', '64qam': 'low' }[m]; }); nxRates();
+$('nx-what').addEventListener('change', () => { nxShow(); const n = NX_SLOTS[$('nx-what').value]; if (n) $('nx-n').value = n; }); nxShow();
+const nxClear = () => ['nx-c1', 'nx-c2', 'nx-c3', 'nx-c4', 'nx-tab', 'nx-note'].forEach(id => $(id).innerHTML = '');
+const nxF = (v, d = 3) => (v == null || !isFinite(v) ? 'n/a' : (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d));
+const nxCond = r => `TDL-${r.model} ${r.ds_ns} ns, ${NX_DMRS[r.dmrs]}`;
+const nxTable = (cols, rows) => `<table class="tbl"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(rw => `<tr>${rw.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+function nxSweep(r) {
+  const sp = r.what === 'speed', xl = sp ? 'Speed (km/h)' : 'SNR (dB)';
+  $('nx-t1').textContent = `BMD rate against ${sp ? 'speed at ' + r.snr + ' dB' : 'SNR at ' + r.speed + ' km/h'}, ${NX_MOD[r.scheme]}, ${nxCond(r)}`;
+  // LS first, so the LMMSE line is drawn over it where the two coincide; the axis starts below 0 to leave the line-end labels room
+  lineChart($('nx-c1'), { xLabel: xl, yLabel: 'BMD rate (bit per coded bit)', yRange: [-0.1, 1],
+    series: NX_DRAW.map(k => ({ name: NX_NAME[k], x: r.x, y: r.series[k].map(v => Math.max(v, 0)), color: NX_COL[k], dash: k === 'perfect' })) });
+  $('nx-t2').textContent = 'Share of the perfect-CSI rate each receiver keeps';
+  lineChart($('nx-c2'), { xLabel: xl, yLabel: 'Of the perfect-CSI rate (%)', yRange: [-10, 105],
+    series: ['ls', 'lmmse', 'neural'].map(k => ({ name: NX_NAME[k], x: r.x, y: r.series[k].map((v, i) => 100 * Math.max(v, 0) / Math.max(r.series.perfect[i], 1e-9)), color: NX_COL[k] })) });
+  const gain = r.x.map((x, i) => r.series.neural[i] - r.series.lmmse[i]), best = gain.indexOf(Math.max(...gain)),
+    worst = gain.indexOf(Math.min(...gain)), un = sp ? 'km/h' : 'dB', sgn = v => (nxF(v) === '0.000' || v < 0 ? '' : '+') + nxF(v);
+  kpi('nx-kpi', [[sgn(gain[best]), `neural gain over LMMSE at ${r.x[best]} ${un}, bit per coded bit`],
+    [sgn(gain[worst]), `worst case, neural minus LMMSE (${r.x[worst]} ${un})`],
+    [`${r.params.toLocaleString()}`, `weights, ${r.stages} stage${r.stages > 1 ? 's' : ''}`], [`${(r.ms / 1000).toFixed(1)} s`, 'in your browser']]);
+  $('nx-tab').innerHTML = nxTable([xl, ...NX_KEYS.map(k => NX_NAME[k])], r.x.map((x, i) => [x, ...NX_KEYS.map(k => nxF(r.series[k][i]))]));
+  $('nx-note').textContent = 'BMD rate: one minus the cross-entropy of the LLRs against the sent bits, in bits; every receiver is scored at its best LLR scaling, and a rate below 0 means LLRs that mislead the decoder. A code of rate R decodes once the rate clearly exceeds R. TDL-A, D and E and the three-symbol DM-RS were never seen in training.';
+}
+
+function nxSlot(r) {
+  const sy = r.symbols, dm = r.dmrs_symbols;
+  $('nx-t1').textContent = `BMD rate of every OFDM symbol, ${r.speed} km/h, ${r.snr} dB, ${NX_MOD[r.scheme]}, ${nxCond(r)}`;
+  const ser = NX_DRAW.map(k => ({ name: NX_NAME[k], x: sy, y: r.per_symbol[k].map(v => (v == null ? NaN : Math.max(v, 0))), color: NX_COL[k], dash: k === 'perfect' }));
+  dm.forEach((d, i) => ser.push({ name: i ? '' : 'DM-RS', x: [d, d], y: [0, 1], color: '#68717d' }));
+  lineChart($('nx-c1'), { xLabel: 'OFDM symbol', yLabel: 'BMD rate (bit per coded bit)', yRange: [0, 1], series: ser });
+  $('nx-t2').textContent = 'What the DM-RS cannot see: the channel against its interpolation from the DM-RS symbols (first antenna, noise-free)';
+  const ks = [...Array(r.miss_db[0].length).keys()];
+  heatmap($('nx-c2'), { z: r.miss_db[0].map((_, c) => r.miss_db.map(row => row[c])), x: sy, y: ks, xLabel: 'OFDM symbol', yLabel: 'Subcarrier', unit: 'dB', hi: 0, lo: -40, height: 300 });
+  const hm = m => ({ z: m[0].map((_, k) => m.map(row => row[k])), x: sy, y: [...Array(m[0].length).keys()], xLabel: 'OFDM symbol', yLabel: 'Subcarrier', unit: 'bit', hi: 1, lo: -1, height: 300, nullLabel: 'DM-RS' });
+  $('nx-t3').textContent = 'LMMSE + MMSE: BMD rate of every resource element of that slot';
+  heatmap($('nx-c3'), hm(r.maps.lmmse));
+  $('nx-t4').textContent = 'Neural receiver: BMD rate of every resource element of the same slot';
+  heatmap($('nx-c4'), hm(r.maps.neural));
+  const ph = r.phase.map(v => Math.abs(v)), far = Math.max(...ph);
+  kpi('nx-kpi', NX_KEYS.map(k => [nxF(r.summary[k]), `${NX_NAME[k]} (BER ${nxF(r.ber[k], 4)})`]).concat([[`${(far * 180 / Math.PI).toFixed(0)}°`, 'largest phase change of one subcarrier from the DM-RS symbol']]));
+  $('nx-note').textContent = `Per-symbol rates over ${r.slots} slots; the maps are one of them (grey: DM-RS). The top-right map is the error, relative to the average channel power, that even a perfect estimate at the DM-RS symbols makes once it is interpolated in time: with a single DM-RS symbol the classical receivers hold that estimate for the whole slot, so a fast channel drifts away from it symbol by symbol. The neural receiver follows the channel with the data symbols it has already decided.`;
+}
+
+function nxLink(r) {
+  const keys = ['perfect', 'lmmse', 'neural'];
+  $('nx-t1').textContent = `Block error rate, MCS ${r.mcs} (${NX_MOD[r.scheme]}, rate ${r.rate.toFixed(2)}, TBS ${r.tbs} bits), 6 PRBs, ${r.speed} km/h, ${nxCond(r)}`;
+  const lo = 0.5 / r.slots;
+  lineChart($('nx-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1],
+    series: keys.map(k => ({ name: NX_NAME[k], x: r.snr, y: r.bler[k].map(v => Math.max(v, lo)), color: NX_COL[k], dash: k === 'perfect' })) });
+  $('nx-t2').textContent = 'Throughput (TBS of the blocks that decode)';
+  const slot = 0.5e-3;
+  lineChart($('nx-c2'), { xLabel: 'SNR (dB)', yLabel: 'Throughput (Mbit/s)',
+    series: keys.map(k => ({ name: NX_NAME[k], x: r.snr, y: r.bler[k].map(v => r.tbs * (1 - v) / slot / 1e6), color: NX_COL[k], dash: k === 'perfect' })) });
+  const at10 = k => { const y = r.bler[k]; for (let i = 0; i < y.length; i++) if (y[i] <= 0.1) { if (!i) return '≤ ' + r.snr[0] + ' dB';
+    const t = (Math.log(y[i - 1]) - Math.log(0.1)) / (Math.log(y[i - 1]) - Math.log(Math.max(y[i], 1e-3))); return (r.snr[i - 1] + t * (r.snr[i] - r.snr[i - 1])).toFixed(1) + ' dB'; } return 'not reached'; };
+  kpi('nx-kpi', keys.map(k => [at10(k), `${NX_NAME[k]}, SNR at 10 % BLER`]).concat([[`${(r.ms / 1000).toFixed(1)} s`, 'in your browser']]));
+  $('nx-tab').innerHTML = nxTable(['SNR (dB)', ...keys.map(k => NX_NAME[k] + ' (slots)')], r.snr.map((x, i) => [x, ...keys.map(k => `${nxF(r.bler[k][i], 3)} (${r.blocks[k][i]})`)]));
+  $('nx-note').textContent = `Up to ${r.slots} slots per SNR (a point stops after ${Math.max(2, Math.floor(r.slots / 2))} block errors), the same slots and noise for every receiver (common random numbers). LDPC with 20 iterations of layered BP, rv 0, no HARQ. A rough curve with few slots: run more for a smoother one.`;
+}
+
+function nxTraining(r) {
+  const h = r.history, t = r.training, r1 = v => +(+v).toFixed(1);
+  $('nx-t1').textContent = `How the ${NX_MOD[r.scheme]} receiver learned: training BMD rate (all speeds and SNRs of the training mix)`;
+  lineChart($('nx-c1'), { xLabel: 'Training step (batch of ' + t.batch + ' slots)', yLabel: 'BMD rate (bit per coded bit)',
+    series: [{ name: 'training batches', x: h.step, y: h.bmd_rate, color: NX_COL.neural }] });
+  const v = r.validation, hi = Math.max(...v.map(x => x.snr_db));
+  const sel = add => v.filter(x => x.dmrs_additional === add && x.snr_db === hi);
+  $('nx-t2').textContent = `Validation on TDL-A (never seen), ${hi} dB: BMD rate against speed`;
+  const ser = [];
+  [0, 1].forEach(add => { const rows = sel(add); ['perfect', 'lmmse', 'neural'].forEach(k => ser.push({ name: `${NX_NAME[k]}, ${add + 1} DM-RS`, x: rows.map(x => x.speed_kmh), y: rows.map(x => x[k]), color: NX_COL[k], dash: add === 1 })); });
+  lineChart($('nx-c2'), { xLabel: 'Speed (km/h)', yLabel: 'BMD rate (bit per coded bit)', yRange: [0, 1], series: ser });
+  kpi('nx-kpi', [[`${t.steps.toLocaleString()}`, `steps of ${t.batch} slots (${(t.steps * t.batch).toLocaleString()} slots)`],
+    [`${Math.round(t.seconds / 60)} min`, 'on four CPU cores, NumPy only'], [`${r.params.toLocaleString()}`, `weights, ${r.stages} stage${r.stages > 1 ? 's' : ''}`],
+    [`TDL-${t.models.join(', TDL-')}`, `${r1(t.delay_spread_ns[0])}-${r1(t.delay_spread_ns[1])} ns, ${r1(t.speed_kmh[0])}-${r1(t.speed_kmh[1])} km/h, ${t.snr_db[0]} to ${t.snr_db[1]} dB`]]);
+  $('nx-tab').innerHTML = nxTable(['DM-RS', 'Speed (km/h)', 'SNR (dB)', ...NX_KEYS.map(k => NX_NAME[k])],
+    v.map(x => [x.dmrs_additional + 1, x.speed_kmh, x.snr_db, ...NX_KEYS.map(k => nxF(x[k]))]));
+  $('nx-note').textContent = 'Training: Adam on the binary cross-entropy of the coded bits, every slot a new TDL drop with a random delay spread, speed, SNR and DM-RS (one or two symbols), 6 PRBs. The table is the same comparison on TDL-A, 100 ns.';
+}
+
+async function nxWeights(scheme) {        // the trained weights are fetched on first use, not at start-up
+  const py = await window.propagonRuntime(), f = `propagon/link/data/neural_rx_${scheme}.json`, path = '/home/pyodide/' + f;
+  if (py.FS.analyzePath(path).exists) return;
+  const res = await fetch(new URL('../py/' + f, location.href));
+  if (!res.ok) throw new Error(`could not load the ${NX_MOD[scheme]} receiver`);
+  py.FS.writeFile(path, await res.text());
+}
+
+runner('nx-run', async () => {
+  nxClear();
+  const w = $('nx-what').value;
+  await nxWeights($('nx-mod').value);
+  const r = await linkCall('neural', { what: w, scheme: $('nx-mod').value, model: $('nx-tdl').value, ds_ns: num('nx-ds'), dmrs: parseInt($('nx-dm').value),
+    snr_db: num('nx-snr'), speed_kmh: num('nx-v'), slots: parseInt($('nx-n').value), rate: $('nx-rate').value, seed: parseInt($('nx-seed').value) || 1 });
+  if (r.error) { $('nx-note').textContent = r.error; return; }
+  ({ speed: nxSweep, snr: nxSweep, slot: nxSlot, link: nxLink, training: nxTraining })[w](r);
+});

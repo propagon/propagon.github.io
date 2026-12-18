@@ -96,7 +96,7 @@ function heatmap(host, o) {
   const W = 640, H = o.height || 340, m = { l: 58, r: 92, t: 16, b: 46 };
   const wrap = document.createElement('div'); wrap.style.position = 'relative'; host.appendChild(wrap);
   const cv = document.createElement('canvas'); cv.width = o.z[0].length; cv.height = o.z.length; cv.className = 'hm';
-  const flat = o.z.flat().filter(v => v != null && isFinite(v)), hi = Math.max(...flat), lo = o.floor != null ? hi - o.floor : Math.min(...flat);
+  const flat = o.z.flat().filter(v => v != null && isFinite(v)), hi = o.hi != null ? o.hi : Math.max(...flat), lo = o.lo != null ? o.lo : o.floor != null ? hi - o.floor : Math.min(...flat);   // o.hi / o.lo pin the colour scale
   const ctx = cv.getContext('2d'), img = ctx.createImageData(cv.width, cv.height);
   o.z.forEach((row, r) => row.forEach((v, c) => { const k = ((cv.height - 1 - r) * cv.width + c) * 4;
     if (v == null || !isFinite(v)) { img.data.set([58, 63, 71, 255], k); return; }
