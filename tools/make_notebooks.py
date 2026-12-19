@@ -203,7 +203,54 @@ plt.tight_layout(); plt.show()
 states = [s["state"] for s in ch.segments]
 print(len(states), "segments:", " ".join(states))"""),
 ("note", """The car drives 500 m and the track is split into 25 segments (printed at the bottom). Green bands are the LOS segments: they come when the car passes close to the base station, where the UMi LOS probability is high, and they come in a run of neighbouring segments because the LOS state is spatially consistent rather than drawn independently. In LOS the gain jumps up by about 20 dB and the delay spread falls below 100 ns, since one direct path dominates. Back in NLOS the gain drops again and the delay spread rises to a few hundred ns. Between segments the cross-fade blends the old and new clusters smoothly, so there are no jumps that a real receiver would never see."""),
-("md", "## 4. Both ends move: vehicle to vehicle\nGive the transmitter a track too. The two tracks need one snapshot each per time step."),
+("md", "## 4. Random walks\nPeople in a square or a mall do not follow a route: they wander. In the **random walk** mobility model a user walks for a while in one direction, then turns by a random angle and walks on. `pg.Track.random_walk` does this, keeping the user inside an area by bouncing off its edges. `pg.Track.random_waypoint` is the other classic model: walk straight to a random point, pause, pick the next point. (Both arrive with the next Propagon release; until then the cell below uses a few lines of NumPy that do the same.)"),
+("code", """def random_walk(start, duration, speed=1.4, leg_time=10.0, max_turn=180.0, area=None, spacing=0.1, rng=None):
+    if hasattr(pg.Track, "random_walk"):                    # Propagon 2.2 and later
+        return pg.Track.random_walk(start=start, duration=duration, speed=speed, leg_time=leg_time,
+                                    max_turn=max_turn, area=area, spacing=spacing, rng=rng)
+    rng = np.random.default_rng(rng)                         # same model in plain NumPy
+    p, h, t = np.array(start, float), rng.uniform(-np.pi, np.pi), 0.0
+    pts, ts = [p.copy()], [0.0]
+    while t < duration - 1e-9:
+        if len(pts) > 1:
+            h += np.deg2rad(rng.uniform(-max_turn, max_turn))
+        n = max(int(np.ceil(speed * min(leg_time, duration - t) / spacing)), 1)
+        step = speed * min(leg_time, duration - t) / n
+        for _ in range(n):
+            d = np.array([np.cos(h), np.sin(h)]); q = p[:2] + step * d
+            if area is not None:                             # bounce off the edges
+                for k in range(2):
+                    lo, hi = area[k]
+                    if not lo <= q[k] <= hi:
+                        q[k] = 2 * (lo if q[k] < lo else hi) - q[k]; d[k] = -d[k]
+                h = np.arctan2(d[1], d[0])
+            p = np.array([q[0], q[1], p[2]]); t += step / speed
+            pts.append(p.copy()); ts.append(t)
+    return pg.Track(np.array(pts), np.array(ts)).calc_orientation()
+
+area = ((20, 120), (-50, 50))                                # a 100 m x 100 m square east of the mast
+walkers = {f"user {k + 1}": random_walk((70, 0, 1.5), duration=300, area=area, rng=k) for k in range(3)}
+walkers["smooth walker (max_turn 30°)"] = random_walk((70, 0, 1.5), duration=300, max_turn=30, area=area, rng=7)
+
+fig, ax = plt.subplots(1, 2, figsize=(12, 5), gridspec_kw={"width_ratios": [1, 1.4]})
+for name, tr in walkers.items():
+    ax[0].plot(tr.positions[:, 0], tr.positions[:, 1], lw=1.2, label=name)
+    ch = sim.run(bs, pg.Receiver(tr, pg.AntennaArray.omni()))
+    g = 10 * np.log10((np.abs(ch.coeff) ** 2).sum(axis=(1, 2, 3)))
+    k = max(1, int(1 / 0.1 / 1.4))                           # smooth over about 1 m
+    ax[1].plot(tr.times[: len(g) - k + 1], np.convolve(g, np.ones(k) / k, "valid"), lw=1, label=name)
+    los = np.mean([s["state"] == "LOS" for s in ch.segments])
+    print(f"{name}: walked {tr.length:.0f} m in {tr.times[-1]:.0f} s, "
+          f"{len(ch.segments)} segments, {los:.0%} of them LOS, gain {g.min():.0f} to {g.max():.0f} dB")
+ax[0].add_patch(plt.Rectangle((20, -50), 100, 100, fill=False, ls=":", color="gray"))
+ax[0].plot(70, 0, "ko"); ax[0].plot(0, 0, "c^", ms=12, label="base station")
+ax[0].set_aspect("equal"); ax[0].set_xlim(-10, 130); ax[0].set_xlabel("x (m)"); ax[0].set_ylabel("y (m)")
+ax[0].legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=3); ax[0].set_title("Five minutes of random walking")
+ax[1].set_xlabel("time (s)"); ax[1].set_ylabel("channel gain, 1 m average (dB)"); ax[1].set_title("What each user receives")
+plt.tight_layout(); plt.show()"""),
+("note", """Every walker starts at the black dot and walks 420 m in five minutes inside the dotted square, turning every 10 s. The three "users" turn by any angle, so their paths zigzag and double back on themselves. The smooth walker turns by at most 30° per leg, so it keeps going and sweeps much more of the square in long arcs. That is the difference between a person browsing a market and one crossing a plaza.
+On the right, all four curves start at the same gain (about −78 dB): they stand at the same place, and Propagon's channels are spatially consistent, so the same place gives the same large-scale channel. Then they separate. Each walk switches between **LOS and NLOS** many times (the printout counts 19 to 48 % LOS segments). Each switch moves the gain by 20 to 40 dB within a few metres, the cliffs in the plot, much more than the change in distance to the mast (20 to 130 m) alone would cause. A system simulation with random walkers therefore exercises handovers, link adaptation and beam tracking much harder than users on fixed routes. The same seed (`rng`) always gives the same walk, so studies stay reproducible."""),
+("md", "## 5. Both ends move: vehicle to vehicle\nGive the transmitter a track too. The two tracks need one snapshot each per time step."),
 ("code", """fig, ax = plt.subplots(figsize=(8, 4))
 for name, heading_rx in (("same direction", 0), ("towards each other", 180)):
     txt = pg.Track.linear([0, 0, 1.5], heading=0, distance=5, speed=20, spacing=lam / 8)

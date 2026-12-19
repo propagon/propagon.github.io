@@ -175,14 +175,19 @@ def _txru_index(jm, jn, k, Mp, Np):
     return (k * Np + jn) * Mp + jm
 
 
-def bs_array_imt2020(case: str):
-    """BS array of ``case``: a :class:`~propagon.arrayant.PatternArray` whose
+def _case(case):
+    return CASES[case] if isinstance(case, str) else case
+
+
+def bs_array_imt2020(case):
+    """BS array of ``case`` (a key of :data:`CASES` or a case dict): a
+    :class:`~propagon.arrayant.PatternArray` whose
     ports are the TXRUs (sub-arrays of one polarization with the 2D DFT weight
     of RP-180524 Appendix 1), repeated for every analog beam: port
     ``b * n_txru + q`` is TXRU ``q`` steered to beam ``b``. Port 0 is the top
     left +45 degree sub-array. Returns ``(array, n_beams, n_txru)``."""
     from ..arrayant import _from_fields, _g_3gpp, _panel, _slant
-    c = CASES[case]
+    c = _case(case)
     M, N, P = c["bs"]
     dh, dv = c["spacing"]
     Mp, Np = c["txru"]
@@ -197,8 +202,8 @@ def bs_array_imt2020(case: str):
     def fields(t, p):
         return _slant(_g_3gpp(t, p, el["hpbw"], el["sla"], el["am"], el["gmax"]), slants)
 
-    arr = _from_fields(fields, 1.0, positions=pos, fc=fc, name=f"imt2020-{case}", pattern_index=np.asarray(pat),
-                       normalize=False)
+    arr = _from_fields(fields, 1.0, positions=pos, fc=fc, name=f"imt2020-{c.get('name', case)}",
+                       pattern_index=np.asarray(pat), normalize=False)
     beams = c["beams"] or ((0.0, math.radians(c["tilt"])),)
     Q = Mp * Np * P
     W = np.zeros((len(pos), len(beams) * Q), complex)
@@ -216,19 +221,19 @@ def bs_array_imt2020(case: str):
     return arr, len(beams), Q
 
 
-def ue_array_imt2020(case: str) -> AntennaArray:
+def ue_array_imt2020(case) -> AntennaArray:
     """UE array of ``case``: (M, N, P) omnidirectional 0 dBi elements, 0 and 90
     degree polarization (mMTC: one vertical element), 0.5 wavelength apart."""
-    c = CASES[case]
+    c = _case(case)
     M, N, P = c["ue"]
     return AntennaArray(M, N, "VH" if P == 2 else c["ue_pol"], "omni", h_spacing=0.5, fc=c["fc"])
 
 
-def network_imt2020(case: str) -> Network:
+def network_imt2020(case) -> Network:
     """The layout of ``case`` (RP-180524): 19 hexagonal sites with wrap-around
     or the 12-site indoor floor; each cell carries the port-0 pattern of its
     array (used by the link budget to rank sites)."""
-    c = CASES[case]
+    c = _case(case)
     rule = DropRule(**{**dict(speed_kmh=(3.0, 3.0, 30.0)), **c["drop"]})
     ant = _port0_array(case)
     if c["env"] == "InH":
@@ -245,21 +250,16 @@ def network_imt2020(case: str) -> Network:
                                 bs_noise_figure_db=c["bs_nf"])
     net.ue_noise_figure_db = c["ue_nf"]
     net.ue_antenna_gain_db = 0.0
-    net.name = f"IMT-2020 calibration {case}"
+    net.name = f"IMT-2020 calibration {c.get('name', case)}"
     net.info["source"] = "3GPP RP-180524 Tables 1-5 (IMT-2020 self-evaluation calibration), channel model B"
     return net
 
 
-def _port0_array(case: str):
+def _port0_array(case):
     """Port 0 of the BS array (broadside beam for beam sets) as its own array."""
-    c = CASES[case]
+    c = _case(case)
     if c["beams"]:
-        c2 = dict(c, beams=None, tilt=90.0 + 22.5)   # a mid-range tilt for ranking sites only
-        CASES["_tmp"] = c2
-        try:
-            arr, _, _ = bs_array_imt2020("_tmp")
-        finally:
-            CASES.pop("_tmp")
+        arr, _, _ = bs_array_imt2020(dict(c, beams=None, tilt=90.0 + 22.5))   # a mid-range tilt for ranking sites
     else:
         arr, _, _ = bs_array_imt2020(case)
     arr.coupling = arr.coupling[:, :1]

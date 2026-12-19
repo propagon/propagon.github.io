@@ -258,7 +258,8 @@ class LinkAbstraction:
     def bler(self, sinr_eff, mcs_index: int, tbs_bits: int, n_re: int):
         """Transport block error probability at the effective SINR(s)
         ``sinr_eff`` (linear) for MCS ``mcs_index``, ``tbs_bits`` and
-        ``n_re`` data REs (per layer)."""
+        ``n_re`` data REs of all layers together (REs per layer times the
+        number of layers, as the simulators pass it)."""
         raise NotImplementedError
 
     # -- generic link adaptation ----------------------------------------------
