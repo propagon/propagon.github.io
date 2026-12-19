@@ -656,9 +656,13 @@ class _Slot:
         self.p_re = p_re
         rs = cpl + p_re[None]                                                      # RSRP (dBm), large scale
         self.rs_ls = rs
-        # tracked cells: the strongest `tracked` cells at some point of the trajectory
+        # tracked cells: the strongest `tracked` cells at some point of the trajectory. The
+        # ranking uses RSRP rounded to 1e-4 dB and a stable sort: co-sited sectors often tie
+        # exactly (both back lobes at the maximum attenuation), and the order of those ties
+        # (and last-bit differences between BLAS builds) must not change the tracked cells,
+        # their spans and so every fading draw after them (results identical on every platform)
         K = min(sim.tracked, C)
-        top = np.argsort(-rs, axis=1)[:, :K]
+        top = np.argsort(-np.round(rs, 4), axis=1, kind="stable")[:, :K]
         member = np.zeros((len(idx), C), bool)
         np.put_along_axis(member, top, True, axis=1)
         tracked = np.where(member.any(0))[0]

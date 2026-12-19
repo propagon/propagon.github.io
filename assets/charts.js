@@ -57,7 +57,7 @@ function lineChart(host, o) {
     if (s.markers || s.stems || s.scatter) s.x.forEach((x, j) => { if (isFinite(s.y[j]) && s.y[j] >= y0) el('circle', { cx: X(x), cy: Y(Math.min(y1, s.y[j])), r: s.scatter ? 2.5 : 4, fill: c, 'fill-opacity': s.scatter ? 0.7 : 1, stroke: s.scatter ? 'none' : '#0a0c0f', 'stroke-width': 2 }, svg); });
     let j = s.x.length - 1; while (j > 0 && !isFinite(s.y[j])) j--; if (isFinite(s.y[j])) ends.push({ y: Y(Math.max(y0, Math.min(y1, s.y[j]))), name: s.name, c });
   });
-  if (o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped
+  if (o.directLabels !== false && o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped (directLabels: false = legend only)
     ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
     ends.forEach(e => el('text', { x: W - m.r + 8, y: e.y + 4, class: 'dl' }, svg).textContent = e.name);
   }
@@ -105,6 +105,7 @@ function heatmap(host, o) {
   const ctx = cv.getContext('2d'), img = ctx.createImageData(cv.width, cv.height);
   o.z.forEach((row, r) => row.forEach((v, c) => { const k = ((cv.height - 1 - r) * cv.width + c) * 4;
     if (v == null || !isFinite(v)) { img.data.set([58, 63, 71, 255], k); return; }
+    if (o.palette) { const P = o.palette[Math.max(0, Math.min(o.palette.length - 1, Math.round(v - lo)))]; img.data.set([P[0], P[1], P[2], 255], k); return; }   // categories lo, lo + 1, ...
     const t = o.reverse ? (hi - v) / (hi - lo) : (v - lo) / (hi - lo); const [R, G, B] = rampColor(t); img.data.set([R, G, B, 255], k); }));
   ctx.putImageData(img, 0, 0);
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': o.title || '' }, wrap);
@@ -116,20 +117,24 @@ function heatmap(host, o) {
   for (const t of niceTicks(y0, y1)) el('text', { x: m.l - 8, y: Y(t) + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = fmt(t);
   el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.xLabel;
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.yLabel;
-  if (flat.length) for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
+  if (o.palette) o.palette.forEach((P, i) => { const yy = m.t + 4 + i * 22;      // categorical legend instead of the colour bar
+    el('rect', { x: W - m.r + 8, y: yy, width: 12, height: 12, fill: `rgb(${P[0]},${P[1]},${P[2]})`, stroke: '#c9ced6', 'stroke-width': 0.5 }, svg);
+    el('text', { x: W - m.r + 24, y: yy + 10, class: 'tick' }, svg).textContent = (o.categories || [])[i] || fmt(lo + i); });
+  else if (flat.length) for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
   if (o.polys) { const fx = v => Math.max(m.l, Math.min(W - m.r, X(v))), fy = v => Math.max(m.t, Math.min(H - m.b, Y(v)));
     o.polys.forEach(([px, py]) => el('polyline', { points: px.map((v, i) => fx(v) + ',' + fy(py[i])).join(' '), fill: 'none', stroke: o.polyColor || '#c9ced6', 'stroke-width': o.polyWidth || 0.8 }, svg)); }
   if (o.points) o.points.x.forEach((px, i) => { const cx = X(px), cy = Y(o.points.y[i]);
     el('circle', { cx, cy, r: 4.5, fill: '#0a0c0f', stroke: '#fff', 'stroke-width': 2 }, svg); });
   if (o.points && o.points.name) el('text', { x: m.l, y: H - m.b + 34, class: 'tick' }, svg).textContent = '○ ' + o.points.name;
-  if (flat.length) el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(o.reverse ? lo : hi) + ' ' + (o.unit || '');
-  if (flat.length) el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(o.reverse ? hi : lo);
+  if (flat.length && !o.palette) el('text', { x: W - m.r + 32, y: m.t + 10, class: 'tick' }, svg).textContent = fmt(o.reverse ? lo : hi) + ' ' + (o.unit || '');
+  if (flat.length && !o.palette) el('text', { x: W - m.r + 32, y: H - m.b, class: 'tick' }, svg).textContent = fmt(o.reverse ? hi : lo);
   const tip = document.createElement('div'); tip.className = 'tip'; wrap.appendChild(tip);
   svg.addEventListener('mousemove', ev => {
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
     const c = Math.floor((px - m.l) / (W - m.l - m.r) * o.z[0].length), rr = Math.floor((H - m.b - py) / (H - m.t - m.b) * o.z.length);
     if (c < 0 || rr < 0 || c >= o.z[0].length || rr >= o.z.length) { tip.style.display = 'none'; return; }
-    const zv = o.z[rr][c]; tip.innerHTML = `${o.xLabel.split(' (')[0]}: ${fmt(o.x[c])}<br>${o.yLabel.split(' (')[0]}: ${fmt(o.y[rr])}<br><b>${zv == null ? (o.nullLabel || 'n/a') : fmt(zv) + ' ' + (o.unit || '')}</b>`;
+    const zv = o.z[rr][c], zs = zv == null ? (o.nullLabel || 'n/a') : o.categories ? o.categories[Math.round(zv - lo)] : fmt(zv) + ' ' + (o.unit || '');
+    tip.innerHTML = `${o.xLabel.split(' (')[0]}: ${fmt(o.x[c])}<br>${o.yLabel.split(' (')[0]}: ${fmt(o.y[rr])}<br><b>${zs}</b>`;
     tip.style.display = 'block'; tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - 170) + 'px'; tip.style.top = (ev.clientY - r.top + 10) + 'px';
   });
   svg.addEventListener('mouseleave', () => tip.style.display = 'none');

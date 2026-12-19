@@ -61,19 +61,48 @@ class _ChannelPack:
                 owner.append(np.full(len(st), u * L + l))
                 off += len(tau)
             self.Nr, self.Nt = C.shape[1], C.shape[2]
-        self.C = np.concatenate(Cs).astype(dtype)
-        self.nu = np.concatenate(nus)
-        self.starts = np.concatenate(starts)
+        C = np.concatenate(Cs).astype(dtype)
+        nu = np.concatenate(nus)
+        starts = np.concatenate(starts)
         n_g = np.array([len(t) for t in taus_all])
         self.G = int(n_g.max())
         # padded position of every group
         slot_in_link = np.concatenate([np.arange(k) for k in n_g])
-        self.gpos = np.concatenate(owner) * self.G + slot_in_link
+        gpos = np.concatenate(owner) * self.G + slot_in_link
+        # groups sorted by their number of rays (each group's rays stay in order, so the sums of
+        # at() are unchanged): the rays of all groups of one size form one (groups, rays, Nr Nt) block
+        size = np.diff(np.r_[starts, off])
+        go = np.argsort(size, kind="stable")
+        ridx = np.concatenate([np.arange(starts[g], starts[g] + size[g]) for g in go])
+        self.C = C[ridx]
+        self.nu = nu[ridx]
+        sz = size[go]
+        self.starts = np.r_[0, np.cumsum(sz)[:-1]]
+        self.gpos = gpos[go]
+        link_of_ray = np.repeat(np.concatenate(owner), size)[ridx]
+        self.link_rays = np.argsort(link_of_ray, kind="stable")
+        self.link_ptr = np.searchsorted(link_of_ray[self.link_rays], np.arange(U * L + 1))
+        self._blocks = []
+        g0 = 0
+        for n in np.unique(sz):
+            ng = int(np.sum(sz == n))
+            r0 = int(self.starts[g0])
+            self._blocks.append((g0, ng, int(n), r0))
+            g0 += ng
         E = np.zeros((U * L, self.S, self.G), dtype)
         for i, t in enumerate(taus_all):
             E[i, :, :len(t)] = np.exp(-1j * 2 * np.pi * np.outer(freqs, t))
         self.E = E
         self.dtype = dtype
+
+    def covariance(self, u: int, l: int = 0) -> np.ndarray:
+        """(Nt, Nt) spatial covariance at the BS of link (u, l), per UE
+        antenna: the ray powers through the port responses (the mean of
+        h h^H over the random ray phases)."""
+        i = u * self.L + l
+        r = self.link_rays[self.link_ptr[i]:self.link_ptr[i + 1]]
+        C = self.C[r].reshape(len(r), self.Nr, self.Nt).astype(np.complex128)
+        return np.einsum("rnt,rnq->tq", C, np.conj(C)) / self.Nr
 
     def at(self, t: float) -> np.ndarray:
         """(U, L, S, Nr, Nt) channel at time ``t`` (s)."""
@@ -81,6 +110,20 @@ class _ChannelPack:
         g = np.add.reduceat(self.C * w[:, None], self.starts, axis=0)
         gp = np.zeros((self.U * self.L * self.G, self.C.shape[1]), self.dtype)
         gp[self.gpos] = g
+        H = np.matmul(self.E, gp.reshape(self.U * self.L, self.G, -1))
+        return H.reshape(self.U, self.L, self.S, self.Nr, self.Nt)
+
+    def at_fast(self, t: float) -> np.ndarray:
+        """:meth:`at` with the Doppler sums of each block of equal-size delay
+        groups as one batched matrix product (faster for large arrays; the
+        same channel up to rounding)."""
+        K = self.C.shape[1]
+        gp = np.zeros((self.U * self.L * self.G, K), self.dtype)
+        a = (2 * np.pi * t)
+        for g0, ng, n, r0 in self._blocks:
+            w = np.exp(1j * a * self.nu[r0:r0 + ng * n]).astype(self.dtype).reshape(ng, 1, n)
+            Cb = self.C[r0:r0 + ng * n].reshape(ng, n, K)
+            gp[self.gpos[g0:g0 + ng]] = (w @ Cb)[:, 0]
         H = np.matmul(self.E, gp.reshape(self.U * self.L, self.G, -1))
         return H.reshape(self.U, self.L, self.S, self.Nr, self.Nt)
 
@@ -146,6 +189,88 @@ class _TB:
     acc: np.ndarray | None = None
     due: int = 0
     w: np.ndarray | None = None
+
+
+class _Buffers:
+    """Transmit buffers of a packet traffic model: per-user queues of packets
+    (arrival order), the bits of every packet sent, acknowledged, delivered
+    (completion time) or dropped. ``unsent`` (U,) holds the bits waiting per
+    user (not in flight); the methods keep it up to date."""
+
+    def __init__(self, pk, U: int):
+        self.pk = pk
+        self.P = len(pk)
+        self.ue, self.t, self.bits = pk.ue.astype(int), pk.t, pk.bits.astype(float)
+        self.pdb = pk.pdb
+        self.sent = np.zeros(self.P)
+        self.ack = np.zeros(self.P)
+        self.done = np.full(self.P, np.nan)
+        self.drop = np.zeros(self.P, bool)
+        self.drop_t = np.full(self.P, np.nan)
+        self.queues = [deque() for _ in range(U)]
+        self.ptr = 0
+        self.unsent = np.zeros(U)
+
+    def arrive(self, t: float, drop_expired: bool):
+        """Packets that arrived by ``t`` join their queues; with
+        ``drop_expired`` packets past their delay budget are dropped."""
+        P, ue, pt, bits = self.P, self.ue, self.t, self.bits
+        while self.ptr < P and pt[self.ptr] <= t:
+            i = self.ptr
+            self.queues[ue[i]].append(i)
+            self.unsent[ue[i]] += bits[i]
+            self.ptr += 1
+        if drop_expired:
+            for u in np.flatnonzero(self.unsent > 0):
+                q = self.queues[u]
+                while q and t - pt[q[0]] > self.pdb[q[0]]:
+                    i = q.popleft()
+                    self.drop[i] = True
+                    self.drop_t[i] = t
+                    self.unsent[u] -= bits[i] - self.sent[i]
+
+    def take(self, u: int, bits: float, need: np.ndarray):
+        """Fill a transport block of up to ``bits`` bits from user ``u``'s
+        queue: returns (segments [(packet, bits)], bits taken); ``need`` is
+        updated."""
+        segs, left = [], bits
+        for pid in self.queues[u]:
+            if left <= 0:
+                break
+            avail = self.bits[pid] - self.sent[pid]
+            if avail <= 0:
+                continue
+            take = min(avail, left)
+            self.sent[pid] += take
+            segs.append((pid, take))
+            left -= take
+        self.unsent[u] -= bits - left
+        bits -= left
+        need[u] -= bits
+        return segs, bits
+
+    def acked(self, u: int, segs, t_done: float):
+        for pid, b in segs:
+            if self.drop[pid]:
+                continue
+            self.ack[pid] += b
+            if self.ack[pid] >= self.bits[pid] - 1e-6 and np.isnan(self.done[pid]):
+                self.done[pid] = t_done
+                q = self.queues[u]
+                if pid in q:
+                    q.remove(pid)
+
+    def failed(self, u: int, segs):
+        """A transport block lost after its last transmission: its bits wait
+        again (unless their packet was dropped meanwhile)."""
+        for pid, b in segs:
+            if not self.drop[pid]:
+                self.sent[pid] -= b
+                self.unsent[u] += b
+
+    def result(self) -> dict:
+        return dict(ue=self.ue, t=self.t, bits=self.bits, pdb=self.pdb, flow=self.pk.flow, names=self.pk.names,
+                    done=self.done, dropped=self.drop, drop_t=self.drop_t, acked_bits=self.ack)
 
 
 @dataclass
@@ -486,19 +611,7 @@ class SystemSimulation:
             if ul_cap is None:
                 ul_cap = np.full(U, K)
         # packets
-        if self.pk is not None:
-            pk = self.pk
-            P = len(pk)
-            p_ue, p_t, p_bits = pk.ue.astype(int), pk.t, pk.bits.astype(float)
-            p_pdb = pk.pdb
-            p_sent = np.zeros(P)
-            p_ack = np.zeros(P)
-            p_done = np.full(P, np.nan)
-            p_drop = np.zeros(P, bool)
-            p_drop_t = np.full(P, np.nan)
-            queues = [deque() for _ in range(U)]
-            ptr = 0
-        unsent = np.zeros(U)                                    # bits waiting (not in flight)
+        buf = _Buffers(self.pk, U) if self.pk is not None else None
         avg = np.full(U, 1.0)
         last = np.full(U, -1)
         olla = np.zeros(U)
@@ -534,20 +647,9 @@ class SystemSimulation:
         for n in range(self.n_slots):
             t = n * self.slot_s
             # ---- arrivals and expiry ----
-            if self.pk is not None:
-                while ptr < P and p_t[ptr] <= t:
-                    queues[p_ue[ptr]].append(ptr)
-                    unsent[p_ue[ptr]] += p_bits[ptr]
-                    ptr += 1
-                if self.drop_expired:
-                    for u in np.flatnonzero(unsent > 0):
-                        q = queues[u]
-                        while q and t - p_t[q[0]] > p_pdb[q[0]]:
-                            i = q.popleft()
-                            p_drop[i] = True
-                            p_drop_t[i] = t
-                            unsent[u] -= p_bits[i] - p_sent[i]
-            need = np.full(U, np.inf) if self.full else unsent.copy()
+            if buf is not None:
+                buf.arrive(t, self.drop_expired)
+            need = np.full(U, np.inf) if self.full else buf.unsent.copy()
             csi_db, csi_v = csi_hist[0]
             # ---- scheduling ----
             owner = np.full((C, K), -1)
@@ -595,20 +697,7 @@ class SystemSimulation:
                     bits = float(tbs) if self.full else float(min(tbs, need[u]))
                     segs = None
                     if not self.full:
-                        segs, left = [], bits
-                        for pid in queues[u]:
-                            if left <= 0:
-                                break
-                            avail = p_bits[pid] - p_sent[pid]
-                            if avail <= 0:
-                                continue
-                            take = min(avail, left)
-                            p_sent[pid] += take
-                            segs.append((pid, take))
-                            left -= take
-                        unsent[u] -= bits - left
-                        bits -= left
-                        need[u] -= bits
+                        segs, bits = buf.take(u, bits, need)
                     tb = _TB(u, c, mcs, tbs, n_prb, ks, segs, bits, n)
                     owner[c, ks] = u
                     new_tbs.append(tb)
@@ -680,24 +769,13 @@ class SystemSimulation:
                 if ack:
                     got[u] += tb.bits
                     if tb.segs is not None:
-                        for pid, b in tb.segs:
-                            if p_drop[pid]:
-                                continue
-                            p_ack[pid] += b
-                            if p_ack[pid] >= p_bits[pid] - 1e-6 and np.isnan(p_done[pid]):
-                                p_done[pid] = t + self.slot_s
-                                q = queues[u]
-                                if pid in q:
-                                    q.remove(pid)
+                        buf.acked(u, tb.segs, t + self.slot_s)
                     if tb in pending:
                         pending.remove(tb)
                     self._log(tb_log, tb, n, eff, ok=True)
                 elif tb.tx >= self.harq_max_tx:
                     if tb.segs is not None:
-                        for pid, b in tb.segs:
-                            if not p_drop[pid]:
-                                p_sent[pid] -= b
-                                unsent[u] += b
+                        buf.failed(u, tb.segs)
                     if tb in pending:
                         pending.remove(tb)
                     self._log(tb_log, tb, n, eff, ok=False)
@@ -710,10 +788,7 @@ class SystemSimulation:
             delivered += got
             slot_bits[n] = got.sum()
             avg = (1 - beta) * avg + beta * got
-        res_pk = None
-        if self.pk is not None:
-            res_pk = dict(ue=p_ue, t=p_t, bits=p_bits, pdb=p_pdb, flow=self.pk.flow, names=self.pk.names,
-                          done=p_done, dropped=p_drop, drop_t=p_drop_t, acked_bits=p_ack)
+        res_pk = buf.result() if buf is not None else None
         tb = {k: np.array(v) for k, v in tb_log.items()}
         cfg = dict(scheduler=self.sched.name, abstraction=type(self.ab).__name__, scs=self.scs_, n_prb=self.nprb,
                    rbg=int(self.rbg_prb[0]), n_rbg=self.K, n_links=self.L, Nr=self.Nr, Nt=self.Nt,

@@ -240,7 +240,9 @@ class NetworkChannel:
     (default: as many as fit in the cell bandwidth). ``velocity``: (U, 3) m/s
     (default: the drop's speeds in random horizontal directions).
     ``fast_antennas``: BS port responses from precomputed port patterns
-    (:class:`PortPattern`, 1 degree grid) instead of element by element."""
+    (:class:`PortPattern`, 1 degree grid) instead of element by element.
+    ``cache``: keep every user's ray coefficients once computed (faster when
+    several simulations share the channel, at the cost of memory)."""
 
     lb: LinkBudget
     n_sites: int = 7
@@ -253,6 +255,7 @@ class NetworkChannel:
     seed: int | None = 0
     release: int = 19
     fast_antennas: bool = True
+    cache: bool = False
     rays: dict = field(default_factory=dict, repr=False)
     _patterns: dict = field(default_factory=dict, repr=False)
 
@@ -331,10 +334,18 @@ class NetworkChannel:
     def _bs_array(self, c):
         cell = self.lb.network.cells[c]
         arr = self.bs_antenna if self.bs_antenna is not None else cell.antenna
-        if arr is None:
-            arr = AntennaArray(1, 1, "V", "omni", fc=cell.fc)
-        if getattr(arr, "fc", None) is None:
-            arr = arr.with_fc(cell.fc)
+        if arr is None or getattr(arr, "fc", None) is None:
+            # One frequency-bound copy per (array, carrier), kept for the life of
+            # the channel: the antenna-pattern cache is keyed by the array's id,
+            # and a fresh copy per call built a new pattern for almost every
+            # link (about 35 MB each for a 16-element panel).
+            memo = self.__dict__.setdefault("_bs_arrays", {})
+            key = (id(arr), float(cell.fc))
+            if key not in memo:
+                bound = (AntennaArray(1, 1, "V", "omni", fc=cell.fc) if arr is None
+                         else arr.with_fc(cell.fc))
+                memo[key] = (arr, bound)       # holding arr keeps its id unique
+            arr = memo[key][1]
         return arr, (cell.azimuth, cell.downtilt, 0.0)
 
     def large_scale_amplitude(self, u, c) -> float:
@@ -350,6 +361,14 @@ class NetworkChannel:
         large-scale amplitude included and Doppler frequencies nu in Hz.
         The antenna responses of all links are evaluated in one batch per
         array type."""
+        if self.cache:
+            store = self.__dict__.setdefault("_coef_cache", {})
+            if u not in store:
+                store[u] = self._user_coefficients(u)
+            return store[u]
+        return self._user_coefficients(u)
+
+    def _user_coefficients(self, u):
         net = self.lb.network
         cells = [int(c) for c in self.links[u]]
         site = net.site_of_cell
