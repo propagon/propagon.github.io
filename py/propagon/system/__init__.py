@@ -43,6 +43,19 @@ of the 3GPP IMT-2020 self-evaluation calibration (RP-180524, 12 to 20
 companies per configuration, averages in TR 37.910 Annex A) with their antenna sub-arrays, beam sets and
 port-0 RSRP attachment, and compares coupling gain and DL geometry with the
 companies' mean and range (:func:`reference_imt2020`).
+
+System 2.0, module 1 (mobility): :mod:`propagon.system.mobility` moves users
+along trajectories (:class:`Hotspot`, :class:`WrapAround`, :class:`Path`)
+with spatially consistent large-scale maps (:class:`HetNet36814`,
+:class:`NetworkPropagation`) and fast fading (:class:`TapFading`), and
+simulates the layer-3 filtered RSRP, event A3 / A5 with time-to-trigger,
+handover preparation and execution, radio link monitoring with T310
+(:class:`Handover`, :class:`RadioLinkMonitoring`) and, for NR, SSB beams,
+serving-beam switching and beam failure recovery (:class:`Beams`).
+:class:`MobilitySimulation` gives handover failures, ping-pongs, times of
+stay and radio link failures (:class:`MobilityResult`);
+:func:`calibrate_36839` rebuilds the 3GPP HetNet mobility calibration of
+TR 36.839 against the company results (:func:`reference_36839`).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -65,4 +78,9 @@ from .imt2020 import CASES as IMT2020_CASES  # noqa: F401
 from .imt2020 import (IMT2020Calibration, bs_array_imt2020, calibrate_imt2020, network_imt2020,  # noqa: F401
                       reference_imt2020, ue_array_imt2020)
 
-__version__ = "1.0.0"
+from . import mobility  # noqa: F401
+from .mobility import (Beams, Calibration36839, Handover, HetNet36814, Hotspot, MobilityResult,  # noqa: F401
+                       MobilitySimulation, NetworkPropagation, Path, RadioLinkMonitoring, TapFading,
+                       WrapAround, calibrate_36839, network_36839, reference_36839)
+
+__version__ = "1.1.0"

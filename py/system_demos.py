@@ -439,3 +439,136 @@ def imt2020(case="UMa-URLLC-A", ues_per_trxp=4, sites=7, seed=1):
                          sheet=c["sheet"])
     out["ms"] = round((time.time() - t0) * 1e3)
     return out
+
+
+# --------------------------------------------------------------------------- #
+# System 2.0, module 1: mobility
+# --------------------------------------------------------------------------- #
+
+MB_LABELS = {"hotspot": "TR 36.839 hotspot (LTE, 2 GHz)", "large-area": "TR 36.839 large area, macro + 57 picos",
+             "macro-only": "TR 36.839 large area, macro only", "nr": "NR 3.5 GHz, TR 38.901 UMa, 8 SSB beams"}
+
+
+def _mb_map(prop, net, xy, h_ue=1.5, n=37):
+    """Geometry map (best-cell RSRP over the other cells plus noise) around a trajectory."""
+    lo, hi = xy.min(0), xy.max(0)
+    c, half = (lo + hi) / 2, max(float((hi - lo).max()) / 2 + 40.0, 120.0)
+    x = np.linspace(c[0] - half, c[0] + half, n)
+    y = np.linspace(c[1] - half, c[1] + half, n)
+    gx, gy = np.meshgrid(x, y)
+    cpl = prop.coupling_db(np.c_[gx.ravel(), gy.ravel()], h_ue)
+    p_re = np.array([cl.power_dbm - 10 * np.log10(cl.bandwidth / 15e3 * 0.9) for cl in net.cells])
+    lin = 10 ** ((cpl + p_re[None]) / 10)
+    best = lin.max(1)
+    noise = 10 ** (ps.thermal_noise_dbm(15e3, net.ue_noise_figure_db) / 10)
+    g = 10 * np.log10(best / (lin.sum(1) - best + noise))
+    return dict(x=_f(x, 1), y=_f(y, 1), z=[_f(r, 1) for r in g.reshape(n, n)],
+                cells=dict(x=_f(net.positions[:, 0], 1), y=_f(net.positions[:, 1], 1)))
+
+
+def _mb_trace(tr, sim, max_pts=500):
+    """One user's layer-3 measurements: serving cell and strongest neighbour."""
+    k = np.asarray(tr["l3_steps"])
+    l3 = np.asarray(tr["l3"])
+    cells = list(np.asarray(tr["cells"]))
+    srv = np.asarray(tr["serving"])[k]
+    col = np.array([cells.index(c) if c in cells else -1 for c in srv])
+    s = np.where(col >= 0, l3[np.arange(len(k)), np.maximum(col, 0)], np.nan)
+    other = l3.copy()
+    other[np.arange(len(k)), np.maximum(col, 0)] = -np.inf
+    nb = other.max(1)
+    every = max(1, len(k) // max_pts)
+    t = k[::every] * ps.mobility.DT
+    ev = [dict(t=round(e["t"], 2), kind=e["kind"], state=e.get("state")) for e in tr["events"]
+          if e["kind"] in ("ho", "hof", "rlf", "bf", "bfr")]
+    out = dict(t=_f(t, 2), serving=_f(s[::every], 1), neighbour=_f(np.where(np.isfinite(nb), nb, np.nan)[::every], 1),
+               events=ev, xy=[_f(tr["xy"][::25, 0], 1), _f(tr["xy"][::25, 1], 1)])
+    if "beam" in tr:
+        b = np.asarray(tr["beam"])
+        st = max(1, len(b) // max_pts)
+        out["beam"] = dict(t=_f(np.arange(0, len(b), st) * ps.mobility.DT, 2), b=[int(v) for v in b[::st]])
+    return out
+
+
+def mobility(case="hotspot", speed_kmh=30, trace_set=3, n_ues=6, duration=40, seed=1):
+    """Users moving through a network with the five handover parameter sets
+    of TR 36.839 Table 5.3.2.1: handover failures, ping-pongs, times of stay
+    and radio link failures (hotspot and large area next to the 3GPP company
+    average and range), or NR with SSB beams (beam switches, beam failures)."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    M = ps.mobility
+    case = case if case in MB_LABELS else "hotspot"
+    n = int(max(1, min(int(n_ues), 20)))
+    dur = float(max(10.0, min(float(duration), 120.0)))
+    v = int(speed_kmh) if int(speed_kmh) in M.SPEEDS_36839 else 30
+    k_tr = int(max(1, min(int(trace_set), 5)))
+    out = dict(version=propagon.__version__, system_version=ps.__version__, case=case, label=MB_LABELS[case],
+               n_ues=n, duration=dur, speed_kmh=v)
+    if case == "hotspot":
+        cal = M.calibrate_36839("hotspot", speeds=(v,), n_ues=n, duration=dur, seed=int(seed), tracked=5, trace=1)
+        res = cal.results[v]
+        rows = {}
+        for r in cal.rows:
+            rows.setdefault(r["metric"], []).append(r)
+        pick = lambda m: dict(propagon=_f([r["propagon"] for r in rows[m]], 3), average=_f([r["average"] for r in rows[m]], 3),
+                              lo=_f([r["min"] for r in rows[m]], 3), hi=_f([r["max"] for r in rows[m]], 3),
+                              n=rows[m][0]["n"])
+        out.update(hof=pick("HOF rate overall %"), pingpong=pick("ping-pong rate %"),
+                   within=round(cal.within_range(), 3),
+                   sets=[dict(set=k, ho=res[f"Set {k}"].n_ho(), hof=res[f"Set {k}"].n_hof(),
+                              rlf=res[f"Set {k}"].n_events("rlf")) for k in range(1, 6)])
+        sim_res = res[f"Set {k_tr}"]
+        net = M.network_36839("hotspot")
+        prop = M.HetNet36814(net, seed=int(seed))
+    elif case in ("large-area", "macro-only"):
+        cal = M.calibrate_36839(case, n_ues=n, duration=dur, seed=int(seed), tracked=5, trace=1)
+        sim_res = cal.results["Set 3"]
+        k_tr = 3
+        if case == "macro-only":      # one handover type: show the failure states instead
+            types = [r for r in cal.rows if r["metric"] in ("HOF rate %", "HOF rate state 2 %", "HOF rate state 3 %")]
+            names = ["all", "state 2", "state 3"]
+        else:
+            types = [r for r in cal.rows if r["metric"] == "HOF rate %"]
+            names = [r["type"] for r in types]
+        out.update(types=dict(names=names, by="state" if case == "macro-only" else "type",
+                              propagon=_f([r["propagon"] for r in types], 3),
+                              average=_f([r["average"] for r in types], 3), lo=_f([r["min"] for r in types], 3),
+                              hi=_f([r["max"] for r in types], 3), n=types[0]["n"]),
+                   rows=[dict(metric=r["metric"], type=r["type"], propagon=round(r["propagon"], 5),
+                              average=round(r["average"], 5), lo=round(r["min"], 5), hi=round(r["max"], 5))
+                         for r in cal.rows if r["type"] == ("macro-macro" if case == "macro-only" and
+                                                               r["metric"].startswith(("HOF", "HO/")) else "overall")],
+                   within=round(cal.within_range(), 3))
+        tos = {}
+        for c, x in sim_res.tos:
+            tos.setdefault(sim_res.layers[c], []).append(x)
+        out["tos"] = {lay: dict(zip(("x", "y"), _cdf(np.minimum(vals, 30.0), 50))) for lay, vals in tos.items() if len(vals) >= 5}
+        net = M.network_36839(case)
+        prop = M.HetNet36814(net, seed=int(seed))
+    else:
+        net = ps.Network.preset("38.901-UMa", fc=3.5e9)
+        prop = M.NetworkPropagation(net, seed=int(seed), n_sinusoids=64)
+        hos = {f"Set {k}": M.Handover.set_36839(k, rsrp_period=0.02) for k in range(1, 6)}
+        sim = M.MobilitySimulation(net, hos, propagation=prop, speed_kmh=v, duration=dur, n_ues=n, fading="EVA",
+                                   beams=M.Beams(), tracked=5, seed=int(seed), trace=1)
+        res = sim.run()
+        rr = [res[f"Set {k}"] for k in range(1, 6)]
+        out.update(nr=dict(hof=_f([r.hof_rate() for r in rr], 2), pingpong=_f([r.pingpong_rate() for r in rr], 2),
+                           switches=_f([r.beam_switch_per_ue_s() for r in rr], 3),
+                           failures=_f([r.beam_failure_per_ue_s() for r in rr], 4),
+                           recovered=_f([r.bfr_success_rate() for r in rr], 1),
+                           rlf=_f([r.rlf_per_ue_s() for r in rr], 4),
+                           rlf_ra=[r.rlf_reasons()["ra"] for r in rr], rlf_t310=[r.rlf_reasons()["t310"] for r in rr],
+                           ho=[r.n_ho() for r in rr]),
+                   beams=dict(n=M.Beams().n_beams, hysteresis_db=M.Beams().switch_hysteresis_db))
+        sim_res = res[f"Set {k_tr}"]
+    out["trace_set"] = k_tr
+    s = sim_res.summary()
+    out["summary"] = {k: (round(x, 5) if isinstance(x, float) else x) for k, x in s.items() if k != "types"}
+    if sim_res.traces:
+        tr = sim_res.traces[0]
+        out["trace"] = _mb_trace(tr, None)
+        out["map"] = _mb_map(prop, net, np.asarray(tr["xy"]))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out

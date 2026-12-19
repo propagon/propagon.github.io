@@ -118,7 +118,7 @@ function heatmap(host, o) {
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, svg).textContent = o.yLabel;
   if (flat.length) for (let i = 0; i < 40; i++) { const [R, G, B] = rampColor(i / 39); el('rect', { x: W - m.r + 16, y: H - m.b - (i + 1) * (H - m.t - m.b) / 40, width: 12, height: (H - m.t - m.b) / 40 + 0.5, fill: `rgb(${R},${G},${B})` }, svg); }
   if (o.polys) { const fx = v => Math.max(m.l, Math.min(W - m.r, X(v))), fy = v => Math.max(m.t, Math.min(H - m.b, Y(v)));
-    o.polys.forEach(([px, py]) => el('polyline', { points: px.map((v, i) => fx(v) + ',' + fy(py[i])).join(' '), fill: 'none', stroke: '#c9ced6', 'stroke-width': 0.8 }, svg)); }
+    o.polys.forEach(([px, py]) => el('polyline', { points: px.map((v, i) => fx(v) + ',' + fy(py[i])).join(' '), fill: 'none', stroke: o.polyColor || '#c9ced6', 'stroke-width': o.polyWidth || 0.8 }, svg)); }
   if (o.points) o.points.x.forEach((px, i) => { const cx = X(px), cy = Y(o.points.y[i]);
     el('circle', { cx, cy, r: 4.5, fill: '#0a0c0f', stroke: '#fff', 'stroke-width': 2 }, svg); });
   if (o.points && o.points.name) el('text', { x: m.l, y: H - m.b + 34, class: 'tick' }, svg).textContent = '○ ' + o.points.name;

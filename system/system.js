@@ -263,3 +263,126 @@ runner('cb-run', async () => {
     `${p.tilt == null ? '12 analog beams' : 'electrical tilt ' + p.tilt + '°'}; UE ${p.ue} elements. 3GPP: ${r.geometry.companies} companies (RP-180524, sheet ${p.sheet}). ` +
     `Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// ---- System 2.0, module 1: mobility (handover, radio link failure, NR beams) ----
+const mbNaN = a => (a || []).map(v => v == null ? NaN : v);
+// markers without connecting lines: break the polyline after every point
+const mbDots = (xs, ys) => { const x = [], y = []; xs.forEach((v, i) => { x.push(v, v); y.push(ys[i], NaN); }); return { x, y }; };
+// vertical segments (company ranges, event times) in one series
+const mbBars = (xs, lo, hi) => { const x = [], y = []; xs.forEach((v, i) => { x.push(v, v, v); y.push(lo[i], hi[i], NaN); }); return { x, y }; };
+const mbSync = user => {
+  const c = $('mb-scen').value, large = c === 'large-area' || c === 'macro-only';
+  $('mb-v').disabled = large; $('mb-set').disabled = large;   // TR 36.839 large area: 30 km/h, set 3
+  if (large) { $('mb-v').value = '30'; $('mb-set').value = '3'; }
+  if (user) {
+    if (c === 'nr') { $('mb-n').value = 4; $('mb-dur').value = 30; $('mb-v').value = '60'; }
+    else { $('mb-n').value = 6; $('mb-dur').value = 40; }
+  }
+};
+$('mb-scen').addEventListener('change', () => mbSync(true));
+mbSync(false);
+runner('mb-run', async () => {
+  const c = $('mb-scen').value;
+  const r = await sysCall('mobility', { case: c, speed_kmh: num('mb-v'), trace_set: num('mb-set'), n_ues: num('mb-n'),
+    duration: num('mb-dur'), seed: num('mb-seed') });
+  const S = r.summary, k = r.trace_set - 1, sets = [1, 2, 3, 4, 5];
+  const orange = '#e76624', grey = '#9aa3ae', blue = '#338ced';
+  const pct = v => v == null || !isFinite(v) ? 'n/a' : v.toFixed(1) + ' %';
+  const f3 = v => v == null || !isFinite(v) ? 'n/a' : v.toFixed(3);
+  const who = `${r.n_ues} users × ${r.duration} s`;
+  const perSet = (id, M, yl, title) => {
+    const ymax = Math.max(5, ...mbNaN(M.hi).filter(isFinite), ...mbNaN(M.propagon).filter(isFinite)) * 1.08;
+    $(id.replace('-c', '-t')).textContent = title;
+    lineChart($(id), { xLabel: 'Parameter set (time-to-trigger and A3 offset fall from set 1 to set 5)', yLabel: yl, unit: '%',
+      xRange: [0.7, 5.3], yRange: [0, ymax], series: [
+        { name: 'Company range', ...mbBars(sets, mbNaN(M.lo), mbNaN(M.hi)), color: grey },
+        { name: '3GPP average', x: sets, y: mbNaN(M.average), dash: true, markers: true, color: orange },
+        { name: 'Propagon', x: sets, y: mbNaN(M.propagon), markers: true }] });
+  };
+  if (c === 'hotspot') {
+    kpi('mb-kpi', [[who, `at ${r.speed_kmh} km/h`], [pct(r.hof.propagon[k]), `handover failures, set ${k + 1} (3GPP average ${pct(r.hof.average[k])})`],
+      [pct(r.pingpong.propagon[k]), `ping-pongs, set ${k + 1} (3GPP average ${pct(r.pingpong.average[k])})`],
+      [r.sets[k].ho, `handovers between macro and pico, set ${k + 1}`],
+      [Math.round(100 * r.within) + ' %', 'of the values inside the company range (failures, ping-pongs, link failures)'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+    perSet('mb-c2', r.hof, 'Handover failures (%)', 'Handover failure rate per parameter set');
+    perSet('mb-c3', r.pingpong, 'Ping-pongs (%)', 'Ping-pong rate per parameter set');
+  } else if (c === 'nr') {
+    const N = r.nr;
+    kpi('mb-kpi', [[who, `at ${r.speed_kmh} km/h`], [pct(N.hof[k]), `handover failures, set ${k + 1}`], [pct(N.pingpong[k]), `ping-pongs, set ${k + 1}`],
+      [N.switches[k].toFixed(2), 'beam switches per user per second'], [f3(N.failures[k]), 'beam failures per user per second'],
+      [N.recovered[k] == null ? 'n/a' : N.recovered[k].toFixed(0) + ' %', 'of the beam failures recovered'],
+      [f3(N.rlf[k]), `radio link failures per user per second (${N.rlf_ra[k]} after failed recovery, ${N.rlf_t310[k]} by T310)`],
+      [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+    $('mb-t2').textContent = 'Handover failures and ping-pongs per parameter set';
+    const ymax = Math.max(5, ...mbNaN(N.hof).filter(isFinite), ...mbNaN(N.pingpong).filter(isFinite)) * 1.08;
+    lineChart($('mb-c2'), { xLabel: 'Parameter set (time-to-trigger and A3 offset fall from set 1 to set 5)', yLabel: 'Share of handovers (%)', unit: '%',
+      xRange: [0.7, 5.3], yRange: [0, ymax], series: [{ name: 'Handover failures', x: sets, y: mbNaN(N.hof), markers: true },
+        { name: 'Ping-pongs', x: sets, y: mbNaN(N.pingpong), markers: true, color: '#00a888' }] });
+    const B = r.trace.beam, ev = r.trace.events.filter(e => e.kind === 'bf');
+    $('mb-t3').textContent = `Traced user: serving SSB beam (set ${k + 1})`;
+    const c3 = [{ name: 'Serving beam', x: B.t, y: B.b.map(b => b < 0 ? NaN : b + 1), color: blue }];
+    if (ev.length) c3.push({ name: 'Beam failure', ...mbBars(ev.map(e => e.t), ev.map(() => 0.5), ev.map(() => r.beams.n + 0.5)), color: orange });
+    lineChart($('mb-c3'), { xLabel: 'Time (s)', yLabel: `Beam (1 to ${r.beams.n}, across the sector)`, unit: '', xRange: [0, r.duration], yRange: [0.5, r.beams.n + 0.5], series: c3 });
+  } else {
+    const T = r.types, xs = T.names.map((_, i) => i + 1), row = m => r.rows.find(q => q.metric === m) || {};
+    const h = row('HOF rate %'), ho = row('HO/UE/s'), st = row('short ToS rate %'), rl = row('RLF/UE/s');
+    kpi('mb-kpi', [[who, 'at 30 km/h, set 3'], [pct(h.propagon), `handover failures (3GPP average ${pct(h.average)})`],
+      [f3(ho.propagon), `handovers per user per second (3GPP average ${f3(ho.average)})`],
+      [pct(st.propagon), `short times of stay, below 1 s (3GPP average ${pct(st.average)})`],
+      [rl.propagon == null ? 'n/a' : rl.propagon.toFixed(4), `radio link failures per user per second (3GPP average ${rl.average == null ? 'n/a' : rl.average.toFixed(4)})`],
+      [Math.round(100 * r.within) + ' %', 'of the values inside the company range'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+    $('mb-t2').textContent = T.by === 'state' ? 'Handover failure rate: all failures and by handover state' : 'Handover failure rate per handover type';
+    const ymax = Math.max(5, ...mbNaN(T.hi).filter(isFinite), ...mbNaN(T.propagon).filter(isFinite)) * 1.08;
+    lineChart($('mb-c2'), { xLabel: T.names.map((n, i) => `${i + 1}: ${n}`).join(', '), yLabel: 'Handover failures (%)', unit: '%',
+      xRange: [0.4, T.names.length + 0.6], yRange: [0, ymax], series: [
+        { name: 'Company range', ...mbBars(xs, mbNaN(T.lo), mbNaN(T.hi)), color: grey },
+        { name: '3GPP average', ...mbDots(xs, mbNaN(T.average)), markers: true, color: orange },
+        { name: 'Propagon', ...mbDots(xs, mbNaN(T.propagon)), markers: true }] });
+    $('mb-t3').textContent = 'Time of stay in a cell (CDF)';
+    const c3 = Object.entries(r.tos).map(([lay, v], i) => ({ name: `${lay} cells`, x: v.x, y: v.y, color: i ? '#00a888' : blue }));
+    c3.push({ name: 'Short: below 1 s', x: [1, 1], y: [0, 1], dash: true, color: orange });
+    lineChart($('mb-c3'), { xLabel: 'Time of stay (s, from handover to handover; capped at 30 s)', yLabel: 'CDF', xRange: [0, 30], yRange: [0, 1], series: c3 });
+  }
+  // map of the traced user's path
+  const M = r.map, T = r.trace;
+  if (M && T) {
+    const x0 = M.x[0], x1 = M.x[M.x.length - 1], y0 = M.y[0], y1 = M.y[M.y.length - 1];
+    const cx = [], cy = [];
+    M.cells.x.forEach((x, i) => { const y = M.cells.y[i]; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) { cx.push(x); cy.push(y); } });
+    const polys = []; let px = [], py = [];
+    T.xy[0].forEach((x, i) => { const y = T.xy[1][i];   // break the path where it wraps around
+      if (px.length && Math.hypot(x - px[px.length - 1], y - py[py.length - 1]) > 40) { polys.push([px, py]); px = []; py = []; }
+      px.push(x); py.push(y); });
+    if (px.length) polys.push([px, py]);
+    $('mb-t1').textContent = `Geometry around the traced user's path (${(r.speed_kmh * r.duration / 3.6 / 1000).toFixed(2)} km in ${r.duration} s)`;
+    heatmap($('mb-c1'), { x: M.x, y: M.y, z: M.z, polys, polyColor: '#ffffff', polyWidth: 2, points: { x: cx, y: cy, name: 'Cell sites; white line: path' },
+      lo: -10, hi: 30, unit: 'dB', xLabel: 'x (m)', yLabel: 'y (m)' });
+    // layer-3 trace with the events
+    const s = mbNaN(T.serving), nb = mbNaN(T.neighbour), all = s.concat(nb).filter(isFinite);
+    const lo = Math.floor(Math.min(...all) - 3), hi = Math.ceil(Math.max(...all) + 3);
+    const c4 = [{ name: 'Serving cell', x: T.t, y: s, color: blue }, { name: 'Best neighbour', x: T.t, y: nb, color: grey }];
+    const kinds = [['ho', 'Handover', '#0aac23'], ['hof', 'Handover failure', '#e5484d'], ['rlf', 'Radio link failure', '#b42318'],
+      ['bf', 'Beam failure', orange], ['bfr', 'Beam recovered', '#a78bfa']];
+    for (const [kd, name, color] of kinds) {
+      const e = T.events.filter(q => q.kind === kd);
+      if (e.length) c4.push({ name, ...mbBars(e.map(q => q.t), e.map(() => lo), e.map(() => hi)), color, dash: true });
+    }
+    $('mb-t4').textContent = `Traced user (set ${k + 1}): layer-3 ${c === 'nr' ? 'cell quality (best beam)' : 'RSRP'} of the serving cell and the best neighbour`;
+    lineChart($('mb-c4'), { xLabel: 'Time (s)', yLabel: c === 'nr' ? 'SS-RSRP, layer 3 (dBm)' : 'RSRP, layer 3 (dBm)', unit: 'dBm',
+      xRange: [0, r.duration], yRange: [lo, hi], series: c4 });
+  }
+  const sv = `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+  if (c === 'nr') {
+    $('mb-src').textContent = `${r.label}: ${r.n_ues} users for ${r.duration} s at ${r.speed_kmh} km/h, seed ${num('mb-seed')}. TR 38.901 UMa, ISD 500 m, 20 MHz, outdoor users with spatially consistent LOS state and shadowing, ` +
+      `EVA fading at 15 kHz on the 5 strongest cells, 2 receive antennas; ${r.beams.n} SSB beams per cell over 120°, beam switch hysteresis ${r.beams.hysteresis_db} dB, SSB samples every 20 ms; the five TR 36.839 parameter sets. ` +
+      `No 3GPP reference: these NR numbers are not calibrated. ${sv}`;
+  } else if (c === 'hotspot') {
+    $('mb-src').textContent = `${r.label}: one pico on the boresight of a macro cell at 250 m, users moving inside a 100 m circle around it at ${r.speed_kmh} km/h, ${r.n_ues} users for ${r.duration} s, seed ${num('mb-seed')}. ` +
+      `TR 36.814 path loss and shadowing, ETU fading on the 5 strongest cells, 2 receive antennas; a user that fails starts again, as in TR 36.839. Handovers between macro and pico counted. ` +
+      `3GPP: ${r.hof.n} companies (TR 36.839, RAN2 workbook R2-116122). ${sv}`;
+  } else {
+    $('mb-src').textContent = `${r.label}: 19 sites × 3 macro cells with wrap-around, ISD 500 m${c === 'large-area' ? ', a pico at the middle of every site border' : ''}; ` +
+      `${r.n_ues} users on straight lines at 30 km/h for ${r.duration} s, seed ${num('mb-seed')}, parameter set 3. TR 36.814 path loss and shadowing, ETU fading on the 5 strongest cells. ` +
+      `3GPP: ${r.types.n} companies (TR 36.839, RAN2 workbook R2-121706). ${sv}`;
+  }
+});
