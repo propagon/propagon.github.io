@@ -419,13 +419,18 @@ class DuplexResult:
     (:class:`SimulationResult`), the slot ``kinds`` (n_slots, C) actually used
     (F resolved), Type-1 / Type-2 resource utilization per direction and cell
     (``ru``), uplink noise figure / blocking statistics and the CLI levels
-    (``cli``: mean interference per PRB in dBm by type), ``config``."""
+    (``cli``: mean interference per PRB in dBm by type), ``config``;
+    ``activity``: PRBs used per slot and cell, ``dl_prb`` and ``ul_prb``
+    (n_slots, C), and ``active`` (n_slots, C), the cells that could schedule
+    (all, unless ``cell_active`` switched cells off), for the energy model of
+    :mod:`propagon.system.energy`."""
     dl: SimulationResult
     ul: SimulationResult
     kinds: np.ndarray
     ru: dict
     cli: dict
     config: dict = field(default_factory=dict)
+    activity: dict | None = None
 
     @property
     def duration(self) -> float:
@@ -521,8 +526,17 @@ class DuplexSimulation:
     Table C.2-1: 2 Tx, 4 Rx, the default ``ue_antenna`` (1, 2, 2) with 0 / 90
     degree polarization); ``ul_interference_window``: slots of the running
     average of the uplink interference, kept separately for every kind of
-    uplink slot (U, X, F); the other parameters as in
-    :class:`SystemSimulation`."""
+    uplink slot (U, X, F); network energy saving (System 2.1,
+    :mod:`propagon.system.energy`): ``cell_active``: (C, P) bool, the slots
+    of a period of P slots (or (C, n_slots)) in which every cell may schedule
+    (cell DTX / DRX: no data in the others; retransmissions wait);
+    ``tx_ports``: the BS ports (TxRUs) kept, a sequence of port indices
+    (spatial adaptation: the others are switched off in every cell, also for
+    reception); ``port_power``: ``"per-txru"`` (default: the power per TxRU
+    stays, so the total power falls with the share of ports kept) or
+    ``"total"`` (the kept ports share the full power);
+    ``dl_power_offset_db``: downlink power change of every cell (power
+    adaptation); the other parameters as in :class:`SystemSimulation`."""
     lb: LinkBudget
     frame: object = None
     traffic: Packets | None = None
@@ -561,6 +575,10 @@ class DuplexSimulation:
     record_cells: tuple = ()
     seed: int | None = 0
     channel: NetworkChannel | None = None
+    cell_active: object = None
+    tx_ports: object = None
+    port_power: str = "per-txru"
+    dl_power_offset_db: float = 0.0
 
     # ------------------------------------------------------------------ #
     def _frames(self, C):
@@ -631,11 +649,24 @@ class DuplexSimulation:
             self.linkpos[np.arange(U), links[:, l]] = l
         self._packs = {}
         self._pack(0)                                                  # sets Nr, Nt
+        self.Nt_full = self.Nt
+        self.ports_ = None
+        if self.tx_ports is not None:
+            self.ports_ = np.asarray(self.tx_ports, int)
+            if self.ports_.size < 1 or self.ports_.min() < 0 or self.ports_.max() >= self.Nt_full:
+                raise ValueError(f"tx_ports must index the {self.Nt_full} BS ports")
+            self.Nt = int(self.ports_.size)
         self.Rdl = int(max(1, min(self.dl_max_rank, self.Nr, self.Nt)))
         self.tx = int(max(1, min(self.ue_tx_ports, self.Nr)))
         self.Rul = int(max(1, min(self.ul_max_rank, self.tx, self.Nt)))
         # powers per PRB (mW); downlink PSD equal in every slot type (TR 38.858 power option 1)
         self.p_cell = np.array([10 ** (c.power_dbm / 10) for c in net.cells]) / self.nprb
+        self.p_cell = self.p_cell * 10 ** (float(self.dl_power_offset_db) / 10)
+        if self.ports_ is not None:
+            if self.port_power not in ("per-txru", "total"):
+                raise ValueError("port_power must be 'per-txru' or 'total'")
+            if self.port_power == "per-txru":
+                self.p_cell = self.p_cell * self.Nt / self.Nt_full
         self.n_ue = 10 ** (thermal_noise_dbm(12 * self.scs_, lb.ues.noise_figure_db) / 10) * np.ones(U)
         self.nf_bs = np.array([c.noise_figure_db for c in net.cells], float)
         self.kT_prb = 10 ** (thermal_noise_dbm(12 * self.scs_, 0.0) / 10)
@@ -707,12 +738,16 @@ class DuplexSimulation:
         if p is None:
             p = _ChannelPack(_OneUser(self.ch, u), self.links[u][None], self.freqs)
             self._packs[u] = p
-            self.Nr, self.Nt = p.Nr, p.Nt
+            if not hasattr(self, "Nt_full"):
+                self.Nr, self.Nt = p.Nr, p.Nt
         return p
 
     def _channels(self, users, t):
-        """{user: (L, S, Nr, Nt)} channels at time ``t``."""
-        return {int(u): self._pack(int(u)).at_fast(t)[0] for u in users}
+        """{user: (L, S, Nr, Nt)} channels at time ``t`` (only the kept
+        ``tx_ports``)."""
+        if self.ports_ is None:
+            return {int(u): self._pack(int(u)).at_fast(t)[0] for u in users}
+        return {int(u): self._pack(int(u)).at_fast(t)[0][..., self.ports_] for u in users}
 
     # -- helpers --------------------------------------------------------- #
     def _se(self, db, strict: bool = False):
@@ -821,6 +856,13 @@ class DuplexSimulation:
         cli_acc = {k: [0.0, 0] for k in ("si", "co_site", "inter_site", "ue_ue", "ul_interference")}
         nf_acc, blocked_slots, nf_n = 0.0, 0, 0
         dl_total = self.rbg_prb.sum()
+        prb_log = {d: np.zeros((self.n_slots, C), np.int16) for d in ("DL", "UL")}
+        on_log = np.ones((self.n_slots, C), bool)
+        cell_on = None
+        if self.cell_active is not None:
+            cell_on = np.asarray(self.cell_active, bool)
+            if cell_on.ndim != 2 or cell_on.shape[0] != C:
+                raise ValueError("cell_active must be (C, P) booleans")
         for n in range(self.n_slots):
             t = n * self.slot_s
             buf["DL"].arrive(t, False)
@@ -854,6 +896,11 @@ class DuplexSimulation:
                 elif k == "X":
                     dl_ok[c] = self.region == "D"
                     ul_ok[c] = self.region == "U"
+            if cell_on is not None:
+                on = cell_on[:, n % cell_on.shape[1]]
+                on_log[n] = on
+                dl_ok &= on[:, None]
+                ul_ok &= on[:, None]
             for d, ok in (("DL", dl_ok), ("UL", ul_ok)):
                 st[d]["avail"] += (ok * self.rbg_prb[None, :]).sum(1)
             # ---- scheduling, both directions ----
@@ -929,7 +976,9 @@ class DuplexSimulation:
             act_dl = owner["DL"] >= 0                                                 # (C, K)
             act_ul = owner["UL"] >= 0
             for d, act in (("DL", act_dl), ("UL", act_ul)):
-                st[d]["used"] += (act * self.rbg_prb[None, :]).sum(1)
+                used_now = (act * self.rbg_prb[None, :]).sum(1)
+                st[d]["used"] += used_now
+                prb_log[d][n] = used_now
                 for c, g in st[d]["grid"].items():
                     g[n] = owner[d][c]
             # uplink transmit powers of the scheduled users (per PRB, mW) and their qm
@@ -1094,7 +1143,11 @@ class DuplexSimulation:
         config = dict(frames=sorted({f.name for f in self.frames}), n_prb=self.nprb, rbg_prb=self.rbg_prb.tolist(),
                       region="".join(self.region), slot_s=self.slot_s, k1=self.k1, k2=self.k2, k3=self.k3,
                       csi_delay=self.csi_delay, n_links=self.L, cli=dict(cfg.__dict__))
-        return DuplexResult(res["DL"], res["UL"], kinds_log, ru, cli, config)
+        activity = dict(dl_prb=prb_log["DL"], ul_prb=prb_log["UL"], active=on_log, n_prb=self.nprb,
+                        slot_s=self.slot_s, special=[list(f.special) for f in self.frames],
+                        n_ports=int(self.Nt), n_ports_full=int(self.Nt_full),
+                        dl_power_offset_db=float(self.dl_power_offset_db))
+        return DuplexResult(res["DL"], res["UL"], kinds_log, ru, cli, config, activity)
 
     # -- pieces of the slot ------------------------------------------- #
     @staticmethod
@@ -1158,7 +1211,7 @@ class DuplexSimulation:
         eigen-precoding, over the measured interference plus noise; the rank
         is ``rank`` or the one with the highest estimated rate."""
         if csi_ul[u] is None:
-            csi_ul[u] = self._srs(self._pack(u).at_fast(n * self.slot_s)[0, 0])
+            csi_ul[u] = self._srs(self._channels([u], n * self.slot_s)[u][0])
         lam = csi_ul[u][0]
         c = self.serving[u]
         p = 10 ** (self._p_ue_prb_dbm(float(self.rbg_prb.max()), u) / 10) * ratio
@@ -1194,7 +1247,7 @@ class DuplexSimulation:
         """First downlink CSI of a user: its channel now, every cell
         transmitting with equal power over its ports (the reports of the next
         slots replace it)."""
-        Hu = self._pack(u).at_fast(n * self.slot_s)[0]
+        Hu = self._channels([u], n * self.slot_s)[u]
         S = Hu.shape[1]
         R = np.zeros((S, self.Nr, self.Nr), np.complex64)
         if self.L > 1:

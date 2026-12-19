@@ -936,3 +936,98 @@ def satellite(case=9, ru=20, interference="load", slots=20000, seed=1):
                geometry=dict(zip(("x", "y"), _cdf(np.asarray(r.geometry_sinr_db, float), 50))), map=sinr_map)
     out["ms"] = round((time.time() - t0) * 1e3)
     return _finite(out)
+
+
+# ---- System 3.0, module 1: energy and AI-RAN ----
+NE_RATE = {"low": 1.55, "light": 4.3, "medium": 7.2}     # files per user and s at 10 users per cell (energy.NES_LOADS)
+
+
+def energy_savings(load="light", ssb_ms=20, txru=64, offset_db=0.0, category=1, slots=300, seed=1):
+    """TR 38.864 Set 1 network (21 cells, 4 GHz, 100 MHz, 64 TxRUs at 55 dBm, DDDSU) with downlink FTP
+    model 3: a baseline run and a run with fewer TxRUs and / or less power (same users, channels and
+    packets), both turned into BS energy with the TR 38.864 power model; the SSB periodicity changes only
+    the common signals, so its saving comes from the baseline run itself. 4 users per cell (the
+    evaluation uses 10) at 10 / 4 times the files per user, so the load stays the same."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import energy as E
+    load = load if load in ("zero", "low", "light", "medium") else "light"
+    txru = int(txru) if int(txru) in (64, 48, 32, 16, 8) else 64
+    offset_db = float(max(-12.0, min(0.0, float(offset_db))))
+    ssb_ms = int(ssb_ms) if int(ssb_ms) in (20, 40, 80, 160) else 20
+    category = 2 if int(category) == 2 else 1
+    slots = int(max(100, min(int(slots), 600)))
+    per_cell = 4
+    rate = 0.0 if load == "zero" else NE_RATE[load] * 10 / per_cell
+    model = E.PowerModel(category=category)
+    if load == "zero":
+        base = E._zero_run(slots)
+    else:
+        base = E.nes_run(load, n_slots=slots, seed=int(seed), per_cell=per_cell, rate=rate)
+    changed = txru != 64 or offset_db != 0.0
+    if changed and load != "zero":
+        sch = E.nes_run(load, txru=txru, offset_db=offset_db, n_slots=slots, seed=int(seed), per_cell=per_cell, rate=rate)
+    else:
+        sch = base
+    if load == "zero" and changed:            # no data: only the common signals' power changes
+        sch = dict(base)
+        sch["activity"] = dict(base["activity"], n_ports=txru, n_ports_full=64, dl_power_offset_db=offset_db)
+    sig0 = E.CommonSignals(20.0)
+    sig1 = E.CommonSignals(float(ssb_ms))
+    cell = 0
+    e0 = E.energy(base["activity"], base["kinds"], model, sig0, trace=cell)
+    e1 = E.energy(sch["activity"], sch["kinds"], model, sig1, trace=cell)
+    gain = E.saving(e1, e0)
+    # saving of the SSB periodicity alone, from the baseline run, both categories
+    per = [20, 40, 80, 160]
+    ssb_curve = {c: [round(100 * E.saving(E.energy(base["activity"], base["kinds"], E.PowerModel(category=c),
+                                                  E.CommonSignals(float(p))),
+                                         E.energy(base["activity"], base["kinds"], E.PowerModel(category=c), sig0)), 2)
+                     for p in per] for c in (1, 2)}
+    n_show = min(int(round(60 / e0.trace["symbol_ms"])), e0.trace["power"].size)          # the first 60 ms
+    t_ms = np.arange(n_show) * e0.trace["symbol_ms"]
+    step = max(1, n_show // 1200)
+    tr = lambda rep: _f(rep.trace["power"][:n_show:step], 2)  # noqa: E731
+    out = dict(version=propagon.__version__, system_version=ps.__version__, load=load, ssb_ms=ssb_ms, txru=txru,
+               offset_db=offset_db, category=category, slots=slots, seed=int(seed), users_per_cell=per_cell,
+               ru=round(100 * float(base["ru"]), 2), ru_scheme=round(100 * float(sch["ru"]), 2),
+               gain=round(100 * gain, 2), mean_power=[round(float(e0.mean_power.mean()), 2), round(float(e1.mean_power.mean()), 2)],
+               upt=[round(base.get("upt_mean", float("nan")) / 1e6, 1), round(sch.get("upt_mean", float("nan")) / 1e6, 1)],
+               upt_loss=None if not base.get("upt_mean") else round(100 * (1 - sch["upt_mean"] / base["upt_mean"]), 2),
+               latency_ms=[round(base.get("latency_mean", float("nan")) * 1e3, 2), round(sch.get("latency_mean", float("nan")) * 1e3, 2)],
+               shares=[e0.shares(), e1.shares()], states=list(E.STATES), p=model.p,
+               trace=dict(t=_f(t_ms[::step], 3), base=tr(e0), scheme=tr(e1)), ssb=dict(period=per, cat=ssb_curve))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def beam_prediction(case="spatial", set_b=8, n_train=800, epochs=30, seed=1):
+    """TR 38.843 AI beam management: BM-Case1 (best of 32 Tx beams from 8 or 4 measured) or BM-Case2
+    (best beam 80 ms ahead from the last 4 measurements) on freshly generated TR 38.843 datasets, a
+    NumPy MLP trained in the browser, against the non-AI baseline (best measured beam) and the companies'
+    results of the TR 38.843 workbooks."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import ai_ran as A
+    case = "temporal" if case == "temporal" else "spatial"
+    epochs = int(max(5, min(int(epochs), 60)))
+    if case == "spatial":
+        set_b = 4 if int(set_b) == 4 else 8
+        n_train = int(max(200, min(int(n_train), 2000)))
+        res, model = A.bm_case1(n_train=n_train, n_test=max(200, n_train // 3), set_b=set_b, hidden=(128, 128),
+                                epochs=epochs, seed=int(seed), chunk=n_train)
+    else:
+        set_b = 8 if int(set_b) == 8 else 32
+        n_train = int(max(50, min(int(n_train) // 4, 400)))           # users (8 snapshots each)
+        res, model = A.bm_case2(n_train_ue=n_train, n_test_ue=max(40, n_train // 3), set_b=set_b, hidden=(128, 128),
+                                epochs=epochs, seed=int(seed), chunk=n_train)
+    cmp = A.compare_38843(res)
+    hist = [dict(epoch=i + 1, **{k: round(float(v), 4) for k, v in h.items() if k != "epoch"})
+            for i, h in enumerate(model.history)]
+    out = dict(version=propagon.__version__, system_version=ps.__version__, case=res.case, set_a=res.set_a,
+               set_b=res.set_b, set_b_beams=res.config["set_b"], n_train=res.n_train, n_test=res.n_test,
+               n_params=res.n_params, epochs=epochs, ai={k: round(float(v), 3) for k, v in res.ai.items()},
+               nonai={k: round(float(v), 3) for k, v in res.nonai.items()},
+               overhead=round(100 * res.rs_overhead_reduction, 1), compare=cmp, history=hist, seed=int(seed))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)

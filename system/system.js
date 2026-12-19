@@ -623,3 +623,91 @@ runner('st-run', async () => {
     `Huawei's values come from runs of 80,000 slots: a shorter run gives fewer files per user and a wider spread of the UE throughput, so compare medians, or run 80,000 slots. ` +
     `Seed ${r.seed}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// ---- System 3.0, module 1: energy and AI-RAN ----
+// TR 38.864 evaluation (examples/system/11_energy.py, docs/system-energy.json of the simulator, System 2.1.0):
+// [company gain, Propagon gain] in % for every compared company result, per technique.
+const NE_EVAL = {"points":{"ssb_period":[[78.8,76.8],[16.6,9.2],[48.4,9.2],[44.3,6.5],[43.7,3.2],[39.9,1.7],[53.6,10.2],[49.0,7.2],[48.8,3.5],[46.1,1.8],[83.6,47.8],[51.3,7.4],[51.7,3.6],[50.6,1.9],[23.8,29.0],[9.3,8.9],[40.1,30.6],[45.0,36.4],[14.6,7.9],[16.8,9.3],[6.2,3.3],[7.1,3.8],[8.2,2.2],[10.9,2.7],[5.1,1.0],[5.8,1.3],[3.0,0.6],[3.4,0.7],[10.2,16.7],[72.7,57.2],[84.8,76.5],[3.4,5.8],[18.8,8.7],[19.7,10.1],[1.9,2.5],[5.2,3.7],[5.6,4.2],[1.3,1.2],[2.2,1.8],[2.6,2.0],[17.9,5.1],[13.7,3.6],[11.1,1.8],[8.6,0.9],[26.8,7.7],[20.6,5.5],[16.7,2.6],[12.8,1.3],[31.4,8.9],[24.1,6.3],[19.4,3.0],[15.0,1.6],[18.3,5.1],[12.6,3.6],[9.4,1.8],[6.9,0.9],[27.4,7.7],[18.8,5.5],[14.1,2.6],[10.4,1.3],[32.0,8.9],[22.0,6.3],[16.5,3.0],[12.1,1.6],[0.9,5.5],[48.5,52.4],[72.6,73.7],[-6.2,10.0],[43.8,54.2],[70.5,74.8],[13.9,16.7]],"ssb_number":[[1.9,1.2],[2.8,1.9],[3.3,2.2],[3.1,2.5],[6.1,3.9],[7.6,4.5],[5.5,6.2],[11.0,9.6],[13.8,11.2],[7.2,8.9],[14.3,13.9],[17.9,16.3],[2.0,0.9],[3.0,1.3],[3.5,1.6],[2.8,1.7],[4.2,2.6],[4.9,3.1],[4.4,3.4],[6.6,5.3],[7.7,6.3],[5.3,4.4],[7.9,6.9],[9.2,8.1],[1.1,0.6],[2.2,1.0],[2.7,1.1],[1.6,1.3],[3.2,2.0],[4.0,2.3],[3.1,3.4],[6.1,5.3],[7.7,6.2],[4.2,5.2],[8.3,8.1],[10.3,9.5],[1.0,0.4],[1.6,0.7],[1.8,0.8],[1.5,0.8],[2.2,1.3],[2.5,1.5],[2.3,1.8],[3.5,2.8],[4.0,3.3],[2.8,2.3],[4.2,3.6],[4.9,4.3],[0.6,0.3],[1.1,0.5],[1.4,0.6],[1.0,0.7],[2.3,1.1],[3.0,1.2],[2.5,2.3],[5.9,3.6],[7.6,4.2],[4.5,5.0],[10.7,7.7],[13.8,9.0],[0.5,0.2],[0.8,0.4],[0.9,0.4],[0.7,0.4],[1.1,0.7],[1.3,0.8],[1.2,0.9],[1.8,1.4],[2.1,1.6],[1.4,1.2],[2.1,1.9],[2.5,2.2],[0.3,0.2],[0.6,0.3],[0.7,0.3],[0.5,0.4],[1.3,0.6],[1.6,0.7],[1.5,1.3],[3.5,2.1],[4.5,2.5],[3.3,3.5],[7.8,5.5],[10.1,6.4],[0.3,0.1],[0.4,0.2],[0.5,0.2],[0.4,0.2],[0.6,0.4],[0.7,0.4],[0.6,0.5],[0.9,0.7],[1.0,0.9],[0.7,0.6],[1.1,1.0],[1.3,1.2]],"txru":[[15.8,18.2],[15.8,19.2],[19.2,26.8],[22.1,30.2],[22.1,30.7],[24.9,37.9],[25.3,23.1],[26.6,24.7],[31.4,37.1],[36.7,40.7],[36.0,47.2],[45.2,52.0],[7.8,5.9],[15.5,11.6],[23.5,17.9],[10.8,9.4],[21.7,19.2],[33.7,30.2],[12.5,9.4],[24.6,19.2],[27.6,11.6],[28.5,19.2],[29.5,24.7],[19.1,12.8],[27.3,18.5],[25.7,18.2],[35.7,26.8],[29.6,23.1],[41.8,37.1],[29.4,12.8],[28.6,18.2],[28.8,18.2],[25.3,12.8]],"power":[[8.7,11.8],[11.1,15.8],[9.0,13.9],[13.9,14.7],[18.7,20.6],[17.7,21.2],[8.7,11.9],[11.8,16.5],[11.2,16.0],[14.7,15.4],[20.6,22.1],[21.0,23.6],[2.3,2.6],[4.4,6.1],[6.0,6.1],[6.4,5.3],[10.1,11.9],[12.9,11.9],[7.0,5.3],[12.2,11.9],[16.6,15.4],[6.6,15.8],[8.3,8.5],[8.7,-8.6],[15.5,20.6],[19.5,19.1],[20.4,14.8],[19.2,4.4],[28.2,8.5],[34.3,19.1],[17.6,7.9],[25.4,15.8],[30.0,20.6],[13.1,5.9],[6.6,11.8]]},"names":{"ssb_period":"SSB / SIB1 period","ssb_number":"Number of SSBs","txru":"TxRU reduction","power":"Power reduction"},"summary":{"ssb_period":{"n":71,"within":6,"either":20},"ssb_number":{"n":96,"within":20,"either":91},"txru":{"n":33,"within":16,"either":25},"power":{"n":35,"within":15,"either":24}}};
+runner('ne-run', async () => {
+  const r = await sysCall('energy_savings', { load: $('ne-load').value, ssb_ms: num('ne-ssb'), txru: num('ne-txru'),
+    offset_db: num('ne-pwr'), category: num('ne-bs'), slots: num('ne-slots'), seed: num('ne-seed') });
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const what = [r.ssb_ms !== 20 ? `SSB every ${r.ssb_ms} ms` : '', r.txru !== 64 ? `${r.txru} TxRUs` : '',
+    r.offset_db ? `${r.offset_db} dB power` : ''].filter(Boolean).join(', ') || 'nothing changed';
+  kpi('ne-kpi', [[f(r.gain, 1) + ' %', `BS energy saved (${what})`],
+    [f(r.mean_power[0], 1) + ' → ' + f(r.mean_power[1], 1), 'mean power per cell (deep sleep = 1)'],
+    [f(r.ru, 1) + ' %', 'downlink resource utilization' + (r.ru_scheme !== r.ru ? ` (${f(r.ru_scheme, 1)} % with the scheme)` : '')],
+    [r.upt_loss == null ? '–' : f(r.upt_loss, 1) + ' %', r.upt_loss == null ? 'no data at zero load' : `user throughput lost (${f(r.upt[0], 0)} → ${f(r.upt[1], 0)} Mbit/s)`],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const T = r.trace;
+  lineChart($('ne-c1'), { xLabel: 'Time (ms)', yLabel: 'Relative power (deep sleep = 1)', unit: '', yRange: [0, Math.max(...T.base, ...T.scheme) * 1.05], directLabels: false,
+    series: [{ name: 'Baseline', x: T.t, y: T.base, color: grey }, { name: 'With the scheme', x: T.t, y: T.scheme, color: blue }] });
+  $('ne-t1').textContent = `Cell 1 over the first 60 ms: transmitting (${f(r.p.active_dl, 0)} at full band), receiving (${f(r.p.active_ul, 0)}), micro (${f(r.p.micro_sleep, 0)}), light (${f(r.p.light_sleep, 0)}) or deep sleep (1)`;
+  const names = ['Transmit', 'Receive', 'Micro sleep', 'Light sleep', 'Deep sleep'], sx = [1, 2, 3, 4, 5];
+  lineChart($('ne-c2'), { xLabel: names.map((n, i) => `${i + 1}: ${n}`).join(', '), yLabel: 'Share of the energy (%)', unit: '%', xRange: [0.5, 5.5], yRange: [0, 100], directLabels: false,
+    series: [{ name: 'Baseline', x: sx.map(x => x - 0.12), y: r.states.map(k => 100 * r.shares[0].energy[k]), stems: true, color: grey },
+             { name: 'With the scheme', x: sx.map(x => x + 0.12), y: r.states.map(k => 100 * r.shares[1].energy[k]), stems: true, color: blue }] });
+  $('ne-t2').textContent = `Where the energy goes: ${f(100 * r.shares[0].time.light_sleep, 0)} % of the time in light sleep (baseline), ${f(100 * r.shares[1].time.light_sleep, 0)} % with the scheme`;
+  lineChart($('ne-c3'), { xLabel: 'SSB period (ms)', yLabel: 'Energy saved against 20 ms (%)', unit: '%', xLog: true, directLabels: false,
+    series: [{ name: 'Category 1 (macro)', x: r.ssb.period, y: r.ssb.cat['1'], color: blue, markers: true },
+             { name: 'Category 2 (small)', x: r.ssb.period, y: r.ssb.cat['2'], color: orange, markers: true }] });
+  $('ne-t3').textContent = `Saving of a longer SSB period alone, at this load (${f(r.ru, 1)} % RU)`;
+  const E = NE_EVAL, tc = { ssb_period: blue, ssb_number: green, txru: orange, power: purple };
+  const hi = Math.max(...Object.values(E.points).flat(2)) + 5;
+  lineChart($('ne-c4'), { xLabel: 'Company result (%)', yLabel: 'Propagon (%)', unit: '%', xRange: [-10, hi], yRange: [-10, hi], directLabels: false,
+    series: [{ name: 'Same value', x: [-10, hi], y: [-10, hi], color: grey, dash: true },
+      ...Object.entries(E.points).map(([k, P]) => ({ name: `${E.names[k]} (${E.summary[k].either} of ${E.summary[k].n} close or in range)`,
+        x: P.map(p => p[0]), y: P.map(p => p[1]), scatter: true, color: tc[k] }))] });
+  const sl = r.load === 'zero' ? 'no users' : `${r.users_per_cell} users per cell, FTP model 3 (0.5 Mbyte) at the ${r.load} load`;
+  $('ne-src').textContent = `TR 38.864 V18.1.0 reference configuration Set 1: urban macro, 7 sites x 3 cells with wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, DDDSU (S = 10:2:2), ` +
+    `64 TxRUs at 55 dBm, 80 % indoor users; ${sl}; ${r.slots} slots; 8 SSBs of 4 symbols on 20 RBs, PUCCH after downlink data. BS category ${r.category}, power model of Tables 5.1-1 to 5.1-5 ` +
+    `(TxRU reduction keeps the power per TxRU). Sleep is chosen knowing the whole timeline. Seed ${r.seed}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+// TR 38.843 evaluation (examples/system/12_ai_ran.py, docs/system-ai-ran.json of the simulator, System 2.1.0)
+const BP_EVAL = {"cases":["spatial, Set B 8","spatial, Set B 4","temporal, Set B 32","temporal, Set B 8"],"top1":[75.5,54.5,79.4,61.7],"min":[46.4,33.1,47.2,55.6],"median":[79.5,60.5,72.3,73.5],"max":[96.9,76.4,96.6,93.4],"nonai":[41.8,24.2,80.2,37.7],"n_train":20000};
+const bpSync = () => {
+  const t = $('bp-uc').value === 'temporal', o = $('bp-setb').options;
+  o[1].disabled = t; o[2].disabled = !t;
+  if (t && $('bp-setb').value === '4') $('bp-setb').value = '8';
+  if (!t && $('bp-setb').value === '32') $('bp-setb').value = '8';
+};
+$('bp-uc').addEventListener('change', bpSync); bpSync();
+runner('bp-run', async () => {
+  const r = await sysCall('beam_prediction', { case: $('bp-uc').value, set_b: num('bp-setb'), n_train: num('bp-n'),
+    epochs: num('bp-ep'), seed: num('bp-seed') });
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae';
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const C = Object.fromEntries(r.compare.map(c => [c.kpi, c]));
+  const rng = k => C[k] && C[k].n ? ` (companies ${f(C[k].min, 1)} to ${f(C[k].max, 1)})` : '';
+  kpi('bp-kpi', [[f(r.ai.top1, 1) + ' %', 'Top-1: AI picks the best beam' + rng('Top-1 (%)')],
+    [f(r.nonai.top1, 1) + ' %', 'Top-1 without AI (best measured beam)' + rng('non-AI Top-1 (%)')],
+    [f(r.ai['top2/1'], 1) + ' %', 'best beam among the AI\'s top 2' + rng('Top-2/1 (%)')],
+    [f(r.ai.rsrp_diff_db, 2) + ' dB', 'average L1-RSRP lost against the best beam'],
+    [f(r.overhead, 0) + ' %', 'fewer beams measured'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const H = r.history, ep = H.map(h => h.epoch);
+  lineChart($('bp-c1'), { xLabel: 'Epoch', yLabel: 'Top-1 on test data (%)', unit: '%', yRange: [0, 100], directLabels: false,
+    series: [{ name: 'AI', x: ep, y: H.map(h => h.val_top1), color: blue },
+             { name: 'Non-AI', x: [1, ep.length], y: [r.nonai.top1, r.nonai.top1], color: orange, dash: true }] });
+  $('bp-t1').textContent = `Training: ${r.n_train.toLocaleString('en-US')} samples, ${r.n_test.toLocaleString('en-US')} for testing, ${r.n_params.toLocaleString('en-US')} weights`;
+  const K = r.compare.filter(c => c.n && c.kpi.endsWith('(%)')), kx = K.map((_, i) => i + 1);
+  lineChart($('bp-c2'), { xLabel: K.map((c, i) => `${i + 1}: ${c.kpi.replace(' (%)', '')}`).join(', '), yLabel: '%', unit: '%', xRange: [0.5, K.length + 0.5], yRange: [0, 100], directLabels: false,
+    series: [{ name: 'Companies: lowest to highest', ...mbBars(kx, K.map(c => c.min), K.map(c => c.max)), color: grey },
+             { name: 'Companies: median', ...mbDots(kx, K.map(c => c.median)), markers: true, color: orange },
+             { name: 'Propagon (this run)', ...mbDots(kx, K.map(c => c.value)), markers: true, color: blue }] });
+  $('bp-t2').textContent = `${r.case} with Set A ${r.set_a} and Set B ${r.set_b}: this run against the companies (TR 38.843 workbooks)`;
+  const z = [0, 1, 2, 3].map(i => Array.from({ length: 8 }, (_, a) => r.set_b_beams.includes(i * 8 + a) ? 1 : 0));
+  heatmap($('bp-c3'), { z, x: [1, 2, 3, 4, 5, 6, 7, 8], y: [1, 2, 3, 4], lo: 0, hi: 1, unit: '', xLabel: 'Azimuth beam', yLabel: 'Zenith beam' });
+  $('bp-t3').textContent = `The ${r.set_b} of the 32 beams that are measured (bright)`;
+  const E = BP_EVAL, ex = E.cases.map((_, i) => i + 1);
+  lineChart($('bp-c4'), { xLabel: E.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Top-1 (%)', unit: '%', xRange: [0.5, ex.length + 0.5], yRange: [0, 100], directLabels: false,
+    series: [{ name: 'Companies: lowest to highest', ...mbBars(ex, E.min, E.max), color: grey },
+             { name: 'Companies: median', ...mbDots(ex, E.median), markers: true, color: orange },
+             { name: `Propagon, ${E.n_train} samples`, ...mbDots(ex, E.top1), markers: true, color: blue },
+             { name: 'Propagon without AI', ...mbDots(ex, E.nonai), markers: true, color: green }] });
+  $('bp-src').textContent = `TR 38.843 V19.0.0 Table 6.3.1-1 setup: UMa, ISD 200 m, 30 GHz, 80 MHz at 120 kHz, 32 gNB beams (8 azimuth x 4 zenith) and 8 UE beams, L1-RSRP with each Tx beam's best ` +
+    `Rx beam, reported in 1 dB steps; ${r.case === 'BM-Case1' ? '80 % indoor static users' : 'outdoor users at 30 km/h, 4 past measurements 80 ms apart, prediction 80 ms ahead'}. ` +
+    `Neural network: two hidden layers of 128, Adam, ${r.epochs} epochs. Seed ${r.seed}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});

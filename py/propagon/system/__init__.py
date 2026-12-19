@@ -106,6 +106,23 @@ wrap tiers, TR 38.811 rural channel, FTP model 3 at a target resource
 utilization, proportional fair, CSI and HARQ one round trip late, outer loop
 scaled to the round trip; :class:`SatelliteConfig`), compared with Tables
 6.1.1.3-1/-2 by :func:`compare_38821_sls`.
+
+System 3.0, module 1 (energy and AI-RAN): :mod:`propagon.system.energy` is
+the network energy model of TR 38.864 (:class:`PowerModel`: the BS power
+states of Tables 5.1-1 to 5.1-5 with transition times and energies and the
+scaling to bandwidth, antennas and transmit power; :class:`CommonSignals`
+with SSB positions per TS 38.213, SIB1, CSI-RS and RACH;
+:func:`energy` turns the slot activity of a :class:`DuplexSimulation` into
+energy per power state with the cheapest feasible sleep in every idle
+stretch) and rebuilds the TR's Set 1 system-level evaluation of SSB and SIB1
+periodicity, number of SSBs, TxRU reduction and transmit power reduction
+against every company result (:func:`evaluate_38864`,
+:func:`compare_38864`, :func:`reference_38864`; cell DTX by
+:func:`cell_dtx`). :mod:`propagon.system.ai_ran` is AI beam management as
+in TR 38.843: spatial (:func:`bm_case1`) and temporal (:func:`bm_case2`)
+Tx beam prediction with a NumPy MLP (:class:`BeamPredictor`) on the
+TR 38.843 beam datasets of :func:`propagon.ai.beam_dataset`, compared with
+the companies' workbooks by :func:`compare_38843`.
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -156,4 +173,10 @@ from . import satellite  # noqa: F401
 from .satellite import (SatelliteConfig, SatelliteResult, SatelliteSimulation, compare_38821_sls,  # noqa: F401
                         reference_38821_sls)
 
-__version__ = "2.0.0"
+from . import energy  # noqa: F401
+from .energy import (CommonSignals, EnergyReport, NESEvaluation, PowerModel, compare_38864,  # noqa: F401
+                     evaluate_38864, reference_38864)
+from . import ai_ran  # noqa: F401
+from .ai_ran import BeamPredictor, BeamResult, bm_case1, bm_case2, compare_38843, reference_38843  # noqa: F401
+
+__version__ = "2.1.0"

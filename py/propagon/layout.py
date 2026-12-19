@@ -352,6 +352,95 @@ class Track:
         tr.set_speed(speed)
         return tr.calc_orientation()
 
+    @classmethod
+    def random_walk(cls, start=(0.0, 0.0, 1.5), duration: float = 60.0, speed=1.4,
+                    leg_time: float = 10.0, max_turn: float = 180.0, area=None,
+                    spacing: float = 0.1, rng=None):
+        """Random walk (random direction) mobility: the user walks in legs of
+        ``leg_time`` seconds; each leg turns by an angle drawn uniformly from
+        ``[-max_turn, max_turn]`` degrees (180 = a new uniform direction every
+        leg, the classic random walk; small values give a smoother, correlated
+        walk) and, if ``speed`` is a pair ``(v_min, v_max)``, a speed drawn
+        uniformly from it. ``area = ((x_min, x_max), (y_min, y_max))`` keeps the
+        user inside a rectangle by reflecting off its edges. The height stays at
+        ``start[2]``. Positions are spaced ``spacing`` metres along the path, and
+        times follow from the speed of each leg."""
+        rng = np.random.default_rng(rng)
+        p = np.asarray(start, float).copy()
+        lo = hi = None
+        if area is not None:
+            (x0, x1), (y0, y1) = area
+            lo, hi = np.array([x0, y0]), np.array([x1, y1])
+            if np.any(p[:2] < lo) or np.any(p[:2] > hi):
+                raise ValueError("start must be inside area")
+        v_rng = (float(speed), float(speed)) if np.ndim(speed) == 0 else tuple(map(float, speed))
+        if min(v_rng) <= 0:
+            raise ValueError("speed must be positive")
+        h = rng.uniform(-np.pi, np.pi)
+        pts, ts, t = [p.copy()], [0.0], 0.0
+        while t < duration - 1e-9:
+            if len(pts) > 1:
+                h += np.deg2rad(rng.uniform(-max_turn, max_turn))
+            v = rng.uniform(*v_rng)
+            dt_leg = min(leg_time, duration - t)
+            n = max(int(np.ceil(v * dt_leg / spacing)), 1)
+            step = v * dt_leg / n
+            for _ in range(n):
+                d = np.array([np.cos(h), np.sin(h)])
+                q = p[:2] + step * d
+                if lo is not None:                       # reflect off the area edges
+                    for k in range(2):
+                        if q[k] < lo[k] or q[k] > hi[k]:
+                            q[k] = 2 * lo[k] - q[k] if q[k] < lo[k] else 2 * hi[k] - q[k]
+                            d[k] = -d[k]
+                    h = np.arctan2(d[1], d[0])
+                p = np.array([q[0], q[1], p[2]])
+                t += step / v
+                pts.append(p.copy()); ts.append(t)
+        tr = cls(np.array(pts), np.array(ts), name="random_walk",
+                 par={"mobility": "random_walk", "leg_time": leg_time, "max_turn": max_turn})
+        return tr.calc_orientation()
+
+    @classmethod
+    def random_waypoint(cls, area=((-100.0, 100.0), (-100.0, 100.0)), n_waypoints: int = 5,
+                        speed=(0.5, 1.5), pause: float = 0.0, start=None, height: float = 1.5,
+                        spacing: float = 0.1, rng=None):
+        """Random waypoint mobility: the user walks in straight lines to
+        ``n_waypoints`` points drawn uniformly in ``area = ((x_min, x_max),
+        (y_min, y_max))``, at a speed drawn per leg from ``speed`` (a number or
+        ``(v_min, v_max)``), and waits ``pause`` seconds at each waypoint (the
+        position repeats during the pause). ``start`` defaults to a random point."""
+        rng = np.random.default_rng(rng)
+        (x0, x1), (y0, y1) = area
+        v_rng = (float(speed), float(speed)) if np.ndim(speed) == 0 else tuple(map(float, speed))
+        if min(v_rng) <= 0:
+            raise ValueError("speed must be positive")
+        p = (np.array([rng.uniform(x0, x1), rng.uniform(y0, y1), height]) if start is None
+             else np.asarray(start, float))
+        wps = np.column_stack([rng.uniform(x0, x1, n_waypoints), rng.uniform(y0, y1, n_waypoints),
+                               np.full(n_waypoints, p[2])])
+        pts, ts, t = [p.copy()], [0.0], 0.0
+        for w in wps:
+            v = rng.uniform(*v_rng)
+            L = float(np.linalg.norm(w - p))
+            n = max(int(np.ceil(L / spacing)), 1)
+            for k in range(1, n + 1):
+                pts.append(p + (w - p) * k / n); ts.append(t + L * k / n / v)
+            t += L / v
+            p = w
+            if pause > 0:
+                t += pause
+                pts.append(p.copy()); ts.append(t)
+        tr = cls(np.array(pts), np.array(ts), name="random_waypoint",
+                 par={"mobility": "random_waypoint", "waypoints": wps, "pause": pause})
+        ori = tr.copy().calc_orientation().orientations
+        if pause > 0:                                    # keep the heading while paused
+            still = np.concatenate([[False], np.linalg.norm(np.diff(tr.positions, axis=0), axis=1) < 1e-12])
+            for i in np.nonzero(still)[0]:
+                ori[i] = ori[i - 1]
+        tr.orientations = ori
+        return tr
+
 
 @dataclass
 class Transmitter:
