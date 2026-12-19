@@ -20,9 +20,14 @@ The ISAC channel between a sensing transmitter (STX) and a sensing receiver
   can block LOS; mobile scatterers follow Clause 7.9.5.4.
 
 The tables come from the spec docx (``tools/extract_isac_tables.py``).
-Not modelled: aerial UEs and UAV targets (TR 36.777 links), the 37.885
-vehicular links (Highway / Urban grid), spatial consistency between links
-(Clause 7.9.5.1), the low-power clusters of Clause 7.9.5.5 and blockage.
+UAV targets use the TRP-UAV links of Table 7.9.3-2: the TR 36.777 Annex B
+aerial links (UMa-AV, UMi-AV, RMa-AV) with the Clause B.1.3 fast fading
+(:mod:`propagon.scenarios.tr36777`).
+
+Not modelled: aerial UEs as sensing nodes, UE-UAV and UAV-UAV links, the
+37.885 vehicular links (Highway / Urban grid), spatial consistency between
+links (Clause 7.9.5.1), the low-power clusters of Clause 7.9.5.5 and
+blockage.
 """
 from __future__ import annotations
 
@@ -476,6 +481,7 @@ class ISACSimulation:
         self.room = room
         self.rng = np.random.default_rng(seed)
         self.cache = None
+        self._aerial = None
         ad = tables()["absolute_delay"]
         key = self.name if self.name in ad else self.name.split("-")[0]
         self.abs_delay = ad[key]
@@ -489,6 +495,11 @@ class ISACSimulation:
         """Reference link model for a link between ``kind_a`` and ``kind_b``
         (``'trp'``/``'ue'``; targets count as terrestrial UEs). Returns
         (scenario, bs_is_a, mods)."""
+        if kind_b == "uav":  # Table 7.9.3-2 TRP-UAV link: TR 36.777 B.1.3
+            if self._aerial is None:
+                from .scenarios.tr36777 import aerial_scenario
+                self._aerial = aerial_scenario(self.base)
+            return self._aerial, True, {}
         if kind_a == "ue" and kind_b == "trp":
             sc, _, mods = self._model("trp", "ue")
             return sc, False, mods
@@ -638,11 +649,11 @@ class ISACSimulation:
         ss = sigma_s_std_db(target.kind)
         mu_s = -np.log(10) / 20 * ss ** 2
         cap = 10 ** ((mu_s + 3 * ss) / 10)
-        if target.aerial:
-            raise NotImplementedError("UAV targets need the TR 36.777 aerial links (not modelled yet)")
+        if target.aerial and "ue" in (stx.kind, srx.kind):
+            raise NotImplementedError("UAV targets: only TRP-UAV links (TR 36.777) are modelled, not UE-UAV")
         out = []
         for ip, (sp, set_i, v_sp) in enumerate(zip(pos, sets, vel)):
-            sc, bs_a, mods = self._model(stx.kind, "ue")
+            sc, bs_a, mods = self._model(stx.kind, "uav" if target.aerial else "ue")
             l_tx = self._draw(sc, mods, stx.position, sp, target_ut=True,
                               blocked=self._blocked(stx.position, sp))
             dt_tx = self._delta_tau()
@@ -652,7 +663,7 @@ class ISACSimulation:
                 rx = _Rays(p=tx.p, t=tx.t, dep=tx.arr, arr=tx.dep, cpm=np.swapaxes(tx.cpm, -1, -2),
                            kind=tx.kind, loss_db=tx.loss_db, los=tx.los, d3d=tx.d3d)
             else:
-                sc2, _, mods2 = self._model(srx.kind, "ue")
+                sc2, _, mods2 = self._model(srx.kind, "uav" if target.aerial else "ue")
                 l_rx = self._draw(sc2, mods2, srx.position, sp, target_ut=True,
                                   blocked=self._blocked(srx.position, sp))
                 rx = self._rays(l_rx, False, self._delta_tau(), True)

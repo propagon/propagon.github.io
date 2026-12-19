@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Propagon System · system-level simulator</title>
-<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, fading channels, traffic, scheduling, link adaptation, IMT-2020 / 3GPP KPIs, the 3GPP IMT-2020 calibration, and mobility with handover and NR beam management, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="Propagon System: open-source system-level 5G/6G network simulator on Propagon channels. Multi-cell layouts from TR 38.901 and ITU-R M.2412, fading channels, traffic, scheduling, link adaptation, IMT-2020 / 3GPP KPIs, the 3GPP IMT-2020 calibration, mobility with handover and NR beam management, and multi-user and cell-free massive MIMO, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">New product · Propagon System <span id="sys-ver">1.1</span></span>
+  <span class="cap">New product · Propagon System <span id="sys-ver">2.0</span></span>
   <h1 style="margin-top:12px">Propagon System</h1>
   <p class="lead">The open-source system-level simulator built on Propagon channels: networks of many cells and users, with the layouts, SINR, throughput and KPIs that 3GPP and ITU-R evaluations use. It has its own version line and ships inside the <code>propagon</code> package as <code>propagon.system</code>. Like everything on this site, the demos below run the real Python package in your browser.</p>
 
@@ -51,13 +51,13 @@
     <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
     <tbody>
       <tr><td><a href="#mobility" style="text-decoration:underline">Mobility</a></td><td><span class="pill done">Done · System 1.1</span></td><td>Users moving through the network: layer-3 filtered RSRP, events A3 and A5 with time-to-trigger, handover preparation and execution, radio link monitoring with T310, handover failures, ping-pongs and times of stay. For NR, SSB beam sweeping, serving-beam switching and beam failure recovery. The 3GPP HetNet mobility calibration of TR 36.839 rebuilt: 98 % of the hotspot results and all of the large-area results lie inside the range of the companies that took part.</td></tr>
-      <tr><td>Multi-user MIMO</td><td><span class="pill plan">Planned</span></td><td>User pairing, massive MIMO and cell-free operation.</td></tr>
-      <tr><td>Interference and spectrum</td><td><span class="pill plan">Planned</span></td><td>Interference coordination, carrier aggregation, dynamic TDD.</td></tr>
-      <tr><td>NTN and ISAC networks</td><td><span class="pill plan">Planned</span></td><td>Satellite and HAPS cells, and sensing coverage and accuracy across a network.</td></tr>
+      <tr><td><a href="#mimo" style="text-decoration:underline">Multi-user MIMO</a></td><td><span class="pill done">Done · System 1.2</span></td><td>Multi-user MIMO from sounding reference signals: up to 12 co-scheduled layers per cell with user pairing on every resource block group, regularized zero-forcing and per-layer link adaptation. The IMT-2020 spectral efficiency evaluation of TR 37.910 rebuilt against the companies' workbooks: with noise-limited sounding 9 of the 12 results lie inside the companies' range. User-centric cell-free massive MIMO with centralized and distributed operation, reproducing the reference book's 24 % gain over small cells.</td></tr>
+      <tr><td><a href="#duplex" style="text-decoration:underline">Interference and spectrum</a></td><td><span class="pill done">Done · System 1.3</span></td><td>Subband full duplex (SBFD) and dynamic TDD, with the cross-link interference they create between base stations (self-interference, the other sectors of a site, other sites) and between users, and the coordination of dynamic TDD between gNBs. The 3GPP duplex study TR 38.858 rebuilt: its coupling-loss calibration and its SBFD evaluation against every company's result, with 66 of 72 values inside the range of the companies' results. Carrier aggregation is not included.</td></tr>
+      <tr><td><a href="#ntn-isac" style="text-decoration:underline">NTN and ISAC networks</a></td><td><span class="pill done">Done · System 2.0</span></td><td>Drone detection by gNB monostatic sensing across a macro network, with one, 9 or 21 TRPs fusing their reports: the Rel-20 sensing study TR 38.765 rebuilt against every company's result (21 sources), 18 of 24 values inside their range. One satellite serving 19 beams with the round trip in channel reports and HARQ: the TR 38.821 system-level evaluation against Huawei and Nomor, 34 of 48 values within a factor of 1.5. HAPS cells are not included.</td></tr>
     </tbody></table></div>
-  <p style="color:var(--mute);margin-top:12px">System 2.0 ships module by module as System 1.1 to 2.0. Later: System 3.0 (6G network digital twin). See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
+  <p style="color:var(--mute);margin-top:12px">System 2.0 is complete; it shipped module by module as System 1.1 to 2.0. Next: System 3.0 (6G network digital twin). See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
 
-  <div class="layout" style="margin-top:56px">
+  <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
       <h2 id="layouts">Layouts (module 1)</h2>
 <pre><code>from propagon.system import Network, DropRule, link_budget, sinr_map, calibrate_layout
@@ -82,7 +82,7 @@ m = sinr_map(net, x, y)                          # spatially consistent best-ser
     </article>
   </div>
 
-  <div class="layout" style="margin-top:56px">
+  <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
       <h2 id="traffic">Users and traffic (module 2)</h2>
 <pre><code>from propagon.system import NetworkChannel, XRTraffic, FTPModel3, calibrate_full
@@ -106,7 +106,7 @@ pk.ue, pk.t, pk.bits, pk.pdb       # per packet: user, arrival (s), size (bit), 
     </article>
   </div>
 
-  <div class="layout" style="margin-top:56px">
+  <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
       <h2 id="scheduling">Scheduling (module 3)</h2>
 <pre><code>from propagon.system import SystemSimulation, XRTraffic, TableAbstraction
@@ -132,7 +132,7 @@ r.packets["done"] - r.packets["t"]          # delay of every packet (NaN: not de
     </article>
   </div>
 
-  <div class="layout" style="margin-top:56px">
+  <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
       <h2 id="kpis">KPIs (module 4)</h2>
 <pre><code>from propagon.system import kpis, run_drops, run_loads, xr_capacity, FTPModel3, XRTraffic
@@ -166,7 +166,7 @@ xr_capacity([2, 4, 6], sat)                                             # UEs pe
     </article>
   </div>
 
-  <div class="layout" style="margin-top:56px">
+  <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
       <h2 id="calibration">Calibration (module 5)</h2>
 <pre><code>from propagon.system import calibrate_imt2020, reference_imt2020, IMT2020_CASES
@@ -195,7 +195,7 @@ reference_imt2020("Rural-C", "geometry")   # 3GPP mean, median, min, max, std at
     </article>
   </div>
 
-  <div class="layout" style="margin-top:56px">
+  <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
       <h2 id="mobility">Mobility (System 2.0, module 1)</h2>
 <pre><code>from propagon.cdl import TDL
@@ -221,36 +221,279 @@ res.summary()      # handovers, failures by state, ping-pongs, RLFs, beam switch
       <p><b>NR beams.</b> Each cell sweeps 8 SSB beams over 120° (an 8-column array averaged over a 5° azimuth spread). The cell quality is the best L1-filtered beam, or the average of the best few above a threshold (TS 38.331 clause 5.5.3.3). The UE reports the serving cell's beams every 40 ms (L1-RSRP over 60 ms, TS 38.133) and the gNB switches to a beam that is 3 dB better. Beam failure detection checks the serving beam's SINR over 100 ms every 20 ms against Qout,LR; three failure instances start random access on the strongest SSB (TS 38.321 clause 5.17), and ten failed attempts are a radio link failure (TS 38.331 clause 5.3.10.3).</p>
       <p><b>Calibration.</b> <code>calibrate_36839(case)</code> rebuilds the 3GPP HetNet mobility calibration of TR 36.839 (19 sites of 3 macro cells, ISD 500 m, 2 GHz, 10 MHz, ETU fading) and compares it with every company result in the RAN2 calibration workbooks R2-116122 (hotspot) and R2-121706 (large area), which Propagon bundles. Parameter sets 1 to 5 of Table 5.3.2.1 have time-to-trigger 480, 160, 160, 80 and 40 ms, A3 offset 3, 3, 2, 1 and −1 dB, and filter coefficient 4, 4, 1, 1 and 0. Hotspot handover failure rate (%), Propagon with the average of the 11 companies in brackets:</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Speed</th><th>Set 1</th><th>Set 2</th><th>Set 3</th><th>Set 4</th><th>Set 5</th></tr></thead><tbody>
-        <tr><td>3 km/h</td><td>1.2 (7.5)</td><td>0.8 (3.8)</td><td>0.0 (2.5)</td><td>0.0 (1.2)</td><td>0.4 (0.6)</td></tr>
-        <tr><td>30 km/h</td><td>40.7 (37.2)</td><td>15.9 (19.3)</td><td>5.0 (8.9)</td><td>0.7 (3.5)</td><td>0.6 (1.7)</td></tr>
-        <tr><td>60 km/h</td><td>63.7 (54.8)</td><td>42.4 (34.9)</td><td>16.3 (15.7)</td><td>4.6 (7.3)</td><td>1.3 (3.7)</td></tr>
-        <tr><td>120 km/h</td><td>74.4 (64.3)</td><td>66.2 (49.2)</td><td>38.2 (30.7)</td><td>15.7 (16.5)</td><td>4.0 (8.2)</td></tr>
+        <tr><td>3 km/h</td><td>1.1 (7.5)</td><td>0.8 (3.8)</td><td>0.0 (2.5)</td><td>0.0 (1.2)</td><td>0.4 (0.6)</td></tr>
+        <tr><td>30 km/h</td><td>38.6 (37.2)</td><td>17.7 (19.3)</td><td>4.5 (8.9)</td><td>0.9 (3.5)</td><td>0.6 (1.7)</td></tr>
+        <tr><td>60 km/h</td><td>63.3 (54.8)</td><td>42.2 (34.9)</td><td>16.1 (15.7)</td><td>3.9 (7.3)</td><td>1.3 (3.7)</td></tr>
+        <tr><td>120 km/h</td><td>74.2 (64.3)</td><td>66.4 (49.2)</td><td>37.7 (30.7)</td><td>14.9 (16.5)</td><td>4.0 (8.2)</td></tr>
       </tbody></table></div>
       <p>Hotspot ping-pong rate (%), Propagon (3GPP average):</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Speed</th><th>Set 1</th><th>Set 2</th><th>Set 3</th><th>Set 4</th><th>Set 5</th></tr></thead><tbody>
-        <tr><td>3 km/h</td><td>0.0 (0.1)</td><td>0.0 (1.8)</td><td>18.4 (14.4)</td><td>47.4 (31.7)</td><td>76.7 (80.0)</td></tr>
-        <tr><td>30 km/h</td><td>0.0 (1.0)</td><td>0.3 (3.4)</td><td>7.2 (10.3)</td><td>29.0 (20.5)</td><td>65.9 (64.5)</td></tr>
-        <tr><td>60 km/h</td><td>0.0 (1.4)</td><td>2.1 (4.7)</td><td>6.9 (11.2)</td><td>17.4 (19.7)</td><td>55.4 (53.3)</td></tr>
-        <tr><td>120 km/h</td><td>0.0 (3.4)</td><td>2.7 (9.9)</td><td>6.6 (16.8)</td><td>13.6 (24.7)</td><td>40.4 (45.7)</td></tr>
+        <tr><td>3 km/h</td><td>0.0 (0.1)</td><td>0.0 (1.8)</td><td>19.0 (14.4)</td><td>48.7 (31.7)</td><td>77.5 (80.0)</td></tr>
+        <tr><td>30 km/h</td><td>0.0 (1.0)</td><td>0.0 (3.4)</td><td>7.2 (10.3)</td><td>27.9 (20.5)</td><td>65.7 (64.5)</td></tr>
+        <tr><td>60 km/h</td><td>0.0 (1.4)</td><td>1.3 (4.7)</td><td>7.6 (11.2)</td><td>16.9 (19.7)</td><td>55.5 (53.3)</td></tr>
+        <tr><td>120 km/h</td><td>0.0 (3.4)</td><td>2.2 (9.9)</td><td>6.9 (16.8)</td><td>13.5 (24.7)</td><td>39.9 (45.7)</td></tr>
       </tbody></table></div>
-      <p>117 of the 120 hotspot values (handover failures overall and in states 2 and 3, ping-pongs, and radio link failures in states 1 and 2, for 5 sets at 4 speeds) lie inside the range of the companies, including all 80 failure values. The three outside are ping-pong rates at 120 km/h (sets 2 to 4: 2.7, 6.6 and 13.6 % against the lowest company's 2.9, 9.5 and 15.0 %). Propagon's failure rates at 120 km/h are above the average, and in the hotspot a user that fails is dropped before it can return to its first cell, which likely explains part of the gap. Large area (set 3, 30 km/h), Propagon with the average of the 16 companies and their range:</p>
+      <p>117 of the 120 hotspot values (handover failures overall and in states 2 and 3, ping-pongs, and radio link failures in states 1 and 2, for 5 sets at 4 speeds) lie inside the range of the companies, including all 80 failure values. The three outside are ping-pong rates at 120 km/h (sets 2 to 4: 2.2, 6.9 and 13.5 % against the lowest company's 2.9, 9.5 and 15.0 %). Propagon's failure rates at 120 km/h are above the average, and in the hotspot a user that fails is dropped before it can return to its first cell, which likely explains part of the gap. Large area (set 3, 30 km/h), Propagon with the average of the 16 companies and their range:</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Macro cells and 57 picos</th><th>Macro only</th></tr></thead><tbody>
-        <tr><td>Handover failure rate</td><td>2.6 % (4.6; 1.1 to 12.4)</td><td>1.6 % (2.4; 0.05 to 8.5)</td></tr>
-        <tr><td>macro to pico, pico to macro, macro to macro</td><td>2.7, 5.5, 1.8 % (4.7, 10.5, 3.5)</td><td>–</td></tr>
-        <tr><td>Handovers per user per second</td><td>0.109 (0.099)</td><td>0.091 (0.088)</td></tr>
-        <tr><td>Short time-of-stay rate</td><td>21.4 % (16.9)</td><td>18.3 % (14.2)</td></tr>
-        <tr><td>Radio link failures per user per second</td><td>0.0011 (0.0035)</td><td>0.0008 (0.0012)</td></tr>
+        <tr><td>Handover failure rate</td><td>2.2 % (4.6; 1.1 to 12.4)</td><td>1.6 % (2.4; 0.05 to 8.5)</td></tr>
+        <tr><td>macro to pico, pico to macro, macro to macro</td><td>0.7, 5.5, 1.7 % (4.7, 10.5, 3.5)</td><td>–</td></tr>
+        <tr><td>Handovers per user per second</td><td>0.110 (0.099)</td><td>0.093 (0.088)</td></tr>
+        <tr><td>Short time-of-stay rate</td><td>22.5 % (16.9)</td><td>20.6 % (14.2)</td></tr>
+        <tr><td>Radio link failures per user per second</td><td>0.0015 (0.0035)</td><td>0.0007 (0.0012)</td></tr>
       </tbody></table></div>
-      <p>All 29 large-area and 9 macro-only values lie inside the company range. Settings: hotspot 40 users for 300 s at 3 km/h and 120 s at the other speeds, large area 60 users for 120 s, seed 1 (<code>examples/system/06_mobility.py</code>).</p>
+      <p>All 26 defined large-area values (no pico to pico handover happened, so its 3 failure rates are undefined) and all 9 macro-only values lie inside the company range. Settings: hotspot 40 users for 300 s at 3 km/h and 120 s at the other speeds, large area 60 users for 120 s, seed 1 (<code>examples/system/06_mobility.py</code>).</p>
       <p><b>NR with beams</b> (TR 38.901 UMa at 3.5 GHz, ISD 500 m, outdoor users at 60 km/h, TDL-C 300 ns, 30 kHz subcarriers, A3 3 dB with 160 ms time-to-trigger, 30 users for 60 s):</p>
       <div style="overflow-x:auto"><table><thead><tr><th>Configuration</th><th>Handovers per user per s</th><th>Handover failures</th><th>Ping-pongs</th><th>Radio link failures per user per s</th><th>Beam switches per user per s</th><th>Beam failures per user per s</th><th>Recovered</th></tr></thead><tbody>
-        <tr><td>Cell-level signals, no beams</td><td>0.098</td><td>49.1 %</td><td>4.0 %</td><td>0.036</td><td>–</td><td>–</td><td>–</td></tr>
+        <tr><td>Cell-level signals, no beams</td><td>0.097</td><td>49.4 %</td><td>4.0 %</td><td>0.036</td><td>–</td><td>–</td><td>–</td></tr>
         <tr><td>8 beams, switch hysteresis 1 dB</td><td>0.144</td><td>23.8 %</td><td>8.1 %</td><td>0.026</td><td>2.50</td><td>0.080</td><td>62 %</td></tr>
         <tr><td>8 beams, 3 dB (default)</td><td>0.144</td><td>23.8 %</td><td>7.7 %</td><td>0.026</td><td>0.98</td><td>0.078</td><td>61 %</td></tr>
         <tr><td>8 beams, 6 dB</td><td>0.144</td><td>24.0 %</td><td>7.7 %</td><td>0.026</td><td>0.30</td><td>0.080</td><td>62 %</td></tr>
       </tbody></table></div>
       <p>The beams raise the serving SINR (up to 9 dB of array gain, while interferers count at their beam-averaged power), which halves the handover failures. The best-beam cell quality varies more along a path than the cell-level RSRP, so there are about 50 % more handovers and twice the ping-pongs. 61 % of the beam failures are recovered by random access on another beam, and nearly all remaining radio link failures (43 of 47 at 3 dB) are random access problems. The switch hysteresis sets how often the serving beam changes and hardly changes the failures.</p>
       <p><b>Known limits.</b> The NR results are not calibrated against 3GPP company results. Their failure rates are high because the TR 38.901 LOS state switches hard: crossing a LOS to NLOS boundary changes a link by 10 to 30 dB within a metre. The state is a threshold on an exponentially correlated random field, which flips back and forth near the threshold: along a straight line more than half of a link's LOS and NLOS stretches are shorter than 5 m, so a user at 60 km/h sees bursts of 20 dB jumps (visible in the demo's last chart). The optional soft LOS of TR 38.901, whose transition is only 1 to 2 m wide at 3.5 GHz, is not implemented. Beams are azimuth-only analog beams that share the fast fading of their cell, and a random access attempt succeeds when the downlink SINR of the chosen beam is above Qout,LR (the uplink is not modelled). State-3 handover failures are rare in Propagon (none in the large area, where the companies average 0.8 %), and the hotspot runs have no radio link failures (the companies average at most 0.006 per user per second, and the lowest company reports none). Conditional handover, dual active protocol stack handover, L1/L2-triggered mobility and handover interruption time are not modelled yet.</p>
+    </article>
+  </div>
+
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="mimo">Multi-user MIMO and cell-free (System 2.0, module 2)</h2>
+<pre><code>from propagon.antenna import AntennaArray
+from propagon.system import (CellFreeEvaluation, MUMIMOSimulation, Network, NetworkChannel, cellfree_network,
+                             evaluate_se, link_budget)
+
+# Multi-user MIMO with 16 ports: SRS reciprocity, RZF, up to 12 layers per cell
+bs = AntennaArray(2, 8, "X", "3gpp", v_spacing=0.8, h_spacing=0.5, electrical_tilt=102.0)
+net = Network.hexagonal(isd=200, n_rings=1, wrap_around=True, fc=3.5e9, power_dbm=44, antenna=bs,
+                        bandwidth=20e6)
+ues = net.drop_ues(per_cell=4, seed=1)
+lb = link_budget(net, ues, seed=1)
+ue = AntennaArray(1, 2, "VH", "omni", h_spacing=0.5)
+ch = NetworkChannel(lb, n_sites=3, ue_antenna=ue, seed=1, cache=True)     # shared by both runs
+mu = MUMIMOSimulation(lb, channel=ch, ue_antenna=ue, n_slots=20, seed=1).run()
+su = MUMIMOSimulation(lb, channel=ch, ue_antenna=ue, n_slots=20, seed=1, max_users=1).run()
+mu.summary()["cell_throughput_mbps"], su.summary()["cell_throughput_mbps"]    # 124.8 and 70.6
+
+# The IMT-2020 spectral efficiency evaluation of TR 37.910 (Indoor Hotspot, 32 TXRUs)
+res = evaluate_se("InH-A-12-32T", n_slots=300, warmup=100, seed=1)          # about 30 s
+print(res.table())          # Propagon, 3GPP mean and the range of the companies
+
+# User-centric cell-free massive MIMO: the running example of the reference book
+net = cellfree_network(n_ap=100, n_ant=4, n_ue=40, tau_p=10, ap_layout="grid", seed=1)
+ev = CellFreeEvaluation(net, n_real=100, seed=2)
+ev.uplink("P-MMSE"), ev.uplink("LP-MMSE", distributed=True, lsfd="n-opt"), ev.cellular_uplink()</code></pre>
+      <p><code>MUMIMOSimulation</code> extends the slot-by-slot simulation of module 3 to downlink multi-user MIMO with reciprocity channel knowledge, the transmission scheme of the 3GPP IMT-2020 self-evaluation of massive MIMO (TR 37.910 clause 5.4). It runs on the same fading channels as a single-user run, so the two compare on identical channels.</p>
+      <p><b>Frame and channel knowledge.</b> A TDD pattern such as DDDSU, with HARQ feedback in the uplink slot and the retransmission in the next downlink slot. Every 5 slots each user sounds its antennas, and the base station estimates every user antenna's channel with the error of a DFT-based SRS estimator: noise plus the SRS of other users on the same resources, over the SRS power per resource element after open-loop power control (TS 38.213 clause 7.3.1) and the processing gain of a delay window as long as the cyclic prefix. The estimate ages with the channel until the next sounding. Interference plus noise per resource block group comes from CSI-IM measurements.</p>
+      <p><b>Precoding and scheduling.</b> On every resource block group (4 PRBs) the base station stacks the dominant eigenmodes of the co-scheduled users' estimated channels and precodes with regularized zero-forcing. A greedy proportional-fair scheduler adds users, 2 layers each, while the sum of their metrics grows (up to 12 layers), compares the result with the best single user at up to 4 layers and keeps the better. One transport block per user over its layers takes its MCS from the predicted SINRs and the outer loop. The UE receives with MMSE-IRC, seeing its own layers, the co-scheduled users' layers and the precoded layers of the strongest other cells.</p>
+      <p><b>IMT-2020 spectral efficiency.</b> Before 3GPP submitted 5G NR to ITU-R, the companies of its self-evaluation simulated the downlink average spectral efficiency (bit/s/Hz per TRxP) and the 5th percentile user spectral efficiency of the eMBB test environments. TR 37.910 prints their means; the workbooks of its Annex B.4.1 hold every company's result, assumptions and overhead, which Propagon bundles. <code>evaluate_se(case)</code> rebuilds each TDD configuration (channel model B, 20 MHz at 30 kHz with 51 PRBs, DDDSU): the layouts and propagation of the IMT-2020 calibration of module 5, base-station arrays of vertical sub-arrays with the companies' electronic tilt, 4-antenna users (2 in Rural A), up to 12 multi-user layers (8 with 8 TXRUs), and the overhead counted as in the companies' sheets (DM-RS, CSI-RS, CSI-IM, TRS, SSB, two PDCCH symbols and half the guard period). TR 37.910 does not say how the companies modelled the sounding of other cells, and it matters, so Propagon runs three cases: noise-limited sounding, the SRS of the cells of other sites on the same resources (co-sited cells on other combs or cyclic shifts), and the SRS of every other cell (full pilot contamination). One drop of 10 users per TRxP, 300 slots after 100 warm-up slots, seed 1 (<code>examples/system/07_mimo.py</code>). Average spectral efficiency (bit/s/Hz/TRxP):</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Case (companies)</th><th>Companies: mean (range)</th><th>Noise-limited SRS</th><th>SRS of other sites</th><th>SRS of every other cell</th></tr></thead><tbody>
+        <tr><td>Indoor Hotspot, 32 TXRUs (4)</td><td>11.66 (10.72 to 13.02)</td><td>12.36</td><td>11.12</td><td>11.12</td></tr>
+        <tr><td>Dense Urban, 32 TXRUs (4)</td><td>13.07 (12.65 to 13.45)</td><td>12.86</td><td>10.63 *</td><td>10.23 *</td></tr>
+        <tr><td>Dense Urban, 64 TXRUs (2)</td><td>16.23 (15.84 to 16.62)</td><td>16.69 *</td><td>14.71 *</td><td>14.45 *</td></tr>
+        <tr><td>Rural A, 700 MHz, 8 TXRUs (4)</td><td>6.47 (5.07 to 7.75)</td><td>7.32</td><td>7.06</td><td>6.67</td></tr>
+        <tr><td>Rural B, 4 GHz, 32 TXRUs (4)</td><td>14.30 (13.19 to 15.23)</td><td>14.43</td><td>13.74</td><td>13.64</td></tr>
+        <tr><td>Rural C (LMLC), 8 TXRUs (4)</td><td>7.66 (6.21 to 8.49)</td><td>6.99</td><td>6.38</td><td>6.25</td></tr>
+      </tbody></table></div>
+      <p>5th percentile user spectral efficiency (bit/s/Hz):</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Case (companies)</th><th>Companies: mean (range)</th><th>Noise-limited SRS</th><th>SRS of other sites</th><th>SRS of every other cell</th></tr></thead><tbody>
+        <tr><td>Indoor Hotspot, 32 TXRUs (4)</td><td>0.408 (0.356 to 0.481)</td><td>0.444</td><td>0.370</td><td>0.370</td></tr>
+        <tr><td>Dense Urban, 32 TXRUs (4)</td><td>0.452 (0.392 to 0.486)</td><td>0.400</td><td>0.304 *</td><td>0.296 *</td></tr>
+        <tr><td>Dense Urban, 64 TXRUs (2)</td><td>0.522 (0.484 to 0.559)</td><td>0.599 *</td><td>0.496</td><td>0.481 *</td></tr>
+        <tr><td>Rural A, 700 MHz, 8 TXRUs (4)</td><td>0.180 (0.147 to 0.196)</td><td>0.167</td><td>0.148</td><td>0.139 *</td></tr>
+        <tr><td>Rural B, 4 GHz, 32 TXRUs (4)</td><td>0.443 (0.377 to 0.481)</td><td>0.414</td><td>0.391</td><td>0.383</td></tr>
+        <tr><td>Rural C (LMLC), 8 TXRUs (4)</td><td>0.260 (0.181 to 0.353)</td><td>0.170 *</td><td>0.120 *</td><td>0.116 *</td></tr>
+      </tbody></table></div>
+      <p>Values outside the company range carry an asterisk. With noise-limited sounding 9 of the 12 values lie inside the range of the companies, with the SRS of other sites 8, and with the SRS of every other cell 6 (in the Indoor Hotspot every TRxP is its own site, so the last two cases are the same). Dense Urban is the most sensitive: the SRS of other cells raises the median estimation error from −18 to −5 dB and puts the average spectral efficiency 16 to 19 % below the lowest company with 32 TXRUs, while with noise-limited sounding both values are inside the range with 32 TXRUs and at most 7 % above the higher of the two companies with 64 TXRUs. The companies' Dense Urban results fit nearly interference-free sounding best. The Rural C 5 % value is below the lowest company in all three cases: at an inter-site distance of 6 km the cell-edge users' SRS is power-limited, and Propagon has every user sound all 51 PRBs, where narrower sounding bands for edge users (not modelled) would raise their power per resource element. Every value meets the ITU-R M.2410 requirements except the Rural C 5 % value with interfering SRS (0.1196 and 0.116 against 0.12). A 5 % value from one drop rests on 6 to 28 users.</p>
+      <p><b>User-centric cell-free massive MIMO.</b> Many distributed access points (APs) with a few antennas each serve every user jointly with the APs closest to it, following O. T. Demir, E. Björnson and L. Sanguinetti, <i>Foundations of User-Centric Cell-Free Massive MIMO</i> (2021). <code>cellfree_network</code> places the APs and single-antenna users in a square with wrap-around, with the spatial correlation of the book's running example (Gaussian local scattering with 15° spreads) or of Propagon's TR 38.901 Urban Micro channel. Pilots and serving clusters follow the book's Algorithm 4.1: each AP serves, on every pilot, the user with the strongest channel. <code>CellFreeEvaluation</code> computes the spectral efficiency with MMSE channel estimates: centralized (MMSE, P-MMSE, P-RZF or MR combining over all serving APs) or distributed (local combining at each AP, with optimal, n-opt or no large-scale fading decoding), small cells (one AP per user), and the downlink by uplink-downlink duality with the book's power allocations. For MR the expectations have closed forms, which the Monte Carlo estimates approach. The book's running example (1 km × 1 km, 40 users, 10 pilots, APs on a grid, 30 setups of 200 channel realizations), spectral efficiency per user (bit/s/Hz):</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Scheme</th><th>100 APs × 4 antennas: mean</th><th>90 % likely</th><th>400 APs × 1 antenna: mean</th><th>90 % likely</th></tr></thead><tbody>
+        <tr><td>Uplink, centralized, P-MMSE</td><td>8.21</td><td>6.39</td><td>8.72</td><td>7.27</td></tr>
+        <tr><td>Uplink, centralized, MR</td><td>4.14</td><td>1.30</td><td>4.72</td><td>2.02</td></tr>
+        <tr><td>Uplink, distributed, LP-MMSE, n-opt LSFD</td><td>5.94</td><td>3.99</td><td>4.95</td><td>3.36</td></tr>
+        <tr><td>Uplink, distributed, LP-MMSE, opt LSFD</td><td>5.94</td><td>4.00</td><td>4.95</td><td>3.36</td></tr>
+        <tr><td>Uplink, distributed, MR, opt LSFD</td><td>2.57</td><td>2.06</td><td>3.06</td><td>2.51</td></tr>
+        <tr><td>Uplink, small cells (L-MMSE at one AP)</td><td>5.89</td><td>3.21</td><td>4.89</td><td>1.71</td></tr>
+        <tr><td>Downlink, centralized, P-MMSE</td><td>7.16</td><td>6.41</td><td>7.88</td><td>7.16</td></tr>
+        <tr><td>Downlink, distributed, LP-MMSE</td><td>5.34</td><td>3.57</td><td>3.96</td><td>2.69</td></tr>
+        <tr><td>Downlink, distributed, MR</td><td>1.96</td><td>1.41</td><td>2.02</td><td>1.45</td></tr>
+      </tbody></table></div>
+      <p>The 90 % likely uplink spectral efficiency of the distributed operation (LP-MMSE with n-opt decoding) is 24 % above the small cells with 100 APs of 4 antennas (the book: around 24 %) and 96 % above with 400 single-antenna APs (the book: around 86 %), with nearly the same median, as the book finds. Going from 400 single-antenna APs to 100 with 4 antennas lowers the centralized spectral efficiency and raises the distributed and small-cell spectral efficiency, also as in the book.</p>
+      <p><b>Known limits.</b> In the multi-user MIMO simulation the UE knows its channels and interference (no DM-RS channel estimation at the UE); there is no CSI-RS beam management and no codebook (Type I or II) feedback, so no FDD multi-user MIMO yet; downlink only, one codeword (at most 4 layers per user), and every user sounds every period on the full band. The cell-free model evaluates the ergodic spectral efficiency of a snapshot (no slot-by-slot scheduler yet), with single-antenna users, full uplink power and no fronthaul limits.</p>
+    </article>
+  </div>
+
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="duplex">Duplex evolution and cross-link interference (System 2.0, module 3)</h2>
+<pre><code>from propagon.system import (DuplexSimulation, FrameConfig, calibrate_38858, compare_sbfd, ftp3_traffic,
+                             sbfd_scenario)
+
+# The coupling-loss calibration of TR 38.858 Annex C: gNB-UE, gNB-gNB and UE-UE
+cal = calibrate_38858("UMa-FR1", drops=10, seed=1)            # about 3 s
+print(cal.table())                    # Propagon, 3GPP mean and the range of the companies
+
+# Legacy TDD and SBFD Alt 2 with the same users, channels and FTP packets
+sc = sbfd_scenario("UMa-FR1", per_cell=10, seed=1)           # urban macro, 21 cells, 4 GHz, 100 MHz
+pk = ftp3_traffic(len(sc["lb"].ues), 1.0, 3.2, 0.4, seed=2)  # packets per user and second, DL and UL
+tdd = DuplexSimulation(frame=FrameConfig.tdd(), traffic=pk, n_slots=2000, seed=3, **sc).run()
+sbfd = DuplexSimulation(frame=FrameConfig.sbfd(2), traffic=pk, n_slots=2000, seed=3, **sc).run()
+sbfd.gains(tdd)                       # UPT and latency changes (%) against legacy TDD
+for row in compare_sbfd(tdd, sbfd, alt=2, load="medium"):
+    print(row)                        # every gain next to the companies' range (TR 38.858 Annex B.2)
+
+# Dynamic TDD: the cells of a site choose the direction of the flexible slots together
+dyn = DuplexSimulation(frame=FrameConfig.dynamic("DFFFU"), flex_group="site", traffic=pk,
+                       n_slots=2000, seed=3, **sc).run()
+dyn.summary()["cli_dbm_per_prb"]      # mean interference per PRB of every CLI type</code></pre>
+      <p>In legacy TDD all cells of a network transmit in the same slots and receive in the same slots. Subband non-overlapping full duplex (SBFD, studied in 3GPP Rel-18 and specified in Rel-19) lets a base station receive in an uplink subband in the middle of the carrier while it transmits in the two downlink subbands around it, and dynamic TDD lets neighbouring cells use a slot in different directions. Both create cross-link interference (CLI): from base station to base station and from user to user. <code>DuplexSimulation</code> runs the downlink and the uplink of a network in one slot loop, so the two directions can share slots and interfere, following the 3GPP study TR 38.858 V18.2.0 (<i>Study on evolution of NR duplex operation</i>): its evaluation methodology (Annex A), its calibration (Annex C, with the companies' results in R1-2304212) and its system-level results (the Annex B.2 workbook with every company's result, which Propagon bundles).</p>
+      <p><b>Deployments and links.</b> Urban macro: 7 sites with 3 sectors and wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz (273 PRBs), 53 dBm, 32-port arrays; 20 users per cell with the clustering of TR 38.858 (two discs of 25 m radius per cell hold 80 % of the users indoors, one building per disc, the rest are in cars). Indoor office: 12 ceiling TRPs on a 120 m × 50 m floor, 10 users per TRP. Users have 4 receive and 2 transmit ports. Base stations of different sites see each other through the gNB-gNB channel model of the study (the receiver at 25 m, line of sight with probability 0.75 up to one inter-site distance), users within 200 m of each other through its UE-UE model (street canyon with both ends at 1.5 m, with the building and car penetration losses; users of one cluster share a building).</p>
+      <p><b>Frames.</b> Legacy TDD DDDSU; the four SBFD alternatives of TR 38.858 Table A.7-1 (Alt 1 DXXXU, Alt 2 XXXXU, Alt 3 XXXXU against legacy DDSUU, Alt 4 XXXXX, where X is an SBFD slot) with the subbands &lt;104, 55, 5&gt; PRBs (downlink, uplink and guard; &lt;98, 67, 5&gt; for Alt 3), so the uplink and downlink resource ratios are those of the table (Alt 2: 36.12 % uplink and 60.95 % downlink against 20 % and 77.14 % in legacy TDD); dynamic TDD with flexible slots that turn into downlink or uplink from the queues. Every cell can have its own frame. Who decides the direction of a flexible slot can be every cell alone, the cells of a site together or the whole network: the simplest coordination between gNBs that TR 38.858 clause 8.3.2 discusses.</p>
+      <p><b>Cross-link interference</b> (Annex A.2 with the RF parameters of Annex E). gNB self-interference that desenses the receiver by 1 dB when the downlink subbands are fully used; co-site CLI between the sectors of a site with 100 dB spatial and 10 dB digital isolation and the base station ACLR and ACS (45 and 50 dBc); inter-site gNB-gNB CLI through the adjacent-subband leakage in SBFD slots, or co-channel where a neighbour transmits downlink on the PRBs a cell receives; UE-UE CLI through the in-band emission of TS 38.101-1 and the 33 dB in-channel selectivity of the victim, or co-channel. Optionally the base station noise figure follows the total received power (formula A-14), with receiver blocking. gNB-gNB and UE-UE CLI use the large-scale coupling, the study's option without small-scale fading.</p>
+      <p><b>Transmission and timing.</b> Both directions use the slot-level machinery of module 3: fast-fading channels, delayed CSI, proportional-fair scheduling on resource block groups aligned with the subbands, link adaptation with an outer loop, HARQ, and open-loop uplink power control. SU-MIMO with rank adaptation: up to 4 downlink layers with eigen-beamforming from the CSI report and up to 2 uplink layers precoded from the last SRS, MMSE-IRC receivers. The gNB averages the uplink interference separately for every kind of uplink slot (legacy, SBFD and flexible), since the cross-link interference differs between them. HARQ feedback waits for an uplink-capable slot, and uplink data for a scheduling request, a grant and the PUSCH. With uplink in every slot these waits shrink: a retransmission follows 5 slots (2.5 ms) after the first transmission in legacy DDDSU and 2 slots (1 ms) in SBFD Alt 2, and an uplink packet that arrives in the first slot of a period can first be sent 4.5 ms later in legacy TDD and 1.5 ms later in SBFD.</p>
+      <p><b>Metrics</b> (Annex A.4): Average-, Median- and Tail-UPT per user, packet latency, Type-1 and Type-2 resource utilization, the unfinished packet rate and the mean level of every CLI type. <code>compare_sbfd</code> puts every gain next to the companies' results: 390 urban macro and 295 indoor office results of 20 companies each.</p>
+      <p><b>Calibration</b> (TR 38.858 Annex C: coupling loss with large-scale fading only, users within 50 m for UE-UE; 10 drops, seed 1). Coupling loss in dB, as a gain as in the 3GPP sheets, at the 5th, 50th and 95th percentile, against the mean and the range of the companies:</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Case and metric (companies)</th><th>5 %: Propagon / mean (range)</th><th>50 %</th><th>95 %</th></tr></thead><tbody>
+        <tr><td>Urban macro, gNB-UE (21)</td><td>−139.5 / −140.6 (−145.9 to −137.3)</td><td>−116.9 / −117.1 (−121.4 to −114.5)</td><td>−90.6 / −89.3 (−91.6 to −84.9)</td></tr>
+        <tr><td>Urban macro, gNB-gNB (20)</td><td>−160.7 / −161.0 (−173.2 to −153.0)</td><td>−130.4 / −129.5 (−135.2 to −123.0)</td><td>−98.1 / −97.3 (−100.6 to −94.3)</td></tr>
+        <tr><td>Urban macro, UE-UE (21)</td><td>−127.2 / −121.7 (−130.8 to −106.3)</td><td>−82.0 / −79.3 (−82.8 to −74.4)</td><td>−63.3 / −60.3 (−64.6 to −56.0)</td></tr>
+        <tr><td>Indoor office, gNB-UE (18)</td><td>−77.5 / −77.0 (−79.1 to −75.3)</td><td>−69.6 / −69.4 (−70.5 to −68.2)</td><td>−57.2 / −56.9 (−59.5 to −55.4)</td></tr>
+        <tr><td>Indoor office, gNB-gNB (18)</td><td>−126.0 / −128.4 (−138.5 to −123.6)</td><td>−94.3 / −95.2 (−102.0 to −91.1)</td><td>−82.4 / −82.1 (−87.3 to −77.6)</td></tr>
+        <tr><td>Indoor office, UE-UE (18)</td><td>−102.1 / −101.6 (−104.9 to −98.9)</td><td>−73.9 / −73.5 (−74.4 to −70.9)</td><td>−62.1 / −61.7 (−62.7 to −59.1)</td></tr>
+      </tbody></table></div>
+      <p>Of the percentiles 5 to 95 in steps of 5, all lie inside the companies' range except one of the urban macro gNB-gNB curve. The serving coupling is within 0.3 dB of the company mean at the median in both cases. The urban macro UE-UE coupling is 2.7 dB weaker than the company mean at the median, at the weak end of the range, so Propagon's UE-UE interference in urban macro is on the low side.</p>
+      <p><b>SBFD against legacy TDD</b> (<code>examples/system/08_duplex.py --part sbfd</code>: urban macro, 20 users per cell, FTP model 3 in both directions with 0.5 / 0.125 Mbyte packets, the three loads of TR 38.858 Table A.6-1, 8 s per run, one drop). Legacy TDD reaches a resource utilization (downlink / uplink) of 7.2 / 11.9 % at the low load, 26.8 / 31.5 % at the medium and 59.0 / 63.2 % at the high load, inside the companies' ranges for the same load. Every value is shown next to the companies' results for the same alternative, load and packet size (36 results per load for Alt 2 and 34 for Alt 4, from up to 20 companies): Propagon in bold, then the lowest to the highest company and their median; values outside the range carry an asterisk.</p>
+      <p>SBFD Alt 2 (XXXXU) against legacy TDD (DDDSU):</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Low load</th><th>Medium load</th><th>High load</th></tr></thead><tbody>
+        <tr><td>Downlink Average-UPT gain, mean</td><td><b>−11 %</b> (−44 to −1.7, median −28)</td><td><b>−22 %</b> (−60 to −5.2, median −37)</td><td><b>−43 %</b> (−82 to −5.5, median −49)</td></tr>
+        <tr><td>Downlink, 5 % user</td><td><b>−19 %</b> (−84 to 0.0, median −33)</td><td><b>−42 %</b> (−100 to −4.5, median −64)</td><td><b>−89 %</b> (−100 to −4.1, median −86)</td></tr>
+        <tr><td>Downlink, median user</td><td><b>−11 %</b> (−48 to −1.7, median −28)</td><td><b>−21 %</b> (−70 to −5.0, median −42)</td><td><b>−52 %</b> (−94 to −5.5, median −58)</td></tr>
+        <tr><td>Downlink, 95 % user</td><td><b>−10 %</b> (−41 to +4.2, median −21)</td><td><b>−17 %</b> (−47 to −4.8, median −27)</td><td><b>−27 %</b> (−64 to −6.0, median −35)</td></tr>
+        <tr><td>Uplink Average-UPT gain, mean</td><td><b>+114 %</b> (−27 to +148, median +62)</td><td><b>+109 %</b> (−47 to +139, median +48)</td><td><b>+134 %</b> (−48 to +134, median +33)</td></tr>
+        <tr><td>Uplink, 5 % user</td><td><b>+240 %</b> (−100 to +534, median +74)</td><td><b>+130 %</b> (−100 to +527, median +52)</td><td><b>+105 %</b> (−100 to +178, median +30)</td></tr>
+        <tr><td>Uplink, median user</td><td><b>+140 %</b> (−36 to +383, median +63)</td><td><b>+133 %</b> (−76 to +364, median +63)</td><td><b>+143 %</b> (−79 to +399, median +49)</td></tr>
+        <tr><td>Uplink, 95 % user</td><td><b>+89 %</b> (−17 to +131, median +55)</td><td><b>+93 %</b> (−40 to +126, median +47)</td><td><b>+106 %</b> (−33 to +107, median +38)</td></tr>
+        <tr><td>Downlink packet latency change, mean</td><td><b>+27 %</b> (+1.8 to +478, median +59)</td><td><b>+188 %</b> (+3.8 to +516, median +123)</td><td><b>+327 %</b> (+3.0 to +1765, median +180)</td></tr>
+        <tr><td>Uplink packet latency change, mean</td><td><b>−64 %</b> (−82 to +34, median −41)</td><td><b>−45 %</b> (−83 to +23, median −35)</td><td><b>−47 %</b> (−77 to +74, median −24)</td></tr>
+        <tr><td>Legacy TDD downlink UPT, mean (Mbit/s)</td><td><b>598</b> (240 to 1035, median 458)</td><td><b>474</b> (141 to 902, median 359)</td><td><b>348</b> (60.2 to 603, median 278)</td></tr>
+        <tr><td>Legacy TDD uplink UPT, mean (Mbit/s)</td><td><b>42.5</b> (13.7 to 115, median 31.7)</td><td><b>39.6</b> (13.2 to 112, median 28.4)</td><td><b>32.3</b> (9.9 to 87.4, median 22.4)</td></tr>
+      </tbody></table></div>
+      <p>SBFD Alt 4 (XXXXX) against legacy TDD (DDDSU):</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Low load</th><th>Medium load</th><th>High load</th></tr></thead><tbody>
+        <tr><td>Downlink Average-UPT gain, mean</td><td><b>+10 %</b> * (−39 to +3.9, median −17)</td><td><b>+2.2 %</b> * (−66 to +1.8, median −30)</td><td><b>−20 %</b> (−72 to +0.8, median −33)</td></tr>
+        <tr><td>Downlink, 5 % user</td><td><b>+3.1 %</b> (−94 to +5.2, median −32)</td><td><b>−19 %</b> (−100 to −4.5, median −80)</td><td><b>−76 %</b> (−100 to −4.1, median −94)</td></tr>
+        <tr><td>Downlink, median user</td><td><b>+8.3 %</b> * (−47 to +2.8, median −13)</td><td><b>+1.4 %</b> * (−79 to +0.5, median −31)</td><td><b>−29 %</b> (−91 to −0.9, median −44)</td></tr>
+        <tr><td>Downlink, 95 % user</td><td><b>+10 %</b> * (−22 to +4.8, median −1.9)</td><td><b>+8.0 %</b> * (−34 to +4.9, median −6.1)</td><td><b>−0.4 %</b> (−65 to +7.8, median −6.3)</td></tr>
+        <tr><td>Uplink Average-UPT gain, mean</td><td><b>+57 %</b> (−68 to +102, median +20)</td><td><b>+42 %</b> (−97 to +93, median −10)</td><td><b>+37 %</b> (−100 to +89, median −37)</td></tr>
+        <tr><td>Uplink, 5 % user</td><td><b>+179 %</b> (−100 to +437, median +55)</td><td><b>+73 %</b> (−100 to +493, median −67)</td><td><b>−18 %</b> (−100 to +223, median −90)</td></tr>
+        <tr><td>Uplink, median user</td><td><b>+111 %</b> (−81 to +412, median +21)</td><td><b>+72 %</b> (−100 to +524, median −12)</td><td><b>+51 %</b> (−100 to +375, median −48)</td></tr>
+        <tr><td>Uplink, 95 % user</td><td><b>+20 %</b> (−54 to +82, median +1.8)</td><td><b>+20 %</b> (−94 to +102, median −18)</td><td><b>+25 %</b> (−100 to +72, median −28)</td></tr>
+        <tr><td>Downlink packet latency change, mean</td><td><b>−0.8 %</b> (−1.4 to +551, median +55)</td><td><b>+40 %</b> (+1.0 to +1179, median +115)</td><td><b>+210 %</b> (−4.3 to +2286, median +129)</td></tr>
+        <tr><td>Uplink packet latency change, mean</td><td><b>−59 %</b> (−78 to +160, median −29)</td><td><b>−27 %</b> (−68 to +483, median −6.2)</td><td><b>−5.6 %</b> (−71 to +749, median +25)</td></tr>
+        <tr><td>Legacy TDD downlink UPT, mean (Mbit/s)</td><td><b>598</b> (240 to 747, median 458)</td><td><b>474</b> (141 to 570, median 359)</td><td><b>348</b> (60.2 to 383, median 252)</td></tr>
+        <tr><td>Legacy TDD uplink UPT, mean (Mbit/s)</td><td><b>42.5</b> (13.7 to 115, median 25.3)</td><td><b>39.6</b> (13.2 to 112, median 23.4)</td><td><b>32.3</b> (9.5 to 87.4, median 20.2)</td></tr>
+      </tbody></table></div>
+      <p>66 of the 72 values lie inside the companies' range, all 36 of Alt 2 among them. Propagon finds the trade-off the companies found: SBFD Alt 2 roughly doubles the uplink user throughput (+109 to +134 %, companies' median +33 to +62 %) and cuts the mean uplink packet latency by 45 to 64 %, while the downlink loses 11 to 43 % (companies' median −28 to −49 %), more as the load grows. Propagon's uplink gains lie in the upper part of the companies' range and its downlink losses in the milder part. The six values outside the range are the downlink gains of Alt 4 at the low and medium load: +2 to +10 % in Propagon against at most +0.5 to +4.9 % for the companies (median −13 to −31 %). Alt 4 keeps the downlink share of legacy TDD (76.19 % against 77.14 %) and has no special slot. In Propagon the special slot of DDDSU costs legacy TDD about 10 % of its downlink throughput at the low load (a run with a full downlink slot in its place), and cross-link interference costs Alt 4 only about 1 % (a run without any). Most companies found larger downlink losses for Alt 4, which points to SBFD costs that Propagon does not model or models more mildly, for example stronger UE-UE interference (Propagon's urban macro UE-UE coupling is at the weak end of the calibration) or control and guard overheads in SBFD slots.</p>
+      <p><b>Dynamic TDD</b> (<code>examples/system/08_duplex.py --part dynamic</code>: the same urban macro network with 10 users per cell at the medium load, 2 s per run). The frame DFFFU keeps one downlink and one uplink slot and lets the other three follow the queues: a flexible slot becomes an uplink slot when the uplink queue would take longer to drain at the recent rate than the downlink queue, summed over the cells that decide together.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Medium load</th><th>Legacy TDD DDDSU</th><th>Every cell decides</th><th>Per site</th><th>Whole network</th></tr></thead><tbody>
+        <tr><td>Uplink slots</td><td>20 %</td><td>42 %</td><td>56 %</td><td>63 %</td></tr>
+        <tr><td>Downlink Average-UPT, mean (Mbit/s)</td><td>506</td><td>376</td><td>280</td><td>238</td></tr>
+        <tr><td>Uplink Average-UPT, mean (Mbit/s)</td><td>39.1</td><td>37.5</td><td>40.8</td><td>113.8</td></tr>
+        <tr><td>Packet latency, mean, DL / UL (ms)</td><td>14.7 / 124</td><td>42.6 / 114</td><td>61.4 / 121</td><td>55.5 / 42.4</td></tr>
+        <tr><td>gNB-gNB CLI, inter-site / co-site (dBm per PRB)</td><td>none</td><td>−68.3 / −85.2</td><td>−70.7 / none</td><td>none</td></tr>
+        <tr><td>UE-UE CLI (dBm per PRB)</td><td>none</td><td>−83.8</td><td>−87.4</td><td>none</td></tr>
+      </tbody></table></div>
+      <p>The CLI levels are the mean power per uplink PRB in the slots where it occurs; the noise is −113.4 dBm per PRB at the gNB and −109.4 dBm at the UE. When every cell decides alone, the uplink of one cell often meets the downlink of its neighbours, about 45 dB above the noise: the uplink gains nothing from twice as many uplink slots, and the downlink loses a quarter of its throughput. Deciding per site removes the co-site CLI but not the inter-site CLI. Deciding for the whole network removes the gNB-gNB and UE-UE CLI: the uplink throughput nearly triples and its latency falls by two thirds, while the queue rule gives the uplink 63 % of the slots and the downlink throughput halves, a balance that the rule sets, not the interference. The gNB keeps one uplink interference estimate per kind of uplink slot (legacy, SBFD, flexible); with one estimate for all slots, the uplink of uncoordinated dynamic TDD collapsed, because the clean slots paid for the slots hit by CLI.</p>
+      <p><b>Known limits.</b> SU-MIMO only (some companies used multi-user MIMO); eigen precoding instead of codebooks; gNB-gNB and UE-UE interference with large-scale fading only; no PUCCH, PRACH or SRS resources; the same antenna panel for both directions; one user drop per load, where the companies used several drops and longer runs. Carrier aggregation and frequency-domain interference coordination, which the roadmap listed next to dynamic TDD, are not part of this module.</p>
+    </article>
+  </div>
+
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="ntn-isac">ISAC and satellite networks (System 2.0, module 4)</h2>
+<pre><code>from dataclasses import replace
+from propagon.system import (BASELINE_1, SatelliteConfig, SatelliteSimulation, SensingSimulation,
+                             compare_38765, compare_38821_sls)
+
+# Drone detection by the gNBs' own sensing (TR 38.765, baseline 1, one TRP per target)
+sense = SensingSimulation(BASELINE_1, seed=1)
+res = sense.run(n_drops=20, n_empty=10)          # about 10 s
+print(res.summary())                             # position / velocity errors at 90 %, missed detection, false alarms
+for name, row in compare_38765(res)["metrics"].items():
+    print(name, row)                             # next to the companies' range (case 1-4)
+multi = SensingSimulation(replace(BASELINE_1, trp_selection="multiple"), seed=2).run(n_drops=10)
+
+# One satellite, 19 beams, 10 users per beam, FTP model 3 at 20 % resource utilization
+sat = SatelliteSimulation(SatelliteConfig(case=9, resource_utilization=0.2), seed=1)   # LEO-600, S band, FRF 1
+r = sat.run()                                    # 80,000 slots: about a minute
+print(r.summary())                               # served throughput, per-file throughput, BLER, RU
+print(compare_38821_sls(r))                      # next to TR 38.821 Table 6.1.1.3-1</code></pre>
+      <p>The last module of System 2.0 puts two new kinds of network into Propagon System: a terrestrial network that senses drones with its own downlink signals (integrated sensing and communication, ISAC), and a satellite that serves a country-sized area with many beams (non-terrestrial networks, NTN). Both rebuild a 3GPP study and compare with what the companies reported there.</p>
+
+      <h3 id="sensing">Drone sensing by a macro network (TR 38.765)</h3>
+      <p><code>propagon.system.sensing</code> follows the Rel-20 study on NR sensing, TR 38.765 V20.0.0, use case "UAV detection by gNB monostatic sensing": every TRP of a macro network transmits a sensing signal and listens to the echoes at the same time, and the network fuses what one TRP, the 9 TRPs around the centre site or all 21 TRPs see.</p>
+      <p><b>Deployment and targets</b> (Table A-1). UMa-AV, 7 sites with 3 sectors, ISD 500 m, BS height 25 m, 4 GHz, 100 MHz at 30 kHz, antenna configuration A (8 × 8 × 2 elements, 4 × 8 TXRUs per polarization, (0.5, 0.8) wavelength spacing), 52 dBm (baseline 1) or 37 dBm (baseline 2), noise figure 5 dB, optional self-interference −94 + X dBm. Five small UAVs (RCS model 1, mean −12.81 dBsm) per sector of the centre site at 25 to 300 m height and 0 to 180 km/h.</p>
+      <p><b>Channels.</b> The TR 38.901 Clause 7.9 target channels of <code>propagon.isac.ISACSimulation</code>, whose TRP-UAV links now use the aerial models of TR 36.777 Annex B.1.3 (<code>propagon.scenarios.tr36777</code>: UMa-AV, UMi-AV, RMa-AV LOS probability, path loss and shadow fading, K = 15 dB above the aerial height). The background is static in the baseline, and the moving-target filter removes it exactly, so it is not generated.</p>
+      <p><b>Sensing signal</b> (left to the companies). One symbol per slot on every second subcarrier (7.1 % of the resources), a 40 ms coherent processing interval (CPI), one wide 120 × 90 degree Tx beam (as LGE and InterDigital; one element or one TXRU sub-array are options).</p>
+      <p><b>Receiver.</b> Range-Doppler maps per TXRU port (Hann windows, computed in closed form per path; a test checks them against the FFT), detection on 2x oversampled DFT beams at a design false-alarm rate, angles by a Bartlett search. Four vertical TXRUs 1.6 wavelengths apart make the elevation ambiguous; Propagon keeps every candidate inside the sensing area and picks the one whose implied RCS is closest to a small UAV's. A point-target test rejects returns smeared over angle, detections of one TRP are clustered within 20 m, and a multipath gate removes a weaker object just behind a stronger one in the same direction.</p>
+      <p><b>Fusion and metrics</b> (Clause 4.1). With several TRPs an object needs two votes within 10 m; position is the SNR-weighted mean, velocity a least-squares fit of the radial velocities. The metrics are the 90 % horizontal, vertical and velocity errors, the missed-detection probability and the two false-alarm probabilities, with the TR's formulas (type 2 per drop with detected objects).</p>
+      <p>The companies' results are the R1-2601668 workbook (21 sources, 127 results in <code>data/isac_38765.json</code>, built by <code>tools/extract_38765_results.py</code>); the number of results in every case of Tables 6.3-1 and 6.3-2 matches the TR. <code>examples/system/09_sensing.py</code> runs 100 drops per single-TRP case and 50 per multi-TRP case, plus 60 or 30 drops without targets. In brackets: the smallest and largest company value of the case; bold: outside that range.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Configuration (TR case, company results)</th><th>Horizontal 90 %</th><th>Vertical 90 %</th><th>Velocity 90 %</th><th>Missed</th><th>False alarm 2</th></tr></thead><tbody>
+        <tr><td>Baseline 1, one TRP (1-4, 20)</td><td>2.04 m (0.87 to 11.1)</td><td>0.66 m (0.54 to 7.10)</td><td>0.12 m/s radial (0.12 to 4.63)</td><td>13.5 % (3.7 to 23.1)</td><td>20.3 % (0.2 to 79)</td></tr>
+        <tr><td>Baseline 1, 9 TRPs (1-1, 8)</td><td>0.84 m (0.36 to 2.01)</td><td><b>0.38 m</b> (0.40 to 1.64)</td><td>0.62 m/s (0.35 to 56.3)</td><td><b>0.4 %</b> (1.0 to 4.3)</td><td>0.1 % (0 to 4.7)</td></tr>
+        <tr><td>Baseline 2, one TRP (2-4, 5)</td><td><b>4.64 m</b> (1.00 to 2.71)</td><td>1.61 m (0.65 to 2.48)</td><td><b>0.12 m/s</b> (0.25 to 0.52)</td><td><b>25.2 %</b> (12.6 to 23.0)</td><td>15.2 % (0 to 32.1)</td></tr>
+        <tr><td>Baseline 2, 9 TRPs (2-1, 6)</td><td>2.85 m (0.58 to 4.84)</td><td>1.52 m (0.66 to 3.75)</td><td>0.90 m/s (0.44 to 49.4)</td><td>9.2 % (3.1 to 10.0)</td><td><b>1.0 %</b> (1.1 to 3.9)</td></tr>
+      </tbody></table></div>
+      <p>No false alarm of type 1 (drops without targets) occurred, as for nearly all companies. 18 of the 24 values lie inside the companies' range. Four of the six outside are better than every company (vertical error and missed detection with 9 TRPs at 52 dBm, radial velocity with one TRP at 37 dBm, false alarms with 9 TRPs at 37 dBm); two are worse: with one TRP at 37 dBm Propagon misses 25 % of the drones (companies 13 to 23 %) and its horizontal error is 4.6 m (at most 2.7 m). The TR's conclusion holds: one TRP per target meets few of the objectives of Table 4.2-1 (5 % missed detection and false alarms, 10 m position and 5 m/s velocity errors at 90 %), several TRPs meet them.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Variant (baseline 1)</th><th>Horizontal 90 %</th><th>Vertical 90 %</th><th>Velocity 90 %</th><th>Missed</th><th>False alarm 2</th></tr></thead><tbody>
+        <tr><td>One TRP, self-interference X = 5 dB</td><td>2.35 m</td><td>0.84 m</td><td>0.10 m/s</td><td>14.8 %</td><td>18.6 %</td></tr>
+        <tr><td>9 TRPs, X = 5 dB</td><td>1.29 m</td><td>0.55 m</td><td>0.53 m/s</td><td>0.9 %</td><td>0.6 %</td></tr>
+        <tr><td>One TRP, 160 ms CPI</td><td>1.67 m</td><td>0.49 m</td><td>0.01 m/s</td><td>10.0 %</td><td>22.9 %</td></tr>
+        <tr><td>All 21 TRPs</td><td>0.85 m</td><td>0.39 m</td><td>0.48 m/s</td><td>0.4 %</td><td>0.4 %</td></tr>
+        <tr><td>One TRP, 102 degree electrical tilt</td><td>1.38 m</td><td>0.46 m</td><td>0.12 m/s</td><td>17.9 %</td><td>30.8 %</td></tr>
+      </tbody></table></div>
+      <p>What each receiver choice buys (baseline 1, one TRP, 40 drops):</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Receiver</th><th>Missed</th><th>False alarm 2</th><th>Horizontal 90 %</th></tr></thead><tbody>
+        <tr><td>Propagon defaults</td><td>14.3 %</td><td>22.0 %</td><td>2.00 m</td></tr>
+        <tr><td>Elevation alias from the main lobe (CMCC) instead of the implied RCS</td><td>44.0 %</td><td>48.7 %</td><td>1.22 m</td></tr>
+        <tr><td>Tx beam: one element</td><td>17.2 %</td><td>12.4 %</td><td>3.32 m</td></tr>
+        <tr><td>Tx beam: one TXRU sub-array</td><td>29.8 %</td><td>7.6 %</td><td>3.06 m</td></tr>
+        <tr><td>Blackman-Harris instead of Hann windows</td><td>17.0 %</td><td>23.8 %</td><td>2.00 m</td></tr>
+        <tr><td>No point-target test</td><td>14.3 %</td><td>35.7 %</td><td>1.99 m</td></tr>
+        <tr><td>No multipath gate</td><td>13.5 %</td><td>28.5 %</td><td>2.00 m</td></tr>
+        <tr><td>No per-TRP clustering</td><td>13.0 %</td><td>41.6 %</td><td>2.00 m</td></tr>
+      </tbody></table></div>
+      <p><b>What the physics says.</b> The 2-element vertical sub-arrays (0.8 wavelengths apart) of every TXRU have a two-way null at 38.7 degrees elevation without tilt (24.6 degrees with 102 degree tilt); drones near it are missed by a TXRU-wide Tx beam. A quasi-omni Tx beam fills it, the tilt moves it lower. High drones are seen at steep elevations where the 1.6-wavelength TXRU spacing gives grating lobes of nearly equal gain: choosing the alias with the strongest two-way gain sends them to the wrong height (the 44 % missed detections above); the RCS a candidate implies tells them apart. The moving-target filter that removes the static background also removes drones with a radial speed below about 0.5 m/s; Doppler is unambiguous to ±37.5 m/s (one symbol per slot), so faster drones need the alias enumeration of the velocity fit. Most false objects are ghosts of the 38.901 target channel: the echo that leaves over the LOS path and returns over an NLOS path (about 20 dB weaker, a median 27 m further, in nearly the same direction). The point-target test, the clustering and the multipath gate remove most of them; with several TRPs the vote removes the rest.</p>
+      <p><b>Known limits.</b> One wide Tx beam only (several companies swept narrow beams); background clutter and inter-site interference not generated (static clutter cancels exactly; the TR's baselines exclude interference); the target is a point scatterer with RCS model 1; ideal synchronization between TRPs; association within 10 m as most companies.</p>
+
+      <h3 id="satellite">One satellite, many beams (TR 38.821)</h3>
+      <p><code>propagon.system.satellite</code> is the single-satellite system-level simulation of the Rel-16 NTN study, TR 38.821 V16.2.0 Sec. 6.1.1: one satellite serves 19 beams, surrounded by two (frequency reuse 1) or four (reuse 3, or 2 with polarization reuse) tiers of beams that only interfere. The geometry is the calibration of <code>propagon.ntn_calibration</code> (beam spacing on the UV plane, TR 38.811 Bessel pattern, satellite parameter sets 1 and 2, VSAT and handheld terminals); with every user LOS and no fading, the simulator's drop reproduces it within 0.3 dB (a test).</p>
+      <p><b>Users and channel.</b> 10 users per beam, uniform in the beam's cell, attached to the strongest beam. TR 38.811 rural channel: the LOS probability of Table 6.6.1-1 at the user's elevation, shadow fading and NLOS clutter loss, gaseous absorption; fast fading with the TR 38.811 K-factor (LOS) or Rayleigh (NLOS) on sub-bands of the coherence bandwidth. All beams of one satellite reach a user over the same propagation path, so signal and intra-satellite interference share the shadowing and the fading: fading changes only the noise part of the SINR (a test checks it), and a 2-antenna receiver cannot separate the beams. Handhelds combine two receive branches (Sec. 6.1.1.1); a VSAT dish keeps only the direct path in LOS.</p>
+      <p><b>Carriers, traffic and scheduling.</b> Per-beam bandwidth by reuse factor as proposed by Nomor Research (R1-1913244 Table 2: S band 30 or 10 MHz at 15 kHz, Ka band 400, 200 or 100 MHz at 120 kHz), N_RB from TS 38.104. FTP model 3 (0.5 Mbyte files) with the arrival rate set for a target resource utilization (RU, the share of a beam's PRB-slots in use; <code>calibrate</code>), one user per beam and slot by proportional fair, retransmissions first.</p>
+      <p><b>Round trip.</b> CSI and HARQ feedback arrive one round trip (TR 38.821 Table 4.2-2, transparent payload: 541.46 ms GEO, 25.77 / 41.77 ms LEO-600 / LEO-1200) plus 4 slots late. HARQ uses chase combining, up to 4 transmissions and RTT / T_slot processes (as Huawei) or a fixed number (16 as Nomor). The outer loop of link adaptation sees its decisions one round trip later, with up to one transport block in flight per slot: with the usual 0.5 dB step it swung by more than 10 dB and parked users below the lowest MCS. Its step is therefore scaled by 8 / (round trip in slots).</p>
+      <p><b>Interference.</b> <code>"load"</code> (the default: other beams interfere in the slots and on the share of PRBs they use; the wrap tiers transmit with the measured RU) or <code>"full"</code> (every beam always on, as in the calibration).</p>
+      <p><b>Which "UE throughput"?</b> TR 38.821 does not define the metric of Tables 6.1.1.3-1/-2, and its values grow with the load (the ~50 % RU values are 2.4 to 3.9 times the 20 % ones), which the usual per-file throughput cannot do. They behave like the bits delivered to each user over the run divided by its length: the median is then the offered load per user, and the spread of Huawei's values matches the Poisson number of files a user gets in about 80,000 slots in both bands (80 s at 15 kHz, 10 s at 120 kHz). Propagon reports this served throughput over 80,000 slots, and also the per-file throughput (UPT, file size over delivery time) of TR 36.814.</p>
+      <p><code>examples/system/10_satellite.py</code> runs the eight study cases of Table 6.1.1.3-1 at 20 % and 50 % RU with both interference models (80,000 slots each, about 7 minutes on 4 cores). Served throughput at 5 / 50 / 95 % in Mbit/s, with the RU reached in brackets:</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Study case</th><th>RU</th><th>Huawei (Table 6.1.1.3-1)</th><th>Propagon, load interference</th><th>Propagon, full interference</th></tr></thead><tbody>
+        <tr><td>1 (GEO Ka, FRF 1)</td><td>20 %</td><td>0.96 / 2.70 / 4.93</td><td>2.32 / 5.11 / 7.25 (16 %)</td><td>0.58 / 2.40 / 4.00 (16 %)</td></tr>
+        <tr><td>1 (GEO Ka, FRF 1)</td><td>50 %</td><td>5.34 / 8.53 / 12.0</td><td>4.81 / 7.91 / 10.6 (41 %)</td><td>3.20 / 5.60 / 8.00 (39 %)</td></tr>
+        <tr><td>2 (GEO Ka, FRF 3)</td><td>20 %</td><td>0.48 / 2.05 / 3.90</td><td>0.80 / 2.31 / 4.10 (16 %)</td><td>0.40 / 2.00 / 3.60 (16 %)</td></tr>
+        <tr><td>2 (GEO Ka, FRF 3)</td><td>50 %</td><td>4.03 / 6.61 / 9.99</td><td>2.40 / 4.79 / 6.80 (36 %)</td><td>2.40 / 5.18 / 7.20 (39 %)</td></tr>
+        <tr><td>6 (LEO-600 Ka, FRF 1)</td><td>20 %</td><td>2.04 / 4.08 / 6.43</td><td>3.60 / 6.31 / 8.40 (21 %)</td><td>1.20 / 2.80 / 4.40 (22 %)</td></tr>
+        <tr><td>6 (LEO-600 Ka, FRF 1)</td><td>50 %</td><td>6.91 / 10.0 / 13.7</td><td>6.18 / 9.20 / 11.8 (58 %)</td><td>4.40 / 6.80 / 9.20 (51 %)</td></tr>
+        <tr><td>7 (LEO-600 Ka, FRF 3)</td><td>20 %</td><td>1.02 / 2.78 / 4.70</td><td>1.60 / 3.20 / 5.60 (20 %)</td><td>1.20 / 2.40 / 4.40 (22 %)</td></tr>
+        <tr><td>7 (LEO-600 Ka, FRF 3)</td><td>50 %</td><td>4.76 / 7.75 / 11.2</td><td>4.80 / 7.59 / 10.0 (50 %)</td><td>4.00 / 6.40 / 8.80 (51 %)</td></tr>
+        <tr><td>9 (LEO-600 S, FRF 1)</td><td>20 %</td><td>0.11 / 0.31 / 0.52</td><td>0.22 / 0.45 / 0.73 (23 %)</td><td>0.05 / 0.20 / 0.35 (21 %)</td></tr>
+        <tr><td>9 (LEO-600 S, FRF 1)</td><td>50 %</td><td>0.44 / 0.74 / 1.09</td><td>0.41 / 0.73 / 1.00 (57 %)</td><td>0.25 / 0.45 / 0.74 (54 %)</td></tr>
+        <tr><td>10 (LEO-600 S, FRF 3)</td><td>20 %</td><td>0.03 / 0.15 / 0.34</td><td>0.12 / 0.30 / 0.51 (23 %)</td><td>0.05 / 0.20 / 0.40 (21 %)</td></tr>
+        <tr><td>10 (LEO-600 S, FRF 3)</td><td>50 %</td><td>0.30 / 0.58 / 0.88</td><td>0.40 / 0.75 / 1.05 (53 %)</td><td>0.27 / 0.55 / 0.85 (50 %)</td></tr>
+        <tr><td>14 (LEO-1200 S, FRF 1)</td><td>20 %</td><td>0.11 / 0.30 / 0.52</td><td>0.22 / 0.45 / 0.70 (26 %)</td><td>0.05 / 0.15 / 0.35 (19 %)</td></tr>
+        <tr><td>14 (LEO-1200 S, FRF 1)</td><td>50 %</td><td>0.40 / 0.78 / 1.09</td><td>0.40 / 0.73 / 1.00 (58 %)</td><td>0.25 / 0.48 / 0.74 (53 %)</td></tr>
+        <tr><td>15 (LEO-1200 S, FRF 3)</td><td>20 %</td><td>0.05 / 0.19 / 0.41</td><td>0.10 / 0.30 / 0.50 (21 %)</td><td>0.05 / 0.20 / 0.37 (19 %)</td></tr>
+        <tr><td>15 (LEO-1200 S, FRF 3)</td><td>50 %</td><td>0.31 / 0.60 / 0.90</td><td>0.37 / 0.75 / 1.03 (53 %)</td><td>0.29 / 0.55 / 0.80 (50 %)</td></tr>
+      </tbody></table></div>
+      <p>With load-following interference 34 of the 48 values lie within a factor of 1.5 of Huawei's, at about 50 % RU all eight medians within 30 % (0.72 to 1.29 times); with every beam always on, 33 of 48. In Huawei's LEO results with reuse 1, a beam delivers the same throughput per used resource (the median over the RU) at both loads, within 5 %. Full interference has this property (−13 to +17 %), at a level 31 to 50 % below Huawei's; load-following interference agrees at 50 % RU but gives 1.45 to 1.9 times Huawei's medians at 20 % RU, where most neighbouring beams are idle. With reuse 3, where the nearest beams on the same frequency are farther away, full interference gives 0.78 to 1.33 times Huawei's medians. Huawei did not document its receiver, fading and interference modelling. One possible reason for its higher level at full load: if every beam reached the user over its own channel, an MMSE-IRC receiver and frequency-selective scheduling could gain there; over the shared satellite channel they cannot. The GEO runs stop short of the RU target (16 % and 36 to 41 %), since their short calibration runs see few round trips of 541 ms, and their first transmissions fail 26 to 34 % of the time with load-following interference: the CSI is 541 ms old, and whether a neighbour beam transmits changes faster than that.</p>
+      <p>Nomor's case 14 (Table 6.1.1.3-2: 16 HARQ processes, 16 ms one way, 20 % RU): 0.20 / 0.31 / 0.44 Mbit/s against Propagon 0.25 / 0.50 / 0.80 (load interference) and 0.05 / 0.20 / 0.35 (full interference). Variants of case 9 at 20 % RU (load interference): with every user LOS the spectral efficiency of the used resources rises from 0.66 to 0.78 bit/s/Hz (the 4 % NLOS users, 16 dB clutter loss, take a large share of the slots); without fast fading it is 0.73; 16 HARQ processes against the 30-slot round trip cut the median per-file throughput from 20.1 to 13.9 Mbit/s (a user can fill at most 16 of every 30 slots), while the served throughput stays set by the offered load.</p>
+      <p><b>Known limits.</b> One satellite (no inter-satellite interference, no handover between satellites or beams); no HAPS cells; downlink only; one user per beam and slot (wideband allocation); MCS and HARQ from the System link abstraction with chase combining; static users (3 km/h handheld fading, no satellite motion: beams and users are fixed during a run); per-beam bandwidth as proposed by Nomor; no feeder-link impairments other than the delay (as Table 6.1.1.1-7 NOTE 1).</p>
+      <p><b>Changes in the channel model.</b> <code>propagon.isac</code>: UAV targets now get the TRP-UAV links of TR 38.901 Table 7.9.3-2, i.e. the TR 36.777 aerial links (before: <code>NotImplementedError</code>); UE-UAV and UAV-UAV links are not modelled. <code>propagon.scenarios.tr36777</code>: UMa-AV, UMi-AV and RMa-AV (TR 36.777 Annex B: LOS probability, path loss and shadow fading for aerial UEs from 1.5 to 300 m, K-factor 15 dB above the aerial height) and <code>aerial_scenario</code>.</p>
+      <p>Examples: <code>examples/system/09_sensing.py</code> (<code>--quick</code>, <code>--jobs</code>; writes <code>docs/system-sensing.json</code>, about 10 minutes on 4 cores) and <code>examples/system/10_satellite.py</code> (writes <code>docs/system-satellite.json</code>, about 7 minutes). Tests: <code>tests/test_system_sensing.py</code>, <code>tests/test_system_satellite.py</code>, <code>tests/test_tr36777.py</code>.</p>
     </article>
   </div>
 
@@ -388,6 +631,113 @@ res.summary()      # handovers, failures by state, ping-pongs, RLFs, beam switch
       <div class="card"><h4 id="mb-t4">Traced user: layer-3 RSRP of the serving cell and the best neighbour</h4><div id="mb-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="mb-src"></p>
+  </section>
+
+  <section class="demo" id="mimo-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 2.0 · Module 2 · Multi-user MIMO</span><h2 style="margin-top:8px">Pair users on a massive MIMO array</h2>
+      <p>The same network runs twice on the same fading channels: once with single-user MIMO (one user per resource block group, up to 4 layers) and once with multi-user MIMO, where the scheduler adds users to every resource block group while the proportional-fair metric grows, each with up to 2 layers, up to 12 layers in all and no more than the base station has ports. The base station learns the channels from the users' sounding reference signals (TDD reciprocity) and precodes with regularized zero-forcing. The last chart is the full IMT-2020 evaluation from the documentation above, which takes minutes per case and is not run here. A run takes about 5 s with the defaults and about 20 s with 32 ports and 6 users per cell.</p></div></div>
+    <div class="controls">
+      <label>Base-station array<select id="mu-ports"><option value="8" selected>8 ports: 4 dual-polarized columns</option><option value="16">16 ports: 8 dual-polarized columns</option><option value="32">32 ports: IMT-2020 Dense Urban sub-arrays</option></select></label>
+      <label>Users per cell<input id="mu-n" type="number" value="3" min="1" max="6" step="1"></label>
+      <label>Channel knowledge<select id="mu-est"><option value="srs" selected>SRS sounding (estimated)</option><option value="ideal">Ideal</option></select></label>
+      <label>Slots<input id="mu-slots" type="number" value="20" min="10" max="30" step="5"></label>
+      <label>Seed<input id="mu-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="mu-run">Run</button>
+    </div>
+    <div class="kpis" id="mu-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="mu-t1">Layers on each scheduled resource block group</h4><div id="mu-c1"></div></div>
+      <div class="card"><h4 id="mu-t2">User throughput</h4><div id="mu-c2"></div></div>
+      <div class="card"><h4 id="mu-t3">One cell: users sharing each resource block group</h4><div id="mu-c3"></div></div>
+      <div class="card"><h4 id="mu-t4">IMT-2020 average spectral efficiency (TR 37.910): Propagon against the companies</h4><div id="mu-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="mu-src"></p>
+  </section>
+
+  <section class="demo" id="cellfree-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 2.0 · Module 2 · Cell-free massive MIMO</span><h2 style="margin-top:8px">Serve every user from many access points</h2>
+      <p>Many small access points spread over 1 km² serve the users together, as in the running example of the reference book. Each user gets a pilot and a cluster of nearby access points (one user per pilot at each access point, so every access point serves at most as many users as there are pilots). The central unit combines the signals of the whole cluster (centralized), or each access point combines its own and the central unit only weights them (distributed); the small cells on the same access points are the reference. The map draws the clusters of three users.</p></div></div>
+    <div class="controls">
+      <label>Access points<select id="cf-aps"><option value="100x4" selected>100 with 4 antennas</option><option value="400x1">400 with 1 antenna</option><option value="64x2">64 with 2 antennas</option><option value="36x4">36 with 4 antennas</option></select></label>
+      <label>Users<input id="cf-k" type="number" value="40" min="4" max="60" step="1"></label>
+      <label>Pilots<input id="cf-tp" type="number" value="10" min="1" max="40" step="1"></label>
+      <label>Layout<select id="cf-lay"><option value="grid" selected>Square grid</option><option value="random">Random</option></select></label>
+      <label>Seed<input id="cf-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="cf-run">Run</button>
+    </div>
+    <div class="kpis" id="cf-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="cf-t1">Access points, users and three user clusters</h4><div id="cf-c1"></div></div>
+      <div class="card"><h4 id="cf-t2">Uplink spectral efficiency per user</h4><div id="cf-c2"></div></div>
+      <div class="card"><h4 id="cf-t3">Downlink spectral efficiency per user</h4><div id="cf-c3"></div></div>
+      <div class="card"><h4 id="cf-t4">Pilot contamination: channel estimation error</h4><div id="cf-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="cf-src"></p>
+  </section>
+
+  <section class="demo" id="duplex-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 2.0 · Module 3 · Duplex evolution</span><h2 style="margin-top:8px">Send uplink and downlink in the same slot</h2>
+      <p>With subband full duplex (SBFD) a TDD cell receives uplink in a subband in the middle of the carrier while it transmits downlink on both sides, in slots that legacy TDD keeps for the downlink. Dynamic TDD turns flexible slots into downlink or uplink slots from the queues, decided by every cell alone, by the three cells of a site together or by the whole network. The same users, channels and FTP packets run twice, on legacy TDD and on the chosen frame, with the cross-link interference this creates: the gNB's own downlink leaking into its receiver (self-interference), the downlink of other gNBs (gNB-gNB CLI) and uplink users next to downlink users (UE-UE CLI). A short run carries few packets, so its throughputs are noisy; the last chart is the full TR 38.858 evaluation from the documentation above (9 runs of 8 s simulated time, about 40 minutes), which is not run here. A run with the defaults takes about 10 s in the browser.</p></div></div>
+    <div class="controls">
+      <label>Frame<select id="dx-frame"><option value="sbfd2" selected>SBFD Alt 2: XXXXU</option><option value="sbfd1">SBFD Alt 1: DXXXU</option><option value="sbfd3">SBFD Alt 3: XXXXU against legacy DDSUU</option><option value="sbfd4">SBFD Alt 4: XXXXX</option><option value="dynamic">Dynamic TDD: DFFFU</option></select></label>
+      <label>Load<select id="dx-load"><option value="low">Low (TDD resource use below 10 %)</option><option value="medium" selected>Medium (20 to 40 %)</option><option value="high">High (50 % or more)</option></select></label>
+      <label>Cross-link interference<select id="dx-int"><option value="all" selected>All types of TR 38.858 Annex A.2</option><option value="no-ue">All but UE-UE</option><option value="none">None</option></select></label>
+      <label>Dynamic TDD decides<select id="dx-coord"><option value="cell" selected>In every cell alone</option><option value="site">Per site (3 cells together)</option><option value="network">For the whole network</option></select></label>
+      <label>Users per cell<input id="dx-n" type="number" value="2" min="1" max="4" step="1"></label>
+      <label>Slots<input id="dx-slots" type="number" value="200" min="100" max="400" step="50"></label>
+      <label>Seed<input id="dx-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="dx-run">Run</button>
+    </div>
+    <div class="kpis" id="dx-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="dx-t1">One cell's resource grid in the first 40 slots</h4><div id="dx-c1"></div></div>
+      <div class="card"><h4 id="dx-t2">Uplink packet latency</h4><div id="dx-c2"></div></div>
+      <div class="card"><h4 id="dx-t3">Interference and noise per PRB</h4><div id="dx-c3"></div></div>
+      <div class="card"><h4 id="dx-t4">TR 38.858 evaluation: SBFD gains against the companies</h4><div id="dx-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="dx-src"></p>
+  </section>
+
+  <section class="demo" id="sensing-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 2.0 · Module 4 · ISAC networks</span><h2 style="margin-top:8px">Detect drones with the network's own signals</h2>
+      <p>Every TRP of a macro network transmits a sensing signal and listens to the echoes at the same time (monostatic sensing), as in the use case "UAV detection by gNB monostatic sensing" of the 3GPP study TR 38.765. Five small drones fly in each sector of the centre site at 25 to 300 m and up to 180 km/h. Each TRP forms range-Doppler maps for its 64 receive ports, detects peaks on its receive beams, resolves the elevation ambiguity of the 4 vertical TXRUs and reports objects; with 9 TRPs an object needs two of them. The top view shows what drop 1 found, the range-Doppler map what one TRP saw, and the last chart the full evaluation from the documentation above (100 drops per configuration), which is not run here. With the defaults a run takes about 8 s; with 9 TRPs one drop takes about 17 s.</p></div></div>
+    <div class="controls">
+      <label>Transmit power<select id="us-power"><option value="52" selected>Baseline 1: 52 dBm</option><option value="37">Baseline 2: 37 dBm</option></select></label>
+      <label>TRPs that see a drone<select id="us-trp"><option value="single" selected>Its own sector only (option 1)</option><option value="multiple">9 TRPs around the centre site (option 2)</option></select></label>
+      <label>Sensing transmit beam<select id="us-tx"><option value="quasi-omni" selected>One wide 120° × 90° beam</option><option value="element">One antenna element</option><option value="txru">One TXRU sub-array</option></select></label>
+      <label>Drops<input id="us-drops" type="number" value="2" min="1" max="3" step="1"></label>
+      <label>Seed<input id="us-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="us-run">Run</button>
+    </div>
+    <div class="kpis" id="us-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="us-t1">Drop 1, top view: drones and reported objects</h4><div id="us-c1"></div></div>
+      <div class="card"><h4 id="us-t2">Range-Doppler map of one TRP</h4><div id="us-c2"></div></div>
+      <div class="card"><h4 id="us-t3">Position error of the detected drones</h4><div id="us-c3"></div></div>
+      <div class="card"><h4 id="us-t4">TR 38.765 evaluation: missed detections and false alarms against the companies</h4><div id="us-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="us-src"></p>
+  </section>
+
+  <section class="demo" id="satellite-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 2.0 · Module 4 · Satellite networks</span><h2 style="margin-top:8px">Serve a region from one satellite with 19 beams</h2>
+      <p>One low-earth-orbit satellite serves 19 beams with 10 users each, surrounded by tiers of beams that only interfere, as in the system-level evaluation of the 3GPP NTN study TR 38.821. Users download 0.5 Mbyte files at the rate that keeps the beams busy for the target share of their resources; the scheduler sees channel reports one round trip old and HARQ feedback arrives a round trip later. The UE throughput of the TR is the data a user received over the run divided by its length, so it grows with the load; Huawei's values (orange) come from runs of 80,000 slots. The last chart is the full evaluation from the documentation above, which is not run here. 20,000 slots take 7 to 15 s, the TR's 80,000 up to a minute.</p></div></div>
+    <div class="controls">
+      <label>Study case<select id="st-sc"><option value="9" selected>9: LEO-600, S band, handheld, reuse 1</option><option value="10">10: LEO-600, S band, handheld, reuse 3</option><option value="14">14: LEO-1200, S band, handheld, reuse 1</option><option value="15">15: LEO-1200, S band, handheld, reuse 3</option><option value="6">6: LEO-600, Ka band, VSAT, reuse 1</option><option value="7">7: LEO-600, Ka band, VSAT, reuse 3</option></select></label>
+      <label>Target resource utilization<select id="st-load"><option value="20" selected>20 %</option><option value="50">50 %</option></select></label>
+      <label>Interference<select id="st-int"><option value="load" selected>Follows the other beams' load</option><option value="full">Every beam always on</option></select></label>
+      <label>Slots<select id="st-slots"><option value="6000">6,000</option><option value="20000" selected>20,000</option><option value="80000">80,000 (as the TR)</option></select></label>
+      <label>Seed<input id="st-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="st-run">Run</button>
+    </div>
+    <div class="kpis" id="st-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="st-t1">Geometry SINR over the 19 beams</h4><div id="st-c1"></div></div>
+      <div class="card"><h4 id="st-t2">UE throughput against Huawei</h4><div id="st-c2"></div></div>
+      <div class="card"><h4 id="st-t3">Throughput per file</h4><div id="st-c3"></div></div>
+      <div class="card"><h4 id="st-t4">TR 38.821 evaluation: median UE throughput against Huawei in study cases 1, 2, 6, 7, 9, 10, 14 and 15</h4><div id="st-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="st-src"></p>
   </section>
 </div>
 </main>

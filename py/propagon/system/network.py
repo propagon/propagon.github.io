@@ -266,6 +266,36 @@ class Network:
                     wrap_around=self.wrap is not None, area_km2=round(self.area_m2() / 1e6, 4),
                     ues_per_cell=self.ues_per_cell)
 
+    @property
+    def lattice_rotation(self) -> float:
+        """Rotation (degrees) of a hexagonal site lattice (see :meth:`hexagonal`)."""
+        return float(self.area[3]) if self.area[0] == "hex" and len(self.area) > 3 else 0.0
+
+    def cell_polygon(self, ci: int) -> np.ndarray:
+        """Vertices (n, 2), counter-clockwise, of the geographical area of the
+        3-sector macro cell ``ci`` of a hexagonal layout: the third of its
+        site's hexagon it looks into (lattice rotation 0) or its clover-leaf
+        hexagon of radius ISD / 3 (rotation 30)."""
+        if self.area[0] != "hex":
+            raise ValueError("cell areas are defined for hexagonal layouts")
+        isd = float(self.area[2])
+        cell = self.cells[ci]
+        o = np.asarray(cell.position[:2], float)
+        a = math.radians(cell.azimuth)
+        rot = self.lattice_rotation % 60.0
+        if abs(rot) < 1e-9:
+            r = isd / SQ3
+            e1 = r * np.array([math.cos(a - math.pi / 3), math.sin(a - math.pi / 3)])
+            e2 = r * np.array([math.cos(a + math.pi / 3), math.sin(a + math.pi / 3)])
+            return np.array([o, o + e1, o + e1 + e2, o + e2])
+        if abs(rot - 30.0) < 1e-9:
+            R = isd / 3.0
+            ctr = o + R * np.array([math.cos(a), math.sin(a)])
+            k = np.arange(6)
+            ang = a + math.pi + k * math.pi / 3
+            return ctr + R * np.c_[np.cos(ang), np.sin(ang)]
+        raise ValueError("cell areas need a lattice rotation of 0 or 30 degrees")
+
     def area_m2(self) -> float:
         if self.area[0] == "hex":
             isd = self.area[2]
@@ -282,14 +312,27 @@ class Network:
                   power_dbm: float = 46.0, antenna=None, electrical_tilt: float = 102.0,
                   downtilt: float = 0.0, element_gain_db: float = 8.0, wrap_around: bool | None = None,
                   ue_rule: DropRule | None = None, layer: str = "macro", bs_noise_figure_db: float = 5.0,
-                  **kw) -> "Network":
+                  rotation: float = 0.0, **kw) -> "Network":
         """Hexagonal grid of ``n_rings`` rings (2 rings = 19 sites) with
         ``sectors`` cells per site (azimuths 30, 150, 270 degrees for 3; one
         isotropic-azimuth cell for 1). Wrap-around (default for 19 sites) uses
         the six mirror clusters of the geographical-distance method of
         TR 38.901 Table 7.8-1. ``antenna`` defaults to the Table 7.8-1 column
-        of ten 3GPP elements with ``electrical_tilt`` (zenith degrees)."""
+        of ten 3GPP elements with ``electrical_tilt`` (zenith degrees).
+
+        ``rotation`` (degrees, counter-clockwise) turns the site lattice, not
+        the sector azimuths. With 0 the neighbouring sites lie at 0, 60, ...
+        degrees, between the sector boresights, and every sector covers a
+        third of its site's hexagon (a rhombus). With 30 the sites lie at 30,
+        90, ... degrees, every sector points at a neighbouring site and the
+        sectors' areas are the hexagons of radius ISD / 3 of the 3GPP
+        "clover-leaf" figures (e.g. TR 38.858 Figure A.1.1-2)."""
         sites = hex_sites(n_rings, isd)
+        rot = float(rotation) % 360.0
+        if rot:
+            a = math.radians(rot)
+            R2 = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+            sites = sites @ R2.T
         if wrap_around is None:
             wrap_around = n_rings == 2
         if antenna is None:
@@ -302,8 +345,11 @@ class Network:
                 cells.append(Cell(np.r_[xy, h_bs], s, az0[k] % 360.0, downtilt, antenna, power_dbm, fc,
                                   bandwidth, scenario, layer, bs_noise_figure_db, f"{layer}-{s}-{k + 1}"))
         rule = ue_rule or DropRule(min_distance=35.0 if h_bs > 15 else 10.0)
-        return cls(cells, ("hex", sites, float(isd)), _wrap_offsets(isd, n_rings) if wrap_around else None,
-                   rule, **kw)
+        wrap = _wrap_offsets(isd, n_rings) if wrap_around else None
+        if wrap is not None and rot:
+            wrap = wrap @ R2.T
+        area = ("hex", sites, float(isd)) if not rot else ("hex", sites, float(isd), rot)
+        return cls(cells, area, wrap, rule, **kw)
 
     @classmethod
     def indoor(cls, length: float = 120.0, width: float = 50.0, spacing: float = 20.0, n_x: int = 6,
@@ -570,6 +616,10 @@ class Network:
                 c = rng.uniform(-r, r, (m, 2))
                 x, y = np.abs(c[:, 0]), np.abs(c[:, 1])
                 c = c[(x <= SQ3 / 2 * r) & (y + x / SQ3 <= r)]
+                rot = self.lattice_rotation
+                if rot:
+                    a = math.radians(rot)
+                    c = c @ np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]).T
                 c = c + sites[rng.integers(0, len(sites), len(c))]
             else:
                 (x0, x1), (y0, y1) = self.area[1], self.area[2]

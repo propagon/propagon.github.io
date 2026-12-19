@@ -386,3 +386,240 @@ runner('mb-run', async () => {
       `3GPP: ${r.types.n} companies (TR 36.839, RAN2 workbook R2-121706). ${sv}`;
   }
 });
+
+// ---- System 2.0, module 2: multi-user MIMO and cell-free massive MIMO ----
+// IMT-2020 average spectral efficiency from examples/system/07_mimo.py (docs/system-mimo.json of the simulator):
+// the companies of TR 37.910 Annex B.4.1 (mean, lowest, highest) and Propagon for three SRS assumptions.
+const MU_IMT = {"cases":["InH 32T","DU 32T","DU 64T","Rural A 8T","Rural B 32T","Rural C 8T"],"mean":[11.665,13.066,16.228,6.474,14.303,7.662],"min":[10.72,12.648,15.835,5.072,13.186,6.215],"max":[13.021,13.445,16.62,7.747,15.228,8.487],"none":[12.359,12.86,16.693,7.32,14.434,6.992],"other":[11.124,10.633,14.707,7.064,13.744,6.377],"all":[11.124,10.226,14.447,6.674,13.639,6.25]};
+runner('mu-run', async () => {
+  const r = await sysCall('mu_mimo', { ports: num('mu-ports'), ues_per_cell: num('mu-n'), csi: $('mu-est').value,
+    slots: num('mu-slots'), seed: num('mu-seed') });
+  const M = r.mu, S = r.su, blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const gain = S.cell_se > 0 ? Math.round(100 * (M.cell_se / S.cell_se - 1)) : 0;
+  kpi('mu-kpi', [[M.cell_se.toFixed(2) + ' bit/s/Hz', `per cell with multi-user MIMO (${gain >= 0 ? '+' : ''}${gain} % over single-user)`],
+    [S.cell_se.toFixed(2) + ' bit/s/Hz', 'per cell with single-user MIMO'],
+    [M.mean_layers.toFixed(1) + ' / ' + M.mean_users.toFixed(1), 'layers / users per resource block group'],
+    [(100 * M.bler).toFixed(0) + ' %', 'first-transmission block errors'],
+    [r.csi === 'srs' ? M.srs_nmse_db[1] + ' dB' : 'ideal', 'median SRS channel estimation error'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const xs = M.layers.map((_, i) => i);
+  lineChart($('mu-c1'), { xLabel: 'Layers sent on a resource block group', yLabel: 'Share of scheduled RBGs', unit: '', xRange: [-0.5, xs.length - 0.5], yRange: [0, 1],
+    series: [{ name: 'Multi-user', x: xs.map(x => x - 0.12), y: M.layers, stems: true, color: blue },
+             { name: 'Single-user', x: xs.map(x => x + 0.12), y: S.layers, stems: true, color: orange }] });
+  lineChart($('mu-c2'), { xLabel: 'User throughput (Mbps)', yLabel: 'CDF', unit: '', yRange: [0, 1],
+    series: [{ name: 'Multi-user', x: M.cdf.x, y: M.cdf.y, color: blue }, { name: 'Single-user', x: S.cdf.x, y: S.cdf.y, color: orange }] });
+  const G = r.grid, rb = G.users[0].map((_, i) => i + 1);
+  $('mu-t3').textContent = `Cell ${G.cell + 1}: users sharing each resource block group (${G.ues.length} user${G.ues.length === 1 ? '' : 's'} scheduled in ${G.slots.length} downlink slots)`;
+  heatmap($('mu-c3'), { x: rb, y: G.slots.map(t => t + 1), z: G.users, lo: 0, hi: Math.max(2, ...G.users.flat()), unit: 'users',
+    xLabel: 'Resource block group', yLabel: 'Slot (DDDSU: every 5th slot is uplink)' });
+  if (MU_IMT) {
+    const R = MU_IMT, k = R.cases.map((_, i) => i + 1);
+    lineChart($('mu-c4'), { xLabel: R.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Average spectral efficiency (bit/s/Hz per TRxP)', unit: '',
+      xRange: [0.4, k.length + 0.6], yRange: [0, Math.max(...R.max) * 1.12], series: [
+        { name: 'Company range', ...mbBars(k, R.min, R.max), color: grey },
+        { name: '3GPP average', ...mbDots(k, R.mean), markers: true, color: orange },
+        { name: 'Propagon, noise-limited SRS', ...mbDots(k.map(x => x - 0.2), R.none), markers: true, color: blue },
+        { name: 'Propagon, SRS of other sites', ...mbDots(k.map(x => x + 0.15), R.other), markers: true, color: purple },
+        { name: 'Propagon, SRS of every other cell', ...mbDots(k.map(x => x + 0.3), R.all), markers: true, color: green }] });
+  }
+  $('mu-src').textContent = `${r.n_cells} cells (7 sites with wrap-around, ISD 200 m, 3.5 GHz, 20 MHz TDD DDDSU at 30 kHz, 44 dBm), ${r.ues_per_cell} users per cell, ` +
+    `${r.slots} slots, seed ${num('mu-seed')}. BS: ${r.ports} ports (${r.array}); UE: 4 ports (2 dual-polarized elements). ` +
+    `${r.csi === 'srs' ? 'SRS every 5 slots with power control, LMMSE estimation and the SRS of all other cells as interference' : 'Ideal channel knowledge'}; ` +
+    `regularized zero-forcing, up to ${r.max_layers} layers per RBG, 2 layers per user with multi-user MIMO and 4 alone; the same fading channels for both runs. ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('cf-run', async () => {
+  const r = await sysCall('cellfree', { aps: $('cf-aps').value, ues: num('cf-k'), pilots: num('cf-tp'), layout: $('cf-lay').value,
+    seed: num('cf-seed') });
+  const E = r.se, blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const g = r.p10_gain_percent;
+  kpi('cf-kpi', [[r.mean_serving_aps, 'serving APs per user (Algorithm 4.1)'],
+    [E['UL centralized P-MMSE'].mean.toFixed(2) + ' bit/s/Hz', 'average uplink SE, centralized P-MMSE'],
+    [E['UL distributed LP-MMSE'].p10.toFixed(2) + ' bit/s/Hz', `90 % likely uplink SE, distributed (${g >= 0 ? '+' : ''}${g.toFixed(0)} % over small cells)`],
+    [E['UL small cells'].p10.toFixed(2) + ' bit/s/Hz', '90 % likely uplink SE, small cells'],
+    [E['DL centralized P-MMSE'].mean.toFixed(2) + ' bit/s/Hz', 'average downlink SE, centralized P-MMSE'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const P = r.map, cols = [blue, orange, green], names = ['weakest user', 'strongest user', 'median user'];
+  const ser = [{ name: 'Access points', ...mbDots(P.ap[0], P.ap[1]), markers: true, color: grey },
+               { name: 'Users', ...mbDots(P.ue[0], P.ue[1]), markers: true, color: '#ffffff' }];
+  P.picked.forEach((k, i) => {
+    const x = [], y = [], ux = P.ue[0][k], uy = P.ue[1][k];
+    P.links[i].forEach(([ax, ay]) => { x.push(ux, ax, NaN); y.push(uy, ay, NaN); });
+    ser.push({ name: `Serving APs of the ${names[i]} (${P.clusters[i].length})`, x, y, color: cols[i] });
+  });
+  $('cf-t1').textContent = `${r.L} access points with ${r.N} antenna${r.N > 1 ? 's' : ''} and ${r.K} users, ${r.tau_p} pilots`;
+  lineChart($('cf-c1'), { xLabel: 'x (m, wrap-around)', yLabel: 'y (m)', unit: 'm', xRange: [-0.05 * P.side, 1.05 * P.side], yRange: [-0.05 * P.side, 1.05 * P.side], series: ser });
+  const cdf = (keys, colors) => keys.map((k, i) => ({ name: k.replace(/^(UL|DL) /, ''), x: E[k].cdf.x, y: E[k].cdf.y, color: colors[i] }));
+  lineChart($('cf-c2'), { xLabel: 'Uplink spectral efficiency per user (bit/s/Hz)', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false,
+    series: cdf(['UL centralized P-MMSE', 'UL distributed LP-MMSE', 'UL distributed MR', 'UL small cells'], [blue, green, purple, orange]) });
+  lineChart($('cf-c3'), { xLabel: 'Downlink spectral efficiency per user (bit/s/Hz)', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false,
+    series: cdf(['DL centralized P-MMSE', 'DL distributed LP-MMSE', 'DL distributed MR'], [blue, green, purple]) });
+  lineChart($('cf-c4'), { xLabel: 'Channel estimation error at the serving APs, NMSE (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1],
+    series: [{ name: 'MMSE estimates', x: r.nmse_db.x, y: r.nmse_db.y, color: blue }] });
+  $('cf-src').textContent = `${r.L} APs ${r.layout === 'grid' ? 'on a square grid' : 'at random'} in 1 km × 1 km with wrap-around, 10 m above the users; ${r.K} users, ` +
+    `${r.tau_p} orthogonal pilots, 200-sample coherence blocks, 20 MHz; path loss −30.5 − 36.7 log10(d) dB, 4 dB shadowing, Gaussian local scattering with 15° spreads ` +
+    `(the running example of Demir, Björnson and Sanguinetti, 2021); uplink 100 mW per user, downlink 200 mW per AP with fractional power allocation; ` +
+    `${r.n_real} channel realizations, one drop, seed ${num('cf-seed')}. Distributed uplink with the nearly optimal large-scale fading decoding (n-opt LSFD). ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+// TR 38.858 SBFD evaluation: mean Average-UPT gain of SBFD Alt 2 and Alt 4 over legacy TDD at the three loads,
+// Propagon (examples/system/08_duplex.py, docs/system-duplex.json of the simulator, System 1.3.0) next to the
+// minimum, median and maximum of the companies' results in the TR 38.858 Annex B.2 workbook (packet option 2)
+const DX_EVAL = {"cases":["Alt 2 low","Alt 2 medium","Alt 2 high","Alt 4 low","Alt 4 medium","Alt 4 high"],"dl":{"min":[-43.7,-60.1,-81.7,-38.5,-66.1,-72.2],"median":[-27.9,-36.7,-49.2,-16.9,-30.0,-33.1],"max":[-1.7,-5.2,-5.5,3.9,1.8,0.8],"propagon":[-11.3,-21.6,-43.5,9.9,2.2,-20.2]},"ul":{"min":[-27.2,-46.7,-48.3,-68.2,-97.0,-99.9],"median":[62.4,47.7,33.4,19.6,-10.0,-37.1],"max":[147.7,138.9,133.9,102.4,93.5,88.6],"propagon":[113.6,108.7,133.8,56.9,41.5,37.2]},"yRange":[-125,175]};
+const dxSync = () => { $('dx-coord').disabled = $('dx-frame').value !== 'dynamic'; };
+$('dx-frame').addEventListener('change', dxSync); dxSync();
+runner('dx-run', async () => {
+  const r = await sysCall('duplex', { frame: $('dx-frame').value, load: $('dx-load').value, cli: $('dx-int').value,
+    coord: $('dx-coord').value, ues_per_cell: num('dx-n'), slots: num('dx-slots'), seed: num('dx-seed') });
+  const T = r.runs.tdd, N = r.runs.new, sT = T.summary, sN = N.summary;
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f1 = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const gain = (a, b) => (a == null || b == null || !isFinite(a) || !(b > 0)) ? '' : ` (${a >= b ? '+' : ''}${Math.round(100 * (a / b - 1))} % against TDD)`;
+  kpi('dx-kpi', [
+    [f1(sN.DL.upt.mean, 0) + ' Mbit/s', 'downlink user perceived throughput' + gain(sN.DL.upt.mean, sT.DL.upt.mean)],
+    [f1(sN.UL.upt.mean) + ' Mbit/s', 'uplink user perceived throughput' + gain(sN.UL.upt.mean, sT.UL.upt.mean)],
+    [f1(sN.UL.latency.mean) + ' ms', `uplink packet latency (TDD ${f1(sT.UL.latency.mean)} ms)`],
+    [f1(100 * sN.DL.ru, 0) + ' / ' + f1(100 * sN.UL.ru, 0) + ' %', `downlink / uplink resource use (TDD ${f1(100 * sT.DL.ru, 0)} / ${f1(100 * sT.UL.ru, 0)} %)`],
+    [N.cli.si != null ? f1(N.cli.si) + ' dBm' : 'none', `self-interference per uplink PRB (noise ${r.noise_bs_dbm} dBm)`],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const G = N.grid, g0 = N.grid_start || 0, xs = G[0].map((_, i) => g0 + i + 1), ys = G.map((_, i) => i);
+  $('dx-t1').textContent = `Cell ${r.cell + 1} (${r.users_in_cell} users), ${N.name}: resource grid, slots ${g0 + 1} to ${g0 + xs.length}`;
+  heatmap($('dx-c1'), { z: G, x: xs, y: ys, lo: 0, hi: 4, palette: [[58, 63, 71], [36, 58, 92], [51, 140, 237], [28, 74, 60], [0, 168, 136]],
+    categories: ['Guard band', 'DL idle', 'DL data', 'UL idle', 'UL data'], xLabel: 'Slot', yLabel: 'PRB' });
+  const lat = [];
+  if (T.ul_latency) lat.push({ name: T.name, x: T.ul_latency.x, y: T.ul_latency.y, color: orange });
+  if (N.ul_latency) lat.push({ name: N.name, x: N.ul_latency.x, y: N.ul_latency.y, color: blue });
+  if (lat.length) lineChart($('dx-c2'), { xLabel: 'Uplink packet latency, delivered packets (ms)', yLabel: 'CDF', unit: 'ms', yRange: [0, 1], directLabels: false, series: lat });
+  else $('dx-c2').innerHTML = '<p class="tick">No uplink packet was delivered in this run: try more slots or a higher load.</p>';
+  const keys = [['si', 'self-interference'], ['co_site', 'co-site CLI'], ['inter_site', 'inter-site CLI'], ['ul_interference', 'other cells\u2019 uplink'], ['ue_ue', 'UE-UE CLI']];
+  const vals = keys.map(([k]) => N.cli[k]), kk = [], vv = [];
+  vals.forEach((v, i) => { if (v != null && isFinite(v)) { kk.push(i + 1); vv.push(v); } });
+  const lo = Math.floor((Math.min(r.noise_bs_dbm, ...vv) - 20) / 10) * 10, hi = Math.ceil((Math.max(r.noise_ue_dbm, ...vv) + 8) / 10) * 10;
+  lineChart($('dx-c3'), { xLabel: keys.map(([, l], i) => `${i + 1}: ${l}`).join(', '), yLabel: 'Mean power per PRB (dBm)', unit: 'dBm',
+    xRange: [0.4, 5.6], yRange: [lo, hi], directLabels: false, series: [
+      { name: N.name, x: kk, y: vv, stems: true, color: blue },
+      { name: 'gNB noise (5 dB noise figure)', x: [0.5, 4.5], y: [r.noise_bs_dbm, r.noise_bs_dbm], color: grey },
+      { name: 'UE noise (9 dB)', x: [4.5, 5.5], y: [r.noise_ue_dbm, r.noise_ue_dbm], color: purple }] });
+  if (DX_EVAL) {
+    const E = DX_EVAL, k = E.cases.map((_, i) => i + 1), kd = k.map(x => x - 0.15), ku = k.map(x => x + 0.15);
+    lineChart($('dx-c4'), { xLabel: E.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Average-UPT gain over legacy TDD (%)', unit: '%',
+      xRange: [0.4, k.length + 0.6], yRange: E.yRange, directLabels: false, series: [
+        { name: 'Company range', ...mbBars([...kd, ...ku], [...E.dl.min, ...E.ul.min], [...E.dl.max, ...E.ul.max]), color: grey },
+        { name: 'Company median', ...mbDots([...kd, ...ku], [...E.dl.median, ...E.ul.median]), markers: true, color: orange },
+        { name: 'Propagon, downlink', ...mbDots(kd, E.dl.propagon), markers: true, color: blue },
+        { name: 'Propagon, uplink', ...mbDots(ku, E.ul.propagon), markers: true, color: green }] });
+  }
+  const cliText = { all: 'every cross-link interference type of TR 38.858 Annex A.2', 'no-ue': 'all cross-link interference but UE-UE', none: 'no cross-link interference' }[r.cli];
+  $('dx-src').textContent = `TR 38.858 urban macro: ${r.n_cells} cells (7 sites with wrap-around, ISD 500 m, clover-leaf cells), 4 GHz, 100 MHz at 30 kHz (273 PRBs), ` +
+    `${r.n_ues} users (${r.ues_per_cell} per cell, clustered as in Annex A.1) with 4 receive and 2 transmit ports; FTP model 3 in both directions ` +
+    `(0.5 / 0.125 Mbyte packets) at ${r.rates.dl} / ${r.rates.ul} packets per user and second, the traffic per cell of the full evaluation's ${r.load} load; ` +
+    `${r.slots} slots of 0.5 ms (${sN.DL.packets} downlink and ${sN.UL.packets} uplink packets); SU-MIMO with rank adaptation, proportional fair; ${cliText}` +
+    `${r.frame === 'dynamic' ? `; flexible slots decided ${{ cell: 'by every cell alone', site: 'per site', network: 'for the whole network' }[r.coord]}` : ''}. ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+// ---- System 2.0, module 4: ISAC and satellite networks ----
+// TR 38.765 evaluation (examples/system/09_sensing.py, docs/system-sensing.json of the simulator, System 2.0.0):
+// Propagon in the four baseline configurations (100 or 50 drops) next to the lowest and highest company result
+// of the same TR case (missed detection and false alarms in %, errors at 90 % in m and m/s).
+const SN_EVAL = {"cases":["Baseline 1 (52 dBm), one TRP","Baseline 1, 9 TRPs","Baseline 2 (37 dBm), one TRP","Baseline 2, 9 TRPs"],"tr":["1-4","1-1","2-4","2-1"],"h":{"propagon":[2.04,0.838,4.642,2.854],"min":[0.87,0.365,0.996,0.58],"max":[11.1,2.01,2.71,4.84]},"v":{"propagon":[0.661,0.377,1.61,1.524],"min":[0.542,0.404,0.65,0.661],"max":[7.1,1.64,2.48,3.75]},"vel":{"propagon":[0.12,0.616,0.121,0.905],"min":[0.12,0.35,0.25,0.44],"max":[4.63,56.28,0.518,49.44]},"md":{"propagon":[13.467,0.4,25.2,9.2],"min":[3.7,1.01,12.6,3.06],"max":[23.05,4.32,23.0,10.0]},"fa2":{"propagon":[20.263,0.133,15.232,0.962],"min":[0.17,0.0,0.0,1.12],"max":[79.0,4.73,32.13,3.94]},"n":[20,8,5,6],"drops":[100,50,100,50]};
+const nanJoin = parts => { const x = [], y = []; parts.forEach(([px, py], i) => { if (i) { x.push(NaN); y.push(NaN); } x.push(...px); y.push(...py); }); return { x, y }; };
+const usSync = () => { if ($('us-trp').value === 'multiple' && num('us-drops') > 1) $('us-drops').value = '1'; };
+$('us-trp').addEventListener('change', usSync);
+runner('us-run', async () => {
+  const r = await sysCall('uav_sensing', { power: num('us-power'), trps: $('us-trp').value, tx_beam: $('us-tx').value,
+    drops: num('us-drops'), seed: num('us-seed') });
+  const S = r.summary, E = SN_EVAL, k = E.tr.indexOf(r.case);
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const span = (m, d) => k < 0 ? '' : ` (companies ${f(E[m].min[k], d)} to ${f(E[m].max[k], d)})`;
+  kpi('us-kpi', [[f(100 * S.missed_detection, 1) + ' %', 'missed detection' + span('md', 1)],
+    [f(100 * S.false_alarm_2, 1) + ' %', 'false alarms, type 2' + span('fa2', 1)],
+    [f(S.horizontal_90, 2) + ' m', 'horizontal error at 90 %' + span('h', 2)],
+    [f(S.vertical_90, 2) + ' m', 'vertical error at 90 %' + span('v', 2)],
+    [f(S.velocity_90, 2) + ' m/s', (S.velocity_kind === 'radial' ? 'radial ' : '') + 'velocity error at 90 %' + span('vel', 2)],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  // top view of the first drop
+  const T = r.top, W = 486 / 278;
+  const ext = r.trps === 'single' ? Math.max(...T.sectors.flatMap(([x, y]) => [...x.map(Math.abs), ...y.map(v => Math.abs(v) * W)])) + 60
+                                  : Math.max(...T.sites.x.map(Math.abs), ...T.sites.y.map(v => Math.abs(v) * W)) + 90;
+  const inX = x => Math.abs(x) <= ext, inY = y => Math.abs(y) <= ext / W;
+  const sx = [], sy = []; T.sites.x.forEach((x, i) => { if (inX(x) && inY(T.sites.y[i])) { sx.push(x); sy.push(T.sites.y[i]); } });
+  const ser = [{ name: 'Centre-site sectors', ...nanJoin(T.sectors), color: grey },
+    { name: `TRPs used (${r.n_trps}) and their boresight`, ...nanJoin(T.trps), color: '#ffffff' },
+    { name: 'Sites', ...mbDots(sx, sy), markers: true, color: '#ffffff' },
+    { name: `UAVs detected (${T.found.x.length})`, ...mbDots(T.found.x, T.found.y), markers: true, color: green }];
+  if (T.missed.x.length) ser.push({ name: `UAVs missed (${T.missed.x.length})`, ...mbDots(T.missed.x, T.missed.y), markers: true, color: orange });
+  if (T.false.x.length) ser.push({ name: `False objects (${T.false.x.length})`, ...mbDots(T.false.x, T.false.y), markers: true, color: purple });
+  $('us-t1').textContent = `Drop 1, top view: ${r.per_drop[0].targets} UAVs at 25 to 300 m, ${r.per_drop[0].objects} objects reported`;
+  lineChart($('us-c1'), { xLabel: 'x (m)', yLabel: 'y (m)', unit: 'm', xRange: [-ext, ext], yRange: [-ext / W, ext / W], directLabels: false, series: ser });
+  const D = r.rd;
+  $('us-t2').textContent = `Drop 1, TRP ${D.trp + 1}: range-Doppler map of the strongest receive beam, dB over the detection threshold (zero Doppler removed)`;
+  heatmap($('us-c2'), { z: D.z, x: D.x, y: D.y, lo: -20, hi: 25, unit: 'dB', xLabel: 'Radial velocity (m/s)', yLabel: 'Range (m)',
+    points: { x: D.targets.x, y: D.targets.y, name: `True UAVs (${D.n_targets})` } });
+  const c3 = [];
+  if (r.errors.h) c3.push({ name: 'Horizontal', x: r.errors.h.x, y: r.errors.h.y, color: blue });
+  if (r.errors.v) c3.push({ name: 'Vertical', x: r.errors.v.x, y: r.errors.v.y, color: green });
+  if (k >= 0) { c3.push({ name: 'Companies, horizontal at 90 %', x: [E.h.min[k], E.h.max[k]], y: [0.9, 0.9], color: grey });
+    c3.push({ name: 'Companies, vertical at 90 %', x: [E.v.min[k], E.v.max[k]], y: [0.88, 0.88], color: grey, dash: true }); }
+  if (c3.length) lineChart($('us-c3'), { xLabel: 'Position error of the detected UAVs (m)', yLabel: 'CDF', unit: 'm', yRange: [0, 1], directLabels: false, series: c3 });
+  else $('us-c3').innerHTML = '<p class="tick">No UAV was detected in this run.</p>';
+  const kk = E.cases.map((_, i) => i + 1), km = kk.map(x => x - 0.15), kf = kk.map(x => x + 0.15), clip = v => Math.max(v, 0.1);
+  lineChart($('us-c4'), { xLabel: E.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Probability (%)', unit: '%', yLog: true,
+    xRange: [0.4, kk.length + 0.6], yRange: [0.1, 100], directLabels: false, series: [
+      { name: 'Company range', ...mbBars([...km, ...kf], [...E.md.min, ...E.fa2.min].map(clip), [...E.md.max, ...E.fa2.max]), color: grey },
+      { name: 'Propagon, missed detection', ...mbDots(km, E.md.propagon.map(clip)), markers: true, color: orange },
+      { name: 'Propagon, false alarms (type 2)', ...mbDots(kf, E.fa2.propagon.map(clip)), markers: true, color: purple }] });
+  const tx = { 'quasi-omni': 'one wide 120° × 90° beam', element: 'one antenna element', txru: 'one TXRU sub-array' }[r.tx_beam];
+  $('us-src').textContent = `TR 38.765 UAV detection by gNB monostatic sensing, ${r.power > 45 ? 'baseline 1' : 'baseline 2'} (TR case ${r.case}): ` +
+    `7 sites × 3 sectors, UMa-AV, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, ${r.power} dBm, antenna configuration A (8 × 8 × 2 elements, 4 × 8 TXRUs per polarization); ` +
+    `five small UAVs (RCS model 1) per sector of the centre site, 0 to 180 km/h; TR 38.901 target channels with the TR 36.777 aerial links. ` +
+    `Sensing: one symbol per slot on every second subcarrier (${r.resource_ratio} % of the resources) over 40 ms, Tx beam: ${tx}; ` +
+    `range bins ${r.range_bin_m} m, velocity bins ${r.velocity_bin} m/s, unambiguous to ±${r.max_radial_speed} m/s. ` +
+    `${r.trps === 'single' ? 'Each UAV is seen by its own sector only (TRP option 1)' : 'The 9 TRPs around the centre site see every UAV; an object needs two of them within 10 m (option 2)'}; ` +
+    `${r.drops} drop${r.drops > 1 ? 's' : ''} of 15 UAVs, seed ${num('us-seed')}: a small sample (the full evaluation uses 100 drops). Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+// TR 38.821 system-level evaluation (examples/system/10_satellite.py, docs/system-satellite.json of the simulator):
+// median UE throughput of Propagon over Huawei's (Table 6.1.1.3-1) for the eight study cases, 80,000 slots per run.
+const SAT_EVAL = {"cases":["1: GEO Ka FRF 1","2: GEO Ka FRF 3","6: LEO-600 Ka FRF 1","7: LEO-600 Ka FRF 3","9: LEO-600 S FRF 1","10: LEO-600 S FRF 3","14: LEO-1200 S FRF 1","15: LEO-1200 S FRF 3"],"load20":[1.893,1.129,1.546,1.151,1.452,2.0,1.5,1.579],"ru_load20":[15.9,16.0,21.2,19.8,23.4,22.8,25.8,20.5],"load50":[0.927,0.724,0.917,0.979,0.984,1.293,0.932,1.25],"ru_load50":[40.6,35.7,57.6,49.8,56.6,52.7,57.6,52.7],"full20":[0.889,0.976,0.686,0.863,0.645,1.333,0.5,1.053],"ru_full20":[16.0,15.9,21.9,21.7,21.0,20.6,19.2,18.9],"full50":[0.657,0.784,0.678,0.826,0.608,0.948,0.614,0.917],"ru_full50":[39.0,39.2,51.2,51.2,53.9,50.0,52.9,49.6],"huawei20":[2.7,2.05,4.08,2.78,0.31,0.15,0.3,0.19],"huawei50":[8.53,6.61,10.03,7.75,0.74,0.58,0.78,0.6],"within":{"load":[34,48],"full":[33,48]}};
+runner('st-run', async () => {
+  const r = await sysCall('satellite', { case: num('st-sc'), ru: num('st-load'), interference: $('st-int').value,
+    slots: num('st-slots'), seed: num('st-seed') });
+  const S = r.summary, H = r.reference;
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d), dm = H[1] < 1 ? 2 : 1;
+  kpi('st-kpi', [[f(100 * S.ru, 0) + ' %', `resource utilization (target ${r.ru_target} %)`],
+    [f(S.served_mbps[1], dm) + ' Mbit/s', `median UE throughput (Huawei ${H[1]} Mbit/s)`],
+    [f(S.ue_upt_mbps[1], 1) + ' Mbit/s', 'median throughput per file'],
+    [f(100 * S.first_bler, 0) + ' %', `first transmissions failed (${f(100 * S.residual_bler, 1)} % after HARQ)`],
+    [f(S.se_used, 2) + ' bit/s/Hz', 'spectral efficiency of the used resources'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const M = r.map;
+  $('st-t1').textContent = `Study case ${r.case}: geometry SINR over the ${r.n_beams} beams (every beam on, line of sight)`;
+  heatmap($('st-c1'), { z: M.z, x: M.x, y: M.y, unit: 'dB', xLabel: 'Ground offset east (km)', yLabel: 'Ground offset north (km)',
+    polys: M.polys, points: { x: M.beams.x, y: M.beams.y, name: 'Beam centres' }, nullLabel: 'outer tiers (interference only)' });
+  lineChart($('st-c2'), { xLabel: 'UE throughput: bits delivered per user over the run (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false,
+    series: [{ name: `Propagon, ${r.slots.toLocaleString('en-US')} slots (${r.duration_s} s)`, x: r.served.x, y: r.served.y, color: blue },
+             { name: 'Huawei, TR 38.821 Table 6.1.1.3-1 (5, 50, 95 %)', ...mbDots(H, [0.05, 0.5, 0.95]), markers: true, color: orange }] });
+  if (r.upt) lineChart($('st-c3'), { xLabel: 'File size over delivery time, per file (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1],
+    series: [{ name: 'Per-file throughput', x: r.upt.x, y: r.upt.y, color: green }] });
+  else $('st-c3').innerHTML = '<p class="tick">No file was completed in this run: try more slots.</p>';
+  const E = SAT_EVAL, kk = E.cases.map((_, i) => i + 1), off = [-0.24, -0.08, 0.08, 0.24];
+  lineChart($('st-c4'), { xLabel: '1-2 GEO Ka, 3-4 LEO-600 Ka, 5-6 LEO-600 S, 7-8 LEO-1200 S; odd: reuse 1, even: reuse 3', yLabel: 'Median UE throughput, Propagon / Huawei', unit: '', xRange: [0.4, kk.length + 0.6], yRange: [0, 2.2],
+    directLabels: false, areas: [{ x: [0.4, kk.length + 0.6, kk.length + 0.6, 0.4], y: [1 / 1.5, 1 / 1.5, 1.5, 1.5], color: grey, name: 'Within a factor of 1.5' }],
+    series: [{ name: 'Load-following interference, 20 % RU', ...mbDots(kk.map(x => x + off[0]), E.load20), markers: true, color: blue },
+             { name: 'Load-following, 50 % RU', ...mbDots(kk.map(x => x + off[1]), E.load50), markers: true, color: green },
+             { name: 'Every beam always on, 20 % RU', ...mbDots(kk.map(x => x + off[2]), E.full20), markers: true, color: orange },
+             { name: 'Always on, 50 % RU', ...mbDots(kk.map(x => x + off[3]), E.full50), markers: true, color: purple }] });
+  const intf = r.interference === 'load' ? 'other beams interfere in the slots and on the PRBs they use' : 'every beam always transmits';
+  $('st-src').textContent = `TR 38.821 study case ${r.case}: ${r.orbit} (satellite at ${r.elevation_deg}° elevation), ${r.band} band, ${r.terminal.toLowerCase()} terminals, ` +
+    `frequency reuse ${r.frf}; ${r.n_beams} beams with ${r.bandwidth_mhz} MHz each at ${r.scs_khz} kHz (${r.n_prb} PRBs), surrounded by tiers of beams that only interfere; ` +
+    `${r.n_users} users (10 per beam), TR 38.811 rural channel with shadowing, clutter loss and fast fading; FTP model 3 (0.5 Mbyte files) at ${r.rate.toPrecision(3)} files/s per user` +
+    `${r.calibrated ? ' (calibrated for the target RU over 80,000 slots, seed 1)' : ''}; proportional fair, one user per beam and slot; ${intf}. ` +
+    `CSI and HARQ feedback arrive one round trip (${r.rtt_ms} ms) plus 4 slots late; ${r.harq} HARQ processes, chase combining. ` +
+    `Huawei's values come from runs of 80,000 slots: a shorter run gives fewer files per user and a wider spread of the UE throughput, so compare medians, or run 80,000 slots. ` +
+    `Seed ${r.seed}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
