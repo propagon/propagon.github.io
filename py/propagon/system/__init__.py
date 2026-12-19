@@ -91,6 +91,21 @@ adaptation in both directions and the UPT, latency and resource utilization
 metrics of Annex A.4 (:class:`DuplexResult`); :func:`compare_sbfd` puts the
 SBFD gains next to every company's result of the TR 38.858 Annex B
 workbook (:func:`reference_sbfd`, :func:`sbfd_range`).
+
+System 2.0, module 4 (ISAC and satellite networks):
+:class:`SensingSimulation` (:mod:`propagon.system.sensing`) rebuilds the
+Rel-20 NR sensing study TR 38.765 (UAV detection by gNB monostatic sensing:
+UMa-AV with TR 36.777 aerial links, range-Doppler processing per TXRU port,
+elevation alias resolution, clustering, multipath gate, fusion over one, 9 or
+21 TRPs; :class:`SensingConfig`, :data:`BASELINE_1`, :data:`BASELINE_2`) and
+compares the TR's metrics with the companies' results
+(:func:`compare_38765`, :func:`reference_38765`).
+:class:`SatelliteSimulation` (:mod:`propagon.system.satellite`) is the
+single-satellite multi-beam downlink of TR 38.821 Sec. 6.1.1.3 (19 beams and
+wrap tiers, TR 38.811 rural channel, FTP model 3 at a target resource
+utilization, proportional fair, CSI and HARQ one round trip late, outer loop
+scaled to the round trip; :class:`SatelliteConfig`), compared with Tables
+6.1.1.3-1/-2 by :func:`compare_38821_sls`.
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -134,4 +149,11 @@ from . import duplex_sim  # noqa: F401
 from .duplex_sim import (SBFD_ALTS, SBFD_LOADS, CLIConfig, DuplexResult, DuplexSimulation, FrameConfig,  # noqa: F401
                          compare_sbfd, ftp3_traffic, ibe_db, sbfd_scenario, upt_metrics)
 
-__version__ = "1.3.0"
+from . import sensing  # noqa: F401
+from .sensing import (BASELINE_1, BASELINE_2, SensingConfig, SensingResult, SensingSimulation,  # noqa: F401
+                      compare_38765, reference_38765)
+from . import satellite  # noqa: F401
+from .satellite import (SatelliteConfig, SatelliteResult, SatelliteSimulation, compare_38821_sls,  # noqa: F401
+                        reference_38821_sls)
+
+__version__ = "2.0.0"

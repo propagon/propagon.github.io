@@ -805,3 +805,134 @@ def duplex(frame="sbfd2", load="medium", cli="all", coord="cell", ues_per_cell=2
                noise_bs_dbm=round(noise + 5.0, 1), noise_ue_dbm=round(noise + 9.0, 1), runs=runs)
     out["ms"] = round((time.time() - t0) * 1e3)
     return _finite(out)
+
+
+# ---- System 2.0, module 4: ISAC and satellite networks ----
+_SN_SIM = {}
+
+
+def _sn_points(P):
+    P = np.asarray(P, float).reshape(-1, 3)
+    return dict(x=_f(P[:, 0], 1), y=_f(P[:, 1], 1), z=_f(P[:, 2], 1))
+
+
+def uav_sensing(power=52, trps="single", tx_beam="quasi-omni", drops=2, seed=1):
+    """Drone (UAV) detection by gNB monostatic sensing, as in the Rel-20 NR
+    sensing study TR 38.765: 7 sites x 3 sectors (UMa-AV, ISD 500 m, 4 GHz,
+    100 MHz), five small UAVs per sector of the centre site, every TRP
+    transmitting one sensing symbol per slot and listening to the echoes over
+    a 40 ms CPI; the network fuses one TRP per target or 9 TRPs."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from dataclasses import replace
+    from propagon.system import sensing as SN
+    power = 37.0 if float(power) < 45 else 52.0
+    trps = trps if trps in ("single", "multiple") else "single"
+    tx_beam = tx_beam if tx_beam in ("quasi-omni", "element", "txru") else "quasi-omni"
+    n = int(max(1, min(int(drops), 3)))
+    key = (power, trps, tx_beam)
+    sim = _SN_SIM.get(key)
+    if sim is None:                 # keep the receivers of one configuration (about 20 MB per TRP)
+        _SN_SIM.clear()
+        sim = _SN_SIM[key] = SN.SensingSimulation(replace(SN.BASELINE_1, power_dbm=power, trp_selection=trps,
+                                                          tx_beam=tx_beam), seed=int(seed))
+    sim.seed = int(seed)
+    cfg, net = sim.cfg, sim.net
+    runs = [sim.run_drop(k, keep=(k == 0)) for k in range(n)]
+    res = SN.SensingResult(cfg, runs, [])
+    s = res.summary()
+    d0 = runs[0]
+    pos = net.positions
+    hit_t = {j for _, j in d0.pairs}
+    hit_o = {i for i, _ in d0.pairs}
+    T = np.array([t.position for t in d0.targets]).reshape(-1, 3)
+    O = np.array([o.position for o in d0.objects]).reshape(-1, 3)
+    sites = np.unique(np.round(pos[:, :2], 1), axis=0)
+    arrows = []
+    for c in sim.trps:
+        a = math.radians(net.cells[c].azimuth)
+        p = pos[c]
+        arrows.append([[round(p[0], 1), round(p[0] + 90 * math.cos(a), 1)], [round(p[1], 1), round(p[1] + 90 * math.sin(a), 1)]])
+    polys = [np.asarray(net.cell_polygon(c), float) for c in SN.centre_cells(net)]
+    top = dict(sites=dict(x=_f(sites[:, 0], 1), y=_f(sites[:, 1], 1)), trps=arrows,
+               sectors=[[_f(np.r_[p[:, 0], p[0, 0]], 1), _f(np.r_[p[:, 1], p[0, 1]], 1)] for p in polys],
+               found=_sn_points(T[sorted(hit_t)]), missed=_sn_points(T[[j for j in range(len(T)) if j not in hit_t]]),
+               false=_sn_points(O[[i for i in range(len(O)) if i not in hit_o]]))
+    # range-Doppler map (beam maximum over the receive beams) of the TRP that sees the most targets
+    ci = max(d0.maps, key=lambda c: (d0.maps[c][2], -c))
+    Tm, thr, _ = d0.maps[ci]
+    p_trp = pos[ci]
+    mine = T if trps != "single" else T[SN._in_polygon(T[:, :2], np.asarray(net.cell_polygon(ci), float))] if len(T) else T
+    rng_t = np.linalg.norm(mine - p_trp, axis=1) if len(mine) else np.zeros(0)
+    vel = {tuple(np.round(t.position, 6)): np.asarray(t.velocity, float) for t in d0.targets}
+    vr_t = [float((m - p_trp) @ vel[tuple(np.round(m, 6))] / max(np.linalg.norm(m - p_trp), 1e-9)) for m in mine]
+    vmax = cfg.max_radial_speed
+    vr_w = [((v + vmax) % (2 * vmax)) - vmax for v in vr_t]
+    rb, vb = cfg.range_bin_m, cfg.velocity_bin
+    R, M = Tm.shape
+    r_show = max(300.0, math.ceil((float(rng_t.max()) if rng_t.size else 300.0) / 100.0 + 0.6) * 100.0)
+    nr = int(min(R, math.ceil(r_show / rb)))
+    g = int(max(1, math.ceil(nr / 120)))
+    nr = (nr // g) * g
+    pooled = Tm[:nr].reshape(nr // g, g, M).max(axis=1)
+    signed = (np.arange(M) + M // 2) % M - M // 2
+    vr = -signed * vb
+    order = np.argsort(vr, kind="stable")
+    z = 10 * np.log10(np.maximum(pooled[:, order] / thr, 1e-3))
+    z = np.clip(z, -20.0, 25.0)
+    rd = dict(trp=int(ci), z=[_f(row, 1) for row in z], x=_f(vr[order], 2), y=_f((np.arange(nr // g) + 0.5) * g * rb, 1),
+              targets=dict(x=_f(vr_w, 2), y=_f(rng_t, 1)), n_targets=int(len(mine)), threshold_db=round(10 * math.log10(thr), 1))
+    errs = dict(h=dict(zip(("x", "y"), _cdf(res._cat("h_err"), 40))) if res._cat("h_err").size else None,
+                v=dict(zip(("x", "y"), _cdf(res._cat("v_err"), 40))) if res._cat("v_err").size else None,
+                vel=dict(zip(("x", "y"), _cdf(res._cat("vel_err"), 40))) if res._cat("vel_err").size else None)
+    per_drop = [dict(targets=d.n_targets, objects=d.n_objects, missed=d.n_missed, false=d.n_false) for d in runs]
+    out = dict(version=propagon.__version__, system_version=ps.__version__, power=power, trps=trps, tx_beam=tx_beam,
+               drops=n, n_trps=len(sim.trps), case=("1" if power > 45 else "2") + ("-4" if trps == "single" else "-1"),
+               summary=s, objectives=res.meets_objectives(), top=top, rd=rd, errors=errs, per_drop=per_drop,
+               resource_ratio=round(100 * cfg.resource_ratio, 1), range_bin_m=round(rb, 3), velocity_bin=round(vb, 3),
+               max_radial_speed=round(vmax, 1))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+# Calibrated FTP model 3 arrival rates (files/s per user) for the target resource utilization, from the
+# 80,000-slot runs of examples/system/10_satellite.py (seed 1, docs/system-satellite.json of the simulator)
+ST_RATES = {"6-20-full": 0.68043, "6-20-load": 1.51345, "6-50-full": 1.67983, "6-50-load": 2.21279, "7-20-full": 0.63088, "7-20-load": 0.81521, "7-50-full": 1.55332, "7-50-load": 1.8092, "9-20-full": 0.04614, "9-20-load": 0.10998, "9-50-full": 0.11809, "9-50-load": 0.17833, "10-20-full": 0.05179, "10-20-load": 0.07744, "10-50-full": 0.14169, "10-50-load": 0.18717, "14-20-full": 0.04427, "14-20-load": 0.10906, "14-50-full": 0.11668, "14-50-load": 0.17841, "15-20-full": 0.05201, "15-20-load": 0.07401, "15-50-full": 0.14022, "15-50-load": 0.1839}
+
+
+def satellite(case=9, ru=20, interference="load", slots=20000, seed=1):
+    """One satellite with 19 beams and wrap tiers (TR 38.821 Sec. 6.1.1):
+    10 users per beam, TR 38.811 rural channel, FTP model 3 at a target
+    resource utilization, proportional fair, CSI and HARQ feedback one round
+    trip late; Huawei's UE throughput of TR 38.821 Table 6.1.1.3-1 next to it."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import satellite as SA
+    case = int(case) if int(case) in (6, 7, 9, 10, 14, 15) else 9
+    ru = 50 if int(ru) >= 35 else 20
+    interference = interference if interference in ("load", "full") else "load"
+    slots = int(max(2000, min(int(slots), 80000)))
+    cfg = SA.SatelliteConfig(case=case, resource_utilization=ru / 100.0, interference=interference, n_slots=slots)
+    sim = SA.SatelliteSimulation(cfg, seed=int(seed))
+    rate = ST_RATES.get(f"{case}-{ru}-{interference}") or sim.initial_rate()
+    r = sim.run(rate=rate)
+    s = r.summary()
+    ref = [float(v) for v in SA.reference_38821_sls(case, ru)]
+    m = sim.sinr_map(41, aspect=1.76)
+    x, y = np.asarray(m["x_km"], float), np.asarray(m["y_km"], float)
+    sinr_map = dict(z=[_f(row, 1) for row in m["sinr_db"]], x=_f(x, 1), y=_f(y, 1),
+                    polys=_boundaries(np.asarray(m["beam"]), x, y),
+                    beams=dict(x=_f(m["beam_km"][:, 0], 1), y=_f(m["beam_km"][:, 1], 1)))
+    st = dict(cfg.study)
+    served = np.asarray(r.served_mbps, float)
+    upt = np.asarray(r.upt_mbps, float)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, case=case, ru_target=ru, interference=interference,
+               slots=slots, seed=int(seed), rate=round(float(rate), 5), calibrated=f"{case}-{ru}-{interference}" in ST_RATES,
+               orbit=cfg.orbit, band=cfg.band, terminal=cfg.terminal, frf=cfg.frf, bandwidth_mhz=float(cfg.bandwidth),
+               scs_khz=float(cfg.scs), n_prb=int(cfg.n_prb), rtt_ms=round(cfg.rtt * 1e3, 2), harq=int(cfg.n_processes),
+               duration_s=round(float(r.duration_s), 3), n_users=int(sim.U), n_beams=int(sim.n_inner),
+               summary=s, reference=ref, elevation_deg=float(st.get("elevation_deg", 90.0)),
+               served=dict(zip(("x", "y"), _cdf(served, 50))), upt=dict(zip(("x", "y"), _cdf(upt, 50))) if upt.size else None,
+               geometry=dict(zip(("x", "y"), _cdf(np.asarray(r.geometry_sinr_db, float), 50))), map=sinr_map)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)

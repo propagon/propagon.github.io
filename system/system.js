@@ -519,3 +519,107 @@ runner('dx-run', async () => {
     `${r.frame === 'dynamic' ? `; flexible slots decided ${{ cell: 'by every cell alone', site: 'per site', network: 'for the whole network' }[r.coord]}` : ''}. ` +
     `Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// ---- System 2.0, module 4: ISAC and satellite networks ----
+// TR 38.765 evaluation (examples/system/09_sensing.py, docs/system-sensing.json of the simulator, System 2.0.0):
+// Propagon in the four baseline configurations (100 or 50 drops) next to the lowest and highest company result
+// of the same TR case (missed detection and false alarms in %, errors at 90 % in m and m/s).
+const SN_EVAL = {"cases":["Baseline 1 (52 dBm), one TRP","Baseline 1, 9 TRPs","Baseline 2 (37 dBm), one TRP","Baseline 2, 9 TRPs"],"tr":["1-4","1-1","2-4","2-1"],"h":{"propagon":[2.04,0.838,4.642,2.854],"min":[0.87,0.365,0.996,0.58],"max":[11.1,2.01,2.71,4.84]},"v":{"propagon":[0.661,0.377,1.61,1.524],"min":[0.542,0.404,0.65,0.661],"max":[7.1,1.64,2.48,3.75]},"vel":{"propagon":[0.12,0.616,0.121,0.905],"min":[0.12,0.35,0.25,0.44],"max":[4.63,56.28,0.518,49.44]},"md":{"propagon":[13.467,0.4,25.2,9.2],"min":[3.7,1.01,12.6,3.06],"max":[23.05,4.32,23.0,10.0]},"fa2":{"propagon":[20.263,0.133,15.232,0.962],"min":[0.17,0.0,0.0,1.12],"max":[79.0,4.73,32.13,3.94]},"n":[20,8,5,6],"drops":[100,50,100,50]};
+const nanJoin = parts => { const x = [], y = []; parts.forEach(([px, py], i) => { if (i) { x.push(NaN); y.push(NaN); } x.push(...px); y.push(...py); }); return { x, y }; };
+const usSync = () => { if ($('us-trp').value === 'multiple' && num('us-drops') > 1) $('us-drops').value = '1'; };
+$('us-trp').addEventListener('change', usSync);
+runner('us-run', async () => {
+  const r = await sysCall('uav_sensing', { power: num('us-power'), trps: $('us-trp').value, tx_beam: $('us-tx').value,
+    drops: num('us-drops'), seed: num('us-seed') });
+  const S = r.summary, E = SN_EVAL, k = E.tr.indexOf(r.case);
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const span = (m, d) => k < 0 ? '' : ` (companies ${f(E[m].min[k], d)} to ${f(E[m].max[k], d)})`;
+  kpi('us-kpi', [[f(100 * S.missed_detection, 1) + ' %', 'missed detection' + span('md', 1)],
+    [f(100 * S.false_alarm_2, 1) + ' %', 'false alarms, type 2' + span('fa2', 1)],
+    [f(S.horizontal_90, 2) + ' m', 'horizontal error at 90 %' + span('h', 2)],
+    [f(S.vertical_90, 2) + ' m', 'vertical error at 90 %' + span('v', 2)],
+    [f(S.velocity_90, 2) + ' m/s', (S.velocity_kind === 'radial' ? 'radial ' : '') + 'velocity error at 90 %' + span('vel', 2)],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  // top view of the first drop
+  const T = r.top, W = 486 / 278;
+  const ext = r.trps === 'single' ? Math.max(...T.sectors.flatMap(([x, y]) => [...x.map(Math.abs), ...y.map(v => Math.abs(v) * W)])) + 60
+                                  : Math.max(...T.sites.x.map(Math.abs), ...T.sites.y.map(v => Math.abs(v) * W)) + 90;
+  const inX = x => Math.abs(x) <= ext, inY = y => Math.abs(y) <= ext / W;
+  const sx = [], sy = []; T.sites.x.forEach((x, i) => { if (inX(x) && inY(T.sites.y[i])) { sx.push(x); sy.push(T.sites.y[i]); } });
+  const ser = [{ name: 'Centre-site sectors', ...nanJoin(T.sectors), color: grey },
+    { name: `TRPs used (${r.n_trps}) and their boresight`, ...nanJoin(T.trps), color: '#ffffff' },
+    { name: 'Sites', ...mbDots(sx, sy), markers: true, color: '#ffffff' },
+    { name: `UAVs detected (${T.found.x.length})`, ...mbDots(T.found.x, T.found.y), markers: true, color: green }];
+  if (T.missed.x.length) ser.push({ name: `UAVs missed (${T.missed.x.length})`, ...mbDots(T.missed.x, T.missed.y), markers: true, color: orange });
+  if (T.false.x.length) ser.push({ name: `False objects (${T.false.x.length})`, ...mbDots(T.false.x, T.false.y), markers: true, color: purple });
+  $('us-t1').textContent = `Drop 1, top view: ${r.per_drop[0].targets} UAVs at 25 to 300 m, ${r.per_drop[0].objects} objects reported`;
+  lineChart($('us-c1'), { xLabel: 'x (m)', yLabel: 'y (m)', unit: 'm', xRange: [-ext, ext], yRange: [-ext / W, ext / W], directLabels: false, series: ser });
+  const D = r.rd;
+  $('us-t2').textContent = `Drop 1, TRP ${D.trp + 1}: range-Doppler map of the strongest receive beam, dB over the detection threshold (zero Doppler removed)`;
+  heatmap($('us-c2'), { z: D.z, x: D.x, y: D.y, lo: -20, hi: 25, unit: 'dB', xLabel: 'Radial velocity (m/s)', yLabel: 'Range (m)',
+    points: { x: D.targets.x, y: D.targets.y, name: `True UAVs (${D.n_targets})` } });
+  const c3 = [];
+  if (r.errors.h) c3.push({ name: 'Horizontal', x: r.errors.h.x, y: r.errors.h.y, color: blue });
+  if (r.errors.v) c3.push({ name: 'Vertical', x: r.errors.v.x, y: r.errors.v.y, color: green });
+  if (k >= 0) { c3.push({ name: 'Companies, horizontal at 90 %', x: [E.h.min[k], E.h.max[k]], y: [0.9, 0.9], color: grey });
+    c3.push({ name: 'Companies, vertical at 90 %', x: [E.v.min[k], E.v.max[k]], y: [0.88, 0.88], color: grey, dash: true }); }
+  if (c3.length) lineChart($('us-c3'), { xLabel: 'Position error of the detected UAVs (m)', yLabel: 'CDF', unit: 'm', yRange: [0, 1], directLabels: false, series: c3 });
+  else $('us-c3').innerHTML = '<p class="tick">No UAV was detected in this run.</p>';
+  const kk = E.cases.map((_, i) => i + 1), km = kk.map(x => x - 0.15), kf = kk.map(x => x + 0.15), clip = v => Math.max(v, 0.1);
+  lineChart($('us-c4'), { xLabel: E.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Probability (%)', unit: '%', yLog: true,
+    xRange: [0.4, kk.length + 0.6], yRange: [0.1, 100], directLabels: false, series: [
+      { name: 'Company range', ...mbBars([...km, ...kf], [...E.md.min, ...E.fa2.min].map(clip), [...E.md.max, ...E.fa2.max]), color: grey },
+      { name: 'Propagon, missed detection', ...mbDots(km, E.md.propagon.map(clip)), markers: true, color: orange },
+      { name: 'Propagon, false alarms (type 2)', ...mbDots(kf, E.fa2.propagon.map(clip)), markers: true, color: purple }] });
+  const tx = { 'quasi-omni': 'one wide 120° × 90° beam', element: 'one antenna element', txru: 'one TXRU sub-array' }[r.tx_beam];
+  $('us-src').textContent = `TR 38.765 UAV detection by gNB monostatic sensing, ${r.power > 45 ? 'baseline 1' : 'baseline 2'} (TR case ${r.case}): ` +
+    `7 sites × 3 sectors, UMa-AV, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, ${r.power} dBm, antenna configuration A (8 × 8 × 2 elements, 4 × 8 TXRUs per polarization); ` +
+    `five small UAVs (RCS model 1) per sector of the centre site, 0 to 180 km/h; TR 38.901 target channels with the TR 36.777 aerial links. ` +
+    `Sensing: one symbol per slot on every second subcarrier (${r.resource_ratio} % of the resources) over 40 ms, Tx beam: ${tx}; ` +
+    `range bins ${r.range_bin_m} m, velocity bins ${r.velocity_bin} m/s, unambiguous to ±${r.max_radial_speed} m/s. ` +
+    `${r.trps === 'single' ? 'Each UAV is seen by its own sector only (TRP option 1)' : 'The 9 TRPs around the centre site see every UAV; an object needs two of them within 10 m (option 2)'}; ` +
+    `${r.drops} drop${r.drops > 1 ? 's' : ''} of 15 UAVs, seed ${num('us-seed')}: a small sample (the full evaluation uses 100 drops). Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+// TR 38.821 system-level evaluation (examples/system/10_satellite.py, docs/system-satellite.json of the simulator):
+// median UE throughput of Propagon over Huawei's (Table 6.1.1.3-1) for the eight study cases, 80,000 slots per run.
+const SAT_EVAL = {"cases":["1: GEO Ka FRF 1","2: GEO Ka FRF 3","6: LEO-600 Ka FRF 1","7: LEO-600 Ka FRF 3","9: LEO-600 S FRF 1","10: LEO-600 S FRF 3","14: LEO-1200 S FRF 1","15: LEO-1200 S FRF 3"],"load20":[1.893,1.129,1.546,1.151,1.452,2.0,1.5,1.579],"ru_load20":[15.9,16.0,21.2,19.8,23.4,22.8,25.8,20.5],"load50":[0.927,0.724,0.917,0.979,0.984,1.293,0.932,1.25],"ru_load50":[40.6,35.7,57.6,49.8,56.6,52.7,57.6,52.7],"full20":[0.889,0.976,0.686,0.863,0.645,1.333,0.5,1.053],"ru_full20":[16.0,15.9,21.9,21.7,21.0,20.6,19.2,18.9],"full50":[0.657,0.784,0.678,0.826,0.608,0.948,0.614,0.917],"ru_full50":[39.0,39.2,51.2,51.2,53.9,50.0,52.9,49.6],"huawei20":[2.7,2.05,4.08,2.78,0.31,0.15,0.3,0.19],"huawei50":[8.53,6.61,10.03,7.75,0.74,0.58,0.78,0.6],"within":{"load":[34,48],"full":[33,48]}};
+runner('st-run', async () => {
+  const r = await sysCall('satellite', { case: num('st-sc'), ru: num('st-load'), interference: $('st-int').value,
+    slots: num('st-slots'), seed: num('st-seed') });
+  const S = r.summary, H = r.reference;
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d), dm = H[1] < 1 ? 2 : 1;
+  kpi('st-kpi', [[f(100 * S.ru, 0) + ' %', `resource utilization (target ${r.ru_target} %)`],
+    [f(S.served_mbps[1], dm) + ' Mbit/s', `median UE throughput (Huawei ${H[1]} Mbit/s)`],
+    [f(S.ue_upt_mbps[1], 1) + ' Mbit/s', 'median throughput per file'],
+    [f(100 * S.first_bler, 0) + ' %', `first transmissions failed (${f(100 * S.residual_bler, 1)} % after HARQ)`],
+    [f(S.se_used, 2) + ' bit/s/Hz', 'spectral efficiency of the used resources'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const M = r.map;
+  $('st-t1').textContent = `Study case ${r.case}: geometry SINR over the ${r.n_beams} beams (every beam on, line of sight)`;
+  heatmap($('st-c1'), { z: M.z, x: M.x, y: M.y, unit: 'dB', xLabel: 'Ground offset east (km)', yLabel: 'Ground offset north (km)',
+    polys: M.polys, points: { x: M.beams.x, y: M.beams.y, name: 'Beam centres' }, nullLabel: 'outer tiers (interference only)' });
+  lineChart($('st-c2'), { xLabel: 'UE throughput: bits delivered per user over the run (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false,
+    series: [{ name: `Propagon, ${r.slots.toLocaleString('en-US')} slots (${r.duration_s} s)`, x: r.served.x, y: r.served.y, color: blue },
+             { name: 'Huawei, TR 38.821 Table 6.1.1.3-1 (5, 50, 95 %)', ...mbDots(H, [0.05, 0.5, 0.95]), markers: true, color: orange }] });
+  if (r.upt) lineChart($('st-c3'), { xLabel: 'File size over delivery time, per file (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1],
+    series: [{ name: 'Per-file throughput', x: r.upt.x, y: r.upt.y, color: green }] });
+  else $('st-c3').innerHTML = '<p class="tick">No file was completed in this run: try more slots.</p>';
+  const E = SAT_EVAL, kk = E.cases.map((_, i) => i + 1), off = [-0.24, -0.08, 0.08, 0.24];
+  lineChart($('st-c4'), { xLabel: '1-2 GEO Ka, 3-4 LEO-600 Ka, 5-6 LEO-600 S, 7-8 LEO-1200 S; odd: reuse 1, even: reuse 3', yLabel: 'Median UE throughput, Propagon / Huawei', unit: '', xRange: [0.4, kk.length + 0.6], yRange: [0, 2.2],
+    directLabels: false, areas: [{ x: [0.4, kk.length + 0.6, kk.length + 0.6, 0.4], y: [1 / 1.5, 1 / 1.5, 1.5, 1.5], color: grey, name: 'Within a factor of 1.5' }],
+    series: [{ name: 'Load-following interference, 20 % RU', ...mbDots(kk.map(x => x + off[0]), E.load20), markers: true, color: blue },
+             { name: 'Load-following, 50 % RU', ...mbDots(kk.map(x => x + off[1]), E.load50), markers: true, color: green },
+             { name: 'Every beam always on, 20 % RU', ...mbDots(kk.map(x => x + off[2]), E.full20), markers: true, color: orange },
+             { name: 'Always on, 50 % RU', ...mbDots(kk.map(x => x + off[3]), E.full50), markers: true, color: purple }] });
+  const intf = r.interference === 'load' ? 'other beams interfere in the slots and on the PRBs they use' : 'every beam always transmits';
+  $('st-src').textContent = `TR 38.821 study case ${r.case}: ${r.orbit} (satellite at ${r.elevation_deg}° elevation), ${r.band} band, ${r.terminal.toLowerCase()} terminals, ` +
+    `frequency reuse ${r.frf}; ${r.n_beams} beams with ${r.bandwidth_mhz} MHz each at ${r.scs_khz} kHz (${r.n_prb} PRBs), surrounded by tiers of beams that only interfere; ` +
+    `${r.n_users} users (10 per beam), TR 38.811 rural channel with shadowing, clutter loss and fast fading; FTP model 3 (0.5 Mbyte files) at ${r.rate.toPrecision(3)} files/s per user` +
+    `${r.calibrated ? ' (calibrated for the target RU over 80,000 slots, seed 1)' : ''}; proportional fair, one user per beam and slot; ${intf}. ` +
+    `CSI and HARQ feedback arrive one round trip (${r.rtt_ms} ms) plus 4 slots late; ${r.harq} HARQ processes, chase combining. ` +
+    `Huawei's values come from runs of 80,000 slots: a shorter run gives fewer files per user and a wider spread of the UE throughput, so compare medians, or run 80,000 slots. ` +
+    `Seed ${r.seed}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
