@@ -73,6 +73,24 @@ channel estimation, centralized (MMSE, P-MMSE, P-RZF, MR) and distributed
 (L-MMSE, LP-MMSE, MR with optimal, nearly optimal or no large-scale fading
 decoding) uplink, downlink precoding with fractional power allocation, the
 closed forms for MR and the small-cell benchmark.
+
+System 2.0, module 3 (duplex evolution and cross-link interference):
+:mod:`propagon.system.duplex` builds the deployments of TR 38.858 (NR duplex
+evolution: urban macro with clustered users, indoor office; clover-leaf
+hexagonal cells with ``Network.hexagonal(rotation=30)``), the gNB-gNB and
+UE-UE coupling links (:func:`gnb_gnb_links`, :func:`ue_ue_links`) and the
+3GPP calibration of those links against the companies of R1-2304212
+(:func:`calibrate_38858`, :func:`reference_38858`).
+:class:`DuplexSimulation` (:mod:`propagon.system.duplex_sim`) runs downlink
+and uplink in one slot loop with legacy TDD, subband full duplex
+(:class:`FrameConfig`: the SBFD alternatives of TR 38.858 Annex A.7) or
+dynamic TDD, every cross-link interference type of Annex A.2
+(:class:`CLIConfig`: self-interference, co-site and inter-site gNB-gNB CLI,
+UE-UE CLI with in-band emission, piecewise noise figure), SU-MIMO rank
+adaptation in both directions and the UPT, latency and resource utilization
+metrics of Annex A.4 (:class:`DuplexResult`); :func:`compare_sbfd` puts the
+SBFD gains next to every company's result of the TR 38.858 Annex B
+workbook (:func:`reference_sbfd`, :func:`sbfd_range`).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -108,4 +126,12 @@ from . import cellfree  # noqa: F401
 from .cellfree import (CellFreeEvaluation, CellFreeNetwork, assign_pilots_and_clusters,  # noqa: F401
                        cellfree_network, local_scattering_R)
 
-__version__ = "1.2.0"
+from . import duplex  # noqa: F401
+from .duplex import (CAL_CASES as DUPLEX_CASES, DuplexCalibration, GnbLinks, UeLinks, calibrate_38858,  # noqa: F401
+                     cluster_drop, drop_38858, gnb_gnb_links, network_38858, reference_38858, reference_sbfd,
+                     sbfd_range, ue_ue_links, uniform_drop)
+from . import duplex_sim  # noqa: F401
+from .duplex_sim import (SBFD_ALTS, SBFD_LOADS, CLIConfig, DuplexResult, DuplexSimulation, FrameConfig,  # noqa: F401
+                         compare_sbfd, ftp3_traffic, ibe_db, sbfd_scenario, upt_metrics)
+
+__version__ = "1.3.0"

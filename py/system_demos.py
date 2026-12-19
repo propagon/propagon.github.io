@@ -3,6 +3,7 @@
 Each returns plain Python lists/dicts for the page's charts. They run the real
 ``propagon.system`` package in the browser (Pyodide); nothing is precomputed.
 """
+import math
 import time
 import warnings
 
@@ -704,3 +705,103 @@ def cellfree(aps="100x4", ues=40, pilots=10, layout="grid", n_real=40, seed=1):
     out["p10_gain_percent"] = round(100 * (np.percentile(gain, 10) / max(np.percentile(small, 10), 1e-9) - 1), 1)
     out["ms"] = round((time.time() - t0) * 1e3)
     return out
+
+
+DX_FRAMES = {"sbfd1": (1, "SBFD Alt 1: DXXXU"), "sbfd2": (2, "SBFD Alt 2: XXXXU"), "sbfd3": (3, "SBFD Alt 3: XXXXU"),
+             "sbfd4": (4, "SBFD Alt 4: XXXXX"), "dynamic": (None, "Dynamic TDD: DFFFU")}
+
+
+def _dx_grid(r, sim, cell, n_show):
+    """Resource grid of one cell: per PRB (rows) and slot (columns) 0 guard, 1 DL idle, 2 DL data,
+    3 UL idle, 4 UL data, for the ``n_show`` slots (from a frame start) that carry the most data,
+    in both directions where a window has both. Returns (grid, first slot)."""
+    region = np.repeat(np.asarray(sim.region), sim.rbg_prb)                  # per PRB
+    rbg = np.repeat(np.arange(len(sim.rbg_prb)), sim.rbg_prb)
+    g_dl = np.asarray(r.dl.grid[cell])[:, rbg]                               # (slots, PRBs): UE or -1
+    g_ul = np.asarray(r.ul.grid[cell])[:, rbg]
+    n_slots = g_dl.shape[0]
+    z = np.zeros((len(rbg), n_slots), int)
+    for n in range(n_slots):
+        k = r.kinds[n, cell]
+        if k in "DS":
+            col = np.where(g_dl[n] >= 0, 2, 1)
+        elif k == "U":
+            col = np.where(g_ul[n] >= 0, 4, 3)
+        else:                                                                # X: subbands
+            col = np.where(region == "G", 0, np.where(region == "U", np.where(g_ul[n] >= 0, 4, 3),
+                                                      np.where(g_dl[n] >= 0, 2, 1)))
+        z[:, n] = col
+    n_show = min(n_show, n_slots)
+    dl, ul = (z == 2).sum(0), (z == 4).sum(0)
+    period = len(sim.frames[cell].pattern)
+
+    def score(a):
+        d, u = int(dl[a:a + n_show].sum()), int(ul[a:a + n_show].sum())
+        return (d > 0 and u > 0, d + u)
+    a = max(range(0, n_slots - n_show + 1, period), key=score)
+    return [[int(v) for v in row] for row in z[:, a:a + n_show]], int(a)
+
+
+def _finite(x):
+    """NaN and infinity (no packet of a direction finished, for example) become None, so the
+    result is valid JSON."""
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    if isinstance(x, (float, np.floating)):
+        return float(x) if math.isfinite(x) else None
+    return x
+
+
+def duplex(frame="sbfd2", load="medium", cli="all", coord="cell", ues_per_cell=2, slots=200, seed=1):
+    """Legacy TDD {DDDSU} against SBFD (TR 38.858 Alt 1 to 4) or dynamic TDD
+    with the same users, channels and FTP model 3 packets in both directions:
+    the TR 38.858 urban macro deployment (21 cells, 4 GHz, 100 MHz at 30 kHz)
+    with gNB self-interference, gNB-gNB and UE-UE cross-link interference;
+    ``coord``: who decides the direction of the dynamic TDD flexible slots
+    (``"cell"``, ``"site"`` or ``"network"``)."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import duplex_sim as DS
+    frame = frame if frame in DX_FRAMES else "sbfd2"
+    load = load if load in ("low", "medium", "high") else "medium"
+    coord = coord if coord in ("cell", "site", "network") else "cell"
+    n = int(max(1, min(int(ues_per_cell), 4)))
+    slots = int(max(100, min(int(slots), 400)))
+    sc = DS.sbfd_scenario("UMa-FR1", per_cell=n, seed=int(seed))
+    rdl, rul = DS.SBFD_LOADS["UMa-FR1"][load]
+    pk = DS.ftp3_traffic(len(sc["lb"].ues), slots * 0.5e-3, rdl * 20 / n, rul * 20 / n, seed=int(seed) + 1)
+    cfg = {"all": DS.CLIConfig(), "no-ue": DS.CLIConfig(ue_ue=False), "none": DS.CLIConfig.none()}.get(cli, DS.CLIConfig())
+    alt, name = DX_FRAMES[frame]
+    f = DS.FrameConfig.sbfd(alt) if alt else DS.FrameConfig.dynamic("DFFFU")
+    ref = DS.FrameConfig.legacy(alt) if alt else DS.FrameConfig.tdd()
+    # the cell with the most users shows its resource grid
+    counts = np.bincount(sc["lb"].serving, minlength=sc["lb"].network.n_cells)
+    cell = int(np.argmax(counts))
+    kw = dict(traffic=pk, n_slots=slots, seed=int(seed) + 2, samples_per_rbg=1, record_cells=(cell,), **sc)
+    runs = {}
+    for key, fr in (("tdd", ref), ("new", f)):
+        sim = DS.DuplexSimulation(frame=fr, cli=cfg, flex_group=coord, **kw)
+        r = sim.run()
+        s = r.summary()
+        lat = r.latency("UL")["packet"] * 1e3
+        lat_dl = r.latency("DL")["packet"] * 1e3
+        runs[key] = dict(name=fr.name, summary={d: dict(upt=s[d]["average_upt_mbps"], latency=s[d]["latency_ms"],
+                                                         ru=s[d]["ru_type2"], packets=s[d]["packets"],
+                                                         unfinished=s[d]["unfinished_rate"], bler=s[d]["initial_bler"])
+                                               for d in ("DL", "UL")},
+                         ul_latency=dict(zip(("x", "y"), _cdf(lat, 40))) if lat.size else None,
+                         dl_latency=dict(zip(("x", "y"), _cdf(lat_dl, 40))) if lat_dl.size else None,
+                         cli={k[:-4]: (None if v is None else round(v, 1)) for k, v in r.cli.items() if k.endswith("_dbm")},
+                         ratios={k: round(100 * v, 2) for k, v in fr.ratios(sim.nprb).items()} if "F" not in fr.pattern else None)
+        if key == "new":
+            runs[key]["grid"], runs[key]["grid_start"] = _dx_grid(r, sim, cell, 40)
+    noise = DS.thermal_noise_dbm(12 * 30e3, 0.0)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, frame=frame, frame_name=name, load=load,
+               cli=cli, coord=coord, ues_per_cell=n, n_ues=len(sc["lb"].ues), n_cells=int(sc["lb"].network.n_cells),
+               slots=slots, cell=cell, users_in_cell=int(counts[cell]),
+               rates=dict(dl=round(rdl * 20 / n, 2), ul=round(rul * 20 / n, 2)),
+               noise_bs_dbm=round(noise + 5.0, 1), noise_ue_dbm=round(noise + 9.0, 1), runs=runs)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)

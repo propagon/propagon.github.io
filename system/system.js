@@ -463,3 +463,59 @@ runner('cf-run', async () => {
     `${r.n_real} channel realizations, one drop, seed ${num('cf-seed')}. Distributed uplink with the nearly optimal large-scale fading decoding (n-opt LSFD). ` +
     `Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// TR 38.858 SBFD evaluation: mean Average-UPT gain of SBFD Alt 2 and Alt 4 over legacy TDD at the three loads,
+// Propagon (examples/system/08_duplex.py, docs/system-duplex.json of the simulator, System 1.3.0) next to the
+// minimum, median and maximum of the companies' results in the TR 38.858 Annex B.2 workbook (packet option 2)
+const DX_EVAL = {"cases":["Alt 2 low","Alt 2 medium","Alt 2 high","Alt 4 low","Alt 4 medium","Alt 4 high"],"dl":{"min":[-43.7,-60.1,-81.7,-38.5,-66.1,-72.2],"median":[-27.9,-36.7,-49.2,-16.9,-30.0,-33.1],"max":[-1.7,-5.2,-5.5,3.9,1.8,0.8],"propagon":[-11.3,-21.6,-43.5,9.9,2.2,-20.2]},"ul":{"min":[-27.2,-46.7,-48.3,-68.2,-97.0,-99.9],"median":[62.4,47.7,33.4,19.6,-10.0,-37.1],"max":[147.7,138.9,133.9,102.4,93.5,88.6],"propagon":[113.6,108.7,133.8,56.9,41.5,37.2]},"yRange":[-125,175]};
+const dxSync = () => { $('dx-coord').disabled = $('dx-frame').value !== 'dynamic'; };
+$('dx-frame').addEventListener('change', dxSync); dxSync();
+runner('dx-run', async () => {
+  const r = await sysCall('duplex', { frame: $('dx-frame').value, load: $('dx-load').value, cli: $('dx-int').value,
+    coord: $('dx-coord').value, ues_per_cell: num('dx-n'), slots: num('dx-slots'), seed: num('dx-seed') });
+  const T = r.runs.tdd, N = r.runs.new, sT = T.summary, sN = N.summary;
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const f1 = (v, d = 1) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const gain = (a, b) => (a == null || b == null || !isFinite(a) || !(b > 0)) ? '' : ` (${a >= b ? '+' : ''}${Math.round(100 * (a / b - 1))} % against TDD)`;
+  kpi('dx-kpi', [
+    [f1(sN.DL.upt.mean, 0) + ' Mbit/s', 'downlink user perceived throughput' + gain(sN.DL.upt.mean, sT.DL.upt.mean)],
+    [f1(sN.UL.upt.mean) + ' Mbit/s', 'uplink user perceived throughput' + gain(sN.UL.upt.mean, sT.UL.upt.mean)],
+    [f1(sN.UL.latency.mean) + ' ms', `uplink packet latency (TDD ${f1(sT.UL.latency.mean)} ms)`],
+    [f1(100 * sN.DL.ru, 0) + ' / ' + f1(100 * sN.UL.ru, 0) + ' %', `downlink / uplink resource use (TDD ${f1(100 * sT.DL.ru, 0)} / ${f1(100 * sT.UL.ru, 0)} %)`],
+    [N.cli.si != null ? f1(N.cli.si) + ' dBm' : 'none', `self-interference per uplink PRB (noise ${r.noise_bs_dbm} dBm)`],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const G = N.grid, g0 = N.grid_start || 0, xs = G[0].map((_, i) => g0 + i + 1), ys = G.map((_, i) => i);
+  $('dx-t1').textContent = `Cell ${r.cell + 1} (${r.users_in_cell} users), ${N.name}: resource grid, slots ${g0 + 1} to ${g0 + xs.length}`;
+  heatmap($('dx-c1'), { z: G, x: xs, y: ys, lo: 0, hi: 4, palette: [[58, 63, 71], [36, 58, 92], [51, 140, 237], [28, 74, 60], [0, 168, 136]],
+    categories: ['Guard band', 'DL idle', 'DL data', 'UL idle', 'UL data'], xLabel: 'Slot', yLabel: 'PRB' });
+  const lat = [];
+  if (T.ul_latency) lat.push({ name: T.name, x: T.ul_latency.x, y: T.ul_latency.y, color: orange });
+  if (N.ul_latency) lat.push({ name: N.name, x: N.ul_latency.x, y: N.ul_latency.y, color: blue });
+  if (lat.length) lineChart($('dx-c2'), { xLabel: 'Uplink packet latency, delivered packets (ms)', yLabel: 'CDF', unit: 'ms', yRange: [0, 1], directLabels: false, series: lat });
+  else $('dx-c2').innerHTML = '<p class="tick">No uplink packet was delivered in this run: try more slots or a higher load.</p>';
+  const keys = [['si', 'self-interference'], ['co_site', 'co-site CLI'], ['inter_site', 'inter-site CLI'], ['ul_interference', 'other cells\u2019 uplink'], ['ue_ue', 'UE-UE CLI']];
+  const vals = keys.map(([k]) => N.cli[k]), kk = [], vv = [];
+  vals.forEach((v, i) => { if (v != null && isFinite(v)) { kk.push(i + 1); vv.push(v); } });
+  const lo = Math.floor((Math.min(r.noise_bs_dbm, ...vv) - 20) / 10) * 10, hi = Math.ceil((Math.max(r.noise_ue_dbm, ...vv) + 8) / 10) * 10;
+  lineChart($('dx-c3'), { xLabel: keys.map(([, l], i) => `${i + 1}: ${l}`).join(', '), yLabel: 'Mean power per PRB (dBm)', unit: 'dBm',
+    xRange: [0.4, 5.6], yRange: [lo, hi], directLabels: false, series: [
+      { name: N.name, x: kk, y: vv, stems: true, color: blue },
+      { name: 'gNB noise (5 dB noise figure)', x: [0.5, 4.5], y: [r.noise_bs_dbm, r.noise_bs_dbm], color: grey },
+      { name: 'UE noise (9 dB)', x: [4.5, 5.5], y: [r.noise_ue_dbm, r.noise_ue_dbm], color: purple }] });
+  if (DX_EVAL) {
+    const E = DX_EVAL, k = E.cases.map((_, i) => i + 1), kd = k.map(x => x - 0.15), ku = k.map(x => x + 0.15);
+    lineChart($('dx-c4'), { xLabel: E.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Average-UPT gain over legacy TDD (%)', unit: '%',
+      xRange: [0.4, k.length + 0.6], yRange: E.yRange, directLabels: false, series: [
+        { name: 'Company range', ...mbBars([...kd, ...ku], [...E.dl.min, ...E.ul.min], [...E.dl.max, ...E.ul.max]), color: grey },
+        { name: 'Company median', ...mbDots([...kd, ...ku], [...E.dl.median, ...E.ul.median]), markers: true, color: orange },
+        { name: 'Propagon, downlink', ...mbDots(kd, E.dl.propagon), markers: true, color: blue },
+        { name: 'Propagon, uplink', ...mbDots(ku, E.ul.propagon), markers: true, color: green }] });
+  }
+  const cliText = { all: 'every cross-link interference type of TR 38.858 Annex A.2', 'no-ue': 'all cross-link interference but UE-UE', none: 'no cross-link interference' }[r.cli];
+  $('dx-src').textContent = `TR 38.858 urban macro: ${r.n_cells} cells (7 sites with wrap-around, ISD 500 m, clover-leaf cells), 4 GHz, 100 MHz at 30 kHz (273 PRBs), ` +
+    `${r.n_ues} users (${r.ues_per_cell} per cell, clustered as in Annex A.1) with 4 receive and 2 transmit ports; FTP model 3 in both directions ` +
+    `(0.5 / 0.125 Mbyte packets) at ${r.rates.dl} / ${r.rates.ul} packets per user and second, the traffic per cell of the full evaluation's ${r.load} load; ` +
+    `${r.slots} slots of 0.5 ms (${sN.DL.packets} downlink and ${sN.UL.packets} uplink packets); SU-MIMO with rank adaptation, proportional fair; ${cliText}` +
+    `${r.frame === 'dynamic' ? `; flexible slots decided ${{ cell: 'by every cell alone', site: 'per site', network: 'for the whole network' }[r.coord]}` : ''}. ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
