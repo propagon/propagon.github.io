@@ -1,0 +1,23 @@
+<p><code>RayTracer</code> finds the real propagation paths in a <code>Scene</code> and gives each one its full polarization. It is the deterministic part of the map-based hybrid model of TR 38.901 Clause 8.</p>
+<pre><code>import propagon as pg
+scene = pg.from_geojson("chicago.geojson", center=(41.8685, -87.6244), radius_m=300)
+rt = pg.RayTracer(scene, max_depth=2,          # up to 3 reflections
+                  diffraction=True,            # UTD on building corners and roof edges
+                  scattering=True,             # diffuse scattering from rough walls
+                  penetration=False,           # straight path through walls (P.2040 slabs)
+                  roughness=0.002)             # Rayleigh factor for specular reflections
+paths = rt.trace([12, -20, 25], rx_points, fc=28e9)
+paths.kind, paths.delay, paths.a                 # type, delay, 2x2 polarization matrix per path
+paths.gain_db(); paths.delay_spread(); paths.los(); paths.summary()
+ch = paths.to_channel(tx_array=pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp"),
+                      rx_index=[0])[0]          # a Channel: frequency_response, impulse_response
+cov = rt.coverage([12, -20, 25], x, y, z=1.5, fc=28e9)   # gain, LOS, path count, delay spread maps
+pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</code></pre>
+      <ul>
+        <li><strong>Reflections.</strong> Exact image method on walls, roofs, mesh faces and the ground, with every segment checked for blockage. All faces are tried for single bounces. Sequences of two or three bounces come from a shoot-and-bounce launch, plus every wall-ground pair. Fresnel coefficients come from the face material (ITU-R P.2040 eq. 31-32), split into TE and TM.</li>
+        <li><strong>Diffraction.</strong> Uniform theory of diffraction (Kouyoumjian and Pathak) with Luebbers' coefficients for lossy wedges, on convex building corners and roof edges, single diffraction.</li>
+        <li><strong>Scattering.</strong> Wall tiles re-radiate S² of the incident power with a Lambertian pattern (Degli-Esposti et al. 2007, S = 0.4 by default), and specular reflections lose the same share.</li>
+        <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree.</li>
+        <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
+      </ul>
+      <p>See the <a href="../../demos/#raytrace">ray tracing demo</a>.</p>

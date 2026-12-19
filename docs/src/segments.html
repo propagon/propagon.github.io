@@ -1,0 +1,6 @@
+<p><code>run(tx, rx, segment_length=20.0, overlap=0.5)</code>. A track longer than 1.5 &times; <code>segment_length</code> metres (measured relative to the transmitter) is split into segments that start every <code>segment_length</code> metres. Each segment draws its own LOS state, large-scale parameters and clusters at its start point. The LOS state and parameters come from the spatially consistent random fields, so nearby segments agree. Neighbouring segments overlap by <code>overlap &times; segment_length</code> metres; across the overlap the old segment's power falls as cos&sup2; and the new one's rises as sin&sup2;, so the total power has no jumps. <code>segment_length=None</code> turns segmentation off.</p>
+<pre><code>ch = sim.run(bs, ue)                  # a 300 m drive gives 15 segments
+for s in ch.segments:
+    print(s["start"], s["stop"], s["state"])   # snapshot range and LOS/NLOS
+# s["weight"] is the crossfade power weight; s["lsp"] the segment's parameters</code></pre>
+      <p>The output stacks even and odd segments in two path banks, so <code>coeff</code> has the paths of two segments side by side and one of them is zero outside its range. Try it in the <a href="../../demos/#longdrive">long drive demo</a>.</p>

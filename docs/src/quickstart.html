@@ -1,0 +1,74 @@
+<p class="lead-s">This page makes a first channel in about ten lines: a base station and a user walking past it in the 3GPP urban macro scenario at 3.5 GHz. It assumes Propagon is <a href="../install/">installed</a>.</p>
+
+<h2 id="first-channel">Your first channel</h2>
+<p>Save this as <code>first_channel.py</code> and run it with <code>python first_channel.py</code>:</p>
+<pre><code>import numpy as np
+import propagon as pg
+
+# 1. Scenario, carrier and seed. The same seed always gives the same channel.
+sim = pg.Simulation("UMa", fc=3.5e9, seed=7)
+
+# 2. A 25 m base station with a 4x4 cross-polarized array, 10 deg downtilt.
+bs = pg.Transmitter(position=[0, 0, 25],
+                    array=pg.AntennaArray(rows=4, cols=4, polarization="X", element="3gpp"),
+                    orientation=(0, 10, 0))          # bearing, downtilt, slant [deg]
+
+# 3. A user walking 10 m at 3 m/s, sampled every 2 cm, with two antennas.
+track = pg.Track.linear(start=[120, 40, 1.5], heading=90, distance=10, speed=3, spacing=0.02)
+ue = pg.Receiver(track, array=pg.AntennaArray(1, 2, "X", "omni"))
+
+# 4. Run it.
+ch = sim.run(bs, ue)
+print("state:", ch.state, "| paths:", ch.n_paths, "| coeff shape (T, rx, tx, paths):", ch.shape)
+print(f"path loss + shadowing: {ch.loss_db[0]:.1f} dB, rms delay spread: {ch.rms_delay_spread() * 1e9:.0f} ns")
+
+# 5. OFDM channel for 100 MHz with 273 subcarriers.
+H = ch.frequency_response(bandwidth=100e6, n_subcarriers=273)  # (T, F, rx, tx)
+print("OFDM channel tensor:", H.shape, "mean gain", f"{10 * np.log10(np.mean(abs(H) ** 2)):.1f} dB")</code></pre>
+<p>Output with Propagon {{version}}:</p>
+<pre class="out"><code>state: NLOS | paths: 24 | coeff shape (T, rx, tx, paths): (501, 4, 32, 24)
+path loss + shadowing: 108.6 dB, rms delay spread: 257 ns
+OFDM channel tensor: (501, 273, 4, 32) mean gain -107.5 dB</code></pre>
+<p>The 4&times;4 cross-polarized array has 32 ports and the user has 4 (two cross-polarized elements). The 10 m walk gives 501 snapshots. This script is <a href="https://github.com/propagon/propagon/blob/main/examples/01_quickstart.py"><code>examples/01_quickstart.py</code></a> in the repository.</p>
+
+<h2 id="what-you-get">What you get back</h2>
+<p><code>sim.run</code> returns a <a href="../channel/"><code>Channel</code></a>. The parts you will use most:</p>
+<table><thead><tr><th>Field or method</th><th>Shape</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>ch.coeff</code></td><td>(time, rx, tx, path)</td><td>Complex path coefficients, path loss and shadowing included</td></tr>
+<tr><td><code>ch.delays</code></td><td>(time, path)</td><td>Path delays in seconds</td></tr>
+<tr><td><code>ch.frequency_response(bw, n)</code></td><td>(time, subcarrier, rx, tx)</td><td>OFDM channel matrix</td></tr>
+<tr><td><code>ch.impulse_response(fs, n_taps, snapshot=0)</code></td><td>(rx, tx, tap)</td><td>Band-limited tapped delay line of one snapshot</td></tr>
+<tr><td><code>ch.state</code>, <code>ch.los</code></td><td></td><td>Link state (LOS, NLOS or O2I)</td></tr>
+<tr><td><code>ch.loss_db</code></td><td>(time,)</td><td>Path loss plus shadowing per snapshot</td></tr>
+</tbody></table>
+<p>Shapes follow the time, receiver, transmitter order everywhere, so <code>H[t, f]</code> is the rx-by-tx MIMO matrix of one subcarrier at one moment.</p>
+
+<h2 id="save">Save and load</h2>
+<pre><code>ch.save("channel.npz")                  # compressed NumPy file
+ch = pg.Channel.load("channel.npz")</code></pre>
+<p>The file is a plain NumPy archive, so <code>numpy.load</code> reads it too.</p>
+
+<h2 id="many-users">Many users</h2>
+<p>Static users are a track with one point. Run one link per user:</p>
+<pre><code>users = [pg.Receiver(pg.Track.static([x, 50, 1.5]), pg.AntennaArray(1, 1, "V", "omni"))
+         for x in (50, 150, 300)]
+for ue in users:
+    ch = sim.run(bs, ue)
+    print(ch.state, f"{ch.loss_db[0]:.1f} dB")</code></pre>
+<p>Users close to each other get correlated LOS states and large-scale parameters, as in the real world (see <a href="../concepts/">Concepts</a>). For whole networks with cells, scheduling and throughput, use <a href="../../system/">Propagon System</a>.</p>
+
+<h2 id="command-line">Without writing code</h2>
+<p>A whole simulation also fits in one setup file that the <code>propagon</code> command runs:</p>
+<pre><code>propagon example &gt; setup.toml     # a ray-traced street-grid example
+propagon check setup.toml          # validate it
+propagon run setup.toml            # results in ./propagon-results</code></pre>
+<p>See <a href="../cli/">Setup files and ns-3</a> for the file format, or build a setup on a map in the <a href="../../app/">web app</a>.</p>
+
+<h2 id="next">Next steps</h2>
+<ul>
+<li><a href="../scenarios/">Scenarios</a>: the other 3GPP environments (UMi, RMa, indoor office, factory, suburban).</li>
+<li><a href="../examples/">Examples</a>: a runnable script for every module.</li>
+<li><a href="../ray-tracing/">Ray tracer</a> and <a href="../site-maps/">3D site maps</a>: site-specific channels on real cities.</li>
+<li><a href="../ai-datasets/">AI/ML datasets</a>: training data for CSI compression, beam prediction and positioning.</li>
+<li><a href="../../link/#docs">Propagon Link</a>: bit-level NR links on these channels.</li>
+</ul>

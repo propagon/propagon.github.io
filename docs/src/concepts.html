@@ -1,0 +1,14 @@
+<p>Propagon implements the geometry-based stochastic channel model of 3GPP TR 38.901 and extends it the way QuaDRiGa does: parameters are spatially consistent, and small-scale fading follows the user's movement through the scene.</p>
+      <h2 id="coordinate-system">Coordinate system</h2>
+      <p>Global coordinates of TR 38.901 Sec. 7.1: z points up, zenith angle θ is 0° straight up and 90° at the horizon, azimuth φ is counter-clockwise from +x. Array orientations are <code>(bearing, downtilt, slant)</code> in degrees. A positive downtilt points the boresight down.</p>
+      <h2 id="pipeline-for-one-link">Pipeline for one link</h2>
+      <ol>
+        <li><b>LOS state.</b> LOS if Φ(g(x)) &lt; P<sub>LOS</sub>(d<sub>2D,out</sub>), where g is a spatially correlated Gaussian field. Users close to each other share the state.</li>
+        <li><b>Large-scale parameters.</b> SF, K, DS, ASD, ASA, ZSD and ZSA each come from their own field with the 38.901 decorrelation distance, and are cross-correlated with the square root of the 38.901 correlation matrix. Shadow fading is evaluated at every snapshot.</li>
+        <li><b>Path loss.</b> Table 7.4.1-1 (with the UMa effective environment height) and the Sec. 7.4.3 O2I building loss.</li>
+        <li><b>Clusters and rays.</b> Sec. 7.5 steps 5 to 10: delays, powers, angles, ray offsets and coupling, sub-clusters for the two strongest clusters, XPR and initial phases.</li>
+        <li><b>Drifting.</b> Each ray is anchored to a last-bounce scatterer on its arrival direction, at the distance that makes the single-bounce path length match the ray's delay. As the user moves, delay, arrival angle, phase and Doppler follow from geometry. Departure angles stay fixed for a static base station.</li>
+        <li><b>Coefficients.</b> Polarimetric sum of eq. (7.5-28) with antenna fields rotated into global coordinates, plane-wave or exact spherical-wave array phases, a Ricean LOS path, then path loss and shadowing. Rays of a (sub-)cluster are combined into one path.</li>
+      </ol>
+      <h2 id="spatially-consistent-random-fields">Spatially consistent random fields</h2>
+      <p>Fields are sums of 512 sinusoids, f(x) = √(2/N) Σ cos(k<sub>n</sub>·x + φ<sub>n</sub>), with wavenumbers drawn from the 2-D spectrum of exp(−r/d). The autocorrelation is exactly exponential in expectation and the field can be evaluated at any position, so tracks of any length are consistent at no extra cost.</p>

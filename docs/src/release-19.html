@@ -1,0 +1,23 @@
+<pre><code>sim = pg.Simulation("UMa", fc=12e9)                 # Rel-19 tables (default)
+old = pg.Simulation("UMa", fc=12e9, release=18)     # Rel-14 to Rel-18 tables
+sma = pg.Simulation(pg.scenarios.SMa(vegetation="sparse"), fc=10e9,
+                    n_clusters="random",            # Sec. 7.6.15
+                    polarization_variability=True,  # Sec. 7.6.16
+                    visibility=pg.StochasticSNS())  # Sec. 7.6.14.1.3
+ue = pg.Receiver(position=(400, 120, 4.5), indoor=True,
+                 o2i_model="low-A", building="residential")
+car = pg.Receiver(position=(650, -200, 1.5), in_car="standard")
+grip = pg.grip_attenuation_db([1, 3, 5, 7], 7e9)     # Sec. 7.6.14.2, per antenna (dB)
+hand = pg.Receiver(position=(200, 0, 1.5), array=pg.AntennaArray(1, 4, "V", "handheld"),
+                   element_loss_db=grip)</code></pre>
+      <p>All values come from TR 38.901 V19.5.0, downloaded from the 3GPP archive; a test compares the implemented tables with text extracted from the official Word file. Release 19 re-fitted the UMa and UMi-Street Canyon parameter tables with the 7-24 GHz measurement campaigns (valid across 0.5-100 GHz) and updated the IRR-glass penetration loss. <code>release=19</code> is the default; <code>release=18</code> keeps the earlier tables.</p>
+      <table><thead><tr><th>Feature</th><th>TR 38.901 clause</th><th>How to use it</th></tr></thead><tbody>
+        <tr><td>Suburban macro: path loss, clutter LOS probability with vegetation, LSPs, ZOD offset</td><td>7.2, 7.4.1, 7.4.2, Table 7.5-6 part 4, 7.5-12</td><td><code>"SMa"</code>, <code>SMa(vegetation=...)</code></td></tr>
+        <tr><td>Low-loss A walls (glass and plywood), residential/commercial indoor distances, car penetration</td><td>7.4.3</td><td><code>Receiver(o2i_model=, building=, in_car=)</code></td></tr>
+        <tr><td>Number-of-clusters variability</td><td>7.6.15</td><td><code>n_clusters="random"</code>, an int, or a function</td></tr>
+        <tr><td>Polarization power variability</td><td>7.6.16</td><td><code>polarization_variability=True</code></td></tr>
+        <tr><td>Near-field scatterer distances (s<sub>TRP</sub>, s<sub>UE</sub> from Beta distributions)</td><td>7.6.13</td><td><code>spherical_waves=True, near_field="3gpp"</code></td></tr>
+        <tr><td>Spatial non-stationarity at the base station (stochastic visibility regions)</td><td>7.6.14.1.3</td><td><code>visibility=StochasticSNS()</code></td></tr>
+        <tr><td>Hand and head grip losses at a handheld UT; handheld element pattern</td><td>7.6.14.2, Table 7.3-2</td><td><code>grip_attenuation_db</code>, <code>element_loss_db</code>, <code>"handheld"</code></td></tr>
+      </tbody></table>
+      <p>Frequency ranges: SMa parameters are specified up to 24 GHz and its path loss up to 37 GHz; RMa parameters up to 7 GHz and path loss up to 30 GHz. Propagon warns when you go beyond them. As written in the spec, the SMa NLOS path loss has no max() against the LOS value. See the <a href="../../demos/#fr3">FR3 demo</a>.</p>

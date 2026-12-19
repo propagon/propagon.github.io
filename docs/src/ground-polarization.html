@@ -1,0 +1,17 @@
+<p>Three switches on the simulation cover the remaining physics of the model core:</p>
+<pre><code>sim = pg.Simulation("UMi", fc=28e9,
+                    ground_reflection="wet-ground",   # TR 38.901 Sec. 7.6.8 (or a Material, a complex
+                                                      # permittivity, "random", False; None = table)
+                    polarization="geometric")         # Jones matrix per ray ("3gpp" = default)
+ch = sim.run(tx, rx)
+ch.path_info["ground_reflection"]                     # column of the ground path (LOS links)
+pg.Simulation("TwoRayGR", fc=28e9).run(tx, rx)        # direct path + ground bounce only
+chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
+                             method="alternative",    # Sec. 7.6.5.1: shared delays and angles
+                             anchor_fc=2e9)           # default: lowest frequency</code></pre>
+      <ul>
+        <li><strong>Ground reflection.</strong> A path from the mirror image of the receiver in flat ground, with the Fresnel coefficients for parallel and perpendicular polarization and the complex permittivity of the ground (ITU-R P.2040 very-dry, medium-dry and wet ground). Its amplitude relative to the direct path is d<sub>3D</sub>/d<sub>GR</sub>, inside the LOS share of the K-factor. <code>"random"</code> picks the ground type from a spatially consistent field.</li>
+        <li><strong>Geometric polarization.</strong> Each ray gets a power-preserving Jones matrix: a rotation by arccot(&radic;XPR) for the linear cross-polarization, a per-cluster elliptic phase, and one random phase. XPRs scatter around a per-link value from the table. The 3GPP model with four random phases stays the default.</li>
+        <li><strong>Multi-frequency.</strong> <code>method="3gpp"</code> reuses every random draw, so delays and angles scale with the spreads at each carrier (Sec. 7.6.5). <code>method="alternative"</code> keeps the delays and angles of the anchor frequency at every carrier and changes only the cluster powers (Sec. 7.6.5.1), so the same scatterers are seen at every band.</li>
+      </ul>
+      <p>Try it: <a href="../../demos/#ground">ground reflection and multi-frequency demo</a>.</p>

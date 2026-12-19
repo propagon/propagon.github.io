@@ -1,0 +1,11 @@
+<p><code>HybridModel</code> implements the map-based hybrid model of TR 38.901 Clause 8. The ray-traced paths of a link become deterministic clusters. Random clusters are then added with the statistics of a 3GPP scenario: their delays avoid the traced ones, their powers are scaled to the traced power, and their angles are centred on the traced directions. Every cluster is spread into rays with 3GPP intra-cluster spreads, cross-polarization and random phases. The line-of-sight path stays exactly as traced.</p>
+<pre><code>import propagon as pg
+paths = pg.RayTracer(scene, max_depth=2, diffraction=True).trace(tx, rx, fc=28e9)
+hyb = pg.HybridModel("UMi",              # scenario table for the random part
+                     no_path="3gpp",     # fill links without a traced path (Clause 8: "zero")
+                     seed=1).apply(paths)
+hyb.info["links"]                        # per link: traced and random cluster counts, LSPs
+hyb.gain_db(), hyb.delay_spread()
+ch = hyb.to_channel(tx_array=bs.array)   # MIMO channels, as for ray-traced paths
+cov = pg.coverage_map(sites, x, y, fc=28e9, scene=scene, method="hybrid", scenario="UMi")</code></pre>
+      <p>Check: for a link with one non-line-of-sight traced path, the hybrid channel reproduces the 3GPP UMi median delay spread and arrival azimuth spread within 8 %. <a href="../../demos/#hybrid">Run the hybrid demo</a>.</p>

@@ -1,0 +1,140 @@
+<p class="lead-s">Propagon is one Python package on <a href="https://pypi.org/project/propagon/">PyPI</a>. It needs only NumPy, so a basic install takes a few seconds on any computer. The same package contains the channel simulator (<code>propagon</code>), the link-level simulator (<code>propagon.link</code>) and the system-level simulator (<code>propagon.system</code>).</p>
+<div class="callout">
+<b>Short version</b>
+<pre><code>python -m pip install propagon</code></pre>
+<p>Then check it: <code>python -c "import propagon; print(propagon.__version__)"</code>. If that prints <code>{{version}}</code>, you are done. The steps below explain each part, and how to add GPU support.</p>
+</div>
+
+<h2 id="requirements">Requirements</h2>
+<table><thead><tr><th>What</th><th>Version</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Python</td><td>3.10, 3.11, 3.12 or 3.13</td><td>Propagon is tested on all four on Linux, and on Python 3.13 on macOS and Windows.</td></tr>
+<tr><td>NumPy</td><td>1.24 or newer</td><td>Installed automatically. It is the only required dependency.</td></tr>
+<tr><td>PyTorch</td><td>2.1 or newer</td><td>Optional. GPU backend on NVIDIA CUDA or Apple MPS, or a faster CPU backend.</td></tr>
+<tr><td>CuPy</td><td>13 or newer, CUDA 12</td><td>Optional. GPU backend on NVIDIA cards.</td></tr>
+<tr><td>PyYAML</td><td>6 or newer</td><td>Optional. Only needed to read setup files written in YAML. TOML and JSON setups need nothing extra.</td></tr>
+</tbody></table>
+<p>Propagon has no compiled code, so there is nothing to build and no C compiler is needed.</p>
+
+<h2 id="check-python">Step 1: check your Python</h2>
+<p>Open a terminal (on Windows: PowerShell or Command Prompt) and check which Python you have:</p>
+<div class="tabs" data-group="os">
+<div class="tablist" role="tablist"><button type="button" role="tab" data-tab="unix">macOS and Linux</button><button type="button" role="tab" data-tab="win">Windows</button></div>
+<div class="tabpanel" data-tab="unix"><pre><code>python3 --version</code></pre></div>
+<div class="tabpanel" data-tab="win"><pre><code>py --version</code></pre></div>
+</div>
+<p>You need 3.10 or newer. If Python is missing or too old, install a current version from <a href="https://www.python.org/downloads/">python.org</a> (on Windows, tick <i>Add python.exe to PATH</i> in the installer), or with your package manager, for example <code>brew install python</code> on macOS.</p>
+
+<h2 id="virtual-environment">Step 2: create a virtual environment</h2>
+<p>A virtual environment keeps Propagon and its dependencies apart from other projects. It is optional but recommended, and on recent macOS and Linux systems pip refuses to install into the system Python without one.</p>
+<div class="tabs" data-group="env">
+<div class="tablist" role="tablist"><button type="button" role="tab" data-tab="venv">venv (built in)</button><button type="button" role="tab" data-tab="conda">conda</button><button type="button" role="tab" data-tab="uv">uv</button></div>
+<div class="tabpanel" data-tab="venv">
+<div class="tabs" data-group="os">
+<div class="tablist" role="tablist"><button type="button" role="tab" data-tab="unix">macOS and Linux</button><button type="button" role="tab" data-tab="win">Windows</button></div>
+<div class="tabpanel" data-tab="unix"><pre><code>python3 -m venv .venv
+source .venv/bin/activate</code></pre></div>
+<div class="tabpanel" data-tab="win"><pre><code>py -m venv .venv
+.venv\Scripts\activate</code></pre>
+<p>If PowerShell says that running scripts is disabled, run <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> once and try again.</p></div>
+</div>
+</div>
+<div class="tabpanel" data-tab="conda"><pre><code>conda create -n propagon python=3.12
+conda activate propagon</code></pre>
+<p>Propagon is not on conda channels; install it with pip inside the conda environment (step 3).</p></div>
+<div class="tabpanel" data-tab="uv"><pre><code>uv venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate</code></pre>
+<p>With <a href="https://docs.astral.sh/uv/">uv</a>, use <code>uv pip install</code> wherever this page says <code>python -m pip install</code>.</p></div>
+</div>
+<p>Activate the environment again in every new terminal before you use Propagon. Your prompt shows its name, for example <code>(.venv)</code>.</p>
+
+<h2 id="pip-install">Step 3: install Propagon</h2>
+<pre><code>python -m pip install --upgrade pip
+python -m pip install propagon</code></pre>
+<p>Writing <code>python -m pip</code> instead of <code>pip</code> makes sure the package goes into the Python you are using. Inside an activated environment, <code>python</code> is the right one on every system.</p>
+
+<h2 id="verify">Step 4: check that it works</h2>
+<pre><code>python -c "import propagon as pg; print(pg.__version__, pg.available_backends())"</code></pre>
+<p>You should see the version and the compute backends that Propagon can use, for example:</p>
+<pre class="out"><code>{{version}} {'numpy': ['cpu']}</code></pre>
+<p>The install also adds a <code>propagon</code> command:</p>
+<pre><code>propagon version
+propagon --help</code></pre>
+<p>Now run your first channel with the <a href="../quickstart/">quick start</a>.</p>
+
+<h2 id="extras">Optional extras</h2>
+<p>Extras add optional dependencies. Put the package name in quotes so the shell does not read the square brackets.</p>
+<table><thead><tr><th>Command</th><th>Adds</th><th>Use it for</th></tr></thead><tbody>
+<tr><td><code>pip install propagon</code></td><td>NumPy only</td><td>Everything: channels, ray tracing, maps, datasets, Link and System</td></tr>
+<tr><td><code>pip install "propagon[torch]"</code></td><td>PyTorch</td><td>GPU backend on NVIDIA CUDA or Apple MPS, faster CPU backend, PyTorch dataset loaders</td></tr>
+<tr><td><code>pip install "propagon[cupy]"</code></td><td>CuPy for CUDA 12</td><td>GPU backend on NVIDIA cards</td></tr>
+<tr><td><code>pip install "propagon[yaml]"</code></td><td>PyYAML</td><td>Setup files in YAML</td></tr>
+<tr><td><code>pip install "propagon[test]"</code></td><td>pytest</td><td>Running the test suite</td></tr>
+<tr><td><code>pip install "propagon[dev]"</code></td><td>pytest, ruff, build, twine</td><td>Working on Propagon itself</td></tr>
+</tbody></table>
+<p>Extras can be combined: <code>pip install "propagon[torch,yaml]"</code>.</p>
+
+<h2 id="gpu">GPU support</h2>
+<p>Propagon runs the heavy frequency-domain step on a GPU when one is available (see <a href="../gpu/">GPU backends</a>). Install the GPU library first, then Propagon.</p>
+<div class="tabs" data-group="gpu">
+<div class="tablist" role="tablist"><button type="button" role="tab" data-tab="cuda">NVIDIA (PyTorch)</button><button type="button" role="tab" data-tab="mps">Apple silicon</button><button type="button" role="tab" data-tab="cupy">NVIDIA (CuPy)</button></div>
+<div class="tabpanel" data-tab="cuda">
+<p>PyTorch from PyPI on Linux usually includes CUDA already. To pick a specific CUDA version, or on Windows, take the command from the selector at <a href="https://pytorch.org/get-started/locally/">pytorch.org</a>. It looks like this, with the CUDA version the selector shows:</p>
+<pre><code>python -m pip install torch --index-url https://download.pytorch.org/whl/cu126
+python -m pip install "propagon[torch]"</code></pre></div>
+<div class="tabpanel" data-tab="mps"><p>On a Mac with an M-series chip, the standard PyTorch wheel includes the Metal (MPS) backend:</p>
+<pre><code>python -m pip install "propagon[torch]"</code></pre>
+<p>MPS has no double precision, so Propagon runs it in single precision.</p></div>
+<div class="tabpanel" data-tab="cupy"><p>Needs an NVIDIA driver that supports CUDA 12:</p>
+<pre><code>python -m pip install "propagon[cupy]"</code></pre></div>
+</div>
+<p>Check that Propagon sees the GPU, then select it:</p>
+<pre><code>import propagon as pg
+print(pg.available_backends())   # e.g. {'numpy': ['cpu'], 'torch': ['cpu', 'cuda:0']}
+pg.set_backend("torch")          # picks CUDA, then Apple MPS, then CPU
+# pg.set_backend("torch", device="cuda", precision="single")</code></pre>
+<p>If <code>torch</code> is listed with only <code>cpu</code>, PyTorch was installed without GPU support. Reinstall it with the command from the pytorch.org selector.</p>
+
+<h2 id="notebooks">Jupyter notebooks</h2>
+<p>Propagon works in Jupyter and VS Code notebooks. Install Jupyter in the same environment, plus Matplotlib if you want plots (Propagon itself does not need it):</p>
+<pre><code>python -m pip install propagon jupyterlab matplotlib
+jupyter lab</code></pre>
+<p>If a notebook cannot import Propagon, it is running a different Python. Pick the kernel of your environment, or register it with <code>python -m pip install ipykernel</code> and <code>python -m ipykernel install --user --name propagon</code>.</p>
+
+<h2 id="versions">Upgrade, pin or remove</h2>
+<pre><code>python -m pip install --upgrade propagon     # newest release
+python -m pip install propagon=={{version}}       # an exact version, for reproducible results
+python -m pip show propagon                  # what is installed
+python -m pip uninstall propagon</code></pre>
+<p>The same seed and setup give the same channels within a release. Pin the version in papers and in <code>requirements.txt</code> files so others can reproduce your numbers. Changes between releases are in the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">changelog</a>.</p>
+
+<h2 id="source">Install from source</h2>
+<p>To get changes before they are released, or to work on Propagon, install it from GitHub:</p>
+<pre><code>git clone https://github.com/propagon/propagon
+cd propagon
+python -m pip install -e ".[dev]"
+python -m pytest -q</code></pre>
+<p><code>-e</code> (editable) means changes in the folder take effect without reinstalling. To install the latest code without cloning: <code>python -m pip install "git+https://github.com/propagon/propagon"</code>.</p>
+<p>The <a href="https://github.com/propagon/propagon/tree/main/examples"><code>examples</code></a> folder of the repository has a runnable script for every module; see <a href="../examples/">Examples</a>.</p>
+
+<h2 id="no-install">Try it without installing</h2>
+<p>Every <a href="../../demos/">demo</a> on this site runs the real Propagon package in your browser through Pyodide, and the <a href="../../app/">web app</a> builds and runs whole setups on a map. Nothing is installed on your computer.</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<dl class="faq">
+<dt><code>pip</code> or <code>python</code> is not found</dt>
+<dd>Use <code>python3</code> on macOS and Linux and <code>py</code> on Windows, as in step 1. Inside an activated virtual environment, <code>python</code> works everywhere.</dd>
+<dt><code>error: externally-managed-environment</code></dt>
+<dd>Your system Python is managed by the operating system (common on Homebrew, Debian and Ubuntu). Create a virtual environment (step 2) and install there.</dd>
+<dt><code>No matching distribution found for propagon</code> or <code>requires a different Python</code></dt>
+<dd>Your Python is older than 3.10. Check with <code>python --version</code> and install a newer one.</dd>
+<dt><code>ModuleNotFoundError: No module named 'propagon'</code></dt>
+<dd>Propagon was installed into a different Python. Activate your environment, or run <code>python -m pip install propagon</code> with the same <code>python</code> you use to run your script.</dd>
+<dt><code>zsh: no matches found: propagon[torch]</code></dt>
+<dd>Put the name in quotes: <code>pip install "propagon[torch]"</code>.</dd>
+<dt><code>YAML setups need PyYAML</code></dt>
+<dd>Install the extra with <code>pip install "propagon[yaml]"</code>, or write the setup file in TOML or JSON.</dd>
+<dt>The GPU is not used</dt>
+<dd>Run <code>pg.available_backends()</code>. If no <code>cuda</code> or <code>mps</code> device is listed, reinstall PyTorch with GPU support (see <a href="#gpu">GPU support</a>). The NumPy backend stays the default until you call <code>pg.set_backend</code>.</dd>
+<dt>Something else</dt>
+<dd>Open an <a href="https://github.com/propagon/propagon/issues">issue on GitHub</a> with the output of <code>python -c "import sys, propagon; print(sys.version, propagon.__version__)"</code> and the full error message.</dd>
+</dl>
