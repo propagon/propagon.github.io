@@ -1595,6 +1595,160 @@ def ai_dataset(use="csi", n_ue=40, seed=1):
     return out
 
 
+def diff_channel(off_e=5.3, off_n=3.7, bandwidth_mhz=400, eps_true=6.0, steps=240):
+    """3.0 module 2 in the browser. The package differentiates the channel with
+    PyTorch (propagon.ai.DiffChannel); Pyodide has no PyTorch, so this demo
+    holds each path set fixed for a block of steps, as the package does, moves
+    every path exactly with its image point (length |rx - image| and 1/L
+    spreading follow; the reflection coefficients are frozen within the
+    block), adds the paths' delay profiles in power (locate's default) and
+    takes the gradient by central finite differences.
+    The material curve is the same loss the package's calibrate_materials
+    descends with autograd."""
+    import time
+    from propagon.raytrace import RayTracer
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    fc, c0 = 28e9, 299792458.0
+    sc_map = pg.scene.city_grid(3, 3, block=60, street=20)
+    rt = RayTracer(sc_map, max_depth=2, diffraction=False, scattering=False, penetration=False)
+    tx = np.array([40.0, -40.0, 10.0])
+    true = np.array([35.0, 5.0, 1.5])
+    bw = float(np.clip(bandwidth_mhz, 50, 800)) * 1e6
+    F = np.linspace(-bw / 2, bw / 2, 128)
+    tap_m = c0 / (4 * len(F) * (F[1] - F[0]))
+
+    def paths(rxs):
+        p = rt.trace(tx, np.atleast_2d(rxs), fc)
+        a = np.where(p.valid, p.a[..., 0, 0], 0)
+        L = p.delay * c0
+        img = np.atleast_2d(rxs)[:, None, :] + L[..., None] * p.doa
+        return a, L, img
+
+    def H_paths(a, L):          # (N, P, F) per path, with the carrier phase
+        return a[:, :, None] * np.exp(-2j * np.pi * (fc + F[None, None, :]) * L[:, :, None] / c0)
+
+    def H_from(a, L):
+        return H_paths(a, L).sum(1)
+
+    def moved(state, xy):
+        a0, L0, img = state
+        r = np.c_[xy, np.full(len(xy), 1.5)]
+        L = np.linalg.norm(r[:, None, :] - img, axis=-1)
+        a = a0 * (L0 / np.where(L > 0, L, 1))
+        return model_pdp(np.where(np.abs(a0) > 0, a, 0), L)
+
+    def pdp(H):
+        return np.abs(np.fft.ifft(H, n=4 * len(F), axis=-1)) ** 2
+
+    def model_pdp(a, L):        # paths added in power (locate's default, coherent="never")
+        return pdp(H_paths(a, L)).sum(1)
+
+    def smooth(x, w):
+        if w <= 0:
+            return x
+        n = x.shape[-1]
+        k = np.minimum(np.arange(n), n - np.arange(n)) * tap_m
+        g = np.exp(-0.5 * (k / w) ** 2)
+        return np.fft.ifft(np.fft.fft(x, axis=-1) * np.fft.fft(g / g.sum())).real
+
+    tgt = pdp(H_from(*paths(true)[:2]))[0]
+    tgt = tgt / tgt.sum()
+
+    def loss_P(P, w):
+        tot = P.sum(-1, keepdims=True)
+        P = smooth(P / np.where(tot > 0, tot, 1), w)
+        tg = smooth(tgt, w)
+        v = ((P - tg) ** 2).sum(-1) / (tg ** 2).sum()
+        return np.where(tot[:, 0] > 0, v, np.nan)
+
+    def loss_at(xy, w):
+        a, L, _ = paths(np.c_[xy, np.full(len(xy), 1.5)])
+        return loss_P(model_pdp(a, L), w)
+
+    start = true + np.array([float(off_e), float(off_n), 0.0])
+    g = np.arange(-12, 12.01, 1.0)
+    G = np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
+    Lm = loss_at(start[:2] + G, 0.0).reshape(len(g), len(g))
+    lmap = np.where(np.isfinite(Lm), np.log10(np.maximum(Lm, 1e-6)), np.nan)
+    # grid search with profiles smoothed over 2 m, then descent from the 3 best
+    gs = np.arange(-8, 8.01, 2.0)
+    C = start[:2] + np.stack(np.meshgrid(gs, gs), -1).reshape(-1, 2)
+    lc = loss_at(C, 2.0)
+    order = [i for i in np.argsort(np.where(np.isfinite(lc), lc, np.inf)) if np.isfinite(lc[i])][:3]
+    X = C[order].copy()
+    R = len(X)
+    n = int(np.clip(steps, 40, 400))
+    block, h, lr = 40, 1e-3, 0.2
+    widths = [2.0, 2.0 / 3, 0.0]
+    nb = -(-n // block)
+    m, v = np.zeros_like(X), np.zeros_like(X)
+    tracks, hist = [X.copy()], []
+    alive = np.ones(R, bool)
+    k = 0
+    for b in range(nb):
+        w = widths[min(2, b * 3 // nb)]
+        a0, L0, img = paths(np.c_[X, np.full(R, 1.5)])
+        alive &= (np.abs(a0) > 0).any(-1)
+        for _ in range(min(block, n - b * block)):
+            k += 1
+            d = np.array([[0, 0], [h, 0], [-h, 0], [0, h], [0, -h]])
+            pts = (X[:, None, :] + d[None]).reshape(-1, 2)
+            st = (np.repeat(a0, 5, 0), np.repeat(L0, 5, 0), np.repeat(img, 5, 0))
+            lv = np.nan_to_num(loss_P(moved(st, pts), w), nan=1e3).reshape(R, 5)
+            gr = np.c_[lv[:, 1] - lv[:, 2], lv[:, 3] - lv[:, 4]] / (2 * h)
+            hist.append(lv[:, 0].copy())
+            m = 0.9 * m + 0.1 * gr
+            v = 0.999 * v + 0.001 * gr ** 2
+            step = lr * (m / (1 - 0.9 ** k)) / (np.sqrt(v / (1 - 0.999 ** k)) + 1e-8)
+            X = X - np.where(alive[:, None], step, 0)
+            tracks.append(X.copy())
+    final = loss_at(X, 0.0)
+    final = np.where(np.isfinite(final) & alive, final, np.inf)
+    bi = int(np.argmin(final))
+    err = float(np.linalg.norm(X[bi] - true[:2]))
+    tr = np.array(tracks)[:, bi]
+    hist = np.array(hist)
+    # material: the calibration loss vs concrete eps_r at 4 known positions
+    rxs = np.array([[35, 5, 1.5], [40, 80, 1.5], [0, -40, 1.5], [-40, 40, 1.5]])
+    base = rt._eps
+    e_lib = complex(base(np.array([0]), fc)[0])
+    cur = {}
+    rt._eps = lambda mi, f_: np.where(np.atleast_1d(mi) == 0, cur.get("e", e_lib), base(mi, f_))
+
+    def Hmat(er):
+        cur["e"] = complex(er, e_lib.imag)
+        a, L, _ = paths(rxs)
+        return H_from(a, L)
+    try:
+        Hm = Hmat(float(eps_true))
+        scale = np.mean(np.abs(Hm) ** 2)
+        sweep = np.linspace(2.0, 12.0, 21)
+        ls = np.array([np.mean(np.abs(Hmat(e) - Hm) ** 2) / scale for e in sweep])
+        j = int(np.clip(np.argmin(ls), 1, len(sweep) - 2))
+        y0, y1, y2 = ls[j - 1:j + 2]
+        den = y0 - 2 * y1 + y2
+        e_min = float(sweep[j] + (0.5 * (y0 - y2) / den if den > 0 else 0.0) * (sweep[1] - sweep[0]))
+        ls_lib = float(np.mean(np.abs(Hmat(e_lib.real) - Hm) ** 2) / scale)
+    finally:
+        rt._eps = base
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc_map.buildings]
+    rel = lambda q: _f(np.asarray(q, float) - start[:2], 2)  # noqa: E731
+    return dict(version=pg.__version__, ms=round((time.time() - t0) * 1e3), err=round(err, 3),
+                found=_f(X[bi], 2), true=_f(true[:2], 1), start=_f(start[:2], 1), tx=_f(tx[:2], 1),
+                grid=_f(g, 0), loss_map=[[None if not np.isfinite(q) else round(float(q), 2) for q in row] for row in lmap],
+                track=dict(x=_f(tr[:, 0] - start[0], 2), y=_f(tr[:, 1] - start[1], 2)),
+                rel_true=rel(true[:2]), rel_found=rel(X[bi]),
+                starts=dict(x=_f(C[order][:, 0] - start[0], 1), y=_f(C[order][:, 1] - start[1], 1)),
+                hist=[_f(np.log10(np.maximum(hist[:, r], 1e-8)), 3) for r in range(R)],
+                finals=[float(f"{f:.3g}") if np.isfinite(f) else None for f in final], best=bi, n_runs=R,
+                sweep=_f(sweep, 2), sweep_loss=_f(np.log10(np.maximum(ls, 1e-12)), 3),
+                eps_min=round(e_min, 2), eps_lib=round(e_lib.real, 2), eps_true=round(float(eps_true), 2),
+                loss_lib=float(f"{ls_lib:.3g}"), polys=polys, rxs=dict(x=_f(rxs[:, 0], 0), y=_f(rxs[:, 1], 0)),
+                bw=round(bw / 1e6), res_m=round(c0 / bw, 2), steps=n)
+
+
 # ---------------------------------------------------------------------------
 # Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
 # download the setup file and the results (JSON, CSV, ns-3 Q-D traces).

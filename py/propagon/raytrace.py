@@ -458,7 +458,8 @@ class Paths:
                    rx_orientation=(0.0, 0.0, 0.0), rx_index=None) -> list:
         """One :class:`~propagon.Channel` per receiver (or for ``rx_index``),
         coefficients ``(1, n_rx_ports, n_tx_ports, P)`` with the antenna field
-        patterns, array phases and the path polarization matrices; absolute
+        patterns, array phases, the path polarization matrices and the carrier
+        phase exp(-j 2 pi fc tau) of each path (``a`` itself excludes it); absolute
         delays. Snapshots of moving users come from tracing each position."""
         from .antenna import AntennaArray
         from .simulation import Channel
@@ -478,6 +479,7 @@ class Paths:
             G = (Fr_t[:, :, None] * (A[:, 0, 0, None, None] * Ft_t[:, None] + A[:, 0, 1, None, None] * Ft_p[:, None])
                  + Fr_p[:, :, None] * (A[:, 1, 0, None, None] * Ft_t[:, None] + A[:, 1, 1, None, None] * Ft_p[:, None]))
             G = G * ph_r[:, :, None] * ph_t[:, None, :]
+            G = G * np.exp(-2j * np.pi * self.fc * self.delay[i, v])[:, None, None]   # carrier phase
             coeff = np.transpose(G, (1, 2, 0))[None]                     # (1, U, S, P)
             W_tx, W_rx = tx_array.port_weights(), rx_array.port_weights()
             if W_tx is not None:

@@ -1,0 +1,25 @@
+<p><code>propagon.ai.DiffChannel</code> recomputes the direct and specularly reflected paths of the ray tracer in PyTorch, so a channel becomes a differentiable function of the scene. It needs the <code>torch</code> extra (<code>pip install "propagon[torch]"</code>).</p>
+<pre><code>import propagon as pg
+from propagon import ai
+from propagon.raytrace import RayTracer
+
+scene = pg.scene.city_grid(n_x=3, n_y=3, block=60, street=20)
+rt = RayTracer(scene, max_depth=2, diffraction=False)
+dc = ai.DiffChannel(rt, tx=[40, -40, 10], rx=[[35, 5, 1.5]], fc=28e9)
+dc.check()                                   # same gains and delays as the ray tracer
+
+r = dc.rx.clone().requires_grad_(True)       # receiver positions
+e = dc.eps_r.clone().requires_grad_(True)    # relative permittivity per material
+H = dc.frequency_response(freqs, rx=r, eps_r=e)          # (N, F, Er, Et)
+(10 * H.abs().pow(2).mean().log10()).backward()          # r.grad, e.grad
+
+ai.locate(rt, tx, H_meas, freqs, 28e9, rx0, search_radius=8, search_step=2)
+ai.calibrate_materials(rt, tx, rx, H_meas, freqs, 28e9, materials=["concrete"])</code></pre>
+      <ul>
+        <li><strong>What is differentiable.</strong> Transmitter and receiver positions, the relative permittivity and conductivity of every material (eps_r - j sigma / (2 pi f eps0)), the antenna element positions, and the bearing and downtilt of a TR 38.901 sector element. Gradients pass through the image method, the ITU-R P.2040 Fresnel coefficients, the polarization matrices, free-space spreading, each path's carrier phase and the OFDM response.</li>
+        <li><strong>What is held fixed.</strong> Which walls each path hits is a discrete choice with no gradient. It comes from the ray tracer and is refreshed with <code>retrace()</code> after large moves, as in other differentiable ray tracers. Diffraction, diffuse scattering and penetration are not in the differentiable model.</li>
+        <li><strong>Checked.</strong> Path gains match the ray tracer to about 1e-16, the frequency response matches <code>Paths.to_channel</code>, and <code>torch.autograd.gradcheck</code> passes for positions and permittivity.</li>
+        <li><strong>Finding a user.</strong> <code>locate</code> matches normalised delay profiles. A grid search picks the best starting points with smoothed profiles, the descent narrows the smoothing to zero, and the run with the lowest final loss wins. The model adds the paths' profiles in power by default, because the coherent profile swings with the carrier phase of overlapping paths every centimetre. In the test city at 28 GHz and 400 MHz, starts 6 to 8 m away end about 16 cm from the true position. With one antenna, positions that mirror each other in a symmetric street give the same profile.</li>
+        <li><strong>Fitting materials.</strong> <code>calibrate_materials</code> fits log eps_r and log sigma by the squared error of the frequency responses at known positions. From four positions it recovers a changed concrete exactly in about a second.</li>
+      </ul>
+      <p>Version 2.2 also fixes the ray tracer's channels: <code>Paths.to_channel</code> now includes the carrier phase of each path, so paths in the same delay tap interfere as they should. See the <a href="../../demos/#diffch">differentiable channel demo</a> and example 28.</p>
