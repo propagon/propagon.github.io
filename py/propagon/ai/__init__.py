@@ -3,6 +3,10 @@
 Module 1: datasets for the AI/ML use cases of 3GPP TR 38.843 (CSI feedback,
 beam management, positioning), built with the evaluation assumptions of its
 Tables 6.2.1-1, 6.3.1-1 and 6.4.1-1. See :mod:`propagon.ai.datasets`.
+
+Module 2: a differentiable channel in PyTorch (gradients with respect to
+positions, materials and arrays) and inverse problems built on it. See
+:mod:`propagon.ai.diff` (needs the ``torch`` extra; imported lazily).
 """
 from .datasets import (  # noqa: F401
     Dataset,
@@ -15,4 +19,13 @@ from .datasets import (  # noqa: F401
     positioning_dataset,
     sgcs,
     trajectory,
+)
+from .diff import (  # noqa: F401
+    DiffChannel,
+    calibrate_materials,
+    delay_profile,
+    element_3gpp,
+    fresnel,
+    locate,
+    permittivity,
 )

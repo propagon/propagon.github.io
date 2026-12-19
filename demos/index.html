@@ -533,6 +533,32 @@
     <div class="card" style="margin-top:16px"><h4>Dataset contents</h4><pre id="ai-sum" style="margin:0;font:13px/1.6 'JetBrains Mono',monospace;color:#d5dae1;white-space:pre-wrap">Press Run.</pre></div>
   </section>
 
+  <section class="demo" id="diffch">
+    <div class="demo-head"><div><span class="cap">Module · 3.0 · Differentiable channel</span><h2 style="margin-top:8px">Find a user and a wall material by following the gradient</h2>
+      <p>The second 3.0 module makes the ray-traced channel differentiable. Propagon recomputes every direct and reflected path in PyTorch, so the channel has exact gradients with respect to the positions of both ends, the permittivity and conductivity of every material, the antenna element positions and the sector orientation. That turns two calibration questions into gradient descent:
+      <ul>
+        <li><b>Where is the user?</b> Given the channel measured over 400 MHz at 28 GHz, the position whose simulated delay profile matches it best. A coarse grid search picks starting points, then the descent narrows a smoothing of the profiles until it lands on the answer.</li>
+        <li><b>What are the walls made of?</b> Given channels measured at four known spots, the concrete permittivity that reproduces them.</li>
+      </ul>
+      The browser has no PyTorch, so this demo takes the same gradients by finite differences of the same model, holding the set of paths fixed between ray traces as the package does. With one antenna, two positions that mirror each other about the transmitter's street give the same delay profile; move the start to the right of the transmitter to see the descent pick the mirror image.</p></div></div>
+    <div class="controls">
+      <label>Start east of the user (m)<input id="dc-e" type="number" value="5.3" min="-10" max="10" step="0.1"></label>
+      <label>Start north of the user (m)<input id="dc-n" type="number" value="3.7" min="-10" max="10" step="0.1"></label>
+      <label>Bandwidth (MHz)<input id="dc-bw" type="number" value="400" min="50" max="800" step="50"></label>
+      <label>True concrete eps_r<input id="dc-eps" type="number" value="6" min="2.5" max="11" step="0.1"></label>
+      <button class="btn" type="button" id="dc-run">Run</button>
+    </div>
+    <div class="kpis" id="dc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Loss around the start (log10) and the descent track</h4><div id="dc-c1"></div></div>
+      <div class="card"><h4>Loss over the descent from the three best grid points (it steps up each time the smoothing narrows)</h4><div id="dc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>The street grid: transmitter, user and material spots</h4><div id="dc-c3"></div></div>
+      <div class="card"><h4>Material fit: loss against the concrete permittivity</h4><div id="dc-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

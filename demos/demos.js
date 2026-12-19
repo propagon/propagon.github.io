@@ -281,6 +281,15 @@ $('ai-dl').addEventListener('click', () => {
   a.download = 'propagon-' + aiLast.use + '.npz'; a.click(); URL.revokeObjectURL(a.href);
 });
 
+runner('dc-run', async () => {
+  const r = await pgCall('diff_channel', { off_e: num('dc-e'), off_n: num('dc-n'), bandwidth_mhz: num('dc-bw'), eps_true: num('dc-eps') });
+  kpi('dc-kpi', [[r.err + ' m', 'position error'], [r.found.join(', '), 'found (east, north)'], [r.true.join(', '), 'true position'], [r.res_m + ' m', 'delay resolution c / B'], [r.eps_min, 'fitted concrete eps_r (true ' + r.eps_true + ')'], [r.eps_lib, 'library concrete eps_r'], [r.ms + ' ms', 'run time'], ['v' + r.version, 'Propagon']]);
+  heatmap($('dc-c1'), { z: r.loss_map, x: r.grid, y: r.grid, xLabel: 'East of the start (m)', yLabel: 'North of the start (m)', unit: '', nullLabel: 'inside a building', points: { x: [0, r.rel_true[0], r.rel_found[0]].concat(r.track.x.filter((_, i) => i % 6 === 0)), y: [0, r.rel_true[1], r.rel_found[1]].concat(r.track.y.filter((_, i) => i % 6 === 0)), name: 'start, true, found, track' }, height: 360 });
+  lineChart($('dc-c2'), { xLabel: 'Step', yLabel: 'log10 loss', series: r.hist.map((h, i) => ({ name: 'start ' + (i + 1) + (i === r.best ? ' (kept)' : ''), x: h.map((_, k) => k + 1), y: h })) });
+  heatmap($('dc-c3'), { z: [[null, null], [null, null]], x: [-110, 110], y: [-110, 110], xLabel: 'East (m)', yLabel: 'North (m)', unit: '', polys: r.polys, nullLabel: 'street', points: { x: [r.tx[0], r.true[0], r.found[0]].concat(r.rxs.x), y: [r.tx[1], r.true[1], r.found[1]].concat(r.rxs.y), name: 'TX, user, material spots' }, height: 360 });
+  lineChart($('dc-c4'), { xLabel: 'Concrete relative permittivity', yLabel: 'log10 loss', series: [{ name: 'channel mismatch at the 4 spots', x: r.sweep, y: r.sweep_loss, markers: true }, { name: 'true ' + r.eps_true, x: [r.eps_true, r.eps_true], y: [Math.min(...r.sweep_loss), Math.max(...r.sweep_loss)], dash: true, color: '#e76624' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
