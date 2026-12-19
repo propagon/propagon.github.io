@@ -57,7 +57,7 @@ function lineChart(host, o) {
     if (s.markers || s.stems || s.scatter) s.x.forEach((x, j) => { if (isFinite(s.y[j]) && s.y[j] >= y0) el('circle', { cx: X(x), cy: Y(Math.min(y1, s.y[j])), r: s.scatter ? 2.5 : 4, fill: c, 'fill-opacity': s.scatter ? 0.7 : 1, stroke: s.scatter ? 'none' : '#0a0c0f', 'stroke-width': 2 }, svg); });
     let j = s.x.length - 1; while (j > 0 && !isFinite(s.y[j])) j--; if (isFinite(s.y[j])) ends.push({ y: Y(Math.max(y0, Math.min(y1, s.y[j]))), name: s.name, c });
   });
-  if (o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped
+  if (o.directLabels !== false && o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped (directLabels: false = legend only)
     ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
     ends.forEach(e => el('text', { x: W - m.r + 8, y: e.y + 4, class: 'dl' }, svg).textContent = e.name);
   }

@@ -572,3 +572,135 @@ def mobility(case="hotspot", speed_kmh=30, trace_set=3, n_ues=6, duration=40, se
         out["map"] = _mb_map(prop, net, np.asarray(tr["xy"]))
     out["ms"] = round((time.time() - t0) * 1e3)
     return out
+
+
+# --------------------------------------------------------------------------- #
+# System 2.0, module 2: multi-user MIMO and cell-free massive MIMO
+# --------------------------------------------------------------------------- #
+
+MU_ARRAYS = {8: "2 x 4 dual-polarized columns", 16: "2 x 8 dual-polarized columns",
+             32: "IMT-2020 Dense Urban: 8 x 8 x 2 elements in 2 x 8 sub-arrays"}
+
+
+def _mu_array(ports):
+    from propagon.antenna import AntennaArray
+    if ports == 32:
+        from propagon.system.imt2020 import bs_array_imt2020
+        from propagon.system.imt2020_se import _layout
+        return bs_array_imt2020(_layout("DenseUrban-A-32T"))[0]
+    return AntennaArray(2, ports // 2, "X", "3gpp", v_spacing=0.8, h_spacing=0.5, electrical_tilt=102.0)
+
+
+def mu_mimo(ports=8, ues_per_cell=3, csi="srs", slots=20, seed=1):
+    """Single-user against multi-user MIMO on the same fading channels: a
+    7-site Dense Urban-like network (ISD 200 m, 3.5 GHz, 20 MHz TDD DDDSU,
+    44 dBm) with ``ports`` BS ports, 4-port UEs, SRS-based (or ideal) CSI,
+    RZF precoding and greedy user pairing on every RBG."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.antenna import AntennaArray
+    from propagon.system.fading import NetworkChannel
+    ports = int(ports) if int(ports) in MU_ARRAYS else 8
+    n = int(max(1, min(int(ues_per_cell), 6)))
+    slots = int(max(10, min(int(slots), 30)))
+    csi = csi if csi in ("srs", "ideal") else "srs"
+    bs = _mu_array(ports)
+    net = ps.Network.hexagonal(isd=200, n_rings=1, wrap_around=True, fc=3.5e9, power_dbm=44, antenna=bs,
+                               bandwidth=20e6)
+    ues = net.drop_ues(per_cell=n, seed=int(seed))
+    lb = ps.link_budget(net, ues, seed=int(seed))
+    ue_arr = AntennaArray(1, 2, "VH", "omni", h_spacing=0.5)
+    ch = NetworkChannel(lb, n_sites=3, ue_antenna=ue_arr, seed=int(seed), cache=True)
+    kw = dict(n_slots=slots, seed=int(seed), ue_antenna=ue_arr, channel=ch, csi=csi)
+    mu = ps.MUMIMOSimulation(lb, record_cells=tuple(range(net.n_cells)), **kw).run()
+    su = ps.MUMIMOSimulation(lb, max_users=1, **kw).run()
+    bw = 20e6
+    out = dict(version=propagon.__version__, system_version=ps.__version__, ports=ports, array=MU_ARRAYS[ports],
+               n_ues=len(ues), ues_per_cell=n, slots=slots, csi=csi, n_cells=net.n_cells,
+               dl_slots=int(mu.config["dl_slots"]), n_rbg=int(mu.config["n_rbg"]), max_layers=int(mu.config["max_layers"]))
+    for name, r in (("mu", mu), ("su", su)):
+        s = r.summary()
+        m = r.mimo
+        lh = np.asarray(m["layers_hist"], float)
+        uh = np.asarray(m["users_hist"], float)
+        thr = np.asarray(r.throughput_bps(), float) / 1e6
+        # spectral efficiency per cell over the downlink slots (bit/s/Hz)
+        se = s["cell_throughput_mbps"] * 1e6 / bw * r.n_slots / max(r.config["dl_slots"], 1)
+        out[name] = dict(cell_mbps=round(s["cell_throughput_mbps"], 2), cell_se=round(se, 2),
+                         user=s["user_throughput_mbps"], bler=round(s["initial_bler"], 3),
+                         layers=_f(lh / max(lh.sum(), 1), 4), users=_f(uh / max(uh.sum(), 1), 4),
+                         mean_layers=round(float(np.arange(len(lh)) @ lh / max(lh.sum(), 1)), 2),
+                         mean_users=round(float(np.arange(len(uh)) @ uh / max(uh.sum(), 1)), 2),
+                         cdf=dict(zip(("x", "y"), _cdf(thr, 50))),
+                         srs_nmse_db=_f(m.get("srs_nmse_db", []), 1), dmrs=round(float(m.get("dmrs_re_per_prb", 0)), 1))
+    # the cell whose grid shows the most pairing: the most distinct users (users attach to the
+    # strongest cell, so some cells serve one user or none)
+    n_u = {c: len({int(v) for v in np.asarray(gc).ravel() if v >= 0}) for c, gc in mu.grid.items()}
+    cell = max(sorted(n_u), key=lambda c: n_u[c])
+    g = np.asarray(mu.grid[cell])                                     # (slots, n_rbg, layers): UE of each layer
+    users = np.array([[len({int(v) for v in g[t, b] if v >= 0}) for b in range(g.shape[1])] for t in range(g.shape[0])])
+    layers = (g >= 0).sum(-1)
+    dl = [t for t in range(g.shape[0]) if layers[t].sum() > 0]
+    out["grid"] = dict(slots=dl, users=[[int(v) for v in users[t]] for t in dl],
+                       layers=[[int(v) for v in layers[t]] for t in dl],
+                       ues=sorted({int(v) for v in g.ravel() if v >= 0}), cell=int(cell))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
+
+
+CF_SETUPS = {"100x4": (100, 4), "400x1": (400, 1), "36x4": (36, 4), "64x2": (64, 2)}
+
+
+def cellfree(aps="100x4", ues=40, pilots=10, layout="grid", n_real=40, seed=1):
+    """User-centric cell-free massive MIMO (the running example of Demir,
+    Bjornson and Sanguinetti 2021): pilots and AP clusters by Algorithm 4.1,
+    MMSE estimation, centralized and distributed uplink and downlink, and the
+    small cells on the same APs."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system.cellfree import CellFreeEvaluation, cellfree_network
+    L, N = CF_SETUPS.get(aps, (100, 4))
+    K = int(max(4, min(int(ues), 60)))
+    tp = int(max(1, min(int(pilots), K)))
+    n_real = int(max(10, min(int(n_real), 100)))
+    layout = layout if layout in ("grid", "random") else "grid"
+    if layout == "grid" and int(round(L ** 0.5)) ** 2 != L:
+        layout = "random"
+    net = cellfree_network(n_ap=L, n_ant=N, n_ue=K, tau_p=tp, ap_layout=layout, seed=int(seed))
+    ev = CellFreeEvaluation(net, n_real=n_real, seed=int(seed) + 1000)
+    schemes = {
+        "UL centralized P-MMSE": ev.uplink("P-MMSE"),
+        "UL distributed LP-MMSE": ev.uplink("LP-MMSE", distributed=True, lsfd="n-opt"),
+        "UL distributed MR": ev.uplink("MR", distributed=True, lsfd="n-opt"),
+        "UL small cells": ev.cellular_uplink(),
+        "DL centralized P-MMSE": ev.downlink("P-MMSE"),
+        "DL distributed LP-MMSE": ev.downlink("LP-MMSE", distributed=True),
+        "DL distributed MR": ev.downlink("MR", distributed=True),
+    }
+    out = dict(version=propagon.__version__, system_version=ps.__version__, L=L, N=N, K=K, tau_p=tp, layout=layout,
+               n_real=n_real, mean_serving_aps=round(net.info["mean_serving_aps"], 1))
+    out["se"] = {k: dict(mean=round(float(v.mean()), 3), p10=round(float(np.percentile(v, 10)), 3),
+                         cdf=dict(zip(("x", "y"), _cdf(v, 40))), ue=_f(v, 3)) for k, v in schemes.items()}
+    # map: APs, UEs, and the cluster (serving APs) of the UE with the weakest small-cell SE and two others
+    small = schemes["UL small cells"]
+    pick = [int(np.argmin(small)), int(np.argmax(small)), int(np.argsort(small)[len(small) // 2])]
+    out["map"] = dict(ap=[_f(net.ap_xy[:, 0], 1), _f(net.ap_xy[:, 1], 1)], ue=[_f(net.ue_xy[:, 0], 1), _f(net.ue_xy[:, 1], 1)],
+                      side=net.side, pilot=[int(p) for p in net.pilot], picked=pick,
+                      clusters=[[int(l) for l in np.flatnonzero(net.serve[k])] for k in pick],
+                      master=[int(net.master[k]) for k in pick])
+    off = np.array([(i * net.side, j * net.side) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    links = []
+    for k in pick:                                                      # shortest wrap-around image of every serving AP
+        segs = []
+        for l in np.flatnonzero(net.serve[k]):
+            img = net.ap_xy[l][None] + off
+            j = int(np.argmin(np.linalg.norm(img - net.ue_xy[k][None], axis=1)))
+            segs.append([round(float(img[j, 0]), 1), round(float(img[j, 1]), 1)])
+        links.append(segs)
+    out["map"]["links"] = links
+    nm = ev.nmse()
+    out["nmse_db"] = dict(zip(("x", "y"), _cdf(10 * np.log10(np.maximum(nm[net.serve], 1e-6)), 40)))
+    gain = schemes["UL distributed LP-MMSE"]
+    out["p10_gain_percent"] = round(100 * (np.percentile(gain, 10) / max(np.percentile(small, 10), 1e-9) - 1), 1)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out

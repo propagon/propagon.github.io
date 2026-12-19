@@ -386,3 +386,80 @@ runner('mb-run', async () => {
       `3GPP: ${r.types.n} companies (TR 36.839, RAN2 workbook R2-121706). ${sv}`;
   }
 });
+
+// ---- System 2.0, module 2: multi-user MIMO and cell-free massive MIMO ----
+// IMT-2020 average spectral efficiency from examples/system/07_mimo.py (docs/system-mimo.json of the simulator):
+// the companies of TR 37.910 Annex B.4.1 (mean, lowest, highest) and Propagon for three SRS assumptions.
+const MU_IMT = {"cases":["InH 32T","DU 32T","DU 64T","Rural A 8T","Rural B 32T","Rural C 8T"],"mean":[11.665,13.066,16.228,6.474,14.303,7.662],"min":[10.72,12.648,15.835,5.072,13.186,6.215],"max":[13.021,13.445,16.62,7.747,15.228,8.487],"none":[12.359,12.86,16.693,7.32,14.434,6.992],"other":[11.124,10.633,14.707,7.064,13.744,6.377],"all":[11.124,10.226,14.447,6.674,13.639,6.25]};
+runner('mu-run', async () => {
+  const r = await sysCall('mu_mimo', { ports: num('mu-ports'), ues_per_cell: num('mu-n'), csi: $('mu-est').value,
+    slots: num('mu-slots'), seed: num('mu-seed') });
+  const M = r.mu, S = r.su, blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const gain = S.cell_se > 0 ? Math.round(100 * (M.cell_se / S.cell_se - 1)) : 0;
+  kpi('mu-kpi', [[M.cell_se.toFixed(2) + ' bit/s/Hz', `per cell with multi-user MIMO (${gain >= 0 ? '+' : ''}${gain} % over single-user)`],
+    [S.cell_se.toFixed(2) + ' bit/s/Hz', 'per cell with single-user MIMO'],
+    [M.mean_layers.toFixed(1) + ' / ' + M.mean_users.toFixed(1), 'layers / users per resource block group'],
+    [(100 * M.bler).toFixed(0) + ' %', 'first-transmission block errors'],
+    [r.csi === 'srs' ? M.srs_nmse_db[1] + ' dB' : 'ideal', 'median SRS channel estimation error'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const xs = M.layers.map((_, i) => i);
+  lineChart($('mu-c1'), { xLabel: 'Layers sent on a resource block group', yLabel: 'Share of scheduled RBGs', unit: '', xRange: [-0.5, xs.length - 0.5], yRange: [0, 1],
+    series: [{ name: 'Multi-user', x: xs.map(x => x - 0.12), y: M.layers, stems: true, color: blue },
+             { name: 'Single-user', x: xs.map(x => x + 0.12), y: S.layers, stems: true, color: orange }] });
+  lineChart($('mu-c2'), { xLabel: 'User throughput (Mbps)', yLabel: 'CDF', unit: '', yRange: [0, 1],
+    series: [{ name: 'Multi-user', x: M.cdf.x, y: M.cdf.y, color: blue }, { name: 'Single-user', x: S.cdf.x, y: S.cdf.y, color: orange }] });
+  const G = r.grid, rb = G.users[0].map((_, i) => i + 1);
+  $('mu-t3').textContent = `Cell ${G.cell + 1}: users sharing each resource block group (${G.ues.length} user${G.ues.length === 1 ? '' : 's'} scheduled in ${G.slots.length} downlink slots)`;
+  heatmap($('mu-c3'), { x: rb, y: G.slots.map(t => t + 1), z: G.users, lo: 0, hi: Math.max(2, ...G.users.flat()), unit: 'users',
+    xLabel: 'Resource block group', yLabel: 'Slot (DDDSU: every 5th slot is uplink)' });
+  if (MU_IMT) {
+    const R = MU_IMT, k = R.cases.map((_, i) => i + 1);
+    lineChart($('mu-c4'), { xLabel: R.cases.map((c, i) => `${i + 1}: ${c}`).join(', '), yLabel: 'Average spectral efficiency (bit/s/Hz per TRxP)', unit: '',
+      xRange: [0.4, k.length + 0.6], yRange: [0, Math.max(...R.max) * 1.12], series: [
+        { name: 'Company range', ...mbBars(k, R.min, R.max), color: grey },
+        { name: '3GPP average', ...mbDots(k, R.mean), markers: true, color: orange },
+        { name: 'Propagon, noise-limited SRS', ...mbDots(k.map(x => x - 0.2), R.none), markers: true, color: blue },
+        { name: 'Propagon, SRS of other sites', ...mbDots(k.map(x => x + 0.15), R.other), markers: true, color: purple },
+        { name: 'Propagon, SRS of every other cell', ...mbDots(k.map(x => x + 0.3), R.all), markers: true, color: green }] });
+  }
+  $('mu-src').textContent = `${r.n_cells} cells (7 sites with wrap-around, ISD 200 m, 3.5 GHz, 20 MHz TDD DDDSU at 30 kHz, 44 dBm), ${r.ues_per_cell} users per cell, ` +
+    `${r.slots} slots, seed ${num('mu-seed')}. BS: ${r.ports} ports (${r.array}); UE: 4 ports (2 dual-polarized elements). ` +
+    `${r.csi === 'srs' ? 'SRS every 5 slots with power control, LMMSE estimation and the SRS of all other cells as interference' : 'Ideal channel knowledge'}; ` +
+    `regularized zero-forcing, up to ${r.max_layers} layers per RBG, 2 layers per user with multi-user MIMO and 4 alone; the same fading channels for both runs. ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('cf-run', async () => {
+  const r = await sysCall('cellfree', { aps: $('cf-aps').value, ues: num('cf-k'), pilots: num('cf-tp'), layout: $('cf-lay').value,
+    seed: num('cf-seed') });
+  const E = r.se, blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae', purple = '#a78bfa';
+  const g = r.p10_gain_percent;
+  kpi('cf-kpi', [[r.mean_serving_aps, 'serving APs per user (Algorithm 4.1)'],
+    [E['UL centralized P-MMSE'].mean.toFixed(2) + ' bit/s/Hz', 'average uplink SE, centralized P-MMSE'],
+    [E['UL distributed LP-MMSE'].p10.toFixed(2) + ' bit/s/Hz', `90 % likely uplink SE, distributed (${g >= 0 ? '+' : ''}${g.toFixed(0)} % over small cells)`],
+    [E['UL small cells'].p10.toFixed(2) + ' bit/s/Hz', '90 % likely uplink SE, small cells'],
+    [E['DL centralized P-MMSE'].mean.toFixed(2) + ' bit/s/Hz', 'average downlink SE, centralized P-MMSE'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const P = r.map, cols = [blue, orange, green], names = ['weakest user', 'strongest user', 'median user'];
+  const ser = [{ name: 'Access points', ...mbDots(P.ap[0], P.ap[1]), markers: true, color: grey },
+               { name: 'Users', ...mbDots(P.ue[0], P.ue[1]), markers: true, color: '#ffffff' }];
+  P.picked.forEach((k, i) => {
+    const x = [], y = [], ux = P.ue[0][k], uy = P.ue[1][k];
+    P.links[i].forEach(([ax, ay]) => { x.push(ux, ax, NaN); y.push(uy, ay, NaN); });
+    ser.push({ name: `Serving APs of the ${names[i]} (${P.clusters[i].length})`, x, y, color: cols[i] });
+  });
+  $('cf-t1').textContent = `${r.L} access points with ${r.N} antenna${r.N > 1 ? 's' : ''} and ${r.K} users, ${r.tau_p} pilots`;
+  lineChart($('cf-c1'), { xLabel: 'x (m, wrap-around)', yLabel: 'y (m)', unit: 'm', xRange: [-0.05 * P.side, 1.05 * P.side], yRange: [-0.05 * P.side, 1.05 * P.side], series: ser });
+  const cdf = (keys, colors) => keys.map((k, i) => ({ name: k.replace(/^(UL|DL) /, ''), x: E[k].cdf.x, y: E[k].cdf.y, color: colors[i] }));
+  lineChart($('cf-c2'), { xLabel: 'Uplink spectral efficiency per user (bit/s/Hz)', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false,
+    series: cdf(['UL centralized P-MMSE', 'UL distributed LP-MMSE', 'UL distributed MR', 'UL small cells'], [blue, green, purple, orange]) });
+  lineChart($('cf-c3'), { xLabel: 'Downlink spectral efficiency per user (bit/s/Hz)', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false,
+    series: cdf(['DL centralized P-MMSE', 'DL distributed LP-MMSE', 'DL distributed MR'], [blue, green, purple]) });
+  lineChart($('cf-c4'), { xLabel: 'Channel estimation error at the serving APs, NMSE (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1],
+    series: [{ name: 'MMSE estimates', x: r.nmse_db.x, y: r.nmse_db.y, color: blue }] });
+  $('cf-src').textContent = `${r.L} APs ${r.layout === 'grid' ? 'on a square grid' : 'at random'} in 1 km × 1 km with wrap-around, 10 m above the users; ${r.K} users, ` +
+    `${r.tau_p} orthogonal pilots, 200-sample coherence blocks, 20 MHz; path loss −30.5 − 36.7 log10(d) dB, 4 dB shadowing, Gaussian local scattering with 15° spreads ` +
+    `(the running example of Demir, Björnson and Sanguinetti, 2021); uplink 100 mW per user, downlink 200 mW per AP with fractional power allocation; ` +
+    `${r.n_real} channel realizations, one drop, seed ${num('cf-seed')}. Distributed uplink with the nearly optimal large-scale fading decoding (n-opt LSFD). ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});

@@ -56,6 +56,23 @@ serving-beam switching and beam failure recovery (:class:`Beams`).
 stay and radio link failures (:class:`MobilityResult`);
 :func:`calibrate_36839` rebuilds the 3GPP HetNet mobility calibration of
 TR 36.839 against the company results (:func:`reference_36839`).
+
+System 2.0, module 2 (multi-user MIMO, massive MIMO and cell-free):
+:class:`MUMIMOSimulation` (:mod:`propagon.system.mimo`) schedules up to 12
+co-scheduled layers per cell from SRS channel estimates (TDD reciprocity
+with the SRS period, power control and interference of the 3GPP
+evaluations, LMMSE estimation), regularized zero-forcing precoding, greedy
+user pairing on every RBG, per-layer link adaptation and HARQ;
+:func:`evaluate_se` (:mod:`propagon.system.imt2020_se`) rebuilds the
+IMT-2020 spectral efficiency evaluation of TR 37.910 Annex B.4.1
+(:data:`SE_CASES`) against the companies' workbooks (:func:`reference_se`,
+NR overhead by :func:`nr_overhead`). :mod:`propagon.system.cellfree` is
+user-centric cell-free massive MIMO (:func:`cellfree_network`,
+:class:`CellFreeEvaluation`): pilot assignment and AP clusters, MMSE
+channel estimation, centralized (MMSE, P-MMSE, P-RZF, MR) and distributed
+(L-MMSE, LP-MMSE, MR with optimal, nearly optimal or no large-scale fading
+decoding) uplink, downlink precoding with fractional power allocation, the
+closed forms for MR and the small-cell benchmark.
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -83,4 +100,12 @@ from .mobility import (Beams, Calibration36839, Handover, HetNet36814, Hotspot, 
                        MobilitySimulation, NetworkPropagation, Path, RadioLinkMonitoring, TapFading,
                        WrapAround, calibrate_36839, network_36839, reference_36839)
 
-__version__ = "1.1.0"
+from . import mimo  # noqa: F401
+from .mimo import MUMIMOSimulation, frame_timing  # noqa: F401
+from . import imt2020_se  # noqa: F401
+from .imt2020_se import SE_CASES, SEResult, evaluate_se, nr_overhead, reference_se  # noqa: F401
+from . import cellfree  # noqa: F401
+from .cellfree import (CellFreeEvaluation, CellFreeNetwork, assign_pilots_and_clusters,  # noqa: F401
+                       cellfree_network, local_scattering_R)
+
+__version__ = "1.2.0"
