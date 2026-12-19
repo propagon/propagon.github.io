@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Docs · Propagon</title>
-<meta name="description" content="Documentation for Propagon, the open-source Python channel model simulator for 6G: install, concepts, scenarios, antennas, API and 3GPP calibration. Powered by JuliaSpace LLC.">
+<meta name="description" content="What Propagon is and where to start. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -16,6 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="../assets/chrome.css">
+<link rel="stylesheet" href="../docs/docs.css">
+<script>(()=>{const m={"install":"install/","quick":"quickstart/","concepts":"concepts/","quadriga":"quadriga/","scenarios":"scenarios/","inf":"indoor-factory/","rel19":"release-19/","tables":"parameter-tables/","antennas":"antennas/","toolbox":"antenna-toolbox/","layout":"tracks/","network":"layouts/","simulation":"simulation/","segments":"segments/","multifreq":"multi-frequency/","dual":"dual-mobility/","consistency":"spatial-consistency/","ground":"ground-polarization/","absorption":"sub-thz/","ris":"ris/","xlmimo":"near-field/","ntn":"ntn/","orbits":"orbits/","isac":"isac/","sitemap":"site-maps/","raytrace":"ray-tracing/","terrain":"terrain/","coverage":"coverage/","hybrid":"hybrid/","meascal":"measurement-calibration/","statmodel":"statistical-model/","aidata":"ai-datasets/","tools":"cli/","gpu":"gpu/","linklevel":"link-level-models/","channel":"channel/","calibration":"calibration/","api":"api-stability/"};const h=location.hash.slice(1);if(m[h])location.replace(m[h]);})();</script>
 </head>
 <body>
 <header class="site" data-page="docs" data-base="../">
@@ -30,662 +32,111 @@
 </nav>
 <div class="here-menu" id="here-menu" hidden></div>
 </header>
-<main class="band page">
-<div class="wrap">
-  <span class="cap">Documentation · v1.4.0</span>
-  <h1 style="margin-top:12px">Propagon docs</h1>
-  <p class="lead">Propagon is an open-source Python channel model simulator for 6G. This page covers what is built today. Each section grows as modules are finished. See <a href="../#progress" style="text-decoration:underline">progress</a> for status and <a href="../demos/" style="text-decoration:underline">live demos</a> to run it in your browser.</p>
-  <p class="lead" style="margin-top:10px">The link-level simulator, Propagon Link (<code>propagon.link</code>), has its own docs and demos on the <a href="../link/#docs" style="text-decoration:underline">Propagon Link page</a>.</p>
-  <div class="layout" style="margin-top:56px">
-    <nav class="toc" aria-label="Contents">
-      <a href="#install">Install</a><a href="#quick">Quick start</a><a href="#concepts">Concepts</a><a href="#scenarios">Scenarios</a><a href="#inf">Indoor factory</a><a href="#antennas">Antennas</a><a href="#layout">Tracks and nodes</a><a href="#simulation">Simulation</a><a href="#segments">Long tracks</a><a href="#multifreq">Multi-frequency</a><a href="#dual">Dual mobility</a><a href="#absorption">Sub-THz and absorption</a><a href="#ris">RIS</a><a href="#xlmimo">Near field and XL-MIMO</a><a href="#rel19">Release 19 and FR3</a><a href="#ntn">Satellites (NTN)</a><a href="#isac">Sensing (ISAC)</a><a href="#gpu">GPU backends</a><a href="#sitemap">3D site maps</a><a href="#raytrace">Ray tracer</a><a href="#terrain">Materials and terrain</a><a href="#coverage">Coverage and planning</a><a href="#hybrid">Hybrid channels</a><a href="#meascal">Measurement calibration</a><a href="#statmodel">Statistical model</a><a href="#tools">Setup files and ns-3</a><a href="#aidata">AI datasets</a><a href="#tables">Parameter tables</a><a href="#consistency">Spatial consistency</a><a href="#ground">Ground and polarization</a><a href="#toolbox">Antenna toolbox</a><a href="#network">Tracks and layouts</a><a href="#linklevel">Link-level models</a><a href="#orbits">Orbits, meshes, calibration</a><a href="#api">API stability</a><a href="#channel">Channel</a><a href="#calibration">Calibration</a><a href="#quadriga">For QuaDRiGa users</a>
-    </nav>
-    <article class="doc">
-      <h2 id="install">Install</h2>
-      <p>Propagon needs Python 3.10 or newer and NumPy. Version 1.0 is packaged for PyPI:</p>
-<pre><code>pip install propagon                # NumPy only
-pip install "propagon[torch]"       # + GPU backend via PyTorch (CUDA, Apple MPS or CPU)
-pip install "propagon[cupy]"        # + GPU backend via CuPy (CUDA 12)</code></pre>
-      <p>If <code>pip install propagon</code> does not find the package yet, the PyPI release is still being published; install from GitHub instead:</p>
-<pre><code>git clone https://github.com/propagon/propagon
-cd propagon
-pip install -e ".[dev]"
-pytest -q</code></pre>
-
-      <h2 id="quick">Quick start</h2>
-<pre><code>import propagon as pg
-
-sim = pg.Simulation("UMa", fc=3.5e9, seed=7)
-bs = pg.Transmitter([0, 0, 25], pg.AntennaArray(4, 4, "X", "3gpp"), orientation=(0, 10, 0))
-ue = pg.Receiver(pg.Track.linear([120, 40, 1.5], heading=90, distance=10, speed=3, spacing=0.02),
-                 pg.AntennaArray(1, 2, "X", "omni"))
-
-ch = sim.run(bs, ue)                    # ch.coeff: (time, rx, tx, path), ch.delays: (time, path)
-H = ch.frequency_response(100e6, 273)   # (time, subcarrier, rx, tx)
-print(ch.state, ch.rms_delay_spread())</code></pre>
-
-      <h2 id="concepts">Concepts</h2>
-      <p>Propagon implements the geometry-based stochastic channel model of 3GPP TR 38.901 and extends it the way QuaDRiGa does: parameters are spatially consistent, and small-scale fading follows the user's movement through the scene.</p>
-      <h3>Coordinate system</h3>
-      <p>Global coordinates of TR 38.901 Sec. 7.1: z points up, zenith angle θ is 0° straight up and 90° at the horizon, azimuth φ is counter-clockwise from +x. Array orientations are <code>(bearing, downtilt, slant)</code> in degrees. A positive downtilt points the boresight down.</p>
-      <h3>Pipeline for one link</h3>
-      <ol>
-        <li><b>LOS state.</b> LOS if Φ(g(x)) &lt; P<sub>LOS</sub>(d<sub>2D,out</sub>), where g is a spatially correlated Gaussian field. Users close to each other share the state.</li>
-        <li><b>Large-scale parameters.</b> SF, K, DS, ASD, ASA, ZSD and ZSA each come from their own field with the 38.901 decorrelation distance, and are cross-correlated with the square root of the 38.901 correlation matrix. Shadow fading is evaluated at every snapshot.</li>
-        <li><b>Path loss.</b> Table 7.4.1-1 (with the UMa effective environment height) and the Sec. 7.4.3 O2I building loss.</li>
-        <li><b>Clusters and rays.</b> Sec. 7.5 steps 5 to 10: delays, powers, angles, ray offsets and coupling, sub-clusters for the two strongest clusters, XPR and initial phases.</li>
-        <li><b>Drifting.</b> Each ray is anchored to a last-bounce scatterer on its arrival direction, at the distance that makes the single-bounce path length match the ray's delay. As the user moves, delay, arrival angle, phase and Doppler follow from geometry. Departure angles stay fixed for a static base station.</li>
-        <li><b>Coefficients.</b> Polarimetric sum of eq. (7.5-28) with antenna fields rotated into global coordinates, plane-wave or exact spherical-wave array phases, a Ricean LOS path, then path loss and shadowing. Rays of a (sub-)cluster are combined into one path.</li>
-      </ol>
-      <h3>Spatially consistent random fields</h3>
-      <p>Fields are sums of 512 sinusoids, f(x) = √(2/N) Σ cos(k<sub>n</sub>·x + φ<sub>n</sub>), with wavenumbers drawn from the 2-D spectrum of exp(−r/d). The autocorrelation is exactly exponential in expectation and the field can be evaluated at any position, so tracks of any length are consistent at no extra cost.</p>
-
-      <h2 id="scenarios">Scenarios</h2>
-      <table><thead><tr><th>Name</th><th>Environment</th><th>Default BS height</th><th>States</th></tr></thead><tbody>
-        <tr><td><code>"UMa"</code></td><td>Urban macro</td><td>25 m</td><td>LOS, NLOS, O2I</td></tr>
-        <tr><td><code>"UMi"</code></td><td>Urban micro, street canyon</td><td>10 m</td><td>LOS, NLOS, O2I</td></tr>
-        <tr><td><code>"RMa"</code></td><td>Rural macro (h = 5 m, W = 20 m)</td><td>35 m</td><td>LOS, NLOS, O2I</td></tr>
-        <tr><td><code>"InH-Office-Mixed"</code>, <code>"InH-Office-Open"</code></td><td>Indoor office</td><td>3 m</td><td>LOS, NLOS</td></tr>
-        <tr><td><code>"InF-SL"</code>, <code>"InF-DL"</code>, <code>"InF-SH"</code>, <code>"InF-DH"</code>, <code>"InF-HH"</code></td><td>Indoor factory, sparse/dense clutter, low/high BS</td><td>1.5 m (low), 8 m (high)</td><td>LOS, NLOS</td></tr>
-        <tr><td><code>"SMa"</code>, <code>"SMa-SparseVegetation"</code>, <code>"SMa-DenseVegetation"</code></td><td>Suburban macro (Rel-19, h = W = 10 m)</td><td>35 m</td><td>LOS, NLOS, O2I</td></tr>
-      </tbody></table>
-      <p>Every scenario exposes <code>los_probability(d2d_out, h_ut)</code>, <code>pathloss(d2d, d3d, h_bs, h_ut, fc_ghz, los)</code> returning the mean path loss and shadowing standard deviation, and <code>params(state, fc_ghz, d2d, h_ut, h_bs)</code> returning all large- and small-scale parameters.</p>
-<pre><code>sc = pg.get_scenario("UMi")
-pl, sigma = sc.pathloss(100.0, 100.4, 10.0, 1.5, 28.0, los=False)</code></pre>
-
-      <h2 id="inf">Indoor factory (InF)</h2>
-      <p>The five TR 38.901 factory sub-scenarios differ in clutter (machines, shelves) and antenna heights. Clutter is described by its density <i>r</i>, typical size <i>d</i><sub>clutter</sub> and height <i>h</i><sub>c</sub>; the hall by its volume and surface area.</p>
-      <table><thead><tr><th>Variant</th><th>Clutter r / d<sub>clutter</sub> / h<sub>c</sub></th><th>BS height</th><th>LOS probability</th><th>NLOS path loss</th></tr></thead><tbody>
-        <tr><td>SL</td><td>20 % / 10 m / 2 m</td><td>1.5 m</td><td>exp(−d / k), k = −d<sub>clutter</sub> / ln(1 − r)</td><td>33 + 25.5 log d + 20 log f, σ 5.7 dB</td></tr>
-        <tr><td>DL</td><td>60 % / 2 m / 6 m</td><td>1.5 m</td><td>as SL</td><td>18.6 + 35.7 log d + 20 log f, σ 7.2 dB</td></tr>
-        <tr><td>SH</td><td>20 % / 10 m / 2 m</td><td>8 m</td><td>k scaled by (h<sub>c</sub> − h<sub>UT</sub>) / (h<sub>BS</sub> − h<sub>UT</sub>)</td><td>32.4 + 23 log d + 20 log f, σ 5.9 dB</td></tr>
-        <tr><td>DH</td><td>60 % / 2 m / 6 m</td><td>8 m</td><td>as SH</td><td>33.63 + 21.9 log d + 20 log f, σ 4 dB</td></tr>
-        <tr><td>HH</td><td>BS and UE above clutter</td><td>8 m</td><td>always LOS</td><td>LOS model</td></tr>
-      </tbody></table>
-      <p>LOS path loss is 31.84 + 21.5 log d + 19 log f (σ 4.3 dB) for all variants. The delay spread scales with the hall: lgDS = log10(26 V/S + 14) − 9.35 in LOS and log10(30 V/S + 32) − 9.44 in NLOS. The LOS state decorrelates over d<sub>clutter</sub>/2, so blocked areas form patches. Custom halls and clutter are one line:</p>
-<pre><code>from propagon.scenarios import InF
-sc = InF("DH", hall=(300, 150, 10), clutter_density=0.5, clutter_size=3, clutter_height=5)
-sim = pg.Simulation(sc, fc=28e9, seed=1)</code></pre>
-      <p>Try it in the <a href="../demos/#factory" style="text-decoration:underline">factory coverage demo</a>.</p>
-
-      <h2 id="antennas">Antennas</h2>
-      <p><code>AntennaArray(rows, cols, polarization, element, v_spacing=0.5, h_spacing=0.5, electrical_tilt=None)</code> is a uniform planar array with boresight along local +x.</p>
-      <ul>
-        <li><b>polarization</b>: <code>"V"</code>, <code>"H"</code>, <code>"VH"</code> (co-located) or <code>"X"</code> (±45°).</li>
-        <li><b>element</b>: <code>"3gpp"</code> (Table 7.3-1, 8 dBi, 65° beamwidths), <code>"dipole"</code>, <code>"omni"</code>.</li>
-        <li><b>electrical_tilt</b>: zenith angle of the beam in degrees. Each column is combined into one port with the 38.901 weights, so a 10×1 array with tilt 102° becomes one port, as in the calibration setup.</li>
-      </ul>
-      <p><code>array_gain_db(array, theta, phi, orientation)</code> returns the gain towards any direction.</p>
-
-      <h2 id="layout">Tracks and nodes</h2>
-<pre><code>pg.Track.linear(start, heading=0, distance=10, speed=1, spacing=0.1)
-pg.Track.from_waypoints([[0,0,1.5], [50,0,1.5], [50,30,1.5]], speed=3, spacing=0.05)
-pg.Track.static(position)
-
-pg.Transmitter(position, array, orientation=(bearing, downtilt, slant))
-pg.Transmitter(array=array, track=tx_track)        # moving transmitter
-pg.Receiver(track, array, indoor=False, high_loss=False, d2d_in=None)</code></pre>
-      <p>Tracks can turn the UE array to face the direction of travel. Indoor receivers get the O2I parameters and building loss; their indoor distance is drawn per 38.901 unless given.</p>
-
-      <h2 id="simulation">Simulation</h2>
-      <p><code>Simulation(scenario, fc, seed=None, spherical_waves=False)</code>. The same seed and layout always give the same channels. <code>run(tx, rx)</code> returns a <code>Channel</code>; <code>run_many(txs, rxs)</code> returns one per pair. <code>large_scale(tx, rx)</code> returns only the LOS state, parameters and loss, which is fast enough for system-level drops. Set <code>spherical_waves=True</code> for exact element-wise path lengths (near field, very large arrays).</p>
-
-      <h2 id="segments">Long tracks and segments</h2>
-      <p><code>run(tx, rx, segment_length=20.0, overlap=0.5)</code>. A track longer than 1.5 &times; <code>segment_length</code> metres (measured relative to the transmitter) is split into segments that start every <code>segment_length</code> metres. Each segment draws its own LOS state, large-scale parameters and clusters at its start point. The LOS state and parameters come from the spatially consistent random fields, so nearby segments agree. Neighbouring segments overlap by <code>overlap &times; segment_length</code> metres; across the overlap the old segment's power falls as cos&sup2; and the new one's rises as sin&sup2;, so the total power has no jumps. <code>segment_length=None</code> turns segmentation off.</p>
-<pre><code>ch = sim.run(bs, ue)                  # a 300 m drive gives 15 segments
-for s in ch.segments:
-    print(s["start"], s["stop"], s["state"])   # snapshot range and LOS/NLOS
-# s["weight"] is the crossfade power weight; s["lsp"] the segment's parameters</code></pre>
-      <p>The output stacks even and odd segments in two path banks, so <code>coeff</code> has the paths of two segments side by side and one of them is zero outside its range. Try it in the <a href="../demos/#longdrive" style="text-decoration:underline">long drive demo</a>.</p>
-
-      <h2 id="multifreq">Multi-frequency</h2>
-<pre><code>chs = sim.run_multifrequency(bs, ue, [3.5e9, 28e9, 70e9])</code></pre>
-      <p>Returns one <code>Channel</code> per carrier. All carriers share the LOS state, the random fields and the random draws behind clusters and rays, so scatterers stay in the same places. The frequency-dependent means and spreads of TR 38.901 change the delay and angle spreads and the path loss from band to band, in the spirit of Sec. 7.6.5.</p>
-
-      <h2 id="dual">Dual mobility</h2>
-<pre><code>car_a = pg.Track.linear([0, 0, 1.5], heading=0, distance=20, speed=20, spacing=0.05)
-car_b = pg.Track.linear([100, 4, 1.5], heading=180, distance=20, speed=20, spacing=0.05)
-ch = sim.run(pg.Transmitter(track=car_a), pg.Receiver(car_b))</code></pre>
-      <p>A moving transmitter needs as many snapshots as the receiver. Each scattered ray gets a first-bounce scatterer near the transmitter and a last-bounce scatterer near the receiver, so departure angles, path lengths, phases and Doppler follow from both movements. The LOS ray uses both instantaneous positions; its Doppler is the closing speed divided by the wavelength. See the <a href="../demos/#v2v" style="text-decoration:underline">vehicle-to-vehicle demo</a>.</p>
-
-      <h2 id="absorption">Sub-THz and absorption</h2>
-<pre><code>pg.specific_attenuation(140)                 # dB/km, standard atmosphere
-pg.specific_attenuation(140, humidity_gm3=20, split=True)   # (oxygen, water)
-sim = pg.Simulation("InH", fc=140e9, atmosphere=dict(pressure_hpa=1013.25,
-                    temperature_k=298.15, humidity_gm3=20.0))
-sim = pg.Simulation("UMa", fc=6e9, atmosphere=None)          # switch absorption off</code></pre>
-      <p>Gaseous absorption follows ITU-R P.676-12 Annex 1: 44 oxygen and 35 water-vapour lines plus the dry-air continuum, valid from 1 GHz to 1 THz. It agrees with an independent implementation to one part in a million. Every path is absorbed over its own length, so late echoes lose more than the direct path. The default is the standard atmosphere (1013.25 hPa, 15 °C, 7.5 g/m³).</p>
-      <p>TR 38.901 is specified from 0.5 to 100 GHz. Above 100 GHz Propagon raises an <code>ExtrapolationWarning</code>, holds the delay and angle spread tables at their 100 GHz values, and keeps the frequency term of the path-loss formulas. The <code>Channel.loss_db</code> member excludes absorption; it is inside <code>coeff</code>. See the <a href="../demos/#subthz" style="text-decoration:underline">sub-THz demo</a>.</p>
-
-      <h2 id="ris">Reconfigurable intelligent surfaces</h2>
-<pre><code>ris = pg.RIS([40, 30, 6], rows=32, cols=32, fc=28e9, orientation=(-90, 0, 0))
-ris.focus(bs.position, target)            # near-field focusing on a point
-ris.focus(bs.position, target, bits=1)    # 1-bit surface
-ris.steer(u_incident, u_reflected)        # far-field anomalous reflection
-ris.specular()                            # uncontrolled: behaves like a mirror
-ch = sim.run_ris(bs, ue, ris)             # direct paths + one path per surface</code></pre>
-      <p>The surface lies in its local y-z plane and faces its local x axis; <code>orientation</code> uses the same (bearing, downtilt, slant) as antennas. Cells default to half a wavelength at <code>fc</code>, with reflection amplitude 0.9. The cascaded channel adds every cell with exact distances to the transmitter and receiver, using the unit-cell model of Tang et al. (IEEE Trans. Wireless Commun., 2021) with a cos<sup>q</sup> cell pattern. That makes it valid in the near field of large surfaces as well as the far field. It reproduces the closed-form far-field result to 10<sup>-4</sup>, and a large uniform-phase surface reflects like a mirror. <code>run_ris</code> applies the antenna patterns, polarisation, array phases and gaseous absorption, and lists the RIS path indices in <code>path_info["ris_paths"]</code>. The TX-RIS and RIS-RX links are line of sight. See the <a href="../demos/#ris" style="text-decoration:underline">RIS demo</a>.</p>
-
-      <h2 id="xlmimo">Near field and XL-MIMO</h2>
-<pre><code>arr = pg.AntennaArray(1, 512, "V", "omni", fc=28e9)
-pg.rayleigh_distance(arr)                            # 2 D^2 / lambda, here about 1.4 km
-sim = pg.Simulation("UMi", fc=28e9, spherical_waves=True,
-                    visibility=pg.Visibility(fraction=0.5, corr_length=0.4))</code></pre>
-      <p><code>spherical_waves=True</code> uses exact distances from every antenna element to the first-bounce scatterer (TX side) and the last-bounce scatterer (RX side) of every ray, and between all elements for the LOS path. Use it when users or scatterers are inside the Rayleigh distance; plane waves are exact beyond it.</p>
-      <p><code>Visibility</code> adds spatial non-stationarity at the TX array: each cluster is seen by a smooth, contiguous part of the aperture. <code>fraction</code> is the average share of the array that sees a cluster, <code>corr_length</code> the size of the regions in metres, and <code>transition</code> the softness of their edges. The LOS path is always visible. This is Propagon's own model in the spirit of the COST 2100 visibility regions; set its parameters from measurements. For the standardised TR 38.901 Release 19 model use <code>StochasticSNS</code> (<a href="#rel19" style="text-decoration:underline">below</a>). See the <a href="../demos/#xlmimo" style="text-decoration:underline">XL-MIMO demo</a>.</p>
-
-      <h2 id="rel19">Release 19 and FR3 (7-24 GHz)</h2>
-<pre><code>sim = pg.Simulation("UMa", fc=12e9)                 # Rel-19 tables (default)
-old = pg.Simulation("UMa", fc=12e9, release=18)     # Rel-14 to Rel-18 tables
-sma = pg.Simulation(pg.scenarios.SMa(vegetation="sparse"), fc=10e9,
-                    n_clusters="random",            # Sec. 7.6.15
-                    polarization_variability=True,  # Sec. 7.6.16
-                    visibility=pg.StochasticSNS())  # Sec. 7.6.14.1.3
-ue = pg.Receiver(position=(400, 120, 4.5), indoor=True,
-                 o2i_model="low-A", building="residential")
-car = pg.Receiver(position=(650, -200, 1.5), in_car="standard")
-grip = pg.grip_attenuation_db([1, 3, 5, 7], 7e9)     # Sec. 7.6.14.2, per antenna (dB)
-hand = pg.Receiver(position=(200, 0, 1.5), array=pg.AntennaArray(1, 4, "V", "handheld"),
-                   element_loss_db=grip)</code></pre>
-      <p>All values come from TR 38.901 V19.5.0, downloaded from the 3GPP archive; a test compares the implemented tables with text extracted from the official Word file. Release 19 re-fitted the UMa and UMi-Street Canyon parameter tables with the 7-24 GHz measurement campaigns (valid across 0.5-100 GHz) and updated the IRR-glass penetration loss. <code>release=19</code> is the default; <code>release=18</code> keeps the earlier tables.</p>
-      <table><thead><tr><th>Feature</th><th>TR 38.901 clause</th><th>How to use it</th></tr></thead><tbody>
-        <tr><td>Suburban macro: path loss, clutter LOS probability with vegetation, LSPs, ZOD offset</td><td>7.2, 7.4.1, 7.4.2, Table 7.5-6 part 4, 7.5-12</td><td><code>"SMa"</code>, <code>SMa(vegetation=...)</code></td></tr>
-        <tr><td>Low-loss A walls (glass and plywood), residential/commercial indoor distances, car penetration</td><td>7.4.3</td><td><code>Receiver(o2i_model=, building=, in_car=)</code></td></tr>
-        <tr><td>Number-of-clusters variability</td><td>7.6.15</td><td><code>n_clusters="random"</code>, an int, or a function</td></tr>
-        <tr><td>Polarization power variability</td><td>7.6.16</td><td><code>polarization_variability=True</code></td></tr>
-        <tr><td>Near-field scatterer distances (s<sub>TRP</sub>, s<sub>UE</sub> from Beta distributions)</td><td>7.6.13</td><td><code>spherical_waves=True, near_field="3gpp"</code></td></tr>
-        <tr><td>Spatial non-stationarity at the base station (stochastic visibility regions)</td><td>7.6.14.1.3</td><td><code>visibility=StochasticSNS()</code></td></tr>
-        <tr><td>Hand and head grip losses at a handheld UT; handheld element pattern</td><td>7.6.14.2, Table 7.3-2</td><td><code>grip_attenuation_db</code>, <code>element_loss_db</code>, <code>"handheld"</code></td></tr>
-      </tbody></table>
-      <p>Frequency ranges: SMa parameters are specified up to 24 GHz and its path loss up to 37 GHz; RMa parameters up to 7 GHz and path loss up to 30 GHz. Propagon warns when you go beyond them. As written in the spec, the SMa NLOS path loss has no max() against the LOS value. See the <a href="../demos/#fr3" style="text-decoration:underline">FR3 demo</a>.</p>
-
-      <h2 id="ntn">Satellites and HAPS (NTN, TR 38.811)</h2>
-<pre><code>from propagon import ntn
-sim = pg.Simulation("NTN-Urban", fc=2e9)               # or NTN-DenseUrban, -Suburban, -Rural, NTN-HAPS-*
-t = np.arange(-120, 120, 0.5)                          # seconds around closest approach
-sat = pg.Transmitter(track=ntn.satellite_pass(600e3, t, max_elevation_deg=90),
-                     array=ntn.satellite_antenna(radius_wavelengths=10))
-ue = pg.Receiver(pg.Track(np.tile((0, 0, 1.5), (t.size, 1)), t))
-ch = sim.run(sat, ue)                                   # delay and Doppler from the orbit
-geo = ntn.satellite_transmitter(30, 0, 35786e3)         # static platform at 30 deg elevation
-tdl = ntn.ntn_tdl("NTN-TDL-C", 50e-9, fc=2e9, times=t, elevation_deg=50, altitude_m=600e3)</code></pre>
-      <p>All tables come from TR 38.811 V15.4.0 and are extracted from the official 3GPP Word file. Every parameter depends on the elevation of the platform seen from the user, which Propagon takes from the link geometry; as in the spec, the nearest of the 10, 20, ..., 90 deg reference elevations is used. The S-band tables are used below 6 GHz and the Ka-band tables above.</p>
-      <table><thead><tr><th>Feature</th><th>TR 38.811 clause</th><th>How to use it</th></tr></thead><tbody>
-        <tr><td>LOS probability, clutter loss and shadow fading (dense urban, urban, suburban, rural; S and Ka band)</td><td>6.6.1, 6.6.2</td><td><code>"NTN-Urban"</code>, <code>NTN(environment, platform, band)</code></td></tr>
-        <tr><td>Gaseous absorption on the slant path (P.676 Annex 1 through the P.835 reference atmosphere)</td><td>6.6.4</td><td>automatic; <code>NTN(gas=False)</code> to switch off</td></tr>
-        <tr><td>Ionospheric (below 6 GHz) and tropospheric scintillation</td><td>6.6.6</td><td><code>NTN(scintillation=, latitude_deg=)</code></td></tr>
-        <tr><td>Building entry loss (ITU-R P.2109), traditional or thermally efficient</td><td>6.6.3</td><td><code>Receiver(indoor=True, high_loss=...)</code></td></tr>
-        <tr><td>Fast fading with 2-4 clusters; zero departure spread for satellites, tabulated for HAPS</td><td>6.7.2</td><td>automatic</td></tr>
-        <tr><td>Reflector antenna with a circular aperture (Bessel pattern)</td><td>6.4.1</td><td><code>ntn.satellite_antenna</code></td></tr>
-        <tr><td>Time-varying Doppler from satellite and user motion</td><td>6.8.1</td><td><code>ntn.satellite_pass</code> as a moving transmitter</td></tr>
-        <tr><td>Faraday rotation, psi = 108/f<sup>2</sup> deg</td><td>6.8.2</td><td>on for satellites; <code>faraday_rotation=</code></td></tr>
-        <tr><td>NTN-TDL-A..D and NTN-CDL-A..D with delay, K-factor and elevation scaling</td><td>6.9</td><td><code>ntn.ntn_tdl</code>, <code>ntn.ntn_cdl</code></td></tr>
-      </tbody></table>
-      <p>Checks: the overhead-pass Doppler equals the Sec. 6.9.2 formula; at 600 km and 2 GHz the orbit gives &plusmn;46.1 kHz and -581 Hz/s against the &plusmn;48 kHz and -544 Hz/s summary of Table 5.3.4.3.2-7 (the Earth's rotation is not modelled). The zenith absorption matches the full P.676 method to about 1 %. Not modelled: the ITU-R P.681 two-state flat-fading model (its parameters are not in TR 38.811) and rain and cloud attenuation (the baseline is clear sky). See the <a href="../demos/#ntn" style="text-decoration:underline">satellite demo</a>.</p>
-
-      <h2 id="isac">Integrated sensing and communication (ISAC, TR 38.901 Clause 7.9)</h2>
-<pre><code>from propagon import ISACSimulation, SensingNode, SensingTarget, Wall
-sim = ISACSimulation("UMi", fc=30e9, walls=[Wall((-50, 30), (50, 30))])   # UMa, UMi, RMa, InH, InF-*
-trp = SensingNode([0, 0, 10], "trp")                    # or "ue"; array=, orientation=, velocity=
-ue = SensingNode([70, 20, 1.5], "ue")
-person = SensingTarget([15, 5, 0], "human", velocity=(-1.5, 0, 0))
-car = SensingTarget([40, -5, 0], "vehicle-5", velocity=(0, 10, 0), orientation=(90, 0, 0))
-mono = sim.run(trp, None, [person], times=t)          # monostatic: same node transmits and receives
-bi = sim.run(trp, ue, [person, car])                    # bistatic
-mono.power_db(0), mono.power_db(-1)                     # target 0 / background
-rng, dop, rd = mono.range_doppler(400e6, 512)          # range-Doppler map</code></pre>
-      <table><thead><tr><th>Feature</th><th>TR 38.901 clause</th><th>Propagon</th></tr></thead><tbody>
-        <tr><td>Sensing targets: human, child, UAV, vehicle, AGV; RCS model 1 and model 2 with one or five scattering points</td><td>7.9.2.1</td><td><code>SensingTarget(kind=)</code>, <code>isac.rcs_db</code></td></tr>
-        <tr><td>Target cross-polarisation matrix (XPR per target type)</td><td>7.9.2.2</td><td>automatic</td></tr>
-        <tr><td>Reference links: TRP-UE, TRP-TRP and UE-UE (TR 38.858 Annex A.3)</td><td>7.9.3</td><td>automatic per node type</td></tr>
-        <tr><td>Target channel: ray coupling (options 1 and 2), RCS-weighted path power, absolute delay, Doppler, reciprocal monostatic channel</td><td>7.9.4.1</td><td><code>coupling="option2"</code></td></tr>
-        <tr><td>Background: bistatic link, or three monostatic reference points</td><td>7.9.4.2</td><td><code>background=True</code></td></tr>
-        <tr><td>Type-2 environment objects (walls): specular rays, LOS blocking</td><td>7.9.5.2</td><td><code>Wall(start, end, z, material)</code></td></tr>
-        <tr><td>Mobile scatterers</td><td>7.9.5.4</td><td><code>mobile_scatterers=(p, v)</code></td></tr>
-        <tr><td>Calibration against the 3GPP campaign (R1-2509126)</td><td>7.9.6</td><td><code>isac_calibration.run_isac_calibration</code></td></tr>
-      </tbody></table>
-      <p><b>Checks.</b> The large-scale coupling loss of TRP monostatic and TRP-TRP sensing is within 1 dB of the 3GPP median for people in UMa and UMi, and the monostatic background is within 2 dB. In the full calibration, the UMa TRP monostatic angle spreads are within about 15 %.</p>
-      <p>Modes with UEs differ by 1 to 10 dB. The companies themselves spread by up to 27 dB there.</p>
-      <p>The 3GPP campaign used the 38.901 tables from before the 7-24 GHz update, so the calibration runs with <code>release=18</code>.</p>
-      <p><b>Not modelled yet.</b> UAV targets and aerial UEs (TR 36.777), Highway, Urban grid and HST (TR 37.885), spatial consistency between sensing links, low-power clusters and blockage by targets.</p>
-      <p>See the <a href="../demos/#isac" style="text-decoration:underline">sensing demo</a>.</p>
-
-      <h2 id="sitemap">3D site maps (v1.1, first module of 2.0)</h2>
-      <p>A <code>Scene</code> is the real environment: buildings from OpenStreetMap or any triangle mesh, each surface with a material. It answers the geometric questions a site-specific channel needs, starting with line of sight.</p>
-<pre><code>import propagon as pg
-
-scene = pg.fetch_osm(40.7484, -73.9857, radius_m=300, cache="midtown.json")  # needs internet
-scene = pg.fetch_osm_bbox(41.875, -87.635, 41.885, -87.620)  # any lat/lon box, tiles cached on disk
-doc = pg.fetch_overture(41.862, -87.632, 41.885, -87.617)    # Overture Maps (pip install pyarrow shapely)
-scene = pg.from_geojson(doc, center=(41.8685, -87.6244), radius_m=450)   # or a .geojson file
-scene = pg.from_osm("area.osm")              # .osm XML or Overpass JSON, optionally .bz2/.gz
-scene = pg.from_mesh("campus.obj")           # OBJ or PLY (ASCII or binary), metres, Z up
-scene = pg.city_grid(4, 4, block=60, street=20, height=(12, 40))
-scene.summary()                              # buildings, triangles, extent, heights, materials
-
-scene.is_los([0, 0, 25], [[120, 40, 1.5], [80, -30, 1.5]])   # straight path blocked or not
-m = scene.los_map([0, 0, 25], x, y, z=1.5)  # 1 LOS, 0 NLOS, -1 inside a building
-t, tri = scene.cast(origins, directions)     # nearest hit per ray (for the ray tracer)
-scene.inside(points); scene.depth_inside(p)  # building index, distance to the nearest wall
-scene.to_obj("site.obj")                     # open it in Blender or any 3D viewer
-
-sim = pg.Simulation("UMi", fc=28e9, scene=scene)   # LOS state and indoor users from the map</code></pre>
-      <ul>
-        <li><strong>Anywhere on Earth (v1.2).</strong> <code>fetch_osm_bbox</code> cuts a latitude/longitude box into tiles of a fixed global grid (0.01 degree by default) and keeps each tile in <code>~/.cache/propagon/osm</code>, so a city is downloaded once and then works offline. <code>fetch_overture</code> reads the Overture Maps buildings, which add machine-learned footprints and lidar heights to OpenStreetMap, straight from the public release; it caches an index and only downloads the parts that overlap your box. <code>from_geojson</code> loads those or any city open-data footprints (<code>height</code>, <code>num_floors</code>, <code>min_height</code>).</li>
-        <li><strong>Map credits.</strong> Show <code>pg.ATTRIBUTION["osm"]</code> or <code>pg.ATTRIBUTION["overture"]</code> with any result made from downloaded maps: both are under the Open Database License.</li>
-        <li><strong>OpenStreetMap.</strong> Footprints are projected to local east-north metres around an origin (latitude, longitude). The height comes from the <code>height</code> tag, otherwise from <code>building:levels</code> (plus <code>roof:levels</code>) times <code>level_height</code> (3 m), otherwise <code>default_height</code> (10 m). <code>min_height</code> and <code>building:min_level</code> raise the base. Building parts and multipolygon outer rings are supported. <code>building:material</code> picks the wall material when it is known.</li>
-        <li><strong>Materials.</strong> TR 38.901 Table 7.6.8-1 (ITU-R P.2040): concrete, brick, plasterboard, wood, floorboard, metal and three ground types, with <code>eps_r = a f^b</code> and <code>sigma = c f^d</code> and a warning outside each material's frequency range. Add your own with <code>pg.materials.register_material</code>.</li>
-        <li><strong>Geometry engine.</strong> Walls and roofs are triangles (concave footprints use ear clipping). Rays are first tested against one bounding box per building, then against that building's triangles with the Moller-Trumbore test, all vectorised in NumPy. About 7,000 LOS rays over a small neighbourhood take 0.2 s in the browser.</li>
-        <li><strong>In the simulation.</strong> With <code>scene=</code>, outdoor links take their LOS state from the map instead of the LOS probability. A receiver inside a mapped building becomes an O2I user whose indoor distance is its distance to the nearest wall. Path loss, spreads and clusters still follow the scenario's statistics until the ray tracer arrives.</li>
-      </ul>
-      <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Try it: <a href="../demos/#sitemap">3D site map demo</a>.</p>
-
-      <h2 id="raytrace">Ray tracer (v1.10, second module of 2.0)</h2>
-      <p><code>RayTracer</code> finds the real propagation paths in a <code>Scene</code> and gives each one its full polarization. It is the deterministic part of the map-based hybrid model of TR 38.901 Clause 8.</p>
-<pre><code>import propagon as pg
-
-scene = pg.from_geojson("chicago.geojson", center=(41.8685, -87.6244), radius_m=300)
-rt = pg.RayTracer(scene, max_depth=2,          # up to 3 reflections
-                  diffraction=True,            # UTD on building corners and roof edges
-                  scattering=True,             # diffuse scattering from rough walls
-                  penetration=False,           # straight path through walls (P.2040 slabs)
-                  roughness=0.002)             # Rayleigh factor for specular reflections
-paths = rt.trace([12, -20, 25], rx_points, fc=28e9)
-paths.kind, paths.delay, paths.a                 # type, delay, 2x2 polarization matrix per path
-paths.gain_db(); paths.delay_spread(); paths.los(); paths.summary()
-ch = paths.to_channel(tx_array=pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp"),
-                      rx_index=[0])[0]          # a Channel: frequency_response, impulse_response
-cov = rt.coverage([12, -20, 25], x, y, z=1.5, fc=28e9)   # gain, LOS, path count, delay spread maps
-
-pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</code></pre>
-      <ul>
-        <li><strong>Reflections.</strong> Exact image method on walls, roofs, mesh faces and the ground, with every segment checked for blockage. All faces are tried for single bounces. Sequences of two or three bounces come from a shoot-and-bounce launch, plus every wall-ground pair. Fresnel coefficients come from the face material (ITU-R P.2040 eq. 31-32), split into TE and TM.</li>
-        <li><strong>Diffraction.</strong> Uniform theory of diffraction (Kouyoumjian and Pathak) with Luebbers' coefficients for lossy wedges, on convex building corners and roof edges, single diffraction.</li>
-        <li><strong>Scattering.</strong> Wall tiles re-radiate S² of the incident power with a Lambertian pattern (Degli-Esposti et al. 2007, S = 0.4 by default), and specular reflections lose the same share.</li>
-        <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree.</li>
-        <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
-      </ul>
-      <p>See the <a href="../demos/#raytrace" style="text-decoration:underline">ray tracing demo</a>.</p>
-
-      <h2 id="aidata">AI/ML datasets (v2.1, first module of 3.0)</h2>
-      <p><code>propagon.ai</code> generates training and test data for the three AI/ML use cases that 3GPP studied for the NR air interface in TR 38.843 V19.0.0, with the evaluation assumptions of that study, and scores results with its metrics.</p>
-<pre><code>from propagon import ai
-csi = ai.csi_dataset(1000)                       # CSI compression, Table 6.2.1-1
-pred = ai.csi_dataset(500, purpose="prediction", speed_kmh=[30, 60])
-bm = ai.beam_dataset(1000)                       # beam prediction, Table 6.3.1-1
-bmt = ai.beam_dataset(500, mode="temporal")      # UE trajectories, Clause 6.3.1
-pos = ai.positioning_dataset(1000)               # InF-DH positioning, Table 6.4.1-1
-csi.save("csi.npz"); d = ai.load_dataset("csi.npz")
-train, test = d.split(0.2); loader_data = train.to_torch("H", "W")
-ai.sgcs(W_hat, test["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])</code></pre>
-<pre><code>propagon dataset positioning -n 2000 --out pos.npz</code></pre>
-      <ul>
-        <li><strong>CSI.</strong> Dense Urban macro (UMa, ISD 200 m, BS 25 m) at 2 GHz, 10 MHz at 15 kHz. The base station has (8, 8, 2) elements at (0.5, 0.8) wavelengths combined into 32 ports (or (8, 4, 2) into 16), the UE 4 (or 2) antennas. <code>H</code> is the channel at every resource block with path loss; <code>W</code> holds the dominant eigenvectors of each 4-PRB subband (the usual compression target). Compression uses 80 % indoor UEs at 3 km/h and 20 % outdoor at 30 km/h; prediction uses outdoor UEs with a snapshot every 5 ms.</li>
-        <li><strong>Beams.</strong> UMa at 30 GHz, 80 MHz at 120 kHz, 40 dBm. A (4, 8, 2) base-station panel forms 32 or 64 DFT beams (azimuth times 4 zenith angles), the UE has two (1, 4, 2) panels with 4 or 8 beams each. <code>rsrp_dbm</code> holds the L1-RSRP of every beam pair. Spatial mode drops static UEs (80 % indoor); temporal mode moves outdoor UEs along the trajectory options of the study. Set B defaults to every other azimuth at every other zenith.</li>
-        <li><strong>Positioning.</strong> InF-DH hall of 120 x 60 m (or 300 x 150 m) with clutter {60 %, 6 m, 2 m} and 18 base stations at 8 m on a 20 m lattice; 3.5 GHz, 100 MHz (FR1) or 28 GHz, 400 MHz (FR2) as in TR 38.857. <code>cir</code> holds impulse responses with the absolute time of arrival of TR 38.901 Clause 7.6.9, labelled with the true position, LOS time and first-path time.</li>
-        <li><strong>Choices left open by the study.</strong> Geometry-based cell association (centre site, sector by bearing), the beam grids, the RSRP averaging, and the TR 38.901 antenna element as a stand-in for the TR 38.802 patterns. All are recorded in each file's metadata.</li>
-        <li><strong>Metrics.</strong> <code>sgcs</code> (squared generalized cosine similarity per layer, mean over subbands) and <code>beam_metrics</code> (Top-1, Top-K/1 and the average RSRP loss of the predicted beam).</li>
-      </ul>
-      <p>See the <a href="../demos/#aidata" style="text-decoration:underline">AI datasets demo</a>, which also scores non-AI baselines (DFT truncation for CSI, the best Set B beam, a weighted centroid for positioning).</p>
-
-      <h2 id="tools">Setup files, command line, web app and ns-3 (v2.0, eighth module of 2.0)</h2>
-      <p>A whole run fits in one file. The file names the model, the carrier, the map, the transmitters, the receivers and the outputs. The same file and seed give the same results, so a setup can be shared, versioned and rerun.</p>
-<pre><code># setup.toml
-[simulation]
-model = "raytrace"       # "3gpp", "raytrace", "hybrid", "tcsl" or "coverage"
-scenario = "UMi"
-fc = 28e9
-seed = 1
-
-[scene]
-city_grid = { n_x = 3, n_y = 3, block = 60, street = 20 }   # or geojson = "...", osm = "...", mesh = "..."
-
-[[transmitters]]
-position = [40.0, -40.0, 10.0]
-
-[receivers]
-positions = [[40.0, 80.0, 1.5], [0.0, -40.0, 1.5]]          # or grid = { x = [-100, 100, 21], y = [...], z = 1.5 }
-
-[output]
-dir = "results"
-formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
-<pre><code>propagon example &gt; setup.toml          # a starting point
-propagon check setup.toml               # validate
-propagon run setup.toml                 # results/summary.json, paths CSV, ns-3 traces</code></pre>
-<pre><code>import propagon as pg
-res = pg.run_config("setup.toml")                       # or a dict
-pg.export_ns3_qd(paths, "ns3", scenario="street")        # ray-traced, hybrid or statistical paths
-pg.export_ns3_qd(channels, "ns3", scenario="umi")        # 3GPP drops made with omni arrays
-qd = pg.read_ns3_qd("ns3", "umi")</code></pre>
-      <p><b>ns-3.</b> <code>export_ns3_qd</code> writes the quasi-deterministic trace layout that the ns-3 <code>QdChannelModel</code> reads: a parameter file (time steps, duration, carrier), the node positions, and one file per transmitter-receiver pair with the delays, path gains, phases and departure and arrival angles of every path at every time step. Place ns-3 nodes at the exported positions and point the model at the folder. ns-3 applies its own antenna arrays.</p>
-      <p><b>Web app.</b> The <a href="../app/" style="text-decoration:underline">web app</a> builds a setup by pointing and clicking on a map, runs it in your browser, and downloads the setup file and a zip of the results with the ns-3 traces.</p>
-
-      <h2 id="statmodel">Measurement-based statistical model (v1.15, seventh module of 2.0)</h2>
-      <p><code>TCSLModel</code> is an alternative to the 3GPP model built from published channel measurements. It draws the time structure and the angular structure of a channel separately. <b>Time clusters</b> are groups of paths that arrive close in time. <b>Spatial lobes</b> are the main directions of departure and arrival. Every path belongs to one time cluster and is given a departure and an arrival lobe at random.</p>
-      <ul>
-        <li><b>Outdoor street (UMi):</b> the step procedure and 28 and 73 GHz parameters of Samimi and Rappaport (arXiv:1510.03081).</li>
-        <li><b>Indoor office (InH):</b> the 28 and 140 GHz parameters of Ju et al. (arXiv:2103.17127).</li>
-        <li><b>Path loss:</b> close-in model with a 1 m free-space reference. The exponents and shadow fading are those measured at 6.75, 16.95, 28, 73 and 142 GHz (arXiv:2410.17539 for UMi, arXiv:2405.01358 for InH), interpolated in log-frequency.</li>
-        <li><b>0.5 to 150 GHz:</b> the nearest measured parameter set is used, and all delays are scaled so the delay spread follows the measured trend. <code>delay_scaling="none"</code> reproduces the published sets exactly. Below 6.75 GHz the path-loss exponent is held and a warning is raised.</li>
-      </ul>
-<pre><code>import propagon as pg
-from propagon import environment as env
-
-m = pg.TCSLModel("UMi", seed=1)                    # or "InH"
-ch = m.generate(d=120.0, fc=16.95e9, los=False)
-ch.n_clusters, ch.n_lobes, ch.delay_spread(), ch.angular_spread("aoa")
-p_horn = ch.directional(rx_hpbw=(10, 10), rx_point=(30, 0))   # horn antenna weighting
-
-paths = m.paths(tx, rx, 28e9, xpr_db=20)          # Paths: arrays, MIMO channels, coverage tools
-paths, loss = env.blockage_model_b(paths, [[39.5, 0.0]], "human")   # TR 38.901 7.6.4 model B
-loss_a, regions = env.blockage_model_a(aoa, zoa, 28e9, "UMi")       # model A, self + 4 blockers
-env.rain_loss(73e9, rain_rate_mmh=25, distance_m=200)               # ITU-R P.838-3
-env.foliage_path_loss(28e9, depth_m=10, elevation_deg=5)            # ITU-R P.833-10
-env.tree_attenuation_60ghz("birch", "summer", size=1000)            # P.833 Table 11</code></pre>
-      <p>Checks: with the default delay-spread calibration (2.0.1) the median delay spreads match those the parameter papers report for their own simulations: outdoor 28 GHz 16.2 / 31.2 ns (published 16 / 32), 73 GHz 39.2 ns (39); indoor 28 GHz 10.2 / 16.4 ns (10.8 / 16.7), 140 GHz 3.0 / 6.0 ns (2.6 / 6.7), line-of-sight / non-line-of-sight. <code>ds_calibration=False</code> keeps the published procedure unscaled. Indoor channels below 28 GHz use the lobe angular spreads measured at 6.75 and 16.95 GHz (arXiv:2409.03013). The rain coefficients reproduce Table 5 of P.838-3. <a href="../demos/#statistical" style="text-decoration:underline">Run the statistical model demo</a>.</p>
-
-      <h2 id="meascal">Measurement calibration (v1.14, sixth module of 2.0)</h2>
-      <p><code>propagon.measurement</code> fits a ray-traced scene to channel-sounder measurements. A <code>Measurement</code> holds the transmitter and receiver positions as logged, the carrier, and the measured power delay profile (peak delays and powers, optionally the total path gain). Two steps follow the published approach of fitting ray tracing to measurements:</p>
-      <ul>
-        <li><b>Location calibration.</b> GPS errors of a few metres move the simulated peaks. <code>calibrate_location</code> searches around the logged position (coarse grid, fine grid, then a bounded Powell search) for the point whose simulated profile best matches the measured one. The score, <code>pdp_loss</code>, aligns the two profiles (by the strongest peak, or by cross-correlation when the sounder clock is not synchronised), matches peaks with weights that favour early, strong paths, and penalises peaks that have no partner.</li>
-        <li><b>Material calibration.</b> <code>calibrate_materials</code> scales the relative permittivity and conductivity of chosen materials so that the simulated path gain fits the measured one in least squares over all measurements, then writes the fitted materials back into the scene.</li>
-      </ul>
-<pre><code>import propagon as pg
-
-tracer = pg.RayTracer(scene, max_depth=2, diffraction=True)
-meas = [pg.Measurement(tx=tx, rx=rx_gps, fc=28e9, delays=tau, powers_db=p_db, path_gain_db=pg_db)]
-loc = pg.calibrate_location(tracer, meas[0], which="rx", d_max=7)   # search radius in metres
-loc.rx, loc.moved_rx, loc.loss_before, loc.loss_after   # corrected position, metres moved, scores
-mat = pg.calibrate_materials(tracer, meas, materials=["concrete"], fit="eps")   # or "both"
-mat.scales, mat.rmse_before, mat.rmse_after            # path-gain error in dB
-pg.pdp_loss(sim_delays, sim_powers_db, tau, p_db)      # score any simulated profile</code></pre>
-      <p>What it can and cannot recover: position errors are corrected to well below a metre when the profile has several clear peaks. Permittivity is identifiable when the reflected paths carry the power; conductivity often is not at frequencies below about 10 GHz, so <code>fit="eps"</code> is the safer default there. Parameters are only identifiable above the measurement noise. <code>measurement_from_paths</code> makes synthetic measurements from a trace, which is how the checks and the demo work. <a href="../demos/#measurement" style="text-decoration:underline">Run the calibration demo</a>.</p>
-
-      <h2 id="hybrid">Hybrid channels (v1.13, fifth module of 2.0)</h2>
-      <p><code>HybridModel</code> implements the map-based hybrid model of TR 38.901 Clause 8. The ray-traced paths of a link become deterministic clusters. Random clusters are then added with the statistics of a 3GPP scenario: their delays avoid the traced ones, their powers are scaled to the traced power, and their angles are centred on the traced directions. Every cluster is spread into rays with 3GPP intra-cluster spreads, cross-polarization and random phases. The line-of-sight path stays exactly as traced.</p>
-<pre><code>import propagon as pg
-
-paths = pg.RayTracer(scene, max_depth=2, diffraction=True).trace(tx, rx, fc=28e9)
-hyb = pg.HybridModel("UMi",              # scenario table for the random part
-                     no_path="3gpp",     # fill links without a traced path (Clause 8: "zero")
-                     seed=1).apply(paths)
-hyb.info["links"]                        # per link: traced and random cluster counts, LSPs
-hyb.gain_db(), hyb.delay_spread()
-ch = hyb.to_channel(tx_array=bs.array)   # MIMO channels, as for ray-traced paths
-cov = pg.coverage_map(sites, x, y, fc=28e9, scene=scene, method="hybrid", scenario="UMi")</code></pre>
-      <p>Check: for a link with one non-line-of-sight traced path, the hybrid channel reproduces the 3GPP UMi median delay spread and arrival azimuth spread within 8 %. <a href="../demos/#hybrid" style="text-decoration:underline">Run the hybrid demo</a>.</p>
-
-      <h2 id="coverage">Coverage and site planning (v1.12, fourth module of 2.0)</h2>
-      <p><code>coverage_map</code> computes received power, best server, SINR, spectral efficiency, line of sight, delay spread and angular spread for any number of sites on a grid of receiver locations. It runs on the ray tracer or on the 3GPP path-loss formulas. With the formulas, line of sight is taken from the map when a scene is given. <code>plan_sites</code> adds base stations one at a time from candidate positions, taking each time the one that improves the goal most.</p>
-<pre><code>import propagon as pg
-
-sites = pg.Site.tri_sector([12, -20, 25], power_dbm=40, downtilt_deg=8)   # TR 38.901 sector antennas
-cov = pg.coverage_map(sites, x, y, fc=3.5e9, scene=scene, method="raytrace",  # or method="3gpp"
-                      bandwidth=100e6, noise_figure_db=7)
-cov.best_rx_dbm, cov.best_server, cov.sinr_db, cov.spectral_efficiency()
-cov.serving("delay_spread"), cov.coverage(rx_dbm=-90), cov.summary()
-
-plan = pg.plan_sites(pg.roof_candidates(scene), x, y, n_sites=3, fc=28e9, scene=scene,
-                     objective="coverage", rx_dbm=-70, existing=sites)
-plan.selected, plan.history, plan.coverage.sinr_db</code></pre>
-      <p>SINR counts every other site on the carrier as a full-load interferer plus thermal noise (-174 dBm/Hz + 10 log10 B + noise figure). Goals for planning are <code>"coverage"</code> (share above a power threshold), <code>"sinr"</code> (share above an SINR threshold) and <code>"rate"</code> (mean spectral efficiency). For the coverage goal the greedy choice is provably within 1 - 1/e of the best set. <a href="../demos/#coverage" style="text-decoration:underline">Run the coverage demo</a>.</p>
-
-      <h2 id="terrain">Materials and terrain (v1.11, third module of 2.0)</h2>
-      <p>All 38 rows of ITU-R P.2040-4 Table 3 are built in as <code>itu-*</code> materials (concrete, brick, glass, wood, plasterboard, metal, grounds and more, 1 MHz to 450 GHz). The band that contains the carrier is used. Outside every band Propagon uses the nearest one and warns. Walls can be made of several layers. Reflection and transmission come from the characteristic matrix of each layer, so thin glass and boards show their resonances.</p>
-<pre><code>import propagon as pg
-
-pg.get_material("itu-glass").transmission_loss_db(28e9)           # 10 mm default thickness
-pg.layered_material("double-glazing",
-    [("itu-glass", 0.004), ("itu-vacuum", 0.016), ("itu-glass", 0.004)])
-r_te, r_tm, t_te, t_tm = pg.slab_coefficients("double-glazing", 28e9, cos_i=[1.0, 0.5])
-rt = pg.RayTracer(scene, wall_model="slab")                         # walls reflect as finite slabs
-
-terrain = pg.fetch_dem(37.735, -122.475, 37.770, -122.425)          # Copernicus DEM, any place on Earth
-scene = pg.from_geojson("city.geojson", terrain=terrain)            # buildings stand on the ground
-terrain.add_to(scene)                                               # the ray tracer uses the terrain mesh
-loss = pg.terrain.terrain_loss_map(terrain, [0, 0, 30], x, y, fc=3.5e9)   # ITU-R P.526 Bullington</code></pre>
-      <p><code>fetch_dem</code> reads only the blocks it needs from the Copernicus DEM GLO-30 (or GLO-90) on AWS Open Data and caches them. It needs no GDAL. The DEM is a surface model, so it includes buildings and trees. Use <code>remove_objects_m=</code> to strip them where buildings come from a map instead. <code>read_geotiff</code> opens your own DEM files. Terrain data: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. <a href="../demos/#terrain" style="text-decoration:underline">Run the terrain demo</a>.</p>
-
-      <h2 id="tables">Parameter tables and simulation settings (v1.3, QuaDRiGa parity)</h2>
-      <p>Any scenario can be written as a table of named parameters: large-scale parameter distributions with their frequency, distance, height and elevation dependence (<code>mu = mu0 + gamma&middot;log10(f<sub>GHz</sub>) + ...</code>), decorrelation distances, the 28 inter-parameter correlations, cluster settings, XPR, per-cluster spreads and a path-loss model. Tables load from JSON or from <code>key = value % comment</code> text, so existing parameter files load too, and become a scenario with <code>GenericScenario</code>:</p>
-<pre><code>import propagon as pg
-from propagon.scenarios.generic import bundled_table, list_families
-
-list_families()                                   # ['3GPP_38.901_Indoor', '3GPP_38.901_UMa', '3GPP_38.901_UMi']
-sim = pg.Simulation("3GPP_38.901_UMa", fc=3.5e9)  # bundled TR 38.901 tables
-
-nlos = bundled_table("3GPP_38.901_UMa_NLOS").copy()
-nlos["DS_mu"] += 0.15                             # 40 % larger median delay spread
-nlos["PL_model"] = "dual_slope"                   # or logdist, constant, triple_slope, nlos, satellite
-nlos.write_conf("dense_city.conf")                # text form; pg.read_conf() reads it back
-city = pg.GenericScenario({"LOS": bundled_table("3GPP_38.901_UMa_LOS"), "NLOS": nlos},
-                          los_probability="UMa")  # or a number or a function
-sim = pg.Simulation(city, fc=3.5e9)
-sim = pg.Simulation(["my_LOS.conf", "my_NLOS.conf"], fc=3.5e9)   # files straight in</code></pre>
-      <ul>
-        <li><strong>Path-loss models.</strong> <code>logdist</code>, <code>logdist_simple</code>, <code>constant</code>, <code>dual_slope</code> (3GPP breakpoint), <code>triple_slope</code>, <code>nlos</code> (max of the LOS dual-slope and an NLOS law) and <code>satellite</code> (with zenith attenuation), in <code>propagon.pathloss</code>.</li>
-        <li><strong>Utility scenarios.</strong> <code>"Freespace"</code> (one path, exact free-space loss), <code>"LOSonly"</code> and <code>"Null"</code> (no signal).</li>
-        <li><strong>Accuracy.</strong> The bundled UMa, UMi and Indoor tables reproduce the built-in TR 38.901 Release 18 scenarios: coupling loss within 1 dB and identical delay and azimuth spreads over 1500 calibration users. Each table lists its simplifications in its <code>notes</code>.</li>
-      </ul>
-      <p>New simulation settings (all <code>Simulation(...)</code> keywords):</p>
-      <ul>
-        <li><code>use_3gpp_baseline=True</code>: the plain TR 38.901 Clause 7.5 model. Large-scale parameters, delays and directions stay fixed along a track, plane waves, no drifting; the phase still rotates with the Doppler shift of each path. Meant for tracks of a few metres.</li>
-        <li><code>absolute_delays=False</code>: the LOS delay is removed, so the first path starts at 0.</li>
-        <li><code>random_initial_phase=False</code>: all paths start in phase, for reproducible comparisons.</li>
-        <li><code>sample_density</code> (samples per half wavelength), <code>sim.samples_per_meter</code>, <code>sim.set_speed(kmh, sampling_rate_s)</code> and <code>Track.resample(samples_per_meter)</code>.</li>
-        <li><code>sim.run_many(txs, rxs, progress=True)</code> shows a progress bar; <code>sim.checksum()</code> identifies a settings combination for caching.</li>
-      </ul>
-      <p>Try it: <a href="../demos/#tables">parameter-table demo</a>. Status of every QuaDRiGa feature: <a href="../parity/">parity checklist</a>.</p>
-
-      <h2 id="consistency">Spatial consistency and path generation (v1.4, QuaDRiGa parity)</h2>
-      <p>All spatially consistent random variables come from sum-of-sinusoids generators. Pick the autocorrelation shape and dimensions for a simulation, and switch on consistency of the small-scale parameters:</p>
-<pre><code>sim = pg.Simulation("UMi", fc=28e9,
-                    autocorrelation="comb",   # "exp" (default, TR 38.901), "gauss", "comb"
-                    sos_dims=3, n_sinusoids=300,
-                    ssf_consistency=True,     # TR 38.901 Sec. 7.6.3.1
-                    absolute_toa=True,        # Sec. 7.6.9, NLOS excess delay
-                    subpath_method="wideband", bandwidth=800e6,   # Sec. 7.6.2.2 rays
-                    drifting="multi")         # first- and last-bounce scatterers
-
-f = pg.SoS(corr_dist=10, acf="comb", dims=3)  # stand-alone fields
-f.normal(xyz); f.uniform(xyz); f.integers(xyz, 4); f.acf_estimate()
-pg.DualSoS(10).normal(tx_xyz, rx_xyz)         # reciprocal, both ends moving
-
-sdc = pg.scatterer_channel(sim, tx, rx, [[30, 20, 5]], first_bounce=None)  # deterministic paths
-ch = pg.add_paths(sim.run(tx, rx), sdc)       # mix them with the stochastic channel
-pg.channel_lsps(ch)                           # DS, angle spreads, K from the paths
-maps = pg.lsp_map(sim, tx, x, y)              # DS, ASD, ASA, ZSD, ZSA, K, SF, loss maps</code></pre>
-      <ul>
-        <li><strong>Generators.</strong> Wave vectors sample the spectrum of the autocorrelation function at stratified quantiles, so one realisation follows the target within a few percent. The combined shape is Gaussian up to the decorrelation distance and exponential beyond; it gives smooth changes over short distances, where the exponential function changes abruptly.</li>
-        <li><strong>Small-scale consistency.</strong> Cluster delays, shadowing, angle signs and offsets, ray coupling, XPR and initial phases each have their own field, with the correlation distances of TR 38.901 Table 7.6.3.1-2 (or the table's <code>SC_lambda</code>). With a moving transmitter they become reciprocal two-position fields.</li>
-        <li><strong>Sub-paths.</strong> <code>legacy</code> (TR 38.901 offsets), <code>laplacian</code> (wider offsets, ray powers weighted towards the cluster centre), <code>wideband</code> (one delay and power per ray; the ray count grows with bandwidth and BS array size). Any number of rays per cluster.</li>
-        <li><strong>Multi-bounce drifting.</strong> Each ray gets a first-bounce scatterer on its departure direction and a last-bounce scatterer on its arrival direction, with the path length kept. Rays that cannot be split fall back to a single bounce.</li>
-      </ul>
-      <p>Try it: <a href="../demos/#consistency">spatial consistency demo</a>.</p>
-
-      <h2 id="ground">Ground reflection, polarization and multi-frequency (v1.5, QuaDRiGa parity)</h2>
-      <p>Three switches on the simulation cover the remaining physics of the model core:</p>
-<pre><code>sim = pg.Simulation("UMi", fc=28e9,
-                    ground_reflection="wet-ground",   # TR 38.901 Sec. 7.6.8 (or a Material, a complex
-                                                      # permittivity, "random", False; None = table)
-                    polarization="geometric")         # Jones matrix per ray ("3gpp" = default)
-ch = sim.run(tx, rx)
-ch.path_info["ground_reflection"]                     # column of the ground path (LOS links)
-
-pg.Simulation("TwoRayGR", fc=28e9).run(tx, rx)        # direct path + ground bounce only
-
-chs = sim.run_multifrequency(tx, rx, [2e9, 6e9, 28e9],
-                             method="alternative",    # Sec. 7.6.5.1: shared delays and angles
-                             anchor_fc=2e9)           # default: lowest frequency</code></pre>
-      <ul>
-        <li><strong>Ground reflection.</strong> A path from the mirror image of the receiver in flat ground, with the Fresnel coefficients for parallel and perpendicular polarization and the complex permittivity of the ground (ITU-R P.2040 very-dry, medium-dry and wet ground). Its amplitude relative to the direct path is d<sub>3D</sub>/d<sub>GR</sub>, inside the LOS share of the K-factor. <code>"random"</code> picks the ground type from a spatially consistent field.</li>
-        <li><strong>Geometric polarization.</strong> Each ray gets a power-preserving Jones matrix: a rotation by arccot(&radic;XPR) for the linear cross-polarization, a per-cluster elliptic phase, and one random phase. XPRs scatter around a per-link value from the table. The 3GPP model with four random phases stays the default.</li>
-        <li><strong>Multi-frequency.</strong> <code>method="3gpp"</code> reuses every random draw, so delays and angles scale with the spreads at each carrier (Sec. 7.6.5). <code>method="alternative"</code> keeps the delays and angles of the anchor frequency at every carrier and changes only the cluster powers (Sec. 7.6.5.1), so the same scatterers are seen at every band.</li>
-      </ul>
-      <p>Try it: <a href="../demos/#ground">ground reflection and multi-frequency demo</a>.</p>
-
-      <h2 id="toolbox">Antenna toolbox (v1.6, QuaDRiGa parity)</h2>
-      <p><code>PatternArray</code> describes an antenna by sampled far-field patterns (theta and phi components on an elevation by azimuth grid), element positions anywhere in 3-D and a coupling matrix from elements to ports. It works wherever the analytic <code>AntennaArray</code> does:</p>
-<pre><code>from propagon import arrayant as aa
-bs = aa.generate("3gpp-mmw", M=4, N=4, Mg=2, Ng=2, fc=28e9,
-                 pol=6, tilt_deg=6)            # TR 38.901 multi-panel, K = M sub-arrays
-macro = aa.generate("3gpp-macro", tilt_deg=8)   # TR 36.814 sector antenna
-beam = aa.generate("custom", hpbw_az_deg=40, hpbw_el_deg=20, rear_gain=1e-3)
-ue = aa.generate("lhcp-rhcp-dipole")            # circular polarization, two ports
-dish = aa.generate("parabolic", radius_m=0.3, fc=20e9, pol=5)
-meas = aa.import_pattern(f_theta, f_phi, az, el, fc=3.5e9)   # measured patterns
-
-a = bs.rotate(z_deg=30)                         # also usage="pattern" / "polarization"
-a.combine(); a.append(ue); a.sub_array([0, 1]); a.set_grid(res_deg=2)
-a.directivity_dbi(); a.gain_dbi(); a.beamwidth(); a.normalize_gain()
-pg.write_qdant("bs.qdant", a); arrays, layout = pg.read_qdant("bs.qdant")
-tx = pg.Transmitter([0, 0, 25], array=a)</code></pre>
-      <p>Generators: omni, short and half-wave dipoles, patch, custom, parametric, multi (stacked column with electrical tilt), 3gpp-macro, 3gpp-3d (six polarization options of TR 36.873), 3gpp-mmw, parabolic (V, H, LHCP, RHCP, dual), xpol, LHCP/RHCP crossed dipoles, ula2/4/8. Fields between grid points are interpolated linearly or with SLERP (amplitude linear, phase on the shortest arc). Try it: <a href="../demos/#toolbox">antenna toolbox demo</a>.</p>
-
-      <h2 id="network">Tracks, layouts and channel tools (v1.7, QuaDRiGa parity)</h2>
-      <p>Tracks can change scenario along the way; layouts hold whole networks; channels can be post-processed:</p>
-<pre><code>tr = pg.Track.street(length=500, speed=10, rng=1)        # street grid with turns
-tr = pg.Track.circular(radius=20)                        # closed track
-tr.add_segment(120, "UMi", "LOS")                        # from snapshot 120: UMi, LOS
-tr.set_scenario(["UMa", ("UMa", "LOS"), "UMi"])          # random scenario sequence
-tr.split_segments(); tr.correct_overlap(0.5)
-tr.set_movement_profile([0, 10, 20], [0, 100, 100])     # drive 100 m, stop for 10 s
-ch = sim.run(tx, pg.Receiver(track=tr))                  # ch.segments: scenario per segment
-
-ch.interpolate(times=np.arange(0, 20, 1e-3), method="cubic")   # variable speed, 1 ms
-ch.quantize_delays(122.88e6, max_taps=24)                # taps on the sample grid
-ch.swap_tx_rx(); ch.split_tx([[0, 1], [2, 3]]); pg.combine_channels([a, b])
-ch.save("c.npz"); pg.Channel.load("c.npz", snapshots=slice(0, 100))
-
-lay = pg.Layout.generate("hexagonal", n_sites=19, isd=500, sectors=3, downtilt=8)
-lay.randomize_rx(200, track_length=10).set_pairing("power", threshold_db=6)
-maps = lay.power_map(x, y, kind="sf", tx_power_dbm=46)   # per sector, dBm
-chans = lay.get_channels(seed=1)                         # {(rx, tx): Channel}
-lay.to_kml("net.kml"); pg.Layout.from_kml("net.kml")     # Google Earth</code></pre>
-      <p>Each segment draws new parameters with its own scenario and LOS state, and consecutive segments are cross-faded. Layout generators: hexagonal or regular (1, 3 or 6 sectors), indoor office (12 ceiling sites), random. KML files use placemarks named <code>tx_</code>, <code>rx_</code> and <code>seg_</code> with the scenario names, and a WGS84 reference point. Try it: <a href="../demos/#network">network demo</a>.</p>
-
-      <h2 id="linklevel">Link-level models and scenario library (v1.8, QuaDRiGa parity)</h2>
-      <p>The CDL and TDL models of TR 38.901 Sec. 7.7, the LTE test profiles of TS 36.104 and the V2X CDLs of TR 37.885, with every scaling the specification defines:</p>
-<pre><code>cdl = pg.CDL.from_3gpp("C", delay_spread=300e-9)            # CDL-A..E, Tables 7.7.1-1..5
-cdl = cdl.scale_angles(asd=10, asa=45, zsa=10, zsd=3, mean_aoa=30)   # Sec. 7.7.5.1
-cdl.scale_factor("aod", 5)                                   # 0.1281, Annex A.5 / Table 7.7.5.1-1
-d = pg.CDL.from_3gpp("D", k_factor_db=3)                     # Sec. 7.7.6, DS re-normalised
-ch = cdl.channel(3.5e9, bs_array, ue_array, speed=30 / 3.6, times=t,
-                 tx_speed=0, scatterer_speed=0)              # Steps 1-4, any array, dual mobility
-tdl = cdl.spatial_filter(tx_filter=("rect", 30))             # beamformed TDL, Sec. 7.7.4
-tdl = pg.TDL.from_3gpp("A", delay_spread="long")             # TDL-A..E, 300 ns
-h = tdl.channel(fc=3.5e9, speed=3, times=t, n_rx=2, n_tx=4)  # Jakes taps, Ricean LOS tap
-
-from propagon import cdl as C
-Re, Ru = C.lte_correlation("medium", n_enb=4, n_ue=2)        # TS 36.104 Annex B.5
-eva = pg.TDL.from_3gpp("EVA").channel(max_doppler=70, n_rx=2, n_tx=4, rx_corr=Ru, tx_corr=Re)
-v2x = pg.CDL.from_3gpp("V2X-Highway-NLOSv")                   # TR 37.885 Sec. 6.2.3.1
-
-sim = pg.Simulation("3D-UMa", fc=2e9)        # TR 36.873 (also "3D-UMi")
-sim = pg.Simulation("V2X-Urban", fc=5.9e9)   # TR 37.885 LOS / NLOS / NLOSv (also "V2X-Highway")
-sim = pg.Simulation("Jaeckel2019_Industrial", fc=5.4e9)   # measured factory halls, 2-6 GHz
-car = pg.arrayant.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)</code></pre>
-      <p>The tables are extracted from the 3GPP Word files (TR 38.901 V19.5.0, TS 36.104 V19.2.0, TR 36.873 V12.7.0, TR 37.885 V15.3.0). The angle scale factors reproduce Table 7.7.5.1-1. V2X links in the same street are LOS or, with the probability of Table 6.2-1, NLOSv with the vehicle blockage loss of Sec. 6.2.1; links between different streets are NLOS. The industrial-hall tables come from the published measurement paper (arXiv:1906.12145). Try it: <a href="../demos/#linklevel">link-level demo</a>.</p>
-
-      <h2 id="orbits">Satellite orbits, mesh diffraction, analysis and calibrations (v1.9)</h2>
-      <p>The last QuaDRiGa-parity milestone. <code>propagon.orbit</code> moves satellites on Keplerian orbits around the rotating Earth, with the J2 drift of the orbital planes (or station keeping), and turns them into transmitter tracks seen from a user anywhere on the globe:</p>
-      <pre><code>leo = pg.Constellation.walker_delta(550e3, 53, n_planes=24, sats_per_plane=22, phasing=1,
-                                    epoch="2026-12-12T08:00:00Z")
-geo = pg.Constellation.gso(3, longitude_deg=19.2)
-iss = pg.Constellation.from_tle(open("stations.tle").read())   # two-line elements
-v = leo.ue_perspective(41.87, -87.62, 0, times, min_elevation_deg=25)   # el, az, range, Doppler
-best = leo.serving(41.87, -87.62, times)
-tracks = leo.tracks(41.87, -87.62, times, min_elevation_deg=25)
-ch = sim.run(pg.Transmitter(track=tracks[0], array=pg.ntn.satellite_antenna()), rx)
-
-loss = pg.mesh.diffraction_loss(scene, tx, rx, fc=3.5e9)          # Fresnel-zone ray bundle
-hits = pg.mesh.intersect(scene, tx, rx)                           # every crossing
-att = pg.mesh.penetration_loss(scene, tx, rx, fc=3.5e9)           # ITU-R P.2040 slabs
-
-from propagon import analysis as A
-A.estimate_angles(ch, rx_array); A.calc_xpr(ch.clusters); A.log2dfit(d, f, ds)
-A.angular_spreads_sphere(az, el, p); A.acdf(samples); A.regression(X, y)
-
-pg.ntn_calibration.run_ntn_calibration(case=6)                      # TR 38.821, 30 cases
-pg.calibration_36873.run_calibration_36873("3D-UMa", phase=2)       # TR 36.873 phase 1 / 2</code></pre>
-      <p>The diffraction model follows the Fresnel-Kirchhoff integral over the part of the Fresnel zone that is not blocked: a single screen gives the ITU-R P.526 knife-edge loss (6 dB at grazing incidence). The TR 38.821 calibration reproduces the 3GPP medians of all 30 cases within 0.3 dB; the TR 36.873 phase-1 curves match within about 1 dB. Try it: <a href="../demos/#satellites">satellite demo</a>.</p>
-
-      <h2 id="gpu">GPU acceleration and compute backends (v1.0)</h2>
-      <p>Large-scale parameters, clusters and ray geometry are light and are always generated with NumPy. The heavy step of a wideband MIMO study is the frequency-domain channel, <code>H[t, f, u, s] = &Sigma;<sub>p</sub> a[t, u, s, p] exp(-j 2&pi; f &tau;[t, p])</code>, over every snapshot, subcarrier, antenna pair and path. Propagon evaluates it as a batched matrix product, chunked so each piece holds at most <code>max_elements</code> complex values, on the backend you select:</p>
-<pre><code>import propagon as pg
-pg.available_backends()                      # e.g. {'numpy': ['cpu'], 'torch': ['cpu', 'cuda:0']}
-pg.set_backend("torch", device="cuda", precision="single")   # "numpy" | "torch" | "cupy"
-
-H  = ch.frequency_response(400e6, 3300)                  # on the GPU, returned as NumPy
-Ht = ch.frequency_response(400e6, 3300, as_numpy=False)  # torch.Tensor kept on the GPU
-h  = ch.impulse_response(491.52e6, 256)
-Hb = pg.batch_frequency_response(channels, 100e6, 273)   # many links in one call
-
-with pg.use_backend("numpy"):                            # temporary switch
-    H64 = ch.frequency_response(400e6, 3300)</code></pre>
-      <ul>
-        <li><strong>Backends.</strong> NumPy (default), PyTorch on CUDA, Apple MPS or CPU, and CuPy on CUDA. <code>device</code> defaults to the best one available.</li>
-        <li><strong>Precision.</strong> <code>"double"</code> (complex128) or <code>"single"</code> (complex64). Phases are formed in float64 even in single precision, keeping the result within about 3&times;10<sup>-7</sup> of double precision. Apple MPS has no float64 and always runs in single precision.</li>
-        <li><strong>Where it applies.</strong> <code>Channel.frequency_response</code>, <code>Channel.impulse_response</code>, <code>ISACChannel.frequency_response</code> and <code>range_doppler</code>, and <code>batch_frequency_response</code>.</li>
-        <li><strong>Speed.</strong> The new engine is about 6&times; faster than the plain <code>einsum</code> formula on NumPy (CPU), and about 2.5&times; faster again with PyTorch on a 4-core CPU (example <code>examples/10_gpu.py</code>, 21 &times; 3300 &times; 4 &times; 64 response). We have not yet benchmarked CUDA hardware; the GPU path is covered by the same tests as the CPU path.</li>
-      </ul>
-      <p>Try it: <a href="../demos/#gpu">wideband massive MIMO demo</a>.</p>
-
-      <h2 id="api">API stability</h2>
-      <p>From 1.0.0 Propagon follows semantic versioning. The public API is every name exported from the top-level <code>propagon</code> package and the documented functions of <code>ntn</code>, <code>isac</code>, <code>ris</code>, <code>xlmimo</code>, <code>absorption</code>, <code>backend</code> and <code>calibration</code>. Within 1.x they keep their signatures and meaning; new options arrive as keyword arguments with backwards-compatible defaults. Fixes that change numbers are listed in the changelog. Names that start with an underscore are internal.</p>
-
-      <h2 id="channel">Channel</h2>
-      <table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody>
-        <tr><td><code>coeff</code></td><td>Complex path coefficients, shape (time, rx ports, tx ports, paths). Includes path loss, shadowing, antenna patterns and polarisation.</td></tr>
-        <tr><td><code>delays</code></td><td>Absolute path delays in seconds, shape (time, paths).</td></tr>
-        <tr><td><code>frequency_response(bandwidth, n)</code></td><td>OFDM channel, shape (time, subcarrier, rx, tx).</td></tr>
-        <tr><td><code>impulse_response(fs, n_taps)</code></td><td>Band-limited tapped delay line.</td></tr>
-        <tr><td><code>rms_delay_spread()</code>, <code>received_power_db()</code></td><td>Quick metrics.</td></tr>
-        <tr><td><code>state</code>, <code>los</code>, <code>lsp</code>, <code>loss_db</code>, <code>path_info</code></td><td>Link state, large-scale parameters, loss per snapshot, path angles and powers.</td></tr>
-        <tr><td><code>segments</code></td><td>List of segments with snapshot range, state, parameters and crossfade weight.</td></tr>
-        <tr><td><code>save(path)</code></td><td>Writes a compressed NumPy file.</td></tr>
-      </tbody></table>
-
-      <h2 id="calibration">Calibration</h2>
-      <p><code>propagon.calibration.run_calibration(scenario, fc, n_ue)</code> reproduces the TR 38.901 Sec. 7.8.1 calibration: 19 sites with 3 sectors and wrap-around for UMa (ISD 500 m) and UMi (200 m), 12 ceiling sites for the indoor open office, 80 % indoor users, 10-element tilted BS columns. The 3GPP reference curves ship with the package. Medians below, Propagon / 3GPP average, from 2,000 users per case:</p>
-      <div style="overflow-x:auto"><table><thead><tr><th>Scenario</th><th>Carrier</th><th>Coupling loss (dB)</th><th>Geometry (dB)</th><th>DS (ns)</th><th>ASD (°)</th><th>ASA (°)</th><th>ZSD (°)</th><th>ZSA (°)</th></tr></thead><tbody>
-<tr><td>UMa</td><td>6 GHz</td><td>-119.3 / -120.3</td><td>8.1 / 8.6</td><td>198.4 / 230.9</td><td>20.4 / 20.2</td><td>62.2 / 62.8</td><td>2.8 / 1.9</td><td>12.2 / 12.9</td></tr>
-<tr><td>UMa</td><td>30 GHz</td><td>-139.0 / -140.1</td><td>8.1 / 8.6</td><td>191.8 / 224.1</td><td>20.2 / 20.2</td><td>58.0 / 60.2</td><td>2.8 / 1.9</td><td>11.2 / 12.0</td></tr>
-<tr><td>UMa</td><td>70 GHz</td><td>-155.7 / -156.6</td><td>8.1 / 8.5</td><td>187.4 / 220.6</td><td>19.8 / 19.9</td><td>55.5 / 57.6</td><td>2.8 / 1.9</td><td>10.7 / 11.5</td></tr>
-<tr><td>UMi</td><td>6 GHz</td><td>-110.7 / -112.2</td><td>7.0 / 7.3</td><td>154.7 / 196.6</td><td>19.2 / 19.7</td><td>57.5 / 60.3</td><td>0.9 / 0.9</td><td>10.1 / 11.1</td></tr>
-<tr><td>UMi</td><td>30 GHz</td><td>-130.7 / -132.4</td><td>7.1 / 7.5</td><td>145.3 / 195.0</td><td>18.7 / 19.2</td><td>57.4 / 60.4</td><td>0.9 / 0.9</td><td>10.0 / 10.8</td></tr>
-<tr><td>UMi</td><td>70 GHz</td><td>-147.9 / -149.1</td><td>7.1 / 7.5</td><td>149.8 / 196.1</td><td>18.4 / 18.8</td><td>56.5 / 59.8</td><td>0.9 / 0.9</td><td>9.9 / 10.7</td></tr>
-<tr><td>InH</td><td>6 GHz</td><td>-59.7 / -59.3</td><td>3.0 / 3.0</td><td>16.5 / 15.8</td><td>27.2 / 35.3</td><td>26.4 / 46.2</td><td>9.2 / 11.2</td><td>13.7 / 11.8</td></tr>
-<tr><td>InH</td><td>30 GHz</td><td>-73.8 / -73.3</td><td>3.0 / 3.1</td><td>16.4 / 16.0</td><td>27.2 / 35.8</td><td>20.4 / 35.4</td><td>1.3 / 1.5</td><td>10.6 / 8.1</td></tr>
-<tr><td>InH</td><td>70 GHz</td><td>-81.2 / -80.7</td><td>3.0 / 3.1</td><td>16.1 / 15.3</td><td>27.2 / 36.0</td><td>17.7 / 30.3</td><td>0.4 / 0.5</td><td>9.2 / 6.4</td></tr>
-      </tbody></table></div>
-      <p>Coupling loss matches within 2 dB and geometry within 0.6 dB everywhere (these runs use <code>release=18</code>, the tables of that campaign). Angle spreads match within about 10 % for UMa and UMi, and the indoor delay spread now matches within 1 ns.</p>
-      <h3>Release 19 campaign (7 GHz)</h3>
-      <p><code>run_calibration(..., release=19)</code> follows Tables 7.8-1A and 7.8-2A: UMa and UMi with the new tables, and SMa with ISD 1299 m or 1732 m, mechanical downtilt 95° or 92°, 80 % indoor users (90 % of them in one- or two-floor houses), low-loss A walls and outdoor users in cars. The references are the company averages of 3GPP R1-2506406, the document TR 38.901 cites for these results. Medians, Propagon / 3GPP, from 1,500 users per case:</p>
-      <div style="overflow-x:auto"><table><thead><tr><th>Scenario</th><th>Coupling loss (dB)</th><th>Geometry (dB)</th><th>DS (ns)</th><th>ASD (°)</th><th>ASA (°)</th><th>ZSD (°)</th><th>ZSA (°)</th></tr></thead><tbody>
-<tr><td>UMa 7 GHz</td><td>-122.4 / -122.4</td><td>7.3 / 7.9</td><td>185 / 214</td><td>5.5 / 6.1</td><td>60.2 / 60.2</td><td>2.6 / 2.0</td><td>11.7 / 11.8</td></tr>
-<tr><td>UMi 7 GHz</td><td>-112.6 / -113.3</td><td>7.0 / 6.6</td><td>145 / 181</td><td>19.5 / 18.3</td><td>55.2 / 57.7</td><td>0.9 / 0.9</td><td>9.8 / 9.9</td></tr>
-<tr><td>SMa 7 GHz, ISD 1299 m</td><td>-103.6 / -104.3</td><td>5.9 / 5.9</td><td>48 / 59</td><td>3.0 / 3.6</td><td>39.1 / 38.3</td><td>1.3 / 1.4</td><td>14.1 / 15.1</td></tr>
-<tr><td>SMa 7 GHz, ISD 1732 m</td><td>-108.8 / -111.3</td><td>6.2 / 6.6</td><td>52 / 58</td><td>3.1 / 3.5</td><td>40.6 / 39.1</td><td>1.4 / 1.4</td><td>14.0 / 14.8</td></tr>
-      </tbody></table></div>
-      <h3>What changed in v0.2</h3>
-      <p>Shadow fading is now applied as a power gain, which is how the 3GPP correlation tables define it (a strong link has a small delay spread). The calibration also draws each link's large-scale parameters once and uses the same draw for cell selection and for the serving link, so stronger cells bring their correlated spreads with them. This fixed the indoor delay spread.</p>
-      <h3>Known differences</h3>
-      <p>Indoor azimuth spreads stay below the 3GPP averages (ASA 26° vs 46° at 6 GHz). The serving link is selected for high shadowing, which correlates with a high K-factor in InH (+0.5), and a 7 dB K-factor caps the achievable spread. The QuaDRiGa team reports the same effect for its own 38.901 calibration, so we treat it as a property of the parameter tables, not a bug. Outdoor delay spreads are 14 to 25 % below the average (most users are indoor, where delay spread and shadowing are correlated at −0.5, so the selected cells tend to have shorter delay spreads), and UMa ZSD is about 0.8° above it. We are tracking both.</p>
-
-      <h2 id="quadriga">For QuaDRiGa users</h2>
-      <table><thead><tr><th>QuaDRiGa</th><th>Propagon</th></tr></thead><tbody>
-        <tr><td><code>qd_simulation_parameters</code></td><td><code>Simulation(scenario, fc, seed, spherical_waves)</code></td></tr>
-        <tr><td><code>qd_arrayant('3gpp-3d', ...)</code></td><td><code>AntennaArray(rows, cols, "X", "3gpp", electrical_tilt=...)</code></td></tr>
-        <tr><td><code>qd_track('linear', ...)</code></td><td><code>Track.linear(...)</code>, <code>Track.from_waypoints(...)</code></td></tr>
-        <tr><td><code>qd_layout</code> + <code>get_channels</code></td><td><code>Transmitter</code>, <code>Receiver</code>, <code>sim.run</code> / <code>run_many</code></td></tr>
-        <tr><td><code>qd_channel.fr</code></td><td><code>Channel.frequency_response</code></td></tr>
-        <tr><td>Config files (<code>*.conf</code>), <code>qd_builder.scenpar</code></td><td><code>pg.read_conf</code>, <code>ScenarioParameters</code>, <code>GenericScenario</code> (v1.3)</td></tr>
-        <tr><td><code>use_3GPP_baseline</code>, <code>use_absolute_delays</code>, <code>use_random_initial_phase</code>, <code>sample_density</code></td><td>Same-named <code>Simulation</code> keywords (v1.3)</td></tr>
-      </tbody></table>
-      <p>Propagon is an independent implementation written from the 3GPP specifications and the literature. It contains no QuaDRiGa code. Segments with smooth transitions (similar in purpose to QuaDRiGa merging), dual mobility and multi-frequency consistency are in v0.3; satellite links are in v0.8. Releases 1.3 to 1.9 close the remaining gaps; see the <a href="../parity/" style="text-decoration:underline">parity checklist</a>.</p>
-    </article>
-  </div>
+<main class="page dpage" data-docs-base="">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Overview</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd>/</kbd><div class="dresults" role="listbox" hidden></div></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="" aria-current="page">Overview</a>
+<a href="install/">Installation</a>
+<a href="quickstart/">Quick start</a>
+<a href="tutorials/">Tutorials</a>
+<a href="examples/">Examples</a>
+<a href="concepts/">Concepts</a>
+<a href="quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="scenarios/">Scenarios</a>
+<a href="indoor-factory/">Indoor factory</a>
+<a href="release-19/">Release 19 and FR3</a>
+<a href="parameter-tables/">Parameter tables</a>
+<a href="antennas/">Antennas</a>
+<a href="antenna-toolbox/">Antenna toolbox</a>
+<a href="tracks/">Tracks and nodes</a>
+<a href="layouts/">Layouts and channel tools</a>
+<a href="simulation/">Simulation</a>
+<a href="segments/">Long tracks</a>
+<a href="multi-frequency/">Multi-frequency</a>
+<a href="dual-mobility/">Dual mobility</a>
+<a href="spatial-consistency/">Spatial consistency</a>
+<a href="ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="sub-thz/">Sub-THz and absorption</a>
+<a href="ris/">RIS</a>
+<a href="near-field/">Near field and XL-MIMO</a>
+<a href="ntn/">Satellites (NTN)</a>
+<a href="orbits/">Orbits, meshes, analysis</a>
+<a href="isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="site-maps/">3D site maps</a>
+<a href="ray-tracing/">Ray tracer</a>
+<a href="terrain/">Materials and terrain</a>
+<a href="coverage/">Coverage and site planning</a>
+<a href="hybrid/">Hybrid channels</a>
+<a href="measurement-calibration/">Measurement calibration</a>
+<a href="statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="ai-datasets/">AI/ML datasets</a>
+<a href="cli/">Setup files and ns-3</a>
+<a href="gpu/">GPU backends</a>
+<a href="link-level-models/">Link-level models</a>
+</div>
+<div class="dgroup"><p>Reference</p>
+<a href="channel/">Channel object</a>
+<a href="calibration/">Calibration</a>
+<a href="api-stability/">API stability</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../link/#docs">Propagon Link</a>
+<a href="../system/">Propagon System</a>
+<a href="../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+</div>
+</aside>
+<article class="doc">
+
+<h1>Propagon documentation</h1>
+<div class="dhero">
+<p class="lead-s">Propagon is an open-source Python simulator for 6G radio channels. It implements the 3GPP TR 38.901 channel model with spatially consistent drifting, adds sub-THz, RIS, near-field, satellite and sensing channels, ray tracing on real 3D maps, and AI datasets. Propagon Link and Propagon System build link-level and system-level simulations on top of it.</p>
+<div class="dhero-btns">
+<a class="btn" href="install/">Install Propagon</a>
+<a class="btn ghost" href="quickstart/">Quick start</a>
+<a class="btn ghost" href="../demos/">Try it in your browser</a>
+</div>
+<pre class="dhero-code"><code>python -m pip install propagon</code></pre>
+</div>
+
+<h2 id="start-here">Start here</h2>
+<div class="dcards three">
+<a class="dcard" href="install/"><span class="dc-k">1</span><b>Install</b><span>pip, virtual environments, GPU support, install from source, troubleshooting.</span></a>
+<a class="dcard" href="quickstart/"><span class="dc-k">2</span><b>First channel</b><span>A moving user in urban macro in ten lines, and what the result contains.</span></a>
+<a class="dcard" href="examples/"><span class="dc-k">3</span><b>Examples</b><span>A runnable script for every module, from calibration to AI datasets.</span></a>
+</div>
+
+<h2 id="all-docs">All documentation</h2>
+<div class="dcards">
+<div class="dgcard"><b>Getting started</b><a href="install/">Installation</a><a href="quickstart/">Quick start</a><a href="tutorials/">Tutorials</a><a href="examples/">Examples</a><a href="concepts/">Concepts</a><a href="quadriga/">For QuaDRiGa users</a></div>
+<div class="dgcard"><b>Channel model</b><a href="scenarios/">Scenarios</a><a href="indoor-factory/">Indoor factory</a><a href="release-19/">Release 19 and FR3</a><a href="parameter-tables/">Parameter tables</a><a href="antennas/">Antennas</a><a href="antenna-toolbox/">Antenna toolbox</a><a href="tracks/">Tracks and nodes</a><a href="layouts/">Layouts and channel tools</a><a href="simulation/">Simulation</a><a href="segments/">Long tracks</a><a href="multi-frequency/">Multi-frequency</a><a href="dual-mobility/">Dual mobility</a><a href="spatial-consistency/">Spatial consistency</a><a href="ground-polarization/">Ground and polarization</a></div>
+<div class="dgcard"><b>6G extensions</b><a href="sub-thz/">Sub-THz and absorption</a><a href="ris/">RIS</a><a href="near-field/">Near field and XL-MIMO</a><a href="ntn/">Satellites (NTN)</a><a href="orbits/">Orbits, meshes, analysis</a><a href="isac/">Sensing (ISAC)</a></div>
+<div class="dgcard"><b>Site-specific channels</b><a href="site-maps/">3D site maps</a><a href="ray-tracing/">Ray tracer</a><a href="terrain/">Materials and terrain</a><a href="coverage/">Coverage and site planning</a><a href="hybrid/">Hybrid channels</a><a href="measurement-calibration/">Measurement calibration</a><a href="statistical-model/">Statistical model</a></div>
+<div class="dgcard"><b>AI, tools and performance</b><a href="ai-datasets/">AI/ML datasets</a><a href="cli/">Setup files and ns-3</a><a href="gpu/">GPU backends</a><a href="link-level-models/">Link-level models</a></div>
+<div class="dgcard"><b>Reference</b><a href="channel/">Channel object</a><a href="calibration/">Calibration</a><a href="api-stability/">API stability</a><a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dgcard"><b>More from Propagon</b><a href="../link/#docs">Propagon Link</a><a href="../system/">Propagon System</a><a href="../demos/">Live demos</a><a href="https://github.com/propagon/propagon/issues">Report an issue</a></div>
+</div>
+
+<h2 id="help">Getting help</h2>
+<p>Found a bug or a number that looks wrong? Open an <a href="https://github.com/propagon/propagon/issues">issue on GitHub</a>. Coming from QuaDRiGa? Start with <a href="quadriga/">For QuaDRiGa users</a> and the <a href="../parity/">parity checklist</a>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/overview.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><span></span><a class="next" href="install/"><span>Next</span>Installation</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#start-here">Start here</a><a href="#all-docs">All documentation</a><a href="#help">Getting help</a></nav>
 </div>
 </main>
 <footer class="site">
@@ -698,5 +149,6 @@ with pg.use_backend("numpy"):                            # temporary switch
   </div>
 </footer>
 <script src="../assets/chrome.js"></script>
+<script src="../docs/docs.js"></script>
 </body>
 </html>

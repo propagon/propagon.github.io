@@ -1,0 +1,19 @@
+<p>The CDL and TDL models of TR 38.901 Sec. 7.7, the LTE test profiles of TS 36.104 and the V2X CDLs of TR 37.885, with every scaling the specification defines:</p>
+<pre><code>cdl = pg.CDL.from_3gpp("C", delay_spread=300e-9)            # CDL-A..E, Tables 7.7.1-1..5
+cdl = cdl.scale_angles(asd=10, asa=45, zsa=10, zsd=3, mean_aoa=30)   # Sec. 7.7.5.1
+cdl.scale_factor("aod", 5)                                   # 0.1281, Annex A.5 / Table 7.7.5.1-1
+d = pg.CDL.from_3gpp("D", k_factor_db=3)                     # Sec. 7.7.6, DS re-normalised
+ch = cdl.channel(3.5e9, bs_array, ue_array, speed=30 / 3.6, times=t,
+                 tx_speed=0, scatterer_speed=0)              # Steps 1-4, any array, dual mobility
+tdl = cdl.spatial_filter(tx_filter=("rect", 30))             # beamformed TDL, Sec. 7.7.4
+tdl = pg.TDL.from_3gpp("A", delay_spread="long")             # TDL-A..E, 300 ns
+h = tdl.channel(fc=3.5e9, speed=3, times=t, n_rx=2, n_tx=4)  # Jakes taps, Ricean LOS tap
+from propagon import cdl as C
+Re, Ru = C.lte_correlation("medium", n_enb=4, n_ue=2)        # TS 36.104 Annex B.5
+eva = pg.TDL.from_3gpp("EVA").channel(max_doppler=70, n_rx=2, n_tx=4, rx_corr=Ru, tx_corr=Re)
+v2x = pg.CDL.from_3gpp("V2X-Highway-NLOSv")                   # TR 37.885 Sec. 6.2.3.1
+sim = pg.Simulation("3D-UMa", fc=2e9)        # TR 36.873 (also "3D-UMi")
+sim = pg.Simulation("V2X-Urban", fc=5.9e9)   # TR 37.885 LOS / NLOS / NLOSv (also "V2X-Highway")
+sim = pg.Simulation("Jaeckel2019_Industrial", fc=5.4e9)   # measured factory halls, 2-6 GHz
+car = pg.arrayant.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)</code></pre>
+      <p>The tables are extracted from the 3GPP Word files (TR 38.901 V19.5.0, TS 36.104 V19.2.0, TR 36.873 V12.7.0, TR 37.885 V15.3.0). The angle scale factors reproduce Table 7.7.5.1-1. V2X links in the same street are LOS or, with the probability of Table 6.2-1, NLOSv with the vehicle blockage loss of Sec. 6.2.1; links between different streets are NLOS. The industrial-hall tables come from the published measurement paper (arXiv:1906.12145). Try it: <a href="../../demos/#linklevel">link-level demo</a>.</p>

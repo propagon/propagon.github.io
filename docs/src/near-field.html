@@ -1,0 +1,6 @@
+<pre><code>arr = pg.AntennaArray(1, 512, "V", "omni", fc=28e9)
+pg.rayleigh_distance(arr)                            # 2 D^2 / lambda, here about 1.4 km
+sim = pg.Simulation("UMi", fc=28e9, spherical_waves=True,
+                    visibility=pg.Visibility(fraction=0.5, corr_length=0.4))</code></pre>
+      <p><code>spherical_waves=True</code> uses exact distances from every antenna element to the first-bounce scatterer (TX side) and the last-bounce scatterer (RX side) of every ray, and between all elements for the LOS path. Use it when users or scatterers are inside the Rayleigh distance; plane waves are exact beyond it.</p>
+      <p><code>Visibility</code> adds spatial non-stationarity at the TX array: each cluster is seen by a smooth, contiguous part of the aperture. <code>fraction</code> is the average share of the array that sees a cluster, <code>corr_length</code> the size of the regions in metres, and <code>transition</code> the softness of their edges. The LOS path is always visible. This is Propagon's own model in the spirit of the COST 2100 visibility regions; set its parameters from measurements. For the standardised TR 38.901 Release 19 model use <code>StochasticSNS</code> (<a href="../release-19/">below</a>). See the <a href="../../demos/#xlmimo">XL-MIMO demo</a>.</p>

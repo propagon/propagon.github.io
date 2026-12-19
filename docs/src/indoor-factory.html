@@ -1,0 +1,13 @@
+<p>The five TR 38.901 factory sub-scenarios differ in clutter (machines, shelves) and antenna heights. Clutter is described by its density <i>r</i>, typical size <i>d</i><sub>clutter</sub> and height <i>h</i><sub>c</sub>; the hall by its volume and surface area.</p>
+      <table><thead><tr><th>Variant</th><th>Clutter r / d<sub>clutter</sub> / h<sub>c</sub></th><th>BS height</th><th>LOS probability</th><th>NLOS path loss</th></tr></thead><tbody>
+        <tr><td>SL</td><td>20 % / 10 m / 2 m</td><td>1.5 m</td><td>exp(−d / k), k = −d<sub>clutter</sub> / ln(1 − r)</td><td>33 + 25.5 log d + 20 log f, σ 5.7 dB</td></tr>
+        <tr><td>DL</td><td>60 % / 2 m / 6 m</td><td>1.5 m</td><td>as SL</td><td>18.6 + 35.7 log d + 20 log f, σ 7.2 dB</td></tr>
+        <tr><td>SH</td><td>20 % / 10 m / 2 m</td><td>8 m</td><td>k scaled by (h<sub>c</sub> − h<sub>UT</sub>) / (h<sub>BS</sub> − h<sub>UT</sub>)</td><td>32.4 + 23 log d + 20 log f, σ 5.9 dB</td></tr>
+        <tr><td>DH</td><td>60 % / 2 m / 6 m</td><td>8 m</td><td>as SH</td><td>33.63 + 21.9 log d + 20 log f, σ 4 dB</td></tr>
+        <tr><td>HH</td><td>BS and UE above clutter</td><td>8 m</td><td>always LOS</td><td>LOS model</td></tr>
+      </tbody></table>
+      <p>LOS path loss is 31.84 + 21.5 log d + 19 log f (σ 4.3 dB) for all variants. The delay spread scales with the hall: lgDS = log10(26 V/S + 14) − 9.35 in LOS and log10(30 V/S + 32) − 9.44 in NLOS. The LOS state decorrelates over d<sub>clutter</sub>/2, so blocked areas form patches. Custom halls and clutter are one line:</p>
+<pre><code>from propagon.scenarios import InF
+sc = InF("DH", hall=(300, 150, 10), clutter_density=0.5, clutter_size=3, clutter_height=5)
+sim = pg.Simulation(sc, fc=28e9, seed=1)</code></pre>
+      <p>Try it in the <a href="../../demos/#factory">factory coverage demo</a>.</p>

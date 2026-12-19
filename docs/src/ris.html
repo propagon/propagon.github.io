@@ -1,0 +1,7 @@
+<pre><code>ris = pg.RIS([40, 30, 6], rows=32, cols=32, fc=28e9, orientation=(-90, 0, 0))
+ris.focus(bs.position, target)            # near-field focusing on a point
+ris.focus(bs.position, target, bits=1)    # 1-bit surface
+ris.steer(u_incident, u_reflected)        # far-field anomalous reflection
+ris.specular()                            # uncontrolled: behaves like a mirror
+ch = sim.run_ris(bs, ue, ris)             # direct paths + one path per surface</code></pre>
+      <p>The surface lies in its local y-z plane and faces its local x axis; <code>orientation</code> uses the same (bearing, downtilt, slant) as antennas. Cells default to half a wavelength at <code>fc</code>, with reflection amplitude 0.9. The cascaded channel adds every cell with exact distances to the transmitter and receiver, using the unit-cell model of Tang et al. (IEEE Trans. Wireless Commun., 2021) with a cos<sup>q</sup> cell pattern. That makes it valid in the near field of large surfaces as well as the far field. It reproduces the closed-form far-field result to 10<sup>-4</sup>, and a large uniform-phase surface reflects like a mirror. <code>run_ris</code> applies the antenna patterns, polarisation, array phases and gaseous absorption, and lists the RIS path indices in <code>path_info["ris_paths"]</code>. The TX-RIS and RIS-RX links are line of sight. See the <a href="../../demos/#ris">RIS demo</a>.</p>

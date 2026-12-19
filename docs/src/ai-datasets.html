@@ -1,0 +1,19 @@
+<p><code>propagon.ai</code> generates training and test data for the three AI/ML use cases that 3GPP studied for the NR air interface in TR 38.843 V19.0.0, with the evaluation assumptions of that study, and scores results with its metrics.</p>
+<pre><code>from propagon import ai
+csi = ai.csi_dataset(1000)                       # CSI compression, Table 6.2.1-1
+pred = ai.csi_dataset(500, purpose="prediction", speed_kmh=[30, 60])
+bm = ai.beam_dataset(1000)                       # beam prediction, Table 6.3.1-1
+bmt = ai.beam_dataset(500, mode="temporal")      # UE trajectories, Clause 6.3.1
+pos = ai.positioning_dataset(1000)               # InF-DH positioning, Table 6.4.1-1
+csi.save("csi.npz"); d = ai.load_dataset("csi.npz")
+train, test = d.split(0.2); loader_data = train.to_torch("H", "W")
+ai.sgcs(W_hat, test["W"]); ai.beam_metrics(scores, bm["rsrp_dbm"][:, 0])</code></pre>
+<pre><code>propagon dataset positioning -n 2000 --out pos.npz</code></pre>
+      <ul>
+        <li><strong>CSI.</strong> Dense Urban macro (UMa, ISD 200 m, BS 25 m) at 2 GHz, 10 MHz at 15 kHz. The base station has (8, 8, 2) elements at (0.5, 0.8) wavelengths combined into 32 ports (or (8, 4, 2) into 16), the UE 4 (or 2) antennas. <code>H</code> is the channel at every resource block with path loss; <code>W</code> holds the dominant eigenvectors of each 4-PRB subband (the usual compression target). Compression uses 80 % indoor UEs at 3 km/h and 20 % outdoor at 30 km/h; prediction uses outdoor UEs with a snapshot every 5 ms.</li>
+        <li><strong>Beams.</strong> UMa at 30 GHz, 80 MHz at 120 kHz, 40 dBm. A (4, 8, 2) base-station panel forms 32 or 64 DFT beams (azimuth times 4 zenith angles), the UE has two (1, 4, 2) panels with 4 or 8 beams each. <code>rsrp_dbm</code> holds the L1-RSRP of every beam pair. Spatial mode drops static UEs (80 % indoor); temporal mode moves outdoor UEs along the trajectory options of the study. Set B defaults to every other azimuth at every other zenith.</li>
+        <li><strong>Positioning.</strong> InF-DH hall of 120 x 60 m (or 300 x 150 m) with clutter {60 %, 6 m, 2 m} and 18 base stations at 8 m on a 20 m lattice; 3.5 GHz, 100 MHz (FR1) or 28 GHz, 400 MHz (FR2) as in TR 38.857. <code>cir</code> holds impulse responses with the absolute time of arrival of TR 38.901 Clause 7.6.9, labelled with the true position, LOS time and first-path time.</li>
+        <li><strong>Choices left open by the study.</strong> Geometry-based cell association (centre site, sector by bearing), the beam grids, the RSRP averaging, and the TR 38.901 antenna element as a stand-in for the TR 38.802 patterns. All are recorded in each file's metadata.</li>
+        <li><strong>Metrics.</strong> <code>sgcs</code> (squared generalized cosine similarity per layer, mean over subbands) and <code>beam_metrics</code> (Top-1, Top-K/1 and the average RSRP loss of the predicted beam).</li>
+      </ul>
+      <p>See the <a href="../../demos/#aidata">AI datasets demo</a>, which also scores non-AI baselines (DFT truncation for CSI, the best Set B beam, a weighted centroid for positioning).</p>

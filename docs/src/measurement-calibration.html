@@ -1,0 +1,14 @@
+<p><code>propagon.measurement</code> fits a ray-traced scene to channel-sounder measurements. A <code>Measurement</code> holds the transmitter and receiver positions as logged, the carrier, and the measured power delay profile (peak delays and powers, optionally the total path gain). Two steps follow the published approach of fitting ray tracing to measurements:</p>
+      <ul>
+        <li><b>Location calibration.</b> GPS errors of a few metres move the simulated peaks. <code>calibrate_location</code> searches around the logged position (coarse grid, fine grid, then a bounded Powell search) for the point whose simulated profile best matches the measured one. The score, <code>pdp_loss</code>, aligns the two profiles (by the strongest peak, or by cross-correlation when the sounder clock is not synchronised), matches peaks with weights that favour early, strong paths, and penalises peaks that have no partner.</li>
+        <li><b>Material calibration.</b> <code>calibrate_materials</code> scales the relative permittivity and conductivity of chosen materials so that the simulated path gain fits the measured one in least squares over all measurements, then writes the fitted materials back into the scene.</li>
+      </ul>
+<pre><code>import propagon as pg
+tracer = pg.RayTracer(scene, max_depth=2, diffraction=True)
+meas = [pg.Measurement(tx=tx, rx=rx_gps, fc=28e9, delays=tau, powers_db=p_db, path_gain_db=pg_db)]
+loc = pg.calibrate_location(tracer, meas[0], which="rx", d_max=7)   # search radius in metres
+loc.rx, loc.moved_rx, loc.loss_before, loc.loss_after   # corrected position, metres moved, scores
+mat = pg.calibrate_materials(tracer, meas, materials=["concrete"], fit="eps")   # or "both"
+mat.scales, mat.rmse_before, mat.rmse_after            # path-gain error in dB
+pg.pdp_loss(sim_delays, sim_powers_db, tau, p_db)      # score any simulated profile</code></pre>
+      <p>What it can and cannot recover: position errors are corrected to well below a metre when the profile has several clear peaks. Permittivity is identifiable when the reflected paths carry the power; conductivity often is not at frequencies below about 10 GHz, so <code>fit="eps"</code> is the safer default there. Parameters are only identifiable above the measurement noise. <code>measurement_from_paths</code> makes synthetic measurements from a trace, which is how the checks and the demo work. <a href="../../demos/#measurement">Run the calibration demo</a>.</p>

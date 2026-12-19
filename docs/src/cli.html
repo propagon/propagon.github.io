@@ -1,0 +1,26 @@
+<p>A whole run fits in one file. The file names the model, the carrier, the map, the transmitters, the receivers and the outputs. The same file and seed give the same results, so a setup can be shared, versioned and rerun.</p>
+<pre><code># setup.toml
+[simulation]
+model = "raytrace"       # "3gpp", "raytrace", "hybrid", "tcsl" or "coverage"
+scenario = "UMi"
+fc = 28e9
+seed = 1
+[scene]
+city_grid = { n_x = 3, n_y = 3, block = 60, street = 20 }   # or geojson = "...", osm = "...", mesh = "..."
+[[transmitters]]
+position = [40.0, -40.0, 10.0]
+[receivers]
+positions = [[40.0, 80.0, 1.5], [0.0, -40.0, 1.5]]          # or grid = { x = [-100, 100, 21], y = [...], z = 1.5 }
+[output]
+dir = "results"
+formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
+<pre><code>propagon example &gt; setup.toml          # a starting point
+propagon check setup.toml               # validate
+propagon run setup.toml                 # results/summary.json, paths CSV, ns-3 traces</code></pre>
+<pre><code>import propagon as pg
+res = pg.run_config("setup.toml")                       # or a dict
+pg.export_ns3_qd(paths, "ns3", scenario="street")        # ray-traced, hybrid or statistical paths
+pg.export_ns3_qd(channels, "ns3", scenario="umi")        # 3GPP drops made with omni arrays
+qd = pg.read_ns3_qd("ns3", "umi")</code></pre>
+      <p><b>ns-3.</b> <code>export_ns3_qd</code> writes the quasi-deterministic trace layout that the ns-3 <code>QdChannelModel</code> reads: a parameter file (time steps, duration, carrier), the node positions, and one file per transmitter-receiver pair with the delays, path gains, phases and departure and arrival angles of every path at every time step. Place ns-3 nodes at the exported positions and point the model at the folder. ns-3 applies its own antenna arrays.</p>
+      <p><b>Web app.</b> The <a href="../../app/">web app</a> builds a setup by pointing and clicking on a map, runs it in your browser, and downloads the setup file and a zip of the results with the ns-3 traces.</p>
