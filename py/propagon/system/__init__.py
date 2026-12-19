@@ -123,6 +123,14 @@ in TR 38.843: spatial (:func:`bm_case1`) and temporal (:func:`bm_case2`)
 Tx beam prediction with a NumPy MLP (:class:`BeamPredictor`) on the
 TR 38.843 beam datasets of :func:`propagon.ai.beam_dataset`, compared with
 the companies' workbooks by :func:`compare_38843`.
+
+System 3.0, module 2 (scale): :mod:`propagon.system.scale` has the
+:class:`BatchedAbstraction` (the MIESM link abstraction for whole arrays of
+transmissions on the NumPy, PyTorch or CuPy backend, identical to the scalar
+one), :func:`snapshot_throughput` (full-buffer rates of very many users) and
+:class:`Campaign` (grids of simulation jobs run serially, on local processes
+or as a SLURM job array, with a resumable result cache and seeds from
+:func:`job_seed` that depend only on each job's parameters).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -179,4 +187,7 @@ from .energy import (CommonSignals, EnergyReport, NESEvaluation, PowerModel, com
 from . import ai_ran  # noqa: F401
 from .ai_ran import BeamPredictor, BeamResult, bm_case1, bm_case2, compare_38843, reference_38843  # noqa: F401
 
-__version__ = "2.1.0"
+from . import scale  # noqa: F401
+from .scale import BatchedAbstraction, Campaign, job_seed, snapshot_throughput  # noqa: F401
+
+__version__ = "2.2.0"

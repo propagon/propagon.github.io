@@ -711,3 +711,35 @@ runner('bp-run', async () => {
     `Rx beam, reported in 1 dB steps; ${r.case === 'BM-Case1' ? '80 % indoor static users' : 'outdoor users at 30 km/h, 4 past measurements 80 ms apart, prediction 80 ms ahead'}. ` +
     `Neural network: two hidden layers of 128, Adam, ${r.epochs} epochs. Seed ${r.seed}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// ---- System 3.0, module 2: scale ----
+// Campaign scaling (examples/system/13_scale.py, docs/system-scale.json of the simulator, System 2.2.0)
+const SL_EVAL = {"workers":[1,2,4],"speedup":[1.0,1.85,2.49],"wall":[69.8,37.8,28.0],"jobs":8,"identical":true};
+runner('sl-run', async () => {
+  const r = await sysCall('scale_campaign', { preset: $('sl-pre').value, per_cell: num('sl-n'), drops: num('sl-drops'),
+    root_seed: num('sl-root'), order: $('sl-order').value });
+  const cols = ['#338ced', '#e76624', '#00a888', '#a78bfa', '#f2c94c', '#ff6b9a', '#56ccf2', '#9aa3ae'];
+  const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+  const A = r.abstraction;
+  kpi('sl-kpi', [[r.jobs.length + ' jobs', `run in ${r.order === 'grid' ? 'grid' : 'reverse'} order: ${r.run_order.map(i => i + 1).join(', ')}`],
+    [r.pooled.n.toLocaleString('en-US'), 'users'],
+    [f(A.batched_us, 1) + ' µs', `per user, batched abstraction (scalar ${f(A.scalar_us, 1)} µs, ${f(A.speedup, 1)}x)`],
+    [f(100 * A.agree, 0) + ' %', `same MCS as the scalar abstraction (${A.checked} users checked)`],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  lineChart($('sl-c1'), { xLabel: 'Geometry (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1], directLabels: false,
+    series: r.jobs.map((j, i) => ({ name: `Drop ${i + 1}`, x: j.geometry.x, y: j.geometry.y, color: cols[i % cols.length] })) });
+  lineChart($('sl-c2'), { xLabel: 'User rate, round robin in 20 MHz (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], xLog: true, directLabels: false,
+    series: [...r.jobs.map((j, i) => ({ name: `Drop ${i + 1}`, x: j.rate.x.map(v => Math.max(v, 0.01)), y: j.rate.y, color: cols[i % cols.length] })),
+      { name: 'All drops', x: r.pooled.rate.x.map(v => Math.max(v, 0.01)), y: r.pooled.rate.y, color: '#ffffff', dash: true }] });
+  const jx = r.jobs.map((_, i) => i + 1);
+  lineChart($('sl-c3'), { xLabel: 'Drop', yLabel: 'Mean user rate (Mbit/s)', unit: 'Mbit/s', xRange: [0.5, r.jobs.length + 0.5], yRange: [0, 1.15 * Math.max(...r.jobs.map(j => j.mean_rate_mbps))], directLabels: false,
+    series: [{ name: 'Mean user rate', x: jx, y: r.jobs.map(j => j.mean_rate_mbps), stems: true, color: '#338ced' }] });
+  $('sl-t3').textContent = 'The jobs and their seeds: ' + r.jobs.map((j, i) => `${i + 1}: ${j.seed}`).join(', ');
+  const E = SL_EVAL;
+  lineChart($('sl-c4'), { xLabel: 'Worker processes', yLabel: 'Speed-up over one process', unit: '', xRange: [0.5, 4.5], yRange: [0, 4.5], directLabels: false,
+    series: [{ name: 'Ideal', x: [1, 4], y: [1, 4], color: '#9aa3ae', dash: true },
+             { name: `Measured, ${E.jobs} jobs (results identical: ${E.identical ? 'yes' : 'no'})`, x: E.workers, y: E.speedup, color: '#00a888', markers: true }] });
+  $('sl-src').textContent = `${r.preset} network (Network.preset), ${r.per_cell} users per cell, large-scale link budget with shadowing; geometry SINR on every PRB of 20 MHz at 15 kHz, ` +
+    `link adaptation at 10 % BLER with the MIESM abstraction, round robin over the users of a cell. Campaign of ${r.drops} replicas with root seed ${r.root_seed}. ` +
+    `Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});

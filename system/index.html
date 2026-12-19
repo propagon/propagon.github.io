@@ -61,7 +61,7 @@
     <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
     <tbody>
       <tr><td><a href="#energy" style="text-decoration:underline">Energy and AI-RAN</a></td><td><span class="pill done">Done · System 2.1</span></td><td>Base-station energy with the TR 38.864 power model: transmit, receive and three sleep states chosen symbol by symbol, and the study's Set 1 evaluation of longer SSB periods, fewer SSBs, fewer TxRUs and lower power rebuilt against 235 company results (160 in their range or within 2 points). AI beam management from TR 38.843: a neural network predicts the best of 32 beams from 8 or 4 measured, or 80 ms ahead, with 14 of 16 values inside the companies' range.</td></tr>
-      <tr><td>Scale</td><td><span class="pill">Planned</span></td><td>GPU-batched abstraction and distributed runs on clusters, reproducible seeds.</td></tr>
+      <tr><td><a href="#scale" style="text-decoration:underline">Scale</a></td><td><span class="pill done">Done · System 2.2</span></td><td>The link abstraction for whole arrays of users on NumPy or a GPU backend, identical to the one-at-a-time version (a million users in 6 s on one core). Campaigns of simulation jobs on local processes or as a SLURM job array on a cluster, with a resumable result cache and seeds that depend only on each job's parameters: results are bit-identical on 1, 2 and 4 processes.</td></tr>
       <tr><td>Digital twin</td><td><span class="pill">Planned</span></td><td>A full network on a real city map with the ray tracer, measured data and live updates.</td></tr>
       <tr><td>6G evaluation</td><td><span class="pill">Planned</span></td><td>Results in the format of the IMT-2030 (6G) evaluation guidelines; export to ns-3.</td></tr>
     </tbody></table></div>
@@ -548,6 +548,35 @@ print(res.summary(), A.compare_38843(res))</code></pre>
     </article>
   </div>
 
+
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="scale">Scale (System 3.0, module 2)</h2>
+<pre><code>from propagon.system import BatchedAbstraction, Campaign, snapshot_throughput
+
+B = BatchedAbstraction()                         # MIESM abstraction for whole arrays (NumPy, PyTorch or CuPy backend)
+mcs, tbs, eff_db = B.select_mcs(sinr, n_prb=24)  # link adaptation for every row of sinr (users x PRBs)
+th = snapshot_throughput(sinr_prb)               # full-buffer rates of very many users
+
+c = Campaign("propagon.system.energy:nes_run", dict(load=["low", "light"], txru=[64, 32]),
+             replicas=4, root_seed=7, fixed=dict(n_slots=4000), cache="results/")
+res = c.run("process", workers=4)                # the same results with any number of workers
+c.write_slurm("cluster/", partition="compute")   # campaign.json + a SLURM job-array script; later c.collect()</code></pre>
+      <p>The second module of System 3.0 is about large evaluations: many users, drops and configurations, on a laptop or a cluster, with results that do not depend on how the work was split.</p>
+      <p><b>Batched abstraction.</b> <code>BatchedAbstraction</code> evaluates the MIESM effective SINR, the BLER per code block and link adaptation of the System link abstraction for whole arrays of transmissions or users at once, with masks for allocations of different sizes. The curves sit on a uniform SNR grid, so the lookup is index arithmetic and runs unchanged on the Propagon compute backends: NumPy, or PyTorch and CuPy on a GPU. The NumPy path is checked against the one-at-a-time abstraction. The GPU paths are written but were not run here, since the test machine has no GPU. <code>snapshot_throughput</code> turns the per-PRB SINR of every user into full-buffer rates, for coverage and capacity maps of whole cities.</p>
+      <p><b>Campaigns.</b> <code>Campaign</code> takes any importable function and a grid of parameters times replicas. Each job's seed is a NumPy <code>SeedSequence</code> of the root seed, spawned with a hash of the job's own parameters and its replica number, so it does not depend on the job's position, the other jobs or the number of workers. Jobs run serially or on local processes. On a cluster, <code>write_slurm</code> writes the campaign as JSON and a SLURM job-array script; each array task runs one job through <code>python -m propagon.system.run_job</code>. Result files are written atomically, so an interrupted campaign resumes where it stopped.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/13_scale.py</code>, 4 cores)</th><th>Result</th></tr></thead><tbody>
+        <tr><td>Batched against one-at-a-time abstraction, 20,000 transmissions</td><td>Effective SINR equal to 2·10<sup>−15</sup>, BLER to 3·10<sup>−14</sup>, the same MCS in all 2,000 link adaptations; 46x faster for the effective SINR, 5x for the BLER, 20x for link adaptation (one core, NumPy)</td></tr>
+        <tr><td>A million users, 24 PRBs each</td><td>Link adaptation, BLER and rate in 5.9 s</td></tr>
+        <tr><td>8 TR 38.864 network runs (two loads, 64 or 32 TxRUs, 2 replicas)</td><td>69.8 s on 1 process, 37.8 s on 2 (1.85x), 28.0 s on 4 (2.5x: four runs share the memory bandwidth, and the last round is half idle); bit-identical results on 1, 2 and 4</td></tr>
+        <tr><td>Resume with half the jobs cached</td><td>Runs only the other half (15.3 s), same results</td></tr>
+        <tr><td>SLURM job array</td><td>Two array tasks run through the command line give the same results as the local runs</td></tr>
+      </tbody></table></div>
+      <p><b>Known limits.</b> The slot-level simulators still decode one transport block at a time (the abstraction is a small part of their run time; channels and CSI dominate). No Dask or Ray backend. Results must be picklable.</p>
+      <p>Example: <code>examples/system/13_scale.py</code> (writes <code>docs/system-scale.json</code>, about 3 minutes). Tests: <code>tests/test_system_scale.py</code>.</p>
+    </article>
+  </div>
+
   <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
   <section class="demo" id="layout-demo">
     <div class="demo-head"><div><span class="cap">Module 1 · Layouts</span><h2 style="margin-top:8px">Build a network</h2>
@@ -833,6 +862,27 @@ print(res.summary(), A.compare_38843(res))</code></pre>
       <div class="card"><h4 id="bp-t4">TR 38.843 evaluation: Top-1 accuracy at full size</h4><div id="bp-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="bp-src"></p>
+  </section>
+
+  <section class="demo" id="scale-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 2 · Scale</span><h2 style="margin-top:8px">Run a reproducible campaign</h2>
+      <p>A campaign is a grid of simulation jobs. Here they are user drops of a TR 38.901 network, each with the full-buffer rate of every user from the batched link abstraction. Each job's seed comes from the campaign's root seed and the job's own parameters. So the results stay the same when the jobs run in another order, on more processes, or as a job array on a cluster, which this page cannot show but the documentation does. Run the drops in the other order and compare. The last chart is the measured speed-up on 1, 2 and 4 processes from the documentation. A run takes 1 to 5 s.</p></div></div>
+    <div class="controls">
+      <label>Network<select id="sl-pre"><option value="38.901-UMa" selected>TR 38.901 urban macro</option><option value="38.901-UMi">TR 38.901 urban micro</option><option value="38.901-RMa">TR 38.901 rural macro</option><option value="38.901-InH">TR 38.901 indoor hotspot</option></select></label>
+      <label>Users per cell<select id="sl-n"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></label>
+      <label>Drops (jobs)<select id="sl-drops"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+      <label>Root seed<input id="sl-root" type="number" value="0" min="0" max="999" step="1"></label>
+      <label>Order<select id="sl-order"><option value="grid" selected>Grid order</option><option value="reverse">Reverse order</option></select></label>
+      <button class="btn" type="button" id="sl-run">Run</button>
+    </div>
+    <div class="kpis" id="sl-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="sl-t1">Geometry of every drop</h4><div id="sl-c1"></div></div>
+      <div class="card"><h4 id="sl-t2">Full-buffer user rate</h4><div id="sl-c2"></div></div>
+      <div class="card"><h4 id="sl-t3">The jobs</h4><div id="sl-c3"></div></div>
+      <div class="card"><h4 id="sl-t4">Campaign of TR 38.864 network runs on 1, 2 and 4 processes</h4><div id="sl-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="sl-src"></p>
   </section>
 </div>
 </main>

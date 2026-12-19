@@ -1031,3 +1031,57 @@ def beam_prediction(case="spatial", set_b=8, n_train=800, epochs=30, seed=1):
                overhead=round(100 * res.rs_overhead_reduction, 1), compare=cmp, history=hist, seed=int(seed))
     out["ms"] = round((time.time() - t0) * 1e3)
     return _finite(out)
+
+
+# ---- System 3.0, module 2: scale ----
+def scale_campaign(preset="38.901-UMa", per_cell=10, drops=4, root_seed=0, order="grid"):
+    """A campaign of user drops (propagon.system.scale.Campaign, run serially in the browser): every
+    drop's seed comes from the root seed and the drop's own parameters, so running the jobs in another
+    order (or on a cluster) gives the same results. Each drop's full-buffer user rates come from the
+    batched MIESM abstraction; a subset is checked against the scalar one."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import scale as SC
+    from propagon.system.abstraction import MIESMAbstraction
+    preset = preset if preset in ("38.901-UMa", "38.901-UMi", "38.901-RMa", "38.901-InH") else "38.901-UMa"
+    per_cell = int(max(2, min(int(per_cell), 30)))
+    drops = int(max(1, min(int(drops), 8)))
+    fn = "propagon.system.scale:drop_geometry"
+    camp = SC.Campaign(fn, [dict(preset=preset, per_cell=per_cell, full=True)], replicas=drops, root_seed=int(root_seed))
+    seq = list(range(len(camp)))
+    if order == "reverse":
+        seq = seq[::-1]
+    res, sec = [None] * len(camp), [0.0] * len(camp)
+    for i in seq:                                          # the jobs one by one, in the chosen order
+        j = camp.jobs[i]
+        t = time.time()
+        res[i] = SC._call(fn, j.params, j.seed, camp.seed_arg)
+        sec[i] = time.time() - t
+    # the batched abstraction against the scalar one on the users of the first drop
+    g = np.asarray(res[0]["geometry_all_db"], float)
+    n_prb = 106
+    S = np.broadcast_to(10 ** (g[:, None] / 10), (len(g), n_prb))
+    ab = MIESMAbstraction()
+    B = SC.BatchedAbstraction(ab)
+    k = min(len(g), 120)
+    t = time.time()
+    sel = [ab.select_mcs(S[i], n_prb) for i in range(k)]
+    t_scalar = (time.time() - t) / k
+    t = time.time()
+    mm, _, _ = B.select_mcs(S, n_prb)
+    t_batch = (time.time() - t) / len(g)
+    agree = float(np.mean(np.array([s[0] for s in sel]) == mm[:k]))
+    drops_out = [dict(seed=camp.jobs[i].seed, n_users=r["n_users"], geometry_db=_f(r["geometry_db"], 2),
+                      rate_mbps=_f(r["rate_mbps"], 2), mean_rate_mbps=round(r["mean_rate_mbps"], 2), s=round(sec[i], 2),
+                      geometry=dict(zip(("x", "y"), _cdf(r["geometry_all_db"], 50))),
+                      rate=dict(zip(("x", "y"), _cdf(r["rate_all_mbps"], 50)))) for i, r in enumerate(res)]
+    allg = np.concatenate([r["geometry_all_db"] for r in res])
+    allr = np.concatenate([r["rate_all_mbps"] for r in res])
+    out = dict(version=propagon.__version__, system_version=ps.__version__, preset=preset, per_cell=per_cell,
+               drops=drops, root_seed=int(root_seed), order=order, run_order=seq, jobs=drops_out,
+               pooled=dict(geometry=dict(zip(("x", "y"), _cdf(allg, 60))), rate=dict(zip(("x", "y"), _cdf(allr, 60))),
+                           n=int(allg.size)),
+               abstraction=dict(scalar_us=round(t_scalar * 1e6, 1), batched_us=round(t_batch * 1e6, 1), checked=k, agree=agree,
+                                speedup=round(t_scalar / max(t_batch, 1e-12), 1)))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
