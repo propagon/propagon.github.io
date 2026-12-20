@@ -55,7 +55,17 @@
       <tr><td><a href="#duplex" style="text-decoration:underline">Interference and spectrum</a></td><td><span class="pill done">Done · System 1.3</span></td><td>Subband full duplex (SBFD) and dynamic TDD, with the cross-link interference they create between base stations (self-interference, the other sectors of a site, other sites) and between users, and the coordination of dynamic TDD between gNBs. The 3GPP duplex study TR 38.858 rebuilt: its coupling-loss calibration and its SBFD evaluation against every company's result, with 66 of 72 values inside the range of the companies' results. Carrier aggregation is not included.</td></tr>
       <tr><td><a href="#ntn-isac" style="text-decoration:underline">NTN and ISAC networks</a></td><td><span class="pill done">Done · System 2.0</span></td><td>Drone detection by gNB monostatic sensing across a macro network, with one, 9 or 21 TRPs fusing their reports: the Rel-20 sensing study TR 38.765 rebuilt against every company's result (21 sources), 18 of 24 values inside their range. One satellite serving 19 beams with the round trip in channel reports and HARQ: the TR 38.821 system-level evaluation against Huawei and Nomor, 34 of 48 values within a factor of 1.5. HAPS cells are not included.</td></tr>
     </tbody></table></div>
-  <p style="color:var(--mute);margin-top:12px">System 2.0 is complete; it shipped module by module as System 1.1 to 2.0. Next: System 3.0 (6G network digital twin). See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
+  <p style="color:var(--mute);margin-top:12px">System 2.0 is complete; it shipped module by module as System 1.1 to 2.0.</p>
+  <h2 style="margin-top:56px" id="status3">System 3.0 · 6G network digital twin</h2>
+  <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+    <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#energy" style="text-decoration:underline">Energy and AI-RAN</a></td><td><span class="pill done">Done · System 2.1</span></td><td>Base-station energy with the TR 38.864 power model: transmit, receive and three sleep states chosen symbol by symbol, and the study's Set 1 evaluation of longer SSB periods, fewer SSBs, fewer TxRUs and lower power rebuilt against 235 company results (160 in their range or within 2 points). AI beam management from TR 38.843: a neural network predicts the best of 32 beams from 8 or 4 measured, or 80 ms ahead, with 14 of 16 values inside the companies' range.</td></tr>
+      <tr><td><a href="#scale" style="text-decoration:underline">Scale</a></td><td><span class="pill done">Done · System 2.2</span></td><td>The link abstraction for whole arrays of users on NumPy or a GPU backend, identical to the one-at-a-time version (a million users in 6 s on one core). Campaigns of simulation jobs on local processes or as a SLURM job array on a cluster, with a resumable result cache and seeds that depend only on each job's parameters: results are bit-identical on 1, 2 and 4 processes.</td></tr>
+      <tr><td>Digital twin</td><td><span class="pill">Planned</span></td><td>A full network on a real city map with the ray tracer, measured data and live updates.</td></tr>
+      <tr><td>6G evaluation</td><td><span class="pill">Planned</span></td><td>Results in the format of the IMT-2030 (6G) evaluation guidelines; export to ns-3.</td></tr>
+    </tbody></table></div>
+  <p style="color:var(--mute);margin-top:12px">System 3.0 ships module by module as System 2.1, 2.2, 2.3 and 3.0. See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
 
   <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
@@ -497,6 +507,76 @@ print(compare_38821_sls(r))                      # next to TR 38.821 Table 6.1.1
     </article>
   </div>
 
+
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="energy">Energy and AI-RAN (System 3.0, module 1)</h2>
+<pre><code>from propagon.system import energy as E
+from propagon.system import ai_ran as A
+
+model = E.PowerModel(category=1)                 # TR 38.864 Table 5.1-3, Set 1
+base = E.nes_run("light")                        # TR 38.864 Set 1 network, 2 s of FTP model 3 (~2 min)
+run = E.nes_run("light", txru=32)                # same users, channels and files with 32 of 64 TxRUs
+e0 = E.energy(base["activity"], base["kinds"], model)
+e1 = E.energy(run["activity"], run["kinds"], model)
+print(E.saving(e1, e0), e0.summary())            # energy saving gain; time and energy per power state
+print(E.saving(E.energy(base["activity"], base["kinds"], model, E.CommonSignals(160)), e0))   # SSB every 160 ms
+rows = E.compare_38864(E.case_values(E.evaluate_38864(processes=4)))   # all 235 company results (~25 min)
+
+res, net = A.bm_case1(n_train=20000, set_b=8, processes=4)             # best of 32 beams from 8 measured
+print(res.summary(), A.compare_38843(res))</code></pre>
+      <p>The first module of System 3.0 adds what a network digital twin needs beyond throughput: how much energy the base stations use, and AI in the RAN. Both rebuild a 3GPP study and compare with the companies' results in it.</p>
+      <p><b>Power model</b> (TR 38.864 V18.1.0 clause 5.1). <code>PowerModel</code> holds the relative power of the five BS states (deep, light and micro sleep, transmitting, receiving) for BS Categories 1 and 2 and the three reference configurations, the transition times and extra transition energies of light and deep sleep, and the TR's scaling with the occupied bandwidth, the share of active TxRUs and the power per TxRU (baseline and optional forms). The tables are read from the TR's own document by a script, not typed. <code>energy()</code> turns the slot activity that <code>DuplexSimulation</code> now records into power for every OFDM symbol of every cell: downlink symbols carry the cell's PRBs and the common signals, uplink symbols are received for PUSCH, for HARQ feedback after downlink data and at random-access occasions, and every idle gap goes to the cheapest sleep state it is long enough for. The BS knows the whole timeline, as in the companies' symbol-level evaluations. SSB bursts sit at the positions of TS 38.213 clause 4.1.</p>
+      <p><b>Network and comparison.</b> The TR's Set 1: urban macro, 21 cells with wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, DDDSU, 64 TxRUs at 55 dBm, 80 % indoor users, 10 users per cell with 0.5 Mbyte downloads at four loads (2, 7.5, 24 and 42 % resource utilization). TxRU reduction switches off rows and columns of the TxRU grid and keeps the power per TxRU; power reduction lowers every PRB. Each of the 235 company results of Set 1 in Tables 6.1.1.2-2, 6.1.1.2-3, 6.3.1.2-1 and 6.4.1.2-1 is computed with the baseline and scheme that company describes. A result is <i>in range</i> when Propagon lies between the lowest and highest company result for the same technique, parameter, load and BS category, and <i>close</i> when it is within 2 points or 25 % of the company's own value; many results have no other company to compare with.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Technique</th><th>Results</th><th>In range</th><th>Close</th><th>Either</th><th>Median difference</th></tr></thead><tbody>
+        <tr><td>SSB / SIB1 period</td><td>71</td><td>6</td><td>18</td><td>20</td><td>9.5 points</td></tr>
+        <tr><td>Number of SSBs</td><td>96</td><td>20</td><td>87</td><td>91</td><td>0.7 points</td></tr>
+        <tr><td>TxRU reduction</td><td>33</td><td>16</td><td>18</td><td>25</td><td>6.3 points</td></tr>
+        <tr><td>Power reduction</td><td>35</td><td>15</td><td>17</td><td>24</td><td>3.2 points</td></tr>
+      </tbody></table></div>
+      <p>Where a company states its assumptions in full, Propagon matches. At zero load with Category 1, an SSB every 80 or 160 ms saves 52 or 74 % against Ericsson's 49 or 73 %; vivo's 78.8 % comes out at 76.8 %; Spreadtrum, which allows only light sleep, reports 23.8 % against Propagon's 29.0 %, and with only micro sleep in Category 2, 9.3 % against 8.9 %. Category 2 results are close for only 1 of 44: its light sleep needs a 640 ms gap, so with traffic or a 20 ms SSB baseline Propagon's Category 2 BS can only use micro sleep and saves 2 to 10 %, as Spreadtrum's stated assumption gives, while Fujitsu (18 to 32 %) and Nokia (40 to 84 %) report much more without saying which sleep states they use. Fewer TxRUs and lower power cost more user throughput in Propagon than the companies report (median loss 24 % against 6 %): at light load the cell-edge users are noise-limited, and the longer transmissions eat into the sleep time. So Propagon's TxRU savings are lower than most companies' (18 % against Intel's 26 % at light load with 32 TxRUs). Cell DTX is simulated but not compared, since the companies' cell DTX baselines rely on UE DRX, which Propagon does not model. With every cell on for 10 of every 20 ms it saves nothing (−1 to −2 %) and costs half the user throughput or more: light sleep already fills the idle gaps without DTX, deep sleep needs 50 ms, and the aligned cells interfere more while they are on.</p>
+      <p><b>AI beam management</b> (TR 38.843 V19.0.0 clause 6.3). On the TR 38.843 beam datasets of <code>propagon.ai</code> (UMa, 30 GHz, 32 gNB beams and 8 UE beams, L1-RSRP in 1 dB steps), <code>bm_case1</code> predicts the best of the 32 beams from 8 or 4 measured ones and <code>bm_case2</code> the best beam 80 ms ahead from the last 4 measurements of a user at 30 km/h. The model is a NumPy neural network with two hidden layers of 256, trained with Adam. The KPIs are the TR's: Top-1 and Top-2/1 accuracy, the L1-RSRP lost against the best beam, and the non-AI choice (the best measured beam). They are compared with every company result in the TR's evaluation workbooks (451 rows).</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Case</th><th>Beams measured</th><th>Top-1 AI</th><th>Top-1, companies (median)</th><th>Top-2/1</th><th>L1-RSRP lost</th><th>Top-1 without AI</th></tr></thead><tbody>
+        <tr><td>Spatial (BM-Case1)</td><td>8 of 32</td><td>75.5 %</td><td>46.4 to 96.9 % (79.5)</td><td>89.6 %</td><td>1.17 dB</td><td>41.8 %</td></tr>
+        <tr><td>Spatial (BM-Case1)</td><td>4 of 32</td><td>54.5 %</td><td>33.1 to 76.4 % (60.5)</td><td>74.2 %</td><td>4.62 dB</td><td>24.2 %</td></tr>
+        <tr><td>Temporal (BM-Case2)</td><td>32 of 32</td><td>79.4 %</td><td>47.2 to 96.6 % (72.3)</td><td>93.7 %</td><td>0.34 dB</td><td>80.3 %</td></tr>
+        <tr><td>Temporal (BM-Case2)</td><td>8 of 32</td><td>61.7 %</td><td>55.6 to 93.4 % (73.5)</td><td>81.0 %</td><td>1.90 dB</td><td>37.7 %</td></tr>
+      </tbody></table></div>
+      <p>14 of the 16 values lie inside the companies' range. Outside: the non-AI Top-1 with 8 beams (41.8 % against at most 37.9 %: in Propagon's dataset the best beams cluster at the middle zeniths, which this set of 8 measures) and the RSRP lost with 4 beams (4.6 dB against at most 4.4 dB, from 8 companies). With 8 measured beams, AI adds 34 points of Top-1 in the spatial case and 24 in the temporal case. With all 32 beams measured, the network does not beat keeping the last best beam (79.4 against 80.3 %): at 30 km/h the best beam rarely changes within 80 ms, and 13 of the 83 company results show the same.</p>
+      <p><b>Known limits.</b> Energy: no UE DRX or wake-up signals, sleep chosen with knowledge of the future, cell DTX not compared. AI: one gNB per sample (no inter-cell interference in the RSRP), fixed sets of measured beams, a plain neural network (the companies used CNNs and LSTMs of many sizes), no tests of generalization across scenarios.</p>
+      <p>Examples: <code>examples/system/11_energy.py</code> (writes <code>docs/system-energy.json</code>, about 25 minutes on 4 cores) and <code>examples/system/12_ai_ran.py</code> (writes <code>docs/system-ai-ran.json</code>, about 5 minutes). Tests: <code>tests/test_system_energy.py</code>, <code>tests/test_system_ai_ran.py</code>.</p>
+    </article>
+  </div>
+
+
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="scale">Scale (System 3.0, module 2)</h2>
+<pre><code>from propagon.system import BatchedAbstraction, Campaign, snapshot_throughput
+
+B = BatchedAbstraction()                         # MIESM abstraction for whole arrays (NumPy, PyTorch or CuPy backend)
+mcs, tbs, eff_db = B.select_mcs(sinr, n_prb=24)  # link adaptation for every row of sinr (users x PRBs)
+th = snapshot_throughput(sinr_prb)               # full-buffer rates of very many users
+
+c = Campaign("propagon.system.energy:nes_run", dict(load=["low", "light"], txru=[64, 32]),
+             replicas=4, root_seed=7, fixed=dict(n_slots=4000), cache="results/")
+res = c.run("process", workers=4)                # the same results with any number of workers
+c.write_slurm("cluster/", partition="compute")   # campaign.json + a SLURM job-array script; later c.collect()</code></pre>
+      <p>The second module of System 3.0 is about large evaluations: many users, drops and configurations, on a laptop or a cluster, with results that do not depend on how the work was split.</p>
+      <p><b>Batched abstraction.</b> <code>BatchedAbstraction</code> evaluates the MIESM effective SINR, the BLER per code block and link adaptation of the System link abstraction for whole arrays of transmissions or users at once, with masks for allocations of different sizes. The curves sit on a uniform SNR grid, so the lookup is index arithmetic and runs unchanged on the Propagon compute backends: NumPy, or PyTorch and CuPy on a GPU. The NumPy path is checked against the one-at-a-time abstraction. The GPU paths are written but were not run here, since the test machine has no GPU. <code>snapshot_throughput</code> turns the per-PRB SINR of every user into full-buffer rates, for coverage and capacity maps of whole cities.</p>
+      <p><b>Campaigns.</b> <code>Campaign</code> takes any importable function and a grid of parameters times replicas. Each job's seed is a NumPy <code>SeedSequence</code> of the root seed, spawned with a hash of the job's own parameters and its replica number, so it does not depend on the job's position, the other jobs or the number of workers. Jobs run serially or on local processes. On a cluster, <code>write_slurm</code> writes the campaign as JSON and a SLURM job-array script; each array task runs one job through <code>python -m propagon.system.run_job</code>. Result files are written atomically, so an interrupted campaign resumes where it stopped.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/13_scale.py</code>, 4 cores)</th><th>Result</th></tr></thead><tbody>
+        <tr><td>Batched against one-at-a-time abstraction, 20,000 transmissions</td><td>Effective SINR equal to 2·10<sup>−15</sup>, BLER to 3·10<sup>−14</sup>, the same MCS in all 2,000 link adaptations; 46x faster for the effective SINR, 5x for the BLER, 20x for link adaptation (one core, NumPy)</td></tr>
+        <tr><td>A million users, 24 PRBs each</td><td>Link adaptation, BLER and rate in 5.9 s</td></tr>
+        <tr><td>8 TR 38.864 network runs (two loads, 64 or 32 TxRUs, 2 replicas)</td><td>69.8 s on 1 process, 37.8 s on 2 (1.85x), 28.0 s on 4 (2.5x: four runs share the memory bandwidth, and the last round is half idle); bit-identical results on 1, 2 and 4</td></tr>
+        <tr><td>Resume with half the jobs cached</td><td>Runs only the other half (15.3 s), same results</td></tr>
+        <tr><td>SLURM job array</td><td>Two array tasks run through the command line give the same results as the local runs</td></tr>
+      </tbody></table></div>
+      <p><b>Known limits.</b> The slot-level simulators still decode one transport block at a time (the abstraction is a small part of their run time; channels and CSI dominate). No Dask or Ray backend. Results must be picklable.</p>
+      <p>Example: <code>examples/system/13_scale.py</code> (writes <code>docs/system-scale.json</code>, about 3 minutes). Tests: <code>tests/test_system_scale.py</code>.</p>
+    </article>
+  </div>
+
   <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
   <section class="demo" id="layout-demo">
     <div class="demo-head"><div><span class="cap">Module 1 · Layouts</span><h2 style="margin-top:8px">Build a network</h2>
@@ -738,6 +818,71 @@ print(compare_38821_sls(r))                      # next to TR 38.821 Table 6.1.1
       <div class="card"><h4 id="st-t4">TR 38.821 evaluation: median UE throughput against Huawei in study cases 1, 2, 6, 7, 9, 10, 14 and 15</h4><div id="st-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="st-src"></p>
+  </section>
+
+  <section class="demo" id="energy-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 1 · Network energy savings</span><h2 style="margin-top:8px">Put base stations to sleep</h2>
+      <p>The urban macro network of the 3GPP energy-saving study TR 38.864 (21 cells, 4 GHz, 100 MHz, 64 TxRUs at 55 dBm, DDDSU) serves 0.5 Mbyte downloads. Propagon runs it twice with the same users, channels and files: once as the baseline and once with fewer TxRUs or less transmit power. It then turns every OFDM symbol of every cell into BS power with the TR's power model: transmitting, receiving, or the deepest sleep that fits the idle gap. A longer SSB period changes only the common signals, so its saving comes from the baseline run. The demo uses 4 users per cell with more files each, so the load matches the evaluation, which uses 10. The last chart is the full evaluation from the documentation above, which is not run here. A run takes 10 to 30 s.</p></div></div>
+    <div class="controls">
+      <label>Load<select id="ne-load"><option value="zero">Zero (no users)</option><option value="low">Low (about 7.5 % RU)</option><option value="light" selected>Light (about 24 % RU)</option><option value="medium">Medium (about 42 % RU)</option></select></label>
+      <label>SSB period<select id="ne-ssb"><option value="20">20 ms (baseline)</option><option value="40">40 ms</option><option value="80" selected>80 ms</option><option value="160">160 ms</option></select></label>
+      <label>TxRUs on<select id="ne-txru"><option value="64">64 (baseline)</option><option value="48">48</option><option value="32" selected>32</option><option value="16">16</option><option value="8">8</option></select></label>
+      <label>Transmit power<select id="ne-pwr"><option value="0" selected>55 dBm (baseline)</option><option value="-3">−3 dB</option><option value="-6">−6 dB</option><option value="-12">−12 dB</option></select></label>
+      <label>BS category<select id="ne-bs"><option value="1" selected>Category 1 (macro)</option><option value="2">Category 2 (small)</option></select></label>
+      <label>Slots<select id="ne-slots"><option value="200" selected>200 (100 ms)</option><option value="400">400 (200 ms)</option></select></label>
+      <label>Seed<input id="ne-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="ne-run">Run</button>
+    </div>
+    <div class="kpis" id="ne-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="ne-t1">Power of one cell over 60 ms</h4><div id="ne-c1"></div></div>
+      <div class="card"><h4 id="ne-t2">Where the energy goes</h4><div id="ne-c2"></div></div>
+      <div class="card"><h4 id="ne-t3">Saving of a longer SSB period</h4><div id="ne-c3"></div></div>
+      <div class="card"><h4 id="ne-t4">TR 38.864 evaluation: Propagon against every company result</h4><div id="ne-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="ne-src"></p>
+  </section>
+
+  <section class="demo" id="beam-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 1 · AI-RAN</span><h2 style="margin-top:8px">Predict the best beam with a neural network</h2>
+      <p>The beam management use cases of the 3GPP AI/ML study TR 38.843: a gNB at 30 GHz sweeps 32 beams (Set A). Spatial prediction measures only 8 or 4 of them (Set B) and predicts the best of all 32. Temporal prediction uses the last 4 measurements, 80 ms apart, of a user moving at 30 km/h, and predicts the best beam 80 ms ahead. Propagon generates the TR 38.843 dataset, trains a small neural network in your browser and compares it with the non-AI choice (the best measured beam) and with the companies' results in the TR's workbooks. The companies trained on tens of thousands of samples, so expect lower accuracy here. The last chart is the full evaluation from the documentation above. A run takes 10 to 40 s.</p></div></div>
+    <div class="controls">
+      <label>Use case<select id="bp-uc"><option value="spatial" selected>Spatial (BM-Case1)</option><option value="temporal">Temporal (BM-Case2)</option></select></label>
+      <label>Beams measured (Set B)<select id="bp-setb"><option value="8" selected>8 of 32</option><option value="4">4 of 32 (spatial)</option><option value="32">all 32 (temporal)</option></select></label>
+      <label>Training samples<select id="bp-n"><option value="400">400</option><option value="800" selected>800</option><option value="1600">1,600</option></select></label>
+      <label>Epochs<select id="bp-ep"><option value="15">15</option><option value="30" selected>30</option><option value="60">60</option></select></label>
+      <label>Seed<input id="bp-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="bp-run">Run</button>
+    </div>
+    <div class="kpis" id="bp-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="bp-t1">Training</h4><div id="bp-c1"></div></div>
+      <div class="card"><h4 id="bp-t2">Propagon against the companies</h4><div id="bp-c2"></div></div>
+      <div class="card"><h4 id="bp-t3">Beams measured</h4><div id="bp-c3"></div></div>
+      <div class="card"><h4 id="bp-t4">TR 38.843 evaluation: Top-1 accuracy at full size</h4><div id="bp-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="bp-src"></p>
+  </section>
+
+  <section class="demo" id="scale-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 2 · Scale</span><h2 style="margin-top:8px">Run a reproducible campaign</h2>
+      <p>A campaign is a grid of simulation jobs. Here they are user drops of a TR 38.901 network, each with the full-buffer rate of every user from the batched link abstraction. Each job's seed comes from the campaign's root seed and the job's own parameters. So the results stay the same when the jobs run in another order, on more processes, or as a job array on a cluster, which this page cannot show but the documentation does. Run the drops in the other order and compare. The last chart is the measured speed-up on 1, 2 and 4 processes from the documentation. A run takes 1 to 5 s.</p></div></div>
+    <div class="controls">
+      <label>Network<select id="sl-pre"><option value="38.901-UMa" selected>TR 38.901 urban macro</option><option value="38.901-UMi">TR 38.901 urban micro</option><option value="38.901-RMa">TR 38.901 rural macro</option><option value="38.901-InH">TR 38.901 indoor hotspot</option></select></label>
+      <label>Users per cell<select id="sl-n"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></label>
+      <label>Drops (jobs)<select id="sl-drops"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+      <label>Root seed<input id="sl-root" type="number" value="0" min="0" max="999" step="1"></label>
+      <label>Order<select id="sl-order"><option value="grid" selected>Grid order</option><option value="reverse">Reverse order</option></select></label>
+      <button class="btn" type="button" id="sl-run">Run</button>
+    </div>
+    <div class="kpis" id="sl-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="sl-t1">Geometry of every drop</h4><div id="sl-c1"></div></div>
+      <div class="card"><h4 id="sl-t2">Full-buffer user rate</h4><div id="sl-c2"></div></div>
+      <div class="card"><h4 id="sl-t3">The jobs</h4><div id="sl-c3"></div></div>
+      <div class="card"><h4 id="sl-t4">Campaign of TR 38.864 network runs on 1, 2 and 4 processes</h4><div id="sl-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="sl-src"></p>
   </section>
 </div>
 </main>
