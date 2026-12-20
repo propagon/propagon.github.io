@@ -13,7 +13,7 @@
     { k: 'home', label: 'Home', href: '#top' },
     { k: 'tech', label: 'Technology', href: '#thz' },
     { k: 'progress', label: 'Progress', href: '#progress' },
-    { k: 'next', label: 'Next version', href: '#next' },
+    { k: 'next', label: 'Roadmap', href: '#next' },
     { k: 'demos', label: 'Demos', href: 'demos/' },
     { k: 'docs', label: 'Docs', href: 'docs/' },
     { k: 'pubs', label: 'Publications', href: '#cite' },
