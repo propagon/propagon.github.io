@@ -35,7 +35,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Ray tracer</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
 <div class="dgroup"><p>Getting started</p>
 <a href="../">Overview</a>
@@ -74,6 +74,7 @@
 <a href="../site-maps/">3D site maps</a>
 <a href="../ray-tracing/" aria-current="page">Ray tracer</a>
 <a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
 <a href="../terrain/">Materials and terrain</a>
 <a href="../coverage/">Coverage and site planning</a>
 <a href="../hybrid/">Hybrid channels</a>
@@ -124,7 +125,7 @@ pg.set_backend("torch", device="cuda")          # ray queries on the GPU (2.4 en
         <li><strong>Diffraction.</strong> Uniform theory of diffraction (Kouyoumjian and Pathak) with Luebbers' coefficients for lossy wedges, on convex building corners and roof edges, single diffraction.</li>
         <li><strong>Scattering.</strong> Wall tiles re-radiate S² of the incident power with a Lambertian pattern (Degli-Esposti et al. 2007, S = 0.4 by default), and specular reflections lose the same share.</li>
         <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree. Since 2.4 every ray query runs on a BVH engine, checked against NVIDIA Sionna RT: see <a href="../gpu-ray-tracing/">Ray-tracing engine and GPU</a>.</li>
-        <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
+        <li><strong>Limits.</strong> One diffraction per path. Since v2.5, <code>mixed=True</code> adds reflections before and after the diffraction or scattering, and <code>refraction=True</code> lets paths pass through walls (see <a href="../interaction-physics/">interaction physics</a>). Deep shadows can still lack paths; the hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
       <p>See the <a href="../../demos/#raytrace">ray tracing demo</a>.</p>
 

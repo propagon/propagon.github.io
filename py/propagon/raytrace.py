@@ -48,6 +48,22 @@ diffraction all (edge, receiver) pairs, so a trace costs a few large array
 operations instead of one small one per face or edge. :meth:`RayTracer.trace_many`
 launches the rays of many transmitters as one batch. ``engine="brute"`` keeps the
 2.3 brute-force tests; both engines give the same paths.
+
+Interaction physics (2.5)
+-------------------------
+``refraction=True`` lets line-of-sight and reflected paths pass through up to
+``max_transmissions`` walls, each a thin slab of its material (TE and TM slab
+transmission, direction unchanged), so indoor receivers get paths as well.
+``mixed=True`` adds paths that combine one edge diffraction or one diffuse
+scattering with a reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R,
+R-S-R), found by the image method from the reflected source or receiver.
+Candidates come from ray fans: faces seen from the transmitter, from three points
+on every edge and from every receiver, with an extra band of low-elevation rays
+for walls seen at grazing angles down long streets. Diffuse scattering takes a
+:mod:`propagon.scattering` pattern (Lambertian, directive, backscattering) per
+material and a cross-polarization share; ``diffraction_lit_region=False`` keeps
+only diffraction into the shadow. ``Paths.interactions`` gives the type of every
+interaction point and ``Paths.transmissions`` the walls crossed.
 """
 from __future__ import annotations
 
@@ -65,6 +81,9 @@ KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING =
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
               5: "random cluster", 6: "statistical"}   # 5: propagon.hybrid, 6: propagon.tcsl
 GROUND = -2           # face id of the ground plane in path records
+# interaction types along a path (Paths.interactions, 2.5)
+INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
+NO_FACE = -9          # "no reflection here" in mixed-path candidates
 
 
 # --------------------------------------------------------------------------- #
@@ -410,6 +429,10 @@ class Paths:
     order : ``(N, P)`` number of interactions.
     points : ``(N, P, D, 3)`` interaction points (NaN padded).
     faces : ``(N, P, D)`` reflecting face ids (-2 ground, -1 none) or edge ids.
+    interactions : ``(N, P, D)`` (2.5) type of each interaction point: 0 none,
+        1 specular reflection, 2 edge diffraction, 3 diffuse scattering. The
+        matching ``faces`` entry is a face id, an edge id or -1 (tile).
+    transmissions : ``(N, P)`` (2.5) walls the path passes through.
     """
 
     tx: np.ndarray
@@ -425,6 +448,8 @@ class Paths:
     faces: np.ndarray
     valid: np.ndarray
     info: dict = field(default_factory=dict)
+    interactions: np.ndarray | None = None
+    transmissions: np.ndarray | None = None
 
     @property
     def n_rx(self):
@@ -553,6 +578,38 @@ def _unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-15)
 
 
+def _select(rec, m):
+    """Sub-record of the paths where ``m`` is True (None when empty)."""
+    if not np.any(m):
+        return None
+    return {k: (v[m] if isinstance(v, np.ndarray) and len(v) == len(m) else v) for k, v in rec.items()}
+
+
+def _te_basis(ki, nn):
+    """Unit TE vector ``ki x n`` (any normal direction when ``ki`` is along ``n``)."""
+    es = np.cross(ki, nn)
+    ns = np.linalg.norm(es, axis=1)
+    fallback = np.cross(nn, np.where(np.abs(nn[:, :1]) < 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]]))
+    return np.where(ns[:, None] > 1e-9, es / np.maximum(ns, 1e-15)[:, None], _unit(fallback))
+
+
+def _reflect_field(M, ki, kr, nn, te, tm):
+    """Field vectors ``M (S, 3, 2)`` on a ray ``ki`` after a reflection into ``kr``
+    on a surface with normal ``nn``, with TE and TM coefficients ``te, tm``."""
+    es = _te_basis(ki, nn)
+    pi_ = np.cross(es, ki)
+    pr_ = np.cross(es, kr)
+    Ms = np.einsum("si,sic->sc", es, M)
+    Mp = np.einsum("si,sic->sc", pi_, M)
+    return te[:, None, None] * es[:, :, None] * Ms[:, None, :] + tm[:, None, None] * pr_[:, :, None] * Mp[:, None, :]
+
+
+def _transmit_field(M, k, nn, tte, ttm):
+    """Field vectors after passing straight through a slab with normal ``nn``
+    (thin-slab refraction: the direction ``k`` does not change)."""
+    return _reflect_field(M, k, k, nn, tte, ttm)
+
+
 class RayTracer:
     """Ray tracer for a :class:`~propagon.scene.Scene`.
 
@@ -581,6 +638,26 @@ class RayTracer:
         backend) or ``"brute"`` (2.3: every segment against every building box).
         Both give the same paths; ``"bvh"`` is faster, the more so the larger the
         scene. With the BVH, ``n_rays`` in the millions is practical on a GPU.
+    refraction : (2.5) let line-of-sight and reflected paths pass through walls
+        and roofs. Each crossing is a thin slab of the wall's material
+        (``Material.thickness`` or ``layers``, ITU-R P.2040 slab transmission,
+        TE and TM, the direction does not change). Receivers inside buildings
+        then get paths too. Replaces the ``penetration`` loss model.
+    max_transmissions : walls a path may cross in total (default 2: one
+        building, in and out).
+    mixed : (2.5) add paths that combine one edge diffraction or one diffuse
+        scattering with a specular reflection before and/or after it (R-D, D-R,
+        R-D-R, R-S, S-R, R-S-R), within ``max_depth`` interactions.
+    diffraction_lit_region : (2.5) keep diffracted paths in the lit region of
+        an edge (where the direct or reflected wave also arrives). ``False``
+        keeps only diffraction into the shadow, as many ray tracers do.
+    scattering_pattern : (2.5) ``"lambertian"`` (default), ``"directive"``,
+        ``"backscattering"``, a :mod:`propagon.scattering` pattern, or a dict
+        ``{material name: pattern}``.
+    scattering_xpd : (2.5) share ``K_x`` of the scattered power that goes into
+        the cross polarization (0 keeps the polarization).
+    mixed_rays, mixed_band : (2.5) rays per fan (over the sphere) and azimuths of
+        the low-elevation band used to find the faces of mixed paths.
     """
 
     def __init__(self, scene: Scene, max_depth: int = 2, los: bool = True, reflection: bool = True,
@@ -588,7 +665,10 @@ class RayTracer:
                  n_rays: int = 20000, roughness=0.0, max_edge_distance: float = np.inf,
                  scattering: bool = False, scattering_coefficient=0.4, tile_size: float = 4.0,
                  max_tiles: int = 400, seed: int = 0, wall_model: str = "half-space",
-                 engine: str = "bvh"):
+                 engine: str = "bvh", refraction: bool = False, max_transmissions: int = 2,
+                 mixed: bool = False, diffraction_lit_region: bool = True,
+                 scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
+                 mixed_band: int = 360):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -613,6 +693,21 @@ class RayTracer:
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
         self.bvh = BVH(self.tris) if engine == "bvh" else None
+        # 2.5 interaction physics
+        self.use_refraction = bool(refraction)
+        self.max_transmissions = int(max_transmissions)
+        self.use_mixed = bool(mixed)
+        self.mixed_rays = int(mixed_rays)
+        self.mixed_band = int(mixed_band)
+        self.diffraction_lit_region = bool(diffraction_lit_region)
+        from .scattering import get_pattern
+        if isinstance(scattering_pattern, dict):
+            self.scattering_pattern = {k: get_pattern(v) for k, v in scattering_pattern.items()}
+        else:
+            self.scattering_pattern = get_pattern(scattering_pattern)
+        if not 0.0 <= scattering_xpd <= 1.0:
+            raise ValueError("scattering_xpd is in [0, 1]")
+        self.scattering_xpd = float(scattering_xpd)
 
     # ------------------------------------------------------------------ #
     def _blocked(self, a, b, margin: float = 1e-3):
@@ -808,7 +903,15 @@ class RayTracer:
         pk, pr, pts = np.concatenate(found_k), np.concatenate(found_r), np.concatenate(found_pts)
         chain = np.concatenate([np.repeat(tx[None, None], len(pk), 0), pts, rx[pr][:, None]], 1)
         # every segment free; reflection points must not hit the ground plane from below
-        blk = self._blocked(chain[:, :-1].reshape(-1, 3), chain[:, 1:].reshape(-1, 3)).reshape(len(pk), m + 1).any(1)
+        segblk = self._blocked(chain[:, :-1].reshape(-1, 3), chain[:, 1:].reshape(-1, 3)).reshape(len(pk), m + 1)
+        X = None
+        if self.use_refraction and segblk.any():
+            # 2.5 refraction: a blocked segment survives when it crosses at most
+            # max_transmissions walls in total; each crossing is a thin slab
+            X, ok_t = self._crossings(chain[:, :-1], chain[:, 1:], segblk)
+            blk = ~ok_t
+        else:
+            blk = segblk.any(1)
         above = np.all(chain[:, 1:-1, 2] >= self.scene.ground_z - 1e-6, axis=1)
         good = ~blk & above
         if not good.any():
@@ -817,6 +920,11 @@ class RayTracer:
         # restore the receiver-major order of the one-sequence tracer
         order = np.lexsort((pr, pk))
         pk, pr, chain = pk[order], pr[order], chain[order]
+        if X is not None:
+            X = X[good][order]
+            if not (X >= 0).any():
+                X = None
+        trans = None if X is None else (lambda M_, j_, k_: self._apply_transmissions(M_, X[:, j_], k_, fc))
         S = len(pk)
         seg = np.diff(chain, axis=1)
         lens = np.linalg.norm(seg, axis=-1)
@@ -832,14 +940,10 @@ class RayTracer:
             eps_u, sig_u, scat_u = self._eps(u_m, fc), self._sigma(u_m), self._scat(u_m)
         for j in range(m):
             ki, kr = kdir[:, j], kdir[:, j + 1]
+            if trans is not None:
+                M = trans(M, j, kdir[:, j])
             nn = n_f[pk, j]
             cos_i = np.abs(np.sum(ki * nn, 1))
-            es = np.cross(ki, nn)
-            ns = np.linalg.norm(es, axis=1)
-            fallback = np.cross(nn, np.where(np.abs(nn[:, :1]) < 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]]))
-            es = np.where(ns[:, None] > 1e-9, es / np.maximum(ns, 1e-15)[:, None], _unit(fallback))
-            pi_ = np.cross(es, ki)
-            pr_ = np.cross(es, kr)
             mj = inv_m[:, j]
             te, tm = fresnel_coefficients(eps_u[mj], cos_i)
             if self.wall_model == "slab":
@@ -852,23 +956,85 @@ class RayTracer:
                         te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             rough = np.exp(-2 * (k0_ * sig_u[mj] * cos_i) ** 2) * np.sqrt(1 - scat_u[mj] ** 2)
             te, tm = te * rough, tm * rough
-            Ms = np.einsum("si,sic->sc", es, M)
-            Mp = np.einsum("si,sic->sc", pi_, M)
-            M = te[:, None, None] * es[:, :, None] * Ms[:, None, :] + tm[:, None, None] * pr_[:, :, None] * Mp[:, None, :]
+            M = _reflect_field(M, ki, kr, nn, te, tm)
+        if trans is not None:
+            M = trans(M, m, kdir[:, m])
         doa = -kdir[:, -1]
         th_r, ph_r = angles_of(doa)
         Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)        # (S, 2, 3)
         A = np.einsum("sri,sic->src", Rb, M) * (wavelength(fc) / (4 * np.pi * L))[:, None, None]
+        nt = np.zeros(S, int) if X is None else (X >= 0).sum((1, 2))
+        kind = np.full(S, KIND_REFLECTION if m else KIND_LOS)
+        if not m:
+            kind[nt > 0] = KIND_PENETRATION
         return dict(rx=pr, a=A, delay=L / SPEED_OF_LIGHT, dod=kdir[:, 0], doa=doa,
-                    kind=np.full(S, KIND_REFLECTION if m else KIND_LOS), order=np.full(S, m),
-                    points=chain[:, 1:-1], faces=seqs[pk])
+                    kind=kind, order=np.full(S, m), points=chain[:, 1:-1], faces=seqs[pk],
+                    inter=np.full((S, m), INTER_REFLECTION), ntrans=nt)
+
+    def _crossings(self, a, b, segblk):
+        """Walls crossed by the blocked segments ``a -> b`` of ``P`` paths
+        (``a, b (P, m+1, 3)``, ``segblk (P, m+1)``). Returns the crossed face ids
+        ``(P, m+1, max_transmissions)`` (-1 padded, in order along each
+        segment) and ``ok (P,)``: the path crosses at most ``max_transmissions``
+        walls in total."""
+        P, K = segblk.shape
+        lim = self.max_transmissions
+        X = np.full((P, K, max(lim, 1)), -1)
+        ok = ~segblk.any(1)
+        if lim <= 0:
+            return X, ok
+        pi, sj = np.nonzero(segblk)
+        o = a[pi, sj].copy()
+        e = b[pi, sj]
+        d = e - o
+        rem = np.linalg.norm(d, axis=1)
+        u = d / np.maximum(rem, 1e-12)[:, None]
+        cnt = np.zeros(len(pi), int)
+        act = np.arange(len(pi))
+        for r in range(lim + 1):
+            if not len(act):
+                break
+            t, tri = self._cast(o[act], u[act], t_max=rem[act] - 1e-3)
+            hit = (tri >= 0) & np.isfinite(t)
+            act, t, tri = act[hit], t[hit], tri[hit]
+            if r < lim and len(act):
+                X[pi[act], sj[act], r] = self.faces.tri_face[tri]
+            o[act] = o[act] + t[:, None] * u[act]
+            rem[act] = rem[act] - t
+            cnt[act] += 1
+        tot = np.zeros(P, int)
+        np.add.at(tot, pi, cnt)
+        over = np.zeros(P, bool)
+        over[pi[cnt > lim]] = True
+        return X, (tot <= lim) & ~over
+
+    def _apply_transmissions(self, M, Xj, k, fc):
+        """Apply the slab transmission of every wall in ``Xj (S, R)`` (face ids,
+        -1 none) to the field vectors ``M (S, 3, 2)`` travelling along ``k``."""
+        from .materials import slab_coefficients
+        for r in range(Xj.shape[1]):
+            f = Xj[:, r]
+            sel = np.nonzero(f >= 0)[0]
+            if not len(sel):
+                continue
+            nn = self.faces.normal[f[sel]]
+            cos_i = np.abs(np.sum(k[sel] * nn, 1))
+            mat = self.faces.material[f[sel]]
+            tte = np.zeros(len(sel), complex)
+            ttm = np.zeros(len(sel), complex)
+            for mu in np.unique(mat):
+                w = mat == mu
+                _, _, tte[w], ttm[w] = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
+            M = M.astype(complex)
+            M[sel] = _transmit_field(M[sel], k[sel], nn, tte, ttm)
+        return M
 
     def _los(self, tx, rx, fc):
         free = ~self._blocked(np.repeat(tx[None], len(rx), 0), rx)
         above = rx[:, 2] >= self.scene.ground_z - 1e-6
-        sel = np.nonzero(free & above)[0]
+        sel = np.nonzero((free | self.use_refraction) & above)[0]
         out = self._trace_sequence(tx, rx, (), fc, rx_sel=sel) if len(sel) else None
-        if out is not None:
+        if out is not None and not self.use_refraction:
             out["kind"][:] = KIND_LOS
         return out, free
 
@@ -906,6 +1072,35 @@ class RayTracer:
         flat = pts.reshape(-1, 3)
         vis = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(E.length), len(s))
         return np.nonzero(near & vis.any(1))[0]
+
+    def _utd_field(self, M, ki, ko, pe, phi, phi_p, sp, s, fc):
+        """Field vectors ``M (S, 3, 2)`` arriving along ``ki`` after UTD
+        diffraction at edges ``pe`` into ``ko``, with the (unfolded) source and
+        observation distances ``sp`` and ``s``; includes the spreading
+        ``lambda / (4 pi sp) sqrt(sp / (s (s + sp)))``."""
+        E = self.edges
+        k = 2 * np.pi * fc / SPEED_OF_LIGHT
+        ev, nw = E.e[pe], E.n[pe]
+        lim = nw * np.pi
+        sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
+        Lp = s * sp / (s + sp) * sin_b0 ** 2
+        # Luebbers: Fresnel coefficients of the two faces at the grazing angles
+        u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
+        un, i_n = np.unique(E.matn[pe], return_inverse=True)
+        eps0 = self._eps(u0, fc)[i0]
+        epsn = self._eps(un, fc)[i_n]
+        r0 = fresnel_coefficients(eps0, np.sin(phi_p))         # grazing phi' on face 0
+        rn = fresnel_coefficients(epsn, np.sin(np.clip(lim - phi, 0, np.pi)))
+        Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
+        phi_i = -_unit(np.cross(ev, ki))
+        beta_i = np.cross(phi_i, ki)
+        phi_o = _unit(np.cross(ev, ko))
+        beta_o = np.cross(phi_o, ko)
+        Mb = np.einsum("si,sic->sc", beta_i, M)
+        Mf = np.einsum("si,sic->sc", phi_i, M)
+        spread = wavelength(fc) / (4 * np.pi * sp) * np.sqrt(sp / (s * (s + sp)))
+        return -(Ds[:, None, None] * beta_o[:, :, None] * Mb[:, None, :]
+                 + Dh[:, None, None] * phi_o[:, :, None] * Mf[:, None, :]) * spread[:, None, None]
 
     def _diffraction(self, tx, rx, fc, edge_ids, max_pairs: int = 2_000_000):
         """Single UTD edge diffraction TX - edge - RX for all (edge, receiver)
@@ -947,6 +1142,8 @@ class RayTracer:
             phi = ang(rx[pr] - Q)
             lim = E.n[pe] * np.pi
             inside = (phi_p <= lim) & (phi <= lim) & (phi_p >= 0) & (phi >= 0)
+            if not self.diffraction_lit_region:
+                inside &= np.abs(phi - phi_p) >= np.pi          # shadow region only
             idx = np.nonzero(inside)[0]
             keep_e.append(pe[idx]), keep_r.append(pr[idx]), keep_q.append(Q[idx])
             keep_pp.append(phi_p[idx]), keep_p.append(phi[idx])
@@ -966,41 +1163,346 @@ class RayTracer:
         # edge-major order, receivers ascending (as the edge-by-edge tracer)
         order = np.lexsort((pr, np.searchsorted(np.sort(edge_ids), pe)))
         pe, pr, Q, phi_p, phi = pe[order], pr[order], Q[order], phi_p[order], phi[order]
-        ev, nw = E.e[pe], E.n[pe]
-        lim = nw * np.pi
         si = Q - tx
         sp = np.linalg.norm(si, axis=1)
         ki = si / sp[:, None]
         so = rx[pr] - Q
         s = np.linalg.norm(so, axis=1)
         ko = so / s[:, None]
-        sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
-        Lp = s * sp / (s + sp) * sin_b0 ** 2
-        # Luebbers: Fresnel coefficients of the two faces at the grazing angles
-        u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
-        un, i_n = np.unique(E.matn[pe], return_inverse=True)
-        eps0 = self._eps(u0, fc)[i0]
-        epsn = self._eps(un, fc)[i_n]
-        r0 = fresnel_coefficients(eps0, np.sin(phi_p))         # grazing phi' on face 0
-        rn = fresnel_coefficients(epsn, np.sin(np.clip(lim - phi, 0, np.pi)))
-        Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
-        phi_i = -_unit(np.cross(ev, ki))
-        beta_i = np.cross(phi_i, ki)
-        phi_o = _unit(np.cross(ev, ko))
-        beta_o = np.cross(phi_o, ko)
         th, ph = angles_of(ki)
         M0 = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)          # (S, 3, 2)
-        Mb = np.einsum("si,sic->sc", beta_i, M0)
-        Mf = np.einsum("si,sic->sc", phi_i, M0)
-        spread = lam / (4 * np.pi * sp) * np.sqrt(sp / (s * (s + sp)))
-        Md = -(Ds[:, None, None] * beta_o[:, :, None] * Mb[:, None, :]
-               + Dh[:, None, None] * phi_o[:, :, None] * Mf[:, None, :]) * spread[:, None, None]
+        Md = self._utd_field(M0, ki, ko, pe, phi, phi_p, sp, s, fc)
         th_r, ph_r = angles_of(-ko)
         Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
         A = np.einsum("sri,sic->src", Rb, Md)
         return [dict(rx=pr, a=A, delay=(s + sp) / SPEED_OF_LIGHT, dod=ki, doa=-ko,
                      kind=np.full(len(pr), KIND_DIFFRACTION), order=np.ones(len(pr), int),
                      points=Q[:, None], faces=pe[:, None].copy())]
+
+    # ------------------------------------------------------------------ #
+    # 2.5: reflections combined with one diffraction or one scattering
+    # ------------------------------------------------------------------ #
+    def _reflect_at(self, M, ki, kr, faces, fc):
+        """Field vectors after a specular reflection on ``faces (S,)`` (GROUND
+        allowed), with the wall model, roughness and scattering loss of the
+        image-method tracer."""
+        nn, _, mat = self._face_geom(faces)
+        cos_i = np.abs(np.sum(ki * nn, 1))
+        u_m, inv = np.unique(mat, return_inverse=True)
+        te, tm = fresnel_coefficients(self._eps(u_m, fc)[inv], cos_i)
+        te, tm = np.asarray(te, complex).copy(), np.asarray(tm, complex).copy()
+        if self.wall_model == "slab":
+            from .materials import slab_coefficients
+            for ui, mu in enumerate(u_m):
+                w = inv == ui
+                if mu >= 0 and w.any():
+                    te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
+        k0_ = 2 * np.pi * fc / SPEED_OF_LIGHT
+        rough = np.exp(-2 * (k0_ * self._sigma(u_m)[inv] * cos_i) ** 2) * np.sqrt(1 - self._scat(u_m)[inv] ** 2)
+        return _reflect_field(M, ki, kr, nn, te * rough, tm * rough)
+
+    def _image(self, P, faces):
+        """Mirror points ``P (S, 3)`` in the planes of ``faces (S,)``; rows with
+        ``faces == NO_FACE`` are returned unchanged."""
+        out = P.copy()
+        w = faces != NO_FACE
+        if w.any():
+            nn, off, _ = self._face_geom(faces[w])
+            out[w] = P[w] - 2 * (np.sum(P[w] * nn, 1) - off)[:, None] * nn
+        return out
+
+    def _plane_point(self, A, B, faces):
+        """Where the segment ``A -> B`` crosses the plane of ``faces``: point and
+        ``ok`` (strictly inside the segment and on the face)."""
+        nn, off, _ = self._face_geom(faces)
+        d = B - A
+        den = np.sum(d * nn, 1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (off - np.sum(A * nn, 1)) / den
+        ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
+        P = A + np.where(ok, t, 0.5)[:, None] * d
+        ok[ok] = self._inside_face(faces[ok], P[ok])
+        return P, ok
+
+    def _first_faces(self, tx):
+        """Faces (and the ground) hit first by ``n_rays`` rays from ``tx``."""
+        d = _fibonacci_sphere(max(self.n_rays, 2000))
+        o = np.repeat(np.asarray(tx, float)[None], len(d), 0)
+        t, tri = self._cast(o, d)
+        f = set(np.unique(self.faces.tri_face[tri[tri >= 0]]).tolist()) if len(self.faces.tri_face) else set()
+        if self.use_ground:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                tg = (self.scene.ground_z - tx[2]) / d[:, 2]
+            if np.any((tg > 0) & (tg < t)):
+                f.add(GROUND)
+        return f
+
+    def _fan_faces(self, origins, normals, n_dir: int, keep=None, band: int = 0):
+        """Faces seen from each origin by ``n_dir`` rays in its front half-space
+        (``normals``) or in the directions ``keep(i, d)`` allows: a list of sets.
+        ``band > 0`` adds ``band`` azimuths at two low elevations (3 and 15
+        degrees), which catch walls seen at grazing angles down long streets."""
+        d = _fibonacci_sphere(2 * n_dir)
+        if band:
+            az = np.linspace(0, 2 * np.pi, band, endpoint=False)
+            el = np.radians([3.0, 15.0])
+            A, El = np.meshgrid(az, el)
+            d = np.r_[d, np.c_[np.cos(El.ravel()) * np.cos(A.ravel()), np.cos(El.ravel()) * np.sin(A.ravel()),
+                               np.sin(El.ravel())]]
+        K = len(origins)
+        dd = np.tile(d, (K, 1))
+        oi = np.repeat(np.arange(K), len(d))
+        front = np.ones(len(dd), bool) if normals is None else np.sum(dd * normals[oi], 1) > 0.05
+        if keep is not None:
+            front &= keep(oi, dd)
+        oi, dd = oi[front], dd[front]
+        o = origins[oi]
+        t, tri = self._cast(o, dd)
+        face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)] if len(self.faces.tri_face) else -1, -1)
+        if self.use_ground:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                tg = (self.scene.ground_z - o[:, 2]) / dd[:, 2]
+            g = (tg > 1e-6) & (tg < t)
+            face = np.where(g, GROUND, face)
+        out = [set() for _ in range(K)]
+        hit = face != -1
+        for i, f in np.unique(np.c_[oi[hit], face[hit]], axis=0):
+            out[int(i)].add(int(f))
+        return out
+
+    def _edge_fans(self):
+        """Faces seen from the middle of every edge (cached, TX independent)."""
+        if getattr(self, "_edge_fan_cache", None) is None:
+            E = self.edges
+            if not len(E.length):
+                self._edge_fan_cache = []
+                return self._edge_fan_cache
+            # three points along every edge, each with its own ray fan
+            fr = np.array([0.15, 0.5, 0.85])
+            nE = len(E.length)
+            eid = np.tile(np.arange(nE), len(fr))
+            pts = (E.p0[eid] + (np.repeat(fr, nE) * E.length[eid])[:, None] * E.e[eid] + 0.01 * E.out[eid])
+
+            def keep(i, d):                                   # directions out of the wedge
+                e_ = eid[i]
+                ev = E.e[e_]
+                u = d - np.sum(d * ev, 1)[:, None] * ev
+                a = np.mod(np.arctan2(np.sum(u * E.n0[e_], 1), np.sum(u * E.t0[e_], 1)), 2 * np.pi)
+                return a <= E.n[e_] * np.pi
+            sets = self._fan_faces(pts, None, self.mixed_rays, keep, band=self.mixed_band)
+            fan = [set().union(*(sets[k * nE + e] for k in range(len(fr)))) for e in range(nE)]
+            # plus every face whose centre is in front of the edge, inside its
+            # exterior wedge and visible from one of the three points
+            F = len(self.faces.normal)
+            if F:
+                T = self.tris[np.maximum(self.faces.tri, 0)]                      # (F, K, 3, 3)
+                w = (self.faces.tri >= 0)[:, :, None, None]
+                cen = (T * w).sum((1, 2)) / np.maximum(w.sum((1, 2)), 1)
+                ee, ff = np.meshgrid(np.arange(nE), np.arange(F), indexing="ij")
+                ee, ff = ee.ravel(), ff.ravel()
+                mid = E.p0[ee] + 0.5 * E.length[ee][:, None] * E.e[ee]
+                v = cen[ff] - mid
+                side = np.sum(-v * self.faces.normal[ff], 1)
+                front = np.abs(side) > 1e-3                                # the edge is not in the face plane
+                ev = E.e[ee]
+                u = v - np.sum(v * ev, 1)[:, None] * ev
+                ang = np.mod(np.arctan2(np.sum(u * E.n0[ee], 1), np.sum(u * E.t0[ee], 1)), 2 * np.pi)
+                ok = front & (ang <= E.n[ee] * np.pi) & (np.linalg.norm(u, axis=1) > 1e-3)
+                ee, ff, side = ee[ok], ff[ok], np.sign(side[ok])
+                vis = np.zeros(len(ee), bool)
+                for frac in fr:
+                    pp = E.p0[ee] + (frac * E.length[ee])[:, None] * E.e[ee] + 0.01 * E.out[ee]
+                    tgt = cen[ff] + 0.01 * side[:, None] * self.faces.normal[ff]
+                    left = np.nonzero(~vis)[0]
+                    vis[left] = ~self._blocked(pp[left], tgt[left])
+                for e_, f_ in zip(ee[vis], ff[vis]):
+                    fan[int(e_)].add(int(f_))
+            self._edge_fan_cache = fan
+        return self._edge_fan_cache
+
+    def _mixed_paths(self, tx, rx, fc, cands, point_kind, tiles=None, max_pairs: int = 1_000_000):
+        """Paths TX -[reflection f]- X -[reflection g]- RX for candidate triples
+        ``cands (K, 3)`` = (f, x, g): ``x`` an edge (``point_kind="edge"``) or a
+        tile index (``"tile"``), ``f``/``g`` a face, GROUND or NO_FACE. All
+        (triple, receiver) pairs are tested at once, in chunks."""
+        if not len(cands) or not len(rx):
+            return None
+        E = self.edges
+        N = len(rx)
+        per_rx = cands.shape[1] == 4                  # (f, x, g, receiver) rows: no cross product
+        kc = max_pairs if per_rx else max(1, max_pairs // N)
+        keep = []
+        for c0 in range(0, len(cands), kc):
+            cc = cands[c0:c0 + kc]
+            if per_rx:
+                pk = np.arange(c0, c0 + len(cc))
+                pr = cc[:, 3]
+            else:
+                pk = np.repeat(np.arange(c0, c0 + len(cc)), N)
+                pr = np.tile(np.arange(N), len(cc))
+            f, x, g = cands[pk, 0], cands[pk, 1], cands[pk, 2]
+            src = self._image(np.repeat(tx[None], len(pk), 0), f)
+            dst = self._image(rx[pr], g)
+            if point_kind == "edge":
+                p0, ev, Le = E.p0[x], E.e[x], E.length[x]
+                s1 = np.sum((src - p0) * ev, 1)
+                r1 = np.linalg.norm((src - p0) - s1[:, None] * ev, axis=1)
+                w = dst - p0
+                s2 = np.sum(w * ev, 1)
+                r2 = np.linalg.norm(w - s2[:, None] * ev, axis=1)
+                sq = s1 + (s2 - s1) * r1 / np.maximum(r1 + r2, 1e-12)
+                ok = (sq > 1e-3) & (sq < Le - 1e-3) & (r1 > 1e-3) & (r2 > 1e-3)
+                Q = p0 + sq[:, None] * ev
+
+                def ang(v):
+                    u = v - np.sum(v * ev, 1)[:, None] * ev
+                    return np.mod(np.arctan2(np.sum(u * E.n0[x], 1), np.sum(u * E.t0[x], 1)), 2 * np.pi)
+                phi_p, phi = ang(src - Q), ang(dst - Q)
+                lim = E.n[x] * np.pi
+                ok &= (phi_p <= lim) & (phi <= lim)
+                if not self.diffraction_lit_region:
+                    ok &= np.abs(phi - phi_p) >= np.pi
+                Qo = Q + 0.01 * E.out[x]
+                aux = np.c_[phi_p, phi]
+            else:
+                c, area, nrm, mat = tiles
+                Q = c[x]
+                n_ = nrm[x] * np.sign(np.sum((src - Q) * nrm[x], 1))[:, None]
+                ok = (np.sum((src - Q) * n_, 1) > 1e-3) & (np.sum((dst - Q) * n_, 1) > 1e-3)
+                Qo = Q + 0.01 * n_
+                aux = n_
+            P1 = np.full_like(Q, np.nan)
+            P2 = np.full_like(Q, np.nan)
+            hf, hg = f != NO_FACE, g != NO_FACE
+            if hf.any():
+                pp, okp = self._plane_point(src[hf], Q[hf], f[hf])
+                P1[hf] = pp
+                ok[np.nonzero(hf)[0][~okp]] = False
+            if hg.any():
+                pp, okp = self._plane_point(Q[hg], dst[hg], g[hg])
+                P2[hg] = pp
+                ok[np.nonzero(hg)[0][~okp]] = False
+            idx = np.nonzero(ok)[0]
+            if len(idx):
+                keep.append((pk[idx], pr[idx], Q[idx], Qo[idx], P1[idx], P2[idx], aux[idx], src[idx], dst[idx]))
+        if not keep:
+            return None
+        pk, pr, Q, Qo, P1, P2, aux, src, dst = (np.concatenate(z) for z in zip(*keep))
+        f, x, g = cands[pk, 0], cands[pk, 1], cands[pk, 2]
+        hf, hg = f != NO_FACE, g != NO_FACE
+        # blockage of every segment: tx-[P1]-Q-[P2]-rx
+        A = np.where(hf[:, None], P1, tx[None])
+        B = np.where(hg[:, None], P2, rx[pr])
+        ones = np.ones(len(pk), bool)
+        sa = [np.repeat(tx[None], len(pk), 0), A, Qo, P2]       # tx-P1, (P1|tx)-Q, Q-(P2|rx), P2-rx
+        sb = [P1, Qo, B, rx[pr]]
+        sm = [hf, ones, ones, hg]
+        blocked = np.zeros(len(pk), bool)
+        for a_, b_, m_ in zip(sa, sb, sm):                  # later tests skip paths already blocked
+            ii = np.nonzero(m_ & ~blocked)[0]
+            if len(ii):
+                blocked[ii] |= self._blocked(a_[ii], b_[ii])
+        above = (~hf | (P1[:, 2] >= self.scene.ground_z - 1e-6)) & (~hg | (P2[:, 2] >= self.scene.ground_z - 1e-6))
+        good = ~blocked & above
+        if not good.any():
+            return None
+        sel = lambda z: z[good]                                # noqa: E731
+        pk, pr, Q, P1, P2, aux, src, dst, f, x, g, hf, hg, A, B = map(sel, (pk, pr, Q, P1, P2, aux, src, dst, f, x, g,
+                                                                            hf, hg, A, B))
+        S = len(pk)
+        # field along the chain
+        k_first = _unit(np.where(hf[:, None], P1, Q) - tx)
+        ki = _unit(Q - A)                       # into the interaction point
+        ko = _unit(B - Q)                       # out of it
+        k_last = _unit(rx[pr] - np.where(hg[:, None], P2, Q))
+        th, ph = angles_of(k_first)
+        M = np.stack([theta_hat(th, ph), phi_hat(ph)], -1).astype(complex)
+        if hf.any():
+            M[hf] = self._reflect_at(M[hf], k_first[hf], ki[hf], f[hf], fc)
+        sp = np.linalg.norm(Q - src, axis=1)    # unfolded distances
+        so = np.linalg.norm(dst - Q, axis=1)
+        if point_kind == "edge":
+            M = self._utd_field(M, ki, ko, x, aux[:, 1], aux[:, 0], sp, so, fc)
+            kind, code = KIND_DIFFRACTION, INTER_DIFFRACTION
+            xid = x
+        else:
+            c, area, nrm, mat = tiles
+            M = self._scatter_field(M, ki, ko, aux, area[x], mat[x], sp, so, fc, salt=1)
+            kind, code = KIND_SCATTERING, INTER_SCATTERING
+            xid = np.full(S, -1)
+        if hg.any():
+            M[hg] = self._reflect_at(M[hg], ko[hg], k_last[hg], g[hg], fc)
+        th_r, ph_r = angles_of(-k_last)
+        Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
+        Aout = np.einsum("sri,sic->src", Rb, M)
+        nint = 1 + hf.astype(int) + hg.astype(int)
+        D = 3
+        pts = np.full((S, D, 3), np.nan)
+        fcs = np.full((S, D), -1)
+        its = np.zeros((S, D), int)
+        col = np.zeros(S, int)
+        for flag, P, fid, cd in ((hf, P1, f, INTER_REFLECTION), (np.ones(S, bool), Q, xid, code), (hg, P2, g, INTER_REFLECTION)):
+            ii = np.nonzero(flag)[0]
+            pts[ii, col[ii]] = P[ii]
+            fcs[ii, col[ii]] = fid[ii]
+            its[ii, col[ii]] = cd
+            col[ii] += 1
+        L = sp + so
+        order = np.lexsort((pr, pk))
+        rec = dict(rx=pr, a=Aout, delay=L / SPEED_OF_LIGHT, dod=k_first, doa=-k_last, kind=np.full(S, kind),
+                   order=nint, points=pts, faces=fcs, inter=its, ntrans=np.zeros(S, int))
+        return {k: (v[order] if isinstance(v, np.ndarray) else v) for k, v in rec.items()}
+
+    def _mixed(self, tx, rx, fc, lit_edges, first_valid):
+        """All mixed paths for one transmitter (2.5, ``mixed=True``)."""
+        recs = []
+        if self.max_depth < 2:
+            return recs
+        vis = self._first_faces(tx) | set(first_valid)
+        if self.use_diffraction and len(self.edges.length):
+            fans = self._edge_fans()
+            lit = set(int(e) for e in lit_edges)
+            near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
+                                             axis=1) <= self.max_edge_distance)[0]
+            # reflection before the edge: the face is seen from the TX and from the edge
+            pre = {int(e): sorted(fans[e] & vis) for e in near}
+            rows = [(a, e, NO_FACE) for e, fl in pre.items() for a in fl]
+            r = self._mixed_paths(tx, rx, fc, np.array(rows, dtype=int).reshape(-1, 3), "edge") if rows else None
+            if r is not None:
+                recs.append(r)
+            # reflection after the edge: the face is seen from the receiver
+            post_rx = self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band)
+            rows = []
+            for ri, gs in enumerate(post_rx):
+                if not gs:
+                    continue
+                gl = sorted(gs)
+                for e in lit:
+                    rows.extend((NO_FACE, e, g_, ri) for g_ in gl)
+                    if self.max_depth >= 3:
+                        rows.extend((a, e, g_, ri) for a in pre.get(e, ()) for g_ in gl)
+            if rows:
+                r = self._mixed_paths(tx, rx, fc, np.array(rows, dtype=int), "edge")
+                if r is not None:
+                    recs.append(r)
+        if self.use_scattering:
+            sel = self._scatter_tiles(tx)
+            if sel is not None and len(sel):
+                tiles = self._tiles()
+                c, area, nrm, mat = tiles
+                n_tx = nrm[sel] * np.sign(np.sum((tx - c[sel]) * nrm[sel], 1))[:, None]
+                fans = self._fan_faces(c[sel] + 0.01 * n_tx, n_tx, self.mixed_rays)
+                rows = []
+                for t_, fan in zip(sel, fans):
+                    rows.extend((NO_FACE, t_, b) for b in sorted(fan))
+                    rows.extend((a, t_, NO_FACE) for a in sorted(fan & vis))
+                    if self.max_depth >= 3:
+                        rows.extend((a, t_, b) for a in sorted(fan & vis) for b in sorted(fan))
+                if rows:
+                    r = self._mixed_paths(tx, rx, fc, np.array(rows, dtype=int), "tile", tiles=tiles)
+                    if r is not None:
+                        recs.append(r)
+        return recs
 
     def _tiles(self):
         """Tile centres, areas, unit normals and materials of all faces."""
@@ -1029,31 +1531,73 @@ class RayTracer:
                 if cs else (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)), np.zeros(0, int))
         return self._tile_cache
 
-    def _scattering(self, tx, rx, fc):
+    def _scatter_tiles(self, tx):
+        """Tiles lit by ``tx`` with the strongest incident power density (at
+        most ``max_tiles``), as indices into :meth:`_tiles`."""
         c, area, nrm, mat = self._tiles()
         S = self._scat(mat)
-        keep = S > 0
-        c, area, nrm, mat, S = c[keep], area[keep], nrm[keep], mat[keep], S[keep]
-        if not len(c):
+        keep = np.nonzero(S > 0)[0]
+        if not len(keep):
             return None
-        v = tx - c
+        c_, area_, nrm_ = c[keep], area[keep], nrm[keep]
+        v = tx - c_
         ri = np.linalg.norm(v, axis=1)
-        side = np.sign(np.sum(v * nrm, 1))
-        n_tx = nrm * side[:, None]                            # normal towards the TX
-        cos_i = np.abs(np.sum(v * nrm, 1)) / ri
-        density = area * cos_i / ri ** 2
+        side = np.sign(np.sum(v * nrm_, 1))
+        n_tx = nrm_ * side[:, None]
+        cos_i = np.abs(np.sum(v * nrm_, 1)) / ri
+        density = area_ * cos_i / ri ** 2
         order = np.argsort(-density)
         cand = order[cos_i[order] > 1e-3][: self.max_tiles * 4]
-        lit = ~self._blocked(np.repeat(tx[None], len(cand), 0), c[cand] + 0.01 * n_tx[cand])
-        sel_t = cand[lit][: self.max_tiles]
-        if not len(sel_t):
-            return None
+        lit = ~self._blocked(np.repeat(tx[None], len(cand), 0), c_[cand] + 0.01 * n_tx[cand])
+        sel = cand[lit][: self.max_tiles]
+        return keep[sel] if len(sel) else None
+
+    def _pattern_of(self, mat):
+        """Scattering pattern value function per path (by material)."""
+        P = self.scattering_pattern
+        if not isinstance(P, dict):
+            return lambda ki, ko, n: P(ki, ko, n)
+        from .scattering import LambertianPattern
+        default = LambertianPattern()
+
+        def f(ki, ko, n):
+            out = np.zeros(len(ki))
+            for mu in np.unique(mat):
+                w = mat == mu
+                name = (self.scene.materials[mu] if mu >= 0 else self.scene.ground_material).name
+                out[w] = P.get(name, default)(ki[w], ko[w], n[w])
+            return out
+        return f
+
+    def _scatter_field(self, M, ki, ko, n_side, area, mat, ri, rs, fc, salt: int = 0):
+        """Field vectors ``M (S, 3, 2)`` arriving along ``ki`` after diffuse
+        scattering by tiles (unit normals ``n_side`` towards the incoming wave,
+        ``area``, material ``mat``) into ``ko``; ``ri``, ``rs`` are the (unfolded)
+        distances before and after the tile. Effective roughness model with the
+        tracer's pattern and cross-polarization share ``scattering_xpd``."""
         lam = wavelength(fc)
-        rng = np.random.default_rng(self.seed)
-        ct = c[sel_t] + 0.01 * n_tx[sel_t]
+        cos_i = np.abs(np.sum(ki * n_side, 1))
+        fpat = self._pattern_of(mat)(ki, ko, n_side)
+        amp = lam / (4 * np.pi * ri * rs) * self._scat(mat) * np.sqrt(area * cos_i * fpat)
+        rng = np.random.default_rng(self.seed if salt == 0 else (self.seed, salt))
+        Mr = np.einsum("sij,sjc->sic", _rotation_between(ki, ko), M)     # co-polar, power preserving
+        out = Mr * (amp * np.exp(2j * np.pi * rng.random(len(ki))))[:, None, None]
+        K = self.scattering_xpd
+        if K > 0:
+            Mx = np.cross(ko[:, :, None], Mr, axis=1)                    # rotated by 90 degrees about ko
+            out = np.sqrt(1 - K) * out + np.sqrt(K) * Mx * (amp * np.exp(2j * np.pi * rng.random(len(ki))))[:, None, None]
+        return out
+
+    def _scattering(self, tx, rx, fc):
+        sel_t = self._scatter_tiles(tx)
+        if sel_t is None:
+            return None
+        c, area, nrm, mat = self._tiles()
+        n_tx = nrm[sel_t] * np.sign(np.sum((tx - c[sel_t]) * nrm[sel_t], 1))[:, None]
+        ct = c[sel_t] + 0.01 * n_tx
         w = rx[None] - c[sel_t][:, None]                      # (T, N, 3)
         rs = np.linalg.norm(w, axis=-1)
-        cos_s = np.sum(w * n_tx[sel_t][:, None], -1) / np.maximum(rs, 1e-9)
+        cos_s = np.sum(w * n_tx[:, None], -1) / np.maximum(rs, 1e-9)
         ti, ni = np.nonzero(cos_s > 1e-3)
         if not len(ti):
             return None
@@ -1062,20 +1606,19 @@ class RayTracer:
         if not len(ti):
             return None
         tt = sel_t[ti]
-        amp = lam / (4 * np.pi * ri[tt] * rs[ti, ni]) * S[tt]
-        amp = amp * np.sqrt(area[tt] * cos_i[tt] * cos_s[ti, ni] / np.pi)
         kd = c[tt] - tx
-        kd = kd / ri[tt][:, None]
+        ri = np.linalg.norm(kd, axis=1)
+        kd = kd / ri[:, None]
         ko = rx[ni] - c[tt]
-        ko = ko / np.linalg.norm(ko, axis=1)[:, None]
+        rso = np.linalg.norm(ko, axis=1)
+        ko = ko / rso[:, None]
         th, ph = angles_of(kd)
+        M0 = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)
+        Ms = self._scatter_field(M0, kd, ko, n_tx[ti], area[tt], mat[tt], ri, rso, fc)
         th_r, ph_r = angles_of(-ko)
-        Mt = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)
         Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
-        Mt = np.einsum("sij,sjc->sic", _rotation_between(kd, ko), Mt)   # carry the polarization to ko
-        A = np.einsum("sri,sic->src", Rb, Mt)                 # co-polar, power preserving
-        A = A * (amp * np.exp(2j * np.pi * rng.random(len(tt))))[:, None, None]
-        return dict(rx=ni, a=A, delay=(ri[tt] + np.linalg.norm(rx[ni] - c[tt], axis=1)) / SPEED_OF_LIGHT,
+        A = np.einsum("sri,sic->src", Rb, Ms)
+        return dict(rx=ni, a=A, delay=(ri + rso) / SPEED_OF_LIGHT,
                     dod=kd, doa=-ko, kind=np.full(len(tt), KIND_SCATTERING), order=np.ones(len(tt), int),
                     points=c[tt][:, None], faces=np.full((len(tt), 1), -1))
 
@@ -1102,11 +1645,13 @@ class RayTracer:
         rx = np.atleast_2d(np.asarray(rx, float))
         recs = []
         free = np.zeros(len(rx), bool)
-        if self.use_los or self.use_penetration:
+        if self.use_los or self.use_penetration or self.use_refraction:
             rec, free = self._los(tx, rx, fc)
-            if self.use_los and rec is not None:
+            if rec is not None and not self.use_los:          # keep only the paths through walls
+                rec = _select(rec, rec["kind"] == KIND_PENETRATION)
+            if rec is not None:
                 recs.append(rec)
-        if self.use_penetration:
+        if self.use_penetration and not self.use_refraction:
             rec = self._penetration(tx, rx, fc, free)
             if rec is not None:
                 recs.append(rec)
@@ -1144,6 +1689,14 @@ class RayTracer:
             rec = self._scattering(tx, rx, fc)
             if rec is not None:
                 recs.append(rec)
+        if self.use_mixed and (self.use_diffraction or self.use_scattering):
+            lit_m = self._lit_edges(tx) if (self.use_diffraction and len(self.edges.length)) else []
+            # mixed paths have no wall transmissions: receivers inside buildings get none
+            out_rx = np.nonzero(self.scene.inside(rx) < 0)[0] if self.scene.n_buildings else np.arange(len(rx))
+            if len(out_rx):
+                for r in self._mixed(tx, rx[out_rx], fc, lit_m, valid_first if self.use_reflection else []):
+                    r["rx"] = out_rx[r["rx"]]
+                    recs.append(r)
         return self._assemble(tx, rx, fc, recs, dict(n_sequences=n_seq, n_lit_edges=n_edges,
                                                      n_faces=len(self.faces.normal),
                                                      n_edges=len(self.edges.length)))
@@ -1155,16 +1708,27 @@ class RayTracer:
             z = np.zeros((N, 0))
             return Paths(tx, rx, fc, np.zeros((N, 0, 2, 2), complex), z, np.zeros((N, 0, 3)), np.zeros((N, 0, 3)),
                          z.astype(int), z.astype(int), np.zeros((N, 0, D, 3)), np.zeros((N, 0, D), int),
-                         z.astype(bool), info)
+                         z.astype(bool), info, np.zeros((N, 0, D), int), z.astype(int))
+        default_inter = {KIND_DIFFRACTION: INTER_DIFFRACTION, KIND_SCATTERING: INTER_SCATTERING}
+        for r in recs:
+            n, m = len(r["rx"]), r["points"].shape[1]
+            if "inter" not in r:
+                code = default_inter.get(int(r["kind"][0]) if n else 0, INTER_REFLECTION)
+                r["inter"] = np.full((n, m), code if m else 0, int)
+            if "ntrans" not in r:
+                r["ntrans"] = np.zeros(n, int)
+        D = max(D, max(r["points"].shape[1] for r in recs))
         cat = lambda k: np.concatenate([r[k] for r in recs])     # noqa: E731
         ridx, delay = cat("rx"), cat("delay")
         pts = np.full((len(ridx), D, 3), np.nan)
         fcs = np.full((len(ridx), D), -1)
+        its = np.zeros((len(ridx), D), int)
         o = 0
         for r in recs:
             n, m = len(r["rx"]), r["points"].shape[1]
             pts[o:o + n, :m] = r["points"]
             fcs[o:o + n, :m] = r["faces"]
+            its[o:o + n, :m] = r["inter"]
             o += n
         order = np.lexsort((delay, ridx))
         ridx = ridx[order]
@@ -1181,7 +1745,8 @@ class RayTracer:
         return Paths(tx=tx, rx=rx, fc=fc, a=pad(cat("a"), 0), delay=pad(delay, 0.0),
                      dod=pad(cat("dod"), 0.0), doa=pad(cat("doa"), 0.0), kind=pad(cat("kind"), -1),
                      order=pad(cat("order"), 0), points=pad(pts, np.nan), faces=pad(fcs, -1),
-                     valid=pad(np.ones(len(order), bool), False), info=info)
+                     valid=pad(np.ones(len(order), bool), False), info=info,
+                     interactions=pad(its, 0), transmissions=pad(cat("ntrans"), 0))
 
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:
