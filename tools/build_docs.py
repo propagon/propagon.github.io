@@ -35,7 +35,7 @@ def header(base):
   <a class="logo" href="{base}" aria-label="Propagon home">
     {LOGO}<span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="{base}#thz" data-nav="tech">Technology</a><a href="{base}#progress" data-nav="progress">Progress</a><a href="{base}#next" data-nav="next">Next version</a><a href="{base}demos/" data-nav="demos">Demos</a><a href="{base}docs/" data-nav="docs" aria-current="page">Docs</a><a href="{base}#cite" data-nav="pubs">Publications</a>
+    <a href="{base}#thz" data-nav="tech">Technology</a><a href="{base}#progress" data-nav="progress">Progress</a><a href="{base}#next" data-nav="next">Roadmap</a><a href="{base}demos/" data-nav="demos">Demos</a><a href="{base}docs/" data-nav="docs" aria-current="page">Docs</a><a href="{base}#cite" data-nav="pubs">Publications</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
