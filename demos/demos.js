@@ -290,6 +290,22 @@ runner('dc-run', async () => {
   lineChart($('dc-c4'), { xLabel: 'Concrete relative permittivity', yLabel: 'log10 loss', series: [{ name: 'channel mismatch at the 4 spots', x: r.sweep, y: r.sweep_loss, markers: true }, { name: 'true ' + r.eps_true, x: [r.eps_true, r.eps_true], y: [Math.min(...r.sweep_loss), Math.max(...r.sweep_loss)], dash: true, color: '#e76624' }] });
 });
 
+runner('gc-run', async () => {
+  const r = await pgCall('generative', { scenario: $('gc-sc').value, fc_ghz: num('gc-fc'), n: num('gc-n'), seed: num('gc-seed') });
+  const unseen = !r.trained.includes(r.fc);
+  kpi('gc-kpi', [[r.fc + ' GHz', unseen ? 'carrier not in training' : 'training carrier'], [r.ds.ks, 'KS distance, delay spread'], [r.asa.ks, 'KS, azimuth spread'], [r.coupling_loss.ks, 'KS, coupling loss'], [r.geometry.ks, 'KS, geometry'], [r.ms_model + ' ms', 'model, ' + r.n + ' links'], [r.ms_gen + ' ms', 'generator, same links'], ['v' + r.version, 'Propagon']]);
+  const cdf = (id, k, xl, unit) => {
+    const ser = [{ name: 'diffusion model', x: r[k].model, y: r.q }, { name: 'TR 38.901 generator', x: r[k].gen, y: r.q, dash: true }];
+    if (r[k].gpp) ser.push({ name: '3GPP calibration', x: r[k].gpp, y: r.pct, scatter: true, color: '#e76624' });
+    lineChart($(id), { xLabel: xl, yLabel: 'CDF', unit, yRange: [0, 1], series: ser });
+  };
+  cdf('gc-c1', 'ds', 'Delay spread (ns)', 'ns');
+  cdf('gc-c2', 'asa', 'ASA (deg)', 'deg');
+  cdf('gc-c3', 'coupling_loss', 'Coupling loss (dB)', 'dB');
+  const L = r.link;
+  lineChart($('gc-c4'), { xLabel: 'Distance (m)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, series: [{ name: 'LOS samples', x: L.LOS.d, y: L.LOS.loss, scatter: true }, { name: 'NLOS samples', x: L.NLOS.d, y: L.NLOS.loss, scatter: true, color: '#e76624' }, { name: 'LOS path loss (38.901)', x: L.LOS.dl, y: L.LOS.pl, color: '#5fd3a5' }, { name: 'NLOS path loss (38.901)', x: L.NLOS.dl, y: L.NLOS.pl, dash: true, color: '#ffffff' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
