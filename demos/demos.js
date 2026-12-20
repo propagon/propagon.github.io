@@ -432,3 +432,22 @@ runner('re-run', async () => {
   } else $('re-c3').innerHTML = '<p class="note">Set "Compare with 2.3" to yes to trace the first site with both engines.</p>';
   if (r.cdf) lineChart($('re-c4'), { xLabel: 'Best-server path gain (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1], series: [{ name: r.n_sites + ' sites', x: r.cdf.g, y: r.cdf.q }] });
 });
+
+runner('ip-run', async () => {
+  const r = await pgCall('interaction_physics', { refraction: $('ip-r').value === '1', mixed: $('ip-m').value === '1', scattering: $('ip-s').value === '1', pattern: $('ip-p').value, alpha_r: num('ip-ar'), alpha_i: num('ip-ai'), lambda_: num('ip-l'), xpd: num('ip-x'), res: num('ip-n') });
+  const k = [[r.base_cov + ' %', 'outdoor coverage, 2.4'], [r.new_cov + ' %', 'outdoor coverage, 2.5'], [r.base_med + ' → ' + r.new_med + ' dB', 'median outdoor gain']];
+  if (r.indoor_cov != null) k.push([r.indoor_cov + ' %', 'indoor points with a path']);
+  k.push([r.n_mixed, 'mixed paths'], [r.n_trans, 'through-wall paths'], [r.ms_base + ' / ' + r.ms_new + ' ms', '2.4 / 2.5 trace time'], ['v' + r.version, 'Propagon']);
+  kpi('ip-kpi', k);
+  const pts = { x: [r.tx[0]], y: [r.tx[1]], name: 'base station (20 m)' };
+  const all = [...r.g_base.flat(), ...r.g_new.flat()].filter(v => v != null);
+  const lo = Math.max(Math.min(...all), -160), hi = Math.max(...all);
+  const hm = (id, z) => heatmap($(id), { z, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', lo, hi, polys: r.polys, nullLabel: 'no path (or indoor)', points: pts, height: 380 });
+  hm('ip-c1', r.g_base); hm('ip-c2', r.g_new);
+  const rows = Object.entries(r.share).map(([n, v]) => {
+    const w = Math.max(0.5, Math.min(100, v));
+    return '<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span style="width:190px;font-size:13px">' + n + '</span><span style="flex:1;background:rgba(255,255,255,.08);height:14px"><span style="display:block;height:14px;width:' + (v > 0 ? w : 0) + '%;background:#338ced"></span></span><span style="width:110px;text-align:right;font-size:13px">' + v.toFixed(2) + ' % (' + r.counts[n] + ')</span></div>';
+  });
+  $('ip-c3').innerHTML = rows.join('') + '<p class="note">Percent of the total received power over all locations, with the number of paths in brackets.</p>';
+  lineChart($('ip-c4'), { xLabel: 'Scattered direction from the normal (deg), specular at +45', yLabel: 'Pattern f (1/sr)', series: [{ name: $('ip-p').selectedOptions[0].text, x: r.cut.theta, y: r.cut.f }, { name: 'Lambertian', x: r.cut.theta, y: r.cut.lam, dash: true, color: '#e76624' }] });
+});

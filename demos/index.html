@@ -367,6 +367,38 @@
     </div>
   </section>
 
+  <section class="demo" id="interactions">
+    <div class="demo-head"><div><span class="cap">Release · v2.5 · interaction physics</span><h2 style="margin-top:8px">Through walls, around corners, off rough surfaces</h2>
+      <p>Version 2.5 completes the ray tracer's interaction physics, the second step of the plan to match NVIDIA Sionna RT. This demo traces one street grid twice: with the 2.4 physics and with the new options, and shows what each kind of path adds.
+      <ul>
+        <li><b>Refraction:</b> rays pass through walls with the ITU-R P.2040 thin-slab model (up to two walls by default), so receivers inside buildings get a channel too. Through-wall loss per path agrees with Sionna RT to 0.005 dB.</li>
+        <li><b>Mixed paths:</b> reflections combined with diffraction or scattering (reflect then diffract, diffract then reflect, reflect-diffract-reflect, and the same with scattering). They light up streets that 2.4 left dark.</li>
+        <li><b>Scattering patterns:</b> Lambertian, directive and backscattering patterns with cross-polarisation. The right chart shows the chosen pattern at 45° incidence.</li>
+        <li><b>Accuracy:</b> on metal wedges our diffraction equals the exact wedge solution, and agrees with Sionna RT to 0.02 dB except near grazing incidence, where the two tools differ and ours matches the exact solution.</li>
+      </ul>Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>Refraction<select id="ip-r"><option value="1" selected>on</option><option value="0">off</option></select></label>
+      <label>Mixed paths<select id="ip-m"><option value="1" selected>on</option><option value="0">off</option></select></label>
+      <label>Scattering<select id="ip-s"><option value="0" selected>off</option><option value="1">on (slower)</option></select></label>
+      <label>Pattern<select id="ip-p"><option value="lambertian">Lambertian</option><option value="directive" selected>Directive</option><option value="backscattering">Backscattering</option></select></label>
+      <label>Lobe width αR<input id="ip-ar" type="number" value="4" min="1" max="20" step="1"></label>
+      <label>Back lobe αI<input id="ip-ai" type="number" value="4" min="1" max="20" step="1"></label>
+      <label>Forward share Λ<input id="ip-l" type="number" value="0.75" min="0" max="1" step="0.05"></label>
+      <label>Cross-pol share<input id="ip-x" type="number" value="0" min="0" max="1" step="0.05"></label>
+      <label>Map points per side<input id="ip-n" type="number" value="22" min="12" max="34" step="2"></label>
+      <button class="btn" type="button" id="ip-run">Run</button>
+    </div>
+    <div class="kpis" id="ip-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain with the 2.4 physics</h4><div id="ip-c1"></div></div>
+      <div class="card"><h4>Path gain with the 2.5 physics (indoor points too, with refraction)</h4><div id="ip-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Share of received power by path type (2.5)</h4><div id="ip-c3"></div></div>
+      <div class="card"><h4>Scattering pattern in the plane of incidence, 45° incidence</h4><div id="ip-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="terrain">
     <div class="demo-head"><div><span class="cap">Module · 2.0 · materials and terrain</span><h2 style="margin-top:8px">Hills, walls and windows</h2>
       <p>The third 2.0 module adds the ground and what buildings are made of. Propagon reads elevation for any place on Earth and knows the full ITU-R P.2040-4 material table:

@@ -1875,6 +1875,79 @@ def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compa
     return out
 
 
+def interaction_physics(refraction=True, mixed=True, scattering=False, pattern="directive", alpha_r=4.0,
+                        alpha_i=4.0, lambda_=0.75, xpd=0.0, res=22, seed=1):
+    """2.5 interaction physics: the same street grid traced with the 2.4 physics and
+    with refraction through walls, reflections mixed with diffraction (and
+    scattering), plus the chosen diffuse-scattering pattern."""
+    import time
+    from propagon import scene as S
+    from propagon.raytrace import RayTracer
+    from propagon.scattering import BackscatteringPattern, DirectivePattern, LambertianPattern
+    warnings.simplefilter("ignore")
+    n = int(np.clip(res, 12, 40))
+    sc = S.city_grid(3, 3, block=60.0, street=20.0, seed=int(seed))
+    x = np.linspace(-115, 115, n)
+    X, Y = np.meshgrid(x, x)
+    pts = np.c_[X.ravel(), Y.ravel(), np.full(X.size, 1.5)]
+    indoor = sc.inside(pts) >= 0
+    tx = np.array([0.0, 40.0, 20.0])
+    fc = 3.5e9
+    pat = {"lambertian": LambertianPattern(), "directive": DirectivePattern(float(alpha_r)),
+           "backscattering": BackscatteringPattern(float(alpha_r), float(alpha_i), float(lambda_))}[pattern]
+    out = dict(version=pg.__version__, n=n, x=_f(x, 1), y=_f(x, 1), tx=_f(tx, 1))
+    t0 = time.perf_counter()
+    base = RayTracer(sc, max_depth=2, n_rays=4000).trace(tx, pts[~indoor], fc)
+    out["ms_base"] = round(1e3 * (time.perf_counter() - t0))
+    kw = dict(max_depth=2, n_rays=4000, refraction=bool(refraction), mixed=bool(mixed), wall_model="slab",
+              scattering=bool(scattering), scattering_pattern=pat, scattering_xpd=float(xpd), max_tiles=60)
+    t0 = time.perf_counter()
+    rt = RayTracer(sc, **kw)
+    new = rt.trace(tx, pts if refraction else pts[~indoor], fc)
+    out["ms_new"] = round(1e3 * (time.perf_counter() - t0))
+
+    def grid(p, sel):
+        g = np.full(X.size, np.nan)
+        g[np.nonzero(sel)[0]] = p.gain_db()
+        return [[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in g.reshape(n, n)]
+    out["g_base"] = grid(base, ~indoor)
+    sel_new = np.ones(X.size, bool) if refraction else ~indoor
+    out["g_new"] = grid(new, sel_new)
+    gb, gn = base.gain_db(), new.gain_db()
+    out_new = gn if not refraction else gn[~indoor]
+    stats = lambda g: (round(100 * float(np.isfinite(g).mean()), 1), round(float(np.median(g[np.isfinite(g)])), 1) if np.isfinite(g).any() else None)  # noqa: E731
+    out["base_cov"], out["base_med"] = stats(gb)
+    out["new_cov"], out["new_med"] = stats(out_new)
+    if refraction:
+        out["indoor_cov"], out["indoor_med"] = stats(gn[indoor])
+    v = new.valid
+    ni = (new.interactions > 0).sum(-1)
+    out["n_mixed"] = int((v & (ni > 1) & (new.kind != 1)).sum())
+    out["n_trans"] = int((v & (new.transmissions > 0)).sum())
+    out["n_scat"] = int((v & (new.kind == 4)).sum())
+    out["n_paths_base"], out["n_paths_new"] = int(base.valid.sum()), int(v.sum())
+    # power by path type, all receivers
+    pw = (np.abs(new.a[..., 0]) ** 2).sum(-1) * v
+    groups = {"LOS": v & (new.kind == 0), "reflection": v & (new.kind == 1) & (new.transmissions == 0),
+              "through walls": v & (new.transmissions > 0),
+              "diffraction": v & (new.kind == 2) & (ni == 1), "reflection + diffraction": v & (new.kind == 2) & (ni > 1),
+              "scattering": v & (new.kind == 4) & (ni == 1), "reflection + scattering": v & (new.kind == 4) & (ni > 1)}
+    tot = pw.sum()
+    out["share"] = {k: round(100 * float(pw[m].sum() / tot), 2) if tot > 0 else 0.0 for k, m in groups.items()}
+    out["counts"] = {k: int(m.sum()) for k, m in groups.items()}
+    # pattern cut in the plane of incidence, 45 degrees incidence
+    th = np.radians(np.linspace(-89, 89, 90))
+    ks = np.c_[np.sin(th), np.zeros_like(th), np.cos(th)]
+    t = np.radians(45.0)
+    ki = np.tile([np.sin(t), 0.0, -np.cos(t)], (len(th), 1))
+    nn = np.tile([0.0, 0.0, 1.0], (len(th), 1))
+    out["cut"] = dict(theta=_f(np.degrees(th), 1), f=_f(pat(ki, ks, nn), 4), lam=_f(LambertianPattern()(ki, ks, nn), 4),
+                      name=repr(pat))
+    out["polys"] = [[_f(np.append(b.footprint[:, 0], b.footprint[0, 0]), 1),
+                     _f(np.append(b.footprint[:, 1], b.footprint[0, 1]), 1)] for b in sc.buildings]
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
 # download the setup file and the results (JSON, CSV, ns-3 Q-D traces).
