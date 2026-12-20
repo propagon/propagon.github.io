@@ -95,23 +95,37 @@ details.rel li{margin:5px 0}
 details.rel code,.rels code{font:13px "JetBrains Mono",monospace;color:#d5dae1}
 
 /* roadmap */
-.road{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));margin-top:48px;position:relative}
-.road>div{padding-right:24px;position:relative}
-.road>div::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
+.road-wrap{position:relative;margin-top:48px}
+.road{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#3a4048 transparent;padding-bottom:18px;position:relative}
+.road>div,.road>button{flex:0 0 232px;padding-right:24px;position:relative;scroll-snap-align:start;box-sizing:border-box}
+.road>div::before,.road>button::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
 .road>div.on::before{background:#fff}
 .road>div.now::before{background:linear-gradient(90deg,var(--blue) 50%,var(--line) 50%)}
+.road>.past{display:none}
+.road.open>.past{display:block}
+.road>button.road-more{flex-basis:170px;align-self:flex-start;display:block;background:none;border:0;color:#fff;text-align:left;font:inherit;cursor:pointer;padding:0 24px 0 0;margin:0}
+.road>button.road-more::before{background:repeating-linear-gradient(90deg,#fff 0 6px,transparent 6px 12px)}
+.road-more b{display:flex;align-items:center;justify-content:center;width:28px;height:16px;border-radius:8px;border:2px solid #fff;background:#000;margin-bottom:22px;position:relative;z-index:1;box-sizing:border-box;font-size:11px;line-height:1;letter-spacing:1px}
+.road-more:hover b,.road-more:focus-visible b{background:#fff;color:#000}
+.road-more .cap{display:block}
+.rm-t{display:block;font-size:20px;font-weight:600;line-height:1.05;text-transform:uppercase;letter-spacing:.01em;margin:8px 0 0}
+.road-more u{display:block;margin-top:10px;color:var(--mute);font-size:14px}
+.road-key .road-nav{display:flex;gap:10px;margin-left:auto}
+.road-nav button{width:40px;height:40px;border:1px solid #5b626b;background:none;color:#fff;font-size:18px;cursor:pointer}
+.road-nav button:hover{border-color:#fff}
+.road-nav button:disabled{opacity:.3;cursor:default}
 .road i{display:block;width:16px;height:16px;border-radius:50%;border:2px solid #5b626b;background:#000;margin-bottom:22px;position:relative;z-index:1;box-sizing:border-box}
 .road .on i{background:#fff;border-color:#fff}
 .road .now i{border-color:var(--blue);background:linear-gradient(90deg,var(--blue) 50%,#000 50%);box-shadow:0 0 0 4px #3d7bff33}
 .road .now .cap,.road .now .cap a{color:#8fb0ff}
 .road h3{margin:8px 0 10px}
 .road p{color:var(--mute);margin:0}
-.road-key{display:flex;flex-wrap:wrap;gap:22px;margin-top:40px;color:var(--mute);font-size:14px}
+.road-key{display:flex;flex-wrap:wrap;align-items:center;gap:22px;margin-top:28px;color:var(--mute);font-size:14px}
 .road-key span{display:inline-flex;align-items:center;gap:8px}
 .road-key i{width:12px;height:12px;border-radius:50%;border:2px solid #5b626b;box-sizing:border-box;display:inline-block}
 .road-key .k-on{background:#fff;border-color:#fff}
 .road-key .k-now{border-color:var(--blue);background:linear-gradient(90deg,var(--blue) 50%,#000 50%)}
-@media(max-width:760px){.road{grid-template-columns:minmax(0,1fr);gap:28px}.road>div::before{display:none}.road>div{padding-left:28px;border-left:2px solid var(--line)}.road>div.on{border-left-color:#fff}.road>div.now{border-left-color:var(--blue)}.road i{position:absolute;left:-9px;top:0}}
+@media(max-width:760px){.road{flex-direction:column;overflow:visible;gap:28px;padding-bottom:0}.road>div,.road>button{flex:none;width:auto}.road>div::before,.road>button::before{display:none}.road>div,.road>button{padding-left:28px;border-left:2px solid var(--line)}.road>div.on{border-left-color:#fff}.road>button.road-more{border-left:2px dashed #fff}.road>div.now{border-left-color:var(--blue)}.road i,.road-more b{position:absolute;left:-9px;top:0}.road-more b{left:-15px}.road-more .cap{margin-top:0}.road-key .road-nav{display:none}.road>button.road-more{padding-left:28px}}
 
 /* resources */
 .res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);margin-top:48px}
@@ -499,18 +513,19 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
   <div class="wrap">
     <span class="cap">Roadmap</span>
     <h2 style="margin-top:12px">Channel, link and system</h2>
-    <div class="road">
-      <div class="on"><i></i><span class="cap">Done</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
-      <div class="on"><i></i><span class="cap">Done · v0.3</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, RMa, InH and InF, arrays, spatial consistency, long tracks, multi-frequency and moving transmitters.</p></div>
-      <div class="on"><i></i><span class="cap">Done · v0.9</span><h3>6G extensions</h3><p>Sub-THz, 7-24 GHz (Release 19), RIS, near-field XL-MIMO, satellite NTN and ISAC sensing.</p></div>
-      <div class="on"><i></i><span class="cap">Done · v1.0</span><h3>Stable</h3><p>GPU backends, PyPI packaging and a stable API under semantic versioning.</p></div>
-      <div class="on"><i></i><span class="cap"><a href="#next" style="text-decoration:underline">Done · v2.0</a></span><h3>Real places</h3><p>3D maps from OpenStreetMap, GPU ray tracing, coverage maps and calibration against measurements.</p></div>
-      <div class="now"><i></i><span class="cap"><a href="#next" style="text-decoration:underline">Now · 3.0</a></span><h3>AI-native</h3><p>Datasets (v2.1), the differentiable channel (v2.2) and generative models (v2.3) done; next neural radio maps, CSI benchmarks.</p></div>
+    <div class="road-wrap"><div class="road" id="road-line" tabindex="0" aria-label="Roadmap timeline, scroll sideways">
+      <button type="button" class="road-more" aria-expanded="false" aria-controls="road-line"><b aria-hidden="true">···</b><span class="cap">Done · v0.1 to v2.0</span><strong class="rm-t">5 earlier releases</strong><u>Show</u></button>
+      <div class="on past"><i></i><span class="cap">Done</span><h3>Foundations</h3><p>Name, repository, scenario format and core propagation engine.</p></div>
+      <div class="on past"><i></i><span class="cap">Done · v0.3</span><h3>3GPP core</h3><p>TR 38.901 UMa, UMi, RMa, InH and InF, arrays, spatial consistency, long tracks, multi-frequency and moving transmitters.</p></div>
+      <div class="on past"><i></i><span class="cap">Done · v0.9</span><h3>6G extensions</h3><p>Sub-THz, 7-24 GHz (Release 19), RIS, near-field XL-MIMO, satellite NTN and ISAC sensing.</p></div>
+      <div class="on past"><i></i><span class="cap">Done · v1.0</span><h3>Stable</h3><p>GPU backends, PyPI packaging and a stable API under semantic versioning.</p></div>
+      <div class="on past"><i></i><span class="cap"><a href="#next" style="text-decoration:underline">Done · v2.0</a></span><h3>Real places</h3><p>3D maps from OpenStreetMap, GPU ray tracing, coverage maps and calibration against measurements.</p></div>
       <div class="on"><i></i><span class="cap"><a href="link/" style="text-decoration:underline">Done · Link 3.0</a></span><h3>Propagon Link</h3><p>Link-level simulator, versions 1.0 to 3.0: NR and 6G physical layer, MIMO, 6G waveforms, sensing, satellite and RIS links, BLER.</p></div>
       <div class="on"><i></i><span class="cap"><a href="system/" style="text-decoration:underline">Done · System 3.0</a></span><h3>Propagon System</h3><p>System-level simulator, versions 1.0 to 3.0: multi-cell networks, scheduling and KPIs; mobility, multi-user and cell-free MIMO, full duplex, drone sensing and satellite networks; energy, AI-RAN, scale, a radio digital twin, the IMT-2030 scorecard and ns-3 export.</p></div>
-      <div><i></i><span class="cap"><a href="#interop" style="text-decoration:underline">Planned · 2027</a></span><h3>Interoperability</h3><p>One scenario format for every ray tracer, a dataset generator driven by a parameter file, and direct hand-off to Sionna, NeoRadium and the MATLAB 5G Toolbox.</p></div>
-    </div>
-    <div class="road-key" aria-label="Legend"><span><i class="k-on"></i>Done</span><span><i class="k-now"></i>In progress</span><span><i></i>Planned</span></div>
+      <div class="now"><i></i><span class="cap"><a href="#next" style="text-decoration:underline">Now · 3.0</a></span><h3>AI-native</h3><p>Datasets (v2.1), the differentiable channel (v2.2) and generative models (v2.3) done; next neural radio maps, CSI benchmarks.</p></div>
+      <div><i></i><span class="cap"><a href="#interop" style="text-decoration:underline">Planned · v4.0 · 2027</a></span><h3>Interoperability</h3><p>One scenario format for every ray tracer, a dataset generator driven by a parameter file, and direct hand-off to Sionna, NeoRadium and the MATLAB 5G Toolbox.</p></div>
+    </div></div>
+    <div class="road-key" aria-label="Legend"><span><i class="k-on"></i>Done</span><span><i class="k-now"></i>In progress</span><span><i></i>Planned</span><span class="road-nav"><button type="button" id="road-prev" aria-label="Earlier">&#8249;</button><button type="button" id="road-next" aria-label="Later">&#8250;</button></span></div>
   </div>
 </section>
 
@@ -723,6 +738,14 @@ H  = ch.frequency_response(100e6, 273)    <span class="c"># (time, freq, rx, tx)
   copy(document.getElementById('pipcopy'), () => document.getElementById('pipcmd').textContent);
   copy(document.getElementById('codecopy'), () => document.getElementById('code').textContent);
 }
+</script>
+<script>
+(function(){var r=document.getElementById("road-line");if(!r)return;var m=r.querySelector('.road-more'),pv=document.getElementById('road-prev'),nx=document.getElementById('road-next');
+function upd(){pv.disabled=r.scrollLeft<4;nx.disabled=r.scrollLeft+r.clientWidth>=r.scrollWidth-4}
+m.addEventListener('click',function(){var o=r.classList.toggle('open');m.setAttribute('aria-expanded',o);m.querySelector('u').textContent=o?'Hide':'Show';m.querySelector('.rm-t').textContent=o?'Earlier releases':'5 earlier releases';if(o)r.scrollTo({left:0,behavior:'smooth'});upd()});
+pv.addEventListener('click',function(){r.scrollBy({left:-r.clientWidth*0.8,behavior:'smooth'})});
+nx.addEventListener('click',function(){r.scrollBy({left:r.clientWidth*0.8,behavior:'smooth'})});
+r.addEventListener('scroll',upd,{passive:true});window.addEventListener('resize',upd);upd();})();
 </script>
 <script src="assets/chrome.js"></script>
 </body>
