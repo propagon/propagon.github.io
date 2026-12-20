@@ -6,8 +6,8 @@ add or move pages in docs/nav.json, then run:
     python3 tools/build_docs.py
 
 It writes docs/<slug>/index.html for every page (header, sidebar, "on this page" list,
-previous/next links and footer are generated), docs/index.html, and the search index
-docs/search.json. Links inside docs/src are written as seen from a page one folder deep:
+previous/next links and footer are generated) and docs/index.html, then runs
+tools/build_search.py, which writes the site-wide search index assets/search.json. Links inside docs/src are written as seen from a page one folder deep:
 "../install/" is another docs page, "../../demos/" is the demos page.
 Content can use {{version}} for the current release from nav.json.
 """
@@ -81,7 +81,7 @@ def main():
         return h if h.startswith("http") else up + "../" + h
 
     def sidebar(here):
-        out = ['<div class="dsearch"><input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd>/</kbd><div class="dresults" role="listbox" hidden></div></div>']
+        out = ['<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>']
         for g in nav["groups"]:
             out.append(f'<div class="dgroup"><p>{g["title"]}</p>')
             for p in g["pages"]:
@@ -99,7 +99,6 @@ def main():
         out.append("</div>")
         return "\n".join(out)
 
-    index = []
     redirects = {}
     for i, p in enumerate(pages):
         slug = p["slug"]
@@ -187,16 +186,12 @@ def main():
         out = DOCS / "index.html" if slug == "" else DOCS / slug / "index.html"
         out.parent.mkdir(exist_ok=True)
         out.write_text(doc)
-        text = " ".join(strip_tags(re.sub(r"<pre.*?</pre>", " ", body, flags=re.S)).split())
-        code = " ".join(re.findall(r"<code>(.*?)</code>", body))
-        index.append({"t": p["title"], "u": slug + "/" if slug else "", "g": p["group"],
-                      "h": [[hid, strip_tags(t).strip()] for hid, t in heads],
-                      "x": text[:6000], "c": " ".join(strip_tags(code).split())[:3000]})
-    (DOCS / "search.json").write_text(json.dumps(index, separators=(",", ":"), ensure_ascii=False))
     if errors:
         print("\n".join(errors))
         sys.exit(1)
-    print(f"built {len(pages)} pages, search index {len(json.dumps(index)) // 1024} KB")
+    print(f"built {len(pages)} pages")
+    import build_search
+    build_search.main()
 
 
 if __name__ == "__main__":

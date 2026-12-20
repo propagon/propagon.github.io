@@ -21,7 +21,15 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
 - `docs/`: multi-page documentation (sidebar, search, install guide). Page content is in
   `docs/src/<slug>.html`, the menu in `docs/nav.json`. After editing either, run
   `python3 tools/build_docs.py`, which writes `docs/<slug>/index.html`, `docs/index.html` and
-  `docs/search.json`. Old links like `docs/#ris` redirect to the new pages.
+  the site search index. Old links like `docs/#ris` redirect to the new pages.
+- Site search: a Search button in the top bar of every page (`/` or Ctrl/Cmd+K, or a link
+  with `?search=cdl`). `assets/search.js` (loaded by `assets/chrome.js`) searches
+  `assets/search.json`, which `tools/build_search.py` builds from the docs, the Link and
+  System guides, the demos, the notebooks and the example scripts (`build_docs.py` runs it).
+  Each answer shows what Propagon does, how it generates it, the syntax and a tutorial, demo or
+  example. Extra words for a topic (CDL, RIS, handover, ...) go in `tools/search_aliases.json`.
+  After editing `link/`, `system/` or `demos/`, run `python3 tools/build_search.py`.
+  Check it with `node tools/test_search.js` (server on port 8765).
 - `notebooks/`: tutorial notebooks with "Open in Colab" buttons (listed on `docs/tutorials/`).
   Edit the cells in `tools/make_notebooks.py`, then run
   `python3 tools/make_notebooks.py --run --kernel <jupyter kernel with propagon + matplotlib>`.

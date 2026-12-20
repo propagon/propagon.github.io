@@ -150,3 +150,13 @@
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
   });
 })();
+
+// Site search (assets/search.js): a Search button in this bar, / or Ctrl+K to open.
+(() => {
+  const header = document.querySelector('header.site');
+  if (!header || document.querySelector('script[data-site-search]')) return;
+  const s = document.createElement('script');
+  s.src = (header.dataset.base || '') + 'assets/search.js?v=1';
+  s.dataset.siteSearch = '';
+  document.head.appendChild(s);
+})();

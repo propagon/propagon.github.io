@@ -684,7 +684,7 @@ r = L.run_uncoded(c, "64qam", [10, 15, 20, 25], channel=ch, domain="time")   # w
         <li><strong>Equalisers and metrics.</strong> <code>equalize(y, H, n0, "zf" | "mmse")</code> for any number of antennas and layers, with the post-equalisation noise variance; <code>ber_awgn</code> (exact, from the decision regions of the Gray mapping), <code>ber_rayleigh</code>, <code>ser_awgn</code>, <code>evm</code>.</li>
         <li><strong>Checks.</strong> Every numerology fills 1 ms exactly; the mappings equal the written-out Clause 5.1 formulas; simulated AWGN BER equals the exact curve; time- and frequency-domain channels agree to -60 dB when the channel is static and fits in the CP; inter-carrier interference equals (&pi;&epsilon;)<sup>2</sup>/3 for a frequency offset and (&pi;f<sub>D</sub>/&Delta;f)<sup>2</sup>/6 for the classical Doppler spectrum.</li>
       </ul>
-      <h3>Channel coding (module 2)</h3>
+      <h3 id="use-coding">Channel coding (module 2)</h3>
 <pre><code>from propagon import link as L
 
 qm, R = L.mcs(15, "qam64")                          # TS 38.214 Table 5.1.3.1-1: 16QAM, 616/1024
@@ -708,7 +708,7 @@ r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10]
         <li><strong>Shared channel.</strong> <code>mcs</code>, <code>mcs_table</code>, <code>transport_block_size</code>, <code>tbs_lbrm</code>, <code>sch_encode</code>, <code>sch_decode</code>; <code>run_coded</code> for a whole coded link over any Propagon channel.</li>
         <li><strong>Checks.</strong> CRCs equal long division and catalogue values; every lifting size gives codewords; the layered decoder equals a per-check reference; LDPC and DCI block error rates sit within 1.3 to 1.5 dB of the finite-length bound and never beat it; successive-cancellation decoding follows density evolution (Gaussian approximation) for punctured, shortened and repeated polar codes; all 10,170 transport block sizes segment cleanly.</li>
       </ul>
-      <h3>Reference signals and scrambling (module 3)</h3>
+      <h3 id="use-rs">Reference signals and scrambling (module 3)</h3>
 <pre><code>from propagon import link as L
 
 c = L.Carrier(bandwidth_mhz=20, scs_khz=30)          # 51 RB
@@ -730,7 +730,7 @@ r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2)) 
         <li><strong>CSI-RS and SRS.</strong> <code>csi_rs</code> for all 18 rows of Table 7.4.1.5.3-1 (NZP or ZP, densities 3, 1 and 0.5); <code>srs</code> with 1 to 8 ports, combs 2, 4 and 8, cyclic shifts, the 64 bandwidth configurations, frequency hopping, group and sequence hopping.</li>
         <li><strong>Checks.</strong> The Gold sequence equals the bit-by-bit recursion; ports of every DM-RS configuration are orthogonal; values follow both n_SCID rules; positions, N_DMRS^PRB and power ratios match the tables; all 18 CSI-RS rows give N &times; density REs per PRB with orthogonal ports; SRS ports on one comb are orthogonal and hopping visits every sub-band once per period.</li>
       </ul>
-      <h3>Receivers (module 4)</h3>
+      <h3 id="use-rx">Receivers (module 4)</h3>
 <pre><code>import numpy as np
 from propagon import cdl
 from propagon import link as L
@@ -758,7 +758,7 @@ r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector
         <li><strong>Checks.</strong> Block least squares separates the ports of every DM-RS configuration exactly; the LS error matches theory; LMMSE gains more than 2.5 dB on TDL-A and TDL-C; noise estimates within 15 %; ML equals brute-force max-log; K-best without pruning equals ML; coded BLER ranks perfect, LMMSE, then LS.</li>
         <li><strong>Known limit.</strong> Ports that share a CDM group leak into each other when the channel changes across the cover code, which sets an error floor near -22 dB for two layers on TDL-C with 300 ns delay spread at 30 kHz.</li>
       </ul>
-      <h3>Validation (module 5)</h3>
+      <h3 id="use-val">Validation (module 5)</h3>
 <pre><code>from propagon import link as L
 from propagon.link import conformance as V
 
@@ -780,7 +780,7 @@ t = L.run_harq(car, pusch, r.frc.qm, r.frc.rate, [-8, -7, -6], channel="TDLB100-
         <li><strong>Result.</strong> With LMMSE channel estimation and MMSE detection, Propagon Link meets all 94 requirements of Tables 8.2.1.2-1, -4, -8 and -15 to -18 with 1.7 to 4.2 dB margin (median 3.3 dB), 150 transport blocks per SNR. The report is <a href="https://github.com/propagon/propagon/blob/main/docs/link-validation.json" style="text-decoration:underline">docs/link-validation.json</a>, made by <code>examples/link/05_validation.py --full</code>; the other tables repeat these cases at larger bandwidths.</li>
         <li><strong>Spec quirks.</strong> Table 8.2.1.2-20 (15 kHz) names 30 kHz FRCs in six rows, which are flagged and not run; five FRC names appear in two Annex A tables with different layers (pass <code>table=</code>); Table A.9-1 writes its code rate as 682/1024 and its title 682.5/1024 (the same TBS).</li>
       </ul>
-      <h3>MIMO precoding (Link 2.0 module 1, Link 1.1)</h3>
+      <h3 id="use-pc">MIMO precoding (Link 2.0 module 1, Link 1.1)</h3>
 <pre><code>import numpy as np
 from propagon import AntennaArray, link as L
 from propagon.cdl import CDL
@@ -813,7 +813,7 @@ print(r.bler, r.pmi_bits)</code></pre>
         <li><strong>Result.</strong> On CDL-C with 300 ns delay spread, 16 ports and 4 UE antennas at 20 dB, Type I reaches about 95 % of the SVD rate with 9 to 14 bits, enhanced Type II about 98 % with 255 bits, and Type II about 60 %, because it stops at two layers. With two layers of 64QAM, Type I needs 1.5 to 4 dB more SNR than the other reports for 10 % BLER (it depends on the drops).</li>
         <li><strong>Checks.</strong> 22 tests: the extracted tables, unit power and orthogonal layers of every Type I precoder, entries of five tables against the written-out formulas, the PMI search against brute force, a DFT beam found exactly, Type II and enhanced Type II rebuilding a channel on their grids exactly, codebooks ranked against SVD, rank selection, zero forcing, the coded link with each codebook, two codewords, CSI ageing and PRB bundling.</li>
       </ul>
-      <h3>Beam management (Link 2.0 module 2, Link 1.2)</h3>
+      <h3 id="use-bm">Beam management (Link 2.0 module 2, Link 1.2)</h3>
 <pre><code>import numpy as np
 from propagon import AntennaArray, link as L
 from propagon.cdl import CDL, TDL
@@ -856,7 +856,7 @@ sin_t, dist = L.polar_codebook(256, fc, rho_min=2.0)</code></pre>
         <li><strong>Near field.</strong> <code>spherical_response</code> uses the exact distance to every element, <code>focus_beam</code> focuses on a point, and <code>polar_codebook</code> samples sin θ uniformly and the distance in rings (Cui and Dai, arXiv:2108.07581; <code>oversample</code> refines the angle grid). A 256-element array at 28 GHz is 1.37 m long with a Rayleigh distance of 348 m: a far-field beam toward a user at 20° loses 15.7 dB at 4 m, 10.8 dB at 12 m and 3.8 dB at 40 m against perfect focusing, and the best beam of a 2× oversampled polar codebook (6,108 beams) at most 1.5 dB.</li>
         <li><strong>Checks.</strong> 19 tests: PSS and SSS against the formulas written out again, the resource grid, the MIB fields, the payload interleaver, BCH round trips for L<sub>max</sub> 4, 8 and 64, the candidate positions of every case, cell search with timing, offset, block index and MIB, success rates, beam directions and widths, the RSRP bias and report codes, P1 to P3 against the exhaustive search, hybrid precoding against SVD, near-field focusing and the polar codebook.</li>
       </ul>
-      <h3>Link adaptation and HARQ (Link 2.0 module 3, Link 1.3)</h3>
+      <h3 id="use-la">Link adaptation and HARQ (Link 2.0 module 3, Link 1.3)</h3>
 <pre><code>import numpy as np
 from propagon import AntennaArray, link as L
 from propagon.cdl import CDL
@@ -894,7 +894,7 @@ print(r.throughput_mbps, r.bler_first, r.residual_bler, r.genie_mbps, r.trace["m
         <li><strong>What it shows</strong> (example 8; CDL-C 300 ns, 4 × 2, 24 PRBs, 15 dB, 200 slots, reports 5 ms old). At 3 km/h the loop with the outer loop at 10 % gets 37.7 Mbit/s, 97 % of the 38.7 Mbit/s that perfect CSI of every slot would allow (estimated from the MCS each slot's own channel supports, at 10 % errors). At 30 and 60 km/h the old CQI misses the fading and 44 to 46 % of first transmissions fail without the outer loop. At 30 km/h the outer loop at 10 % gains 6 % throughput; at 60 km/h it costs 7 % and a 30 % target does best, because incremental redundancy recovers almost every failed block with one retransmission: the throughput-best error target rises with the Doppler, while a low target keeps latency down. On TDL-C at 10 dB a 64QAM rate-0.85 block is decoded after two transmissions 98 % of the time with incremental redundancy; with chase combining 43 % are still wrong after three.</li>
         <li><strong>Checks.</strong> 17 tests: the CQI, sub-band, redundancy-version, N<sub>1</sub> and K1 tables, the reference resource and its TBS, BICM mutual information against known values, MIESM, the AWGN reference curves (coverage, monotone thresholds, gaps to the BICM limit), the normal approximation, CQI and MCS selection at their thresholds, the outer loop settling at 10 %, CSI reports against SVD, the closed loop on AWGN and fading channels, incremental redundancy against chase combining, and the errors left after each HARQ transmission.</li>
       </ul>
-      <h3>Hardware impairments (Link 2.0 module 4, Link 1.4)</h3>
+      <h3 id="use-hw">Hardware impairments (Link 2.0 module 4, Link 1.4)</h3>
 <pre><code>import numpy as np
 from propagon import link as L
 from propagon.link import impairments as I
@@ -932,7 +932,7 @@ r = L.run_coded(L.Carrier(n_rb=66, scs_khz=120), 27, "qam64", [20, 24, 28], pdsc
         <li><strong>What it does to a link</strong> (example 9; 28 GHz downlink, 66 PRBs at 120 kHz, MCS 27 = 64QAM at rate 910/1024, LS estimation, one DM-RS and a PT-RS in every symbol; TR 38.803 example 2 oscillators, the 28 GHz CMOS PA at 12 dB with predistortion, 0.5 dB and 3 degree receiver IQ imbalance with compensation, an 8-bit ADC and 0.1 ppm). Without impairments the blocks get through from 22 dB. With them and no tracking none does up to 28 dB; the PT-RS alone brings the block error rate to 30 % at 28 dB, and removing the frequency offset first to 15 % at 24 dB and none at 28 dB.</li>
         <li><strong>Checks.</strong> 13 tests: the tables; the phase noise spectra against the values the reports give (example 1 floor, example 2 at 1 MHz for UE and BS, set 2, the 5 dB UE margin of set 1, Wiener) and the generated sequences against them; OFDM EVM from phase noise against the theory; the compression of each PA at |x| = 0.8 against TR 38.803; monotone AM/AM, normalisation, EVM falling with back-off, the memory models against the memoryless ones; ACLR against its limits and with predistortion; IQ image, LO leakage, quantizers against Max's tables; frequency and clock offsets; the EVM measurement of Annex B; PT-RS phase tracking; the chain; and coded links where PT-RS tracking and frequency correction lower the errors.</li>
       </ul>
-      <h3>Link-to-system abstraction (Link 2.0 module 5, Link 2.0.0)</h3>
+      <h3 id="use-ab">Link-to-system abstraction (Link 2.0 module 5, Link 2.0.0)</h3>
 <pre><code>from fractions import Fraction
 from propagon import link as L
 
@@ -965,7 +965,7 @@ la = L.system_abstraction(table=2)                # Propagon System's LinkAbstra
         <li><strong>Speed.</strong> About 0.1 ms per error rate once an allocation's code-block geometry is cached, 0.4 ms for a transmission with the SINR of every resource element on 52 PRBs, about 20 ms (AWGN) or 30 ms per code block (fading) for incremental redundancy; 2 to 3 times longer in the browser.</li>
         <li><strong>Propagon System.</strong> <code>system_abstraction(table)</code> returns Propagon System's <code>LinkAbstraction</code> backed by this model: effective SINR with β per modulation, block error rates for any TBS and number of resource elements, and the AWGN thresholds of every MCS, so its MCS selection and schedulers use the calibrated model unchanged.</li>
       </ul>
-      <h3>6G waveforms (Link 3.0 module 1, Link 2.1)</h3>
+      <h3 id="use-wf">6G waveforms (Link 3.0 module 1, Link 2.1)</h3>
 <pre><code>import numpy as np
 from propagon import link as L
 from propagon.link import waveforms as W
@@ -1006,7 +1006,7 @@ res["AFDM"].bler, res["AFDM"].throughput, res["AFDM"].pilot_overhead</code></pre
         <li><strong>Limits.</strong> One transmit stream (one or more receive antennas); frames are isolated; critical sampling, so fractional delays leak over many samples, which bounds the embedded-pilot estimate near −15 dB on TDL-C at 500 km/h with data around the pilot; the estimator takes the noise variance as known; no message-passing or turbo detectors yet.</li>
         <li><strong>Speed.</strong> Native: a 256-symbol frame's effective channel 9 ms, LMMSE 18 ms (then 0.1 ms per SNR), path estimation 3 ms; 512 symbols 0.12 s. In the browser 2 to 4 times longer, so the demo keeps frames at 256 symbols or fewer. 21 tests: every waveform invertible, the special cases (AFDM with c1 = c2 = 0 is OFDM, OTFS with one Doppler bin is single-carrier, CP-OTFS against an explicit ISFFT), the effective channel against the time domain, the AFDM path positions, detector SINRs against Monte Carlo, pilot guards that keep pilot and data apart, path estimation and coded links.</li>
       </ul>
-      <h3>Sensing waveforms (Link 3.0 module 2, Link 2.2)</h3>
+      <h3 id="use-sn">Sensing waveforms (Link 3.0 module 2, Link 2.2)</h3>
 <pre><code>import numpy as np
 from propagon import link as L
 from propagon.link import sensing as S
@@ -1039,7 +1039,7 @@ paths, comp = L.isac_paths(isac_channel, tx_power_dbm=40.0,   # a TR 38.901 ISAC
         <li><strong>Limits.</strong> Monostatic only; one transmit beam (fold its gain into the SNR); point targets without range migration; one target per range-Doppler cell (the angle is estimated per detection, not resolved within a cell); a uniform linear half-wavelength array; known noise variance. At the edge of a critically sampled band the simulator's band-limited delay is not ideal: a range bound is up to 7 % above the flat-spectrum closed form near whole-sample delays.</li>
         <li><strong>Speed.</strong> Native: a 256 × 32 frame's matched map 5 ms, detection 2 ms, refinement 2 ms per target, a thousand-path ISAC echo 0.05 s, <code>run_sensing</code> 2 ms per waveform, frame and SNR on 64 × 32 frames; in the browser 2 to 3 times longer. 13 tests.</li>
       </ul>
-      <h3>Neural receivers (Link 3.0 module 3, Link 2.3)</h3>
+      <h3 id="use-nx">Neural receivers (Link 3.0 module 3, Link 2.3)</h3>
 <pre><code>from propagon import link as L
 from propagon.link import neural as N
 
@@ -1064,7 +1064,7 @@ new.save("my_receiver.json", precision="float16")</code></pre>
         <li><strong>Limits.</strong> One layer (multi-user MIMO needs another structure, such as the graph network of Cammerer et al., Globecom 2023); one modulation per receiver; trained at 30 kHz on TDL channels with uncorrelated antennas and the channel per resource element (no inter-carrier interference in training), 14-symbol slots with DM-RS type A on symbol 2. Three DM-RS symbols or another numerology run, but outside what it learned. Training is on the CPU.</li>
         <li><strong>Speed.</strong> In the browser one 6-PRB slot takes about 0.11 s through both stages. 17 tests.</li>
       </ul>
-      <h3>Satellite links (Link 3.0 module 4, Link 3.0.0)</h3>
+      <h3 id="use-nt">Satellite links (Link 3.0 module 4, Link 3.0.0)</h3>
 <pre><code>from propagon import link as L
 from propagon.link import ntn
 
@@ -1090,7 +1090,7 @@ res = L.run_harq(car, ch, q.frc.qm, q.frc.rate, [-10, -9], channel=ntn.ntn_chann
         <li><strong>Limits.</strong> The service link only (the feeder link and the transponder are the network's, as in NR); a spherical Earth without rotation; the frequency offset as a common phase (no inter-carrier interference) and no timing drift within a bundle; one PUSCH layer, no PUCCH or PRACH requirements and no radiated requirements.</li>
         <li><strong>Speed.</strong> In the browser a live run of a bundling row with 20 blocks per SNR takes 5 to 10 s, the bundling and offset study about 3 s, the pass and the HARQ round trip 0.1 s. 10 tests.</li>
       </ul>
-      <h3>RIS-assisted links (Link 3.0 module 4, Link 3.0.0)</h3>
+      <h3 id="use-ri">RIS-assisted links (Link 3.0 module 4, Link 3.0.0)</h3>
 <pre><code>import numpy as np
 from propagon import link as L
 from propagon.link import ris as R

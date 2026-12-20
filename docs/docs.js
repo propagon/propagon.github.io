@@ -1,4 +1,4 @@
-/* Docs pages: copy buttons, tabs, mobile menu, "on this page" highlight and search. */
+/* Docs pages: copy buttons, tabs, mobile menu, "on this page" highlight; the sidebar search box opens the site search. */
 (() => {
   const main = document.querySelector('main.dpage');
   if (!main) return;
@@ -77,67 +77,10 @@
     spy();
   }
 
-  // Search
+  // Search: the sidebar box opens the site search (assets/search.js) with what was typed
   const input = main.querySelector('.dsearch input');
-  const box = main.querySelector('.dresults');
-  if (!input || !box) return;
-  let idx = null, loading = null, hits = [], sel = -1;
-  const load = () => loading || (loading = fetch(base + 'search.json').then(r => r.json()).then(j => { idx = j.map(p => ({ ...p, lt: p.t.toLowerCase(), lx: p.x.toLowerCase(), lc: p.c.toLowerCase(), lh: p.h.map(h => h[1].toLowerCase()) })); }).catch(() => { idx = []; }));
-  const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const snippet = (p, words) => {
-    const i = Math.max(0, [...words.map(w => p.lx.indexOf(w)).filter(i => i >= 0), 0][0]);
-    let s = p.x.slice(Math.max(0, i - 50), i + 110);
-    s = esc((i > 50 ? '… ' : '') + s + ' …');
-    for (const w of words) s = s.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
-    return s;
-  };
-  const run = () => {
-    const q = input.value.trim().toLowerCase();
-    if (!q) { box.hidden = true; return; }
-    if (!idx) { load().then(run); return; }
-    const words = q.split(/\s+/).filter(Boolean);
-    const roots = words.map(w => w.length > 4 ? w.replace(/(ing|ers|er|es|ed|s)$/, '') : w);
-    hits = [];
-    for (const p of idx) {
-      let score = 0, matched = 0, anchor = '';
-      if (p.lt.includes(q)) score += 40;
-      else if (p.lh.some(h => h.includes(q))) score += 20;
-      if (words.length > 1) { const n = p.lx.split(q).length - 1; if (n) score += 8 * Math.log2(1 + n); }
-      let best = -1, bestN = 0;
-      p.lh.forEach((h, i) => { const n = roots.filter(w => h.includes(w)).length; if (n > bestN) { bestN = n; best = i; } });
-      if (best >= 0) anchor = p.h[best];
-      roots.forEach(w => {
-        let s = 0;
-        if (p.lt.includes(w)) s += 20;
-        const hi = p.lh.findIndex(h => h.includes(w));
-        if (hi >= 0) s += 8;
-        const n = p.lx.split(w).length - 1 + p.lc.split(w).length - 1;
-        if (n) s += 3 * Math.log2(1 + n);
-        if (s) matched++;
-        score += s;
-      });
-      if (matched === roots.length || (roots.length > 2 && matched >= roots.length - 1)) hits.push({ p, score: score * matched / roots.length, anchor });
-    }
-    hits.sort((a, b) => b.score - a.score);
-    hits = hits.slice(0, 8); sel = hits.length ? 0 : -1;
-    box.innerHTML = hits.length ? hits.map((h, i) => `<a href="${base}${h.p.u}${h.anchor ? '#' + h.anchor[0] : ''}" class="${i === sel ? 'on' : ''}" role="option"><b>${esc(h.p.t)}${h.anchor ? ' · ' + esc(h.anchor[1]) : ''}</b><small>${snippet(h.p, roots)}</small></a>`).join('')
-      : '<div class="none">No pages match. Try another word, or browse the menu.</div>';
-    box.hidden = false;
-  };
-  const mark = () => [...box.querySelectorAll('a')].forEach((a, i) => a.classList.toggle('on', i === sel));
-  input.addEventListener('focus', load, { once: true });
-  input.addEventListener('input', run);
-  input.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!hits.length) return; e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; mark(); }
-    else if (e.key === 'Enter') { const a = box.querySelectorAll('a')[sel]; if (a) location.href = a.href; }
-    else if (e.key === 'Escape') { box.hidden = true; input.blur(); }
-  });
-  document.addEventListener('click', e => { if (!e.target.closest('.dsearch')) box.hidden = true; });
-  addEventListener('keydown', e => {
-    if (e.key === '/' && !e.target.closest('input, textarea, [contenteditable]')) {
-      e.preventDefault();
-      if (getComputedStyle(side).display === 'none') setMenu(true);
-      input.focus();
-    }
-  });
+  if (!input) return;
+  const go = () => { if (window.propagonSearch) { window.propagonSearch(input.value); input.value = ''; input.blur(); } };
+  input.addEventListener('focus', go);
+  input.addEventListener('input', go);
 })();
