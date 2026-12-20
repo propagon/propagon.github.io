@@ -131,6 +131,17 @@ one), :func:`snapshot_throughput` (full-buffer rates of very many users) and
 :class:`Campaign` (grids of simulation jobs run serially, on local processes
 or as a SLURM job array, with a resumable result cache and seeds from
 :func:`job_seed` that depend only on each job's parameters).
+
+System 3.0, module 3 (digital twin): :mod:`propagon.system.twin` is a radio
+digital twin of a real network: a LiDAR surface model of the real area
+(:class:`SurfaceModel`), the real receivers with their measured noise floors,
+a propagation model with distance, ITU-R P.526 diffraction over the surface
+and clutter (:class:`RadioTwin`), calibrated on measurements
+(:meth:`RadioTwin.fit`, links at the noise floor censored) and kept up to date
+as measurements arrive (:meth:`RadioTwin.update`: per-receiver kriging of the
+residuals; new receivers join from their first measurements); radio maps and
+RSS localization. :func:`load_powder` and :func:`fetch_powder` read the POWDER
+outdoor RSS dataset of the University of Utah (CC BY 4.0).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -189,5 +200,7 @@ from .ai_ran import BeamPredictor, BeamResult, bm_case1, bm_case2, compare_38843
 
 from . import scale  # noqa: F401
 from .scale import BatchedAbstraction, Campaign, job_seed, snapshot_throughput  # noqa: F401
+from . import twin  # noqa: F401
+from .twin import RadioTwin, RSSData, SurfaceModel, fetch_powder, load_powder  # noqa: F401
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"

@@ -62,7 +62,7 @@
     <tbody>
       <tr><td><a href="#energy" style="text-decoration:underline">Energy and AI-RAN</a></td><td><span class="pill done">Done · System 2.1</span></td><td>Base-station energy with the TR 38.864 power model: transmit, receive and three sleep states chosen symbol by symbol, and the study's Set 1 evaluation of longer SSB periods, fewer SSBs, fewer TxRUs and lower power rebuilt against 235 company results (160 in their range or within 2 points). AI beam management from TR 38.843: a neural network predicts the best of 32 beams from 8 or 4 measured, or 80 ms ahead, with 14 of 16 values inside the companies' range.</td></tr>
       <tr><td><a href="#scale" style="text-decoration:underline">Scale</a></td><td><span class="pill done">Done · System 2.2</span></td><td>The link abstraction for whole arrays of users on NumPy or a GPU backend, identical to the one-at-a-time version (a million users in 6 s on one core). Campaigns of simulation jobs on local processes or as a SLURM job array on a cluster, with a resumable result cache and seeds that depend only on each job's parameters: results are bit-identical on 1, 2 and 4 processes.</td></tr>
-      <tr><td>Digital twin</td><td><span class="pill">Planned</span></td><td>A full network on a real city map with the ray tracer, measured data and live updates.</td></tr>
+      <tr><td><a href="#twin" style="text-decoration:underline">Digital twin</a></td><td><span class="pill done">Done · System 2.3</span></td><td>A radio twin of a real network, the POWDER testbed at the University of Utah: its 0.5 m LiDAR map, its receivers with their measured noise floors, and a propagation model with diffraction and clutter over the map, calibrated on the network's own measurements and updated live as new ones arrive. Against 106,371 measured links it cuts the RSS error from 7.0 dB (a fitted log-distance model per receiver) to 5.2 dB, and the median error of locating a transmitter from 148 m to 95 m.</td></tr>
       <tr><td>6G evaluation</td><td><span class="pill">Planned</span></td><td>Results in the format of the IMT-2030 (6G) evaluation guidelines; export to ns-3.</td></tr>
     </tbody></table></div>
   <p style="color:var(--mute);margin-top:12px">System 3.0 ships module by module as System 2.1, 2.2, 2.3 and 3.0. See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
@@ -577,6 +577,44 @@ c.write_slurm("cluster/", partition="compute")   # campaign.json + a SLURM job-a
     </article>
   </div>
 
+  <div style="margin-top:56px">
+    <article class="doc" style="max-width:none">
+      <h2 id="twin">Radio digital twin (System 3.0, module 3)</h2>
+<pre><code>from propagon.system import twin
+
+d = twin.fetch_powder("~/.cache/propagon/powder")           # POWDER outdoor RSS dataset (292 MB, CC BY 4.0)
+data = twin.load_powder(d / "separated_data/all_data/single_tx.json")
+noise = twin.powder_noise_floors(d / "separated_data/all_data/no_tx.json")
+surface = twin.SurfaceModel.from_geotiff(d / "corrected_dsm.tif", west=427300, south=4511270,
+                                         east=430700, north=4514140, step=4)   # 0.5 m LiDAR read at 2 m
+
+tw = twin.RadioTwin(surface, fc=462.7e6, noise=noise)
+tw.fit(train)                    # calibrate on measurements; links at the noise floor are censored
+tw.update(new_measurements)      # live: residual kriging per receiver; new receivers join the twin
+m = tw.radio_map("cnode-ustar-dd-b210", rx_xy, gx, gy)
+(e, n), cost = tw.localize(rss_by_receiver, maps, gx, gy)</code></pre>
+      <p>The third module of System 3.0 builds a radio digital twin of a real network and checks it against that network's own measurements. No 3GPP or ITU-R evaluation exists for this, so the reference is the measured data.</p>
+      <p><b>The twin.</b> The map is any projected GeoTIFF surface model with buildings and trees (<code>SurfaceModel</code>); the bare ground under it is estimated by a morphological opening. Every receiver has its name, position, antenna height from the map (2 m above the roof or wall the map shows; campus shuttles 3 m above the ground) and its noise floor measured with no transmitter on. <code>RadioTwin</code> predicts the received power from a per-receiver offset and distance slope, the ITU-R P.526 Bullington diffraction loss over the surface profile, and the length of the direct ray that runs inside buildings or trees. <code>fit</code> calibrates it by least squares on the links above the noise floor and treats links at the floor as censored. <code>update</code> adds new measurements as they arrive: their residuals feed a Gaussian process per fixed receiver (kriging, with an exponential covariance fitted to the residuals), and a receiver that was not there at calibration joins from its first 20 measurements. The twin gives radio maps per receiver and locates a transmitter by maximum likelihood from the RSS at many receivers, with its transmit power unknown.</p>
+      <p><b>The network.</b> The POWDER outdoor RSS dataset of the University of Utah (Mitchell, Baset, Kasera, Bhaskara; <a href="https://doi.org/10.5281/zenodo.10962857" style="text-decoration:underline">Zenodo 10.5281/zenodo.10962857</a>, CC BY 4.0): handheld 1 W transmitters at 462.7 MHz carried on foot, by bike and by car around the campus in April, July and November 2022, received by up to 25 receivers on rooftops, walls, poles and shuttles, with the State of Utah 0.5 m LiDAR surface model. Propagon uses its 5,006 single-transmitter samples (106,371 links) and the dataset's own train/test splits. RSS values are uncalibrated per device, which the per-receiver offset absorbs.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>RSS error, dB RMSE on test links above the floor (<code>examples/system/14_twin.py</code>)</th><th>Log-distance per receiver</th><th>Twin (map)</th><th>Live twin (map + kriging)</th></tr></thead><tbody>
+        <tr><td>Random split (3,301 train / 826 test samples)</td><td>7.01</td><td>6.36</td><td><b>5.15</b></td></tr>
+        <tr><td>Spatial grid split, test areas never measured (3,461 / 666)</td><td>7.17</td><td>6.46</td><td><b>5.91</b></td></tr>
+        <tr><td>Seasonal: April and July, then November (4,138 / 351)</td><td>8.06</td><td>7.38</td><td><b>6.57</b></td></tr>
+        <tr><td>On foot or bike, then by car (3,248 / 879)</td><td>8.58</td><td>8.21</td><td><b>7.66</b></td></tr>
+      </tbody></table></div>
+      <div style="overflow-x:auto;margin-top:16px"><table><thead><tr><th>Locating a transmitter from 25 fixed receivers (20 m grid), median / 90th percentile error</th><th>Random split</th><th>Spatial grid split</th></tr></thead><tbody>
+        <tr><td>Strongest receiver</td><td>245 / 637 m</td><td>291 / 753 m</td></tr>
+        <tr><td>Weighted centroid</td><td>226 / 593 m</td><td>263 / 806 m</td></tr>
+        <tr><td>Log-distance radio maps</td><td>148 / 457 m</td><td>170 / 671 m</td></tr>
+        <tr><td>Twin radio maps</td><td>135 / 402 m</td><td>173 / 549 m</td></tr>
+        <tr><td>Live twin radio maps</td><td><b>95 / 371 m</b></td><td><b>153 / 373 m</b></td></tr>
+      </tbody></table></div>
+      <p>The map is worth 0.4 to 0.7 dB over a log-distance fit per receiver. At 462.7 MHz the signal diffracts around most campus buildings, so the fitted weights are small (0.16 of the Bullington loss and 0.045 dB per metre of clutter). The live part is worth another 0.6 to 1.2 dB, because what the map misses is mostly tied to places (correlated over 10 to 170 m) and comes back on the next walk. In a live run, fitted on April and then fed July and November in time order, 200 samples at a time and each batch predicted before it is added, the error is 7.9 dB with the April twin and 6.7 dB with the live twin, and 5.5 dB at the 25 receivers that first appear in July, which the April twin cannot predict at all. By car every model is 1.5 to 2 dB worse, because the car body is not in the map. The dataset's authors published learned localization results on these splits, but their paper could not be reached from the build environment, so they are not compared here.</p>
+      <p><b>Known limits.</b> One frequency (the measurements are at 462.7 MHz only). No antenna patterns: the receivers' different antennas are absorbed in their offset and slope. The censoring is an approximation. The shuttles get no live residual field, because they move.</p>
+      <p>Example: <code>examples/system/14_twin.py</code> (downloads the dataset on first use, writes <code>docs/system-twin.json</code>, about 2 minutes). Tests: <code>tests/test_system_twin.py</code>.</p>
+    </article>
+  </div>
+
   <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
   <section class="demo" id="layout-demo">
     <div class="demo-head"><div><span class="cap">Module 1 · Layouts</span><h2 style="margin-top:8px">Build a network</h2>
@@ -883,6 +921,27 @@ c.write_slurm("cluster/", partition="compute")   # campaign.json + a SLURM job-a
       <div class="card"><h4 id="sl-t4">Campaign of TR 38.864 network runs on 1, 2 and 4 processes</h4><div id="sl-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="sl-src"></p>
+  </section>
+
+  <section class="demo" id="twin-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 3 · Digital twin</span><h2 style="margin-top:8px">Calibrate a twin of a real network</h2>
+      <p>The network is the POWDER testbed at the University of Utah, with 25 fixed receivers on campus and thousands of measurements of handheld transmitters. Propagon fits three models on the training measurements: a log-distance model per receiver, the twin with the campus map (diffraction and clutter over the LiDAR surface), and the live twin, which also learns from the measurements you feed it. It then predicts the test measurements and locates their transmitters. The grid split holds out whole areas of campus. A run takes about 20 s, and the first run also loads the 0.5 MB campus data.</p></div></div>
+    <div class="controls">
+      <label>Train / test split<select id="tw-split"><option value="random" selected>Random</option><option value="grid">Spatial grid (unseen areas)</option></select></label>
+      <label>Receiver for the map<select id="tw-site"></select></label>
+      <label>Measurements fed to the live twin<select id="tw-feed"><option value="0">None</option><option value="10">10 %</option><option value="25">25 %</option><option value="50">50 %</option><option value="100" selected>All</option></select></label>
+      <label>Transmitters to locate<select id="tw-loc"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option></select></label>
+      <label>Seed<input id="tw-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="tw-run">Run</button>
+    </div>
+    <div class="kpis" id="tw-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="tw-t1">Live twin radio map of the receiver</h4><div id="tw-c1"></div></div>
+      <div class="card"><h4 id="tw-t2">Prediction error on the test measurements</h4><div id="tw-c2"></div></div>
+      <div class="card"><h4 id="tw-t3">Localization error</h4><div id="tw-c3"></div></div>
+      <div class="card"><h4 id="tw-t4">Error as the live twin gets more measurements</h4><div id="tw-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="tw-src"></p>
   </section>
 </div>
 </main>

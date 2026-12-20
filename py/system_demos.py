@@ -3,6 +3,7 @@
 Each returns plain Python lists/dicts for the page's charts. They run the real
 ``propagon.system`` package in the browser (Pyodide); nothing is precomputed.
 """
+import json
 import math
 import time
 import warnings
@@ -1085,3 +1086,134 @@ def scale_campaign(preset="38.901-UMa", per_cell=10, drops=4, root_seed=0, order
                                 speedup=round(t_scalar / max(t_batch, 1e-12), 1)))
     out["ms"] = round((time.time() - t0) * 1e3)
     return _finite(out)
+
+
+_TW = {}
+
+
+def _twin_data():
+    """The demo copy of the POWDER outdoor RSS dataset (py/data/powder_twin.json, written there by
+    system.js on first use): surface model at 8 m, the 25 fixed receivers, 4,127 campus samples."""
+    if "d" in _TW:
+        return _TW["d"]
+    import base64
+    import os
+    from propagon.system import twin as T
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "powder_twin.json")
+    with open(p) as fh:
+        j = json.load(fh)
+    dec = lambda s, t: np.frombuffer(base64.b64decode(s), t)
+    nx, ny, c = j["nx"], j["ny"], j["cell"]
+    z = dec(j["z_dm"], np.uint16).reshape(ny, nx) / 10.0 + j["z0"]
+    surf = T.SurfaceModel(j["x0"] + c * np.arange(nx), j["y0"] + c * np.arange(ny), z, ground_window_m=60)
+    sites = np.array(j["sites"])
+    sxy = np.array(j["site_xy"], float)
+    tx = dec(j["tx"], np.float32).reshape(-1, 2).astype(float)
+    R = dec(j["rss"], np.int16).reshape(len(tx), len(sites))
+    si, sj = np.nonzero(R > -32768)
+    data = T.RSSData(np.arange(len(tx)).astype(str), tx, si, sites[sj], sxy[sj], R[si, sj] / 10.0,
+                     np.zeros(len(tx), int), np.full(len(tx), ""), 12)
+    _TW["d"] = dict(surf=surf, data=data, sites=sites, sxy=sxy, noise=dict(j["noise"]), fc=j["fc_hz"],
+                    test=dict(random=dec(j["random_test"], np.uint8).astype(bool),
+                              grid=dec(j["grid_test"], np.uint8).astype(bool)), src=j["source"],
+                    span=(j["first"], j["last"]))
+    return _TW["d"]
+
+
+def radio_twin(split="random", site="cnode-ustar-dd-b210", feed=100, n_loc=100, seed=1):
+    """A radio digital twin of the POWDER network (University of Utah): fit a per-receiver
+    log-distance model and the twin (map: diffraction and clutter) on the training samples, then
+    feed ``feed`` % of them (drawn at random) to the live twin; RMSE on the test samples,
+    the radio map of one receiver and transmitter localization of ``n_loc`` test samples."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import twin as T
+    D = _twin_data()
+    split = split if split in ("random", "grid") else "random"
+    data, surf, sites = D["data"], D["surf"], D["sites"]
+    site = site if site in set(sites.tolist()) else "cnode-ustar-dd-b210"
+    feed = int(max(0, min(int(feed), 100)))
+    test_m = D["test"][split]
+    tr = data.subset(data.key[~test_m])
+    te = data.subset(data.key[test_m])
+    kw = dict(n_profile=48)
+    key = ("feat", split)
+    if key not in _TW:
+        m = T.RadioTwin(surf, D["fc"], D["noise"], **kw)
+        _TW[key] = (m.features(tr.tx[tr.sample], tr.rx, tr.site), m.features(te.tx[te.sample], te.rx, te.site))
+    ftr, fte = _TW[key]
+    ld = T.RadioTwin(surf, D["fc"], D["noise"], model="log-distance")
+    ld.fit(tr)
+    tw = T.RadioTwin(surf, D["fc"], D["noise"], **kw)
+    tw.fit(tr, features=ftr)
+    lv = T.RadioTwin(surf, D["fc"], D["noise"], **kw)
+    lv.fit(tr, features=ftr)
+    n_feed = int(round(tr.n_samples * feed / 100))
+    rng = np.random.default_rng(int(seed))
+    order = rng.permutation(tr.n_samples)                  # the order in which measurements reach the twin
+    if n_feed:
+        fed = np.zeros(tr.n_samples, bool)
+        fed[order[:n_feed]] = True
+        sel = fed[tr.sample]
+        sub = tr.subset(tr.key[fed])                       # subset keeps the time order, as the links of sel
+        lv.update(sub, features={k: v[sel] for k, v in ftr.items()})
+    t_fit = time.time() - t0
+    floor = tw._floor(te.site)
+    above = te.rss >= floor + 3
+    models = {"log-distance": (ld, False, None), "twin": (tw, False, fte), "live twin": (lv, True, fte)}
+    err = {}
+    for name, (m, live, f) in models.items():
+        e = m.predict(te.tx[te.sample], te.rx, te.site, live=live, features=f) - te.rss
+        err[name] = dict(rmse=round(float(np.sqrt(np.mean(e[above] ** 2))), 2),
+                         rmse_all=round(float(np.sqrt(np.mean(e ** 2))), 2))
+    # the learning curve: RMSE of the live twin fed 0 to 100 % of the training measurements
+    import copy
+    curve = []
+    for f in (0, 5, 10, 25, 50, 100):
+        if f == feed:
+            curve.append([f, err["live twin"]["rmse"]])
+            continue
+        c = copy.copy(tw)
+        c.gp, c.noise = {}, dict(tw.noise)
+        c.fit_ = copy.deepcopy(tw.fit_)
+        k = int(round(tr.n_samples * f / 100))
+        if k:
+            fed = np.zeros(tr.n_samples, bool)
+            fed[order[:k]] = True
+            c.update(tr.subset(tr.key[fed]), features={q: v[fed[tr.sample]] for q, v in ftr.items()})
+        e = c.predict(te.tx[te.sample], te.rx, te.site, live=True, features=fte) - te.rss
+        curve.append([f, round(float(np.sqrt(np.mean(e[above] ** 2))), 2)])
+    # radio maps on a 40 m grid over the transmitter area
+    step = 40.0
+    gx = np.arange(data.tx[:, 0].min() - 60, data.tx[:, 0].max() + 60, step)
+    gy = np.arange(data.tx[:, 1].min() - 60, data.tx[:, 1].max() + 60, step)
+    pos = {str(n): D["sxy"][i] for i, n in enumerate(sites)}
+    t1 = time.time()
+    maps = {name: {n: m.radio_map(n, pos[n], gx, gy, live=live) for n in pos} for name, (m, live, _) in models.items()}
+    t_maps = time.time() - t1
+    pick = np.sort(rng.choice(te.n_samples, min(int(n_loc), te.n_samples), replace=False))
+    loc = {k: [] for k in models}
+    ex = None
+    for i in pick:
+        sel = te.sample == i
+        if sel.sum() < 3:
+            continue
+        rss = {str(n): float(v) for n, v in zip(te.site[sel], te.rss[sel])}
+        for name, (m, _, _) in models.items():
+            p, _ = m.localize(rss, maps[name], gx, gy)
+            loc[name].append(float(np.hypot(*(np.array(p) - te.tx[i]))))
+            if ex is None and name == "live twin":
+                ex = dict(truth=_f(te.tx[i], 1), est=_f(p, 1))
+    sel_tr = (tr.site == site) & (tr.rss >= tw._floor(tr.site) + 3)
+    M = maps["live twin"][site]
+    return dict(
+        split=split, site=site, feed=feed, n_train=int(tr.n_samples), n_test=int(te.n_samples), n_fed=n_feed,
+        errors=err, n_links=int(above.sum()), curve=curve,
+        fit=dict(slope=round(float(np.median(list(tw._site_slope.values()))), 1), w_diff=round(tw.fit_.w_diff, 3),
+                 w_clutter=round(tw.fit_.w_clutter, 4)),
+        map=dict(x=_f(gx, 0), y=_f(gy, 0), z=[_f(r, 1) for r in M], site_xy=_f(pos[site], 0),
+                 lo=round(float(lv.noise.get(site, -100)), 0)),
+        meas=dict(x=_f(tr.tx[tr.sample][sel_tr][:400, 0], 0), y=_f(tr.tx[tr.sample][sel_tr][:400, 1], 0)),
+        loc={k: dict(median=round(float(np.median(v)), 0), cdf=dict(zip(("x", "y"), _cdf(v, 40)))) for k, v in loc.items()},
+        n_loc=len(loc["twin"]), example=ex, sites=[str(s) for s in sites],
+        source=D["src"], span=D["span"], s=round(time.time() - t0, 1), s_fit=round(t_fit, 1), s_maps=round(t_maps, 1))
