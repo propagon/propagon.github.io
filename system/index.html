@@ -63,9 +63,9 @@
       <tr><td><a href="#energy" style="text-decoration:underline">Energy and AI-RAN</a></td><td><span class="pill done">Done · System 2.1</span></td><td>Base-station energy with the TR 38.864 power model: transmit, receive and three sleep states chosen symbol by symbol, and the study's Set 1 evaluation of longer SSB periods, fewer SSBs, fewer TxRUs and lower power rebuilt against 235 company results (160 in their range or within 2 points). AI beam management from TR 38.843: a neural network predicts the best of 32 beams from 8 or 4 measured, or 80 ms ahead, with 14 of 16 values inside the companies' range.</td></tr>
       <tr><td><a href="#scale" style="text-decoration:underline">Scale</a></td><td><span class="pill done">Done · System 2.2</span></td><td>The link abstraction for whole arrays of users on NumPy or a GPU backend, identical to the one-at-a-time version (a million users in 6 s on one core). Campaigns of simulation jobs on local processes or as a SLURM job array on a cluster, with a resumable result cache and seeds that depend only on each job's parameters: results are bit-identical on 1, 2 and 4 processes.</td></tr>
       <tr><td><a href="#twin" style="text-decoration:underline">Digital twin</a></td><td><span class="pill done">Done · System 2.3</span></td><td>A radio twin of a real network, the POWDER testbed at the University of Utah: its 0.5 m LiDAR map, its receivers with their measured noise floors, and a propagation model with diffraction and clutter over the map, calibrated on the network's own measurements and updated live as new ones arrive. Against 106,371 measured links it cuts the RSS error from 7.0 dB (a fitted log-distance model per receiver) to 5.2 dB, and the median error of locating a transmitter from 148 m to 95 m.</td></tr>
-      <tr><td>6G evaluation</td><td><span class="pill">Planned</span></td><td>Results in the format of the IMT-2030 (6G) evaluation guidelines; export to ns-3.</td></tr>
+      <tr><td><a href="#imt2030" style="text-decoration:underline">6G evaluation and ns-3</a></td><td><span class="pill done">Done · System 3.0</span></td><td>A scorecard against the IMT-2030 requirements as 3GPP TR 38.914 lists them: spectral efficiency, user data rate and area traffic capacity from the IMT-2020 evaluation method with 7 GHz and 4 GHz carriers and 128-port arrays, the TS 38.306 peak rate, drone sensing and energy. Rural meets the 6G spectral efficiency (19.1 against 9.9 bit/s/Hz/TRxP); dense urban reaches 19.3 to 19.8 of the 23.4 required. Networks export to ns-3 5G-LENA, where the downlink SINR agrees with Propagon within 1 dB up to the 75th percentile.</td></tr>
     </tbody></table></div>
-  <p style="color:var(--mute);margin-top:12px">System 3.0 ships module by module as System 2.1, 2.2, 2.3 and 3.0. See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
+  <p style="color:var(--mute);margin-top:12px">System 3.0 is complete; it shipped module by module as System 2.1, 2.2, 2.3 and 3.0. See the <a href="../#next" style="text-decoration:underline">roadmap</a>.</p>
 
   <div style="margin-top:56px">
     <article class="doc" style="max-width:none">
@@ -612,6 +612,30 @@ m = tw.radio_map("cnode-ustar-dd-b210", rx_xy, gx, gy)
       <p>The map is worth 0.4 to 0.7 dB over a log-distance fit per receiver. At 462.7 MHz the signal diffracts around most campus buildings, so the fitted weights are small (0.16 of the Bullington loss and 0.045 dB per metre of clutter). The live part is worth another 0.6 to 1.2 dB, because what the map misses is mostly tied to places (correlated over 10 to 170 m) and comes back on the next walk. In a live run, fitted on April and then fed July and November in time order, 200 samples at a time and each batch predicted before it is added, the error is 7.9 dB with the April twin and 6.7 dB with the live twin, and 5.5 dB at the 25 receivers that first appear in July, which the April twin cannot predict at all. By car every model is 1.5 to 2 dB worse, because the car body is not in the map. The dataset's authors published learned localization results on these splits, but their paper could not be reached from the build environment, so they are not compared here.</p>
       <p><b>Known limits.</b> One frequency (the measurements are at 462.7 MHz only). No antenna patterns: the receivers' different antennas are absorbed in their offset and slope. The censoring is an approximation. The shuttles get no live residual field, because they move.</p>
       <p>Example: <code>examples/system/14_twin.py</code> (downloads the dataset on first use, writes <code>docs/system-twin.json</code>, about 2 minutes). Tests: <code>tests/test_system_twin.py</code>.</p>
+      <h2 id="imt2030">6G evaluation and ns-3 (System 3.0, module 4)</h2>
+<pre><code>from propagon.system import imt2030, ns3
+
+req = imt2030.requirements()                     # TR 38.914 clause 5.1: the IMT-2030 requirements
+r = imt2030.evaluate_imt2030("DenseUrban-7GHz-128T", drops=1, n_slots=300, warmup=100)
+pk = imt2030.peak_rate(layers=8, qm=10, bandwidth_hz=100e6, scs_hz=30e3, direction="DL")
+rows = imt2030.scorecard(se={"DenseUrban-7GHz-128T": dict(avg=r.avg, p5=r.p5)}, peak={"DL": pk})
+
+ns3.export_network(lb, "run/")                   # a network and its users for ns-3 5G-LENA
+ns3.write_program("ns-3/scratch/")               # the ns-3 program that runs it
+cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))</code></pre>
+      <p>The last module of System 3.0 scores Propagon networks against the 6G requirements and runs them in ns-3.</p>
+      <p><b>The requirements.</b> ITU-R's IMT-2030 requirements and evaluation guideline are drafts that are not public. 3GPP's 6G study report TR 38.914 V20.1.0 reproduces the requirements and the deployment scenarios, and Propagon reads both from the report itself (<code>tools/extract_38914.py</code>). Most requirements are three times the IMT-2020 values: an average spectral efficiency of 27, 23.4 and 9.9 bit/s/Hz per TRxP in the indoor hotspot, dense urban and rural scenarios, a 5th percentile user spectral efficiency of 0.9, 0.675 and 0.36 bit/s/Hz, 300 Mbit/s for the 5th percentile user in dense urban, 40 Mbit/s/m² of area traffic capacity indoors, and a peak of 60 and 30 bit/s/Hz. Sensing is new, with a 95 % detection probability and 5 m horizontal accuracy in the urban macro.</p>
+      <p><b>The evaluation.</b> Without the IMT-2030 guideline, Propagon keeps the IMT-2020 method of System 1.2 (full buffer, multi-user MIMO from SRS channel estimates, the overhead and normalization of Report ITU-R M.2412) on the TR 38.914 layouts, which are the IMT-2020 ones, with 6G carriers and arrays: 64 ports at 7 GHz indoors, and 128 ports (16 x 8 dual-polarized elements) at 7 GHz and 4 GHz in dense urban and rural, 4-port UEs and up to 16 layers. Data rates and capacity use the 300 or 400 MHz aggregated bandwidth. The peak rate is the TS 38.306 formula. Sensing comes from the TR 38.765 drone evaluation of System 2.0 and energy from the TR 38.864 power model of System 2.1.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Requirement / Propagon (<code>examples/system/15_imt2030.py</code>)</th><th>Indoor hotspot, 7 GHz, 64 ports</th><th>Dense urban, 7 GHz, 128 ports</th><th>Dense urban, 4 GHz, 128 ports</th><th>Rural, 4 GHz, 128 ports</th></tr></thead><tbody>
+        <tr><td>Average SE (bit/s/Hz/TRxP)</td><td>27 / 17.0</td><td>23.4 / 19.3</td><td>23.4 / 19.8</td><td>9.9 / <b>19.1</b></td></tr>
+        <tr><td>5th percentile user SE (bit/s/Hz)</td><td>0.9 / 0.68</td><td>0.675 / 0.63</td><td>0.675 / <b>0.71</b></td><td>0.36 / <b>0.55</b></td></tr>
+        <tr><td>5th percentile user data rate (Mbit/s)</td><td></td><td>300 / 252</td><td>300 / 214</td><td></td></tr>
+        <tr><td>Area traffic capacity (Mbit/s/m²)</td><td>40 / 13.6</td><td></td><td></td><td></td></tr>
+      </tbody></table></div>
+      <p>With 128 ports and 16 layers the dense urban spectral efficiency is 16 to 18 % above NR's 64-port IMT-2020 configuration (16.7) and rural a third above its best (14.4), and only rural meets the 6G values. The indoor hotspot stays far below 27: its 12 TRxPs are 20 m apart in one open room, so interference between them limits it, and more ports at each TRxP do not remove that. The requirements assume 6G techniques that the IMT-2020 method does not include, such as coordination between TRxPs. NR's largest configuration, 8 layers of 1024QAM on 100 MHz, peaks at 58.4 bit/s/Hz, just under the 60 required; 12 layers (87.6) meet it. Uplink needs 1024QAM (31.3 against 30). The drone sensing of System 2.0 with 9 TRPs fused meets all five urban macro sensing requirements (detection 99.6 %, no false alarms, 0.84 m horizontal and 0.38 m vertical), and the network uses 16 % of its full-load energy with no traffic.</p>
+      <p><b>ns-3.</b> <code>export_network</code> writes a network's cells, users and radio configuration as a plain-text scenario, and <code>write_program</code> the program for ns-3.49 with 5G-LENA v5.3 that builds the same network on ns-3's own TR 38.901 channel, attaches the users, runs full-buffer downlink traffic and writes every user's SINR and throughput. On a 21-sector urban macro network at 3.5 GHz with 210 users per run, ns-3 and Propagon agree within 1 dB from the 5th to the 75th percentile of the downlink SINR, with and without shadow fading. Above it ns-3 is 3 to 6 dB higher, because it draws the LOS state and shadow fading of every sector on its own, where TR 38.901 and Propagon draw them per site. On the way, Propagon found an ns-3 bug: the TR 38.901 path loss model draws a new shadow fading value on a link's second evaluation, so 5G-LENA's initial access chose cells by shadow fading that the rest of the run never sees, and the 5th percentile SINR came out at −19.6 dB instead of −1.4 dB. The exported program works around it.</p>
+      <p><b>Known limits.</b> 8-port UEs and more than 16 layers did not fit in the 15 GB of the build machine. The IMT-2020 method stands in for the unpublished IMT-2030 guideline. The ns-3 export covers one panel per cell, single-panel UEs, one carrier and downlink full buffer, and ns-3's throughput is reported but not compared.</p>
+      <p>Examples: <code>examples/system/15_imt2030.py</code> (about 25 minutes, 10 GB) and <code>examples/system/16_ns3.py</code> (with an ns-3 build, about 20 minutes). Tests: <code>tests/test_system_imt2030.py</code>.</p>
     </article>
   </div>
 
@@ -942,6 +966,49 @@ m = tw.radio_map("cnode-ustar-dd-b210", rx_xy, gx, gy)
       <div class="card"><h4 id="tw-t4">Error as the live twin gets more measurements</h4><div id="tw-c4"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="tw-src"></p>
+  </section>
+
+  <section class="demo" id="imt2030-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 4 · 6G evaluation</span><h2 style="margin-top:8px">Check a 6G design against IMT-2030</h2>
+      <p>The requirements are the IMT-2030 technical performance requirements as 3GPP TR 38.914 lists them. Propagon runs the indoor hotspot of TR 38.914 (12 TRxPs on 120 m x 50 m) with the IMT-2020 evaluation method: full buffer, multi-user MIMO from SRS channel estimates, and the overhead of Report ITU-R M.2412. Choose the carrier, the base station ports and the number of layers, and a configuration for the TS 38.306 peak data rate. A run with 30 slots takes about 10 s. The table under the charts is the full scorecard of <code>examples/system/15_imt2030.py</code>.</p></div></div>
+    <div class="controls">
+      <label>Carrier<select id="sx-fc"><option value="4">4 GHz</option><option value="7" selected>7 GHz</option></select></label>
+      <label>BS ports<select id="sx-ports"><option value="16">16</option><option value="32">32</option><option value="64" selected>64</option></select></label>
+      <label>Layers per TRxP<select id="sx-layers"><option value="8">8</option><option value="12">12</option><option value="16" selected>16</option></select></label>
+      <label>Users per TRxP<select id="sx-ues"><option value="4">4</option><option value="6" selected>6</option><option value="10">10</option></select></label>
+      <label>Slots<select id="sx-slots"><option value="20">20</option><option value="30" selected>30</option><option value="60">60</option></select></label>
+      <label>Peak: layers<select id="sx-pl"><option value="4">4</option><option value="8" selected>8</option><option value="12">12</option><option value="16">16</option></select></label>
+      <label>Peak: modulation<select id="sx-pq"><option value="8">256QAM</option><option value="10" selected>1024QAM</option></select></label>
+      <label>Seed<input id="sx-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="sx-run">Run</button>
+    </div>
+    <div class="kpis" id="sx-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="sx-t1">User spectral efficiency</h4><div id="sx-c1"></div></div>
+      <div class="card"><h4 id="sx-t2">Against the requirements</h4><div id="sx-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h4>IMT-2030 scorecard of the documented evaluation</h4><div id="sx-score" style="overflow-x:auto"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="sx-src"></p>
+  </section>
+
+  <section class="demo" id="ns3-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.0 · Module 4 · ns-3</span><h2 style="margin-top:8px">Export a network to ns-3</h2>
+      <p>Propagon writes a network and its users as a scenario file for the ns-3 5G-LENA module, together with the ns-3 program that runs it with ns-3's own TR 38.901 channel and full-buffer downlink traffic. The network is a TR 38.901 urban macro with 7 sites and 21 sectors (500 m, 3.5 GHz, 20 MHz). Propagon's downlink SINR is computed here in your browser. The ns-3 curve is from the documented run (ns-3.49 with 5G-LENA v5.3, 420 users), because ns-3 itself cannot run in a browser. Download the two files to run the network in ns-3. A run takes about 2 s.</p></div></div>
+    <div class="controls">
+      <label>Users per sector<select id="n3-n"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></label>
+      <label>Shadow fading<select id="n3-sf"><option value="on">On</option><option value="off" selected>Off</option></select></label>
+      <label>Propagon draws<select id="n3-real"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></label>
+      <label>Seed<input id="n3-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="n3-run">Run</button>
+    </div>
+    <div class="kpis" id="n3-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="n3-t1">The network</h4><div id="n3-c1"></div></div>
+      <div class="card"><h4 id="n3-t2">Downlink SINR: Propagon and ns-3</h4><div id="n3-c2"></div></div>
+    </div>
+    <div class="controls" style="margin-top:12px"><button class="btn" type="button" id="n3-dl1" disabled>Download scenario.txt</button><button class="btn" type="button" id="n3-dl2" disabled>Download propagon-network.cc</button></div>
+    <pre id="n3-file" style="max-height:220px;overflow:auto;margin-top:12px"></pre>
+    <p style="color:var(--mute);margin-top:12px" id="n3-src"></p>
   </section>
 </div>
 </main>

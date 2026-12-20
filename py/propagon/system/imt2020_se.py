@@ -119,14 +119,24 @@ def _load():
 
 def _layout(case: str) -> dict:
     """The calibration case dict with the SE case's carrier, power and arrays."""
+    s = _se_case(case)
+    c = dict(CASES[s["calibration"]])
+    c.update(name=s.get("name", case), power_dbm=s["power_dbm"], bandwidth=s["bandwidth"], bs=s["bs"],
+             spacing=s["spacing"], txru=s["txru"], tilt=s["tilt"], beams=None, ue=s["ue"])
+    for k in ("fc", "isd", "h_bs", "bs_nf", "ue_nf"):                 # optional overrides (IMT-2030 cases)
+        if k in s:
+            c[k] = s[k]
+    c["drop"] = dict(c["drop"], speed_kmh=tuple(s["speed_kmh"]), **s.get("drop", {}))
+    return c
+
+
+def _se_case(case) -> dict:
+    """A case of :data:`SE_CASES` by name, or a case dict of the same form."""
+    if isinstance(case, dict):
+        return case
     if case not in SE_CASES:
         raise ValueError(f"unknown case {case!r}; choose from {sorted(SE_CASES)}")
-    s = SE_CASES[case]
-    c = dict(CASES[s["calibration"]])
-    c.update(name=case, power_dbm=s["power_dbm"], bandwidth=s["bandwidth"], bs=s["bs"], spacing=s["spacing"],
-             txru=s["txru"], tilt=s["tilt"], beams=None, ue=s["ue"])
-    c["drop"] = dict(c["drop"], speed_kmh=tuple(s["speed_kmh"]))
-    return c
+    return SE_CASES[case]
 
 
 # --------------------------------------------------------------------------- #
@@ -282,7 +292,7 @@ def evaluate_se(case: str = "DenseUrban-A-32T", drops: int = 1, n_slots: int = 3
     (18 as in the calibration). Other keywords go to
     :class:`~propagon.system.MUMIMOSimulation` (e.g. ``max_layers``,
     ``mu_max_rank``, ``precoder``)."""
-    s = SE_CASES.get(case)
+    s = _se_case(case)
     c = _layout(case)
     rng = np.random.default_rng(seed)
     net = network_imt2020(c)
@@ -339,5 +349,5 @@ def evaluate_se(case: str = "DenseUrban-A-32T", drops: int = 1, n_slots: int = 3
                 normalization=norm, n_txru=int(n_txru), n_slots=int(n_slots), warmup=int(warmup),
                 config=out.config)
     us = np.concatenate(user_se)
-    return SEResult(case, us, np.array(cell_se), float(np.mean([o["overhead"] for o in ohs])), np.array(bpr),
+    return SEResult(s.get("name", case) if isinstance(case, dict) else case, us, np.array(cell_se), float(np.mean([o["overhead"] for o in ohs])), np.array(bpr),
                     int(drops), int(us.size), info)
