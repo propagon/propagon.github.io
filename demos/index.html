@@ -559,6 +559,32 @@
     </div>
   </section>
 
+  <section class="demo" id="genchan">
+    <div class="demo-head"><div><span class="cap">Module · 3.0 · Generative channel models</span><h2 style="margin-top:8px">A diffusion model that has learned TR 38.901</h2>
+      <p>The third 3.0 module adds generative channel models: a small diffusion model that learns the joint distribution of channel statistics given a condition, written in NumPy, so it trains on a laptop and samples here in your browser. Two trained models come with Propagon:
+      <ul>
+        <li><b>Network statistics:</b> the coupling loss, geometry and five delay and angle spreads of the serving links of a 3GPP calibration drop, given the scenario and the carrier.</li>
+        <li><b>Link statistics:</b> the path loss with shadowing and the spreads of one link, given scenario, carrier, distance, user height and LOS state.</li>
+      </ul>
+      Both were trained on Propagon's calibrated TR 38.901 generator with 6, 30 and 70 GHz left out. Those are the carriers of the 3GPP calibration curves, so at those carriers the model is tested on data it never saw. Pick any carrier from 2 to 100 GHz; the solid line is the model, the dashed line a fresh run of the generator, and at 6, 30 and 70 GHz the dots are the 3GPP curves. The same <code>ConditionalDiffusion</code> class trains on your own measured statistics.</p></div></div>
+    <div class="controls">
+      <label>Scenario<select id="gc-sc"><option value="UMa" selected>UMa</option><option value="UMi">UMi</option><option value="InH">InH office</option></select></label>
+      <label>Carrier (GHz)<input id="gc-fc" type="number" value="30" min="2" max="100" step="0.5"></label>
+      <label>Links<input id="gc-n" type="number" value="1000" min="200" max="4000" step="100"></label>
+      <label>Seed<input id="gc-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="gc-run">Run</button>
+    </div>
+    <div class="kpis" id="gc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Delay spread of the serving links (CDF, 1st to 99th percentile)</h4><div id="gc-c1"></div></div>
+      <div class="card"><h4>Arrival azimuth spread (CDF)</h4><div id="gc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Coupling loss (CDF)</h4><div id="gc-c3"></div></div>
+      <div class="card"><h4>Link model: sampled loss against distance, with the TR 38.901 median path loss</h4><div id="gc-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:

@@ -7,6 +7,10 @@ Tables 6.2.1-1, 6.3.1-1 and 6.4.1-1. See :mod:`propagon.ai.datasets`.
 Module 2: a differentiable channel in PyTorch (gradients with respect to
 positions, materials and arrays) and inverse problems built on it. See
 :mod:`propagon.ai.diff` (needs the ``torch`` extra; imported lazily).
+
+Module 3: generative channel models, a conditional diffusion model in NumPy with
+bundled models of TR 38.901 network and link statistics. See
+:mod:`propagon.ai.generative`.
 """
 from .datasets import (  # noqa: F401
     Dataset,
@@ -28,4 +32,15 @@ from .diff import (  # noqa: F401
     fresnel,
     locate,
     permittivity,
+)
+from .generative import (  # noqa: F401
+    ConditionalDiffusion,
+    LinkModel,
+    StatisticsModel,
+    ks_distance,
+    link_model,
+    link_training_data,
+    statistics_model,
+    statistics_training_data,
+    validate_statistics,
 )

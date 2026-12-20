@@ -1749,6 +1749,60 @@ def diff_channel(off_e=5.3, off_n=3.7, bandwidth_mhz=400, eps_true=6.0, steps=24
                 bw=round(bw / 1e6), res_m=round(c0 / bw, 2), steps=n)
 
 
+def generative(scenario="UMa", fc_ghz=30.0, n=1500, seed=1, compare=True):
+    """3.0 module 3: sample the bundled diffusion models and compare them with the
+    TR 38.901 generator (a fresh calibration drop) and, at 6, 30 and 70 GHz, with the
+    3GPP calibration curves. The models were trained without 6, 30 and 70 GHz."""
+    import time
+    from propagon import ai
+    from propagon.calibration import PERCENTILES, reference, run_calibration
+    from propagon.scenarios.tr38901 import get_scenario
+    warnings.simplefilter("ignore")
+    fc = float(np.clip(fc_ghz, 2.0, 100.0))
+    n = int(np.clip(n, 200, 4000))
+    t0 = time.time()
+    sm = ai.statistics_model()
+    s = sm.sample(scenario, fc, n, seed=int(seed))
+    t_model = time.time() - t0
+    out = dict(version=pg.__version__, scenario=scenario, fc=fc, n=n, ms_model=round(t_model * 1e3),
+               trained=sm.model.meta.get("train_fcs_ghz", []))
+    gen = None
+    if compare:
+        t1 = time.time()
+        gen = run_calibration(scenario, fc * 1e9, n_ue=n, seed=int(seed) + 77, release=18)
+        out["ms_gen"] = round((time.time() - t1) * 1e3)
+    q = np.linspace(0.01, 0.99, 41)       # 1st to 99th percentile
+    for k in ("ds", "asa", "coupling_loss", "geometry", "asd", "zsa"):
+        row = dict(model=_f(np.quantile(s[k], q), 2))
+        if gen is not None:
+            g = getattr(gen, k)
+            row["gen"] = _f(np.quantile(g, q), 2)
+            row["ks"] = round(ai.ks_distance(s[k], g), 3)
+        ref = reference(scenario, fc, k) if abs(fc - round(fc)) < 1e-9 else None
+        if ref is not None:
+            row["gpp"] = _f(ref, 2)
+        out[k] = row
+    out["q"] = _f(q, 3)
+    out["pct"] = _f(PERCENTILES / 100.0, 2)
+    # link model: loss against distance for LOS and NLOS, with the TR 38.901 median path loss
+    lm = ai.link_model()
+    sc = get_scenario("InH-Office-Open" if scenario == "InH" else scenario, 18)
+    h_bs, dmax = {"UMa": (25.0, 1000.0), "UMi": (10.0, 500.0), "InH": (3.0, 100.0)}[scenario]
+    rng = np.random.default_rng(int(seed))
+    d = 10 ** rng.uniform(1, np.log10(dmax), 300)
+    dl = np.geomspace(10, dmax, 30)
+    link = {}
+    for st in ("LOS", "NLOS"):
+        r = lm.sample(scenario, fc, d, 1.5 if scenario != "InH" else 1.0, st, seed=int(seed) + 5)
+        hut = 1.5 if scenario != "InH" else 1.0
+        pl, _ = sc.pathloss(dl, np.sqrt(dl ** 2 + (h_bs - hut) ** 2), h_bs, np.full(len(dl), hut), fc,
+                            np.full(len(dl), st == "LOS"))
+        link[st] = dict(d=_f(d, 1), loss=_f(r["loss_db"], 1), ds=_f(r["ds"], 1), dl=_f(dl, 1), pl=_f(pl, 1))
+    out["link"] = link
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
 # download the setup file and the results (JSON, CSV, ns-3 Q-D traces).

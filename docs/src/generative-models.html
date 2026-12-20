@@ -1,0 +1,18 @@
+<p><code>propagon.ai.generative</code> adds generative channel models: a conditional denoising diffusion model (DDPM with a cosine noise schedule) that learns the joint distribution of a vector of channel statistics given a condition vector. It is written in NumPy and needs nothing else, so it trains on a laptop and samples in the browser. Models are stored as JSON files of about 200 kB.</p>
+<pre><code>from propagon import ai
+sm = ai.statistics_model()                       # bundled model of TR 38.901 network statistics
+s = sm.sample("UMa", fc_ghz=30.0, n=2000)        # coupling_loss, geometry, ds, asd, asa, zsd, zsa
+ai.validate_statistics(sm, "UMa", 30.0)          # against the generator and the 3GPP curves
+
+lm = ai.link_model()                             # bundled model of single-link statistics
+lm.sample("UMi", 28.0, d2d=[50, 200], h_ut=1.5, state="NLOS")   # loss_db, ds, asd, asa, zsd, zsa
+
+m = ai.ConditionalDiffusion(x_dim=2, c_dim=1)    # your own model, e.g. on measured statistics
+m.fit(X, C); m.sample(C_new); m.save("model.json")</code></pre>
+      <ul>
+        <li><strong>Network statistics.</strong> <code>statistics_model</code> generates the serving-link coupling loss, geometry and the five delay and angle spreads of a TR 38.901 Sec. 7.8 calibration drop for UMa, UMi or InH at any carrier from 2 to 100 GHz. It was trained on 2000 links at each of 12 carriers, without 6, 30 and 70 GHz.</li>
+        <li><strong>Tested on unseen carriers.</strong> At 6, 30 and 70 GHz the two-sample Kolmogorov-Smirnov distance to a fresh generator run is 0.02 to 0.09 (0.14 for the InH zenith departure spread at 6 GHz). Its percentiles are as close to the 3GPP calibration curves as the generator's own, to within about 1.3 dB, 1.7 ns or 3 deg. It inherits the generator's known differences from those curves.</li>
+        <li><strong>Link statistics.</strong> <code>link_model</code> generates the path loss with shadowing (plus building entry loss indoors) and the five spreads of one link, given scenario, carrier, 2-D distance, user height and LOS / NLOS / O2I state. Per scenario and state, the KS distance to the generator is 0.02 to 0.10 at 30 GHz.</li>
+        <li><strong>Your own data.</strong> <code>ConditionalDiffusion.fit</code> takes any arrays, for example statistics from a measurement campaign with whatever the campaign recorded as the condition. <code>tools/train_generative.py</code> in the simulator repository rebuilds the bundled models in about five minutes.</li>
+      </ul>
+      <p>See the <a href="../../demos/#genchan">generative models demo</a> and example 29.</p>
