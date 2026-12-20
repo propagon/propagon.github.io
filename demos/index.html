@@ -367,6 +367,36 @@
     </div>
   </section>
 
+  <section class="demo" id="moving">
+    <div class="demo-head"><div><span class="cap">Release · v2.6 · moving scenes</span><h2 style="margin-top:8px">Cars, buses and a walking user: the Doppler of every path</h2>
+      <p>Version 2.6 makes ray-traced scenes move, the third step of the plan to match NVIDIA Sionna RT. Vehicles drive along the streets of a small city while a roadside unit on a lamp post serves a pedestrian.
+      <ul>
+        <li><b>Objects with velocities:</b> cars, vans, buses and trucks are scene objects with a position, heading, velocity and turn rate. Their sides reflect and their corners diffract like buildings.</li>
+        <li><b>Doppler of every path:</b> each path gets its own Doppler shift from the user's walk and from every vehicle it bounces off. Paths off oncoming traffic can shift by kilohertz at 28 GHz. Against Sionna RT on a shared city with 24 vehicles, the Doppler of all 522 common paths agrees to 0.0005 Hz.</li>
+        <li><b>Channel over time:</b> one trace plus the Doppler shifts gives the channel for a few milliseconds. Re-tracing the moving scene (dots) checks it. Over longer times paths appear and vanish as vehicles pass, and only re-tracing sees that: try a longer time span.</li>
+        <li><b>Scene editing:</b> objects can be added, moved, turned, removed or given another material between traces.</li>
+      </ul>Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>Vehicles<input id="mv-n" type="number" value="6" min="0" max="12" step="1"></label>
+      <label>Vehicle speed (km/h)<input id="mv-v" type="number" value="40" min="0" max="130" step="5"></label>
+      <label>User speed (km/h)<input id="mv-u" type="number" value="5" min="0" max="30" step="1"></label>
+      <label>Carrier<select id="mv-f"><option value="3.5">3.5 GHz</option><option value="28" selected>28 GHz</option><option value="60">60 GHz</option></select></label>
+      <label>Time span (ms)<input id="mv-t" type="number" value="10" min="1" max="200" step="1"></label>
+      <label>Mixed paths<select id="mv-m"><option value="0" selected>off</option><option value="1">on (about 15 s)</option></select></label>
+      <label>Traffic seed<input id="mv-s" type="number" value="3" min="0" max="99" step="1"></label>
+      <button class="btn" type="button" id="mv-run">Run</button>
+    </div>
+    <div class="kpis" id="mv-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Top view: vehicles with their velocity, the 12 strongest paths</h4><div id="mv-c1"></div></div>
+      <div class="card"><h4>Doppler and delay of every path</h4><div id="mv-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Narrowband channel over time: one trace with Doppler, against re-tracing</h4><div id="mv-c3"></div></div>
+      <div class="card"><h4>Doppler spectrum (received power per Doppler bin)</h4><div id="mv-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="interactions">
     <div class="demo-head"><div><span class="cap">Release · v2.5 · interaction physics</span><h2 style="margin-top:8px">Through walls, around corners, off rough surfaces</h2>
       <p>Version 2.5 completes the ray tracer's interaction physics, the second step of the plan to match NVIDIA Sionna RT. This demo traces one street grid twice: with the 2.4 physics and with the new options, and shows what each kind of path adds.

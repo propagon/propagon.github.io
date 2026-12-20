@@ -451,3 +451,26 @@ runner('ip-run', async () => {
   $('ip-c3').innerHTML = rows.join('') + '<p class="note">Percent of the total received power over all locations, with the number of paths in brackets.</p>';
   lineChart($('ip-c4'), { xLabel: 'Scattered direction from the normal (deg), specular at +45', yLabel: 'Pattern f (1/sr)', series: [{ name: $('ip-p').selectedOptions[0].text, x: r.cut.theta, y: r.cut.f }, { name: 'Lambertian', x: r.cut.theta, y: r.cut.lam, dash: true, color: '#e76624' }] });
 });
+
+runner('mv-run', async () => {
+  const r = await pgCall('moving_scene', { vehicles: num('mv-n'), speed_kmh: num('mv-v'), user_kmh: num('mv-u'), fc_ghz: Number($('mv-f').value), duration_ms: num('mv-t'), mixed: $('mv-m').value === '1', seed: num('mv-s') });
+  kpi('mv-kpi', [[r.n_vehicles, 'vehicles'], [r.n_paths, 'paths'], [r.n_vehicle_paths, 'paths off a vehicle'], ['±' + r.fmax + ' Hz', 'largest Doppler shift'],
+    [r.err == null ? 'n/a' : (100 * r.err).toPrecision(2) + ' %', 'Doppler vs re-traced channel, worst'], [r.ms_trace + ' ms', 'one trace'], [r.ms_series + ' ms', r.n_series + ' re-traces'], ['v' + r.version, 'Propagon']]);
+  // top view (square, own SVG)
+  const S = 460, lo = -115, hi = 115, sx = v => (v - lo) / (hi - lo) * S, sy = v => S - (v - lo) / (hi - lo) * S;
+  const path = (xs, ys) => { let d = '', pen = false; xs.forEach((x, i) => { if (x == null || ys[i] == null) { pen = false; return; } d += (pen ? 'L' : 'M') + sx(x).toFixed(1) + ' ' + sy(ys[i]).toFixed(1); pen = true; }); return d; };
+  $('mv-c1').innerHTML = `<svg viewBox="0 0 ${S} ${S}" class="chart" role="img" aria-label="Top view of the city with vehicles and paths" style="max-width:${S}px;display:block;margin:auto">
+    <path d="${path(r.bx, r.by)}" fill="#2a2f37" stroke="#8a93a0" stroke-width="1"/>
+    <path d="${path(r.px, r.py)}" fill="none" stroke="#338ced" stroke-width="1.2" stroke-opacity="0.75"/>
+    <path d="${path(r.vx, r.vy)}" fill="#fbb315" stroke="#fbb315" stroke-width="1"/>
+    <path d="${path(r.ax, r.ay)}" fill="none" stroke="#fbb315" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <circle cx="${sx(r.tx[0])}" cy="${sy(r.tx[1])}" r="5" fill="#ffffff"/><text x="${sx(r.tx[0]) + 8}" y="${sy(r.tx[1]) - 8}" class="tick">roadside unit</text>
+    <circle cx="${sx(r.rx[0])}" cy="${sy(r.rx[1])}" r="5" fill="#5fd3a5"/><text x="${sx(r.rx[0]) + 8}" y="${sy(r.rx[1]) + 16}" class="tick">user, walking east</text>
+  </svg><p class="note">Grey: buildings. Yellow: vehicles, the dashed line shows where each is 2 s later. Blue: the strongest paths seen from above.</p>`;
+  const cols = { LOS: '#ffffff', reflection: '#338ced', diffraction: '#9b8cff', 'off a vehicle': '#fbb315', scattering: '#5fd3a5', penetration: '#e76624' };
+  lineChart($('mv-c2'), { xLabel: 'Delay (ns)', yLabel: 'Doppler (Hz)', series: Object.entries(r.groups).map(([n, g]) => ({ name: n + ' (' + g.x.length + ')', x: g.x, y: g.y, scatter: true, color: cols[n] })) });
+  const nan = a => a.map(v => v === null ? NaN : v);
+  lineChart($('mv-c3'), { xLabel: 'Time (ms)', yLabel: 'Channel gain (dB)', series: [{ name: 'one trace + Doppler', x: r.t, y: nan(r.h_db) }, { name: 're-traced', x: r.t_rt, y: nan(r.h_rt_db), scatter: true, markers: true, color: '#fbb315' }] });
+  const top = Math.max(...r.spec_db);
+  lineChart($('mv-c4'), { xLabel: 'Doppler (Hz)', yLabel: 'Power (dB)', yRange: [top - 70, top + 3], series: [{ name: 'paths', x: r.spec_f, y: r.spec_db, stems: true }] });
+});
