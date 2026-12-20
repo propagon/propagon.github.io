@@ -743,3 +743,51 @@ runner('sl-run', async () => {
     `link adaptation at 10 % BLER with the MIESM abstraction, round robin over the users of a cell. Campaign of ${r.drops} replicas with root seed ${r.root_seed}. ` +
     `Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// System 3.0 module 3: radio digital twin of the POWDER network
+const TW_SITES = ["bookstore-nuc2-b210", "cbrssdr1-bes-comp", "cbrssdr1-fm-comp", "cbrssdr1-honors-comp", "cbrssdr1-hospital-comp", "cbrssdr1-smt-comp", "cbrssdr1-ustar-comp", "cnode-guesthouse-dd-b210", "cnode-mario-dd-b210", "cnode-moran-dd-b210", "cnode-ustar-dd-b210", "cnode-wasatch-dd-b210", "ebc-nuc1-b210", "garage-nuc1-b210", "garage-nuc2-b210", "guesthouse-nuc2-b210", "humanities-nuc2-b210", "law73-nuc1-b210", "law73-nuc2-b210", "madsen-nuc1-b210", "madsen-nuc2-b210", "moran-nuc2-b210", "sagepoint-nuc1-b210", "sagepoint-nuc2-b210", "web-nuc1-b210"];
+$('tw-site').innerHTML = TW_SITES.map(n => `<option value="${n}"${n === 'cnode-ustar-dd-b210' ? ' selected' : ''}>${n}</option>`).join('');
+let twData = null;
+async function twLoad() {                    // the campus data (0.5 MB) is fetched on the first run only
+  const py = await window.propagonRuntime();
+  if (!twData) twData = (async () => {
+    const txt = await (await fetch(new URL('../py/data/powder_twin.json', document.baseURI))).text();
+    py.FS.mkdirTree('/home/pyodide/data');
+    py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
+  })();
+  return twData;
+}
+runner('tw-run', async () => {
+  await twLoad();
+  const r = await sysCall('radio_twin', { split: $('tw-split').value, site: $('tw-site').value, feed: num('tw-feed'),
+    n_loc: num('tw-loc'), seed: num('tw-seed') });
+  const blue = '#338ced', green = '#00a888', grey = '#9aa3ae';
+  const M = ['log-distance', 'twin', 'live twin'], L = { 'log-distance': 'Log-distance per receiver', 'twin': 'Twin (map)', 'live twin': 'Live twin (map + measurements)' };
+  const col = { 'log-distance': grey, 'twin': green, 'live twin': blue };
+  const E = r.errors;
+  kpi('tw-kpi', [[E['log-distance'].rmse + ' dB', 'log-distance error'], [E.twin.rmse + ' dB', 'twin error'], [E['live twin'].rmse + ' dB', 'live twin error'],
+    [r.loc['log-distance'].median + ' / ' + r.loc['live twin'].median + ' m', 'median location error, log-distance / live twin'],
+    [r.n_train + ' / ' + r.n_test, 'training / test samples'], [r.s + ' s', 'run time']]);
+  const Z = r.map;
+  const zs = Z.z.flat().filter(v => v != null).sort((a, b) => a - b), hi = zs[Math.floor(0.98 * (zs.length - 1))];
+  const ex0 = Z.x[0], ny0 = Z.y[0];                          // metres from the south-west corner of the map
+  heatmap($('tw-c1'), { z: Z.z, x: Z.x.map(v => v - ex0), y: Z.y.map(v => v - ny0), lo: Z.lo, hi, unit: 'dBm',
+    xLabel: `East (m) from UTM 12N ${ex0} E`, yLabel: `North (m) from ${ny0} N`,
+    points: { x: [Z.site_xy[0] - ex0], y: [Z.site_xy[1] - ny0], name: 'The receiver' } });
+  $('tw-t1').textContent = `Live twin radio map of ${r.site}: RSS of a transmitter anywhere on campus, noise floor ${Z.lo} dBm`;
+  const xs = [1, 2, 3];
+  lineChart($('tw-c2'), { xLabel: M.map((m, i) => `${i + 1}: ${L[m]}`).join(', '), yLabel: 'RMSE (dB)', unit: 'dB', xRange: [0.5, 3.5],
+    yRange: [0, 1.15 * Math.max(...M.map(m => E[m].rmse_all), ...M.map(m => E[m].rmse))], directLabels: false,
+    series: [{ name: 'Links above the noise floor', x: xs.map(x => x - 0.12), y: M.map(m => E[m].rmse), stems: true, color: blue },
+             { name: 'All links', x: xs.map(x => x + 0.12), y: M.map(m => E[m].rmse_all), stems: true, color: grey }] });
+  $('tw-t2').textContent = `Prediction error on ${r.n_links} test links above the noise floor (${r.split} split)`;
+  lineChart($('tw-c3'), { xLabel: 'Location error (m)', yLabel: 'CDF', unit: 'm', yRange: [0, 1], directLabels: false,
+    series: M.map(m => ({ name: `${L[m]}, median ${r.loc[m].median} m`, x: r.loc[m].cdf.x, y: r.loc[m].cdf.y, color: col[m] })) });
+  $('tw-t3').textContent = `Locating ${r.n_loc} test transmitters from the RSS at the 25 receivers (40 m grid, power unknown)`;
+  lineChart($('tw-c4'), { xLabel: 'Training measurements fed to the live twin (%)', yLabel: 'RMSE (dB)', unit: 'dB', xRange: [0, 100], directLabels: false,
+    series: [{ name: 'Live twin', x: r.curve.map(c => c[0]), y: r.curve.map(c => c[1]), markers: true, color: blue },
+             { name: 'Log-distance per receiver', x: [0, 100], y: [E['log-distance'].rmse, E['log-distance'].rmse], color: grey }] });
+  $('tw-t4').textContent = `Error as the live twin gets more measurements: ${r.curve[0][1]} dB with none, ${r.curve[r.curve.length - 1][1]} dB with all`;
+  $('tw-src').textContent = `Data: ${r.source}; campus samples ${r.span[0].slice(0, 10)} to ${r.span[1].slice(0, 10)}, surface model read at 8 m in this demo (2 m in the documented evaluation). ` +
+    `Twin fit: median slope ${r.fit.slope} dB per decade, ${r.fit.w_diff} of the Bullington loss, ${r.fit.w_clutter} dB per metre of clutter. Fit ${r.s_fit} s, radio maps ${r.s_maps} s.`;
+});
