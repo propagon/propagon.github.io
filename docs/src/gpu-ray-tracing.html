@@ -1,0 +1,26 @@
+<p>Version 2.4 rebuilds the core of the ray tracer. Every ray query (is this segment blocked, where does this ray hit first) goes through a bounding volume hierarchy (BVH), a tree of boxes around the scene's triangles. All rays walk the tree together, one level per step, as large array operations, so the same code runs on NumPy, on PyTorch (CUDA, Apple MPS or CPU threads) or on CuPy. The paths are the same as in 2.3; only the time changes.</p>
+<pre><code>import propagon as pg
+scene = pg.city_grid(16, 16, seed=1)                    # 256 blocks, 2560 triangles
+rt = pg.RayTracer(scene, max_depth=2, diffraction=True) # engine="bvh" is the default
+paths = rt.trace([5, 5, 30], rx, fc=3.5e9)
+
+pg.set_backend("torch", device="cuda")                  # or "mps", "cpu"; or pg.set_backend("cupy")
+paths = rt.trace([5, 5, 30], rx, fc=3.5e9)              # the same paths, on the GPU
+
+sites = [[5, 5, 30], [-155, 5, 25], [5, -155, 25]]
+per_site = rt.trace_many(sites, rx, fc=3.5e9)           # one Paths per site, one ray launch
+best = np.max([p.gain_db() for p in per_site], axis=0)  # best-server gain
+
+bvh = pg.BVH(scene.triangles()[0])                      # the engine on its own
+t, tri = bvh.closest_hit(origins, directions)           # first hit of each ray (inf, -1 if none)
+blocked = bvh.any_hit(a, b)                             # is the segment a-b blocked?</code></pre>
+      <ul>
+        <li><strong>What changed.</strong> The BVH replaces the brute-force tests of every ray against every triangle. The image method now refines all (wall sequence, receiver) pairs of one reflection order at once, diffraction handles all (edge, receiver) pairs at once, and each needs only one blockage query. The shoot-and-bounce launch stops each ray at the ground. <code>engine="brute"</code> keeps the 2.3 tests for comparison.</li>
+        <li><strong>Many transmitters.</strong> <code>trace_many(txs, rx, fc)</code> launches the rays of all transmitters in one batch and returns one <code>Paths</code> per transmitter, equal to separate <code>trace</code> calls. <code>rx</code> is one array for all, or a list with one array per transmitter. <code>coverage_map(method="raytrace")</code> uses it for all sites.</li>
+        <li><strong>Speed.</strong> On a 4-core CPU, scenes of 640 to 690 triangles trace 1.8 to 2 times faster with NumPy and 3.4 to 5.6 times faster with PyTorch on CPU threads. A 256-block city with diffraction went from 67 s to 25 s (NumPy) and 8 s (PyTorch CPU). We have not yet measured on a GPU: there was none on the test machine.</li>
+        <li><strong>Checked against 2.3.</strong> On four test scenes the 2.4 engine finds exactly the paths of 2.3, with coefficients equal to about 1e-19. The BVH queries give the same hits as the brute-force tests (in single precision on a GPU, distances within about 5 mm at kilometre range). PyTorch and NumPy give the same results.</li>
+        <li><strong>Checked against NVIDIA Sionna RT.</strong> <code>tools/compare_sionna_rt.py</code> exports the same three scenes (a Chicago block, an 8 by 8 street grid and a 24 by 24 grid of 5,760 triangles), with 20 cm ITU concrete walls and isotropic antennas, to Sionna RT 2.2.1 and compares line of sight and reflections up to two or three bounces. Of 1,395 paths, 1,394 are found by both tools and one only by Sionna, with the same delays (within 0.1 ps). The received power per location agrees to a median of 0.001 dB and at most 1.1 dB. Single paths differ by up to 1.9 dB on reflections close to the Brewster angle, where the reflection of one polarization almost vanishes. The results are in <code>docs/raytrace-benchmark.json</code>.</li>
+        <li><strong>Where Sionna is still faster.</strong> On the same CPU (Sionna on its LLVM CPU build, 100,000 rays) Propagon with PyTorch took 0.41, 0.99 and 6.3 s on the three scenes and Sionna 0.74, 2.1 and 3.5 s. Sionna is still ahead on the large scene, and its main target is a GPU, which we did not test. Closing this gap is part of the next releases (see the <a href="../../#roadmap">roadmap</a>).</li>
+      </ul>
+      <p>Try it: <a href="../../demos/#rtengine">ray-tracing engine demo</a>, which traces a city with both engines in your browser. Example <code>examples/30_gpu_ray_tracing.py</code>.</p>
+      <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>

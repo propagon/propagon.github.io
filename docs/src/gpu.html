@@ -11,7 +11,7 @@ with pg.use_backend("numpy"):                            # temporary switch
       <ul>
         <li><strong>Backends.</strong> NumPy (default), PyTorch on CUDA, Apple MPS or CPU, and CuPy on CUDA. <code>device</code> defaults to the best one available.</li>
         <li><strong>Precision.</strong> <code>"double"</code> (complex128) or <code>"single"</code> (complex64). Phases are formed in float64 even in single precision, keeping the result within about 3&times;10<sup>-7</sup> of double precision. Apple MPS has no float64 and always runs in single precision.</li>
-        <li><strong>Where it applies.</strong> <code>Channel.frequency_response</code>, <code>Channel.impulse_response</code>, <code>ISACChannel.frequency_response</code> and <code>range_doppler</code>, and <code>batch_frequency_response</code>.</li>
+        <li><strong>Where it applies.</strong> The ray tracer's ray queries (since 2.4, see <a href="../gpu-ray-tracing/">Ray-tracing engine and GPU</a>), <code>Channel.frequency_response</code>, <code>Channel.impulse_response</code>, <code>ISACChannel.frequency_response</code> and <code>range_doppler</code>, and <code>batch_frequency_response</code>.</li>
         <li><strong>Speed.</strong> The new engine is about 6&times; faster than the plain <code>einsum</code> formula on NumPy (CPU), and about 2.5&times; faster again with PyTorch on a 4-core CPU (example <code>examples/10_gpu.py</code>, 21 &times; 3300 &times; 4 &times; 64 response). We have not yet benchmarked CUDA hardware; the GPU path is covered by the same tests as the CPU path.</li>
       </ul>
       <p>Try it: <a href="../../demos/#gpu">wideband massive MIMO demo</a>.</p>

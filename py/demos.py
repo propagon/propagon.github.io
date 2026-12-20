@@ -1803,6 +1803,78 @@ def generative(scenario="UMa", fc_ghz=30.0, n=1500, seed=1, compare=True):
     return out
 
 
+def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compare=True, seed=1):
+    """2.4 ray-tracing engine: the same city traced with the 2.3 brute-force tests and
+    the 2.4 BVH engine (same paths, timing), then all sites in one trace_many call
+    for a best-server map."""
+    import time
+    from propagon import scene as S
+    from propagon.raytrace import RayTracer
+    warnings.simplefilter("ignore")
+    nb = int(np.clip(blocks, 2, 10))
+    ns = int(np.clip(sites, 1, 6))
+    n = int(np.clip(res, 12, 40))
+    sc = S.city_grid(nb, nb, block=60.0, street=20.0, seed=int(seed))
+    half = nb * 80.0 / 2
+    x = np.linspace(-half + 5, half - 5, n)
+    X, Y = np.meshgrid(x, x)
+    pts = np.c_[X.ravel(), Y.ravel(), np.full(X.size, 1.5)]
+    out_m = sc.inside(pts) < 0
+    rx = pts[out_m]
+    # sites on street crossings, 25 m masts, spread over the city
+    cross = -half + 80.0 * np.arange(1, nb) - 10.0
+    rng = np.random.default_rng(int(seed))
+    cx, cy = np.meshgrid(cross, cross)
+    cand = np.c_[cx.ravel(), cy.ravel()]
+    pick = [len(cand) // 2]
+    while len(pick) < min(ns, len(cand)):      # farthest-point choice
+        d = np.min(np.linalg.norm(cand[:, None] - cand[pick][None], axis=-1), axis=1)
+        pick.append(int(np.argmax(d + 1e-6 * rng.random(len(d)))))
+    txs = np.c_[cand[pick], np.full(len(pick), 25.0)]
+    fc = 3.5e9
+    kw = dict(max_depth=int(max_depth), diffraction=bool(diffraction), n_rays=4000)
+    out = dict(version=pg.__version__, triangles=int(len(sc.triangles()) if hasattr(sc, "triangles") else 0),
+               n_rx=int(len(rx)), n_sites=int(len(txs)))
+    rt = RayTracer(sc, engine="bvh", **kw)
+    out["triangles"] = int(len(rt.tris))
+    t0 = time.perf_counter()
+    p_bvh = rt.trace(txs[0], rx, fc)
+    out["ms_bvh"] = round(1e3 * (time.perf_counter() - t0))
+    if compare:
+        rb = RayTracer(sc, engine="brute", **kw)
+        t0 = time.perf_counter()
+        p_br = rb.trace(txs[0], rx, fc)
+        out["ms_brute"] = round(1e3 * (time.perf_counter() - t0))
+        ga, gb = p_bvh.gain_db(), p_br.gain_db()
+        ok = np.isfinite(ga) & np.isfinite(gb)
+        out["same_paths"] = bool(np.array_equal(p_bvh.n_paths, p_br.n_paths))
+        out["max_diff_db"] = float(f"{np.max(np.abs(ga[ok] - gb[ok])) if ok.any() else 0.0:.2g}")
+        out["pair"] = dict(old=_f(gb[ok], 2), new=_f(ga[ok], 2))
+    t0 = time.perf_counter()
+    allp = rt.trace_many(txs, rx, fc)
+    out["ms_many"] = round(1e3 * (time.perf_counter() - t0))
+    G = np.array([q.gain_db() for q in allp])                  # (sites, rx)
+    best = np.max(np.where(np.isfinite(G), G, -np.inf), axis=0)
+    srv = np.argmax(np.where(np.isfinite(G), G, -np.inf), axis=0)
+    covd = np.isfinite(best)
+    gmap = np.full(X.size, np.nan); smap = np.full(X.size, np.nan)
+    gmap[np.nonzero(out_m)[0][covd]] = best[covd]
+    smap[np.nonzero(out_m)[0][covd]] = srv[covd] + 1
+    gm = lambda a: [[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in a.reshape(n, n)]
+    out.update(x=_f(x, 1), y=_f(x, 1), gain=gm(gmap), server=gm(smap), tx=[_f(t, 1) for t in txs],
+               paths=int(sum(int(q.n_paths.sum()) for q in allp)),
+               covered_pct=round(100 * float(covd.mean()), 1),
+               median_db=round(float(np.median(best[covd])), 1) if covd.any() else None,
+               per_site=[int(np.sum(srv[covd] == k)) for k in range(len(txs))])
+    out["polys"] = [[_f(np.append(b.footprint[:, 0], b.footprint[0, 0]), 1),
+                     _f(np.append(b.footprint[:, 1], b.footprint[0, 1]), 1)] for b in sc.buildings]
+    # CDF of best-server gain
+    if covd.any():
+        q = np.linspace(0, 1, 41)
+        out["cdf"] = dict(q=_f(q, 3), g=_f(np.quantile(best[covd], q), 1))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Web app (2.0 module 8): build a setup by pointing and clicking, run it, and
 # download the setup file and the results (JSON, CSV, ns-3 Q-D traces).
