@@ -1217,3 +1217,81 @@ def radio_twin(split="random", site="cnode-ustar-dd-b210", feed=100, n_loc=100, 
         loc={k: dict(median=round(float(np.median(v)), 0), cdf=dict(zip(("x", "y"), _cdf(v, 40)))) for k, v in loc.items()},
         n_loc=len(loc["twin"]), example=ex, sites=[str(s) for s in sites],
         source=D["src"], span=D["span"], s=round(time.time() - t0, 1), s_fit=round(t_fit, 1), s_maps=round(t_maps, 1))
+
+
+IM_ARRAYS = {16: ((2, 4, 2), (2, 4)), 32: ((4, 4, 2), (4, 4)), 64: ((4, 8, 2), (4, 8))}
+
+
+def imt2030_check(fc_ghz=7, ports=64, layers=16, ues=6, slots=30, peak_layers=8, peak_qm=10, peak_bw=100,
+                  seed=1):
+    """A 6G indoor hotspot against the IMT-2030 requirements of TR 38.914: the
+    IMT-2020 method (full buffer, multi-user MIMO from SRS, M.2412 overhead)
+    on the TR 38.914 indoor hotspot (12 TRxPs on 120 m x 50 m) with the chosen
+    carrier, ports and layers, and the TS 38.306 peak rate of a configuration."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import imt2030 as I
+    fc = 7e9 if float(fc_ghz) >= 5 else 4e9
+    ports = int(ports) if int(ports) in IM_ARRAYS else 64
+    layers = int(max(4, min(int(layers), 16)))
+    ues = int(max(2, min(int(ues), 10)))
+    slots = int(max(10, min(int(slots), 60)))
+    bs, txru = IM_ARRAYS[ports]
+    case = dict(I.IMT2030_CASES["InH-7GHz-64T"], fc=fc, bs=bs, txru=txru, max_layers=layers,
+                name=f"InH-{fc / 1e9:.0f}GHz-{ports}T")
+    r = I.evaluate_imt2030(case, drops=1, n_slots=slots, warmup=max(5, slots // 3), ues_per_trxp=ues, seed=int(seed))
+    der = I.derived_kpis(r.avg, r.p5, case["agg_bandwidth"], case["trxp_per_m2"])
+    req = I.requirements()
+    pk = {d: I.peak_rate(int(peak_layers) if d == "DL" else min(int(peak_layers), 4), int(peak_qm),
+                         float(peak_bw) * 1e6, 30e3, d) for d in ("DL", "UL")}
+    rows = I.scorecard(se={case["name"]: dict(avg=r.avg, p5=r.p5)}, peak={d: dict(pk[d], label=f"{pk[d]['layers']} layers, "
+                       f"{2 ** int(peak_qm)}QAM, {float(peak_bw):.0f} MHz") for d in pk})
+    for row in rows:
+        row["value"] = None if row["value"] is None else round(float(row["value"]), 3)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, case=case["name"], fc_ghz=fc / 1e9,
+               ports=ports, layers=layers, ues=ues, slots=slots, n_ues=int(r.n_ues), avg=round(r.avg, 2),
+               p5=round(r.p5, 3), mean_layers=round(float(r.info["mean_layers"]), 2),
+               bler=round(float(r.info["initial_bler"]), 3), derived={k: round(v, 2) for k, v in der.items()},
+               req=dict(avg=req["average_se"]["Indoor Hotspot"]["dl"], p5=req["p5_se"]["Indoor Hotspot"]["dl"],
+                        atc=req["area_traffic_capacity_mbps_m2"]["dl"]),
+               peak={d: dict(rate_gbps=round(pk[d]["rate_gbps"], 2), peak_se=round(pk[d]["peak_se"], 2),
+                             layers=pk[d]["layers"], n_prb=pk[d]["n_prb"]) for d in pk},
+               rows=rows, cdf=dict(zip(("x", "y"), _cdf(r.user_se, 50))))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def ns3_export(per_cell=10, shadowing=True, realizations=10, seed=1):
+    """The network of examples/system/16_ns3.py (TR 38.901 UMa, 7 sites x 3 sectors, 500 m, 3.5 GHz,
+    20 MHz, one 3GPP element per sector) exported for ns-3 5G-LENA: the scenario file and the ns-3
+    program, and Propagon's full-load downlink SINR of the exported users (LOS states and shadow
+    fading drawn ``realizations`` times, as ns3.compare pools them)."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon import AntennaArray
+    from propagon.system import ns3
+    per_cell = int(max(2, min(int(per_cell), 20)))
+    realizations = int(max(1, min(int(realizations), 40)))
+    sh = bool(shadowing) and str(shadowing) not in ("false", "0", "no")
+    net = ps.Network.hexagonal(500.0, n_rings=1, sectors=3, h_bs=25.0, scenario="UMa", fc=3.5e9, bandwidth=20e6,
+                               power_dbm=46.0, antenna=AntennaArray(1, 1, "V", "3gpp", fc=3.5e9), downtilt=12.0,
+                               wrap_around=False, ue_rule=ps.DropRule(indoor=0.0, in_car=0.0, min_distance=35.0))
+    ues = net.drop_ues(per_cell, rng=np.random.default_rng(int(seed)))
+    lb = ps.link_budget(net, ues, seed=int(seed), association="rsrp")
+    f = ns3.export_network(lb, "/tmp/ns3-export", sim_time_s=0.3, warmup_s=0.1, shadowing=sh, seed=int(seed))
+    p = []
+    for k in range(realizations):
+        b = ps.link_budget(net, ues, seed=int(seed) * 1000 + k, association="rsrp", shadowing=sh)
+        p.append(np.asarray(b.sinr_db(1.0), float))
+    p = np.concatenate(p)
+    cells = [dict(x=round(float(c.position[0]), 1), y=round(float(c.position[1]), 1), az=float(c.azimuth))
+             for c in net.cells]
+    P = np.asarray(ues.position, float)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, per_cell=per_cell, shadowing=sh,
+               n_ues=int(lb.n_ues), n_cells=int(net.n_cells), realizations=realizations,
+               scenario=f.read_text(), program=ns3.NS3_PROGRAM.lstrip(), cells=cells,
+               ues=dict(x=_f(P[:, 0], 1), y=_f(P[:, 1], 1), serving=[int(v) for v in lb.serving]),
+               percentiles=[5, 10, 25, 50, 75, 90, 95], propagon_db=_f(np.percentile(p, [5, 10, 25, 50, 75, 90, 95]), 2),
+               cdf=_f(np.percentile(p, np.arange(0, 101, 2)), 2))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)

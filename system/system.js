@@ -791,3 +791,77 @@ runner('tw-run', async () => {
   $('tw-src').textContent = `Data: ${r.source}; campus samples ${r.span[0].slice(0, 10)} to ${r.span[1].slice(0, 10)}, surface model read at 8 m in this demo (2 m in the documented evaluation). ` +
     `Twin fit: median slope ${r.fit.slope} dB per decade, ${r.fit.w_diff} of the Bullington loss, ${r.fit.w_clutter} dB per metre of clutter. Fit ${r.s_fit} s, radio maps ${r.s_maps} s.`;
 });
+
+// System 3.0 module 4: IMT-2030 (6G) evaluation and ns-3 export
+// IM_EVAL / N3_EVAL: from docs/system-imt2030.json and docs/system-ns3.json of the simulator repository
+const IM_EVAL = /*IM_EVAL*/{"rows":[{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Indoor Hotspot","case":"InH-7GHz-64T","requirement":27.0,"value":16.975,"met":false},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Indoor Hotspot","case":"InH-7GHz-64T","requirement":0.9,"value":0.678,"met":false},{"kpi":"Area traffic capacity, DL (Mbit/s/m2, 400 MHz)","scenario":"Indoor Hotspot","case":"InH-7GHz-64T","requirement":40.0,"value":13.58,"met":false},{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Dense Urban","case":"DenseUrban-7GHz-128T","requirement":23.4,"value":19.307,"met":false},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Dense Urban","case":"DenseUrban-7GHz-128T","requirement":0.675,"value":0.631,"met":false},{"kpi":"5th percentile user data rate, DL (Mbit/s, 400 MHz)","scenario":"Dense Urban","case":"DenseUrban-7GHz-128T","requirement":300.0,"value":252.4,"met":false},{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Dense Urban","case":"DenseUrban-4GHz-128T","requirement":23.4,"value":19.765,"met":false},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Dense Urban","case":"DenseUrban-4GHz-128T","requirement":0.675,"value":0.712,"met":true},{"kpi":"5th percentile user data rate, DL (Mbit/s, 300 MHz)","scenario":"Dense Urban","case":"DenseUrban-4GHz-128T","requirement":300.0,"value":213.6,"met":false},{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Rural","case":"Rural-4GHz-128T","requirement":9.9,"value":19.121,"met":true},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Rural","case":"Rural-4GHz-128T","requirement":0.36,"value":0.547,"met":true},{"kpi":"Peak spectral efficiency, DL (bit/s/Hz)","scenario":"any","case":"NR maximum: 8 layers, 1024QAM","requirement":60.0,"value":58.43,"met":false},{"kpi":"Peak data rate, DL (Gbit/s over 600 MHz)","scenario":"any","case":"NR maximum: 8 layers, 1024QAM","requirement":36.0,"value":35.1,"met":false},{"kpi":"Peak spectral efficiency, UL (bit/s/Hz)","scenario":"any","case":"NR maximum: 4 layers, 256QAM","requirement":30.0,"value":25.0,"met":false},{"kpi":"Peak data rate, UL (Gbit/s over 600 MHz)","scenario":"any","case":"NR maximum: 4 layers, 256QAM","requirement":18.0,"value":15.0,"met":false},{"kpi":"Sensing: Detection probability","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":0.95,"value":0.996,"met":true},{"kpi":"Sensing: False alarm probability","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":0.05,"value":0.0,"met":true},{"kpi":"Sensing: Horizontal localization accuracy (m)","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":5.0,"value":0.838,"met":true},{"kpi":"Sensing: Vertical localization accuracy (m)","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":8.0,"value":0.377,"met":true},{"kpi":"Sensing: Velocity accuracy (m/s)","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":4.0,"value":0.616,"met":true},{"kpi":"Relative energy consumption, zero load (RU 0.0 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.16,"met":null},{"kpi":"Relative energy consumption, very_low load (RU 1.8 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.181,"met":null},{"kpi":"Relative energy consumption, low load (RU 7.0 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.24,"met":null},{"kpi":"Relative energy consumption, light load (RU 24.3 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.424,"met":null},{"kpi":"Peak spectral efficiency, DL (bit/s/Hz)","scenario":"any","case":"12 layers, 1024QAM (6G candidate)","requirement":60.0,"value":87.64,"met":true},{"kpi":"Peak data rate, DL (Gbit/s over 600 MHz)","scenario":"any","case":"12 layers, 1024QAM (6G candidate)","requirement":36.0,"value":52.6,"met":true},{"kpi":"Peak spectral efficiency, UL (bit/s/Hz)","scenario":"any","case":"4 layers, 1024QAM (6G candidate)","requirement":30.0,"value":31.25,"met":true},{"kpi":"Peak data rate, UL (Gbit/s over 600 MHz)","scenario":"any","case":"4 layers, 1024QAM (6G candidate)","requirement":18.0,"value":18.8,"met":true}]}/*END*/;
+const N3_EVAL = /*N3_EVAL*/{"no-shadowing":{"percentiles":[5.0,10.0,25.0,50.0,75.0,90.0,95.0],"propagon_db":[-1.15,0.24,2.8,8.21,15.06,20.03,24.18],"ns3_db":[-1.79,-0.57,2.5,7.23,15.53,24.58,28.55],"n_ns3":420,"cdf":{"propagon":[-6.45,-3.29,-1.66,-0.78,-0.32,0.24,0.72,1.02,1.52,1.79,2.11,2.34,2.72,2.94,3.34,3.74,4.0,4.5,4.99,5.6,5.91,6.26,6.67,7.26,7.91,8.21,8.78,9.37,9.85,10.89,11.61,12.57,12.83,13.1,13.37,13.88,14.46,14.69,15.62,16.34,16.8,17.62,18.16,18.82,19.32,20.03,21.26,22.95,25.49,26.35,26.84],"ns3":[-4.91,-2.5,-2.18,-1.55,-1.11,-0.57,0.15,0.47,1.08,1.56,1.92,2.14,2.38,2.76,3.32,3.93,4.24,4.67,5.03,5.3,5.6,5.8,6.07,6.21,6.74,7.23,7.43,7.61,8.19,8.76,9.25,10.11,10.75,11.3,12.54,13.15,14.37,15.2,15.91,16.92,18.07,18.81,19.63,20.79,22.84,24.58,25.78,27.54,29.46,36.18,42.22]}},"shadowing":{"percentiles":[5.0,10.0,25.0,50.0,75.0,90.0,95.0],"propagon_db":[-1.66,-0.27,2.43,7.46,15.38,20.85,24.33],"ns3_db":[-1.37,0.06,3.18,8.03,15.19,23.89,30.17],"n_ns3":420,"cdf":{"propagon":[-5.61,-2.99,-2.07,-1.21,-0.77,-0.27,0.12,0.44,0.85,1.24,1.59,1.83,2.18,2.62,2.93,3.37,3.8,4.22,4.65,5.02,5.39,5.85,6.2,6.62,7.02,7.46,8.02,8.55,9.17,9.58,10.11,10.74,11.37,12.1,12.84,13.4,14.25,14.89,15.63,16.48,17.18,17.9,18.52,19.06,19.87,20.85,22.0,23.52,25.33,26.31,26.94],"ns3":[-6.61,-2.71,-1.71,-1.21,-0.69,0.06,0.57,1.07,1.33,1.88,2.24,2.77,3.08,3.31,3.56,3.92,4.37,4.68,4.96,5.41,5.77,6.3,6.79,7.18,7.55,8.03,8.36,9.09,9.54,10.08,10.59,11.06,11.54,12.25,12.76,13.45,14.03,14.79,15.63,16.46,17.5,18.44,19.66,21.17,22.47,23.89,26.68,28.95,31.3,35.06,46.42]}}}/*END*/;
+function sxScore() {
+  if (!IM_EVAL) return;
+  const fmtv = v => v == null ? '' : (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : +v.toPrecision(3));
+  const rows = IM_EVAL.rows.map(r => `<tr><td>${r.kpi}</td><td>${r.scenario}</td><td>${r.case}</td><td>${r.requirement == null ? '' : r.requirement}</td>` +
+    `<td><b>${fmtv(r.value)}</b></td><td>${r.met == null ? '-' : r.met ? '<span class="pill done">met</span>' : '<span class="pill">not met</span>'}</td></tr>`).join('');
+  $('sx-score').innerHTML = `<table><thead><tr><th>Requirement (TR 38.914)</th><th>Scenario</th><th>Propagon case</th><th>Required</th><th>Propagon</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+sxScore();
+runner('sx-run', async () => {
+  const r = await sysCall('imt2030_check', { fc_ghz: num('sx-fc'), ports: num('sx-ports'), layers: num('sx-layers'), ues: num('sx-ues'),
+    slots: num('sx-slots'), peak_layers: num('sx-pl'), peak_qm: num('sx-pq'), peak_bw: 100, seed: num('sx-seed') });
+  const blue = '#338ced', orange = '#e76624', green = '#00a888', grey = '#9aa3ae';
+  kpi('sx-kpi', [[r.avg + ' bit/s/Hz', `average SE per TRxP (required ${r.req.avg})`], [r.p5 + ' bit/s/Hz', `5th percentile user SE (required ${r.req.p5})`],
+    [r.derived.area_traffic_capacity_mbps_m2 + ' Mbit/s/m²', `area traffic capacity over 400 MHz (required ${r.req.atc})`],
+    [r.peak.DL.peak_se + ' / ' + r.peak.UL.peak_se, 'peak SE DL / UL, bit/s/Hz (required 60 / 30)'], [r.mean_layers, 'layers per slot'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  lineChart($('sx-c1'), { xLabel: 'User spectral efficiency (bit/s/Hz)', yLabel: 'CDF', unit: 'bit/s/Hz', yRange: [0, 1], directLabels: false,
+    series: [{ name: `${r.case}, ${r.n_ues} users`, x: r.cdf.x, y: r.cdf.y, color: blue },
+             { name: `5th percentile required: ${r.req.p5}`, x: [r.req.p5, r.req.p5], y: [0, 1], color: orange, dash: true }] });
+  $('sx-t1').textContent = `User spectral efficiency, ${r.case} (${r.fc_ghz} GHz, ${r.ports} ports, up to ${r.layers} layers)`;
+  const R = r.rows.filter(x => x.requirement);
+  lineChart($('sx-c2'), { xLabel: 'Requirement (numbered below the charts)', yLabel: 'Propagon / required', unit: '', xRange: [0.5, R.length + 0.5],
+    yRange: [0, Math.max(1.3, ...R.map(x => 1.1 * x.value / x.requirement))], directLabels: false,
+    series: [{ name: 'Propagon / required', x: R.map((x, i) => i + 1), y: R.map(x => x.value / x.requirement), stems: true, color: green },
+             { name: 'Requirement met at 1', x: [0.5, R.length + 0.5], y: [1, 1], color: grey, dash: true }] });
+  $('sx-t2').textContent = `Against the requirements: ${R.filter(x => x.met).length} of ${R.length} met`;
+  $('sx-src').textContent = 'Requirements: ' + R.map((x, i) => `${i + 1} ${x.kpi.split(' (')[0]}`).join(', ') + '. ' + `Indoor hotspot of TR 38.914 (IMT-2020 layout kept), ${r.ports}-port BS (TXRUs of one element), 4-port UEs, ${r.slots} slots of 20 MHz simulated; ` +
+    `data rates and capacity over the 400 MHz aggregated bandwidth. Peak rate by TS 38.306 clause 4.1.2 (R max 948/1024, overhead 0.14 DL / 0.08 UL, ${r.peak.DL.n_prb} PRBs of 100 MHz at 30 kHz; 600 MHz for the rate). ` +
+    `Initial BLER ${r.bler}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+let n3Files = null;
+function n3Download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+$('n3-dl1').addEventListener('click', () => n3Files && n3Download('scenario.txt', n3Files.scenario));
+$('n3-dl2').addEventListener('click', () => n3Files && n3Download('propagon-network.cc', n3Files.program));
+runner('n3-run', async () => {
+  const sh = $('n3-sf').value === 'on';
+  const r = await sysCall('ns3_export', { per_cell: num('n3-n'), shadowing: sh, realizations: num('n3-real'), seed: num('n3-seed') });
+  n3Files = { scenario: r.scenario, program: r.program };
+  $('n3-dl1').disabled = false; $('n3-dl2').disabled = false;
+  const blue = '#338ced', orange = '#e76624', grey = '#9aa3ae';
+  const ref = N3_EVAL && N3_EVAL[sh ? 'shadowing' : 'no-shadowing'];
+  const q = r.percentiles, i50 = q.indexOf(50), i5 = q.indexOf(5);
+  kpi('n3-kpi', [[r.n_cells, 'cells'], [r.n_ues, 'users exported'], [r.propagon_db[i5] + ' / ' + r.propagon_db[i50] + ' dB', 'Propagon 5 % / median SINR'],
+    ref ? [ref.ns3_db[i5] + ' / ' + ref.ns3_db[i50] + ' dB', 'ns-3 5 % / median SINR (documented run)'] : ['-', 'ns-3'],
+    [(r.scenario.length / 1024).toFixed(1) + ' kB', 'scenario file'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const xs = [], ys = [];
+  const S = [0, 1, 2].map(() => ({ x: [], y: [] }));
+  r.ues.x.forEach((x, k) => { const s = r.ues.serving[k] % 3; S[s].x.push(x); S[s].y.push(r.ues.y[k]); });
+  r.cells.forEach(c => { xs.push(c.x); ys.push(c.y); });
+  lineChart($('n3-c1'), { xLabel: 'x (m)', yLabel: 'y (m)', unit: 'm', directLabels: false,
+    series: [...S.map((s, k) => ({ name: `Users of sector ${k + 1} of their site`, x: s.x, y: s.y, scatter: true, color: [blue, orange, '#00a888'][k] })),
+             { name: 'Sites', x: xs, y: ys, scatter: true, color: '#ffffff' }] });
+  $('n3-t1').textContent = `${r.n_cells} sectors on 7 sites and ${r.n_ues} outdoor users (colour: sector of the serving site)`;
+  const pc = Array.from({ length: 51 }, (_, k) => k / 50);
+  const ser = [{ name: `Propagon, ${r.realizations} draws (this run)`, x: r.cdf, y: pc, color: blue }];
+  if (ref) ser.push({ name: `ns-3 5G-LENA, ${ref.n_ns3} users (documented run)`, x: ref.cdf.ns3, y: pc, color: orange });
+  if (ref) ser.push({ name: 'Propagon, documented run', x: ref.cdf.propagon, y: pc, color: grey, dash: true });
+  lineChart($('n3-c2'), { xLabel: 'Downlink SINR, all cells transmitting (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1], directLabels: false, series: ser });
+  $('n3-t2').textContent = `Downlink SINR at full load, shadow fading ${sh ? 'on' : 'off'}: Propagon and ns-3`;
+  $('n3-file').textContent = r.scenario.split('\n').slice(0, 40).join('\n') + '\n…';
+  $('n3-src').textContent = `ns-3 reports the SINR of its downlink control channel (sent by every cell in every slot, so all cells interfere, as in Propagon's full-load SINR). ` +
+    `ns-3 draws its own LOS states and fading, so the comparison is between distributions, not user by user. Run: ./ns3 run "propagon-network --scenario=scenario.txt --output=results.txt" ` +
+    `in ns-3.49 with 5G-LENA v5.3. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});

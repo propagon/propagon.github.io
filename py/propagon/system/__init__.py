@@ -142,6 +142,19 @@ as measurements arrive (:meth:`RadioTwin.update`: per-receiver kriging of the
 residuals; new receivers join from their first measurements); radio maps and
 RSS localization. :func:`load_powder` and :func:`fetch_powder` read the POWDER
 outdoor RSS dataset of the University of Utah (CC BY 4.0).
+
+System 3.0, module 4 (6G evaluation and ns-3): :mod:`propagon.system.imt2030`
+holds the IMT-2030 technical performance requirements as 3GPP TR 38.914
+lists them (:func:`requirements`, read from the TR by
+``tools/extract_38914.py``), its evaluation layouts (:func:`scenario_38914`),
+6G evaluation cases with 7 GHz and 4 GHz carriers and 128-port arrays
+(:data:`IMT2030_CASES`, :func:`evaluate_imt2030`), the TS 38.306 peak data
+rate (:func:`peak_rate`) and a scorecard of spectral efficiency, user data
+rate, area traffic capacity, peak rates, sensing and energy
+(:func:`scorecard`). :mod:`propagon.system.ns3` exports a Propagon network
+and its users to the ns-3 5G-LENA module (:func:`export_network`, with the
+C++ program from :func:`write_program`), reads ns-3's per-user results back
+(:func:`read_results`) and compares them with Propagon (:func:`compare`).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -198,9 +211,13 @@ from .energy import (CommonSignals, EnergyReport, NESEvaluation, PowerModel, com
 from . import ai_ran  # noqa: F401
 from .ai_ran import BeamPredictor, BeamResult, bm_case1, bm_case2, compare_38843, reference_38843  # noqa: F401
 
+from . import imt2030  # noqa: F401
+from .imt2030 import IMT2030_CASES, evaluate_imt2030, peak_rate, scorecard  # noqa: F401
+from . import ns3  # noqa: F401
+
 from . import scale  # noqa: F401
 from .scale import BatchedAbstraction, Campaign, job_seed, snapshot_throughput  # noqa: F401
 from . import twin  # noqa: F401
 from .twin import RadioTwin, RSSData, SurfaceModel, fetch_powder, load_powder  # noqa: F401
 
-__version__ = "2.3.0"
+__version__ = "3.0.0"
