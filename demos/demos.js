@@ -415,3 +415,20 @@ runner('sa-run', async () => {
   cdf('sa-c3', 'coupling_loss', 'Coupling loss (dB), case ' + r.case.n);
   cdf('sa-c4', 'sinr', 'Geometry SINR (dB), case ' + r.case.n);
 });
+
+runner('re-run', async () => {
+  const r = await pgCall('gpu_raytrace', { blocks: num('re-b'), sites: num('re-s'), res: num('re-n'), max_depth: num('re-d'), diffraction: $('re-f').value === '1', compare: $('re-k').value === '1' });
+  const k = [[r.triangles, 'triangles in the city'], [r.n_rx, 'outdoor locations'], [r.ms_bvh + ' ms', '2.4 engine, one site']];
+  if (r.ms_brute != null) k.push([r.ms_brute + ' ms', '2.3 engine, same site'], [(r.ms_brute / Math.max(1, r.ms_bvh)).toFixed(1) + 'x', 'faster'], [r.same_paths ? 'identical' : 'differ', 'paths, max gain diff ' + r.max_diff_db + ' dB']);
+  k.push([r.ms_many + ' ms', r.n_sites + ' sites in one trace_many'], [r.paths, 'paths in total'], [r.median_db + ' dB', 'median best-server gain'], ['v' + r.version, 'Propagon']);
+  kpi('re-kpi', k);
+  const pal = [[51, 140, 237], [251, 179, 21], [95, 211, 165], [255, 107, 107], [155, 140, 255], [231, 102, 36]].slice(0, r.n_sites);
+  const pts = { x: r.tx.map(t => t[0]), y: r.tx.map(t => t[1]), name: 'base stations (25 m masts)' };
+  heatmap($('re-c1'), { z: r.server, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', lo: 1, hi: r.n_sites, palette: pal, categories: r.tx.map((_, i) => 'site ' + (i + 1) + ' (' + r.per_site[i] + ')'), polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 400 });
+  heatmap($('re-c2'), { z: r.gain, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dB', polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 400 });
+  if (r.pair) {
+    const lo = Math.min(...r.pair.old), hi = Math.max(...r.pair.old);
+    lineChart($('re-c3'), { xLabel: '2.3 engine (dB)', yLabel: '2.4 engine (dB)', unit: 'dB', series: [{ name: 'one location', x: r.pair.old, y: r.pair.new, scatter: true }, { name: 'equal', x: [lo, hi], y: [lo, hi], dash: true, color: '#e76624' }] });
+  } else $('re-c3').innerHTML = '<p class="note">Set "Compare with 2.3" to yes to trace the first site with both engines.</p>';
+  if (r.cdf) lineChart($('re-c4'), { xLabel: 'Best-server path gain (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1], series: [{ name: r.n_sites + ' sites', x: r.cdf.g, y: r.cdf.q }] });
+});

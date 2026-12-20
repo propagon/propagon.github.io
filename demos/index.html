@@ -339,6 +339,34 @@
   </section>
 
 
+  <section class="demo" id="rtengine">
+    <div class="demo-head"><div><span class="cap">Release · v2.4 · ray-tracing engine</span><h2 style="margin-top:8px">The new ray-tracing engine, side by side with the old one</h2>
+      <p>Version 2.4 rebuilds the core of the ray tracer, the first step of the plan to match NVIDIA Sionna RT. Every ray query now goes through a bounding volume hierarchy (a tree of boxes around the buildings), all rays move through the tree together, and the same code runs on NumPy, PyTorch (CUDA, Apple MPS or CPU threads) or CuPy.
+      <ul>
+        <li><b>Same paths, less time:</b> this demo traces one street-grid city twice, with the 2.3 brute-force tests and with the 2.4 engine, and checks that both give exactly the same paths. In the browser (NumPy on one core) the gain on these small cities is modest, about 1.2 to 1.3 times. On a PC it is 1.8 to 2 times with NumPy and 3.4 to 5.6 times with PyTorch on CPU threads, and a 256-block city with diffraction drops from 67 s to 8 s.</li>
+        <li><b>Many base stations in one call:</b> <code>trace_many</code> launches the rays of all sites together and returns one set of paths per site. The map shows the best server and its path gain.</li>
+        <li>Your browser runs NumPy on one CPU core. On a PC with PyTorch, <code>pg.set_backend("torch", device="cuda")</code> moves the same queries to the GPU.</li>
+      </ul>Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>City blocks per side<input id="re-b" type="number" value="8" min="2" max="10" step="1"></label>
+      <label>Base stations<input id="re-s" type="number" value="3" min="1" max="6" step="1"></label>
+      <label>Map points per side<input id="re-n" type="number" value="24" min="12" max="40" step="2"></label>
+      <label>Reflections<select id="re-d"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+      <label>Diffraction<select id="re-f"><option value="1" selected>on</option><option value="0">off</option></select></label>
+      <label>Compare with 2.3<select id="re-k"><option value="1" selected>yes</option><option value="0">no</option></select></label>
+      <button class="btn" type="button" id="re-run">Run</button>
+    </div>
+    <div class="kpis" id="re-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Best server per location (all sites traced in one call)</h4><div id="re-c1"></div></div>
+      <div class="card"><h4>Best-server path gain</h4><div id="re-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain per location, first site: 2.3 engine against 2.4 engine</h4><div id="re-c3"></div></div>
+      <div class="card"><h4>Best-server path gain (CDF)</h4><div id="re-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="terrain">
     <div class="demo-head"><div><span class="cap">Module · 2.0 · materials and terrain</span><h2 style="margin-top:8px">Hills, walls and windows</h2>
       <p>The third 2.0 module adds the ground and what buildings are made of. Propagon reads elevation for any place on Earth and knows the full ITU-R P.2040-4 material table:

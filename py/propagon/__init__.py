@@ -31,6 +31,7 @@ from .network import Layout  # noqa: F401
 from . import analysis, calibration_36873, mesh, ntn_calibration, orbit, raytrace, terrain  # noqa: F401
 from .terrain import Terrain, fetch_dem, read_geotiff  # noqa: F401
 from .raytrace import Paths, RayTracer  # noqa: F401
+from .rtcore import BVH  # noqa: F401
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
 from . import measurement  # noqa: F401
@@ -54,4 +55,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.3.0"
+__version__ = "2.4.0"

@@ -309,14 +309,15 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
                 raise ValueError("method='raytrace' needs a scene or a tracer")
             tracer = RayTracer(scene, **tracer_kw)
         cache = {}
+        positions = [_site_position(site, tracer.scene, heights) for site in sites]
+        uniq = {}
+        for pos in positions:
+            uniq.setdefault(tuple(np.round(pos, 6)), pos)
+        # all sites in one batch: their ray launches share the backend queries
+        for key, P in zip(uniq, tracer.trace_many(np.array(list(uniq.values())), pts[out_idx], fc)):
+            cache[key] = hm.apply(P) if hm is not None else P
         for s, site in enumerate(sites):
-            pos = _site_position(site, tracer.scene, heights)
-            key = tuple(np.round(pos, 6))
-            if key not in cache:
-                cache[key] = tracer.trace(pos, pts[out_idx], fc)
-                if hm is not None:
-                    cache[key] = hm.apply(cache[key])
-            P = cache[key]
+            P = cache[tuple(np.round(positions[s], 6))]
             pg_ = P.path_gain(tx_pol)                                      # (N, P)
             if site.antenna is not None:
                 g = site.antenna_gain_db(np.where(P.valid[..., None], P.dod, np.array([1.0, 0, 0])), fc)

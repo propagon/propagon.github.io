@@ -35,7 +35,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Ray tracer</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
 <div class="dgroup"><p>Getting started</p>
 <a href="../">Overview</a>
@@ -73,6 +73,7 @@
 <div class="dgroup"><p>Site-specific channels</p>
 <a href="../site-maps/">3D site maps</a>
 <a href="../ray-tracing/" aria-current="page">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
 <a href="../terrain/">Materials and terrain</a>
 <a href="../coverage/">Coverage and site planning</a>
 <a href="../hybrid/">Hybrid channels</a>
@@ -117,18 +118,18 @@ paths.gain_db(); paths.delay_spread(); paths.los(); paths.summary()
 ch = paths.to_channel(tx_array=pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp"),
                       rx_index=[0])[0]          # a Channel: frequency_response, impulse_response
 cov = rt.coverage([12, -20, 25], x, y, z=1.5, fc=28e9)   # gain, LOS, path count, delay spread maps
-pg.set_backend("torch", device="cuda")          # blockage tests on the GPU</code></pre>
+pg.set_backend("torch", device="cuda")          # ray queries on the GPU (2.4 engine)</code></pre>
       <ul>
         <li><strong>Reflections.</strong> Exact image method on walls, roofs, mesh faces and the ground, with every segment checked for blockage. All faces are tried for single bounces. Sequences of two or three bounces come from a shoot-and-bounce launch, plus every wall-ground pair. Fresnel coefficients come from the face material (ITU-R P.2040 eq. 31-32), split into TE and TM.</li>
         <li><strong>Diffraction.</strong> Uniform theory of diffraction (Kouyoumjian and Pathak) with Luebbers' coefficients for lossy wedges, on convex building corners and roof edges, single diffraction.</li>
         <li><strong>Scattering.</strong> Wall tiles re-radiate S² of the incident power with a Lambertian pattern (Degli-Esposti et al. 2007, S = 0.4 by default), and specular reflections lose the same share.</li>
-        <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree.</li>
+        <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree. Since 2.4 every ray query runs on a BVH engine, checked against NVIDIA Sionna RT: see <a href="../gpu-ray-tracing/">Ray-tracing engine and GPU</a>.</li>
         <li><strong>Limits.</strong> One diffraction per path and no mixed reflection-diffraction paths, so deep shadows behind tall buildings can lack paths. The hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
       <p>See the <a href="../../demos/#raytrace">ray tracing demo</a>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/ray-tracing.html">Edit this page on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../site-maps/"><span>Previous</span>3D site maps</a><a class="next" href="../terrain/"><span>Next</span>Materials and terrain</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../site-maps/"><span>Previous</span>3D site maps</a><a class="next" href="../gpu-ray-tracing/"><span>Next</span>Ray-tracing engine</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"></nav>
 </div>
