@@ -465,7 +465,8 @@ class RadioMap:
 
 def radio_map(sites, surface: MapSurface, fc: float = 3.5e9, scene=None, tracer=None, precoders=None,
               rx_antenna=None, coherent: bool = False, bandwidth: float = 20e6, noise_figure_db: float = 7.0,
-              chunk: int = 2000, **tracer_kw) -> RadioMap:
+              chunk: int = 2000, method: str = "paths", samples: int = 2_000_000, engine: str = "auto",
+              **tracer_kw) -> RadioMap:
     """Ray-traced radio map of ``sites`` (:class:`propagon.coverage.Site`, a list
     of them, or ``(S, 3)`` positions of isotropic 46 dBm transmitters) on
     ``surface``.
@@ -479,7 +480,17 @@ def radio_map(sites, surface: MapSurface, fc: float = 3.5e9, scene=None, tracer=
     0)); ``None`` collects both polarizations isotropically. ``coherent`` adds
     the paths with their carrier phase (small-scale fading) instead of their
     powers. On surfaces with ``samples`` the gain is the mean over each cell's
-    points."""
+    points.
+
+    ``method="paths"`` (default) traces the exact paths to every point.
+    ``method="sbr"`` shoots ``samples`` rays per site instead and adds the
+    power of every ray that crosses a cell (shoot and bounce, see
+    :mod:`propagon.sbr`): the mean gain over each cell, with Monte Carlo
+    noise, at a cost that does not grow with the number of cells. It follows
+    line of sight, reflections (``max_depth``) and wall crossings
+    (``refraction=True``), on planar and flat ground grids and meshes;
+    ``coherent`` and terrain need ``"paths"``. ``engine``: ``"numba"`` (all
+    cores, ``pip install propagon[fast]``), ``"numpy"`` or ``"auto"``."""
     from .coverage import Site
     from .raytrace import RayTracer
 
@@ -499,6 +510,11 @@ def radio_map(sites, surface: MapSurface, fc: float = 3.5e9, scene=None, tracer=
         precs = list(precoders)
         if len(precs) != S:
             raise ValueError("give one precoder entry per site")
+    if method not in ("paths", "sbr"):
+        raise ValueError("method is 'paths' or 'sbr'")
+    if method == "sbr":
+        return _radio_map_sbr(sites, surface, fc, tracer, precs, rx_antenna, coherent, bandwidth, noise_figure_db,
+                              int(samples), engine)
     M = surface.n
     pts = surface.points if surface.samples is None else surface.samples.reshape(-1, 3)
     K = 1 if surface.samples is None else surface.samples.shape[1]
@@ -572,3 +588,19 @@ def radio_map(sites, surface: MapSurface, fc: float = 3.5e9, scene=None, tracer=
         gain[si, :nbeam] = full.reshape(nbeam, M, K).mean(-1)
     info = dict(n_traces=len(uniq), wavelength=lam, cell_samples=K)
     return RadioMap(surface, sites, float(fc), gain, nb, float(bandwidth), float(noise_figure_db), bool(coherent), info)
+
+
+def _radio_map_sbr(sites, surface, fc, tracer, precs, rx_antenna, coherent, bandwidth, noise_figure_db,
+                   samples, engine):
+    from .sbr import sbr_gains
+    if coherent:
+        raise ValueError("method='sbr' adds ray powers: coherent=True needs method='paths'")
+    S = len(sites)
+    acc = [sbr_gains(tracer, site, surface, fc, precoders=w, rx_antenna=rx_antenna, samples=samples, engine=engine)
+           for site, w in zip(sites, precs)]
+    nb = np.array([len(a) for a in acc], int)
+    gain = np.zeros((S, int(nb.max()), surface.n))
+    for si, a in enumerate(acc):
+        gain[si, :len(a)] = np.where(surface.valid, a, 0.0)
+    info = dict(method="sbr", samples=samples, wavelength=wavelength(fc), cell_samples=1)
+    return RadioMap(surface, sites, float(fc), gain, nb, float(bandwidth), float(noise_figure_db), False, info)

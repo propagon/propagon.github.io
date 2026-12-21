@@ -2381,3 +2381,57 @@ def radar_targets(target="car", fc_ghz=77.0, speed_kmh=50.0, max_depth=1):
                 triangles=int(e.info.get("triangles", 0) or 0), points=int(len(e.info.get("scattering_points", []))), v_max_dop=round(2 * v / lam, 1),
                 total_db=round(float(10 * np.log10(g[ok].sum())), 1) if ok.any() else None,
                 peak_rcs=round(float(np.nanmax(vv)), 1), median_rcs=round(float(np.nanmedian(vv)), 1))
+
+
+def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
+    """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
+    ray-traced image of the city (with the map or the paths drawn in it)."""
+    import base64
+    import os
+    import tempfile
+    import time
+    from propagon import radiomap as rm
+    from propagon import imaging as rnd
+    from propagon.coverage import Site
+    warnings.simplefilter("ignore")
+    fc = 3.5e9
+    city = _sv_city(True)
+    tx = np.array([-42.0, -42.0, 10.0])
+    rx = np.array([[40.0, -40.0, 1.5], [20.0, -42.0, 1.5], [-42.0, 30.0, 1.5], [-10.0, -40.0, 1.5]])
+    before = pg.RayTracer(city, max_depth=2).trace(tx, rx, fc)
+    if absorber:
+        city.add_object(pg.objects.box(name="absorber wall", position=(0.0, -40.0, 0.0), length=0.5, width=12.0,
+                                       height=8.0, material="absorber"))
+    rt = pg.RayTracer(city, max_depth=2)
+    t0 = time.perf_counter()
+    paths = rt.trace(tx, rx, fc)
+    ms_paths = round(1e3 * (time.perf_counter() - t0))
+    x = np.arange(-110.0, 110.1, 4.0)
+    street = rm.ground(x, x, 1.5, city)
+    t0 = time.perf_counter()
+    m = rm.radio_map([Site(tx)], street, fc, tracer=pg.RayTracer(city, max_depth=2, diffraction=False),
+                     method="sbr", samples=int(rays))
+    ms_map = round(1e3 * (time.perf_counter() - t0))
+    h = int(round(int(width) * 9 / 16))
+    cam = rnd.Camera.overview(city, azimuth_deg=float(azimuth), elevation_deg=float(elevation))
+    kw = dict(width=int(width), height=h, samples=1, ambient_occlusion=2, return_info=True)
+    t0 = time.perf_counter()
+    if view == "map":
+        img, info = rnd.render(city, cam, radio_map=m, transmitters=[tx], **kw)
+    elif view == "paths":
+        img, info = rnd.render(city, cam, paths=paths, **kw)
+    else:
+        img, info = rnd.render(city, cam, transmitters=[tx], receivers=rx, **kw)
+    ms_img = round(1e3 * (time.perf_counter() - t0))
+    f = os.path.join(tempfile.mkdtemp(), "city.png")
+    rnd.save_png(img, f)
+    png = base64.b64encode(open(f, "rb").read()).decode()
+    rss = m.metric("rss")[0] if m.metric("rss").ndim > 1 else m.metric("rss")
+    grid = np.where(street.valid & np.isfinite(rss), rss, np.nan).reshape(len(x), len(x))
+    polys = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+              _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in city.buildings]
+    return dict(version=pg.__version__, png=png, w=int(width), h=h, ms_map=ms_map, ms_img=ms_img, ms_paths=ms_paths,
+                rays=int(rays), cells=int(street.valid.sum()), coverage=round(100 * float(m.coverage("rss", -100.0)), 1),
+                before=[int(v) for v in before.valid.sum(1)], after=[int(v) for v in paths.valid.sum(1)],
+                x=_f(x, 1), z=[[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in grid],
+                polys=polys, kernels=bool(getattr(__import__("propagon.kernels", fromlist=["x"]), "HAVE_NUMBA", False)))

@@ -64,12 +64,21 @@
     {
      "feature": "Absorbing material",
      "sionna": "A perfect absorber that ends every path that hits it and casts a radio shadow.",
-     "propagon": "Not yet.",
-     "status": "missing",
-     "release": "Planned",
-     "check": "",
-     "note": "Sionna has a perfect-absorber material. Propagon can only approximate it with a very lossy material, which still reflects a little.",
-     "links": []
+     "propagon": "The <code>\"absorber\"</code> material ends every path that reflects on, diffracts on, scatters from or passes through it; read and written in Mitsuba XML (<code>absorber-radio-material</code>) and glTF.",
+     "status": "same",
+     "release": "v2.13.1",
+     "check": "City with an absorbing wall and kiosk: 588 of 589 paths the same, total gain 0.0001 dB apart (median).",
+     "note": "",
+     "links": [
+      [
+       "Docs",
+       "docs/images-and-fast-maps/"
+      ],
+      [
+       "Demo",
+       "demos/#images"
+      ]
+     ]
     },
     {
      "feature": "Path types",
@@ -106,14 +115,18 @@
     {
      "feature": "Speed of the ray tracer",
      "sionna": "Shoot-and-bounce on Mitsuba and Dr.Jit, on GPU or CPU.",
-     "propagon": "A BVH engine on NumPy, PyTorch (CUDA, Apple MPS, CPU) or CuPy, many transmitters in one call.",
-     "status": "partial",
-     "release": "v2.4",
-     "check": "On the same CPU: street canyon with cars, Propagon 0.2 s, Sionna 3.9 s. 5,760-triangle scene, Propagon 6.3 s, Sionna 3.5 s. Mixed diffraction paths, Propagon 27 s, Sionna 15 s.",
-     "note": "Sionna is faster on large scenes and on mixed diffraction paths. GPU speed has not been measured here.",
+     "propagon": "A BVH engine on NumPy, PyTorch (CUDA, Apple MPS, CPU) or CuPy, many transmitters in one call, and compiled ray queries on all CPU cores (<code>pip install propagon[fast]</code>).",
+     "status": "same",
+     "release": "v2.4, v2.13.1",
+     "check": "On the same CPU: 5,760-triangle scene, Propagon 1.9 s, Sionna 3.5 s. Mixed diffraction paths, Propagon 4.1 s, Sionna 14.1 s. Street canyon with cars, Propagon 0.2 s, Sionna 3.9 s.",
+     "note": "Propagon is now faster on every shared CPU check. GPU speed has not been measured here.",
      "links": [
       [
        "Docs",
+       "docs/images-and-fast-maps/"
+      ],
+      [
+       "GPU engine",
        "docs/gpu-ray-tracing/"
       ],
       [
@@ -157,19 +170,23 @@
     {
      "feature": "Radio maps",
      "sionna": "Maps on planes and on meshes, precoded transmitters, path gain, received power and SINR, best transmitter, sampling users from a map.",
-     "propagon": "All of them, plus facades floor by floor, roofs, routes, beam sweeps with the best beam per point, and receive patterns.",
+     "propagon": "All of them, plus facades floor by floor, roofs, routes, beam sweeps with the best beam per point, and receive patterns, and a shoot-and-bounce mode (<code>method=\"sbr\"</code>) whose cost does not grow with the number of cells.",
      "status": "partial",
-     "release": "v2.7",
-     "check": "Shared 400 m map: cell means 0.07 dB apart (median), 0.09 dB with a 4 by 4 precoded array.",
-     "note": "Sionna computes radio maps much faster: 0.5 s against 4 to 31 s for Propagon on the same map. A faster map mode is planned.",
+     "release": "v2.7, v2.13.1",
+     "check": "Shared 400 m map, shoot and bounce with 10 million rays: cells 0.02 dB apart (median), 0.03 dB with a 4 by 4 precoded array. Exact paths: 0.07 and 0.09 dB.",
+     "note": "Sionna's map solver is still about twice as fast on the same CPU: 0.47 s against 1.0 s for 10 million rays (31 s with exact paths before 2.13.1).",
      "links": [
       [
        "Docs",
        "docs/radio-maps/"
       ],
       [
+       "Fast maps",
+       "docs/images-and-fast-maps/"
+      ],
+      [
        "Demo",
-       "demos/#radiomaps"
+       "demos/#images"
       ]
      ]
     },
@@ -230,15 +247,19 @@
     {
      "feature": "Rendered images",
      "sionna": "Photo-realistic images and videos of scenes from a camera, with paths and radio maps.",
-     "propagon": "Not yet.",
-     "status": "missing",
-     "release": "Planned with the online viewer of the scenario library",
-     "check": "",
-     "note": "Sionna can render photo-realistic images from a camera. Propagon draws an interactive view in the browser only.",
+     "propagon": "<code>pg.render</code>: ray-traced images from a camera with sunlight, shadows, sky light, ambient occlusion and haze, radio maps on their surfaces and paths coloured by kind, written as PNG.",
+     "status": "partial",
+     "release": "v2.13.1",
+     "check": "Same content as Sionna's images: scene, paths and radio maps from any camera.",
+     "note": "Sionna renders with a full path tracer (Mitsuba) and global illumination and can make videos; Propagon casts rays with direct sunlight and sky light and draws single frames.",
      "links": [
       [
-       "Roadmap",
-       "#next"
+       "Docs",
+       "docs/images-and-fast-maps/"
+      ],
+      [
+       "Demo",
+       "demos/#images"
       ]
      ]
     }

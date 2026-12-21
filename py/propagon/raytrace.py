@@ -191,6 +191,11 @@ def _canon_normal(n):
     return n * np.where(s == 0, 1, s)[:, None]
 
 
+def _kernels_on():
+    from . import rtcore
+    return rtcore._use_kernels() and get_backend().name == "numpy"
+
+
 @dataclass
 class _Faces:
     normal: np.ndarray        # (F, 3) unit
@@ -1573,6 +1578,24 @@ class RayTracer:
             self._edge_fan_cache = fan
         return self._edge_fan_cache
 
+    def _edge_prefilter(self, tx, rx, cc, per_rx):
+        """Compiled geometry test of edge candidates (the same tests as the
+        array code below, which then runs only on the pairs that pass)."""
+        from . import kernels
+        F, E = self.faces, self.edges
+        key = (id(F), id(E))
+        if getattr(self, "_kfaces", (None,))[0] != key:
+            c = np.ascontiguousarray
+            self._kfaces = (key, (c(F.normal, float), c(F.offset, float), c(F.lo, float), c(F.hi, float),
+                                  c(F.tri, np.int64), c(self.tris, float)),
+                            (c(E.p0, float), c(E.e, float), c(E.length, float), c(E.n0, float), c(E.t0, float),
+                             c(E.n, float)))
+        _, fa, ea = self._kfaces
+        return kernels.edge_pairs_kernel(np.asarray(tx, float), np.ascontiguousarray(rx, float),
+                                         np.ascontiguousarray(cc, np.int64), bool(per_rx), *fa, *ea,
+                                         bool(self.diffraction_lit_region), float(self.scene.ground_z),
+                                         GROUND, NO_FACE)
+
     def _mixed_paths(self, tx, rx, fc, cands, point_kind, tiles=None, max_pairs: int = 1_000_000):
         """Paths TX -[reflection f]- X -[reflection g]- RX for candidate triples
         ``cands (K, 3)`` = (f, x, g): ``x`` an edge (``point_kind="edge"``) or a
@@ -1587,7 +1610,14 @@ class RayTracer:
         keep = []
         for c0 in range(0, len(cands), kc):
             cc = cands[c0:c0 + kc]
-            if per_rx:
+            if point_kind == "edge" and _kernels_on():
+                mk = self._edge_prefilter(tx, rx, cc, per_rx)
+                kk, rr = np.nonzero(mk)
+                if not len(kk):
+                    continue
+                pk = c0 + kk
+                pr = cc[kk, 3] if per_rx else rr
+            elif per_rx:
                 pk = np.arange(c0, c0 + len(cc))
                 pr = cc[:, 3]
             else:
@@ -2018,7 +2048,59 @@ class RayTracer:
                                                      n_faces=len(self.faces.normal),
                                                      n_edges=len(self.edges.length)))
 
+    def _absorbing_materials(self):
+        """Bool per scene material (and the ground, last) for perfect absorbers."""
+        mats = list(self.scene.materials) + [self.scene.ground_material]
+        return np.array([bool(getattr(m, "absorber", False)) for m in mats])
+
+    def _drop_absorbed(self, recs):
+        """Remove paths that meet a perfect absorber: a reflection, scattering,
+        diffraction or wall crossing on an absorbing material ends the path
+        (absorbers still block rays like any other geometry)."""
+        ab = self._absorbing_materials()
+        if not ab.any():
+            return recs
+        ab_face = np.r_[ab[self.faces.material], False] if len(self.faces.material) else np.zeros(1, bool)
+        ab_ground = bool(ab[-1])
+        out = []
+        for r in recs:
+            n = len(r["rx"])
+            if not n:
+                out.append(r)
+                continue
+            bad = np.zeros(n, bool)
+            f = np.asarray(r["faces"], int)
+            if f.size:
+                inter = r.get("inter")
+                if inter is None:
+                    code = {KIND_DIFFRACTION: INTER_DIFFRACTION, KIND_SCATTERING: INTER_SCATTERING}.get(
+                        int(r["kind"][0]), INTER_REFLECTION)
+                    inter = np.full(f.shape, code)
+                refl = inter == INTER_REFLECTION
+                fi = np.where(refl & (f >= 0) & (f < len(ab_face) - 1), f, len(ab_face) - 1)
+                bad |= (refl & ab_face[fi]).any(1)
+                if ab_ground:
+                    bad |= (refl & (f == GROUND)).any(1)
+                dif = (inter == INTER_DIFFRACTION) & (f >= 0)
+                if dif.any() and len(self.edges.length):
+                    e = np.clip(f, 0, len(self.edges.length) - 1)
+                    m0, mn = self.edges.mat0[e], self.edges.matn[e]
+                    hit = ab[np.where(m0 >= 0, m0, -1)] | ab[np.where(mn >= 0, mn, -1)]
+                    bad |= (dif & hit).any(1)
+            if "tiles" in r and np.size(r["tiles"]):
+                tmat = self._tiles()[3]
+                t = np.asarray(r["tiles"], int)
+                ok = t >= 0
+                tm = np.where(ok, tmat[np.clip(t, 0, max(len(tmat) - 1, 0))] if len(tmat) else -1, -1)
+                bad |= (ok & ab[np.where(tm >= 0, tm, -1)] & (tm >= 0)).any(1)
+            if "cross" in r and np.size(r["cross"]):
+                c = np.asarray(r["cross"], int).reshape(n, -1)
+                bad |= ((c >= 0) & ab_face[np.where(c >= 0, c, len(ab_face) - 1)]).any(1)
+            out.append(_select(r, ~bad) if bad.any() else r)
+        return out
+
     def _assemble(self, tx, rx, fc, recs, info):
+        recs = [r for r in self._drop_absorbed(recs) if r is not None and len(r["rx"])]
         N = len(rx)
         D = max(self.max_depth, 1)
         if not recs:

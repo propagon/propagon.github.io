@@ -491,6 +491,17 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+runner('im-run', async () => {
+  const r = await pgCall('images_and_maps', { view: $('im-v').value, absorber: $('im-a').value === '1', rays: Number($('im-n').value),
+    azimuth: num('im-az'), elevation: num('im-el'), width: Number($('im-w').value) });
+  $('im-img').src = 'data:image/png;base64,' + r.png;
+  const lost = r.before.reduce((a, b) => a + b, 0) - r.after.reduce((a, b) => a + b, 0);
+  kpi('im-kpi', [[r.w + ' x ' + r.h, 'image (pixels)'], [r.ms_img + ' ms', 'image'], [r.rays.toLocaleString('en-US'), 'rays for the map'], [r.ms_map + ' ms', 'radio map'],
+    [r.cells, 'street cells'], [r.coverage + ' %', 'cells above -100 dBm'], [lost, 'paths removed by the absorber (4 users)'], ['v' + r.version, 'Propagon']]);
+  heatmap($('im-c1'), { z: r.z, x: r.x, y: r.x, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dBm', polys: r.polys,
+    points: { x: [-42], y: [-42], name: 'transmitter (10 m)' }, nullLabel: 'inside a building or no ray', height: 400 });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

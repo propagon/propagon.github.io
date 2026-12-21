@@ -44,6 +44,7 @@ from . import sceneio  # noqa: F401  (2.9)
 from .sceneio import load_scene, save_scene  # noqa: F401
 from . import viewer  # noqa: F401  (2.9)
 from .viewer import show  # noqa: F401
+from .imaging import Camera, render, save_png  # noqa: F401  (2.13.1)
 from . import radar  # noqa: F401  (2.9)
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
@@ -68,4 +69,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.13.0"
+__version__ = "2.13.1"

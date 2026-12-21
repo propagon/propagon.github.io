@@ -48,6 +48,7 @@ class Material:
     bands: tuple = ()            # extra (a, b, c, d, f_lo, f_hi) fits for other frequency ranges
     layers: tuple = ()           # ((material name or Material, thickness m), ...) of a layered wall
     source: str = ""
+    absorber: bool = False       # perfect absorber: ends every path that meets it (2.13.1)
 
     def _fit(self, fc: float):
         """Coefficients (a, b, c, d, lo, hi) of the band used at ``fc``."""
@@ -118,6 +119,10 @@ MATERIALS: dict[str, Material] = {m.name: m for m in (
     Material("very-dry-ground", 3.0, 0.0, 0.00015, 2.52, (1.0, 10.0)),
     Material("medium-dry-ground", 15.0, -0.1, 0.035, 1.63, (1.0, 10.0)),
     Material("wet-ground", 30.0, -0.4, 0.15, 1.30, (1.0, 10.0)),
+    # a perfect absorber: no reflection, transmission, diffraction or scattering;
+    # it only casts radio shadows (Sionna RT's absorber-radio-material)
+    Material("absorber", 1.0, 0.0, 0.0, 0.0, (0.001, 1000.0), thickness=0.0, absorber=True,
+             source="perfect absorber"),
 )}
 
 
