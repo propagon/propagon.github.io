@@ -60,7 +60,7 @@
         <tr><td>Link 3.1</td><td>PyTorch engine</td><td><span class="pill done">Done · Link 3.1</span></td><td>The core link blocks batched on the GPU and differentiable with the NumPy blocks' interface and results: mapping, OFDM, channels with TDL fading drawn on the device, detectors, pilot estimation, CRCs, LDPC (layered and flooding decoders with trainable min-sum factors), the DL-SCH chain, polar SCL; a batched coded-link simulator and a link that trains end to end. Bit-exact with Sionna PHY's LDPC encoder and the same error rates from its decoder</td><td><a href="#pt" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.2</td><td>More codes</td><td><span class="pill done">Done · Link 3.2</span></td><td>Convolutional codes (any rate 1/n polynomials, RSC, the LTE tail-biting code) with Viterbi and BCJR decoding; the LTE turbo code with its QPP interleaver and circular-buffer rate matching; BCH, Golay, Reed-Muller, Hamming and regular LDPC codes with ordered-statistics and ML decoding; belief propagation for any parity-check matrix with weights trained in PyTorch; polar belief propagation; EXIT charts. Bit-exact with Sionna PHY's convolutional and turbo encoders and the same decisions from its Viterbi, BCJR, turbo, OSD and BP decoders</td><td><a href="#fc" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.3</td><td>Iterative receivers</td><td><span class="pill done">Done · Link 3.3</span></td><td>Expectation-propagation and soft-input soft-output MMSE-PIC detection, ML with priors, iterative detection and decoding with a non-resetting 5G LDPC decoder, pilot interpolation for any grid (nearest, linear, time-averaged, LMMSE over frequency, time and antennas), superimposed pilots with a classical receiver and, in PyTorch, a learned power map with a neural receiver. The same LLRs as Sionna PHY's EP, MMSE-PIC and ML detectors and the same estimates from its interpolators</td><td><a href="#ir" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td><span class="pill plan">Next</span></td><td>Trainable constellations and autoencoders, raised-cosine and root-raised-cosine pulse shaping, windows and resampling, discrete channels and optical fibre</td><td></td></tr>
+        <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td><span class="pill done">Done · Link 3.4</span></td><td>Constellations of any shape (QAM, PAM, PSK, APSK, custom) with demapping under priors and shaping, trained in PyTorch by geometric shaping, probabilistic shaping or without a channel model; raised-cosine, root-raised-cosine and sinc pulses with windows, matched filtering, resampling, PSD and ACLR, trainable taps; binary symmetric, Z, erasure and memoryless channels with LLRs and capacities, differentiable; the optical fibre by the split-step Fourier method (dispersion, Kerr nonlinearity, Manakov, Raman), EDFAs, dispersion compensation and digital back-propagation, learned with few steps per span</td><td><a href="#ee" style="text-decoration:underline">Demo</a></td></tr>
       </tbody></table></div>
   </section>
 
@@ -742,10 +742,44 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="ir-tab"></div>
   </section>
 
+  <section class="demo" id="ee">
+    <div class="demo-head"><div><span class="cap">Matching Sionna · End-to-end learning and other channels · Link 3.4</span><h2 style="margin-top:8px">Learned constellations, pulses, fibre</h2>
+      <p>Link 3.4 completes the match with Sionna PHY: pulse shaping with raised-cosine and root-raised-cosine filters, windows and resampling, the binary channels used in coding theory, the optical fibre with its amplifiers, and constellations of any shape, trained end to end with the PyTorch engine. The first four views run live in your browser on the real <code>propagon.link</code> code; the trained results and the comparison with Sionna were computed with PyTorch. Choose what to see:
+      <ul>
+        <li><b>Pulse shaping:</b> the eye after the transmit (and matched) filter, the spectrum with and without a window, the leakage and the residual ISI.</li>
+        <li><b>Binary channels:</b> a rate-1/2 5G LDPC code over the binary symmetric, Z and erasure channels against the capacity limit.</li>
+        <li><b>Fibre:</b> 16-QAM at 32 GBd over spans of 80 km with amplifiers: dispersion compensation against digital back-propagation, over launch power.</li>
+        <li><b>Constellations:</b> mutual information and the bit-metric decoding rate of PSK, QAM and APSK on noise.</li>
+        <li><b>Learned constellations:</b> geometric shaping, probabilistic shaping, and a transmitter trained without a channel model.</li>
+        <li><b>Learned fibre receiver:</b> digital back-propagation with one or two steps per span whose parameters were trained.</li>
+        <li><b>Against Sionna:</b> the same inputs through Sionna PHY and Propagon.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Show<select id="ee-what"><option value="pulse" selected>Pulse shaping</option><option value="discrete">Binary channels</option><option value="fibre">Fibre</option><option value="const">Constellations</option><option value="learned">Learned constellations</option><option value="dbp">Learned fibre receiver</option><option value="sionna">Against Sionna</option></select></label>
+      <label data-ee="pulse">Pulse<select id="ee-kind"><option value="rrc" selected>Root raised cosine</option><option value="rc">Raised cosine</option><option value="sinc">Sinc</option></select></label>
+      <label data-ee="pulse">Roll-off<input id="ee-beta" type="number" value="0.22" min="0" max="1" step="0.01"></label>
+      <label data-ee="pulse">Span (symbols)<input id="ee-span" type="number" value="8" min="2" max="64" step="2"></label>
+      <label data-ee="pulse">Samples per symbol<input id="ee-sps" type="number" value="8" min="2" max="16" step="1"></label>
+      <label data-ee="pulse">Window<select id="ee-win"><option value="none" selected>None</option><option value="hann">Hann</option><option value="hamming">Hamming</option><option value="blackman">Blackman</option></select></label>
+      <label data-ee="discrete">Code blocks per point<input id="ee-blocks" type="number" value="24" min="8" max="400" step="8"></label>
+      <label data-ee="fibre">Spans of 80 km<input id="ee-spans" type="number" value="10" min="1" max="40" step="1"></label>
+      <label data-ee="fibre">Back-propagation steps per span<input id="ee-steps" type="number" value="8" min="1" max="40" step="1"></label>
+      <label data-ee="discrete fibre">Seed<input id="ee-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="ee-run">Run</button>
+    </div>
+    <div class="kpis" id="ee-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ee-t1">Eye diagram</h4><div id="ee-c1"></div></div>
+      <div class="card"><h4 id="ee-t2">Spectrum</h4><div id="ee-c2"></div></div>
+    </div>
+    <p class="tick" id="ee-note" style="margin-top:12px"></p>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="ee-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
-      <p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0, and the next release ships Link 3.3.0 with the PyTorch engine (<code>pip install propagon[torch]</code>), the codes of Link 3.2 and the iterative receivers of Link 3.3. Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
+      <p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0, and the next release ships Link 3.4.0 with the PyTorch engine (<code>pip install propagon[torch]</code>), the codes of Link 3.2, the iterative receivers of Link 3.3 and the learned constellations, pulses and fibre of Link 3.4. Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
 <pre><code>import propagon as pg
 from propagon import link as L
 
@@ -1296,6 +1330,42 @@ llr, h = L.superimposed_receive(y_grid, pilot_grid, 0.15, n0, "qpsk", Rf, Rt, n_
         <li><strong>Engine.</strong> EP, MMSE-PIC, ML with priors, IDD (with trainable feedback and state scales per pass) and every interpolator on tensors, equal to NumPy and differentiable.</li>
         <li><strong>Against Sionna PHY 2.2.1.</strong> EP LLRs within 2e-6, MMSE-PIC within 5e-12, ML with priors within 3e-14; nearest, linear and time-averaged interpolation within 2e-15 and the same LMMSE estimation error; IDD gains the same per pass, with lower error rates from Propagon's layered decoder; EP and MMSE-PIC 1.5 times faster on the CPU in the engine. The <a href="#ir">demo</a> shows the full comparison (choose "Against Sionna").</li>
         <li><strong>Checks.</strong> 16 tests: prior conversions, MMSE-PIC without prior equal to LMMSE, ML with priors against brute force, EP against LMMSE, the decoder state carrying over exactly, IDD against one-shot detection, each interpolator on known channels, LMMSE with its predicted error, the space-frequency filter, superimposed pilots end to end, and every engine block against NumPy with gradients.</li>
+      </ul>
+
+      <h3 id="use-ee">End-to-end learning and other channels (Link 3.4)</h3>
+<pre><code>import numpy as np
+from propagon.link import pulse, discrete, optical as O
+from propagon.link.constellations import Constellation, awgn_information, awgn_bmd_rate
+
+rrc = pulse.Filter.rrc(span=16, sps=4, beta=0.22, window="hann")   # also .rc, .sinc, or any taps
+tx = rrc(pulse.upsample(symbols, 4), "full")                        # pulse shaping
+rx = pulse.downsample(rrc(tx, "full", conjugate=True), 4, offset=rrc.length - 1)
+f, psd = pulse.empirical_psd(tx, oversampling=4); aclr = pulse.empirical_aclr(tx, 4)
+
+llr = discrete.bsc(bits, 0.05, rng, llr=True)                       # also z_channel, bec, bmc
+print(discrete.bsc_capacity(0.05), discrete.bmc_capacity(0.0, 0.2))
+
+span = O.SSFM(alpha=0.046, beta_2=-21.67, gamma=1.27, length=80, n_ssfm=40, sample_duration=15.6)
+amp = O.EDFA(g=np.exp(0.046 * 80), f=10 ** 0.5, dt=15.6e-12)
+y = O.link(x, [span], [amp], n_spans=10, rng=rng)                   # x in sqrt(W)
+z = O.dbp(y, span, n_spans=10, steps_per_span=4)                    # or O.cd_compensate(y, -21.67, 800, 15.6)
+
+c = Constellation.qam(4)                                             # .pam, .psk, .apsk, Constellation(points)
+llr = c.demap(c.map(bits) + noise, n0, prior=None)
+print(awgn_information(c, 10.0), awgn_bmd_rate(c, 10.0))
+
+from propagon.link.engine import e2e, optical as EO                 # PyTorch
+t = e2e.Constellation("16qam", center=True)                          # trainable points
+e2e.train_geometric(t, snr_db=10.0, steps=800)
+s = e2e.Constellation("64qam", probabilistic=True)                   # learned probabilities
+e2e.train_probabilistic(s, snr_db=12.0, steps=500)
+net = EO.LearnedDBP(-21.67, 1.27, 0.046, 80, n_spans=10, steps=1, sample_duration=15.6)</code></pre>
+      <ul>
+        <li><strong>Pulses.</strong> Raised cosine, root raised cosine and sinc with any span and oversampling (odd length, centred), Hann, Hamming, Blackman, Kaiser or custom windows, unit-energy normalisation, full / same / valid convolution, matched filtering, upsampling and downsampling, the frequency response, residual ISI, empirical PSD and ACLR; in the engine with trainable taps or window.</li>
+        <li><strong>Binary channels.</strong> Binary symmetric, Z, erasure and general memoryless channels with binary or bipolar inputs, flip probabilities per bit position and LLR outputs; capacities in closed form and for any binary memoryless channel; in the engine differentiable with respect to the bits and the probabilities.</li>
+        <li><strong>Fibre.</strong> The nonlinear Schroedinger and Manakov equations by the symmetric split-step Fourier method with fixed or adaptive steps, attenuation, dispersion, Kerr nonlinearity, distributed Raman amplification with noise and edge windows; EDFAs with ASE noise; multi-span links; dispersion compensation; digital back-propagation, and in the engine learned back-propagation with trainable steps.</li>
+        <li><strong>Constellations.</strong> QAM, PAM, PSK, APSK and custom points with labels, mapping, exact and max-log demapping with bit priors and symbol probabilities, mutual information and BMD rate on AWGN by quadrature; in the engine trainable points, geometric and probabilistic shaping, a neural demapper and transmitter training without a channel model.</li>
+        <li><strong>Against Sionna PHY 2.2.1.</strong> Raised-cosine and root-raised-cosine taps within 2e-8 (Sionna samples the times in single precision) and the same ACLR; convolution, resampling, PSD and ACLR within 1e-14; the same LLR values from the binary channels; the fibre within 5e-15 relative for fixed steps (also with a window and for Manakov), the same EDFA and Raman noise powers; QAM and PAM points and labels identical, demapping of custom points within 2e-14, also with priors. The fibre runs 1.4 times faster in the engine on a CPU. The <a href="#ee">demo</a> shows the full comparison (choose "Against Sionna").</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

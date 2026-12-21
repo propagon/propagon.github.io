@@ -205,19 +205,41 @@ Link 3.3, iterative receivers (the third Link release matching Sionna PHY):
   learn its feedback scales), the new interpolators in :func:`engine.interpolate`, and
   superimposed pilots with a learned power map and a neural receiver
   (:mod:`engine.superimposed`).
+
+Link 3.4, end-to-end learning and other channels (the last Link release matching Sionna PHY):
+
+* :mod:`~propagon.link.pulse` - raised-cosine, root-raised-cosine and sinc pulses,
+  :class:`pulse.Filter` with windows and matched filtering, upsampling, downsampling,
+  empirical PSD and ACLR;
+* :mod:`~propagon.link.discrete` - binary symmetric, Z, erasure and general binary memoryless
+  channels with LLR outputs and their capacities;
+* :mod:`~propagon.link.optical` - the fibre (split-step Fourier: attenuation, dispersion, Kerr
+  nonlinearity, Manakov, Raman amplification), EDFAs, multi-span links, dispersion
+  compensation and digital back-propagation;
+* :mod:`~propagon.link.constellations` - :class:`Constellation` for any points (QAM, PAM, PSK,
+  APSK, custom), mapping, demapping with priors and shaping, AWGN mutual information and BMD
+  rate;
+* in the engine: trainable filters, differentiable discrete channels, the fibre and learned
+  digital back-propagation (:class:`engine.optical.LearnedDBP`), and trainable constellations
+  with geometric shaping, probabilistic shaping and training without a channel model
+  (:mod:`engine.e2e`).
 """
-__version__ = "3.3.0"
+__version__ = "3.4.0"
 
 from . import (  # noqa: F401
                          abstraction,
                          adaptation,
                          bp,
+                         constellations,
                          conv,
+                         discrete,
                          exitchart,
                          interleaving,
                          iterative,
                          linear,
+                         optical,
                          pilots,
+                         pulse,
                          turbo,
                          conformance,
                          impairments,
@@ -236,6 +258,7 @@ from .iterative import (  # noqa: F401
                          ml_detect,
                          mmse_pic_detect,
 )
+from .constellations import Constellation, awgn_bmd_rate, awgn_information  # noqa: F401
 from .pilots import (  # noqa: F401
                          PilotPattern,
                          superimpose,

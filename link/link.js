@@ -2062,3 +2062,148 @@ runner('ir-run', async () => {
   else if (w === 'interp') irInterp(r);
   else { irSip(r); $('ir-note').textContent = `Two pilot symbols take 2 of 14 resource elements, so at most 12/14 of the 2 bits of QPSK (1.71 bits per resource element) get through; superimposed pilots take ${Math.round(r.alpha * 100)} % of the energy of every resource element instead, so all 14 carry data and the ceiling is 2 bits. Both receivers use LMMSE smoothing with the TDL-C and Jakes covariances; the superimposed receiver cancels the pilots, equalises and, in later rounds, adds its soft data decisions to the known part of the signal and estimates again. From about 5 dB the superimposed pilots deliver more, at any speed; at low SNR the data interferes too much with the estimate and the data-aided rounds can hurt. ${r.blocks} slots per point: the curves are noisy because each slot draws a new fading channel.`; }
 });
+
+// --- Link 3.4: end-to-end learning and other channels (#ee) -------------------------------------
+let EE = null;
+const eeData = async () => EE || (EE = await (await fetch('e2e.json', { cache: 'no-cache' })).json());
+const EE_COL = { cd: '#9aa3ae', dbp1: '#fbb315', dbp2: '#e76624', dbpk: '#00a888', dbp40: '#00a888', ldbp1: '#338ced', ldbp2: '#ffffff',
+  bsc: '#338ced', z: '#e76624', bec: '#00a888', '8psk': '#fbb315', '16qam': '#338ced', '16apsk': '#e76624', '64qam': '#00a888' };
+const EE_LIVE = ['pulse', 'discrete', 'fibre', 'const'];
+const eeShow = () => { const w = $('ee-what').value;
+  document.querySelectorAll('[data-ee]').forEach(e => e.style.display = e.dataset.ee.split(' ').includes(w) ? '' : 'none');
+  $('ee-run').textContent = EE_LIVE.includes(w) ? 'Run' : 'Show'; };
+$('ee-what').addEventListener('change', () => { eeShow(); if (!EE_LIVE.includes($('ee-what').value)) $('ee-run').click(); });
+eeShow();
+
+function eePulse(r) {
+  const nm = { rrc: 'root raised cosine', rc: 'raised cosine', sinc: 'sinc' }[$('ee-kind').value];
+  kpi('ee-kpi', [[r.aclr_db + ' dB', 'ACLR, power outside the symbol rate'], [r.stop_db + ' dB', 'power beyond twice the Nyquist band (|f| > 1/T)'],
+    [r.isi_db != null ? r.isi_db + ' dB' : '-', 'residual ISI with the matched filter'], [r.length, 'taps'], ['Link ' + r.version, 'Propagon Link']]);
+  const X = [], Y = [];
+  r.eye.forEach(seg => { seg.forEach((v, j) => { X.push(r.eye_t[j]); Y.push(v); }); X.push(NaN); Y.push(NaN); });
+  $('ee-t1').textContent = `Eye diagram of one axis of 16-QAM after the ${nm}` + ($('ee-kind').value === 'rrc' ? ' and its matched filter' : '');
+  lineChart($('ee-c1'), { xLabel: 'Time (symbols)', yLabel: 'Amplitude', series: [{ name: 'eye', x: X.map(v => isFinite(v) ? v : 0), y: Y, color: '#338ced' }] });
+  $('ee-t2').textContent = 'Magnitude response (dB), with and without the window';
+  const S = [{ name: 'without window', x: r.f, y: r.H0, color: '#9aa3ae', dash: true }];
+  if ($('ee-win').value !== 'none') S.push({ name: $('ee-win').value + ' window', x: r.f, y: r.H, color: '#00a888' });
+  lineChart($('ee-c2'), { xLabel: 'Frequency (symbol rates)', yLabel: 'dB', yRange: [-120, 3], series: S });
+  $('ee-note').textContent = 'A window shortens the tails a finite span cuts off, so the far sidelobes drop sharply, but it bends the pulse away from Nyquist, so the residual inter-symbol interference rises. A root raised cosine reaches zero ISI only with its matched filter and an infinite span; the ACLR counts everything outside [-1/2T, 1/2T], so most of it is the roll-off itself.';
+  $('ee-tab').innerHTML = ntTable(['', 'ACLR', 'Beyond 1/T', 'Residual ISI'], [['without window', r.aclr0_db + ' dB', r.stop0_db + ' dB', r.isi0_db != null ? r.isi0_db + ' dB' : '-'],
+    ['with ' + $('ee-win').value, r.aclr_db + ' dB', r.stop_db + ' dB', r.isi_db != null ? r.isi_db + ' dB' : '-']]);
+}
+
+function eeDiscrete(r) {
+  const nm = { bsc: 'binary symmetric', z: 'Z-channel', bec: 'erasure' };
+  kpi('ee-kpi', [...['bsc', 'z', 'bec'].map(k => [r[k].p10 != null ? r[k].p10.toFixed(3) : '-', `${nm[k]}: p at 10 % BLER (limit ${r[k].limit})`]), [r.ms + ' ms', 'run time']]);
+  $('ee-t1').textContent = `Block error rate, 5G LDPC k = ${r.k}, n = ${r.n}, ${r.blocks} blocks per point`;
+  lineChart($('ee-c1'), { xLabel: 'Flip or erasure probability p', yLabel: 'BLER', yLog: true, yRange: [Math.max(1e-3, 0.5 / r.blocks), 1],
+    series: ['bsc', 'z', 'bec'].map(k => ({ name: nm[k], ...irPos(r[k].p, r[k].bler), color: EE_COL[k], markers: true })) });
+  $('ee-t2').textContent = 'Capacity (bits per channel use) and the code rate 1/2';
+  lineChart($('ee-c2'), { xLabel: 'p', yLabel: 'bits', yRange: [0, 1.02], series: [...['bsc', 'z', 'bec'].map(k => ({ name: nm[k], x: r.cap.p, y: r.cap[k], color: EE_COL[k] })),
+    { name: 'rate 1/2', x: [0, 0.5], y: [0.5, 0.5], color: '#9aa3ae', dash: true }] });
+  $('ee-note').textContent = 'The LLRs come straight from each channel (ln P(x=0|y)/P(x=1|y), equal inputs): +-ln((1-p)/p) on the BSC; on the Z-channel a received 1 is certain and a 0 is weak; on the erasure channel a bit is certain or unknown. The limit is the p at which the capacity falls to the code rate 1/2; a 576-bit code reaches 10 % BLER at about 80 % of it.';
+  $('ee-tab').innerHTML = ntTable(['Channel', 'p at 10 % BLER', 'Capacity limit for rate 1/2'], ['bsc', 'z', 'bec'].map(k => [nm[k], r[k].p10 != null ? r[k].p10.toFixed(3) : '-', r[k].limit]));
+}
+
+async function eeFibre(r) {
+  const best = Math.max(...r.snr.cd), bk = Math.max(...r.snr.dbpk);
+  kpi('ee-kpi', [[best.toFixed(1) + ' dB', 'best SNR, dispersion compensation'], [Math.max(...r.snr.dbp1).toFixed(1) + ' dB', 'best SNR, DBP 1 step per span'],
+    [bk.toFixed(1) + ' dB', `best SNR, DBP ${r.steps} steps per span`], [r.ms + ' ms', 'run time']]);
+  $('ee-t1').textContent = `Effective SNR after ${r.spans} x 80 km, 16-QAM at 32 GBd, EDFA noise figure 5 dB`;
+  lineChart($('ee-c1'), { xLabel: 'Launch power (dBm)', yLabel: 'SNR (dB)', series: [
+    { name: 'dispersion compensation', x: r.dbm, y: r.snr.cd, color: EE_COL.cd, markers: true },
+    { name: 'DBP, 1 step per span', x: r.dbm, y: r.snr.dbp1, color: EE_COL.dbp1, markers: true },
+    { name: `DBP, ${r.steps} steps per span`, x: r.dbm, y: r.snr.dbpk, color: EE_COL.dbpk, markers: true }] });
+  const top = r.dbm[r.dbm.length - 1], sc = r.scatter[String(top)] || r.scatter[Object.keys(r.scatter).pop()];
+  $('ee-t2').textContent = `Received symbols at ${top} dBm`;
+  lineChart($('ee-c2'), { xLabel: 'In-phase', yLabel: 'Quadrature', directLabels: false, series: [{ name: 'dispersion compensation', x: sc.cd.x, y: sc.cd.y, scatter: true, color: EE_COL.cd },
+    { name: `DBP, ${r.steps} steps`, x: sc.dbpk.x, y: sc.dbpk.y, scatter: true, color: EE_COL.dbpk }] });
+  $('ee-note').textContent = 'The fibre is simulated by the split-step Fourier method with 20 steps per span. Dispersion compensation undoes only the linear part, so above about 0 dBm the Kerr nonlinearity takes over and the SNR falls; digital back-propagation runs the fibre backwards and undoes the nonlinearity too, up to the noise the amplifiers added. With one step per span it gains little; the learned version (choose "Learned fibre receiver") gets as much as ordinary DBP with twice the steps.';
+  $('ee-tab').innerHTML = ntTable(['Launch power (dBm)', 'Dispersion compensation', 'DBP, 1 step per span', `DBP, ${r.steps} steps per span`],
+    r.dbm.map((d, i) => [d, r.snr.cd[i] + ' dB', r.snr.dbp1[i] + ' dB', r.snr.dbpk[i] + ' dB']));
+}
+
+function eeConst(r) {
+  const at = (row, s) => row.mi[r.snr.indexOf(s)];
+  kpi('ee-kpi', r.rows.map(x => [at(x, 10).toFixed(2), `${x.name}, bits at 10 dB (MI)`]));
+  $('ee-t1').textContent = 'Mutual information (solid) and BMD rate (dashed) on AWGN';
+  const S = [{ name: 'capacity', x: r.snr, y: r.cap, color: '#9aa3ae', dash: true }];
+  r.rows.forEach(x => { S.push({ name: x.name, x: r.snr, y: x.mi, color: EE_COL[x.id] }); S.push({ name: x.name + ', BMD', x: r.snr, y: x.bmd, color: EE_COL[x.id], dash: true, hideLegend: true }); });
+  lineChart($('ee-c1'), { xLabel: 'SNR (dB)', yLabel: 'bits per symbol', series: S, directLabels: false });
+  $('ee-t2').textContent = 'The points (16-APSK and 16-QAM)';
+  const a = r.rows.find(x => x.id === '16apsk'), q = r.rows.find(x => x.id === '16qam');
+  lineChart($('ee-c2'), { xLabel: 'In-phase', yLabel: 'Quadrature', directLabels: false, series: [{ name: '16-QAM', x: q.x, y: q.y, scatter: true, color: EE_COL['16qam'] }, { name: '16-APSK', x: a.x, y: a.y, scatter: true, color: EE_COL['16apsk'] }] });
+  $('ee-note').textContent = 'Mutual information is what any receiver could get from the points; the BMD rate is what a receiver gets that decodes the bits one by one (as an LDPC decoder does), so it also depends on the labelling. QAM with Gray labels loses almost nothing; the APSK labels here count the rings in order, not as DVB-S2 does, so its BMD rate falls below its mutual information at low SNR. Both computed by Gauss-Hermite quadrature, not by simulation.';
+  $('ee-tab').innerHTML = ntTable(['SNR (dB)', ...r.rows.map(x => x.name + ' MI / BMD')], r.snr.map((s, i) => [s, ...r.rows.map(x => x.mi[i].toFixed(3) + ' / ' + x.bmd[i].toFixed(3))]));
+}
+
+async function eeLearned() {
+  const d = await eeData();
+  const g = d.train.geometric, ps = d.train.probabilistic, rl = d.train.rl;
+  const g16 = g.find(x => x.q === 4 && x.snr_db === 10 && !x.random_start);
+  const gain = x => (x.bmd - x.bmd_ref).toFixed(3);
+  kpi('ee-kpi', [['+' + gain(g16), 'bits, 16 learned points against 16-QAM at 10 dB'], ['+' + (ps[2].bmd - ps[2].bmd_uniform).toFixed(3), 'bits, shaped 64-QAM against uniform at 12 dB'],
+    [(ps[2].capacity - ps[2].bmd).toFixed(3), 'bits left to capacity with shaping at 12 dB'], [rl.bmd_rl_exact_demapper.toFixed(3), 'bits at 10 dB, trained without a channel model'], ['PyTorch', 'trained offline']]);
+  $('ee-t1').textContent = '16 points learned at 10 dB, from 16-QAM (geometric shaping)';
+  const P = a => ({ x: a.map(p => p[0]), y: a.map(p => p[1]) });
+  lineChart($('ee-c1'), { xLabel: 'In-phase', yLabel: 'Quadrature', directLabels: false, series: [{ name: '16-QAM', ...P(g16.init), scatter: true, color: '#9aa3ae' },
+    { name: 'learned', ...P(g16.points), scatter: true, color: '#00a888' }, { name: 'learned without a channel model', ...P(rl.points_rl), scatter: true, color: '#e76624' }] });
+  $('ee-t2').textContent = 'BMD rate of 64-QAM with learned symbol probabilities (probabilistic shaping)';
+  lineChart($('ee-c2'), { xLabel: 'SNR (dB)', yLabel: 'bits per symbol', series: [{ name: 'capacity', x: ps.map(x => x.snr_db), y: ps.map(x => x.capacity), color: '#9aa3ae', dash: true },
+    { name: 'shaped 64-QAM', x: ps.map(x => x.snr_db), y: ps.map(x => x.bmd), color: '#00a888', markers: true },
+    { name: 'uniform 64-QAM', x: ps.map(x => x.snr_db), y: ps.map(x => x.bmd_uniform), color: '#338ced', markers: true }] });
+  $('ee-note').textContent = `Geometric shaping moves the points (and keeps unit energy) to maximise the BMD rate, the rate a bit-wise decoder can reach; the gains over QAM are small at 16 points and larger at 8 and 64 points. Probabilistic shaping keeps the 64-QAM grid and learns how often to send each point, through Gumbel-softmax sampling; it closes about half the gap to capacity. The third set of points was learned with the transmitter never seeing the channel's gradient: a policy gradient from the receiver's losses, so the channel could be hardware. All rates are computed exactly (quadrature) for the final points. A start from random points ends in a worse local optimum (${g.find(x => x.random_start).bmd.toFixed(3)} bits against ${g16.bmd_ref.toFixed(3)} for 16-QAM): start from a good constellation.`;
+  $('ee-tab').innerHTML = ntTable(['Points', 'SNR (dB)', 'Start', 'BMD rate, start', 'BMD rate, learned', 'Mutual information, learned', 'Capacity'],
+    g.map(x => [1 << x.q, x.snr_db, x.random_start ? 'random' : x.ref, x.bmd_ref.toFixed(4) + (x.random_start ? ' (16-QAM)' : ''), x.bmd.toFixed(4), x.mi.toFixed(4), x.capacity.toFixed(4)])
+      .concat(ps.map(x => ['64, shaped', x.snr_db, '64-QAM uniform', x.bmd_uniform.toFixed(4), x.bmd.toFixed(4), x.mi.toFixed(4), x.capacity.toFixed(4)])));
+}
+
+async function eeDbp() {
+  const f = (await eeData()).train.fibre, r = f.snr_db, mx = k => Math.max(...r[k]);
+  kpi('ee-kpi', [[mx('cd').toFixed(1) + ' dB', 'best SNR, dispersion compensation'], [mx('dbp1').toFixed(1) + ' dB', 'DBP, 1 step per span'],
+    [mx('ldbp1').toFixed(1) + ' dB', 'learned DBP, 1 step per span'], [mx('ldbp2').toFixed(1) + ' dB', 'learned DBP, 2 steps per span'], [mx('dbp40').toFixed(1) + ' dB', 'DBP, 40 steps per span']]);
+  $('ee-t1').textContent = 'Effective SNR over launch power, ' + f.setup.split(',')[0];
+  const N = { cd: 'dispersion compensation', dbp1: 'DBP, 1 step per span', dbp2: 'DBP, 2 steps per span', ldbp1: 'learned DBP, 1 step', ldbp2: 'learned DBP, 2 steps', dbp40: 'DBP, 40 steps per span' };
+  lineChart($('ee-c1'), { xLabel: 'Launch power (dBm)', yLabel: 'SNR (dB)', directLabels: false, series: Object.keys(N).map(k => ({ name: N[k], x: f.launch_dbm, y: r[k], color: EE_COL[k], markers: true, dash: k === 'dbp2' })) });
+  $('ee-t2').textContent = 'Gain over dispersion compensation (dB)';
+  lineChart($('ee-c2'), { xLabel: 'Launch power (dBm)', yLabel: 'dB', directLabels: false, series: ['dbp1', 'ldbp1', 'ldbp2', 'dbp40'].map(k => ({ name: N[k], x: f.launch_dbm, y: r[k].map((v, i) => v - r.cd[i]), color: EE_COL[k], markers: true })) });
+  $('ee-note').textContent = `${f.setup}. Learned DBP keeps the structure of back-propagation (a dispersion step, then a nonlinear phase step) but trains per step the step length, the nonlinear coefficient and a smooth phase correction across frequency, on the mean squared error to the sent signal, with the PyTorch engine (200 steps of 4 blocks per launch power). Learning one step per span is worth as much as doubling the steps of ordinary DBP, and at high power the learned versions gain several dB over ordinary DBP with the same steps. Many-step DBP stays ahead: with a single channel and little amplifier noise there is no nonlinear noise floor in this range, so undoing the fibre exactly keeps paying.`;
+  $('ee-tab').innerHTML = ntTable(['Launch power (dBm)', ...Object.values(N)], f.launch_dbm.map((d, i) => [d, ...Object.keys(N).map(k => r[k][i].toFixed(2) + ' dB')]));
+}
+
+async function eeSionna() {
+  const d = (await eeData()).sionna, p = d.pulse, q = d.discrete, o = d.optical, c = d.constellation;
+  const e = v => Number(v).toExponential(1);
+  kpi('ee-kpi', [[e(p.taps), 'filter taps, largest difference'], [e(o.fixed_50), 'fibre output, relative difference'], [e(c.custom_demap_exact), 'LLRs of custom points'], ['Sionna ' + d.sionna_version, 'compared with']]);
+  $('ee-t1').textContent = 'Noise variance of the amplifiers: Sionna, Propagon and the formula';
+  const nv = (k, lab) => ({ name: lab, x: [1, 2, 3], y: [o[k].sionna, o[k].propagon, o[k].theory].map(v => v / o[k].theory) });
+  lineChart($('ee-c1'), { xLabel: '1 = Sionna, 2 = Propagon, 3 = formula', yLabel: 'relative to the formula', yRange: [0.98, 1.02],
+    series: [{ ...nv('edfa_noise_var', 'EDFA'), color: '#338ced', markers: true }, { ...nv('raman_noise_var', 'Raman amplification'), color: '#e76624', markers: true }] });
+  $('ee-t2').textContent = 'Fibre run time, ' + o.speed_s.what + ' (s)';
+  lineChart($('ee-c2'), { xLabel: '1 = Sionna, 2 = Propagon NumPy, 3 = Propagon engine', yLabel: 'seconds', series: [{ name: 'time', x: [1, 2, 3], y: [o.speed_s.sionna, o.speed_s.numpy, o.speed_s.engine], color: '#338ced', markers: true }] });
+  const rows = [
+    ['Raised cosine and root raised cosine taps (5 roll-offs, 3 spans, 4 windows)', 'same', e(p.taps) + ' (Sionna samples the times in single precision)'],
+    ['Filter ACLR', 'same', 'relative ' + e(p.aclr_rel)], ['Convolution (full, same, valid)', 'same', e(p.convolve)],
+    ['Upsampling, downsampling', 'same', e(Math.max(p.upsample, p.downsample))], ['Empirical PSD, ACLR of a signal', 'same', 'relative ' + e(Math.max(p.psd_rel, p.aclr_signal_rel))],
+    ['BSC, Z, memoryless channel LLR values', q.bsc.llr_values_sionna.join(', ') + ' / ...', 'identical (' + q.bsc.llr_values_propagon.join(', ') + ' / ...)'],
+    ['Flip and erasure rates (BSC 0.07, Z 0.2, BEC 0.3)', [q.bsc.flip_rate_sionna, q.z.flip_rate_sionna, q.bec.erasure_rate_sionna].map(v => v.toFixed(3)).join(', '), [q.bsc.flip_rate_propagon, q.z.flip_rate_propagon, q.bec.erasure_rate_propagon].map(v => v.toFixed(3)).join(', ')],
+    ['Fibre, 50 steps (with and without a window)', 'same', 'relative ' + e(Math.max(o.fixed_50, o.window))], ['Fibre, Manakov (two polarisations)', 'same', 'relative ' + e(o.manakov)],
+    ['Fibre, adaptive steps', 'same step rule', 'relative ' + o.adaptive.toFixed(3) + ' (the step widths follow the peak sample, which rounding moves)'],
+    ['QAM and PAM points with labels', 'same', e(Math.max(c.qam2_points, c.qam4_points, c.qam6_points, c.qam8_points, c.pam1_points, c.pam2_points, c.pam3_points))],
+    ['Mapping and demapping of custom points (exact, max-log, with priors)', 'same', e(Math.max(c.custom_demap_exact, c.custom_demap_maxlog, c.custom_demap_prior_exact, c.custom_demap_prior_maxlog))]];
+  $('ee-tab').innerHTML = ntTable(['Check', 'Sionna', 'Propagon (difference)'], rows);
+  $('ee-note').textContent = 'Both libraries get identical inputs; Sionna LLRs are flipped to ln P0/P1. Sionna has no training routines for constellations or fibre receivers, only trainable points; Propagon adds geometric and probabilistic shaping, channel-free training and learned back-propagation. Run times are on a CPU; there was no GPU.';
+}
+
+runner('ee-run', async () => {
+  const w = $('ee-what').value;
+  if (w === 'learned') return eeLearned();
+  if (w === 'dbp') return eeDbp();
+  if (w === 'sionna') return eeSionna();
+  const r = await linkCall('e2e', { what: w, kind: $('ee-kind').value, span: num('ee-span'), sps: num('ee-sps'), beta: num('ee-beta'),
+    window: $('ee-win').value, blocks: num('ee-blocks'), spans: num('ee-spans'), steps: num('ee-steps'), seed: num('ee-seed') });
+  if (w === 'pulse') eePulse(r);
+  else if (w === 'discrete') eeDiscrete(r);
+  else if (w === 'fibre') eeFibre(r);
+  else eeConst(r);
+});
