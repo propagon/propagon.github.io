@@ -367,6 +367,30 @@
     </div>
   </section>
 
+  <section class="demo" id="gradients">
+    <div class="demo-head"><div><span class="cap">Release · v2.8 · gradients through the ray tracer</span><h2 style="margin-top:8px">Every path, differentiable</h2>
+      <p>Version 2.8 makes the ray tracer differentiable, the fifth step of the plan to match NVIDIA Sionna RT. Each step runs the full ray tracer, so the paths always belong to the current geometry. Then every path is rebuilt in PyTorch: reflections, refraction through walls, edge diffraction, diffuse scattering and the paths that mix them.
+      <ul>
+        <li><b>Gradients for everything that shapes the channel:</b> transmitter and receiver positions and speeds, the pose and speed of every moving object, per-material permittivity, conductivity, thickness, roughness and scattering, antenna orientation, element positions and patterns, precoders, and radio maps.</li>
+        <li><b>Tuning two sites (left):</b> PyTorch turned the bearing and downtilt of two sites with 4 by 4 panels to raise street coverage above -85 dBm from 78 % to 94 % in 30 steps. Each step traced a whole radio map and took its gradient. PyTorch does not run in the browser, so these steps were computed in Python and are replayed here.</li>
+        <li><b>Check it yourself (right, live):</b> pick a parameter and run. Your browser moves it by a tiny step, traces again with the NumPy ray tracer and measures how each receiver's path gain changes. The chart compares that with the PyTorch gradient of the same scene: the two lines lie on top of each other.</li>
+        <li><b>Checked against Sionna RT:</b> on receivers where both tools find the same paths, gradients with respect to the transmitter and receiver positions and the wall permittivity, conductivity and thickness agree to 0.003 % with reflections and 0.014 % through walls. That is the single-precision limit of Sionna. Diffraction gradients were not compared, because the two tools already compute different diffraction values.</li>
+      </ul>Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>Parameter<select id="gd-p"><option value="tx_z" selected>Transmitter height</option><option value="rx_x">Receiver east position</option><option value="eps_r">Wall permittivity</option><option value="sigma">Wall conductivity</option></select></label>
+      <label>Tuning map<select id="gd-m"><option value="end" selected>After 30 steps</option><option value="start">Start (both face north)</option></select></label>
+      <button class="btn" type="button" id="gd-run">Run</button>
+    </div>
+    <div class="kpis" id="gd-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Received power of the best site, tuned with gradients</h4><div id="gd-c1"></div></div>
+      <div class="card"><h4>Derivative of each receiver's path gain: PyTorch against your browser</h4><div id="gd-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Street coverage above -85 dBm at each gradient step</h4><div id="gd-c3"></div></div>
+      <div class="card"><h4>Bearing and downtilt of the two sites at each step</h4><div id="gd-c4"></div></div>
+    </div>
+  </section>
   <section class="demo" id="radiomaps">
     <div class="demo-head"><div><span class="cap">Release · v2.7 · radio maps 2.0</span><h2 style="margin-top:8px">Maps on any surface, for every beam</h2>
       <p>Version 2.7 rebuilds radio maps, the fourth step of the plan to match NVIDIA Sionna RT. Two sites with 32-element panels serve a small city.

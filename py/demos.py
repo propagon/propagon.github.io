@@ -2196,3 +2196,62 @@ def app_run(setup):
         r["coverage"] = dict(x=_f(cov.x, 1), y=_f(cov.y, 1),
                              z=[[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in z])
     return r
+
+
+# --------------------------------------------------------------------------- #
+# 2.8 gradients through the ray tracer: live finite-difference check
+# --------------------------------------------------------------------------- #
+GD_FC = 3.5e9
+GD_TX = [0.0, 40.0, 25.0]
+GD_RX = [[-100.0, 38.0, 1.5], [-70.0, 44.0, 1.5], [-20.0, 36.0, 1.5], [15.0, 45.0, 1.5], [60.0, 42.0, 1.5],
+         [95.0, 37.0, 1.5], [40.0, 90.0, 1.5], [38.4, 3.1, 1.5], [44.0, -70.0, 1.5], [-41.3, 80.7, 1.5],
+         [-36.0, -10.0, 1.5], [41.7, 38.6, 1.5]]
+
+
+def gd_tracer():
+    from propagon.raytrace import RayTracer
+    return RayTracer(pg.city_grid(3, 3, seed=2), max_depth=2)
+
+
+def gradients_check(param="tx_z", step=1e-4):
+    """Finite differences of each receiver's path gain (dB) with the NumPy ray
+    tracer, for comparison with the PyTorch gradients of DiffTracer (computed
+    with the same scene in tools/build_gradients_demo.py)."""
+    import dataclasses
+    import time
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    rt = gd_tracer()
+    sc = rt.scene
+    tx = np.array(GD_TX)
+    rx = np.array(GD_RX)
+    h = float(step)
+
+    def gains(tx_, rx_):
+        return rt.trace(tx_, rx_, GD_FC).gain_db()
+
+    def with_material(d_eps=0.0, d_sigma=0.0):
+        m0 = sc.materials[0]
+        eps = m0.permittivity(GD_FC, warn=False)
+        e_r, sig = eps.real + d_eps, -eps.imag * 2 * np.pi * GD_FC * 8.8541878128e-12 + d_sigma
+        sc.materials[0] = dataclasses.replace(m0, a=e_r, b=0.0, c=sig, d=0.0, bands=())   # constant over frequency
+        g = gains(tx, rx)
+        sc.materials[0] = m0
+        return g
+
+    if param == "tx_z":
+        e = np.array([0.0, 0.0, h])
+        d = (gains(tx + e, rx) - gains(tx - e, rx)) / (2 * h)
+    elif param == "rx_x":
+        e = np.zeros_like(rx)
+        e[:, 0] = h
+        d = (gains(tx, rx + e) - gains(tx, rx - e)) / (2 * h)
+    elif param == "eps_r":
+        d = (with_material(d_eps=h) - with_material(d_eps=-h)) / (2 * h)
+    else:
+        d = (with_material(d_sigma=h) - with_material(d_sigma=-h)) / (2 * h)
+    g0 = gains(tx, rx)
+    return dict(param=param, step=h, fd=[float(f"{v:.6g}") if np.isfinite(v) else None for v in d],
+                gain_db=[round(float(v), 3) if np.isfinite(v) else None for v in g0],
+                ms=round((time.perf_counter() - t0) * 1000), version=pg.__version__,
+                rx=_f(rx[:, 0], 0), ry=_f(rx[:, 1], 0))
