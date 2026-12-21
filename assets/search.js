@@ -148,6 +148,15 @@
     return t.length ? new RegExp('\\b(' + t.join('|') + ')', 'ig') : null;
   };
   const hl = (s, re) => re ? esc(s).replace(re, '<mark>$1</mark>') : esc(s);
+  // syntax snippet: editor colours from assets/highlight.js when loaded, then the searched words marked
+  const hlCode = (s, re) => {
+    const H = window.pgHighlight, fn = H && H.langs[H.guess(s)];
+    if (!fn) return hl(s, re);
+    const box = document.createElement('code');
+    box.innerHTML = fn(s);
+    H.markWords(box, re);
+    return box.innerHTML;
+  };
   const codeWindow = (code, toks, n = 9) => {
     const lines = code.split('\n');
     let at = 0;
@@ -166,7 +175,7 @@
       const cw = r.c ? codeWindow(r.c, toks) : null;
       body = `<div class="sgrid">
   <div class="show"><h4>How Propagon generates it</h4><p>${hl(r.h || r.w, re)}</p></div>
-  ${cw ? `<div class="ssyn"><h4>Syntax<button type="button" class="scopy" data-code="${esc(r.c)}">Copy</button></h4><pre><code>${hl(cw.text, re)}</code></pre>${cw.more > 0 ? `<a class="smore" href="${href(r.u)}">${cw.more} more lines in the guide</a>` : ''}</div>` : ''}
+  ${cw ? `<div class="ssyn"><h4>Syntax<button type="button" class="scopy" data-code="${esc(r.c)}">Copy</button></h4><pre class="hl"><code>${hlCode(cw.text, re)}</code></pre>${cw.more > 0 ? `<a class="smore" href="${href(r.u)}">${cw.more} more lines in the guide</a>` : ''}</div>` : ''}
 </div>`;
     } else {
       body = `<button type="button" class="sexp">Show how it works and the syntax</button>`;
