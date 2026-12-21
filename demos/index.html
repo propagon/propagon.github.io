@@ -367,6 +367,36 @@
     </div>
   </section>
 
+  <section class="demo" id="radiomaps">
+    <div class="demo-head"><div><span class="cap">Release · v2.7 · radio maps 2.0</span><h2 style="margin-top:8px">Maps on any surface, for every beam</h2>
+      <p>Version 2.7 rebuilds radio maps, the fourth step of the plan to match NVIDIA Sionna RT. Two sites with 32-element panels serve a small city.
+      <ul>
+        <li><b>Beam sweeps:</b> each site sweeps a codebook of beams, and the map keeps the best beam at every point. The beam chart shows which beam serves where. The CDF compares the sweep with a single element of the panel.</li>
+        <li><b>Any surface:</b> the street level here, and a vertical plane just outside a facade (right, bottom). In Python, maps also run on every facade (one row per floor), on roofs, on any mesh and along a route.</li>
+        <li><b>Users from the map:</b> the dots on the first map are user positions drawn from the map, where the SINR and the distance to the serving site are in the ranges you set.</li>
+        <li><b>Checked against Sionna RT:</b> on a shared 400 m map of 4 m cells, the cell means of the two tools agree to 0.07 dB (median), and to 0.09 dB with a 4 by 4 array and a steering precoder. Sionna computes maps much faster: half a second against 30 s on the same CPU.</li>
+      </ul>Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>Beams per site<select id="rp-b"><option value="1">1 (no sweep)</option><option value="8">8</option><option value="16" selected>16</option></select></label>
+      <label>Carrier<select id="rp-f"><option value="3.5" selected>3.5 GHz</option><option value="28">28 GHz</option></select></label>
+      <label>Cell size (m)<input id="rp-g" type="number" value="5" min="3" max="10" step="1"></label>
+      <label>Users to draw<input id="rp-u" type="number" value="40" min="1" max="300" step="1"></label>
+      <label>Min SINR (dB)<input id="rp-lo" type="number" value="0" min="-20" max="60" step="1"></label>
+      <label>Max SINR (dB)<input id="rp-hi" type="number" value="30" min="-20" max="80" step="1"></label>
+      <label>Max distance (m)<input id="rp-d" type="number" value="150" min="10" max="400" step="10"></label>
+      <button class="btn" type="button" id="rp-run">Run</button>
+    </div>
+    <div class="kpis" id="rp-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Received power, best beam of the serving site, and the drawn users</h4><div id="rp-c1"></div></div>
+      <div class="card"><h4>Best beam of the serving site (one beam: the serving site)</h4><div id="rp-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Received power (CDF): beam sweep against one element</h4><div id="rp-c3"></div></div>
+      <div class="card"><h4>Vertical plane 0.5 m outside a facade, facing the first site</h4><div id="rp-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="moving">
     <div class="demo-head"><div><span class="cap">Release · v2.6 · moving scenes</span><h2 style="margin-top:8px">Cars, buses and a walking user: the Doppler of every path</h2>
       <p>Version 2.6 makes ray-traced scenes move, the third step of the plan to match NVIDIA Sionna RT. Vehicles drive along the streets of a small city while a roadside unit on a lamp post serves a pedestrian.

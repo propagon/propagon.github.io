@@ -1875,6 +1875,71 @@ def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compa
     return out
 
 
+def radio_maps(beams=16, fc_ghz=3.5, cell=5.0, users=40, min_sinr=0.0, max_sinr=30.0, max_dist=150.0, seed=1):
+    """2.7 radio maps 2.0: a street map with a beam sweep (best beam per point),
+    a map on a vertical plane beside a facade, a CDF against a single element,
+    and users drawn from the map by SINR and distance."""
+    import time
+    from propagon import radiomap as rm
+    from propagon.coverage import Site
+    from propagon.raytrace import RayTracer
+    warnings.simplefilter("ignore")
+    sc = pg.city_grid(3, 3, seed=2)                      # streets along x, y = +-40
+    fc = float(fc_ghz) * 1e9
+    ant = pg.AntennaArray(4, 8, element="3gpp")
+    sites = [Site([0.0, 40.0, 25.0], power_dbm=43, antenna=ant, azimuth_deg=-90, downtilt_deg=6),
+             Site([-40.0, -40.0, 22.0], power_dbm=43, antenna=ant, azimuth_deg=45, downtilt_deg=6)]
+    nb = int(beams)
+    books = []
+    for s in sites:
+        o = (s.azimuth_deg, s.downtilt_deg, 0.0)
+        books.append(None if nb <= 1 else rm.dft_codebook(ant, fc, n_az=nb // 2 if nb >= 4 else nb, n_el=2 if nb >= 4 else 1,
+                                                          az_range=(-60, 60), el_range=(-25, -5), orientation=o))
+    rt = RayTracer(sc, max_depth=2, n_rays=6000)
+    n = int(np.clip(round(230 / float(cell)), 20, 70))
+    x = np.linspace(-115, 115, n)
+    street = rm.ground(x, x, 1.5, sc)
+    t0 = time.perf_counter()
+    m = rm.radio_map(sites, street, fc, tracer=rt, precoders=books)
+    ms_map = round(1e3 * (time.perf_counter() - t0))
+    single = rm.radio_map(sites, street, fc, tracer=rt)
+    wall = rm.plane([0, 30.5, 15], (60, 30), max(1.0, float(cell) / 2), normal=(0, 1, 0), scene=sc)
+    mw = rm.radio_map(sites[:1], wall, fc, tracer=rt, precoders=books[:1])
+    rss = m.metric("rss")
+    serve = m.tx_association("rss")
+    beam = np.take_along_axis(m.best_beam, np.maximum(serve, 0)[None], 0)[0]
+    beam_code = np.where(serve >= 0, serve * max(1, nb) + beam, np.nan).astype(float)
+    try:
+        smp = m.sample_positions(int(np.clip(users, 1, 300)), metric="sinr", min_val=float(min_sinr), max_val=float(max_sinr),
+                                 max_dist=float(max_dist), seed=int(seed))
+        up = dict(x=_f(smp["positions"][:, 0], 1), y=_f(smp["positions"][:, 1], 1), v=_f(smp["value"], 1),
+                  tx=[int(t) for t in smp["tx"]])
+    except ValueError:
+        up = None
+
+    def grid(v):
+        g = street.grid(v)
+        return [[None if not np.isfinite(q) else round(float(q), 1) for q in row] for row in g]
+
+    def cdf(v):
+        v = v[street.valid & np.isfinite(v)]
+        if not len(v):
+            return dict(x=[], y=[])
+        q = np.linspace(0, 1, 101)
+        return dict(x=_f(np.quantile(v, q), 2), y=_f(q, 3))
+    gw = wall.grid(mw.metric("rss"))
+    return dict(version=pg.__version__, n=n, x=_f(x, 1), y=_f(x, 1), rss=grid(rss), sinr=grid(m.metric("sinr")),
+                beam=[[None if not np.isfinite(q) else int(q) for q in row] for row in street.grid(beam_code)],
+                n_beams=max(1, nb), sites=[_f(s.position, 1) for s in sites], ms_map=ms_map, points=int(street.valid.sum()),
+                cov=round(100 * m.coverage("rss", -90), 1), cov_single=round(100 * single.coverage("rss", -90), 1),
+                sinr_med=round(float(np.nanmedian(np.where(np.isfinite(m.metric('sinr')), m.metric('sinr'), np.nan))), 1),
+                cdf=cdf(rss), cdf_single=cdf(single.metric("rss")), users=up,
+                wall=dict(u=_f(wall.u, 1), z=_f(wall.v + 15, 1),
+                          g=[[None if not np.isfinite(q) else round(float(q), 1) for q in row] for row in gw]),
+                polys=[[_f(np.append(b.footprint[:, 0], b.footprint[0, 0]), 1),
+                        _f(np.append(b.footprint[:, 1], b.footprint[0, 1]), 1)] for b in sc.buildings])
+
+
 def moving_scene(vehicles=6, speed_kmh=40.0, user_kmh=5.0, fc_ghz=28.0, duration_ms=10.0, mixed=False, seed=3):
     """2.6 moving scenes: vehicles drive along the streets of a small city, a
     roadside unit serves a walking user. Doppler of every path, the channel over
