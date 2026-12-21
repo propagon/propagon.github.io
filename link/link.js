@@ -1679,3 +1679,109 @@ runner('ri-run', async () => {
   if (r.error) { $('ri-note').textContent = r.error; return; }
   ({ map: riMap, size: riSize, train: riTrain, link: riLink, loop: riLoop })[w](r);
 });
+
+// --- Link 3.1: the PyTorch engine (precomputed results: PyTorch does not run in the browser) --------
+let PT = null;
+const ptData = async () => PT || (PT = await (await fetch('engine.json', { cache: 'no-cache' })).json());
+const ptShow = () => { const w = $('pt-what').value;
+  document.querySelectorAll('[data-pt]').forEach(e => e.style.display = e.dataset.pt.split(' ').includes(w) ? '' : 'none'); };
+$('pt-what').addEventListener('change', () => { ptShow(); $('pt-run').click(); });
+$('pt-sel').addEventListener('change', () => $('pt-run').click());
+ptShow();
+const ptS = v => (v < 1 ? (1000 * v).toFixed(0) + ' ms' : v.toFixed(2) + ' s');
+const ptE = v => (v === 0 ? '0' : v.toExponential(1));
+
+function ptSionna(d) {
+  const S = d.sionna, i = parseInt($('pt-sel').value), r = S['ldpc-bler'][i], sp = S.speed;
+  const lo = 0.5 / 2000;
+  const big = sp.batches.length - 1, nb = sp.batches[big];
+  const exact = S['ldpc-encode'].every(e => e.bit_exact);
+  const llr = Math.max(...Object.values(S.mapping).map(m => Math.max(m.llr_app_max_rel_diff, m.llr_maxlog_max_rel_diff)));
+  kpi('pt-kpi', [[exact ? 'bit-exact' : 'differ', `LDPC codewords, ${S['ldpc-encode'].length} codes`], [ptE(llr), 'largest LLR difference, QPSK to 1024QAM'],
+    [ptS(sp.sionna_decode_s[big]), `Sionna, ${nb} blocks of k = ${sp.k}`], [ptS(sp.propagon_flooding_decode_s[big]), 'Propagon flooding (same schedule)'],
+    [ptS(sp.propagon_layered_decode_s[big]), 'Propagon layered'], [(sp.sionna_decode_s[big] / sp.propagon_flooding_decode_s[big]).toFixed(1) + '×', 'faster on this CPU'],
+    ['Sionna ' + S.sionna_version, 'PyTorch ' + S.torch]]);
+  $('pt-t1').textContent = `Block error rate, k = ${r.k}, n = ${r.n}, BPSK on AWGN, 20 iterations, 2000 blocks per point`;
+  const cl = v => Math.max(v, lo);
+  lineChart($('pt-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], series: [
+    { name: 'Sionna, flooding', x: r.ebno_db, y: r.sionna_flooding.map(cl), color: '#76b900', markers: true },
+    { name: 'Propagon, flooding', x: r.ebno_db, y: r.propagon_flooding.map(cl), color: '#338ced', dash: true, markers: true },
+    { name: 'Propagon, layered', x: r.ebno_db, y: r.propagon_layered.map(cl), color: '#e76624', markers: true }] });
+  noEnds('pt-c1');
+  $('pt-t2').textContent = `Decoding time against the batch, k = ${sp.k}, n = ${sp.n}, 20 iterations (${sp.device})`;
+  lineChart($('pt-c2'), { xLabel: 'Code blocks decoded together', yLabel: 'Time per block (ms)', xLog: true, yLog: true, unit: 'ms', series: [
+    { name: 'Sionna, flooding', x: sp.batches, y: sp.sionna_decode_s.map((t, j) => 1000 * t / sp.batches[j]), color: '#76b900', markers: true },
+    { name: 'Propagon engine, flooding', x: sp.batches, y: sp.propagon_flooding_decode_s.map((t, j) => 1000 * t / sp.batches[j]), color: '#338ced', markers: true },
+    { name: 'Propagon engine, layered', x: sp.batches, y: sp.propagon_layered_decode_s.map((t, j) => 1000 * t / sp.batches[j]), color: '#e76624', markers: true },
+    { name: 'Propagon NumPy, layered', x: sp.batches, y: sp.propagon_numpy_layered_decode_s.map((t, j) => 1000 * t / sp.batches[j]), color: '#9aa3ae', dash: true, markers: true }] });
+  noEnds('pt-c2');
+  $('pt-tab').innerHTML = ntTable(['Code (k, n, bits per symbol)', 'Base graph', 'Lifting size (Sionna / Propagon)', 'Codeword after rate matching and interleaving'],
+    S['ldpc-encode'].map(e => [`${e.k}, ${e.n}, ${e.qm}`, e.bg, `${e.Z_sionna} / ${e.Z_propagon}`, e.bit_exact ? 'bit-exact' : e.differing_bits + ' bits differ']))
+    + ntTable(['Constellation', 'Points', 'Exact LLRs (relative)', 'Max-log LLRs (relative)'],
+      Object.entries(S.mapping).map(([k, m]) => [k.toUpperCase(), m.symbols_max_diff === 0 ? 'identical' : ptE(m.symbols_max_diff), ptE(m.llr_app_max_rel_diff), ptE(m.llr_maxlog_max_rel_diff)]));
+  $('pt-note').textContent = 'Both decoders get the same channel LLRs (Sionna\'s sign is the opposite of Propagon\'s). With the flooding schedule, which updates every check at once as Sionna does, the block error rates agree to the block; the layered schedule of Propagon\'s NumPy decoder, also in the engine, updates the checks row by row and reaches the same error rate 0.25 dB or more earlier with the same 20 iterations. The timing is on a CPU, where Sionna\'s gather-based decoder, written for GPUs, is slowest; the test machine has no GPU, so no GPU timing is claimed. Codewords were compared with Sionna\'s LDPC5GEncoder at rv 0, symbols and LLRs with its QAM Mapper and Demapper. Source: tools/compare_sionna_link.py in the simulator repository.';
+}
+
+function ptEqual(d) {
+  const E = d.equal, worst = Math.max(...E.filter(e => !e.what.startsWith('bits')).map(e => e.diff));
+  kpi('pt-kpi', [[E.length, 'blocks checked here (23 tests in the suite)'], [ptE(worst), 'largest relative difference'],
+    [E.filter(e => e.what.startsWith('bits')).every(e => e.diff === 0) ? 'none' : 'some', 'bits that differ'], ['Link ' + d.version, 'PyTorch ' + d.torch]]);
+  $('pt-t1').textContent = 'Largest relative difference to the NumPy block (double precision)';
+  const sub = E.filter(e => !e.what.startsWith('bits'));
+  lineChart($('pt-c1'), { xLabel: 'Block', yLabel: 'Relative difference', yLog: true, yRange: [1e-18, 1e-6], series: [
+    { name: 'engine vs NumPy', x: sub.map((_, i) => i + 1), y: sub.map(e => Math.max(e.diff, 1e-18)), color: '#338ced', markers: true, scatter: true },
+    { name: 'double precision (2.2e-16)', x: [1, sub.length], y: [2.2e-16, 2.2e-16], color: '#9aa3ae', dash: true }] });
+  $('pt-t2').textContent = 'What the numbers on the left are';
+  $('pt-c2').innerHTML = '<ol style="margin:8px 0 0 18px;color:var(--mute);line-height:1.7">' + sub.map(e => `<li>${e.block}: ${e.what}</li>`).join('') + '</ol>';
+  $('pt-tab').innerHTML = ntTable(['Block', 'Difference to NumPy', 'Compared'], E.map(e => [e.block, e.what.startsWith('bits') ? e.diff + ' ' + e.what : ptE(e.diff), e.what]));
+  $('pt-note').textContent = 'Each engine function takes the same arguments as the NumPy function of the same name and is fed the same random inputs. Differences are rounding (a few units of the last digit; the NumPy LDPC decoder hands back its LLRs in single precision, hence about 1e-8 there), and the decoders take the same decisions in the same iteration; min-sum LDPC decoding runs in single precision in both, as the NumPy decoder always has. Under automatic differentiation the LDPC decoder forms the extrinsic product without dividing, which can change the last digits but keeps gradients finite where an LLR is exactly zero.';
+}
+
+function ptSim(d) {
+  const r = d.simulator, lo = 0.5 / r.device_blocks;
+  const best = r.scale.reduce((a, s) => (s.slots_per_s > a.slots_per_s ? s : a));
+  kpi('pt-kpi', [[r.equal ? 'equal' : 'differ', `BLER of NumPy and engine on the same ${r.blocks} slots`], [r.numpy_s.toFixed(1) + ' s', 'NumPy simulator'],
+    [r.engine_s.toFixed(1) + ' s', 'engine, same slots'], [best.slots_per_s.toFixed(0) + ' slots/s', `engine, fading on the device, batch ${best.batch}`],
+    [r.numpy_slots_per_s.toFixed(0) + ' slots/s', 'NumPy, one SNR'], [r.tbs.toLocaleString() + ' bits', 'transport block']]);
+  $('pt-t1').textContent = 'BLER, MCS 16 (16QAM, rate 0.6), 24 PRB at 30 kHz, TDL-C 300 ns, 2 receive antennas';
+  lineChart($('pt-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], series: [
+    { name: `NumPy, ${r.blocks} slots`, x: r.snr, y: r.numpy.map(v => Math.max(v, lo)), color: '#9aa3ae', markers: true },
+    { name: 'engine, the same slots', x: r.snr, y: r.engine.map(v => Math.max(v, lo)), color: '#338ced', dash: true, markers: true },
+    { name: `engine, ${r.device_blocks} slots drawn on the device`, x: r.snr, y: r.device.map(v => Math.max(v, lo)), color: '#e76624', markers: true }] });
+  noEnds('pt-c1');
+  $('pt-t2').textContent = 'Slots per second against the batch (one SNR, fading on the device, CPU)';
+  lineChart($('pt-c2'), { xLabel: 'Slots per batch', yLabel: 'Slots per second', xLog: true, series: [
+    { name: 'engine', x: r.scale.map(s => s.batch), y: r.scale.map(s => s.slots_per_s), color: '#338ced', markers: true },
+    { name: 'NumPy simulator', x: [1, r.scale[r.scale.length - 1].batch], y: [r.numpy_slots_per_s, r.numpy_slots_per_s], color: '#9aa3ae', dash: true }] });
+  $('pt-tab').innerHTML = ntTable(['SNR (dB)', 'NumPy', 'Engine, same slots', 'Engine, device draws'], r.snr.map((s, i) => [s, r.numpy[i].toFixed(3), r.engine[i].toFixed(3), r.device[i].toFixed(3)]));
+  $('pt-note').textContent = 'Given a channel factory, the engine draws the transport blocks, channel drops and noise from the NumPy simulator\'s random streams and returns exactly its result, while it encodes, equalises, demaps and decodes every slot and SNR of a batch at once. Given a TDLChannel it draws everything on the device instead (a different but equally valid sample, hence the slightly different curve). On this CPU batching helps a little; on a GPU the batch is where the speed comes from.';
+}
+
+function ptTrain(d) {
+  const r = d.training, h = r.history, lo = 0.5 / r.blocks;
+  const last = h[h.length - 1];
+  const i6 = r.snr.indexOf(6);
+  kpi('pt-kpi', [['1.00 → ' + last[2].toFixed(3), 'min-sum factor α'], [last[3].toFixed(3), 'LLR scale learned'],
+    [r.before[i6].toFixed(3) + ' → ' + r.after[i6].toFixed(3), 'BLER at 6 dB'], [h.length + ' steps', `${r.seconds.toFixed(0)} s on the CPU`]]);
+  $('pt-t1').textContent = 'BLER, MCS 14, 6 PRB, TDL-C 300 ns, 2 rx, flooding decoder with 6 iterations';
+  const cl = v => Math.max(v, lo);
+  lineChart($('pt-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], series: [
+    { name: 'min-sum, α = 1 (start)', x: r.snr, y: r.before.map(cl), color: '#ff6b6b', markers: true },
+    { name: `min-sum, α trained (${last[2].toFixed(2)})`, x: r.snr, y: r.after.map(cl), color: '#338ced', markers: true },
+    { name: 'min-sum, α = 0.75', x: r.snr, y: r.nms075.map(cl), color: '#fbb315', dash: true },
+    { name: 'sum-product', x: r.snr, y: r.bp.map(cl), color: '#9aa3ae', dash: true }] });
+  noEnds('pt-c1');
+  $('pt-t2').textContent = 'Training: the factor and the loss per step';
+  const sm = h.map((_, i) => { const w = h.slice(Math.max(0, i - 9), i + 1); return w.reduce((a, x) => a + x[1], 0) / w.length; });
+  lineChart($('pt-c2'), { xLabel: 'Step', yLabel: 'α  ·  loss × 100 (10-step mean)', series: [
+    { name: 'α', x: h.map(x => x[0]), y: h.map(x => x[2]), color: '#338ced' },
+    { name: 'loss × 100', x: h.map(x => x[0]), y: sm.map(v => 100 * v), color: '#e76624' }] });
+  $('pt-tab').innerHTML = ntTable(['SNR (dB)', 'Min-sum, factor 1', 'Factor trained', 'Factor 0.75', 'Sum-product'], r.snr.map((s, i) => [s, r.before[i].toFixed(3), r.after[i].toFixed(3), r.nms075[i].toFixed(3), r.bp[i].toFixed(3)]));
+  $('pt-note').textContent = `Every step draws 32 transport blocks at 6 and 8 dB on new TDL-C channels, runs the whole link (DL-SCH encoding, 16QAM, the channel, MMSE, the max-log demapper, rate recovery and the flooding decoder) and back-propagates the binary cross-entropy of the decoder's output LLRs into α and the LLR scale with Adam. α settles near the value the literature recommends for normalised min-sum; plain min-sum (α = 1) over-estimates the check messages. Each BLER point has ${r.blocks} blocks on the same channels for every decoder.`;
+}
+
+runner('pt-run', async () => {
+  const d = await ptData();
+  ({ sionna: ptSionna, equal: ptEqual, sim: ptSim, train: ptTrain })[$('pt-what').value](d);
+});
+$('pt-run').click();                                  // precomputed: show the first view at once

@@ -156,8 +156,19 @@ Module 4 (Link 3.0.0, completing Link 3.0), RIS and satellite links:
   configuration with continuous or b-bit phases, training and least-squares estimation of
   the cascaded channel (DFT, Hadamard, on/off patterns, cell groups), beam sweeps over a
   steering codebook, and the surface reconfigured in the loop while the receiver moves.
+
+Link 3.1, the PyTorch engine (the first of the Link releases that match Sionna PHY):
+
+* :mod:`~propagon.link.engine` - the link blocks on tensors, batched, on any PyTorch device
+  and differentiable: mapping and soft demapping, OFDM, channels (any Propagon channel, TDL
+  fading drawn on the device), ZF / MMSE / ML / K-best detection, pilot least-squares
+  estimation, CRCs, scrambling, LDPC (layered and flooding decoders with trainable min-sum
+  factors), the DL-SCH chain and polar SCL decoding, with the NumPy blocks' names and
+  results; the batched coded-link simulator :func:`engine.run_coded` and the trainable chain
+  :class:`engine.CodedLink`. It needs PyTorch (``pip install propagon[torch]``) and is not
+  imported by ``import propagon.link``.
 """
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 from . import (  # noqa: F401
                          abstraction,
