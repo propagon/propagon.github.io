@@ -22,7 +22,8 @@
   // Extra labels for places that are not swipe stops.
   const extra = { join: { label: 'Get started', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' }, app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' } };
 
-  extra.system = { label: 'Propagon System', at: 'next' };   // the Propagon System page (/system/)
+  extra.system = { label: 'Propagon System', at: 'next' };
+  extra.forum = { label: 'Forum', at: 'docs' };   // the forum page (/forum/)   // the Propagon System page (/system/)
   const links = [...header.querySelectorAll('.links a[data-nav]')];
   const btn = header.querySelector('.here-btn');
   const title = header.querySelector('.here-t');
