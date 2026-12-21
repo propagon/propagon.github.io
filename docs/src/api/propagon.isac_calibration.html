@@ -1,0 +1,46 @@
+<p class="crumb-mod"><code>from propagon import isac_calibration</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/isac_calibration.py">propagon/isac_calibration.py</a></p>
+<p>ISAC calibration (TR 38.901 V19.5.0 Clause 7.9.6) against 3GPP R1-2509126.</p>
+<p><code>run_isac_calibration</code> drops one sensing target per drop in the 3GPP calibration layouts (Tables 7.9.6.1-2/4 and 7.9.6.2-2/4), selects the best N = 4 STX-SRX pairs by the large-scale power scaling factor of the target channel, and returns the CDFs of the metrics the campaign reports:</p>
+<ul><li>large-scale calibration (<code>full=False</code>): coupling loss of the target channel (path losses, shadowing, sigma_M) and, for monostatic modes, of the background channel between the STX and one reference point;</li><li>full calibration (<code>full=True</code>): coupling loss including fast fading with single dual-polarised isotropic antennas, delay spread and angle spreads of the target channel, and of each background reference point.</li></ul>
+<p>Reference curves are the median over companies of R1-2509126, bundled in <code>propagon/data/calibration_isac.json</code> (<code>tools/extract_isac_calibration.py</code>). Covered cases: Human-UMa, Human-UMi, Human-InH, Human-InF-SH and AGV-InF-SH. UEs are dropped outdoors (UMa/UMi) and their O2I loss is not modelled.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#reference"><code>reference</code></a></td><td>Reference 5..95 percentiles, e.g. reference("Human-UMa", "LS", "TRPmo(t)-6GHz", "coupling_loss"), or None.</td></tr>
+<tr><td><a href="#run_isac_calibration"><code>run_isac_calibration</code></a></td><td>Run one ISAC calibration case; returns {metric: values} for the target channel ("t/&lt;metric&gt;") and the monostatic background ("b/&lt;metric&gt;"). release=18 uses the 38.901 tables that the 3GPP campaign was run with.</td></tr>
+<tr><td><a href="#sheet_name"><code>sheet_name</code></a></td><td>R1-2509126 sheet for a mode (part 't' target or 'b' background).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="reference" class="api-h"><span class="k">def</span>reference</h2>
+<div class="api-sig"><b>reference</b>(case: str, kind: str, sheet: str, metric: str)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac_calibration.py#L47">source</a></p>
+<p>Reference 5..95 percentiles, e.g. <code>reference("Human-UMa", "LS", "TRPmo(t)-6GHz", "coupling_loss")</code>, or <code>None</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_isac_calibration" class="api-h"><span class="k">def</span>run_isac_calibration</h2>
+<div class="api-sig"><b>run_isac_calibration</b>(
+    case: str = 'Human-UMa',
+    mode: str = 'TRPmo',
+    fc: float = 6000000000.0,
+    n_drops: int = 200,
+    full: bool = False,
+    seed: int = 0,
+    release: int = 18,
+    n_best: int = 4
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac_calibration.py#L99">source</a></p>
+<p>Run one ISAC calibration case; returns <code>{metric: values}</code> for the target channel (<code>"t/&lt;metric&gt;"</code>) and the monostatic background (<code>"b/&lt;metric&gt;"</code>). <code>release=18</code> uses the 38.901 tables that the 3GPP campaign was run with.</p>
+</div>
+<div class="api-obj">
+<h2 id="sheet_name" class="api-h"><span class="k">def</span>sheet_name</h2>
+<div class="api-sig"><b>sheet_name</b>(mode: str, part: str, fc: float) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac_calibration.py#L187">source</a></p>
+<p>R1-2509126 sheet for a mode (<code>part</code> 't' target or 'b' background).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="DATA"><td><code>DATA</code></td><td><code>Path(__file__).parent / 'data' / 'calibration_isac.json'</code></td></tr>
+<tr id="PERCENTILES"><td><code>PERCENTILES</code></td><td><code>np.arange(5, 100, 5)</code></td></tr>
+<tr id="MODES"><td><code>MODES</code></td><td><code>('TRPmo', 'TRP-TRP', 'TRP-UE', 'UE-UE', 'UEmo')</code></td></tr>
+<tr id="CASES"><td><code>CASES</code></td><td><code>{'Human-UMa': ('UMa', 'human', 'UMa'), 'Human-UMi': ('UMi', 'human', 'UMi'), 'Human-InH...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

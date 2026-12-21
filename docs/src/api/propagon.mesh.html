@@ -1,0 +1,109 @@
+<p class="crumb-mod"><code>from propagon import mesh</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py">propagon/mesh.py</a></p>
+<p>Mesh tools for site-specific scenes: all-hit intersections, in-object attenuation, diffraction through a Fresnel-zone ray bundle and mesh helpers.</p>
+<ul><li><a href="#intersect"><code>intersect</code></a> returns every crossing of segments with a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> (number of hits, first and last interaction points, the hit triangles and their positions as fractions of the segment), not only the first one.</li><li><a href="#penetration_loss"><code>penetration_loss</code></a> adds up the material transmission losses (<a href="{{docs}}api/propagon.materials/#Material.transmission_loss_db"><code>Material.transmission_loss_db</code></a>, ITU-R P.2040 slab) of all crossings, or a loss per metre inside objects.</li><li><a href="#diffraction_loss"><code>diffraction_loss</code></a> estimates the loss of a link whose Fresnel ellipsoid is partly obstructed. A bundle of rays runs along curves of constant Fresnel parameter (nu_x, nu_y) between TX and RX (offset <code>nu * sqrt(lambda d1 d2 / (2 d))</code> from the LOS line); each ray carries the complex Huygens-Fresnel weight of its cell, so the received field is the paraxial Fresnel-Kirchhoff integral over the unobstructed part: exact (up to the cell size) for any opaque screen in one plane, including the knife edge of ITU-R P.526, and an approximation for obstacles spread along the path. Propagon's own formulation.</li><li><a href="#icosphere"><code>icosphere</code></a>, <a href="#subdivide"><code>subdivide</code></a>, <a href="#reduce_to_rays"><code>reduce_to_rays</code></a>, <a href="#read_stl"><code>read_stl</code></a>, <a href="#weld"><code>weld</code></a> (merge duplicate vertices, drop degenerate triangles), <a href="#split_objects"><code>split_objects</code></a> (connected parts) and <a href="#shift"><code>shift</code></a>.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#intersect"><code>intersect</code></a></td><td>All crossings of the segments a -&gt; b ((3,) or (N, 3)) with the scene.</td></tr>
+<tr><td><a href="#penetration_loss"><code>penetration_loss</code></a></td><td>Penetration loss (dB) along the segments a -&gt; b.</td></tr>
+<tr><td><a href="#knife_edge_loss_db"><code>knife_edge_loss_db</code></a></td><td>ITU-R P.526-15 eq. (31) approximation of the single knife-edge loss J(nu).</td></tr>
+<tr><td><a href="#diffraction_loss"><code>diffraction_loss</code></a></td><td>Diffraction (and optionally transmission) loss in dB of the links tx -&gt; rx ((3,) or (N, 3)).</td></tr>
+<tr><td><a href="#icosphere"><code>icosphere</code></a></td><td>Geodesic sphere (vertices, faces): an icosahedron whose faces are split subdivisions times, vertices projected to the sphere. Its vertices make an almost uniform ray-launching grid (10 * 4^n + 2 points).</td></tr>
+<tr><td><a href="#subdivide"><code>subdivide</code></a></td><td>Split every triangle into four (midpoints shared between neighbours). With max_edge repeat until no edge is longer.</td></tr>
+<tr><td><a href="#reduce_to_rays"><code>reduce_to_rays</code></a></td><td>A copy of the scene with only the triangles that touch the bounding box of the segments a -&gt; b (enlarged by margin metres): speeds up many casts in a small part of a large map.</td></tr>
+<tr><td><a href="#weld"><code>weld</code></a></td><td>Merge vertices closer than tol and drop degenerate or duplicate faces.</td></tr>
+<tr><td><a href="#split_objects"><code>split_objects</code></a></td><td>Connected parts of a mesh (faces sharing vertices), as a list of (vertices, faces) pairs.</td></tr>
+<tr><td><a href="#shift"><code>shift</code></a></td><td>A copy of the scene moved by offset (3,) metres.</td></tr>
+<tr><td><a href="#read_stl"><code>read_stl</code></a></td><td>Vertices and faces of an ASCII or binary STL file (vertices are welded).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="intersect" class="api-h"><span class="k">def</span>intersect</h2>
+<div class="api-sig"><b>intersect</b>(scene: Scene, a, b, max_hits: int = 32) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L40">source</a></p>
+<p>All crossings of the segments <code>a -&gt; b</code> (<code>(3,)</code> or <code>(N, 3)</code>) with the scene.</p>
+<p>Returns a dict with <code>los</code> (N,) bool, <code>n_hits</code> (N,), <code>first</code> and <code>last</code> (N, 3) interaction points (NaN without hits), <code>fractions</code> and <code>triangles</code>: lists of per-segment arrays with the hit positions as a fraction of the segment length (sorted) and the triangle indices.</p>
+</div>
+<div class="api-obj">
+<h2 id="penetration_loss" class="api-h"><span class="k">def</span>penetration_loss</h2>
+<div class="api-sig"><b>penetration_loss</b>(
+    scene: Scene,
+    a,
+    b,
+    fc: float,
+    mode: str = 'crossings',
+    db_per_m: float | None = None,
+    hits: dict | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L94">source</a></p>
+<p>Penetration loss (dB) along the segments <code>a -&gt; b</code>.</p>
+<p><code>mode="crossings"</code>: every crossed face adds half the transmission loss of its material slab (entering and leaving an object makes one wall), with the incidence angle of the face. <code>mode="per_meter"</code>: <code>db_per_m</code> times the length inside objects (between entry and exit pairs).</p>
+</div>
+<div class="api-obj">
+<h2 id="knife_edge_loss_db" class="api-h"><span class="k">def</span>knife_edge_loss_db</h2>
+<div class="api-sig"><b>knife_edge_loss_db</b>(nu)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L130">source</a></p>
+<p>ITU-R P.526-15 eq. (31) approximation of the single knife-edge loss J(nu).</p>
+</div>
+<div class="api-obj">
+<h2 id="diffraction_loss" class="api-h"><span class="k">def</span>diffraction_loss</h2>
+<div class="api-sig"><b>diffraction_loss</b>(
+    scene: Scene,
+    tx,
+    rx,
+    fc: float,
+    n_rays: int = 32,
+    nu_max: float = 4.0,
+    n_steps: int = 13,
+    transmission: bool = False,
+    return_details: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L151">source</a></p>
+<p>Diffraction (and optionally transmission) loss in dB of the links <code>tx -&gt; rx</code> (<code>(3,)</code> or <code>(N, 3)</code>).</p>
+<p>A bundle of <code>n_rays</code> x <code>n_rays</code> rays covers the Fresnel parameters (nu_x, nu_y) in [-nu_max, nu_max]^2; ray (i, j) follows the curve of constant Fresnel parameters from TX to RX (offset <code>nu sqrt(lambda d1 d2 / (2 d))</code> from the LOS line along a horizontal and a perpendicular axis) as a polyline of <code>n_steps</code> segments. Its weight is the Huygens-Fresnel (Fresnel-Kirchhoff, paraxial) integral over its cell, so for an opaque screen in one plane the received field is exact up to the cell size: a straight edge gives the knife-edge loss of ITU-R P.526 (Fresnel integrals) and any screen shape is handled. Obstacles at different distances are combined by blocking a ray wherever it is hit, which approximates multiple-edge diffraction. With <code>transmission</code> blocked rays pass with the material slab losses of the faces they cross. 0 dB when the whole bundle is free; at most about 60 dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="icosphere" class="api-h"><span class="k">def</span>icosphere</h2>
+<div class="api-sig"><b>icosphere</b>(subdivisions: int = 2, radius: float = 1.0, center=(0.0, 0.0, 0.0))</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L213">source</a></p>
+<p>Geodesic sphere (vertices, faces): an icosahedron whose faces are split <code>subdivisions</code> times, vertices projected to the sphere. Its vertices make an almost uniform ray-launching grid (10 * 4^n + 2 points).</p>
+</div>
+<div class="api-obj">
+<h2 id="subdivide" class="api-h"><span class="k">def</span>subdivide</h2>
+<div class="api-sig"><b>subdivide</b>(vertices, faces, max_edge: float | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L230">source</a></p>
+<p>Split every triangle into four (midpoints shared between neighbours). With <code>max_edge</code> repeat until no edge is longer.</p>
+</div>
+<div class="api-obj">
+<h2 id="reduce_to_rays" class="api-h"><span class="k">def</span>reduce_to_rays</h2>
+<div class="api-sig"><b>reduce_to_rays</b>(scene: Scene, a, b, margin: float = 5.0) -&gt; Scene</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L260">source</a></p>
+<p>A copy of the scene with only the triangles that touch the bounding box of the segments <code>a -&gt; b</code> (enlarged by <code>margin</code> metres): speeds up many casts in a small part of a large map.</p>
+</div>
+<div class="api-obj">
+<h2 id="weld" class="api-h"><span class="k">def</span>weld</h2>
+<div class="api-sig"><b>weld</b>(vertices, faces, tol: float = 1e-06)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L271">source</a></p>
+<p>Merge vertices closer than <code>tol</code> and drop degenerate or duplicate faces.</p>
+</div>
+<div class="api-obj">
+<h2 id="split_objects" class="api-h"><span class="k">def</span>split_objects</h2>
+<div class="api-sig"><b>split_objects</b>(vertices, faces) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L283">source</a></p>
+<p>Connected parts of a mesh (faces sharing vertices), as a list of <code>(vertices, faces)</code> pairs.</p>
+</div>
+<div class="api-obj">
+<h2 id="shift" class="api-h"><span class="k">def</span>shift</h2>
+<div class="api-sig"><b>shift</b>(scene: Scene, offset) -&gt; Scene</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L308">source</a></p>
+<p>A copy of the scene moved by <code>offset</code> (3,) metres.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_stl" class="api-h"><span class="k">def</span>read_stl</h2>
+<div class="api-sig"><b>read_stl</b>(path)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/mesh.py#L314">source</a></p>
+<p>Vertices and faces of an ASCII or binary STL file (vertices are welded).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

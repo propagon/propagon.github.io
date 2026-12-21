@@ -1,0 +1,36 @@
+<p class="lead-s">The receiver needs known symbols to measure the channel, and the network needs them to measure the link. TS 38.211 defines them all: the DM-RS that each layer of the PDSCH or PUSCH carries (configuration types 1 and 2, one or two symbols, extra positions for fast channels, ports multiplexed by comb offsets and orthogonal cover codes), the PT-RS that tracks phase noise, the CSI-RS the UE measures for CSI reports (18 patterns of 1 to 32 ports) and the SRS the UE sends for uplink sounding (combs, cyclic shifts, frequency hopping). Their sequences come from the Gold sequence of Clause 5.2.1 (QPSK) or from the low-PAPR sequences of Clause 5.2.2 (Zadoff-Chu). This demo builds the slot exactly as the specification places these signals.
+      <ul>
+        <li><b>Resource elements:</b> what each RE of the first PRBs carries. DM-RS REs of CDM groups without data stay free for other users' ports; data is rate-matched around the CSI-RS; PT-RS is dropped where it would hit a CSI-RS.</li>
+        <li><b>PAPR:</b> peak-to-average power of one OFDM symbol. The SRS low-PAPR sequence keeps a flat envelope, Gold QPSK and data do not.</li>
+        <li><b>Table:</b> the DM-RS parameters of each layer (TS 38.211 Tables 7.4.1.1.2-1/-2 or 6.4.1.1.3-1/-2) and the c_init of its first symbol.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)          # 51 RB
+pdsch = L.SharedChannel(start_symbol=2, n_symbols=12, ports=(0, 1),
+                  dmrs=L.DMRSConfig(config_type=1, additional_position=1),
+                  ptrs=L.PTRSConfig(time_density=1, frequency_density=2), rnti=0x4601)
+csi = L.csi_rs(c, L.CSIRSConfig(row=4, bitmap="001", l0=13))         # 4 ports, FD-CDM2
+g = L.slot_grid(c, pdsch, slot=3, cell_id=1, reserved=csi.re)       # data avoids the CSI-RS
+tbs = g.tbs(*L.mcs(15))                              # TS 38.214 5.1.3.2 with N_DMRS^PRB
+bits = L.scramble(L.random_bits(2 * g.n_data_re * 4), g.scrambling_cinit)
+grid = g.map(L.modulate(bits, "16qam").reshape(2, -1))   # (layers, subcarriers, symbols)
+s = L.srs(c, L.SRSConfig(n_ports=2, comb=4, c_srs=12, b_srs=1, periodicity=5), slot=5)
+r = L.run_coded(c, 15, "qam64", [8, 10], pdsch=L.SharedChannel(start_symbol=2))   # with DM-RS overhead</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Sequences and scrambling.</strong> <code>gold_sequence</code> (Clause 5.2.1, many c_init at once), <code>qpsk_sequence</code>, <code>low_papr_sequence</code> (Clause 5.2.2: Zadoff-Chu from 36 subcarriers, Tables 5.2.2.2-1 to -4 below), <code>scrambling_cinit</code>, <code>scramble</code>, <code>descramble</code> for LLRs.</li>
+  <li><strong>DM-RS.</strong> <code>DMRSConfig</code> (type 1 or 2, basic or enhanced, single or double symbol, additional positions, type A position, scrambling IDs, n_SCID, per-CDM-group scrambling), <code>dmrs_positions</code> (Tables 7.4.1.1.2-3/-4, 6.4.1.1.3-3/-4), <code>dmrs_cinit</code>, <code>dmrs_parameters</code>, <code>supported_ports</code>.</li>
+  <li><strong>PT-RS.</strong> <code>PTRSConfig</code>, <code>ptrs_symbols</code> (the time algorithm of Clause 7.4.1.2.2), <code>ptrs_density</code> (TS 38.214 Clause 5.1.6.3).</li>
+  <li><strong>Slot.</strong> <code>SharedChannel</code> and <code>slot_grid</code>: DM-RS and PT-RS with their power ratios (TS 38.214 Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1), data REs, N_DMRS^PRB, <code>tbs()</code>, <code>map()</code> and <code>extract()</code> in the Clause 7.3.1.5 order. A PDSCH carries up to 8 layers, in two codewords from 5 layers (Table 7.3.1.3-1, one TBS each: <code>tbs(Qm, R, codeword=q)</code>); a PUSCH up to 4.</li>
+  <li><strong>CSI-RS and SRS.</strong> <code>csi_rs</code> for all 18 rows of Table 7.4.1.5.3-1 (NZP or ZP, densities 3, 1 and 0.5); <code>srs</code> with 1 to 8 ports, combs 2, 4 and 8, cyclic shifts, the 64 bandwidth configurations, frequency hopping, group and sequence hopping.</li>
+  <li><strong>Checks.</strong> The Gold sequence equals the bit-by-bit recursion; ports of every DM-RS configuration are orthogonal; values follow both n_SCID rules; positions, N_DMRS^PRB and power ratios match the tables; all 18 CSI-RS rows give N &times; density REs per PRB with orthogonal ports; SRS ports on one comb are orthogonal and hopping visits every sub-band once per period.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#rs">Every resource element of an NR slot</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/03_reference_signals.py"><code>examples/link/03_reference_signals.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.sequences/"><code>propagon.link.sequences</code></a>, <a href="../api/propagon.link.dmrs/"><code>propagon.link.dmrs</code></a>, <a href="../api/propagon.link.csirs/"><code>propagon.link.csirs</code></a>, <a href="../api/propagon.link.srs/"><code>propagon.link.srs</code></a></li>
+</ul>

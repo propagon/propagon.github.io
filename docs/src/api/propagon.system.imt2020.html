@@ -1,0 +1,111 @@
+<p class="crumb-mod"><code>from propagon.system import imt2020</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py">propagon/system/imt2020.py</a></p>
+<p>IMT-2020 self-evaluation calibration (Propagon System 1.0, module 5).</p>
+<p>Before 3GPP submitted 5G NR to ITU-R as an IMT-2020 technology, the companies that ran the self-evaluation calibrated their system-level simulators against each other: the same five test environments of Report ITU-R M.2412-0, the same antennas, the same user attachment, and two metrics, the coupling gain and the downlink geometry (wideband SINR with white noise). 12 to 20 companies reported results per configuration; the summary and the parameters are 3GPP RP-180524, and the company averages are published in TR 37.910 Annex A. Propagon bundles the statistics of the company curves (mean, median, min, max, std per percentile) for all 25 configurations in <code>data/calibration_imt2020.json</code> (<code>tools/extract_imt2020_calibration.py</code>).</p>
+<p><a href="#calibrate_imt2020"><code>calibrate_imt2020</code></a> rebuilds one configuration and returns both CDFs next to the 3GPP numbers:</p>
+<pre><code class="language-python">from propagon.system import calibrate_imt2020
+res = calibrate_imt2020("UMa-URLLC-A", drops=2, seed=1)
+print(res.table())             # 5/50/95 % of Propagon, 3GPP mean, 3GPP range
+res.within_spread()            # share of percentiles inside the company range</code></pre>
+<p>Cases (channel model B, the TR 38.901 based variant of M.2412; sub-6 GHz): <code>"InH-A-12"</code> / <code>"InH-A-36"</code> (Indoor Hotspot-eMBB, 4 GHz, 12 or 36 TRxP), <code>"DenseUrban-A"</code> (4 GHz macro layer, analog beam selection), <code>"Rural-A"</code> (700 MHz), <code>"Rural-B"</code> (4 GHz), <code>"Rural-C"</code> (700 MHz, 6 km LMLC), <code>"UMa-mMTC-A"</code> / <code>"UMa-mMTC-B"</code> (700 MHz, 500 / 1732 m), <code>"UMa-URLLC-A"</code> (4 GHz) / <code>"UMa-URLLC-B"</code> (700 MHz).</p>
+<p>Method (RP-180524 Tables 1 to 5 and Appendix 1):</p>
+<ul><li>BS panels of (M, N, P) cross-polarized elements (+/-45 degrees, polarized antenna model 2) with the M.2412 element patterns (3-sector 65 degree, 8 dBi; indoor ceiling 90 degree, 5 dBi), split into TXRU sub-arrays of K x L elements with the 2D DFT weights of RP-180524 Appendix 1 (equation 1): w = exp(-j k r . u(theta, phi)) / sqrt(K L), i.e. the electronic tilt, or one of the analog beams of the Dense Urban beam set.</li><li>Users attach to the TRxP (and beam) with the largest RSRP of port 0, TR 36.873 eq. 8.1-1: the ray powers through the port pattern summed over all rays of the TR 38.901 fast-fading channel and averaged over the UE antennas. Coupling gain = that RSRP of the serving TRxP over the transmit power. Geometry = serving RSRP / (sum of the other TRxPs' RSRP + noise), with the full TRxP power on port 0 (TR 36.873 phase 2: "wideband SINR determined from RSRP from CRS port 0") and noise over the 10 MHz band. Interfering Dense Urban TRxPs use a random beam per link.</li><li>All sites are explicit (no large-scale-only interferers) unless <code>n_sites</code> limits them; then the other sites add their RSRP from the line-of-sight direction (port pattern gain times half the power for the polarization mismatch).</li></ul>
+<p>Not covered: channel model A (the IMT-Advanced based variant below 6 GHz, which Propagon does not implement; its 3GPP curves are bundled) and the 30 / 70 GHz configurations (analog beams at both ends and UE panels).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#IMT2020Calibration"><code>IMT2020Calibration</code></a></td><td>class · Result of calibrate_imt2020: per-user coupling_gain_db and geometry_db (pooled over the drops), the serving cell and beam, and the 3GPP reference statistics.</td></tr>
+<tr><td><a href="#reference_imt2020"><code>reference_imt2020</code></a></td><td>3GPP statistics for case (a key of CASES or a sheet name of the RP-180524 workbooks, e.g.</td></tr>
+<tr><td><a href="#reference_sheets"><code>reference_sheets</code></a></td><td>All 25 configurations of the 3GPP workbooks (sheet names).</td></tr>
+<tr><td><a href="#bs_array_imt2020"><code>bs_array_imt2020</code></a></td><td>BS array of case (a key of CASES or a case dict): a PatternArray whose ports are the TXRUs (sub-arrays of one polarization with the 2D DFT weight of RP-180524 Appendix 1), repeated for every analog beam: port b * n_txru …</td></tr>
+<tr><td><a href="#ue_array_imt2020"><code>ue_array_imt2020</code></a></td><td>UE array of case: (M, N, P) omnidirectional 0 dBi elements, 0 and 90 degree polarization (mMTC: one vertical element), 0.5 wavelength apart.</td></tr>
+<tr><td><a href="#network_imt2020"><code>network_imt2020</code></a></td><td>The layout of case (RP-180524): 19 hexagonal sites with wrap-around or the 12-site indoor floor; each cell carries the port-0 pattern of its array (used by the link budget to rank sites).</td></tr>
+<tr><td><a href="#calibrate_imt2020"><code>calibrate_imt2020</code></a></td><td>Coupling gain and DL geometry of an IMT-2020 calibration configuration (see the module docstring), pooled over drops drops of ues_per_trxp users per TRxP. n_sites: explicit sites per user (default: all).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="IMT2020Calibration" class="api-h"><span class="k">class</span>IMT2020Calibration</h2>
+<div class="api-sig"><b>IMT2020Calibration</b>(
+    case: str,
+    coupling_gain_db: np.ndarray,
+    geometry_db: np.ndarray,
+    serving: np.ndarray,
+    beam: np.ndarray,
+    n_drops: int,
+    n_ues: int,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L274">source</a></p>
+<p>Result of <a href="#calibrate_imt2020"><code>calibrate_imt2020</code></a>: per-user <code>coupling_gain_db</code> and <code>geometry_db</code> (pooled over the drops), the serving cell and beam, and the 3GPP reference statistics.</p>
+<div class="api-meth">
+<h3 class="api-m" id="IMT2020Calibration.percentiles">percentiles</h3>
+<div class="api-sig"><b>percentiles</b>(metric: str = 'geometry', q=PERCENTILES) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="IMT2020Calibration.reference">reference</h3>
+<div class="api-sig"><b>reference</b>(metric: str = 'geometry') -&gt; dict</div>
+
+<h3 class="api-m" id="IMT2020Calibration.errors">errors</h3>
+<div class="api-sig"><b>errors</b>(metric: str = 'geometry', q=COMPARED) -&gt; np.ndarray</div>
+<p>Propagon minus the 3GPP mean at the percentiles <code>q</code>.</p>
+<h3 class="api-m" id="IMT2020Calibration.within_spread">within_spread</h3>
+<div class="api-sig"><b>within_spread</b>(metric: str = 'geometry', q=COMPARED) -&gt; float</div>
+<p>Share of the percentiles <code>q</code> where Propagon lies between the lowest and the highest company.</p>
+<h3 class="api-m" id="IMT2020Calibration.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="IMT2020Calibration.table">table</h3>
+<div class="api-sig"><b>table</b>(q=(5, 50, 95)) -&gt; str</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="reference_imt2020" class="api-h"><span class="k">def</span>reference_imt2020</h2>
+<div class="api-sig"><b>reference_imt2020</b>(case: str, metric: str = 'geometry') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L147">source</a></p>
+<p>3GPP statistics for <code>case</code> (a key of <code>CASES</code> or a sheet name of the RP-180524 workbooks, e.g. <code>"Rural_700M_ModelA"</code>) and <code>metric</code> (<code>"coupling_gain"</code> or <code>"geometry"</code>): arrays over the percentiles 0..100 of the company <code>mean</code>, <code>median</code>, <code>min</code>, <code>max</code>, <code>std</code>, the count <code>n</code>, the <code>companies</code> and <code>median_spread_db</code> (largest company distance from the mean at the median).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_sheets" class="api-h"><span class="k">def</span>reference_sheets</h2>
+<div class="api-sig"><b>reference_sheets</b>() -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L165">source</a></p>
+<p>All 25 configurations of the 3GPP workbooks (sheet names).</p>
+</div>
+<div class="api-obj">
+<h2 id="bs_array_imt2020" class="api-h"><span class="k">def</span>bs_array_imt2020</h2>
+<div class="api-sig"><b>bs_array_imt2020</b>(case)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L182">source</a></p>
+<p>BS array of <code>case</code> (a key of <code>CASES</code> or a case dict): a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a> whose ports are the TXRUs (sub-arrays of one polarization with the 2D DFT weight of RP-180524 Appendix 1), repeated for every analog beam: port <code>b * n_txru + q</code> is TXRU <code>q</code> steered to beam <code>b</code>. Port 0 is the top left +45 degree sub-array. Returns <code>(array, n_beams, n_txru)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ue_array_imt2020" class="api-h"><span class="k">def</span>ue_array_imt2020</h2>
+<div class="api-sig"><b>ue_array_imt2020</b>(case) -&gt; AntennaArray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L224">source</a></p>
+<p>UE array of <code>case</code>: (M, N, P) omnidirectional 0 dBi elements, 0 and 90 degree polarization (mMTC: one vertical element), 0.5 wavelength apart.</p>
+</div>
+<div class="api-obj">
+<h2 id="network_imt2020" class="api-h"><span class="k">def</span>network_imt2020</h2>
+<div class="api-sig"><b>network_imt2020</b>(case) -&gt; Network</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L232">source</a></p>
+<p>The layout of <code>case</code> (RP-180524): 19 hexagonal sites with wrap-around or the 12-site indoor floor; each cell carries the port-0 pattern of its array (used by the link budget to rank sites).</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_imt2020" class="api-h"><span class="k">def</span>calibrate_imt2020</h2>
+<div class="api-sig"><b>calibrate_imt2020</b>(
+    case: str = 'UMa-URLLC-A',
+    drops: int = 1,
+    ues_per_trxp: int = 10,
+    seed: int = 0,
+    n_sites: int | None = None,
+    release: int = 18,
+    keep: bool = False
+) -&gt; IMT2020Calibration</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020.py#L334">source</a></p>
+<p>Coupling gain and DL geometry of an IMT-2020 calibration configuration (see the module docstring), pooled over <code>drops</code> drops of <code>ues_per_trxp</code> users per TRxP. <code>n_sites</code>: explicit sites per user (default: all). <code>release=18</code>: the TR 38.901 tables M.2412 channel model B was taken from. <code>keep</code>: also keep the per-user RSRP of every cell and beam of the last drop in <code>info["rsrp_db"]</code> (U, C, beams).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="DATA"><td><code>DATA</code></td><td><code>Path(__file__).resolve().parent.parent / 'data' / 'calibration_imt2020.json'</code></td></tr>
+<tr id="ELEMENTS"><td><code>ELEMENTS</code></td><td><code>{'sector': dict(hpbw=65.0, sla=30.0, am=30.0, gmax=8.0), 'ceiling': dict(hpbw=90.0, sla...</code></td></tr>
+<tr id="DU_BEAMS"><td><code>DU_BEAMS</code></td><td><code>tuple(((p * _PI / 16, t * _PI / 8) for t in (5, 7) for p in (-5, -3, -1, 1, 3, 5)))</code></td></tr>
+<tr id="CASES"><td><code>CASES</code></td><td><code>{'InH-A-12': dict(_BASE, env='InH', sheet='InH_4GHz_12TRxP_ModelB', fc=4000000000.0, po...</code></td></tr>
+<tr id="PERCENTILES"><td><code>PERCENTILES</code></td><td><code>np.arange(0, 101)</code></td></tr>
+<tr id="COMPARED"><td><code>COMPARED</code></td><td><code>tuple(range(5, 100, 5))</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

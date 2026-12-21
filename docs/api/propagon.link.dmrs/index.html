@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.link.dmrs · Propagon docs</title>
+<meta name="description" content="DM-RS and PT-RS of the shared channels, and the resource grid of a PDSCH / PUSCH slot. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">dmrs</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/" aria-current="page">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.link</p>
+<h1>propagon.link.dmrs</h1>
+<p class="crumb-mod"><code>from propagon.link import dmrs</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py">propagon/link/dmrs.py</a></p>
+<p>DM-RS and PT-RS of the shared channels, and the resource grid of a PDSCH / PUSCH slot.</p>
+<p>TS 38.211 V19.5.0: PDSCH DM-RS 7.4.1.1, PUSCH DM-RS without transform precoding 6.4.1.1, PDSCH PT-RS 7.4.1.2, resource mapping 7.3.1.5 / 6.3.1.6.  TS 38.214 V19.5.0: power ratios (Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1), CDM groups without data for DCI formats 1_0 and 0_0 (5.1.6.2, 6.2.2), PT-RS density (5.1.6.3) and the TBS overhead N_DMRS^PRB (5.1.3.2).</p>
+<p>Ports are numbered as in the specification minus the base: <code>ports=(0, 1)</code> are PDSCH ports 1000 and 1001, or PUSCH ports 0 and 1.  Each port is one layer.  Subcarrier indices k count from subcarrier 0 of common resource block 0, so a carrier with <code>n_start &gt; 0</code> sees the sequence values a UE would see at that position.</p>
+<p>Not modelled here: PUSCH with transform precoding (its DM-RS is a low-PAPR sequence, see <a href="../../api/propagon.link.sequences/#low_papr_sequence"><code>propagon.link.sequences.low_papr_sequence</code></a>), intra-slot frequency hopping, the CORESET collision shift of type-B DM-RS and uplink PT-RS.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DMRSConfig"><code>DMRSConfig</code></a></td><td>class · DM-RS of a PDSCH or PUSCH (the DMRS-DownlinkConfig / DMRS-UplinkConfig fields).</td></tr>
+<tr><td><a href="#PTRSConfig"><code>PTRSConfig</code></a></td><td>class · PDSCH PT-RS (PTRS-DownlinkConfig).</td></tr>
+<tr><td><a href="#SharedChannel"><code>SharedChannel</code></a></td><td>class · A PDSCH or PUSCH (CP-OFDM) in one slot: allocation, layers, DM-RS, PT-RS, scrambling.</td></tr>
+<tr><td><a href="#SlotGrid"><code>SlotGrid</code></a></td><td>class · Resource elements of one PDSCH / PUSCH slot.</td></tr>
+<tr><td><a href="#codeword_layers"><code>codeword_layers</code></a></td><td>Layers of each codeword for n_layers layers (TS 38.211 Table 7.3.1.3-1).</td></tr>
+<tr><td><a href="#dmrs_parameters"><code>dmrs_parameters</code></a></td><td>{port: (λ, Δ, w_f[4], w_t[2])} of Table 7.4.1.1.2-1/-2 (downlink) or 6.4.1.1.3-1/-2.</td></tr>
+<tr><td><a href="#supported_ports"><code>supported_ports</code></a></td><td>Ports allowed by Table 7.4.1.1.2-5 / 6.4.1.1.3-5 (counted from the base port).</td></tr>
+<tr><td><a href="#dmrs_positions"><code>dmrs_positions</code></a></td><td>l̄ of each DM-RS occasion, as symbol indices in the slot (Tables 7.4.1.1.2-3/-4, 6.4.1.1.3-3/-4).</td></tr>
+<tr><td><a href="#dmrs_cinit"><code>dmrs_cinit</code></a></td><td>c_init of the CP-OFDM DM-RS sequence (TS 38.211 7.4.1.1.1 / 6.4.1.1.1.1), with N_ID^n̄_SCID = n_id.</td></tr>
+<tr><td><a href="#ptrs_symbols"><code>ptrs_symbols</code></a></td><td>PT-RS symbols relative to the start of the allocation (TS 38.211 7.4.1.2.2, steps 1 to 5).</td></tr>
+<tr><td><a href="#ptrs_density"><code>ptrs_density</code></a></td><td>(L_PT-RS, K_PT-RS) of a PDSCH, or None when PT-RS is absent (TS 38.214 5.1.6.3).</td></tr>
+<tr><td><a href="#slot_grid"><code>slot_grid</code></a></td><td>DM-RS, PT-RS and data REs of a PDSCH / PUSCH in slot slot of a frame.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DMRSConfig" class="api-h"><span class="k">class</span>DMRSConfig</h2>
+<div class="api-sig"><b>DMRSConfig</b>(
+    config_type: int = 1,
+    type_a_position: int = 2,
+    additional_position: int = 1,
+    length: int = 1,
+    enhanced: bool = False,
+    scrambling_id: tuple = (None, None),
+    n_scid: int = 0,
+    cdm_group_scrambling: bool = False,
+    cdm_groups_without_data: int | None = None,
+    lte_crs_l1: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L34">source</a></p>
+<p>DM-RS of a PDSCH or PUSCH (the DMRS-DownlinkConfig / DMRS-UplinkConfig fields).</p>
+<ul><li><code>config_type</code> - dmrs-Type, 1 or 2;</li><li><code>type_a_position</code> - dmrs-TypeA-Position, 2 or 3 (l0 of mapping type A);</li><li><code>additional_position</code> - dmrs-AdditionalPosition, 0..3 (pos0..pos3);</li><li><code>length</code> - 1 for single-symbol, 2 for double-symbol DM-RS;</li><li><code>enhanced</code> - dmrs-TypeEnh: 8 (type 1) or 12 (type 2) ports per symbol pair;</li><li><code>scrambling_id</code> - (N_ID^0, N_ID^1), each None for the cell ID;</li><li><code>n_scid</code> - the DM-RS sequence initialisation n_SCID, 0 or 1;</li><li><code>cdm_group_scrambling</code> - dmrs-Downlink / dmrs-Uplink present: n̄_SCID and λ̄ follow the CDM group;</li><li><code>cdm_groups_without_data</code> - 1..3; None applies the DCI format 1_0 / 0_0 rule (TS 38.214 5.1.6.2 / 6.2.2), raised if needed to cover the ports' CDM groups;</li><li><code>lte_crs_l1</code> - l1 = 12 instead of 11 (the LTE-CRS case of 7.4.1.1.2).</li></ul>
+</div>
+<div class="api-obj">
+<h2 id="PTRSConfig" class="api-h"><span class="k">class</span>PTRSConfig</h2>
+<div class="api-sig"><b>PTRSConfig</b>(
+    time_density: int = 1,
+    frequency_density: int = 2,
+    re_offset: str = '00',
+    epre_ratio: int = 0,
+    port: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L80">source</a></p>
+<p>PDSCH PT-RS (PTRS-DownlinkConfig).</p>
+<p><code>time_density</code> L_PT-RS (1, 2 or 4 symbols), <code>frequency_density</code> K_PT-RS (2 or 4 RB), <code>re_offset</code> resourceElementOffset ('00', '01', '10' or '11'), <code>epre_ratio</code> (0 or 1), <code>port</code> the associated DM-RS port (None: the lowest port of the PDSCH, TS 38.214 5.1.6.3).</p>
+</div>
+<div class="api-obj">
+<h2 id="SharedChannel" class="api-h"><span class="k">class</span>SharedChannel</h2>
+<div class="api-sig"><b>SharedChannel</b>(
+    link: str = 'downlink',
+    mapping: str = 'A',
+    start_symbol: int = 0,
+    n_symbols: int | None = None,
+    rb_start: int = 0,
+    n_rb: int | None = None,
+    ports: tuple = (0,),
+    dmrs: DMRSConfig = DMRSConfig(),
+    ptrs: PTRSConfig | None = None,
+    rnti: int = 1,
+    n_id: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L106">source</a></p>
+<p>A PDSCH or PUSCH (CP-OFDM) in one slot: allocation, layers, DM-RS, PT-RS, scrambling.</p>
+<p><code>start_symbol</code> S and <code>n_symbols</code> L (default: to the end of the slot) follow TS 38.214 5.1.2.1 / 6.1.2.1; <code>rb_start</code> and <code>n_rb</code> place the allocation in the carrier (default: all of it); <code>ports</code> are the DM-RS ports, one per layer; <code>rnti</code> and <code>n_id</code> set the scrambling (n_ID None: the cell ID) and <code>rnti</code> also the PT-RS RB offset.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SharedChannel.n_layers"><span class="k">property</span>n_layers</h3>
+
+<h3 class="api-m" id="SharedChannel.codeword_layers"><span class="k">property</span>codeword_layers</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SlotGrid" class="api-h"><span class="k">class</span>SlotGrid</h2>
+<div class="api-sig"><b>SlotGrid</b>(
+    carrier: Carrier,
+    channel: SharedChannel,
+    slot: int,
+    dmrs: np.ndarray,
+    ptrs: np.ndarray,
+    data: np.ndarray,
+    dmrs_group: np.ndarray,
+    ptrs_re: np.ndarray,
+    reserved: np.ndarray,
+    dmrs_symbols: list,
+    ptrs_symbols: list,
+    ptrs_layer: int | None,
+    n_dmrs_prb: int,
+    cdm_groups_without_data: int,
+    beta_dmrs: float,
+    beta_ptrs: float,
+    rb: tuple,
+    n_id: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L309">source</a></p>
+<p>Resource elements of one PDSCH / PUSCH slot.</p>
+<p>Arrays are <code>(n_sc, n_symbols)</code> of the carrier (<code>(layers, n_sc, n_symbols)</code> for values):</p>
+<ul><li><code>dmrs</code>, <code>ptrs</code> - reference-signal values per layer, power scaling included;</li><li><code>data</code> - REs carrying data (all layers);</li><li><code>dmrs_group</code> - 1 + CDM group of every DM-RS RE of the CDM groups without data, else 0;</li><li><code>ptrs_re</code> - PT-RS REs;</li><li><code>reserved</code> - REs the PDSCH / PUSCH is rate-matched around (CSI-RS, others);</li><li><code>n_dmrs_prb</code> - N_DMRS^PRB of the TBS (DM-RS REs per PRB incl. CDM groups without data).</li></ul>
+<div class="api-meth">
+<h3 class="api-m" id="SlotGrid.n_data_re"><span class="k">property</span>n_data_re</h3>
+
+<h3 class="api-m" id="SlotGrid.n_layers"><span class="k">property</span>n_layers</h3>
+
+<h3 class="api-m" id="SlotGrid.scrambling_cinit"><span class="k">property</span>scrambling_cinit</h3>
+
+<h3 class="api-m" id="SlotGrid.codeword_layers"><span class="k">property</span>codeword_layers</h3>
+<p>Layers of each codeword (TS 38.211 Table 7.3.1.3-1): (v,) up to 4 layers, else two codewords.</p>
+<h3 class="api-m" id="SlotGrid.tbs">tbs</h3>
+<div class="api-sig"><b>tbs</b>(Qm: int, R, n_oh_prb: int = 0, scaling=1, codeword: int | None = None) -&gt; int</div>
+<p>TBS of TS 38.214 5.1.3.2 / 6.1.4.2 for this allocation.</p>
+<p>With five to eight layers the PDSCH carries two transport blocks, each with its own MCS and with the layers of its codeword (Table 7.3.1.3-1): pass <code>codeword</code> 0 or 1 together with that codeword's <code>Qm</code> and <code>R</code>.</p>
+<h3 class="api-m" id="SlotGrid.n_symbols"><span class="k">property</span>n_symbols</h3>
+
+<h3 class="api-m" id="SlotGrid.map">map</h3>
+<div class="api-sig"><b>map</b>(symbols) -&gt; np.ndarray</div>
+<p>Grid <code>(layers, n_sc, n_symbols)</code>: data symbols <code>(layers, n_data_re)</code> plus DM-RS and PT-RS.</p>
+<h3 class="api-m" id="SlotGrid.extract">extract</h3>
+<div class="api-sig"><b>extract</b>(grid) -&gt; np.ndarray</div>
+<p>The data REs of a grid <code>(..., n_sc, n_symbols)</code> in mapping order: <code>(..., n_data_re)</code>.</p>
+<h3 class="api-m" id="SlotGrid.extract_channel">extract_channel</h3>
+<div class="api-sig"><b>extract_channel</b>(H) -&gt; np.ndarray</div>
+<p>The channel <code>H (n_symbols, n_sc, n_rx, n_layers)</code> on the data REs: <code>(n_data_re, n_rx, n_layers)</code>.</p>
+<h3 class="api-m" id="SlotGrid.kinds">kinds</h3>
+<div class="api-sig"><b>kinds</b>() -&gt; np.ndarray</div>
+<p>RE categories <code>(n_sc, n_symbols)</code>: 0 empty, 1 data, 2 + λ DM-RS of CDM group λ, 5 PT-RS, 6 reserved (rate-matched around).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="codeword_layers" class="api-h"><span class="k">def</span>codeword_layers</h2>
+<div class="api-sig"><b>codeword_layers</b>(n_layers: int, link: str = 'downlink') -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L150">source</a></p>
+<p>Layers of each codeword for <code>n_layers</code> layers (TS 38.211 Table 7.3.1.3-1).</p>
+<p>Up to four layers carry one codeword; five to eight PDSCH layers carry two, codeword 0 on the first floor(v/2) layers and codeword 1 on the other ceil(v/2): (2, 3), (3, 3), (3, 4), (4, 4).  A PUSCH carries one codeword on up to four layers (6.3.1.3).  A slot may hold more DM-RS ports than that (ports of co-scheduled users); only its TBS needs this split.</p>
+</div>
+<div class="api-obj">
+<h2 id="dmrs_parameters" class="api-h"><span class="k">def</span>dmrs_parameters</h2>
+<div class="api-sig"><b>dmrs_parameters</b>(link: str = 'downlink', config_type: int = 1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L173">source</a></p>
+<p><code>{port: (λ, Δ, w_f[4], w_t[2])}</code> of Table 7.4.1.1.2-1/-2 (downlink) or 6.4.1.1.3-1/-2.</p>
+</div>
+<div class="api-obj">
+<h2 id="supported_ports" class="api-h"><span class="k">def</span>supported_ports</h2>
+<div class="api-sig"><b>supported_ports</b>(dmrs: DMRSConfig, link: str = 'downlink') -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L180">source</a></p>
+<p>Ports allowed by Table 7.4.1.1.2-5 / 6.4.1.1.3-5 (counted from the base port).</p>
+</div>
+<div class="api-obj">
+<h2 id="dmrs_positions" class="api-h"><span class="k">def</span>dmrs_positions</h2>
+<div class="api-sig"><b>dmrs_positions</b>(ch: SharedChannel, symbols_per_slot: int = 14) -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L194">source</a></p>
+<p>l̄ of each DM-RS occasion, as symbol indices in the slot (Tables 7.4.1.1.2-3/-4, 6.4.1.1.3-3/-4).</p>
+<p>A double-symbol occasion also covers l̄ + 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="dmrs_cinit" class="api-h"><span class="k">def</span>dmrs_cinit</h2>
+<div class="api-sig"><b>dmrs_cinit</b>(
+    slot: int,
+    symbol: int,
+    n_id: int,
+    n_scid: int,
+    lam_bar: int = 0,
+    symbols_per_slot: int = 14
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L225">source</a></p>
+<p>c_init of the CP-OFDM DM-RS sequence (TS 38.211 7.4.1.1.1 / 6.4.1.1.1.1), with N_ID^n̄_SCID = <code>n_id</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ptrs_symbols" class="api-h"><span class="k">def</span>ptrs_symbols</h2>
+<div class="api-sig"><b>ptrs_symbols</b>(time_density: int, occasions, n_symbols: int) -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L264">source</a></p>
+<p>PT-RS symbols relative to the start of the allocation (TS 38.211 7.4.1.2.2, steps 1 to 5).</p>
+<p><code>occasions</code> are the DM-RS occasions as (first, last) symbol, relative to the same start.</p>
+</div>
+<div class="api-obj">
+<h2 id="ptrs_density" class="api-h"><span class="k">def</span>ptrs_density</h2>
+<div class="api-sig"><b>ptrs_density</b>(
+    mcs_index: int,
+    n_rb: int,
+    mcs_thresholds=None,
+    nrb_thresholds=None,
+    table: str = 'qam64'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L281">source</a></p>
+<p>(L_PT-RS, K_PT-RS) of a PDSCH, or None when PT-RS is absent (TS 38.214 5.1.6.3).</p>
+<p><code>mcs_thresholds</code> = (ptrs-MCS1, ptrs-MCS2, ptrs-MCS3) and <code>nrb_thresholds</code> = (N_RB0, N_RB1) are the timeDensity / frequencyDensity fields.  Without both, PT-RS is present with L = 1 and K = 2 except for low MCS (below 10, 5, 15, 3 for the 'qam64', 'qam256', 'qam64LowSE', 'qam1024' tables) or fewer than 3 RB.  MCS indices from ptrs-MCS4 up (reserved rates) keep the last row, L = 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="slot_grid" class="api-h"><span class="k">def</span>slot_grid</h2>
+<div class="api-sig"><b>slot_grid</b>(
+    carrier: Carrier,
+    ch: SharedChannel | None = None,
+    slot: int = 0,
+    cell_id: int = 0,
+    reserved=None
+) -&gt; SlotGrid</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L418">source</a></p>
+<p>DM-RS, PT-RS and data REs of a PDSCH / PUSCH in slot <code>slot</code> of a frame.</p>
+<p><code>reserved</code> is a boolean <code>(n_sc, n_symbols)</code> mask of REs the data avoids (CSI-RS, others; from <a href="../../api/propagon.link.csirs/#csi_rs"><code>propagon.link.csi_rs</code></a> <code>.re</code>).  PT-RS REs that fall on reserved REs are dropped, as 7.4.1.2.2 requires.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="LINKS"><td><code>LINKS</code></td><td><code>('downlink', 'uplink')</code></td></tr>
+<tr id="MAX_LAYERS"><td><code>MAX_LAYERS</code></td><td><code>{'downlink': 8, 'uplink': 4}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.discrete/"><span>Previous</span>discrete</a><a class="next" href="../../api/propagon.link.equalizer/"><span>Next</span>equalizer</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#DMRSConfig">DMRSConfig</a><a href="#PTRSConfig">PTRSConfig</a><a href="#SharedChannel">SharedChannel</a><a href="#SlotGrid">SlotGrid</a><a href="#codeword_layers">codeword_layers</a><a href="#dmrs_parameters">dmrs_parameters</a><a href="#supported_ports">supported_ports</a><a href="#dmrs_positions">dmrs_positions</a><a href="#dmrs_cinit">dmrs_cinit</a><a href="#ptrs_symbols">ptrs_symbols</a><a href="#ptrs_density">ptrs_density</a><a href="#slot_grid">slot_grid</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

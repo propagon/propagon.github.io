@@ -1,0 +1,102 @@
+<p class="lead-s">Propagon Link, module 2: NR channel coding (TS 38.212) with MCS and TBS (TS 38.214).</p>
+<p>1. LDPC: a 640-bit transport block at rate 0.6 (base graph 2), BLER versus Es/N0 next to the finite-length normal approximation, and HARQ incremental redundancy (rv 0 then rv 2). 2. Polar: a 40-bit DCI with CA-SCL decoding for list sizes 1, 2 and 8. 3. UCI: 6 bits with the (32, K) Reed-Muller code, 100 bits with the polar code. 4. The full coded link: MCS 4 to 22 of the 64QAM table over AWGN and TDL-C, BLER and throughput of a 20 MHz carrier.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 20 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 0.2 added</h2>
+<ul><li><code>crc_parity</code> / <code>crc_attach</code> / <code>crc_check</code>: the six CRCs of TS 38.212 Clause 5.1, computed as block matrix products (any length, any batch). Equal to long division and to the catalogue check values (CRC-16/XMODEM, CRC-24/LTE-A, CRC-24/LTE-B).</li><li>LDPC (Clauses 5.2.2, 5.3.2, 5.4.2): <code>ldpc_segmentation</code> (C, K', Z, filler bits, K_b rules), <code>ldpc_encode</code> for base graphs 1 and 2 with every lifting size (core parity bits from the sum of the core rows, then row-by-row; every codeword satisfies H x = 0), <code>ldpc_decode</code> (layered belief propagation with the tanh rule, normalised / offset / plain min-sum, early stopping, rows of untransmitted parity skipped), <code>ldpc_rate_match</code> / <code>ldpc_rate_recover</code> (circular buffer, k0 of Table 5.4.2.1-2, limited buffer N_cb, filler skipping, bit interleaving, LLR combining), <code>parity_check_matrix</code>, <code>lifting_sizes</code>.</li><li>Polar (Clauses 5.3.1, 5.4.1): <code>polar_code</code> (N from n1/n2/n_max, polar sequence, input interleaver, PC bits including the minimum-row-weight one, sub-block interleaver, puncturing / shortening / repetition, triangular interleaver), <code>polar_encode</code> (5-bit cyclic register for PC bits), <code>polar_rate_match</code>, <code>polar_rate_recover</code>, <code>polar_decode</code> (CRC-aided successive-cancellation list decoding, vectorised over blocks and paths; frozen subtrees in one step, shown equal to bit-by-bit decoding), <code>select_path</code>.</li><li>Control (Clauses 5.3.3, 6.3.1, 7.3): <code>dci_encode</code> / <code>dci_decode</code> (padding to 12 bits, CRC24C over 24 ones and the payload, RNTI scrambling, I_IL = 1, n_max = 9; blind detection by RNTI), <code>uci_encode</code> / <code>uci_decode</code> (CRC6 / CRC11, two segments when A &gt;= 1013 or A &gt;= 360 and E &gt;= 1088, PC bits for 18 &lt;= K &lt;= 25, I_BIL = 1, zero padding of the odd bit; repetition, simplex and (32, K) Reed-Muller codes for 1-11 bits with x / y placeholders and maximum likelihood decoding), <code>small_block_pattern</code>, <code>resolve_placeholders</code>.</li><li>Shared channel (TS 38.212 6.2 / 7.2, TS 38.214 5.1.3): <code>mcs</code> and <code>mcs_table</code> (four PDSCH tables, two PUSCH transform-precoding tables, extracted by <code>tools/extract_38214_tables.py</code>), <code>transport_block_size</code> (exact arithmetic; 1 277 992 bits at the NR maximum), <code>tbs_lbrm</code>, <code>lbrm_prb</code>, <code>base_graph</code>, <code>sch_layout</code>, <code>sch_encode</code>, <code>sch_decode</code> (TB CRC CRC24A / CRC16, CB CRC24B, E_r split, HARQ soft buffer).</li><li><code>run_coded</code>: LDPC-coded link over any Propagon channel (MCS, TBS, DL-SCH chain, OFDM, equaliser, demapper): BLER, decoded BER, raw BER, throughput, LDPC iterations versus SNR. Slots run in batches whose code blocks are decoded together; <code>target_errors</code> ends an SNR point early. <code>ldpc_decode</code> splits very large batches (<code>MAX_BATCH_MESSAGES</code>) to bound memory.</li><li><code>bler</code>, <code>bi_awgn_capacity</code>, <code>bler_normal_approx</code> (finite-length normal approximation).</li><li>Checks (<code>tests/test_link_coding.py</code>): CRCs; base graph sizes (316 and 197 entries) and 51 lifting sizes; encoder output is a codeword for every lifting size of both graphs and for the dense H; segmentation rules and every TBS of the four MCS tables segments exactly; k0 values and rate recovery; BP / NMS / OMS decoding; the vectorised layered decoder equals a per-check reference; LDPC BLER within 1.3 dB of the normal approximation and never better; polar construction (information set, PC bits, N rule), shortened bits are zero, SCL shortcut equals bit-by-bit SCL (min-sum and exact), DCI and UCI round trips, wrong RNTI rejected, DCI CA-SCL BLER within 1.5 dB of the normal approximation; small block patterns of Tables 5.3.3.1-1 and 5.3.3.2-1, RM(1,5) minimum distance 16; MCS values, TBS; multi-block DL-SCH with LBRM, HARQ combining; SC decoding of punctured, shortened and repeated polar codes follows density evolution with the Gaussian approximation; split decoder batches equal one batch; coded AWGN link with early-stopped SNR points.</li><li>Example <code>examples/link/02_coding.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from fractions import Fraction
+
+import numpy as np
+
+from propagon import cdl
+from propagon import link as L
+
+rng = np.random.default_rng(1)
+
+
+def bpsk_llr(bits, snr_db):
+    snr = 10 ** (snr_db / 10)
+    return 4 * snr * (1 - 2.0 * bits + rng.normal(0, np.sqrt(1 / (2 * snr)), bits.shape))</code></pre>
+<h2 id="step-2">2. LDPC transport block, BLER next to the normal approximation</h2>
+<pre><code class="language-python">A, R, G = 640, Fraction(602, 1024), 1056
+lay = L.sch_layout(A, R, G, 2)
+print(f"TB {A} bits -&gt; BG{lay.bg}, Z = {lay.Z}, K = {lay.K} ({lay.n_filler} filler), N = {lay.N}, E = {lay.E}")
+tb = rng.integers(0, 2, (300, A)).astype(np.int8)
+for snr in (-1.5, -1.0, -0.5, 0.0, 0.5):
+    res = L.sch_decode(bpsk_llr(L.sch_encode(tb, R, G, 2), snr), A, R, 2)
+    print(f"  Es/N0 {snr:5.1f} dB: BLER {1 - res.tb_ok.mean():.3f}   normal approximation "
+          f"{float(L.bler_normal_approx(A, G, snr)):.1e}   mean iterations {res.iterations.mean():.1f}")
+r0 = L.sch_decode(bpsk_llr(L.sch_encode(tb, R, G, 2, rv=0), -3.0), A, R, 2, rv=0)
+r2 = L.sch_decode(bpsk_llr(L.sch_encode(tb, R, G, 2, rv=2), -3.0), A, R, 2, rv=2, buffer=r0.buffer)
+print(f"  HARQ at -3 dB: BLER after rv 0 {1 - r0.tb_ok.mean():.2f}, after rv 0 + rv 2 {1 - r2.tb_ok.mean():.2f}")</code></pre>
+<pre class="out">TB 640 bits -&gt; BG2, Z = 72, K = 720 (64 filler), N = 3600, E = (1056,)
+  Es/N0  -1.5 dB: BLER 0.993   normal approximation 4.7e-01   mean iterations 19.9
+  Es/N0  -1.0 dB: BLER 0.767   normal approximation 4.1e-02   mean iterations 18.3
+  Es/N0  -0.5 dB: BLER 0.163   normal approximation 2.4e-04   mean iterations 11.3
+  Es/N0   0.0 dB: BLER 0.013   normal approximation 4.5e-08   mean iterations 6.8
+  Es/N0   0.5 dB: BLER 0.000   normal approximation 1.0e-13   mean iterations 4.7
+  HARQ at -3 dB: BLER after rv 0 1.00, after rv 0 + rv 2 0.00</pre>
+<h2 id="step-3">3. DCI</h2>
+<p>CRC-aided list decoding.</p>
+<pre><code class="language-python">A, E = 40, 216
+a = rng.integers(0, 2, (400, A)).astype(np.int8)
+f = L.dci_encode(a, E, rnti=0x4601)
+for lst in (1, 2, 8):
+    bits, ok = L.dci_decode(bpsk_llr(f, -5.0), A, rnti=0x4601, list_size=lst)
+    print(f"DCI {A} bits in {E}: list {lst}: BLER {np.mean(~ok | np.any(bits != a, axis=1)):.3f}")</code></pre>
+<pre class="out">DCI 40 bits in 216: list 1: BLER 0.565
+DCI 40 bits in 216: list 2: BLER 0.295
+DCI 40 bits in 216: list 8: BLER 0.145</pre>
+<h2 id="step-4">4. UCI</h2>
+<p>Small block code and polar code.</p>
+<pre><code class="language-python">for A, E in ((6, 32), (100, 400)):
+    a = rng.integers(0, 2, (400, A)).astype(np.int8)
+    bits, ok = L.uci_decode(bpsk_llr(L.uci_encode(a, E), -2.0), A)
+    print(f"UCI {A} bits in {E}: BLER {np.mean(np.any(bits != a, axis=1)):.3f} at Es/N0 -2 dB")</code></pre>
+<pre class="out">UCI 6 bits in 32: BLER 0.000 at Es/N0 -2 dB
+UCI 100 bits in 400: BLER 0.000 at Es/N0 -2 dB</pre>
+<h2 id="step-5">5. Coded link</h2>
+<p>BLER and throughput versus SNR.</p>
+<pre><code class="language-python">car = L.Carrier(bandwidth_mhz=20, scs_khz=30)
+snr = np.arange(-4.0, 22.0, 2.0)
+tdl = cdl.TDL.from_3gpp("C", delay_spread=100e-9)
+
+
+def drop(r):
+    return tdl.channel(fc=3.5e9, speed=3 / 3.6, times=L.channel_times(car, 1), rng=r)
+
+
+for m in (4, 9, 15, 22):
+    awgn = L.run_coded(car, m, "qam64", snr, n_blocks=4, rng=2)
+    fading = L.run_coded(car, m, "qam64", snr, channel_factory=drop, n_blocks=8, rng=3)
+    print(f"MCS {m:2d}: Qm {awgn.qm}, TBS {awgn.tbs}, {awgn.code_blocks} code blocks, BG{awgn.base_graph}")
+    print("   AWGN  BLER", np.array2string(awgn.bler, precision=2))
+    print("   TDL-C BLER", np.array2string(fading.bler, precision=2),
+          f"| peak {awgn.throughput_mbps.max():.1f} Mbit/s")</code></pre>
+<pre class="out">MCS  4: Qm 2, TBS 4736, 1 code blocks, BG1
+   AWGN  BLER [1. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0.]
+   TDL-C BLER [1.  0.5 0.  0.  0.  0.  0.  0.  0.  0.  0.  0.  0. ] | peak 9.5 Mbit/s
+MCS  9: Qm 2, TBS 10504, 2 code blocks, BG1
+   AWGN  BLER [1. 1. 1. 1. 0. 0. 0. 0. 0. 0. 0. 0. 0.]
+   TDL-C BLER [1.   1.   1.   1.   0.38 0.12 0.   0.   0.   0.   0.   0.   0.  ] | peak 21.0 Mbit/s
+MCS 15: Qm 4, TBS 18960, 3 code blocks, BG1
+   AWGN  BLER [1. 1. 1. 1. 1. 1. 0. 0. 0. 0. 0. 0. 0.]
+   TDL-C BLER [1.  1.  1.  1.  1.  1.  0.5 0.  0.  0.  0.  0.  0. ] | peak 37.9 Mbit/s
+MCS 22: Qm 6, TBS 31240, 4 code blocks, BG1
+   AWGN  BLER [1. 1. 1. 1. 1. 1. 1. 1. 1. 0. 0. 0. 0.]
+   TDL-C BLER [1.   1.   1.   1.   1.   1.   1.   1.   1.   0.25 0.12 0.   0.  ] | peak 62.5 Mbit/s</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-coding/">Channel coding</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#coding">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/02_coding.py"><code>examples/link/02_coding.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-0-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.sch/#sch_layout"><code>L.sch_layout</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.sch/#sch_decode"><code>L.sch_decode</code></a> <a href="{{docs}}api/propagon.link.sch/#sch_encode"><code>L.sch_encode</code></a> <a href="{{docs}}api/propagon.link.metrics/#bler_normal_approx"><code>L.bler_normal_approx</code></a> <a href="{{docs}}api/propagon.link.control/#dci_encode"><code>L.dci_encode</code></a> <a href="{{docs}}api/propagon.link.control/#dci_decode"><code>L.dci_decode</code></a> <a href="{{docs}}api/propagon.link.control/#uci_decode"><code>L.uci_decode</code></a> <a href="{{docs}}api/propagon.link.control/#uci_encode"><code>L.uci_encode</code></a> <a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>L.Carrier</code></a> <a href="{{docs}}api/propagon.cdl/#TDL.from_3gpp"><code>cdl.TDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#TDL"><code>cdl.TDL</code></a> <a href="{{docs}}api/propagon.cdl/"><code>cdl</code></a> <a href="{{docs}}api/propagon.link.channel/#channel_times"><code>L.channel_times</code></a> <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>L.run_coded</code></a></p>

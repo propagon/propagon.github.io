@@ -1,0 +1,92 @@
+<p class="crumb-mod"><code>from propagon.link.engine import bp</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py">propagon/link/engine/bp.py</a></p>
+<p>Belief propagation on tensors: any parity-check matrix, weighted (trainable) BP, polar BP.</p>
+<ul><li><a href="#bp_decode"><code>bp_decode</code></a> / <a href="#BPDecoder"><code>BPDecoder</code></a> - flooding BP on the Tanner graph of any <code>H</code> with the check-node rules of <a href="{{docs}}api/propagon.link.bp/#bp_decode"><code>propagon.link.bp.bp_decode</code></a>.  <a href="#BPDecoder"><code>BPDecoder</code></a> with <code>trainable=True</code> learns one weight per edge (or per edge and iteration) on the variable-to-check messages: weighted BP (Nachmani et al. 2016), trained with <a href="#bp_multiloss"><code>bp_multiloss</code></a> (BCE after every iteration).</li><li><a href="#polar_bp_decode"><code>polar_bp_decode</code></a> / <a href="#PolarBPDecoder"><code>PolarBPDecoder</code></a> - BP on the polar factor graph.</li></ul>
+<p>All decoders are differentiable with respect to their input LLRs; early stopping is used only when no gradient is needed.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BPResult"><code>BPResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#BPDecoder"><code>BPDecoder</code></a></td><td>class · Block form of bp_decode; trainable=True learns edge weights (weighted BP).</td></tr>
+<tr><td><a href="#PolarBPDecoder"><code>PolarBPDecoder</code></a></td><td>class · Block form of polar_bp_decode.</td></tr>
+<tr><td><a href="#bp_decode"><code>bp_decode</code></a></td><td>Tensor form of bp_decode; weights (E,) or (max_iter, E) may be trainable tensors.  keep_history keeps the a-posteriori LLRs of every iteration.</td></tr>
+<tr><td><a href="#bp_multiloss"><code>bp_multiloss</code></a></td><td>Mean binary cross-entropy of the a-posteriori LLRs after every iteration (multi-loss training of weighted BP); bits are the transmitted code bits.</td></tr>
+<tr><td><a href="#polar_bp_decode"><code>polar_bp_decode</code></a></td><td>Tensor form of polar_bp_decode (differentiable without hard_out).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BPResult" class="api-h"><span class="k">class</span>BPResult</h2>
+<div class="api-sig"><b>BPResult</b>(
+    bits: torch.Tensor,
+    llr: torch.Tensor,
+    iterations: torch.Tensor,
+    converged: torch.Tensor,
+    history: list
+)</div>
+<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py#L29">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="BPDecoder" class="api-h"><span class="k">class</span>BPDecoder</h2>
+<div class="api-sig"><b>BPDecoder</b>(
+    H,
+    max_iter: int = 20,
+    rule: str = 'bp',
+    trainable: bool = False,
+    per_iteration: bool = False,
+    early_stop: bool = True
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py#L149">source</a></p>
+<p>Block form of <a href="#bp_decode"><code>bp_decode</code></a>; <code>trainable=True</code> learns edge weights (weighted BP).</p>
+<p><code>per_iteration=True</code> gives every iteration its own weights.  The trained weights run in the NumPy decoder as <code>bp_decode(..., weights=dec.weights.detach().numpy())</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="BPDecoder.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(llr, keep_history: bool = False) -&gt; BPResult</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PolarBPDecoder" class="api-h"><span class="k">class</span>PolarBPDecoder</h2>
+<div class="api-sig"><b>PolarBPDecoder</b>(code, n_iter: int = 20, rule: str = 'bp', hard_out: bool = False)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py#L246">source</a></p>
+<p>Block form of <a href="#polar_bp_decode"><code>polar_bp_decode</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PolarBPDecoder.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(llr)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="bp_decode" class="api-h"><span class="k">def</span>bp_decode</h2>
+<div class="api-sig"><b>bp_decode</b>(
+    llr,
+    H,
+    max_iter: int = 20,
+    rule: str = 'bp',
+    alpha=0.75,
+    beta=0.5,
+    weights=None,
+    early_stop: bool = True,
+    keep_history: bool = False
+) -&gt; BPResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py#L99">source</a></p>
+<p>Tensor form of <a href="{{docs}}api/propagon.link.bp/#bp_decode"><code>propagon.link.bp.bp_decode</code></a>; <code>weights</code> (E,) or (max_iter, E) may be trainable tensors.  <code>keep_history</code> keeps the a-posteriori LLRs of every iteration.</p>
+</div>
+<div class="api-obj">
+<h2 id="bp_multiloss" class="api-h"><span class="k">def</span>bp_multiloss</h2>
+<div class="api-sig"><b>bp_multiloss</b>(history, bits) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py#L142">source</a></p>
+<p>Mean binary cross-entropy of the a-posteriori LLRs after every iteration (multi-loss training of weighted BP); <code>bits</code> are the transmitted code bits.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_bp_decode" class="api-h"><span class="k">def</span>polar_bp_decode</h2>
+<div class="api-sig"><b>polar_bp_decode</b>(
+    llr,
+    code,
+    n_iter: int = 20,
+    rule: str = 'bp',
+    early_stop: bool = True,
+    hard_out: bool = True,
+    return_iterations: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/bp.py#L190">source</a></p>
+<p>Tensor form of <a href="{{docs}}api/propagon.link.polar/#polar_bp_decode"><code>propagon.link.polar.polar_bp_decode</code></a> (differentiable without <code>hard_out</code>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

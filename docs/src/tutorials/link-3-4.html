@@ -1,0 +1,129 @@
+<p class="lead-s">End-to-end learning and other channels (Link 3.4).</p>
+<p>1. Pulse shaping: a root-raised-cosine transmit filter and its matched filter, the residual inter-symbol interference and the leakage (ACLR) for several spans and windows; 2. discrete channels: a 5G LDPC code over the binary symmetric, Z and erasure channels; 3. the optical fibre: 16-QAM over 10 x 80 km of single-mode fibre with amplifiers, effective SNR after dispersion compensation and after digital back-propagation, over launch power; 4. constellations: mutual information and BMD rate of QAM, PSK and APSK on AWGN; 5. (needs PyTorch, <code>--train</code>) geometric and probabilistic shaping learned on AWGN, and a transmitter trained without a channel model.</p>
+<p>python examples/link/19_e2e.py # about a minute on a laptop CPU python examples/link/19_e2e.py --train # plus about a minute of training</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon[torch]</code></pre>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>
+</div>
+<h2 id="release">What Link 3.4 added</h2>
+<ul><li><code>pulse</code>: raised-cosine, root-raised-cosine and sinc pulses, <code>Filter</code> (windows, unit energy, matched filtering, frequency response, ACLR, residual ISI), windows, convolution, upsampling, downsampling, unitary FFTs, empirical PSD and ACLR.</li><li><code>discrete</code>: binary memoryless, symmetric, Z and erasure channels (binary or bipolar inputs, LLR outputs) and their capacities.</li><li><code>optical</code>: split-step Fourier fibre (attenuation, dispersion, Kerr, Manakov, Raman with noise, fixed or adaptive steps, edge window), EDFA, multi-span links, dispersion compensation, digital back-propagation, unit helpers.</li><li><code>constellations</code>: <code>Constellation</code> for QAM, PAM, PSK, APSK and custom points, mapping, demapping with priors and symbol probabilities, AWGN mutual information and BMD rate.</li><li>Engine: <code>engine.pulse</code> (trainable filters), <code>engine.discrete</code> (differentiable channels), <code>engine.optical</code> (<code>SSFM</code>, <code>EDFA</code>, <code>LearnedDBP</code>), <code>engine.e2e</code> (trainable constellations, geometric and probabilistic shaping, channel-free training, neural demapper). Equal to NumPy.</li><li>Checked against Sionna 2.2.1 (<code>tools/compare_sionna_e2e.py</code>, <code>docs/link-e2e-compare.json</code>): filter taps within 2e-8, convolution, resampling, PSD and ACLR within 1e-14, identical binary channel LLRs, fibre within 5e-15 (fixed steps), identical QAM/PAM points, custom-point demapping within 2e-14. Results of training in <code>docs/link-e2e.json</code> (<code>tools/train_e2e.py</code>).</li><li>Example <code>examples/link/19_e2e.py</code>; tests <code>tests/test_link_e2e.py</code>, <code>tests/test_link_e2e_engine.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import sys
+
+import numpy as np
+
+import propagon.link as L
+from propagon.link import discrete as D, optical as O, pulse as P
+from propagon.link.constellations import Constellation, awgn_bmd_rate, awgn_information</code></pre>
+<h2 id="step-2">2. Step 1</h2>
+<pre><code class="language-python">rng = np.random.default_rng(0)
+
+print("1. Root raised cosine, roll-off 0.22, 8 samples per symbol")
+for span in (4, 8, 16, 32):
+    row = []
+    for w in (None, "hann", "blackman"):
+        f = P.Filter.rrc(span, 8, 0.22, window=w)
+        fr, H = f.response(4096)
+        stop = np.sum(np.abs(H[np.abs(fr) &gt; 1]) ** 2) / np.sum(np.abs(H) ** 2)
+        row.append(f"{w or 'no window'}: ISI {10 * np.log10(f.isi()):6.1f} dB, beyond 1/T {10 * np.log10(stop):6.1f} dB")
+    print(f"   span {span:2d}: " + "; ".join(row))
+rrc = P.Filter.rrc(16, 4, 0.22)
+s = Constellation.qam(4).map(rng.integers(0, 2, (64, 4 * 1000)))
+tx = rrc(P.upsample(s, 4), "full")
+rx = P.downsample(rrc(tx, "full", conjugate=True), 4, offset=rrc.length - 1, n_symbols=1000)
+print(f"   16-QAM through RRC + matched RRC: symbol error power {10 * np.log10(np.mean(np.abs(rx - s) ** 2)):.1f} dB, "
+      f"ACLR {10 * np.log10(P.empirical_aclr(tx, 4)):.1f} dB (filter alone {10 * np.log10(rrc.aclr()):.1f} dB)")</code></pre>
+<pre class="out">1. Root raised cosine, roll-off 0.22, 8 samples per symbol
+   span  4: no window: ISI  -17.1 dB, beyond 1/T  -30.8 dB; hann: ISI  -15.9 dB, beyond 1/T  -52.5 dB; blackman: ISI  -16.0 dB, beyond 1/T  -46.7 dB
+   span  8: no window: ISI  -33.5 dB, beyond 1/T  -40.1 dB; hann: ISI  -20.9 dB, beyond 1/T  -77.2 dB; blackman: ISI  -19.3 dB, beyond 1/T  -85.9 dB
+   span 16: no window: ISI  -43.2 dB, beyond 1/T  -53.5 dB; hann: ISI  -29.7 dB, beyond 1/T -100.9 dB; blackman: ISI  -26.7 dB, beyond 1/T  -97.9 dB
+   span 32: no window: ISI  -53.0 dB, beyond 1/T  -71.4 dB; hann: ISI  -40.6 dB, beyond 1/T -125.9 dB; blackman: ISI  -36.9 dB, beyond 1/T -115.3 dB
+   16-QAM through RRC + matched RRC: symbol error power -44.6 dB, ACLR -13.9 dB (filter alone -13.8 dB)</pre>
+<h2 id="step-3">3. 5G LDPC (k = 576, rate 1/2) over binary channels, 200 blocks</h2>
+<pre><code class="language-python">print("2. 5G LDPC (k = 576, rate 1/2) over binary channels, 200 blocks")
+code = L.ldpc_block(576, 1152, 1)
+bits, cw = None, None
+for name, ch, ps in (("BSC", D.bsc, (0.08, 0.10)), ("Z", D.z_channel, (0.15, 0.2)), ("BEC", D.bec, (0.35, 0.45))):
+    out = []
+    for p in ps:
+        b = rng.integers(0, 2, (200, code.k))
+        c = code.encode(b)
+        llr = ch(c, p, rng, llr=True)
+        _, info, _ = code.decode(np.clip(llr, -30, 30), 30)
+        out.append(f"p = {p}: BLER {np.mean(np.any((info &lt; 0) != b, -1)):.3f}")
+    cap = {"BSC": D.bsc_capacity, "Z": lambda p: D.bmc_capacity(0, p)[0], "BEC": D.bec_capacity}[name]
+    print(f"   {name}: " + ", ".join(out) + f"   (capacity at the first p: {float(cap(ps[0])):.3f})")</code></pre>
+<pre class="out">2. 5G LDPC (k = 576, rate 1/2) over binary channels, 200 blocks
+   BSC: p = 0.08: BLER 0.025, p = 0.1: BLER 0.565   (capacity at the first p: 0.598)
+   Z: p = 0.15: BLER 0.000, p = 0.2: BLER 0.005   (capacity at the first p: 0.685)
+   BEC: p = 0.35: BLER 0.000, p = 0.45: BLER 0.545   (capacity at the first p: 0.650)</pre>
+<h2 id="step-4">4. 16-QAM, 32 GBd, 10 x 80 km of fibre, EDFA noise figure 5 dB (effective SNR in dB)</h2>
+<pre><code class="language-python">print("3. 16-QAM, 32 GBd, 10 x 80 km of fibre, EDFA noise figure 5 dB (effective SNR in dB)")
+sps, Rs = 2, 32e9
+dtn = 1 / (Rs * sps) / 1e-12
+pul = P.Filter.rrc(32, sps, 0.1)
+fib = O.SSFM(alpha=0.046, beta_2=-21.67, gamma=1.27, length=80, n_ssfm=40, sample_duration=dtn)
+amp = O.EDFA(g=np.exp(0.046 * 80), f=10 ** 0.5, dt=1 / (Rs * sps))
+c16 = Constellation.qam(4)</code></pre>
+<pre class="out">3. 16-QAM, 32 GBd, 10 x 80 km of fibre, EDFA noise figure 5 dB (effective SNR in dB)</pre>
+<h2 id="step-5">5. Helper: eff_snr</h2>
+<pre><code class="language-python">def eff_snr(y, s, p):
+    z = pul(y, "same", conjugate=True)[..., ::sps] / np.sqrt(p)
+    a = np.sum(np.conj(s) * z) / np.sum(np.abs(s) ** 2)
+    return 10 * np.log10(np.mean(np.abs(s) ** 2) / np.mean(np.abs(z / a - s) ** 2))</code></pre>
+<h2 id="step-6">6. Step 5</h2>
+<pre><code class="language-python">for dbm in (-2, 2, 6):
+    p = 1e-3 * 10 ** (dbm / 10)
+    s = c16.points[rng.integers(0, 16, (4, 1024))]
+    x = pul(P.upsample(s, sps), "same")
+    x *= np.sqrt(p / np.mean(np.abs(x) ** 2))
+    y = O.link(x, [fib], [amp], 10, rng)
+    print(f"   {dbm:+d} dBm: dispersion compensation {eff_snr(O.cd_compensate(y, -21.67, 800, dtn), s, p):5.1f}, "
+          f"DBP 1 step per span {eff_snr(O.dbp(y, fib, 10, steps_per_span=1), s, p):5.1f}, "
+          f"DBP 20 steps {eff_snr(O.dbp(y, fib, 10, steps_per_span=20), s, p):5.1f}")</code></pre>
+<pre class="out">   -2 dBm: dispersion compensation  19.5, DBP 1 step per span  20.0, DBP 20 steps  20.8
+   +2 dBm: dispersion compensation  16.2, DBP 1 step per span  18.4, DBP 20 steps  24.6
+   +6 dBm: dispersion compensation   8.6, DBP 1 step per span  10.9, DBP 20 steps  27.8</pre>
+<h2 id="step-7">7. Constellations on AWGN (bits per symbol</h2>
+<p>Mutual information / BMD rate)</p>
+<pre><code class="language-python">print("4. Constellations on AWGN (bits per symbol: mutual information / BMD rate)")
+for name, c in (("8-PSK", Constellation.psk(3)), ("16-QAM", Constellation.qam(4)), ("16-APSK 4+12", Constellation.apsk()),
+                ("64-QAM", Constellation.qam(6))):
+    print(f"   {name:13s} " + ", ".join(f"{snr:4.0f} dB {awgn_information(c, snr):.3f} / {awgn_bmd_rate(c, snr):.3f}"
+                                         for snr in (5.0, 10.0, 15.0, 20.0)))</code></pre>
+<pre class="out">4. Constellations on AWGN (bits per symbol: mutual information / BMD rate)
+   8-PSK            5 dB 1.862 / 1.841,   10 dB 2.677 / 2.677,   15 dB 2.990 / 2.990,   20 dB 3.000 / 3.000
+   16-QAM           5 dB 1.973 / 1.932,   10 dB 3.164 / 3.164,   15 dB 3.929 / 3.929,   20 dB 4.000 / 4.000
+   16-APSK 4+12     5 dB 1.978 / 1.223,   10 dB 3.157 / 2.647,   15 dB 3.915 / 3.859,   20 dB 4.000 / 4.000
+   64-QAM           5 dB 1.993 / 1.802,   10 dB 3.269 / 3.168,   15 dB 4.681 / 4.678,   20 dB 5.801 / 5.801</pre>
+<h2 id="step-8">8. Settings</h2>
+<pre><code class="language-python">if "--train" in sys.argv:
+    import torch
+    from propagon.link.engine import e2e as E
+    torch.set_num_threads(4)
+    print("5. Learned constellations")
+    c = E.Constellation("16qam", center=True)
+    E.train_geometric(c, 10.0, steps=600, lr=1e-2, n=128)
+    print(f"   geometric shaping, 16 points at 10 dB: BMD rate {awgn_bmd_rate(Constellation.qam(4), 10.0):.4f} (16-QAM) -&gt; "
+          f"{awgn_bmd_rate(c.numpy(), 10.0):.4f}")
+    c = E.Constellation("64qam", probabilistic=True)
+    E.train_probabilistic(c, 12.0, steps=400)
+    pr = c.probs.detach().numpy()
+    print(f"   probabilistic shaping, 64-QAM at 12 dB: {awgn_bmd_rate(Constellation.qam(6), 12.0):.4f} (uniform) -&gt; "
+          f"{awgn_bmd_rate(c.numpy(), 12.0, probs=pr):.4f}, capacity {np.log2(1 + 10 ** 1.2):.4f}")
+    n0 = 0.1
+    t, d = E.Constellation(4, center=True), E.NeuralDemapper(4)
+    E.train_rl(t, d, lambda x, g: x + np.sqrt(n0) * torch.randn(x.shape, dtype=x.dtype, generator=g), n0, steps=800)
+    print(f"   transmitter trained without a channel model, 16 points at 10 dB: BMD rate {awgn_bmd_rate(t.numpy(), 10.0):.4f}")</code></pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-e2e/">End-to-end learning and other channels</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#ee">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/19_e2e.py"><code>examples/link/19_e2e.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-3-4.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.pulse/#Filter.rrc"><code>P.Filter.rrc</code></a> <a href="{{docs}}api/propagon.link.pulse/#Filter"><code>P.Filter</code></a> <a href="{{docs}}api/propagon.link.pulse/"><code>P</code></a> <a href="{{docs}}api/propagon.link.constellations/#Constellation.qam"><code>Constellation.qam</code></a> <a href="{{docs}}api/propagon.link.constellations/#Constellation"><code>Constellation</code></a> <a href="{{docs}}api/propagon.link.pulse/#upsample"><code>P.upsample</code></a> <a href="{{docs}}api/propagon.link.pulse/#downsample"><code>P.downsample</code></a> <a href="{{docs}}api/propagon.link.pulse/#empirical_aclr"><code>P.empirical_aclr</code></a> <a href="{{docs}}api/propagon.link.iterative/#ldpc_block"><code>L.ldpc_block</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.discrete/#bsc"><code>D.bsc</code></a> <a href="{{docs}}api/propagon.link.discrete/"><code>D</code></a> <a href="{{docs}}api/propagon.link.discrete/#z_channel"><code>D.z_channel</code></a> <a href="{{docs}}api/propagon.link.discrete/#bec"><code>D.bec</code></a> <a href="{{docs}}api/propagon.link.discrete/#bsc_capacity"><code>D.bsc_capacity</code></a> <a href="{{docs}}api/propagon.link.discrete/#bmc_capacity"><code>D.bmc_capacity</code></a> <a href="{{docs}}api/propagon.link.discrete/#bec_capacity"><code>D.bec_capacity</code></a> <a href="{{docs}}api/propagon.link.optical/#SSFM"><code>O.SSFM</code></a> <a href="{{docs}}api/propagon.link.optical/"><code>O</code></a> <a href="{{docs}}api/propagon.link.optical/#EDFA"><code>O.EDFA</code></a> <a href="{{docs}}api/propagon.link.optical/#link"><code>O.link</code></a> <a href="{{docs}}api/propagon.link.optical/#cd_compensate"><code>O.cd_compensate</code></a> <a href="{{docs}}api/propagon.link.optical/#dbp"><code>O.dbp</code></a> <a href="{{docs}}api/propagon.link.constellations/#Constellation.psk"><code>Constellation.psk</code></a> <a href="{{docs}}api/propagon.link.constellations/#Constellation.apsk"><code>Constellation.apsk</code></a> <a href="{{docs}}api/propagon.link.constellations/#awgn_information"><code>awgn_information</code></a> <a href="{{docs}}api/propagon.link.constellations/#awgn_bmd_rate"><code>awgn_bmd_rate</code></a> <a href="{{docs}}api/propagon.link.engine.e2e/#Constellation"><code>E.Constellation</code></a> <a href="{{docs}}api/propagon.link.engine.e2e/"><code>E</code></a> <a href="{{docs}}api/propagon.link.engine.e2e/#train_geometric"><code>E.train_geometric</code></a> <a href="{{docs}}api/propagon.link.engine.e2e/#train_probabilistic"><code>E.train_probabilistic</code></a> <a href="{{docs}}api/propagon.link.engine.e2e/#NeuralDemapper"><code>E.NeuralDemapper</code></a> <a href="{{docs}}api/propagon.link.engine.e2e/#train_rl"><code>E.train_rl</code></a></p>

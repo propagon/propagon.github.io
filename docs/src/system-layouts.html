@@ -1,0 +1,29 @@
+<p class="lead-s">Pick a published layout. Propagon drops the users, computes every user's link to every cell, attaches each user and shows the network, a SINR map (the average map shows cell borders) and the coupling-loss, geometry and SINR distributions. For the TR 38.901 cases the dashed lines are the 3GPP company average.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.system import Network, DropRule, link_budget, sinr_map, calibrate_layout
+
+net = Network.preset("M.2412-DenseUrban-C")      # 57 macro TRxPs + 171 micro sites
+ues = net.drop_ues(seed=1)                       # 10 UEs per TRxP, 80 % indoor, 20 % in cars
+lb = link_budget(net, ues, seed=1, bias_db={"micro": 6})
+lb.serving, lb.coupling_serving_db, lb.sinr_db(), lb.geometry_db, lb.summary()
+m = sinr_map(net, x, y)                          # spatially consistent best-server and SINR maps</code></pre>
+<h2 id="details">How it works</h2>
+<p><b>Layouts.</b> <code>Network.hexagonal</code> builds hexagonal grids (19 sites with three sectors and the geographical wrap-around of TR 38.901 by default), <code>Network.indoor</code> one floor with a grid of ceiling sites, <code>Network.from_sites</code> a network from any list of <code>propagon.coverage.Site</code> objects (for example base stations planned on a real 3D map with Propagon 2.0), and <code>add_small_cells</code> drops micro sites in every macro sector.</p>
+<table><thead><tr><th>Preset</th><th>Source</th><th>What it sets</th></tr></thead><tbody>
+  <tr><td><code>38.901-UMa</code>, <code>-UMi</code>, <code>-InH</code></td><td>TR 38.901 V19.5.0 Table 7.8-1</td><td>19 sites x 3 sectors at 500 / 200 m, or 12 indoor sites; 10-element columns with 102 / 110 degree tilt; 49 / 44 / 24 dBm; 20 MHz (100 MHz above 10 GHz); UT noise figure 9 dB; 80 % indoor, half behind high-loss walls</td></tr>
+  <tr><td><code>M.2412-InH-A/B/C</code></td><td>Report ITU-R M.2412-0, Table 5a and Sec. 8.3.1</td><td>12 ceiling TRxPs 20 m apart on 120 m x 50 m; 4 / 30 / 70 GHz; 24 / 23 / 21 dBm; 5 dBi elements</td></tr>
+  <tr><td><code>M.2412-DenseUrban-A/B/C</code></td><td>Table 5b and Sec. 8.3.2</td><td>Macro ISD 200 m at 25 m; 4 or 30 GHz; C adds three micro sites per macro TRxP (10 m, 33 dBm) with users clustered around them</td></tr>
+  <tr><td><code>M.2412-Rural-A/B/C</code></td><td>Table 5c and Sec. 8.3.3</td><td>ISD 1732 m (C: 6000 m), 35 m, 0.7 or 4 GHz, 49 dBm, rural macro channel</td></tr>
+  <tr><td><code>M.2412-UMa-mMTC-A/B</code>, <code>-URLLC-A/B</code></td><td>Tables 5d and 5e, Sec. 8.3.4</td><td>ISD 500 or 1732 m at 25 m</td></tr>
+</tbody></table>
+<p>Where the sources leave a choice to the evaluator, Propagon's choice is recorded in <code>net.info["source"]</code>: micro sites uniform in the macro sector's third of the hexagon (at least 40 m from the macro site and 20 m apart), one TRxP per micro site with a 5 dBi omni antenna on the macro carrier, a 40 m user cluster radius, and the electrical tilt of the large rural and URLLC cells.</p>
+<p><b>Users.</b> <code>DropRule</code> sets the indoor share, the in-car share of outdoor users, the high-loss share, building heights N<sub>fl</sub> ~ U(4, 8) with floors n<sub>fl</sub> ~ U(1, N<sub>fl</sub>) at 3 (n<sub>fl</sub> - 1) + 1.5 m, indoor distances, the minimum distance to any site and clustered hotspots.</p>
+<p><b>Link budget.</b> For every user and cell: TR 38.901 path loss and LOS probability, shadow fading drawn with the other six large-scale parameters and their cross-correlations (one draw per user and site), O2I or car penetration loss and the BS array gain towards the user. Users attach by RSRP with an optional per-layer bias (range extension for small cells) or by coupling loss as in the 3GPP calibration. SINR counts every co-channel cell, scaled by its load; geometry is the SIR. <code>sinr_map</code> draws LOS and shadowing from spatially consistent random fields per site, or gives the smooth average map (LOS-probability weighted path gain, no shadowing).</p>
+<p><b>Check against 3GPP.</b> <code>calibrate_layout</code> compares coupling loss and geometry with the average of the companies in the TR 38.901 calibration campaign. With about 34 000 users: indoor office within 0.2 dB everywhere; UMa and UMi geometry within 0.6 dB at every percentile; outdoor coupling loss 0.8 to 1.4 dB lower than the 3GPP average.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#layout-demo">Build a network</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/01_layouts.py"><code>examples/system/01_layouts.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.network/"><code>propagon.system.network</code></a>, <a href="../api/propagon.system.budget/"><code>propagon.system.budget</code></a>, <a href="../api/propagon.system.calibration/"><code>propagon.system.calibration</code></a></li>
+</ul>

@@ -1,0 +1,228 @@
+<p class="crumb-mod"><code>from propagon.system import network</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/network.py">propagon/system/network.py</a></p>
+<p>Network layouts for system-level simulation (Propagon System 1.0, module 1).</p>
+<p>A <a href="#Network"><code>Network</code></a> is a list of <a href="#Cell"><code>Cell</code></a> objects (one per sector or TRxP) plus the area where users are dropped and, for hexagonal layouts, the geographical wrap-around of the 19-site cluster. Layouts come from presets that follow published evaluation assumptions, from generators, or from real maps:</p>
+<blockquote><p>net = Network.preset("M.2412-DenseUrban-C")   # macro + 3 micro sites per macro TRxP net = Network.hexagonal(isd=500, scenario="UMa", fc=3.5e9) net = Network.from_sites(coverage_sites, area=((-300, 300), (-300, 300))) ues = net.drop_ues(10, seed=1)                # 10 UEs per cell</p></blockquote>
+<p class="api-sec">Presets</p>
+<p><code>"38.901-UMa"</code>, <code>"38.901-UMi"</code>, <code>"38.901-InH"</code>: the large-scale calibration of TR 38.901 V19.5.0 Table 7.8-1 (19 sites x 3 sectors with wrap-around, ISD 500 / 200 m; InH 12 sites on a 120 m x 50 m floor; (M, N, P) = (10, 1, 1) BS column with 102 / 110 degree electrical tilt, 49 / 44 / 24 dBm, 20 MHz at 6 GHz, UT noise figure 9 dB, 50 % high-loss O2I).</p>
+<p><code>"M.2412-InH-A|B|C"</code>, <code>"M.2412-DenseUrban-A|B|C"</code>, <code>"M.2412-Rural-A|B|C"</code>, <code>"M.2412-UMa-mMTC-A|B"</code>, <code>"M.2412-UMa-URLLC-A|B"</code>: the IMT-2020 test environments of Report ITU-R M.2412-0 Table 5 and Sec. 8.3 (carrier, BS height, power for the TDD bandwidth, ISD, noise figures, element gains, indoor / in-car shares, high-loss share, UE heights, 10 UEs per TRxP). For Dense Urban configuration C the micro layer is 3 micro sites dropped at random in every macro TRxP area (Sec. 8.3.2; the placement rule, one TRxP per micro site and the cluster radius are Propagon's choices, as the report leaves them to the proponent).</p>
+<p>Coordinates are metres, x east, y north; azimuths are TR 38.901 bearings (degrees from east, counter-clockwise); downtilts are degrees below the horizon.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Cell"><code>Cell</code></a></td><td>class · One cell (a sector or TRxP).</td></tr>
+<tr><td><a href="#UEs"><code>UEs</code></a></td><td>class · Dropped users. position (U, 3); indoor / in_car flags; high_loss picks the O2I model; d_in is the indoor 2-D distance; floor (1 = ground); layer_hint is the index of the cell a clustered UE was dropped around (-1 …</td></tr>
+<tr><td><a href="#DropRule"><code>DropRule</code></a></td><td>class · How users are placed (defaults follow TR 38.901 Table 7.8-1 / TR 36.873).</td></tr>
+<tr><td><a href="#Network"><code>Network</code></a></td><td>class · Cells, the user area and the wrap-around of a system-level layout.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Cell" class="api-h"><span class="k">class</span>Cell</h2>
+<div class="api-sig"><b>Cell</b>(
+    position: np.ndarray,
+    site: int = 0,
+    azimuth: float = 0.0,
+    downtilt: float = 0.0,
+    antenna: AntennaArray | None = None,
+    power_dbm: float = 46.0,
+    fc: float = 3500000000.0,
+    bandwidth: float = 20000000.0,
+    scenario: str = 'UMa',
+    layer: str = 'macro',
+    noise_figure_db: float = 5.0,
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/network.py#L74">source</a></p>
+<p>One cell (a sector or TRxP).</p>
+<p><code>antenna</code> is a <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a>; its boresight points to <code>azimuth</code> and is tilted down mechanically by <code>downtilt</code> (an electrical tilt is part of the array). <code>scenario</code> is the TR 38.901 scenario of every link to this cell (<code>"UMa"</code>, <code>"UMi"</code>, <code>"RMa"</code>, <code>"InH-Office-Open"</code> ...). <code>power_dbm</code> is the total transmit power over <code>bandwidth</code>. <code>layer</code> names the tier (<code>"macro"</code>, <code>"micro"</code>, <code>"indoor"</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Cell.height"><span class="k">property</span>height</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UEs" class="api-h"><span class="k">class</span>UEs</h2>
+<div class="api-sig"><b>UEs</b>(
+    position: np.ndarray,
+    indoor: np.ndarray,
+    in_car: np.ndarray,
+    high_loss: np.ndarray,
+    d_in: np.ndarray,
+    floor: np.ndarray,
+    noise_figure_db: float = 7.0,
+    antenna_gain_db: float = 0.0,
+    speed_kmh: np.ndarray | None = None,
+    o2i_model: str | None = None,
+    cluster: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/network.py#L134">source</a></p>
+<p>Dropped users. <code>position (U, 3)</code>; <code>indoor</code> / <code>in_car</code> flags; <code>high_loss</code> picks the O2I model; <code>d_in</code> is the indoor 2-D distance; <code>floor</code> (1 = ground); <code>layer_hint</code> is the index of the cell a clustered UE was dropped around (-1 otherwise).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UEs.n"><span class="k">property</span>n</h3>
+
+<h3 class="api-m" id="UEs.height"><span class="k">property</span>height</h3>
+
+<h3 class="api-m" id="UEs.subset">subset</h3>
+<div class="api-sig"><b>subset</b>(idx) -&gt; 'UEs'</div>
+<p>The users <code>idx</code> (indices or a boolean mask), in that order.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DropRule" class="api-h"><span class="k">class</span>DropRule</h2>
+<div class="api-sig"><b>DropRule</b>(
+    indoor: float = 0.8,
+    in_car: float = 0.0,
+    high_loss: float = 0.5,
+    floors: tuple = (4, 8),
+    h_ut: float = 1.5,
+    d_in_max: float = 25.0,
+    min_distance: float = 35.0,
+    cluster_fraction: float = 0.0,
+    cluster_radius: float = 50.0,
+    o2i_model: str | None = None,
+    speed_kmh: tuple = (3.0, 3.0, 30.0)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/network.py#L173">source</a></p>
+<p>How users are placed (defaults follow TR 38.901 Table 7.8-1 / TR 36.873).</p>
+<p><code>indoor</code>: share of indoor UEs; <code>in_car</code>: share of outdoor UEs that are in cars; <code>high_loss</code>: share of indoor UEs behind high-loss walls; <code>floors</code>: (min, max) of the building height N_fl ~ U(min, max), the UE floor is n_fl ~ U(1, N_fl) and its height 3 (n_fl - 1) + h_ut; <code>h_ut</code>: outdoor / ground-floor height; <code>d_in_max</code>: maximum indoor distance; <code>min_distance</code>: minimum 2-D distance to any site; <code>cluster_fraction</code> / <code>cluster_radius</code>: share of UEs dropped within a circle around a random small cell (hotspots); <code>speed_kmh</code>: (indoor, outdoor, in-car) speeds.</p>
+</div>
+<div class="api-obj">
+<h2 id="Network" class="api-h"><span class="k">class</span>Network</h2>
+<div class="api-sig"><b>Network</b>(
+    cells: list,
+    area: tuple,
+    wrap: np.ndarray | None = None,
+    ue_rule: DropRule = DropRule(),
+    ues_per_cell: int = 10,
+    ue_noise_figure_db: float = 9.0,
+    ue_antenna_gain_db: float = 0.0,
+    name: str = '',
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/network.py#L204">source</a></p>
+<p>Cells, the user area and the wrap-around of a system-level layout.</p>
+<p><code>area</code> is <code>("hex", site_xy (S, 2), isd)</code> for hexagonal layouts (users uniformly over the hexagons of all sites) or <code>("rect", (x0, x1), (y0, y1))</code>. <code>wrap</code> holds the translation vectors of the mirror clusters (<code>None</code>: no wrap-around). <code>ue_rule</code> is the default <a href="#DropRule"><code>DropRule</code></a>; <code>ues_per_cell</code> the default load; <code>ue_noise_figure_db</code> and <code>ue_antenna_gain_db</code> apply to every UE.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Network.n_cells"><span class="k">property</span>n_cells</h3>
+
+<h3 class="api-m" id="Network.n_sites"><span class="k">property</span>n_sites</h3>
+
+<h3 class="api-m" id="Network.positions"><span class="k">property</span>positions</h3>
+
+<h3 class="api-m" id="Network.site_of_cell"><span class="k">property</span>site_of_cell</h3>
+
+<h3 class="api-m" id="Network.layers"><span class="k">property</span>layers</h3>
+
+<h3 class="api-m" id="Network.cells_in">cells_in</h3>
+<div class="api-sig"><b>cells_in</b>(layer: str) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="Network.copy">copy</h3>
+<div class="api-sig"><b>copy</b>() -&gt; 'Network'</div>
+
+<h3 class="api-m" id="Network.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="Network.lattice_rotation"><span class="k">property</span>lattice_rotation</h3>
+<p>Rotation (degrees) of a hexagonal site lattice (see <code>hexagonal</code>).</p>
+<h3 class="api-m" id="Network.cell_polygon">cell_polygon</h3>
+<div class="api-sig"><b>cell_polygon</b>(ci: int) -&gt; np.ndarray</div>
+<p>Vertices (n, 2), counter-clockwise, of the geographical area of the 3-sector macro cell <code>ci</code> of a hexagonal layout: the third of its site's hexagon it looks into (lattice rotation 0) or its clover-leaf hexagon of radius ISD / 3 (rotation 30).</p>
+<h3 class="api-m" id="Network.area_m2">area_m2</h3>
+<div class="api-sig"><b>area_m2</b>() -&gt; float</div>
+
+<h3 class="api-m" id="Network.hexagonal"><span class="k">classmethod</span>hexagonal</h3>
+<div class="api-sig"><b>hexagonal</b>(
+    isd: float = 500.0,
+    n_rings: int = 2,
+    sectors: int = 3,
+    h_bs: float = 25.0,
+    scenario: str = 'UMa',
+    fc: float = 3500000000.0,
+    bandwidth: float = 20000000.0,
+    power_dbm: float = 46.0,
+    antenna=None,
+    electrical_tilt: float = 102.0,
+    downtilt: float = 0.0,
+    element_gain_db: float = 8.0,
+    wrap_around: bool | None = None,
+    ue_rule: DropRule | None = None,
+    layer: str = 'macro',
+    bs_noise_figure_db: float = 5.0,
+    rotation: float = 0.0,
+    **kw
+) -&gt; 'Network'</div>
+<p>Hexagonal grid of <code>n_rings</code> rings (2 rings = 19 sites) with <code>sectors</code> cells per site (azimuths 30, 150, 270 degrees for 3; one isotropic-azimuth cell for 1). Wrap-around (default for 19 sites) uses the six mirror clusters of the geographical-distance method of TR 38.901 Table 7.8-1. <code>antenna</code> defaults to the Table 7.8-1 column of ten 3GPP elements with <code>electrical_tilt</code> (zenith degrees).</p>
+<p><code>rotation</code> (degrees, counter-clockwise) turns the site lattice, not the sector azimuths. With 0 the neighbouring sites lie at 0, 60, ... degrees, between the sector boresights, and every sector covers a third of its site's hexagon (a rhombus). With 30 the sites lie at 30, 90, ... degrees, every sector points at a neighbouring site and the sectors' areas are the hexagons of radius ISD / 3 of the 3GPP "clover-leaf" figures (e.g. TR 38.858 Figure A.1.1-2).</p>
+<h3 class="api-m" id="Network.indoor"><span class="k">classmethod</span>indoor</h3>
+<div class="api-sig"><b>indoor</b>(
+    length: float = 120.0,
+    width: float = 50.0,
+    spacing: float = 20.0,
+    n_x: int = 6,
+    n_y: int = 2,
+    h_bs: float = 3.0,
+    sectors: int = 1,
+    scenario: str = 'InH-Office-Open',
+    fc: float = 4000000000.0,
+    bandwidth: float = 20000000.0,
+    power_dbm: float = 24.0,
+    antenna=None,
+    ue_rule: DropRule | None = None,
+    **kw
+) -&gt; 'Network'</div>
+<p>One floor of <code>length</code> x <code>width</code> m with an <code>n_x</code> x <code>n_y</code> grid of sites <code>spacing</code> m apart, centred (Report ITU-R M.2412 Fig. 1 and TR 38.901 Table 7.2-2: 12 sites, 20 m apart, on 120 m x 50 m). <code>sectors=1</code> gives ceiling cells looking down (TR 38.901 Table 7.8-6: mechanical downtilt 180 degrees, i.e. boresight to the floor); <code>sectors=3</code> gives the 30/150/270 degree sectors with 110 degree electrical tilt of Table 7.8-1.</p>
+<h3 class="api-m" id="Network.from_sites"><span class="k">classmethod</span>from_sites</h3>
+<div class="api-sig"><b>from_sites</b>(
+    sites,
+    area=None,
+    scenario: str = 'UMi',
+    layer: str = 'macro',
+    ue_rule: DropRule | None = None,
+    fc: float | None = None,
+    bandwidth: float = 20000000.0,
+    **kw
+) -&gt; 'Network'</div>
+<p>Cells from <a href="{{docs}}api/propagon.coverage/#Site"><code>Site</code></a> objects, for example base stations placed on a real map with <code>Site.tri_sector</code> or <code>plan_sites</code>. <code>area</code> ((x0, x1), (y0, y1)) defaults to the sites' bounding box plus 100 m. No wrap-around.</p>
+<h3 class="api-m" id="Network.add_small_cells">add_small_cells</h3>
+<div class="api-sig"><b>add_small_cells</b>(
+    per_cell: int = 3,
+    h_bs: float = 10.0,
+    scenario: str = 'UMi',
+    fc: float | None = None,
+    bandwidth: float | None = None,
+    power_dbm: float = 33.0,
+    antenna=None,
+    min_macro_distance: float = 75.0,
+    min_spacing: float = 40.0,
+    radius: float | None = None,
+    seed: int = 0,
+    layer: str = 'micro'
+) -&gt; 'Network'</div>
+<p>Drop <code>per_cell</code> small-cell sites at random in every macro cell's area (Report ITU-R M.2412 Sec. 8.3.2: 3 micro sites per macro TRxP).</p>
+<p>Each small cell is one TRxP with an omnidirectional antenna (default: 5 dBi, the small-cell antenna of TR 36.872). Placement (Propagon's rule): uniform in the macro sector's third of the hexagon, at least <code>min_macro_distance</code> from the macro site and <code>min_spacing</code> from other small cells in the same sector (TR 36.872 uses 75 m and 40 m for its clustered small cells). Returns a new network.</p>
+<h3 class="api-m" id="Network.preset"><span class="k">classmethod</span>preset</h3>
+<div class="api-sig"><b>preset</b>(name: str, fc: float | None = None, seed: int = 0, **kw) -&gt; 'Network'</div>
+<p>A layout from a published evaluation methodology (see the module docstring for the list and the sources). <code>fc</code> overrides the carrier of the 38.901 cases (6, 30 or 70 GHz there; default 6 GHz).</p>
+<h3 class="api-m" id="Network.drop_ues">drop_ues</h3>
+<div class="api-sig"><b>drop_ues</b>(
+    per_cell: int | None = None,
+    n: int | None = None,
+    seed: int | None = 0,
+    rule: DropRule | None = None,
+    rng=None
+) -&gt; UEs</div>
+<p>Drop users uniformly over the area (<code>per_cell</code> x number of cells, or <code>n</code> in total), following <code>rule</code> (default <code>self.ue_rule</code>).</p>
+<p>Hexagonal areas: uniform over the hexagons of all sites, at least <code>rule.min_distance</code> from every site (with wrap-around). With <code>rule.cluster_fraction</code> &gt; 0 that share of the users is dropped uniformly in a disc of <code>cluster_radius</code> around a random non-macro cell (hotspots).</p>
+<h3 class="api-m" id="Network.cell_images">cell_images</h3>
+<div class="api-sig"><b>cell_images</b>(ue_xy) -&gt; np.ndarray</div>
+<p>(U, C, 2) position of the wrap-around image of every cell closest to every UE (the cell positions themselves without wrap-around).</p>
+<h3 class="api-m" id="Network.distances_2d">distances_2d</h3>
+<div class="api-sig"><b>distances_2d</b>(ue_xy) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="Network.geometry">geometry</h3>
+<div class="api-sig"><b>geometry</b>(ue_pos) -&gt; dict</div>
+<p>Per UE-cell geometry: <code>d2d</code>, <code>d3d</code>, BS-to-UE <code>azimuth</code> and <code>zenith</code> (degrees, global), with wrap-around.</p>
+</div>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SQ3"><td><code>SQ3</code></td><td><code>math.sqrt(3.0)</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

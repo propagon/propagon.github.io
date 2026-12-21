@@ -1,0 +1,80 @@
+<p class="crumb-mod"><code>from propagon.link import srs</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/srs.py">propagon/link/srs.py</a></p>
+<p>Sounding reference signals (TS 38.211 V19.5.0 6.4.1.4) for 1, 2, 4 or 8 ports.</p>
+<p>The SRS-Resource fields modelled: nrofSRS-Ports, transmissionComb (K_TC, comb offset, cyclic shift), resourceMapping (start position, symbols, repetition factor), freqDomainPosition, freqDomainShift, freqHopping (c-SRS, b-SRS, b-hop), groupOrSequenceHopping, sequenceId and a periodic / aperiodic resource type.  Not modelled: the positioning SRS (SRS-PosResource, Tx hopping, k_offset), partial frequency sounding (P_F &gt; 1), cyclic-shift and comb-offset hopping, and the 8-port TDM option.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SRSConfig"><code>SRSConfig</code></a></td><td>class · One SRS resource.</td></tr>
+<tr><td><a href="#SRS"><code>SRS</code></a></td><td>class · An SRS transmission in a slot: values (ports, n_sc, n_symbols), re per port (ports, n_sc, n_symbols), and per SRS symbol l' the start k0 (per port), the hopping indices n_b, the sequence group u and number v.</td></tr>
+<tr><td><a href="#srs"><code>srs</code></a></td><td>SRS REs and values in slot slot of frame frame (TS 38.211 6.4.1.4.2 and 6.4.1.4.3).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SRSConfig" class="api-h"><span class="k">class</span>SRSConfig</h2>
+<div class="api-sig"><b>SRSConfig</b>(
+    n_ports: int = 1,
+    comb: int = 2,
+    comb_offset: int = 0,
+    cyclic_shift: int = 0,
+    n_symbols: int = 1,
+    start_position: int = 0,
+    repetition: int | None = None,
+    c_srs: int = 0,
+    b_srs: int = 0,
+    b_hop: int = 0,
+    freq_position: int = 0,
+    freq_shift: int = 0,
+    sequence_id: int = 0,
+    hopping: str = 'neither',
+    periodicity: int | None = None,
+    offset: int = 0,
+    power: float = 1.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/srs.py#L22">source</a></p>
+<p>One SRS resource.</p>
+<ul><li><code>n_ports</code> - 1, 2, 4 or 8; <code>comb</code> K_TC (2, 4 or 8), <code>comb_offset</code> k̄_TC, <code>cyclic_shift</code> n_SRS^cs;</li><li><code>n_symbols</code> - N_symb^SRS (1, 2, 4, 8, 10, 12 or 14), <code>start_position</code> l_offset (symbols counted back from the end of the slot), <code>repetition</code> R (None: N_symb^SRS);</li><li><code>c_srs</code>, <code>b_srs</code>, <code>b_hop</code> - row and branches of Table 6.4.1.4.3-1, hopping branch;</li><li><code>freq_position</code> n_RRC, <code>freq_shift</code> n_shift (in RB);</li><li><code>sequence_id</code> n_ID^SRS; <code>hopping</code> 'neither', 'groupHopping' or 'sequenceHopping';</li><li><code>periodicity</code> T_SRS in slots and <code>offset</code> T_offset (None periodicity: aperiodic);</li><li><code>power</code> β_SRS.</li></ul>
+<div class="api-meth">
+<h3 class="api-m" id="SRSConfig.n_cs_max"><span class="k">property</span>n_cs_max</h3>
+
+<h3 class="api-m" id="SRSConfig.R"><span class="k">property</span>R</h3>
+
+<h3 class="api-m" id="SRSConfig.bandwidth_row">bandwidth_row</h3>
+<div class="api-sig"><b>bandwidth_row</b>() -&gt; list</div>
+<p>[C_SRS, m_SRS,0, N_0, m_SRS,1, N_1, m_SRS,2, N_2, m_SRS,3, N_3] of Table 6.4.1.4.3-1.</p>
+<h3 class="api-m" id="SRSConfig.m_srs"><span class="k">property</span>m_srs</h3>
+<p>m_SRS,B_SRS: RBs sounded per symbol.</p>
+<h3 class="api-m" id="SRSConfig.sequence_length"><span class="k">property</span>sequence_length</h3>
+<p>M_sc,b^SRS = m_SRS,b N_sc^RB / K_TC (P_F = 1).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SRS" class="api-h"><span class="k">class</span>SRS</h2>
+<div class="api-sig"><b>SRS</b>(
+    config: SRSConfig,
+    values: np.ndarray,
+    re: np.ndarray,
+    symbols: list,
+    k0: list,
+    n_b: list,
+    u: list,
+    v: list,
+    n_srs: list,
+    transmitted: bool
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/srs.py#L101">source</a></p>
+<p>An SRS transmission in a slot: <code>values</code> (ports, n_sc, n_symbols), <code>re</code> per port <code>(ports, n_sc, n_symbols)</code>, and per SRS symbol l' the start k0 (per port), the hopping indices n_b, the sequence group u and number v.  <code>values</code> is all zero in a slot without SRS (periodic resources).</p>
+<div class="api-meth">
+<h3 class="api-m" id="SRS.ports"><span class="k">property</span>ports</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="srs" class="api-h"><span class="k">def</span>srs</h2>
+<div class="api-sig"><b>srs</b>(
+    carrier: Carrier,
+    cfg: SRSConfig | None = None,
+    slot: int = 0,
+    frame: int = 0
+) -&gt; SRS</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/srs.py#L159">source</a></p>
+<p>SRS REs and values in slot <code>slot</code> of frame <code>frame</code> (TS 38.211 6.4.1.4.2 and 6.4.1.4.3).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

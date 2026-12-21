@@ -1,0 +1,131 @@
+<p class="crumb-mod"><code>from propagon.link import abstraction</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/abstraction.py">propagon/link/abstraction.py</a></p>
+<p>Link-to-system abstraction: Link 2.0 module 5 (Link 2.0.0).</p>
+<p>A system-level simulator cannot run an LDPC decoder for every transport block of every user, so it asks a link abstraction instead: given the SINR of each resource element that carries a transport block, how likely is the block to fail?  This module answers with the usual effective-SINR approach, calibrated on Propagon Link's own receiver:</p>
+<ul><li><a href="#esm"><code>esm</code></a> - effective SINR mappings: MIESM (bit-interleaved coded modulation mutual information of the NR constellation), EESM, capacity and linear averaging, each with the calibration factor beta;</li><li><a href="#L2SModel"><code>L2SModel</code></a> - the block error rate of a transport block of any size, modulation, code rate and allocation.  The rate matching and bit interleaving of TS 38.212 5.4.2 trace every coded bit of each LDPC code block to the resource element that carries it; each code block gets one effective SINR, a normal approximation of the finite-length code turns it into an error probability with two parameters per modulation and code rate (a decoder loss in dB and a slope factor) fitted to the simulated AWGN curves of <code>data/link_awgn.json</code>, and the transport block fails when any code block fails.  HARQ retransmissions combine per bit: chase combining (the soft buffer adds the LLRs of the same symbol received again) counts as one reception at a little less than the sum of the SINRs; incremental redundancy, whose new bits are mostly parity bits that the decoder uses differently from the first ones, goes through a protograph EXIT analysis of the LDPC base graph with the information of every circular-buffer position, and the code block's effective SINR is the SINR at which its first transmission alone would leave the decoder the same margin;</li><li><a href="#system_abstraction"><code>system_abstraction</code></a> - the same model behind Propagon System's <code>LinkAbstraction</code>.</li></ul>
+<p>The parameters (<code>data/link_l2s.json</code>, made by <code>tools/calibrate_l2s.py</code>) are fitted to Propagon Link's receiver: max-log demapper, belief-propagation LDPC decoding with 20 iterations.  Beta comes from frequency-selective fading drops of TR 38.901 TDL channels decoded with that receiver.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#L2SBlock"><code>L2SBlock</code></a></td><td>class · One transport block in L2SModel, after one or more transmissions.</td></tr>
+<tr><td><a href="#L2SModel"><code>L2SModel</code></a></td><td>class · Block error rate of NR transport blocks from per-resource-element SINRs.</td></tr>
+<tr><td><a href="#esm"><code>esm</code></a></td><td>Effective SINR (dB) of the SINRs sinr_db (dB, any shape): the SINR of the AWGN channel on which a code would perform as it does over these SINRs.</td></tr>
+<tr><td><a href="#l2s_data"><code>l2s_data</code></a></td><td>The shipped calibration (data/link_l2s.json, made by tools/calibrate_l2s.py).</td></tr>
+<tr><td><a href="#system_abstraction"><code>system_abstraction</code></a></td><td>Propagon Link's model behind Propagon System's LinkAbstraction interface (propagon.system.abstraction), for MCS table 1, 2 or 3 of TS 38.214 5.1.3.1.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="L2SBlock" class="api-h"><span class="k">class</span>L2SBlock</h2>
+<div class="api-sig"><b>L2SBlock</b>(
+    tbs: int,
+    qm: int,
+    rate: Fraction,
+    layers: int,
+    layout: SCHLayout,
+    rvs: tuple,
+    cb_sinr_db: np.ndarray,
+    cb_bits: np.ndarray,
+    cb_bler: np.ndarray,
+    bler: float,
+    conditional_bler: float,
+    transmissions: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/abstraction.py#L416">source</a></p>
+<p>One transport block in <a href="#L2SModel"><code>L2SModel</code></a>, after one or more transmissions.</p>
+<p><code>bler</code> is the probability that decoding fails after combining every transmission so far; <code>conditional_bler</code> the probability that it fails given that the previous attempt failed (<code>bler</code> divided by the previous <code>bler</code>): draw against this one in a system simulation. <code>cb_sinr_db</code> and <code>cb_bler</code> give the effective SINR and error probability of each code block (after incremental redundancy: the SINR at which the first transmission alone would do as well), <code>cb_bits</code> the coded positions each one has received.</p>
+<div class="api-meth">
+<h3 class="api-m" id="L2SBlock.n_tx"><span class="k">property</span>n_tx</h3>
+
+<h3 class="api-m" id="L2SBlock.sinr_db"><span class="k">property</span>sinr_db</h3>
+<p>Effective SINR of the transport block: the code block SINR that gives <code>bler</code> when every code block has it (dB).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="L2SModel" class="api-h"><span class="k">class</span>L2SModel</h2>
+<div class="api-sig"><b>L2SModel</b>(esm: str = 'miesm', beta='calibrated', data: dict | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/abstraction.py#L450">source</a></p>
+<p>Block error rate of NR transport blocks from per-resource-element SINRs.</p>
+<p><code>esm</code>: the effective SINR mapping (<code>ESM_METHODS</code>); <code>beta</code>: <code>"calibrated"</code> (the value fitted on fading channels for each modulation and code rate, interpolated over the code rate, or per modulation when the rate is not known), <code>"per_qm"</code> (one value per modulation, what Propagon System's interface can use), or a number.  <code>data</code>: another calibration than the shipped one (same layout as <a href="#l2s_data"><code>l2s_data</code></a>).</p>
+<p>For each (modulation Qm, code rate R) the code-block error probability at effective SINR <code>s</code> (dB) is the normal approximation of a code of <code>n</code> received coded bits and <code>K'</code> information bits on the BICM bit channel, with the decoder loss <code>delta</code> (dB) and slope factor <code>kappa</code> fitted to the simulated AWGN curves:</p>
+<pre><code class="language-python">P_cb = Q((n I(s - delta) - K' + log2(n) / 2) / (kappa sqrt(n V(s - delta))))</code></pre>
+<p><code>I</code> and <code>V</code> are the mutual information and information-density variance per bit (<a href="{{docs}}api/propagon.link.adaptation/#bicm_mi"><code>bicm_mi</code></a>).  Rates between the simulated ones interpolate <code>delta</code> and <code>kappa</code>; pi/2-BPSK uses the QPSK values at the same code rate (the same code on a bit channel 3 dB better).</p>
+<div class="api-meth">
+<h3 class="api-m" id="L2SModel.decoder_params">decoder_params</h3>
+<div class="api-sig"><b>decoder_params</b>(qm: int, rate) -&gt; tuple</div>
+<p><code>(delta_db, kappa)</code> of modulation <code>qm</code> at code rate <code>rate</code>.</p>
+<h3 class="api-m" id="L2SModel.beta">beta</h3>
+<div class="api-sig"><b>beta</b>(qm: int, rate=None) -&gt; float</div>
+<p>The ESM calibration factor for modulation <code>qm</code> (and code rate <code>rate</code>).</p>
+<h3 class="api-m" id="L2SModel.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr_db, qm: int, rate=None) -&gt; float</div>
+<p>Effective SINR (dB) of <code>sinr_db</code> with this model's mapping and beta.</p>
+<h3 class="api-m" id="L2SModel.chase_sinr">chase_sinr</h3>
+<div class="api-sig"><b>chase_sinr</b>(a, b, qm: int) -&gt; np.ndarray</div>
+<p>SINR (linear) of one reception that carries as much as two receptions of the same symbols at SINRs <code>a</code> and <code>b</code> (linear) after chase combining in the soft buffer, which adds their max-log LLRs: the sum of the SINRs (maximum ratio) less the loss tabulated in <code>data["chase"]</code> (none for QPSK and pi/2-BPSK, whose LLRs add exactly).</p>
+<h3 class="api-m" id="L2SModel.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(
+    sinr_db,
+    qm: int,
+    rate,
+    tbs: int | None = None,
+    n_re: int | None = None,
+    layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None
+) -&gt; np.ndarray</div>
+<p>Transport block error probability when every resource element has SINR <code>sinr_db</code> (dB; an AWGN channel, or the effective SINR of a faded one), for modulation <code>qm</code> and code rate <code>rate</code> on <code>n_re</code> REs per layer (default: the CSI reference resource, 5616) and <code>layers</code>; <code>tbs</code> defaults to the TBS of TS 38.214 5.1.3.2.</p>
+<h3 class="api-m" id="L2SModel.threshold">threshold</h3>
+<div class="api-sig"><b>threshold</b>(
+    qm: int,
+    rate,
+    target: float = 0.1,
+    tbs: int | None = None,
+    n_re: int | None = None,
+    layers: int = 1
+) -&gt; float</div>
+<p>SINR (dB) at which <a href="{{docs}}api/propagon.link.metrics/#bler"><code>bler</code></a> reaches <code>target</code>.</p>
+<h3 class="api-m" id="L2SModel.transmit">transmit</h3>
+<div class="api-sig"><b>transmit</b>(
+    sinr_db,
+    qm: int,
+    rate=None,
+    tbs: int | None = None,
+    layers: int = 1,
+    rv: int = 0,
+    previous: L2SBlock | None = None,
+    tbs_lbrm=None
+) -&gt; L2SBlock</div>
+<p>One transmission of a transport block over the SINRs <code>sinr_db</code> (dB) of the resource elements that carry it, in the order the codeword's symbols fill them: shape <code>(n_re,)</code> for one layer or <code>(n_re, layers)</code> (symbol <code>s</code> goes to layer <code>s mod layers</code> of RE <code>s div layers</code>, TS 38.211 7.3.1.3).  REs are numbered as the data REs of the allocation, frequency first (TS 38.211 7.3.1.6).</p>
+<p><code>rate</code> and <code>tbs</code> describe the transport block (default TBS: TS 38.214 5.1.3.2 for this allocation).  Pass the result of the earlier transmissions of the same block as <code>previous</code> for HARQ: the new transmission may use another redundancy version <code>rv</code> (incremental redundancy), the same one (chase combining), another allocation or another modulation; its code rate and TBS are the first transmission's.  With MIESM, incremental redundancy runs a protograph EXIT analysis for each code block (code blocks with identical receptions, as on AWGN, share one): a few hundredths of a second each.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="esm" class="api-h"><span class="k">def</span>esm</h2>
+<div class="api-sig"><b>esm</b>(sinr_db, method: str = 'miesm', qm: int = 2, beta: float = 1.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/abstraction.py#L78">source</a></p>
+<p>Effective SINR (dB) of the SINRs <code>sinr_db</code> (dB, any shape): the SINR of the AWGN channel on which a code would perform as it does over these SINRs.</p>
+<ul><li><code>"miesm"</code>: <code>beta * I^-1(mean I(sinr / beta))</code> with <code>I</code> the BICM mutual information per bit of the NR constellation with <code>qm</code> bits (<a href="{{docs}}api/propagon.link.adaptation/#bicm_mi"><code>bicm_mi</code></a>);</li><li><code>"eesm"</code>: <code>-beta * ln(mean exp(-sinr / beta))</code>;</li><li><code>"capacity"</code>: <code>2^(mean log2(1 + sinr)) - 1</code>;</li><li><code>"linear"</code>: the mean SINR (no penalty for frequency selectivity).</li></ul>
+</div>
+<div class="api-obj">
+<h2 id="l2s_data" class="api-h"><span class="k">def</span>l2s_data</h2>
+<div class="api-sig"><b>l2s_data</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/abstraction.py#L409">source</a></p>
+<p>The shipped calibration (<code>data/link_l2s.json</code>, made by <code>tools/calibrate_l2s.py</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="system_abstraction" class="api-h"><span class="k">def</span>system_abstraction</h2>
+<div class="api-sig"><b>system_abstraction</b>(
+    table: int = 1,
+    esm: str = 'miesm',
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0,
+    model: L2SModel | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/abstraction.py#L803">source</a></p>
+<p>Propagon Link's model behind Propagon System's <code>LinkAbstraction</code> interface (<code>propagon.system.abstraction</code>), for MCS <code>table</code> 1, 2 or 3 of TS 38.214 5.1.3.1.</p>
+<p><code>effective_sinr(sinr, qm)</code> (linear in and out) is the <code>esm</code> mapping with the beta calibrated for the modulation; <code>bler(sinr_eff, mcs_index, tbs_bits, n_re)</code> is <a href="#L2SModel.bler"><code>L2SModel.bler</code></a> for that MCS, TBS and number of REs (all layers); the AWGN thresholds per MCS for link adaptation come from <a href="#L2SModel.threshold"><code>L2SModel.threshold</code></a>. Needs Propagon System (<code>propagon.system</code>).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="ESM_METHODS"><td><code>ESM_METHODS</code></td><td><code>('miesm', 'eesm', 'capacity', 'linear')</code></td></tr>
+<tr id="REFERENCE_N_RE"><td><code>REFERENCE_N_RE</code></td><td><code>5616</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

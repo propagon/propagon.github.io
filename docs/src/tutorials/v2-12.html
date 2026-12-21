@@ -1,0 +1,65 @@
+<p class="lead-s">Dataset tools: pick users, filter paths, add Doppler and merge datasets.</p>
+<p>Runs on the CPU with NumPy in under a minute. Traces a small city first (see 37_scenario_files.py).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.12 added</h2>
+<ul><li>New <code>propagon.atlas.Dataset</code>: per-link line of sight, path count, gain, delay spread and angles; <code>select</code>, <code>sample</code> (uniform, random, by power or LOS), <code>grid_select</code>, <code>within</code>, <code>along(route)</code>, <code>active</code>, <code>coverage</code>, <code>filter_paths</code>, <code>with_velocity</code> and <code>doppler</code>, <code>time_series</code>, <code>stats</code>, coverage/ray/PDP plots, <code>save</code>/<code>load_dataset</code> (NPZ), <code>merge</code> and <code>to_torch</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import atlas
+
+scene = pg.city_grid(3, 3, seed=1)
+bs = np.array([[-60.0, -60.0, 35.0], [60.0, 60.0, 30.0]])
+grid = atlas.user_grid(scene, half_size=100, spacing=5, height=1.5)
+sc = atlas.trace_scenario("my-city", scene, {"bs": bs}, {"grid": grid}, carriers=[28e9], max_depth=2,
+                          diffraction=True, max_paths=32)
+params = {"scenario": {"tx_set": "bs", "rx_set": "grid", "carrier": 28e9, "tx_index": [0]},
+          "tx_array": {"rows": 4, "cols": 4}, "ofdm": {"subcarriers": 32, "spacing": 120e3}}
+ds = atlas.generate(sc, params)
+print("full dataset:", ds.H.shape)</code></pre>
+<pre class="out">full dataset: (1, 592, 1, 16, 32)</pre>
+<h2 id="step-2">2. Choose users</h2>
+<p>Evenly spaced, random, where the signal is strong, in a box, along a street.</p>
+<pre><code class="language-python">print("sample 100:", ds.sample(100).H.shape[1], "| random 100:", ds.sample(100, "random", seed=1).H.shape[1],
+      "| weighted by power:", ds.sample(100, weight="power").H.shape[1])
+print("in a box:", ds.within(x=(-50, 50), y=(0, 100)).H.shape[1],
+      "| with paths:", ds.active().H.shape[1],
+      "| SNR above 0 dB:", ds.coverage(min_snr_db=0, tx_power_dbm=43, noise_dbm=-94).H.shape[1])
+road = ds.along([[-100, -40], [100, -40]], width=3)
+print("along the street y = -40 m:", road.H.shape[1], "users, in order")</code></pre>
+<pre class="out">sample 100: 100 | random 100: 100 | weighted by power: 100
+in a box: 220 | with paths: 528 | SNR above 0 dB: 321
+along the street y = -40 m: 41 users, in order</pre>
+<h2 id="step-3">3. Keep only some paths</h2>
+<p>Line of sight and single reflections, at most 10 per user.</p>
+<pre><code class="language-python">first = ds.filter_paths(kinds=["LOS", "reflection"], max_order=1, max_paths=10)
+g_all, g_first = 10 * np.log10(np.mean(np.abs(ds.H) ** 2)), 10 * np.log10(np.mean(np.abs(first.H) ** 2))
+print(f"mean channel gain, all paths {g_all:.1f} dB, LOS and first-order reflections {g_first:.1f} dB")</code></pre>
+<pre class="out">mean channel gain, all paths -106.8 dB, LOS and first-order reflections -107.3 dB</pre>
+<h2 id="step-4">4. Doppler on a stored scenario</h2>
+<p>Users moving at 15 m/s along y, the channel over 1 ms.</p>
+<pre><code class="language-python">v = road.with_velocity(rx_velocity=[0.0, 15.0, 0.0])
+ts = v.time_series([0.0, 0.5e-3, 1e-3])
+print("time series:", ts.H.shape, "(time, tx, rx, rx ports, tx ports, subcarriers)")</code></pre>
+<pre class="out">time series: (3, 1, 41, 1, 16, 32) (time, tx, rx, rx ports, tx ports, subcarriers)</pre>
+<h2 id="step-5">5. Statistics, and two datasets merged into one</h2>
+<pre><code class="language-python">s = ds.stats()
+print("stats:", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in list(s.items())[:6]})
+both = atlas.merge(ds.within(x=(-100, -1)), ds.within(x=(0, 100)))   # west and east halves
+print("merged:", both.H.shape)</code></pre>
+<pre class="out">stats: {'n_tx': 1, 'n_rx': 592, 'carrier_ghz': 28.0, 'active_share': 0.892, 'los_share': 0.041, 'paths_per_link': 4.639}
+merged: (1, 592, 1, 16, 32)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}dataset-tools/">Dataset tools</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/39_dataset_tools.py"><code>examples/39_dataset_tools.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-12.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.atlas.city/#user_grid"><code>atlas.user_grid</code></a> <a href="{{docs}}api/propagon.atlas/"><code>atlas</code></a> <a href="{{docs}}api/propagon.atlas.format/#trace_scenario"><code>atlas.trace_scenario</code></a> <a href="{{docs}}api/propagon.atlas.generator/#generate"><code>atlas.generate</code></a> <a href="{{docs}}api/propagon.atlas.dataset/#merge"><code>atlas.merge</code></a></p>

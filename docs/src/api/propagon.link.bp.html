@@ -1,0 +1,81 @@
+<p class="crumb-mod"><code>from propagon.link import bp</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/bp.py">propagon/link/bp.py</a></p>
+<p>Belief propagation for any binary parity-check matrix, with weighted BP and EXIT tracking.</p>
+<ul><li><a href="#bp_decode"><code>bp_decode</code></a> - flooding belief propagation on the Tanner graph of any <code>H</code> (LDPC codes from <a href="{{docs}}api/propagon.link.linear/#load_alist"><code>load_alist</code></a> or <a href="{{docs}}api/propagon.link.linear/#regular_ldpc"><code>regular_ldpc</code></a>, BCH and other dense codes, the NR LDPC matrices of <a href="{{docs}}api/propagon.link.ldpc/#parity_check_matrix"><code>parity_check_matrix</code></a>). Check-node rules: <code>"bp"</code> (tanh rule), <code>"bp-phi"</code> (the same in the phi domain), <code>"ms"</code> (min-sum), <code>"nms"</code> (normalised, <code>alpha</code>) and <code>"oms"</code> (offset, <code>beta</code>).</li><li>Weighted BP (Nachmani et al. 2016): <code>weights</code> multiply the variable-to-check messages, one weight per edge (shared by all iterations) or one per edge and iteration.  The weights are trained with the PyTorch engine (<a href="{{docs}}api/propagon.link.engine.bp/#BPDecoder"><code>propagon.link.engine.BPDecoder</code></a>); this NumPy decoder runs trained weights.</li><li><code>track_exit=True</code> records, after every iteration, the mutual information between the transmitted bits and the variable-to-check and check-to-variable messages (an EXIT trajectory, see <a href="{{docs}}api/propagon.link.exitchart/"><code>propagon.link.exitchart</code></a>).</li></ul>
+<p>Bits are int8 0/1 and LLRs are <code>ln P(0)/P(1)</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TannerGraph"><code>TannerGraph</code></a></td><td>class · Edges of H (sorted by check), padded per check and per variable for vector maths.</td></tr>
+<tr><td><a href="#BPResult"><code>BPResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#tanner_graph"><code>tanner_graph</code></a></td><td>Tanner graph of the parity-check matrix H: its edges grouped by check node and by variable node, for bp_decode.</td></tr>
+<tr><td><a href="#check_update"><code>check_update</code></a></td><td>Extrinsic check-to-variable messages from padded messages Q (..., dc_max).</td></tr>
+<tr><td><a href="#bp_decode"><code>bp_decode</code></a></td><td>Flooding BP decoding of channel LLRs (..., n) on the graph of H (m, n).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TannerGraph" class="api-h"><span class="k">class</span>TannerGraph</h2>
+<div class="api-sig"><b>TannerGraph</b>(
+    H: np.ndarray,
+    rows: np.ndarray,
+    cols: np.ndarray,
+    check_edges: np.ndarray,
+    var_edges: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/bp.py#L30">source</a></p>
+<p>Edges of <code>H</code> (sorted by check), padded per check and per variable for vector maths.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TannerGraph.n_edges"><span class="k">property</span>n_edges</h3>
+
+<h3 class="api-m" id="TannerGraph.edges_of">edges_of</h3>
+<div class="api-sig"><b>edges_of</b>(check_values)</div>
+<p>(B, M, dc_max) padded values -&gt; (B, E) edge values.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="BPResult" class="api-h"><span class="k">class</span>BPResult</h2>
+<div class="api-sig"><b>BPResult</b>(
+    bits: np.ndarray,
+    llr: np.ndarray,
+    iterations: np.ndarray,
+    converged: np.ndarray,
+    exit_vn: np.ndarray,
+    exit_cn: np.ndarray
+)</div>
+<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/bp.py#L82">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="tanner_graph" class="api-h"><span class="k">def</span>tanner_graph</h2>
+<div class="api-sig"><b>tanner_graph</b>(H) -&gt; TannerGraph</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/bp.py#L57">source</a></p>
+<p>Tanner graph of the parity-check matrix <code>H</code>: its edges grouped by check node and by variable node, for <a href="#bp_decode"><code>bp_decode</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="check_update" class="api-h"><span class="k">def</span>check_update</h2>
+<div class="api-sig"><b>check_update</b>(Q, rule='bp', alpha=0.75, beta=0.5)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/bp.py#L96">source</a></p>
+<p>Extrinsic check-to-variable messages from padded messages <code>Q</code> (..., dc_max).</p>
+<p>Padding entries must be <code>+inf</code> (they do not change any product or minimum).</p>
+</div>
+<div class="api-obj">
+<h2 id="bp_decode" class="api-h"><span class="k">def</span>bp_decode</h2>
+<div class="api-sig"><b>bp_decode</b>(
+    llr,
+    H,
+    max_iter: int = 20,
+    rule: str = 'bp',
+    alpha: float = 0.75,
+    beta: float = 0.5,
+    weights=None,
+    early_stop: bool = True,
+    track_exit: bool = False,
+    codeword=None
+) -&gt; BPResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/bp.py#L133">source</a></p>
+<p>Flooding BP decoding of channel LLRs (..., n) on the graph of <code>H</code> (m, n).</p>
+<p><code>weights</code>: (E,) or (max_iter, E) multipliers of the variable-to-check messages, in the edge order of <a href="#tanner_graph"><code>tanner_graph</code></a> (row-major nonzeros of <code>H</code>).  <code>codeword</code> (..., n) gives the transmitted bits for <code>track_exit</code> (default all-zero).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CN_RULES"><td><code>CN_RULES</code></td><td><code>('bp', 'bp-phi', 'ms', 'nms', 'oms')</code></td></tr>
+<tr id="LLR_MAX"><td><code>LLR_MAX</code></td><td><code>30.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

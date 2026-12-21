@@ -425,7 +425,7 @@ notebook("08_link_level.ipynb", "Link level with Propagon Link",
 estimation and detection. Here: uncoded BER against the exact curves, and the BLER of coded
 transport blocks over AWGN and a TDL-C fading channel.
 
-Docs: [Propagon Link](https://propagon.github.io/link/#docs)""", [
+Docs: [Propagon Link](https://propagon.github.io/docs/link/)""", [
 ("code", """from propagon import cdl
 from propagon import link as L
 print("Propagon Link", L.__version__)

@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>System 1.2 · Multi-user MIMO and cell-free · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for System 1.2: multi-user mimo and cell-free. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">System 1.2 · Multi-user MIMO and cell-free</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold" open><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/" aria-current="page">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>Tutorials: Propagon System</p>
+<h1>System 1.2 · Multi-user MIMO and cell-free</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-2.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Propagon System 2.0, module 2: multi-user MIMO, massive MIMO and cell-free.</p>
+<p>Part 1 rebuilds the IMT-2020 spectral efficiency evaluation of 3GPP (TR 37.910 Annex B.4.1, eMBB, channel model B, TDD 20 MHz at 30 kHz, DDDSU): average spectral efficiency per TRxP and 5th percentile user spectral efficiency in Indoor Hotspot (32 TxRUs), Dense Urban (32 and 64 TxRUs) and Rural A/B/C, with SRS-based multi-user MIMO of up to 12 layers, against the lowest and highest company of the 3GPP workbooks. Three SRS assumptions: noise-limited sounding (no other UE's SRS in the estimates), the SRS of the cells of other sites on the same resources (co-sited cells on different combs or cyclic shifts), and the SRS of every other cell on the same resources.</p>
+<p>Part 2 reproduces the running example of E. Bjornson, O. T. Demir and L. Sanguinetti, "Foundations of User-Centric Cell-Free Massive MIMO" (2021): 1 km x 1 km with wrap-around, 40 UEs, 10 pilots, L = 100 APs with 4 antennas or L = 400 with 1 antenna on a square grid, Gaussian local scattering (15 deg): uplink and downlink spectral efficiency of the centralized and distributed operation, and the 90 % likely uplink SE of the distributed operation against small cells (the book: around 24 % higher with L = 100, 86 % with L = 400).</p>
+<p>python examples/system/07_mimo.py # everything (~45 minutes) python examples/system/07_mimo.py --quick # a smaller run (~3 minutes) python examples/system/07_mimo.py --part cellfree # only part 2 (updates the report)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The outputs below come from <code>python examples/system/07_mimo.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
+</div>
+<h2 id="release">What System 1.2 added</h2>
+<ul><li><code>propagon.system.mimo</code>: <code>MUMIMOSimulation</code>, downlink single- and multi-user MIMO with reciprocity channel knowledge on top of <code>SystemSimulation</code>: TDD frames (<code>frame="DDDSU"</code>, <code>frame_timing</code>) with HARQ feedback in the U slot; SRS channel estimates with the error of a DFT-based estimator (open-loop SRS power control, noise, and the SRS of other cells: <code>srs_interference</code> <code>"all"</code>, <code>"other-sites"</code> or <code>"none"</code>), aged until the next sounding; CSI-IM interference reports; regularized zero forcing per resource block group over the users' dominant eigenmodes; greedy proportional-fair user pairing with SU/MU switching (up to <code>max_layers</code> 12 per cell, <code>mu_max_rank</code> 2, <code>su_max_rank</code> 4); MMSE-IRC receivers that see the co-scheduled layers and the precoded layers of the strongest other cells.</li><li><code>propagon.system.imt2020_se</code>: the IMT-2020 spectral efficiency evaluation of TR 37.910 V19.0.0 (every company's result, assumptions and overhead from the Annex B.4.1 workbooks in <code>data/se_imt2020.json</code>, built by <code>tools/extract_imt2020_se.py</code>): <code>evaluate_se(case)</code>, <code>reference_se(case)</code>, <code>nr_overhead()</code> and <code>SE_CASES</code> for Indoor Hotspot, Dense Urban (32 and 64 TXRUs) and Rural A, B and C with channel model B. With noise-limited sounding 9 of the 12 values lie within the company range, with the SRS of every other cell 6 (tables in <code>docs/system.md</code>).</li><li><code>propagon.system.cellfree</code>: user-centric cell-free massive MIMO after Demir, Bjornson and Sanguinetti (2021): <code>cellfree_network</code> (local scattering or TR 38.901 Urban Micro correlation), <code>assign_pilots_and_clusters</code> (Algorithm 4.1), <code>CellFreeEvaluation</code> (MMSE estimation; centralized MMSE, P-MMSE, P-RZF and MR; distributed L-MMSE, LP-MMSE and MR with optimal, n-opt or no large-scale fading decoding; small cells; downlink with the fractional power allocations (7.43) and (7.47); MR closed forms) and <code>local_scattering_R</code>. The book's running example gives a 24 % higher 90 % likely uplink SE than small cells with 100 APs of 4 antennas (the book: around 24 %) and 96 % with 400 single-antenna APs (around 86 %).</li><li><code>NetworkChannel(cache=True)</code> keeps every user's ray coefficients, so several simulations on one channel (single- against multi-user MIMO) compute the antenna responses once.</li><li><code>NetworkChannel</code> binds a BS array without a carrier frequency to the carrier once per channel instead of once per link. The antenna-pattern cache is keyed by the array, so before, almost every link built a new pattern (about 35 MB for a 16-element panel; results unchanged).</li><li><code>SystemSimulation</code>: the packet buffers moved into a class shared with <code>MUMIMOSimulation</code>, and the per-slot channel sums of equal-size delay groups run as one batched product (results unchanged up to rounding). <code>bs_array_imt2020</code>, <code>ue_array_imt2020</code> and <code>network_imt2020</code> also accept a case dict.</li><li>Example <code>examples/system/07_mimo.py</code> (writes <code>docs/system-mimo.json</code>); tests <code>tests/test_system_mimo.py</code> and <code>tests/test_system_cellfree.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+from propagon.system.cellfree import CellFreeEvaluation, cellfree_network
+from propagon.system.imt2020_se import SE_CASES, evaluate_se
+
+quick = "--quick" in sys.argv
+part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "all"
+out = Path(__file__).resolve().parents[2] / "docs" / "system-mimo.json"
+report = {}
+report["source"] = ("TR 37.910 V19.0.0 Annex B.4.1 workbooks; Bjornson, Demir, Sanguinetti, "
+                    "Foundations of User-Centric Cell-Free Massive MIMO (2021), Section 5.3")</code></pre>
+<h2 id="step-2">2. Part 1</h2>
+<p>IMT-2020 spectral efficiency with multi-user MIMO.</p>
+<pre><code class="language-python">if part in ("all", "imt2020"):
+    se_kw = dict(n_slots=60, warmup=40) if quick else dict(n_slots=300, warmup=100)
+    cases = ("InH-A-12-32T", "Rural-A-8T") if quick else tuple(SE_CASES)
+    rows = []
+    print("== IMT-2020 spectral efficiency (TR 37.910 Annex B.4.1), DL, SRS-based MU-MIMO ==")
+    print(f"{'case':18s} {'SRS':&gt;12s} {'avg SE':&gt;7s} {'companies':&gt;14s} {'5 % SE':&gt;7s} {'companies':&gt;14s} "
+          f"{'layers':&gt;6s} {'OH %':&gt;5s} {'s':&gt;5s}")
+    for case in cases:
+        for srs in ("none", "other-sites", "all"):
+            t0 = time.time()
+            r = evaluate_se(case, seed=1, srs_interference=srs, **se_kw)
+            s = r.summary()
+            s.update(srs_interference=srs, seconds=round(time.time() - t0, 1))
+            rows.append(s)
+            ok = s["within_range"]
+            print(f"{case:18s} {srs:&gt;12s} {s['avg_se']:7.2f} {s['ref_avg_range'][0]:6.2f}..{s['ref_avg_range'][1]:&lt;6.2f}"
+                  f"{'*' if ok['avg'] else ' '} {s['p5_se']:7.3f} {s['ref_p5_range'][0]:6.3f}..{s['ref_p5_range'][1]:&lt;6.3f}"
+                  f"{'*' if ok['p5'] else ' '} {s.get('mean_layers', float('nan')):6.1f} {s['overhead_percent']:5.1f} "
+                  f"{s['seconds']:5.0f}", flush=True)
+    print("(* within the company range)\n")
+    report["imt2020"] = dict(settings=dict(seed=1, drops=1, ues_per_trxp=10, **se_kw), rows=rows)</code></pre>
+<pre class="out">== IMT-2020 spectral efficiency (TR 37.910 Annex B.4.1), DL, SRS-based MU-MIMO ==
+case                        SRS  avg SE      companies  5 % SE      companies layers  OH %     s
+InH-A-12-32T               none   12.49  10.72..13.02 *   0.428  0.356..0.481 *   10.4  37.9     8
+InH-A-12-32T        other-sites   11.20  10.72..13.02 *   0.402  0.356..0.481 *    9.9  37.6     7
+InH-A-12-32T                all   11.20  10.72..13.02 *   0.402  0.356..0.481 *    9.9  37.6     7
+Rural-A-8T                 none    7.17   5.07..7.75  *   0.152  0.147..0.196 *    5.7  28.9    18
+Rural-A-8T          other-sites    6.89   5.07..7.75  *   0.153  0.147..0.196 *    5.6  28.7    18
+Rural-A-8T                  all    6.43   5.07..7.75  *   0.136  0.147..0.196      5.5  28.6    18
+(* within the company range)</pre>
+<h2 id="step-3">3. Part 2</h2>
+<p>User-centric cell-free massive MIMO.</p>
+<pre><code class="language-python">if part in ("all", "cellfree"):
+    setups, n_real = (3, 100) if quick else (30, 200)
+    cf = {}
+    print("== Cell-free massive MIMO, the book's running example (40 UEs, tau_p = 10, grid APs) ==")
+    for L, N in ((100, 4), (400, 1)):
+        acc = {k: [] for k in ("UL centralized P-MMSE", "UL centralized MR", "UL distributed LP-MMSE n-opt LSFD",
+                               "UL distributed LP-MMSE opt LSFD", "UL distributed MR opt LSFD", "UL small cells",
+                               "DL centralized P-MMSE", "DL distributed LP-MMSE", "DL distributed MR")}
+        serving, mr_gap = [], []
+        t0 = time.time()
+        for s in range(setups):
+            net = cellfree_network(n_ap=L, n_ant=N, n_ue=40, ap_layout="grid", seed=100 + s)
+            ev = CellFreeEvaluation(net, n_real=n_real, seed=200 + s)
+            serving.append(net.info["mean_serving_aps"])
+            acc["UL centralized P-MMSE"].append(ev.uplink("P-MMSE"))
+            acc["UL centralized MR"].append(ev.uplink("MR"))
+            acc["UL distributed LP-MMSE n-opt LSFD"].append(ev.uplink("LP-MMSE", distributed=True, lsfd="n-opt"))
+            acc["UL distributed LP-MMSE opt LSFD"].append(ev.uplink("LP-MMSE", distributed=True))
+            mr = ev.uplink("MR", distributed=True)
+            acc["UL distributed MR opt LSFD"].append(mr)
+            mr_gap.append(np.abs(mr - ev.closed_form_mr("ul")))
+            acc["UL small cells"].append(ev.cellular_uplink())
+            acc["DL centralized P-MMSE"].append(ev.downlink("P-MMSE"))
+            acc["DL distributed LP-MMSE"].append(ev.downlink("LP-MMSE", distributed=True))
+            acc["DL distributed MR"].append(ev.downlink("MR", distributed=True))
+        key = f"L={L}, N={N}"
+        stats = {}
+        print(f"-- {key}: {setups} setups x 40 UEs, {n_real} channel realizations, "
+              f"{np.mean(serving):.1f} serving APs per UE ({time.time() - t0:.0f} s)")
+        for name, v in acc.items():
+            v = np.concatenate(v)
+            stats[name] = dict(mean=float(v.mean()), median=float(np.median(v)), p10=float(np.percentile(v, 10)))
+            print(f"   {name:36s} mean {v.mean():6.2f}  median {np.median(v):6.2f}  90 % likely "
+                  f"{np.percentile(v, 10):5.2f} bit/s/Hz")
+        gain = stats["UL distributed LP-MMSE n-opt LSFD"]["p10"] / stats["UL small cells"]["p10"] - 1
+        book = {100: 24, 400: 86}[L]
+        print(f"   90 % likely UL SE, distributed (LP-MMSE, n-opt LSFD) over small cells: {100 * gain:+.0f} % "
+              f"(book: around +{book} %)")
+        gap = np.concatenate(mr_gap)
+        print(f"   distributed MR, Monte Carlo against the closed form (Corollary 5.6): mean difference "
+              f"{gap.mean():.3f}, largest {gap.max():.3f} bit/s/Hz\n")
+        cf[key] = dict(setups=setups, n_real=n_real, mean_serving_aps=float(np.mean(serving)), se=stats,
+                       p10_gain_distributed_over_small_cells_percent=100 * gain, book_percent=book,
+                       mr_closed_form_mean_abs_diff=float(gap.mean()), mr_closed_form_max_diff=float(gap.max()))
+    report["cellfree"] = cf
+
+if not quick:
+    if part != "all" and out.exists():                 # keep the other part (read now: parts may run in parallel)
+        report = dict(json.loads(out.read_text()), **report)
+    out.write_text(json.dumps(report, indent=1, default=float))
+    print(f"wrote {out}")</code></pre>
+<pre class="out">== Cell-free massive MIMO, the book's running example (40 UEs, tau_p = 10, grid APs) ==
+-- L=100, N=4: 3 setups x 40 UEs, 100 channel realizations, 25.0 serving APs per UE (13 s)
+   UL centralized P-MMSE                mean   8.04  median   7.58  90 % likely  6.35 bit/s/Hz
+   UL centralized MR                    mean   4.09  median   3.53  90 % likely  1.62 bit/s/Hz
+   UL distributed LP-MMSE n-opt LSFD    mean   5.78  median   5.21  90 % likely  4.11 bit/s/Hz
+   UL distributed LP-MMSE opt LSFD      mean   5.78  median   5.21  90 % likely  4.11 bit/s/Hz
+   UL distributed MR opt LSFD           mean   2.61  median   2.62  90 % likely  2.09 bit/s/Hz
+   UL small cells                       mean   5.63  median   5.03  90 % likely  3.52 bit/s/Hz
+   DL centralized P-MMSE                mean   7.06  median   6.97  90 % likely  6.23 bit/s/Hz
+   DL distributed LP-MMSE               mean   5.22  median   4.88  90 % likely  3.39 bit/s/Hz
+   DL distributed MR                    mean   2.01  median   1.97  90 % likely  1.55 bit/s/Hz
+   90 % likely UL SE, distributed (LP-MMSE, n-opt LSFD) over small cells: +17 % (book: around +24 %)
+   distributed MR, Monte Carlo against the closed form (Corollary 5.6): mean difference 0.079, largest 0.259 bit/s/Hz
+
+-- L=400, N=1: 3 setups x 40 UEs, 100 channel realizations, 100.0 serving APs per UE (16 s)
+   UL centralized P-MMSE                mean   8.71  median   8.60  90 % likely  7.17 bit/s/Hz
+   UL centralized MR                    mean   4.69  median   4.47  90 % likely  2.18 bit/s/Hz
+   UL distributed LP-MMSE n-opt LSFD    mean   4.99  median   4.73  90 % likely  3.38 bit/s/Hz
+   UL distributed LP-MMSE opt LSFD      mean   4.99  median   4.73  90 % likely  3.39 bit/s/Hz
+   UL distributed MR opt LSFD           mean   3.12  median   3.17  90 % likely  2.52 bit/s/Hz
+   UL small cells                       mean   4.87  median   4.95  90 % likely  1.87 bit/s/Hz
+   DL centralized P-MMSE                mean   7.86  median   7.96  90 % likely  6.96 bit/s/Hz
+   DL distributed LP-MMSE               mean   3.92  median   3.95  90 % likely  2.80 bit/s/Hz
+   DL distributed MR                    mean   2.03  median   2.02  90 % likely  1.45 bit/s/Hz
+   90 % likely UL SE, distributed (LP-MMSE, n-opt LSFD) over small cells: +81 % (book: around +86 %)
+   distributed MR, Monte Carlo against the closed form (Corollary 5.6): mean difference 0.140, largest 0.378 bit/s/Hz</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../system-mimo/">Multi-user MIMO and cell-free</a></li>
+<li>Try it in your browser: <a href="../../../system/#mimo-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/07_mimo.py"><code>examples/system/07_mimo.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-2.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.system.imt2020_se/#evaluate_se"><code>evaluate_se</code></a> <a href="../../api/propagon.system.cellfree/#cellfree_network"><code>cellfree_network</code></a> <a href="../../api/propagon.system.cellfree/#CellFreeEvaluation"><code>CellFreeEvaluation</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/system-1-1/"><span>Previous</span>System 1.1 · Mobility and handover</a><a class="next" href="../../tutorials/system-1-3/"><span>Next</span>System 1.3 · Duplex and cross-link interference</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What System 1.2 added</a><a href="#step-1">Set up</a><a href="#step-2">2. Part 1</a><a href="#step-3">3. Part 2</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<p class="lead-s">Spatial consistency and path generation (v1.4).</p>
+<p>1. Sum-of-sinusoids fields: target vs realised autocorrelation. 2. Small-scale spatial consistency: users a few metres apart see similar clusters. 3. Absolute time of arrival, multi-bounce drifting and wideband rays. 4. A deterministic scatterer added to a stochastic channel; LSP maps.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 1 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.4 added</h2>
+<ul><li>New <code>propagon.sos</code>: sum-of-sinusoids generators <code>SoS</code> with exponential, Gaussian and combined Gaussian/exponential ACFs (or any user ACF) in 1, 2 or 3 dimensions, selectable number of sinusoids, stratified spectral sampling (one realisation follows the target ACF within a few percent), normal, uniform and integer variates, <code>map</code>, <code>acf_approx</code>, <code>acf_estimate</code>; <code>DualSoS</code> for reciprocal two-position (device-to-device) fields; <code>rand</code>, <code>randn</code>, <code>randi</code>.</li><li><code>Simulation(autocorrelation=, n_sinusoids=, sos_dims=)</code> selects the generator for all spatially consistent variables (default unchanged: exponential, 512 sinusoids, 2-D).</li><li>Small-scale spatial consistency, TR 38.901 Sec. 7.6.3.1 (<code>ssf_consistency=True</code>): cluster delays, shadowing, angle offsets and signs, ray coupling, XPR and initial phases are drawn from spatially consistent fields with the correlation distances of Table 7.6.3.1-2 (or the table's <code>SC_lambda</code>); each variable stays with its cluster when delays are sorted.</li><li>Absolute time of arrival, TR 38.901 Sec. 7.6.9 (<code>absolute_toa=True</code>), Table 7.6.9-1, spatially consistent, bounded by the hall size in InF. Tables extracted from the 3GPP Word file (<code>tools/extract_38901_sc_tables.py</code>, <code>data/tr38901_sc.json</code>).</li><li>Sub-path methods (<code>subpath_method=</code> or the table's <code>SubpathMethod</code>): <code>legacy</code>, <code>laplacian</code> (widened offsets with centre-weighted ray powers) and <code>wideband</code> (TR 38.901 Sec. 7.6.2.2: per-ray offsets and delays, unequal ray powers, ray count of eq. 7.6-8 from <code>bandwidth</code> and the BS array size). Any <code>NumSubPaths</code>, not only 20.</li><li>Multi-bounce drifting (<code>drifting="multi"</code>): first- and last-bounce scatterers that keep both departure and arrival directions, shortest connecting segment, single-bounce fallback; <code>scatterer_min_distance</code>.</li><li>New <code>propagon.builder</code>: <code>add_paths</code> (combine the paths of several channels of one link), <code>scatterer_channel</code> (channels from given scatterer positions, single or double bounce, with drifting: semi-deterministic clusters), <code>channel_lsps</code> (LSPs from paths) and <code>lsp_map</code> (large-scale parameter maps). <code>large_scale(..., force_state=)</code>.</li><li>Fix: 3GPP baseline mode with <code>absolute_delays=False</code> keeps the delays fixed (they drifted with the LOS distance).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon.sos import SoS</code></pre>
+<h2 id="step-2">2. Sum-of-sinusoids random fields</h2>
+<p>Their correlation against distance.</p>
+<pre><code class="language-python">d = np.array([0, 5, 10, 20, 30])
+for acf in ("exp", "gauss", "comb"):
+    s = SoS(10.0, acf, 300, 3, rng=1)
+    print(f"{acf:5s} ACF target {np.round(s.target_acf(d), 2)}  realised {np.round(s.acf_approx(d), 2)}")</code></pre>
+<pre class="out">exp   ACF target [1.   0.61 0.37 0.14 0.05]  realised [1.   0.61 0.37 0.14 0.05]
+gauss ACF target [1.   0.78 0.37 0.02 0.  ]  realised [1.   0.78 0.37 0.02 0.  ]
+comb  ACF target [1.   0.78 0.37 0.14 0.05]  realised [1.   0.76 0.39 0.14 0.05]</pre>
+<h2 id="step-3">3. Spatially consistent small-scale fading</h2>
+<p>Two nearby users get similar clusters.</p>
+<pre><code class="language-python">tx = pg.Transmitter([0, 0, 25])
+for sc in (False, True):
+    sim = pg.Simulation("UMa", fc=3.5e9, seed=1, ssf_consistency=sc, autocorrelation="comb", sos_dims=3)
+    rows = []
+    for x in (200.0, 201.0, 205.0, 240.0):
+        rx = pg.Receiver(position=[x, 20, 1.5], name=f"x{x}")
+        cl = sim._segment(tx, rx, np.arange(1), sim._link_rng(tx, rx), 1e7)["channel"].clusters
+        rows.append(np.round(cl.delays[1:4] * 1e9))
+    print("SSF consistency" if sc else "independent    ", [r.tolist() for r in rows])</code></pre>
+<pre class="out">independent     [[35.0, 65.0, 93.0], [5.0, 24.0, 39.0], [9.0, 38.0, 52.0], [22.0, 25.0, 94.0]]
+SSF consistency [[9.0, 20.0, 49.0], [5.0, 18.0, 50.0], [13.0, 19.0, 33.0], [1.0, 6.0, 44.0]]</pre>
+<h2 id="step-4">4. Absolute time of arrival, multi-bounce drifting and wideband sub-paths at 28 GHz</h2>
+<pre><code class="language-python">sim = pg.Simulation("UMi", fc=28e9, seed=3, absolute_toa=True, drifting="multi",
+                    subpath_method="wideband", bandwidth=800e6, autocorrelation="comb", sos_dims=3)
+tr = pg.Track.linear([60, 0, 1.5], heading=90, distance=2.0, spacing=0.05)
+rx = pg.Receiver(track=tr)
+ch = sim.run(pg.Transmitter([0, 0, 10], array=pg.AntennaArray(4, 8, "X", "3gpp")), rx)
+print(f"{ch.state}: {ch.n_paths} paths, ATOA {ch.path_info.get('atoa_delay', 0) * 1e9:.1f} ns, "
+      f"rays per cluster {ch.clusters.n_rays}")</code></pre>
+<pre class="out">NLOS: 380 paths, ATOA 61.9 ns, rays per cluster 20</pre>
+<h2 id="step-5">5. A scatterer you place yourself, added to the stochastic channel</h2>
+<pre><code class="language-python">tx = pg.Transmitter([0, 0, 10])
+sdc = pg.scatterer_channel(sim, tx, rx, [[30, 20, 5]], k_factor_db=3)
+mixed = pg.add_paths(sim.run(tx, rx), sdc)
+print("mixed channel LSPs:", {k: round(v * 1e9, 1) if k == "DS" else round(v, 1) for k, v in mixed.lsp.items()})
+m = pg.lsp_map(pg.Simulation("UMa", fc=3.5e9, seed=1), pg.Transmitter([0, 0, 25]),
+               np.linspace(50, 400, 8), np.linspace(-100, 100, 5))
+print("median DS on the map:", round(float(np.nanmedian(m["DS"])) * 1e9), "ns")</code></pre>
+<pre class="out">mixed channel LSPs: {'DS': 140.8, 'ASD': 13.5, 'ASA': 21.6, 'ZSD': 2.2, 'ZSA': 5.0, 'K': -3.0, 'SF': -4.5, 'P': -117.6}
+median DS on the map: 192 ns</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}spatial-consistency/">Spatial consistency</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/14_spatial_consistency.py"><code>examples/14_spatial_consistency.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-4.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.sos/#SoS"><code>SoS</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.builder/#scatterer_channel"><code>pg.scatterer_channel</code></a> <a href="{{docs}}api/propagon.builder/#add_paths"><code>pg.add_paths</code></a> <a href="{{docs}}api/propagon.builder/#lsp_map"><code>pg.lsp_map</code></a></p>

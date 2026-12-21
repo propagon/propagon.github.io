@@ -1,0 +1,46 @@
+<p class="lead-s">A reconfigurable intelligent surface is a panel of small passive cells, each of which reflects with a phase the network sets. Configured for one user, a surface of 32 × 32 half-wavelength cells at 28 GHz, only 17 cm across, adds a strong extra path around a blockage; configured badly, it adds nothing. The channel is linear in the cells' reflections, so the receiver can learn every cell's contribution from a few pilot symbols while the surface steps through training patterns. Here a base station 37 m from the surface serves a two-antenna user 6.6 m from it, whose direct path is weakened by a wall. Choose what to run:
+      <ul>
+        <li><b>Coverage map:</b> the received power on the floor with the surface focused on the user, and along the line through the user against a far-field beam steered in its direction.</li>
+        <li><b>Surface size and phases:</b> the gain against the number of cells (the surface's power grows with the square of their number, 12 dB per doubling of the side) and the loss of 1-, 2- and 3-bit phase shifters against continuous ones.</li>
+        <li><b>Training:</b> how good the configuration is when the surface is set from training rather than from the true channel: DFT, Hadamard or on/off patterns, cells grouped into tiles, against the pilot SNR, and a beam sweep that needs no channel estimate.</li>
+        <li><b>Coded link:</b> the block error rate of an LDPC-coded link (DM-RS, LMMSE) through the surface configured ideally, from training and from a beam sweep.</li>
+        <li><b>In the loop:</b> the user walks while the surface is retrained every so often: the SNR it keeps, and the rate left after the training overhead.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon import link as L
+from propagon.link import ris as R
+from propagon.link.numerology import Carrier
+from propagon.ris import RIS
+
+car = Carrier(n_rb=24, scs_khz=120)
+surface = RIS(position=[0, 0, 3.0], rows=32, cols=32, fc=28e9)
+rc = R.ris_channel(surface, [30, -20, 10], [5, 4, 1.5], car, direct_loss_db=30, n_rx=2)
+v = R.configure(rc, bits=2)                     # most power over the band, 2-bit phases
+rc.gain_db(v)                                   # dB against the best continuous configuration
+est = R.estimate_cascaded(rc, snr_db=10, kind="dft", group=(4, 4))   # 65 pilot symbols
+v_hat = est.configure(bits=2)
+res = L.run_coded(car, 10, "qam64", [0, 2, 4], channel=rc.channel(v_hat), normalize=False)
+
+t = np.arange(0, 2, 0.01)                       # a UE walking at 1.5 m/s, in steps of 10 ms
+ue_track = np.stack([np.full_like(t, 5.0), 2 + 1.5 * t, np.full_like(t, 1.5)], 1)
+track = R.ris_channel(surface, [30, -20, 10], ue_track, car, times=t, direct_loss_db=30, n_rx=2)
+R.run_loop(track, 10, period=5, method="estimate", group=(4, 4),
+     symbols_per_step=14 * 80).summary()   # retrained every 50 ms; 80 slots per step</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>What it is for.</strong> A reconfigurable intelligent surface adds one path per unit cell to a link, so the channel is linear in the cells' reflection coefficients: H(f) = h<sub>d</sub>(f) + &Sigma;<sub>m</sub> c<sub>m</sub>(f) v<sub>m</sub>. <code>propagon.ris</code> gives every cell's cascaded gain (Tang et al.'s path loss model with exact spherical distances); this module adds the delays across the band and what a link does with the surface: configure it, train it, sweep beams, and keep it on a moving user.</li>
+  <li><strong>The channel.</strong> <code>ris_channel</code>: the direct path (free space, weakened by a blockage, or removed) or any Propagon channel, plus every cell, on the subcarriers of a carrier, for several receive antennas or along a track; <code>channel(v)</code> turns a configuration into a <code>propagon.Channel</code> for <code>run_coded</code>. Responses are scaled so that the best configuration has unit gain, so an SNR is that of the configured link.</li>
+  <li><strong>Configuration.</strong> <code>configure</code> finds the configuration with the most power over the band and the receive antennas: every cell co-phased with the direct path first, then exact updates of the cells (a closed form for continuous phases, a search over the 2<sup>b</sup> levels of b-bit phases).</li>
+  <li><strong>Training and beam sweeps.</strong> The transmitter sends one pilot OFDM symbol per surface pattern, and the receiver solves for the direct channel and every cell's (or tile's) cascaded channel by least squares, in closed form (an FFT for DFT patterns). DFT and Hadamard patterns give every unknown the error variance n<sub>0</sub>/T with T symbols; switching the cells on one at a time leaves n<sub>0</sub> and 2n<sub>0</sub> (Jensen and De Carvalho, ICASSP 2020). Tiles of cells that share one reflection cut the symbols (Zheng and Zhang, IEEE WCL 2020). <code>sweep</code> tries far-field beams instead and keeps the strongest, with no channel estimate. <code>run_loop</code> moves the user along its track while the surface is retrained every few slots, and reports the SNR, the rate and the rate left after the training overhead.</li>
+  <li><strong>What it shows</strong> (32 &times; 32 cells at 28 GHz, the base station 37 m away, a two-antenna user 6.6 m away, the direct path blocked by 30 dB). The surface's gain matches Tang et al.'s far-field formula to 0.01 dB and grows 12 dB per doubling of the side; configured, the link has a path gain of &minus;102.2 dB against &minus;122.4 dB for the blocked direct path. 1-, 2- and 3-bit phases lose 3.87, 0.91 and 0.22 dB (Wu and Zhang: 3.92, 0.91 and 0.22 dB for a large surface). At 10 dB pilot SNR, DFT training over 4 &times; 4 tiles (65 symbols) loses 0.33 dB and switching tiles on one at a time 18.9 dB; at &minus;10 dB fewer, larger tiles win. A sweep over 512 beams loses 3.5 dB, because the grid is coarser than the beams. Coded link (MCS 10): 10 % BLER at 1.0 dB configured ideally and trained over 4 &times; 4 tiles, 4.0 dB after a beam sweep, 21 dB with the surface off. In the loop, with the user walking at 1.5 m/s: configured once, the link loses 17.2 dB; trained every 50 ms over 4 &times; 4 tiles it keeps 3.68 bit/s/Hz after 1.2 % overhead, against 3.94 with ideal knowledge and 2.03 with beam sweeps.</li>
+  <li><strong>Limits.</strong> No mutual coupling between cells and no angle-dependent reflection; every cell reflects the whole band with the same coefficient; no control delay; one transmit antenna.</li>
+  <li><strong>Speed.</strong> In the browser the coverage map takes about 1 s, the training study about 4.5 s, the coded link about 4 s and the loop about 2 s. 13 tests.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#ri">A wall that focuses the signal</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/15_ris.py"><code>examples/link/15_ris.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.ris/"><code>propagon.link.ris</code></a></li>
+</ul>

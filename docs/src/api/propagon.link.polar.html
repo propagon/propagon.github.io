@@ -1,0 +1,123 @@
+<p class="crumb-mod"><code>from propagon.link import polar</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py">propagon/link/polar.py</a></p>
+<p>Polar codes of NR, 3GPP TS 38.212 Clauses 5.3.1 and 5.4.1.</p>
+<ul><li><a href="#polar_code"><code>polar_code</code></a> - code construction: mother code length N, information, frozen and parity-check (PC) bit indices from the polar sequence (Table 5.3.1.2-1), the input interleaver (Table 5.3.1.1-1) and the rate-matching pattern (sub-block interleaver Table 5.4.1.1-1, repetition / puncturing / shortening, triangular interleaver);</li><li><a href="#polar_encode"><code>polar_encode</code></a> / <a href="#polar_rate_match"><code>polar_rate_match</code></a> - encoding with PC bits and rate matching;</li><li><a href="#polar_rate_recover"><code>polar_rate_recover</code></a> / <a href="#polar_decode"><code>polar_decode</code></a> - soft inverse and successive-cancellation list decoding (SCL, CRC-aided by the caller), vectorised over code blocks and list paths;</li><li><a href="#polar_bp_decode"><code>polar_bp_decode</code></a> - iterative belief-propagation decoding on the n-stage factor graph (flooding schedule, tanh rule or min-sum, early stop when the hard decisions re-encode to themselves), for NR polar codes or any frozen set (<a href="#polar_frozen"><code>polar_frozen</code></a>, <a href="#rm_frozen"><code>rm_frozen</code></a>).</li></ul>
+<p>The SCL decoder works on the LLRs of <code>d</code> with min-sum (default) or exact f-functions and log-likelihood path metrics; subtrees with only frozen bits are handled in one step (their path-metric increment equals that of bit-by-bit decoding).  Bits are int8 0/1 and LLRs are <code>ln P(0)/P(1)</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PolarCode"><code>PolarCode</code></a></td><td>class · One polar code configuration (TS 38.212 Clauses 5.3.1 and 5.4.1).</td></tr>
+<tr><td><a href="#polar_code"><code>polar_code</code></a></td><td>Construct the NR polar code for K bits (with CRC) sent in E bits.</td></tr>
+<tr><td><a href="#polar_encode"><code>polar_encode</code></a></td><td>Encode c (..., K) into d (..., N): input interleaving, PC bits, d = u G_N.</td></tr>
+<tr><td><a href="#polar_rate_match"><code>polar_rate_match</code></a></td><td>Sub-block interleaving, bit selection and (I_BIL) interleaving: d -&gt; f (..., E).</td></tr>
+<tr><td><a href="#polar_rate_recover"><code>polar_rate_recover</code></a></td><td>Soft inverse of polar_rate_match: LLRs (..., E) -&gt; LLRs of d (..., N).</td></tr>
+<tr><td><a href="#polar_decode"><code>polar_decode</code></a></td><td>SCL decoding of LLRs of d (..., N).</td></tr>
+<tr><td><a href="#select_path"><code>select_path</code></a></td><td>CA-SCL choice: the most likely candidate whose check ok holds, else the most likely.</td></tr>
+<tr><td><a href="#polar_frozen"><code>polar_frozen</code></a></td><td>Frozen set (bool (N,)) of a plain polar code: the N - K least reliable indices of the NR polar sequence (TS 38.212 Table 5.3.1.2-1), no rate matching.</td></tr>
+<tr><td><a href="#rm_frozen"><code>rm_frozen</code></a></td><td>Frozen set of the Reed-Muller code RM(r, m) as a polar code: rows of G_N of weight below 2^(m - r) are frozen.</td></tr>
+<tr><td><a href="#polar_bp_decode"><code>polar_bp_decode</code></a></td><td>BP decoding of LLRs of d (..., N).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PolarCode" class="api-h"><span class="k">class</span>PolarCode</h2>
+<div class="api-sig"><b>PolarCode</b>(
+    K: int,
+    E: int,
+    N: int,
+    n_pc: int,
+    n_pc_wm: int,
+    i_il: bool,
+    i_bil: bool,
+    info: np.ndarray,
+    pc: np.ndarray,
+    data: np.ndarray,
+    frozen: np.ndarray,
+    interleaver: np.ndarray,
+    rate_matching: str,
+    output: np.ndarray,
+    known: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L33">source</a></p>
+<p>One polar code configuration (TS 38.212 Clauses 5.3.1 and 5.4.1).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PolarCode.rate"><span class="k">property</span>rate</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="polar_code" class="api-h"><span class="k">def</span>polar_code</h2>
+<div class="api-sig"><b>polar_code</b>(
+    K: int,
+    E: int,
+    n_max: int = 10,
+    i_il: bool = False,
+    n_pc: int = 0,
+    n_pc_wm: int = 0,
+    i_bil: bool = False
+) -&gt; PolarCode</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L73">source</a></p>
+<p>Construct the NR polar code for <code>K</code> bits (with CRC) sent in <code>E</code> bits.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_encode" class="api-h"><span class="k">def</span>polar_encode</h2>
+<div class="api-sig"><b>polar_encode</b>(bits, code: PolarCode) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L148">source</a></p>
+<p>Encode <code>c</code> (..., K) into <code>d</code> (..., N): input interleaving, PC bits, <code>d = u G_N</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_rate_match" class="api-h"><span class="k">def</span>polar_rate_match</h2>
+<div class="api-sig"><b>polar_rate_match</b>(d, code: PolarCode) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L174">source</a></p>
+<p>Sub-block interleaving, bit selection and (I_BIL) interleaving: <code>d</code> -&gt; <code>f</code> (..., E).</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_rate_recover" class="api-h"><span class="k">def</span>polar_rate_recover</h2>
+<div class="api-sig"><b>polar_rate_recover</b>(llr, code: PolarCode) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L179">source</a></p>
+<p>Soft inverse of <a href="#polar_rate_match"><code>polar_rate_match</code></a>: LLRs (..., E) -&gt; LLRs of <code>d</code> (..., N).</p>
+<p>Repeated bits add up, punctured bits are 0 and shortened bits get <code>LLR_KNOWN</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_decode" class="api-h"><span class="k">def</span>polar_decode</h2>
+<div class="api-sig"><b>polar_decode</b>(llr, code: PolarCode, list_size: int = 8, exact: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L273">source</a></p>
+<p>SCL decoding of LLRs of <code>d</code> (..., N).</p>
+<p>Returns <code>(candidates, metrics)</code>: the <code>list_size</code> decoded blocks <code>c</code> (..., list_size, K), best path first, and their path metrics (lower is more likely; <code>inf</code> marks unused paths when fewer paths exist).  Pick the first candidate that passes the CRC (CA-SCL), see <a href="#select_path"><code>select_path</code></a>.  <code>list_size=1</code> is successive-cancellation decoding.</p>
+</div>
+<div class="api-obj">
+<h2 id="select_path" class="api-h"><span class="k">def</span>select_path</h2>
+<div class="api-sig"><b>select_path</b>(candidates, metrics, ok)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L297">source</a></p>
+<p>CA-SCL choice: the most likely candidate whose check <code>ok</code> holds, else the most likely.</p>
+<p>Returns <code>(bits, passed)</code> with <code>bits</code> (..., K) and <code>passed</code> (...).</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_frozen" class="api-h"><span class="k">def</span>polar_frozen</h2>
+<div class="api-sig"><b>polar_frozen</b>(K: int, N: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L315">source</a></p>
+<p>Frozen set (bool (N,)) of a plain polar code: the N - K least reliable indices of the NR polar sequence (TS 38.212 Table 5.3.1.2-1), no rate matching.</p>
+</div>
+<div class="api-obj">
+<h2 id="rm_frozen" class="api-h"><span class="k">def</span>rm_frozen</h2>
+<div class="api-sig"><b>rm_frozen</b>(r: int, m: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L327">source</a></p>
+<p>Frozen set of the Reed-Muller code RM(r, m) as a polar code: rows of G_N of weight below 2^(m - r) are frozen.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_bp_decode" class="api-h"><span class="k">def</span>polar_bp_decode</h2>
+<div class="api-sig"><b>polar_bp_decode</b>(
+    llr,
+    code,
+    n_iter: int = 20,
+    rule: str = 'bp',
+    early_stop: bool = True,
+    hard_out: bool = True,
+    return_iterations: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/polar.py#L342">source</a></p>
+<p>BP decoding of LLRs of <code>d</code> (..., N).</p>
+<p><code>code</code> is a <a href="#PolarCode"><code>PolarCode</code></a> (returns <code>c</code> (..., K) like <a href="#polar_decode"><code>polar_decode</code></a>; PC bits are treated as information bits) or a bool frozen mask (N,) (returns the unfrozen <code>u</code> bits in index order).  <code>rule</code> is <code>"bp"</code> (tanh rule) or <code>"ms"</code> (min-sum).  Without <code>hard_out</code> the a-posteriori LLRs of those bits are returned.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="LLR_KNOWN"><td><code>LLR_KNOWN</code></td><td><code>1000.0</code></td></tr>
+<tr id="LLR_FROZEN"><td><code>LLR_FROZEN</code></td><td><code>1000.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,235 @@
+<p class="crumb-mod"><code>from propagon import cdl</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py">propagon/cdl.py</a></p>
+<p>Link-level channel models of 3GPP TR 38.901 Clause 7.7: CDL-A..E and TDL-A..E.</p>
+<ul><li><a href="#CDL"><code>CDL</code></a> - clustered delay line models (Tables 7.7.1-1..5) with delay scaling (Sec. 7.7.3), K-factor change (Sec. 7.7.6), angle translation and scaling (Sec. 7.7.5.1, Annex A.3-A.5, including the LOS-preserving variant of eq. 7.7-6), brick-wall delay windows and MIMO channel coefficients for any <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> or <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a> (Steps 1-4 of Sec. 7.7.1, i.e. Steps 10-11 of Sec. 7.5 with every cluster a "weaker" cluster).</li><li><a href="#CDL.spatial_filter"><code>CDL.spatial_filter</code></a> - TDL models derived from a CDL with spatial filters at TX and RX (Sec. 7.7.4, eq. 7.7-4).</li><li><a href="#TDL"><code>TDL</code></a> - tapped delay line models (Tables 7.7.2-1..5) with Jakes Doppler fading, a specular component at 0.7 f_D for the Ricean first tap of TDL-D/E, and optional Kronecker antenna correlation (Sec. 7.7.5.2), e.g. the TS 36.104 Annex B.5 matrices (<a href="#correlation_36104"><code>correlation_36104</code></a>).</li><li>The LTE EPA / EVA / ETU profiles of TS 36.104 Annex B.2 (<code>TDL.from_3gpp("EVA")</code>) and the V2X CDLs of TR 37.885 Sec. 6.2.3.1 (<code>CDL.from_3gpp("V2X-Urban-LOS")</code>).</li><li>Dual mobility and moving scatterers (TR 38.901 Sec. 7.6.10) in <a href="#CDL.channel"><code>CDL.channel</code></a>.</li></ul>
+<p>All tables are read from <code>data/tr38901_cdl.json</code>, extracted from the 3GPP Word file by <code>tools/extract_38901_cdl_tables.py</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CDL"><code>CDL</code></a></td><td>class · A clustered delay line model of TR 38.901 Sec. 7.7.1.</td></tr>
+<tr><td><a href="#TDL"><code>TDL</code></a></td><td>class · A tapped delay line model of TR 38.901 Sec. 7.7.2.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The Clause 7.7 tables as stored in data/tr38901_cdl.json.</td></tr>
+<tr><td><a href="#scenario_delay_spread"><code>scenario_delay_spread</code></a></td><td>Scenario-specific delay spread of Table 7.7.3-2 (for information), seconds.</td></tr>
+<tr><td><a href="#wrap180"><code>wrap180</code></a></td><td>Wrap angles in degrees to the half-open interval (-180, 180].</td></tr>
+<tr><td><a href="#angular_spread"><code>angular_spread</code></a></td><td>Cluster angular spread of TR 38.901 Annex A.3 (eq. A-3), degrees.</td></tr>
+<tr><td><a href="#mean_angle"><code>mean_angle</code></a></td><td>Power-weighted cluster mean angle of Annex A.4 (eq. A-4), degrees.</td></tr>
+<tr><td><a href="#scale_factor"><code>scale_factor</code></a></td><td>Smallest s &gt;= 0 with AS(s * WrapTo180(phi)) = AS_desired (Annex A.5, eq. A-5).</td></tr>
+<tr><td><a href="#exponential_correlation"><code>exponential_correlation</code></a></td><td>Exponential correlation matrix R_ij = rho^|i-j| for a uniform linear array.</td></tr>
+<tr><td><a href="#correlation_36104"><code>correlation_36104</code></a></td><td>Antenna correlation matrix of TS 36.104 Annex B.5.1 (Tables B.5.1-1/2).</td></tr>
+<tr><td><a href="#lte_correlation"><code>lte_correlation</code></a></td><td>(R_eNB, R_UE) for the low / medium / high correlation levels of TS 36.104 Table B.5.2-1 (alpha at the eNodeB, beta at the UE).</td></tr>
+<tr><td><a href="#cdl"><code>cdl</code></a></td><td>Shortcut for from_3gpp.</td></tr>
+<tr><td><a href="#tdl"><code>tdl</code></a></td><td>Shortcut for from_3gpp.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CDL" class="api-h"><span class="k">class</span>CDL</h2>
+<div class="api-sig"><b>CDL</b>(
+    delays: np.ndarray,
+    powers_db: np.ndarray,
+    aod: np.ndarray,
+    aoa: np.ndarray,
+    zod: np.ndarray,
+    zoa: np.ndarray,
+    los: np.ndarray,
+    c_asd: float,
+    c_asa: float,
+    c_zsd: float,
+    c_zsa: float,
+    xpr_db: float,
+    delay_spread: float = 1e-07,
+    name: str = 'CDL'
+)</div>
+<p class="api-bases">Bases: <code>_Profile</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L225">source</a></p>
+<p>A clustered delay line model of TR 38.901 Sec. 7.7.1.</p>
+<p>Angles are in degrees; <code>delays</code> are normalised (DS = 1 for the tabulated models) and <code>delays_s</code> multiplies them by <code>delay_spread</code>. <code>los</code> marks the specular LOS row of CDL-D/E. Build the 3GPP models with <code>from_3gpp</code>; any other set of clusters works too.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CDL.from_3gpp"><span class="k">classmethod</span>from_3gpp</h3>
+<div class="api-sig"><b>from_3gpp</b>(
+    model: str = 'A',
+    delay_spread=1e-07,
+    k_factor_db: float | None = None,
+    **angle_scaling
+) -&gt; CDL</div>
+<p>CDL-A..E of Tables 7.7.1-1..5, or a TR 37.885 V2X CDL (<code>V2X_MODELS</code>).</p>
+<p>The V2X models have absolute delays; they keep their own delay spread unless <code>delay_spread</code> is given. <code>delay_spread</code> in seconds (or a Table 7.7.3-1 name), <code>k_factor_db</code> for CDL-D/E, and any keyword of <code>scale_angles</code> (<code>asd</code>, <code>mean_aod</code>, <code>keep_los</code> ...).</p>
+<h3 class="api-m" id="CDL.n_clusters"><span class="k">property</span>n_clusters</h3>
+
+<h3 class="api-m" id="CDL.angle_spread">angle_spread</h3>
+<div class="api-sig"><b>angle_spread</b>(kind: str) -&gt; float</div>
+<p>Cluster angular spread (Annex A.3) of <code>"aod"</code>, <code>"aoa"</code>, <code>"zod"</code> or <code>"zoa"</code>.</p>
+<h3 class="api-m" id="CDL.mean">mean</h3>
+<div class="api-sig"><b>mean</b>(kind: str) -&gt; float</div>
+<p>Power-weighted cluster mean angle (Annex A.4).</p>
+<h3 class="api-m" id="CDL.scale_factor">scale_factor</h3>
+<div class="api-sig"><b>scale_factor</b>(kind: str, desired_deg: float)</div>
+<p>Scale factor s of Annex A.5 for a desired spread (cf. Table 7.7.5.1-1).</p>
+<h3 class="api-m" id="CDL.scale_angles">scale_angles</h3>
+<div class="api-sig"><b>scale_angles</b>(
+    asd=None,
+    asa=None,
+    zsd=None,
+    zsa=None,
+    mean_aod=None,
+    mean_aoa=None,
+    mean_zod=None,
+    mean_zoa=None,
+    keep_los: bool = False,
+    **factors
+) -&gt; CDL</div>
+<p>Copy with translated and scaled cluster angles (Sec. 7.7.5.1).</p>
+<p><code>asd</code>/<code>asa</code>/<code>zsd</code>/<code>zsa</code> are desired rms cluster spreads in degrees (the scale factor follows Annex A.5); <code>s_aod=...</code> etc. give the scale factor directly. <code>mean_*</code> are desired mean angles (default: the model's mean). With <code>keep_los</code> (CDL-D/E) the LOS angle stays put (eq. 7.7-6) instead of the mean. Azimuths are wrapped to (-180, 180], zeniths clipped to [0, 180].</p>
+<h3 class="api-m" id="CDL.rays">rays</h3>
+<div class="api-sig"><b>rays</b>(rng=None) -&gt; dict</div>
+<p>Ray angles with random coupling (Steps 1-3 of Sec. 7.7.1).</p>
+<p>Returns <code>(N, M)</code> arrays <code>aod</code>, <code>aoa</code>, <code>zod</code>, <code>zoa</code> (degrees, M = 20 rays of Table 7.5-3; the LOS row has all rays on its cluster angle), <code>weight</code> (power share of each ray, rows sum to 1), <code>xpr</code> (linear, eq. 7.7-0b) and the cluster <code>powers</code>.</p>
+<h3 class="api-m" id="CDL.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(
+    fc: float,
+    tx_array=None,
+    rx_array=None,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    speed: float = 0.0,
+    direction=(0.0, 90.0),
+    times=None,
+    rng=None,
+    tx_speed: float = 0.0,
+    tx_direction=(0.0, 90.0),
+    scatterer_speed: float = 0.0,
+    mobile_fraction: float = 0.2
+)</div>
+<p>MIMO channel coefficients (Step 4 of Sec. 7.7.1 = Sec. 7.5 Steps 10-11).</p>
+<p><code>tx_array</code>/<code>rx_array</code> are <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> or <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a> (default: one vertically polarised isotropic element), with <code>(bearing, downtilt, slant)</code> orientations in degrees. The receiver moves at <code>speed</code> m/s towards <code>direction = (azimuth, zenith)</code> degrees (eq. 7.5-25); <code>times</code> are the snapshot times in seconds. A moving transmitter (<code>tx_speed</code>, <code>tx_direction</code>) and moving scatterers follow the dual-mobility Doppler of Sec. 7.6.10 (eqs. 7.6-45/46): each non-LOS ray gets <code>2 alpha D</code> with alpha ~ Bernoulli(<code>mobile_fraction</code>) and D ~ U(-<code>scatterer_speed</code>, <code>scatterer_speed</code>) (as used by TR 37.885 for sidelink). Random initial phases per ray and polarisation (Step 10) come from <code>rng</code>; the LOS row uses the polarisation matrix diag(1, -1).</p>
+<p>Returns a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> with one path per cluster, <code>coeff</code> shape <code>(T, n_rx_ports, n_tx_ports, N)</code>, unit total power for isotropic antennas, no path loss, and relative <code>delays</code>.</p>
+<h3 class="api-m" id="CDL.spatial_filter">spatial_filter</h3>
+<div class="api-sig"><b>spatial_filter</b>(
+    tx_filter='isotropic',
+    rx_filter='isotropic',
+    tx_pointing='dominant',
+    rx_pointing='dominant'
+) -&gt; TDL</div>
+<p>TDL model from this CDL via spatial filters (Sec. 7.7.4, eq. 7.7-4).</p>
+<p>A filter is <code>"isotropic"</code> (eq. 7.7-2), <code>("rect", beamwidth_deg)</code> (eq. 7.7-3), <code>("sector", hpbw_deg, max_att_db)</code> (the simplified parabolic pattern of ITU-R M.2135 in azimuth and elevation) or a callable <code>A(theta_deg, phi_deg)</code> returning linear power gain in the filter's local coordinates (boresight at theta = 90, phi = 0). Pointing is <code>"dominant"</code> (the strongest cluster, step 3a) or a <code>(zenith, azimuth)</code> pair in degrees (step 3b). The filter is rotated so the pointing direction sits at its boresight. Taps with the same delay are kept separate; powers are re-normalised to sum 1.</p>
+<h3 class="api-m" id="CDL.to_tdl">to_tdl</h3>
+<div class="api-sig"><b>to_tdl</b>() -&gt; TDL</div>
+<p>The TDL with isotropic antennas (the Sec. 7.7.2 TDLs come from this).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TDL" class="api-h"><span class="k">class</span>TDL</h2>
+<div class="api-sig"><b>TDL</b>(
+    delays: np.ndarray,
+    powers_db: np.ndarray,
+    los: np.ndarray,
+    delay_spread: float = 1e-07,
+    name: str = 'TDL'
+)</div>
+<p class="api-bases">Bases: <code>_Profile</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L535">source</a></p>
+<p>A tapped delay line model of TR 38.901 Sec. 7.7.2.</p>
+<p><code>los</code> marks the specular part of the Ricean first tap of TDL-D/E; the Rayleigh row at the same delay is its diffuse part (the two form one tap).</p>
+<div class="api-meth">
+<h3 class="api-m" id="TDL.from_3gpp"><span class="k">classmethod</span>from_3gpp</h3>
+<div class="api-sig"><b>from_3gpp</b>(model: str = 'A', delay_spread=1e-07, k_factor_db: float | None = None) -&gt; TDL</div>
+<p>TDL-A..E of Tables 7.7.2-1..5 (delay spread in s or a Table 7.7.3-1 name).</p>
+<p><code>"EPA"</code>, <code>"EVA"</code> and <code>"ETU"</code> give the TS 36.104 Annex B.2 profiles with their absolute delays (<code>delay_spread</code> is then ignored unless changed from its default); use them with <code>max_doppler</code> 5, 70 or 300 Hz.</p>
+<h3 class="api-m" id="TDL.taps">taps</h3>
+<div class="api-sig"><b>taps</b>()</div>
+<p>Merged taps: <code>(delays_s, powers, ricean_k_lin)</code> with LOS and diffuse rows at the same delay combined (K = 0 for Rayleigh taps).</p>
+<h3 class="api-m" id="TDL.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(
+    fc: float = 3500000000.0,
+    speed: float = 0.0,
+    times=None,
+    n_rx: int = 1,
+    n_tx: int = 1,
+    rx_corr=None,
+    tx_corr=None,
+    max_doppler: float | None = None,
+    n_sinusoids: int = 32,
+    rng=None
+)</div>
+<p>Time-varying TDL channel (Sec. 7.7.2, MIMO extension Sec. 7.7.5.2).</p>
+<p>Rayleigh parts follow a classical (Jakes) Doppler spectrum with f_D = speed / lambda (or <code>max_doppler</code> Hz), generated as a sum of <code>n_sinusoids</code> sinusoids with random angles and phases per tap and antenna pair. The specular part of a Ricean tap rotates at f_S = 0.7 f_D with the same phase on all antenna pairs. <code>rx_corr</code> / <code>tx_corr</code> are optional correlation matrices applied as a Kronecker product, <code>H = Rrx^(1/2) G Rtx^(1/2)^T</code> (option 2 of Sec. 7.7.5.2; see <a href="#exponential_correlation"><code>exponential_correlation</code></a>); default is uncorrelated.</p>
+<p>Returns a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> with <code>coeff</code> shape <code>(T, n_rx, n_tx, n_taps)</code> and unit mean total power per antenna pair.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L45">source</a></p>
+<p>The Clause 7.7 tables as stored in <code>data/tr38901_cdl.json</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="scenario_delay_spread" class="api-h"><span class="k">def</span>scenario_delay_spread</h2>
+<div class="api-sig"><b>scenario_delay_spread</b>(
+    scenario: str,
+    profile: str = 'normal',
+    fc: float = 3500000000.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L70">source</a></p>
+<p>Scenario-specific delay spread of Table 7.7.3-2 (for information), seconds.</p>
+<p><code>scenario</code> is one of the table's rows (<code>"Indoor office"</code>, <code>"UMi Street-canyon"</code>, <code>"UMa"</code>, <code>"RMa &amp; RMa O2I"</code>, <code>"UMi / UMa O2I"</code>; short names such as <code>"InH"</code>, <code>"UMi"</code>, <code>"RMa"</code> or <code>"O2I"</code> work too), <code>profile</code> is <code>"short"</code>, <code>"normal"</code> or <code>"long"</code>. The value at the nearest tabulated frequency is returned.</p>
+</div>
+<div class="api-obj">
+<h2 id="wrap180" class="api-h"><span class="k">def</span>wrap180</h2>
+<div class="api-sig"><b>wrap180</b>(a)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L94">source</a></p>
+<p>Wrap angles in degrees to the half-open interval (-180, 180].</p>
+</div>
+<div class="api-obj">
+<h2 id="angular_spread" class="api-h"><span class="k">def</span>angular_spread</h2>
+<div class="api-sig"><b>angular_spread</b>(angles_deg, powers) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L99">source</a></p>
+<p>Cluster angular spread of TR 38.901 Annex A.3 (eq. A-3), degrees.</p>
+</div>
+<div class="api-obj">
+<h2 id="mean_angle" class="api-h"><span class="k">def</span>mean_angle</h2>
+<div class="api-sig"><b>mean_angle</b>(angles_deg, powers) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L106">source</a></p>
+<p>Power-weighted cluster mean angle of Annex A.4 (eq. A-4), degrees.</p>
+</div>
+<div class="api-obj">
+<h2 id="scale_factor" class="api-h"><span class="k">def</span>scale_factor</h2>
+<div class="api-sig"><b>scale_factor</b>(angles_deg, powers, desired_deg: float, x_max: float = 60.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L111">source</a></p>
+<p>Smallest s &gt;= 0 with AS(s * WrapTo180(phi)) = AS_desired (Annex A.5, eq. A-5).</p>
+<p>The angles are taken relative to their power-weighted mean (eq. 7.7-5b), which reproduces Table 7.7.5.1-1. Returns <code>None</code> when no such s exists below <code>x_max</code> (the table's "N/A").</p>
+</div>
+<div class="api-obj">
+<h2 id="exponential_correlation" class="api-h"><span class="k">def</span>exponential_correlation</h2>
+<div class="api-sig"><b>exponential_correlation</b>(n: int, rho: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L652">source</a></p>
+<p>Exponential correlation matrix R_ij = rho^|i-j| for a uniform linear array.</p>
+<p>A common simple model (e.g. S. Loyka, IEEE Commun. Lett. 5(9), 2001) for the Kronecker option of Sec. 7.7.5.2; <code>rho</code> may be complex.</p>
+</div>
+<div class="api-obj">
+<h2 id="correlation_36104" class="api-h"><span class="k">def</span>correlation_36104</h2>
+<div class="api-sig"><b>correlation_36104</b>(n: int, a: complex) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L664">source</a></p>
+<p>Antenna correlation matrix of TS 36.104 Annex B.5.1 (Tables B.5.1-1/2).</p>
+<p><code>R_ij = a^((j - i)^2 / (n - 1)^2)</code> above the diagonal and its conjugate below, i.e. <code>[[1, a], [a*, 1]]</code> for two and <code>[1, a^(1/9), a^(4/9), a]</code> in the first row for four antennas.</p>
+</div>
+<div class="api-obj">
+<h2 id="lte_correlation" class="api-h"><span class="k">def</span>lte_correlation</h2>
+<div class="api-sig"><b>lte_correlation</b>(level: str, n_enb: int, n_ue: int, adjust: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L681">source</a></p>
+<p><code>(R_eNB, R_UE)</code> for the low / medium / high correlation levels of TS 36.104 Table B.5.2-1 (alpha at the eNodeB, beta at the UE).</p>
+<p>Pass them to <a href="#TDL.channel"><code>TDL.channel</code></a> as <code>tx_corr</code>/<code>rx_corr</code> (downlink) or the other way round (uplink); the spatial correlation matrix is their Kronecker product. <code>adjust</code> applies the Annex B.5.2 positive semi-definite fix <code>(R + a I) / (1 + a)</code> to both.</p>
+</div>
+<div class="api-obj">
+<h2 id="cdl" class="api-h"><span class="k">def</span>cdl</h2>
+<div class="api-sig"><b>cdl</b>(model: str = 'A', **kw) -&gt; CDL</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L703">source</a></p>
+<p>Shortcut for <a href="#CDL.from_3gpp"><code>CDL.from_3gpp</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="tdl" class="api-h"><span class="k">def</span>tdl</h2>
+<div class="api-sig"><b>tdl</b>(model: str = 'A', **kw) -&gt; TDL</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L708">source</a></p>
+<p>Shortcut for <a href="#TDL.from_3gpp"><code>TDL.from_3gpp</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="MODELS"><td><code>MODELS</code></td><td><code>('A', 'B', 'C', 'D', 'E')</code></td></tr>
+<tr id="DELAY_SPREADS"><td><code>DELAY_SPREADS</code></td><td><code>{'very short': 1e-08, 'short': 3e-08, 'nominal': 1e-07, 'long': 3e-07, 'very long': 1e-06}</code></td></tr>
+<tr id="V2X_MODELS"><td><code>V2X_MODELS</code></td><td><code>('Urban-LOS', 'Urban-NLOS', 'Urban-NLOSv', 'Highway-LOS', 'Highway-NLOSv')</code></td></tr>
+<tr id="LTE_MODELS"><td><code>LTE_MODELS</code></td><td><code>('EPA', 'EVA', 'ETU')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

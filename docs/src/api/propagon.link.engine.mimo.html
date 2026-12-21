@@ -1,0 +1,70 @@
+<p class="crumb-mod"><code>from propagon.link.engine import mimo</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py">propagon/link/engine/mimo.py</a></p>
+<p>Equalisation and soft MIMO detection on tensors.</p>
+<p><a href="#equalize"><code>equalize</code></a> mirrors <a href="{{docs}}api/propagon.link.equalizer/#equalize"><code>propagon.link.equalize</code></a> (ZF / unbiased MMSE per resource element) and <a href="#detect"><code>detect</code></a> mirrors <a href="{{docs}}api/propagon.link.detection/#detect"><code>propagon.link.detect</code></a> (ZF, MMSE, max-log ML and K-best sphere decoding), batched over leading axes. The linear detectors and ML are differentiable in <code>y</code>, <code>H</code> and <code>n0</code>; K-best is differentiable in its metrics for the paths it keeps.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Equalizer"><code>Equalizer</code></a></td><td>class · </td></tr>
+<tr><td><a href="#Detector"><code>Detector</code></a></td><td>class · </td></tr>
+<tr><td><a href="#layer_map"><code>layer_map</code></a></td><td>Symbols of one codeword (last axis) onto n_layers layers: (..., v, M / v).</td></tr>
+<tr><td><a href="#layer_demap"><code>layer_demap</code></a></td><td></td></tr>
+<tr><td><a href="#equalize"><code>equalize</code></a></td><td>Equalise received grids y (..., n_rx, n_sc, n_symbols) with H (..., n_symbols, n_sc, n_rx, n_layers); returns (x_hat, noise_var), each (..., n_layers, n_sc, n_symbols).</td></tr>
+<tr><td><a href="#detect"><code>detect</code></a></td><td>LLRs (..., n_layers, q) of y (..., n_rx) with H (..., n_rx, n_layers).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Equalizer" class="api-h"><span class="k">class</span>Equalizer</h2>
+<div class="api-sig"><b>Equalizer</b>(method: str = 'mmse')</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py#L192">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Equalizer.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, H, n0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Detector" class="api-h"><span class="k">class</span>Detector</h2>
+<div class="api-sig"><b>Detector</b>(scheme: str, method: str = 'mmse', k: int = 16, demapper: str = 'maxlog')</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py#L201">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Detector.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, H, n0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="layer_map" class="api-h"><span class="k">def</span>layer_map</h2>
+<div class="api-sig"><b>layer_map</b>(d, n_layers: int) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py#L21">source</a></p>
+<p>Symbols of one codeword (last axis) onto <code>n_layers</code> layers: <code>(..., v, M / v)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="layer_demap" class="api-h"><span class="k">def</span>layer_demap</h2>
+<div class="api-sig"><b>layer_demap</b>(x) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py#L32">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="equalize" class="api-h"><span class="k">def</span>equalize</h2>
+<div class="api-sig"><b>equalize</b>(y, H, n0, method: str = 'mmse')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py#L56">source</a></p>
+<p>Equalise received grids <code>y (..., n_rx, n_sc, n_symbols)</code> with <code>H (..., n_symbols, n_sc, n_rx, n_layers)</code>; returns <code>(x_hat, noise_var)</code>, each <code>(..., n_layers, n_sc, n_symbols)</code>.</p>
+<p><code>n0</code> is a scalar or a tensor broadcasting against the leading axes.</p>
+</div>
+<div class="api-obj">
+<h2 id="detect" class="api-h"><span class="k">def</span>detect</h2>
+<div class="api-sig"><b>detect</b>(
+    y,
+    H,
+    n0,
+    scheme: str,
+    method: str = 'mmse',
+    k: int = 16,
+    demapper: str = 'maxlog',
+    max_hypotheses: int = 1 &lt;&lt; 16
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mimo.py#L156">source</a></p>
+<p>LLRs <code>(..., n_layers, q)</code> of <code>y (..., n_rx)</code> with <code>H (..., n_rx, n_layers)</code>.</p>
+<p>Same methods and conventions as <a href="{{docs}}api/propagon.link.detection/#detect"><code>propagon.link.detect</code></a>; <code>n0</code> broadcasts against the leading axes.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

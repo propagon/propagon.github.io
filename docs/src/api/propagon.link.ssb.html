@@ -1,0 +1,328 @@
+<p class="crumb-mod"><code>from propagon.link import ssb</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py">propagon/link/ssb.py</a></p>
+<p>SS/PBCH blocks, PBCH coding and cell search.</p>
+<ul><li><a href="#pss"><code>pss</code></a>, <a href="#sss"><code>sss</code></a> - the primary and secondary synchronisation signals of TS 38.211 7.4.2.2 and 7.4.2.3 (length-127 m-sequences; N_ID^cell = 3 N_ID^(1) + N_ID^(2));</li><li><a href="#pbch_dmrs"><code>pbch_dmrs</code></a> - the PBCH DM-RS of TS 38.211 7.4.1.4.1, whose sequence carries the 2 or 3 least significant bits of the SS/PBCH block index (and the half frame for L_max = 4);</li><li><a href="#ssb_resources"><code>ssb_resources</code></a>, <a href="#ssb_grid"><code>ssb_grid</code></a> - the 240 x 4 resource grid of an SS/PBCH block (TS 38.211 Table 7.4.3.1-1) with the PSS-to-SSS EPRE ratio of TS 38.213 4.1;</li><li><a href="#mib_encode"><code>mib_encode</code></a>, <a href="#pbch_encode"><code>pbch_encode</code></a>, <a href="#pbch_decode"><code>pbch_decode</code></a> - the BCH transport channel of TS 38.212 7.1 (MIB of TS 38.331, timing bits, payload interleaving, scrambling, CRC24C, polar code with K = 56 and E = 864) and the PBCH scrambling of TS 38.211 7.3.3.1;</li><li><a href="#ssb_candidates"><code>ssb_candidates</code></a>, <a href="#ssb_times"><code>ssb_times</code></a> - the first symbols of the candidate SS/PBCH blocks of a half frame, Cases A to G of TS 38.213 4.1, and their start times;</li><li><a href="#ssb_waveform"><code>ssb_waveform</code></a>, <a href="#cell_search"><code>cell_search</code></a>, <a href="#run_cell_search"><code>run_cell_search</code></a> - a transmitted SS/PBCH block in an OFDM slot, and the receiver that finds it: PSS timing, N_ID^(2) and fractional frequency offset, SSS N_ID^(1), the block index from the PBCH DM-RS, then PBCH decoding.</li></ul>
+<p>The tables (resource positions, candidate positions, the payload interleaver G(j) of TS 38.212 Table 7.1.1-1, the MIB fields) come from the 3GPP Word files through <code>tools/extract_beam_tables.py</code>; the DM-RS positions of Table 7.4.3.1-1 are equation pictures in the Word file and are written out in <a href="#ssb_resources"><code>ssb_resources</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PBCHResult"><code>PBCHResult</code></a></td><td>class · A decoded BCH transport block: crc_ok, the MIB fields, the 10-bit sfn, the half frame bit and the block-index MSBs (L_max = 10, 20, 64) or k_SSB's MSB (other L_max).</td></tr>
+<tr><td><a href="#CellSearchResult"><code>CellSearchResult</code></a></td><td>class · What cell_search found: the cell ID, the start sample of the PSS symbol's useful part, the fractional frequency offset, the DM-RS index i-bar_SSB, the detection metrics and, if decoded, the BCH (PBCHResult).</td></tr>
+<tr><td><a href="#CellSearchStats"><code>CellSearchStats</code></a></td><td>class · Detection rates of run_cell_search per SNR (Es/N0 per resource element of the SSS).</td></tr>
+<tr><td><a href="#pss"><code>pss</code></a></td><td>d_PSS(n) = 1 - 2x(m), m = (n + 43 N_ID^(2)) mod 127 (TS 38.211 7.4.2.2.1).</td></tr>
+<tr><td><a href="#sss"><code>sss</code></a></td><td>d_SSS(n) of TS 38.211 7.4.2.3.1; n_id1 may be an array (result shape + (127,)).</td></tr>
+<tr><td><a href="#cell_id"><code>cell_id</code></a></td><td>N_ID^cell = 3 N_ID^(1) + N_ID^(2).</td></tr>
+<tr><td><a href="#split_cell_id"><code>split_cell_id</code></a></td><td>(N_ID^(1), N_ID^(2)) of a physical cell ID 0..1007.</td></tr>
+<tr><td><a href="#i_ssb_bar"><code>i_ssb_bar</code></a></td><td>The DM-RS index i-bar_SSB: the 2 LSBs of the block index plus 4 n_hf for L_max = 4, the 3 LSBs for L_max &gt; 4 (TS 38.211 7.4.1.4.1).</td></tr>
+<tr><td><a href="#pbch_dmrs_cinit"><code>pbch_dmrs_cinit</code></a></td><td>c_init = 2^11 (i-bar + 1)(floor(N_ID / 4) + 1) + 2^6 (i-bar + 1) + (N_ID mod 4).</td></tr>
+<tr><td><a href="#pbch_dmrs"><code>pbch_dmrs</code></a></td><td>The 144 PBCH DM-RS symbols r(0..143) for DM-RS index i_bar (0..7).</td></tr>
+<tr><td><a href="#ssb_resources"><code>ssb_resources</code></a></td><td>Subcarrier and symbol indices (k, l) within the block of "pss", "sss", "pbch" (data), "dmrs" and "zero" (set to 0), each in mapping order.</td></tr>
+<tr><td><a href="#pbch_scrambling"><code>pbch_scrambling</code></a></td><td>c(i + v M_bit), i = 0..863, with c_init = N_ID^cell (TS 38.211 7.3.3.1).</td></tr>
+<tr><td><a href="#ssb_grid"><code>ssb_grid</code></a></td><td>The 240 x 4 resource grid of one SS/PBCH block.</td></tr>
+<tr><td><a href="#mib_fields"><code>mib_fields</code></a></td><td>The BCCH-BCH-Message bit fields (TS 38.331) in transmission order, with widths.</td></tr>
+<tr><td><a href="#mib_encode"><code>mib_encode</code></a></td><td>The 24 bits of a BCCH-BCH-Message carrying a MIB (unaligned PER, MSB first).</td></tr>
+<tr><td><a href="#mib_decode"><code>mib_decode</code></a></td><td>Fields of a 24-bit BCCH-BCH-Message, named as the arguments of mib_encode (sfn_msb holds the 6 MSBs of the system frame number).</td></tr>
+<tr><td><a href="#pbch_payload"><code>pbch_payload</code></a></td><td>The 32 payload bits a_i after interleaving (TS 38.212 7.1.1), scrambled as in 7.1.2 when n_id_cell is given.</td></tr>
+<tr><td><a href="#pbch_encode"><code>pbch_encode</code></a></td><td>The 864 coded BCH bits of TS 38.212 7.1 (before the PBCH scrambling of TS 38.211).</td></tr>
+<tr><td><a href="#pbch_decode"><code>pbch_decode</code></a></td><td>CA-SCL decoding of BCH LLRs (..., 864), already descrambled with pbch_scrambling.</td></tr>
+<tr><td><a href="#ssb_cases"><code>ssb_cases</code></a></td><td>Cases A to G of TS 38.213 4.1: SCS, first symbols, period and the rules for n.</td></tr>
+<tr><td><a href="#ssb_candidates"><code>ssb_candidates</code></a></td><td>First symbols of the candidate SS/PBCH blocks of a half frame (symbol 0 = first symbol of the first slot), in increasing order; their number is L_max-bar (TS 38.213 4.1).</td></tr>
+<tr><td><a href="#ssb_times"><code>ssb_times</code></a></td><td>Start time (s, from the start of the frame) of every candidate SS/PBCH block.</td></tr>
+<tr><td><a href="#ssb_waveform"><code>ssb_waveform</code></a></td><td>One slot of OFDM signal carrying an SS/PBCH block in symbols first_symbol to first_symbol + 3 and subcarriers k0 to k0 + 239 (default: centred).</td></tr>
+<tr><td><a href="#cell_search"><code>cell_search</code></a></td><td>Find an SS/PBCH block in the received samples y (n_rx, n_samples) or (n_samples,).</td></tr>
+<tr><td><a href="#run_cell_search"><code>run_cell_search</code></a></td><td>Monte Carlo cell search: random cell ID, block index, SFN and MIB, a random start sample within one OFDM symbol and a random frequency offset uniform in +-cfo subcarrier spacings; channel is None (AWGN), a TDL model, or …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PBCHResult" class="api-h"><span class="k">class</span>PBCHResult</h2>
+<div class="api-sig"><b>PBCHResult</b>(
+    crc_ok: np.ndarray,
+    mib_bits: np.ndarray,
+    sfn: np.ndarray,
+    half_frame: np.ndarray,
+    ssb_index_msb: np.ndarray,
+    k_ssb_msb: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L343">source</a></p>
+<p>A decoded BCH transport block: <code>crc_ok</code>, the MIB fields, the 10-bit <code>sfn</code>, the half frame bit and the block-index MSBs (L_max = 10, 20, 64) or k_SSB's MSB (other L_max).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PBCHResult.mib">mib</h3>
+<div class="api-sig"><b>mib</b>(i: int = 0) -&gt; dict</div>
+<p>Fields of the <code>i</code>-th decoded MIB (<a href="#mib_decode"><code>mib_decode</code></a>) plus <code>sfn</code> and <code>half_frame</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CellSearchResult" class="api-h"><span class="k">class</span>CellSearchResult</h2>
+<div class="api-sig"><b>CellSearchResult</b>(
+    n_id_cell: int,
+    n_id1: int,
+    n_id2: int,
+    timing: int,
+    cfo_hz: float,
+    i_bar: int,
+    pss_metric: float,
+    sss_metric: np.ndarray,
+    dmrs_metric: np.ndarray,
+    l_max: int = 8,
+    pbch_llr: np.ndarray | None = None,
+    pbch: PBCHResult | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L491">source</a></p>
+<p>What <a href="#cell_search"><code>cell_search</code></a> found: the cell ID, the start sample of the PSS symbol's useful part, the fractional frequency offset, the DM-RS index i-bar_SSB, the detection metrics and, if decoded, the BCH (<a href="#PBCHResult"><code>PBCHResult</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellSearchResult.ssb_index"><span class="k">property</span>ssb_index</h3>
+<p>The block index: the 2 (L_max = 4) or 3 LSBs from i-bar, and for L_max = 10, 20 and 64 the MSBs from the decoded BCH (when its CRC passed).</p>
+<h3 class="api-m" id="CellSearchResult.half_frame"><span class="k">property</span>half_frame</h3>
+<p>The half frame from i-bar (L_max = 4) or from the decoded BCH, else None.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CellSearchStats" class="api-h"><span class="k">class</span>CellSearchStats</h2>
+<div class="api-sig"><b>CellSearchStats</b>(
+    snr_db: np.ndarray,
+    cell_id: np.ndarray,
+    timing: np.ndarray,
+    ssb_index: np.ndarray,
+    pbch: np.ndarray,
+    success: np.ndarray,
+    cfo_error_hz: np.ndarray,
+    trials: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L666">source</a></p>
+<p>Detection rates of <a href="#run_cell_search"><code>run_cell_search</code></a> per SNR (Es/N0 per resource element of the SSS).</p>
+<p><code>cell_id</code>: N_ID^cell found; <code>timing</code>: PSS timing within half a cyclic prefix of the first path; <code>ssb_index</code>: i-bar right too; <code>pbch</code>: BCH CRC passed with the MIB that was sent; <code>success</code>: all of these.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellSearchStats.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="pss" class="api-h"><span class="k">def</span>pss</h2>
+<div class="api-sig"><b>pss</b>(n_id2: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L78">source</a></p>
+<p>d_PSS(n) = 1 - 2x(m), m = (n + 43 N_ID^(2)) mod 127 (TS 38.211 7.4.2.2.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="sss" class="api-h"><span class="k">def</span>sss</h2>
+<div class="api-sig"><b>sss</b>(n_id1, n_id2: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L87">source</a></p>
+<p>d_SSS(n) of TS 38.211 7.4.2.3.1; <code>n_id1</code> may be an array (result <code>shape + (127,)</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_id" class="api-h"><span class="k">def</span>cell_id</h2>
+<div class="api-sig"><b>cell_id</b>(n_id1: int, n_id2: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L99">source</a></p>
+<p>N_ID^cell = 3 N_ID^(1) + N_ID^(2).</p>
+</div>
+<div class="api-obj">
+<h2 id="split_cell_id" class="api-h"><span class="k">def</span>split_cell_id</h2>
+<div class="api-sig"><b>split_cell_id</b>(n_id_cell: int) -&gt; tuple[int, int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L104">source</a></p>
+<p>(N_ID^(1), N_ID^(2)) of a physical cell ID 0..1007.</p>
+</div>
+<div class="api-obj">
+<h2 id="i_ssb_bar" class="api-h"><span class="k">def</span>i_ssb_bar</h2>
+<div class="api-sig"><b>i_ssb_bar</b>(i_ssb: int, l_max: int = 8, n_hf: int = 0) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L112">source</a></p>
+<p>The DM-RS index i-bar_SSB: the 2 LSBs of the block index plus 4 n_hf for L_max = 4, the 3 LSBs for L_max &gt; 4 (TS 38.211 7.4.1.4.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_dmrs_cinit" class="api-h"><span class="k">def</span>pbch_dmrs_cinit</h2>
+<div class="api-sig"><b>pbch_dmrs_cinit</b>(n_id_cell: int, i_bar: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L118">source</a></p>
+<p>c_init = 2^11 (i-bar + 1)(floor(N_ID / 4) + 1) + 2^6 (i-bar + 1) + (N_ID mod 4).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_dmrs" class="api-h"><span class="k">def</span>pbch_dmrs</h2>
+<div class="api-sig"><b>pbch_dmrs</b>(n_id_cell: int, i_bar: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L124">source</a></p>
+<p>The 144 PBCH DM-RS symbols r(0..143) for DM-RS index <code>i_bar</code> (0..7).</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_resources" class="api-h"><span class="k">def</span>ssb_resources</h2>
+<div class="api-sig"><b>ssb_resources</b>(n_id_cell: int = 0) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L162">source</a></p>
+<p>Subcarrier and symbol indices <code>(k, l)</code> within the block of <code>"pss"</code>, <code>"sss"</code>, <code>"pbch"</code> (data), <code>"dmrs"</code> and <code>"zero"</code> (set to 0), each in mapping order.</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_scrambling" class="api-h"><span class="k">def</span>pbch_scrambling</h2>
+<div class="api-sig"><b>pbch_scrambling</b>(n_id_cell: int, i_ssb: int, l_max: int = 8) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L168">source</a></p>
+<p>c(i + v M_bit), i = 0..863, with c_init = N_ID^cell (TS 38.211 7.3.3.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_grid" class="api-h"><span class="k">def</span>ssb_grid</h2>
+<div class="api-sig"><b>ssb_grid</b>(
+    n_id_cell: int,
+    i_ssb: int = 0,
+    l_max: int = 8,
+    n_hf: int = 0,
+    pbch_bits=None,
+    pss_boost_db: float = 0.0,
+    rng=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L174">source</a></p>
+<p>The 240 x 4 resource grid of one SS/PBCH block.</p>
+<p><code>pbch_bits</code> are the 864 coded BCH bits (<a href="#pbch_encode"><code>pbch_encode</code></a>); without them the PBCH carries random bits. <code>pss_boost_db</code> is the PSS-to-SSS EPRE ratio, 0 or 3 dB in TS 38.213 4.1. SSS, PBCH DM-RS and PBCH have unit energy per resource element.</p>
+</div>
+<div class="api-obj">
+<h2 id="mib_fields" class="api-h"><span class="k">def</span>mib_fields</h2>
+<div class="api-sig"><b>mib_fields</b>() -&gt; list[tuple[str, int]]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L199">source</a></p>
+<p>The BCCH-BCH-Message bit fields (TS 38.331) in transmission order, with widths.</p>
+</div>
+<div class="api-obj">
+<h2 id="mib_encode" class="api-h"><span class="k">def</span>mib_encode</h2>
+<div class="api-sig"><b>mib_encode</b>(
+    sfn: int = 0,
+    scs_common: int = 1,
+    k_ssb: int = 0,
+    dmrs_type_a_position: int = 0,
+    coreset_zero: int = 0,
+    search_space_zero: int = 0,
+    cell_barred: int = 1,
+    intra_freq_reselection: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L212">source</a></p>
+<p>The 24 bits of a BCCH-BCH-Message carrying a MIB (unaligned PER, MSB first).</p>
+<p><code>sfn</code> is the whole 10-bit system frame number: the MIB carries its 6 MSBs (the 4 LSBs travel in the PBCH timing bits); <code>k_ssb</code> is 0..31 and the MIB carries its 4 LSBs. Enumerations are given by value index (<code>cell_barred=1</code> is notBarred).</p>
+</div>
+<div class="api-obj">
+<h2 id="mib_decode" class="api-h"><span class="k">def</span>mib_decode</h2>
+<div class="api-sig"><b>mib_decode</b>(bits) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L234">source</a></p>
+<p>Fields of a 24-bit BCCH-BCH-Message, named as the arguments of <a href="#mib_encode"><code>mib_encode</code></a> (<code>sfn_msb</code> holds the 6 MSBs of the system frame number).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_payload" class="api-h"><span class="k">def</span>pbch_payload</h2>
+<div class="api-sig"><b>pbch_payload</b>(
+    mib_bits,
+    sfn: int,
+    half_frame: int = 0,
+    l_max: int = 8,
+    i_ssb: int = 0,
+    k_ssb: int = 0,
+    pdcch_repetition: int = 0,
+    n_id_cell: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L312">source</a></p>
+<p>The 32 payload bits a_i after interleaving (TS 38.212 7.1.1), scrambled as in 7.1.2 when <code>n_id_cell</code> is given.</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_encode" class="api-h"><span class="k">def</span>pbch_encode</h2>
+<div class="api-sig"><b>pbch_encode</b>(
+    mib_bits,
+    n_id_cell: int,
+    sfn: int,
+    half_frame: int = 0,
+    l_max: int = 8,
+    i_ssb: int = 0,
+    k_ssb: int = 0,
+    pdcch_repetition: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L333">source</a></p>
+<p>The 864 coded BCH bits of TS 38.212 7.1 (before the PBCH scrambling of TS 38.211).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_decode" class="api-h"><span class="k">def</span>pbch_decode</h2>
+<div class="api-sig"><b>pbch_decode</b>(llr, n_id_cell: int, l_max: int = 8, list_size: int = 8) -&gt; PBCHResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L363">source</a></p>
+<p>CA-SCL decoding of BCH LLRs (..., 864), already descrambled with <a href="#pbch_scrambling"><code>pbch_scrambling</code></a>.</p>
+<p>The first scrambling is undone after decoding: its offset comes from the 2nd and 3rd LSB of the SFN, which are themselves not scrambled.</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_cases" class="api-h"><span class="k">def</span>ssb_cases</h2>
+<div class="api-sig"><b>ssb_cases</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L422">source</a></p>
+<p>Cases A to G of TS 38.213 4.1: SCS, first symbols, period and the rules for n.</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_candidates" class="api-h"><span class="k">def</span>ssb_candidates</h2>
+<div class="api-sig"><b>ssb_candidates</b>(
+    case: str,
+    fc_ghz: float,
+    shared_spectrum: bool = False,
+    paired: bool = True
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L427">source</a></p>
+<p>First symbols of the candidate SS/PBCH blocks of a half frame (symbol 0 = first symbol of the first slot), in increasing order; their number is L_max-bar (TS 38.213 4.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_times" class="api-h"><span class="k">def</span>ssb_times</h2>
+<div class="api-sig"><b>ssb_times</b>(
+    case: str,
+    fc_ghz: float,
+    shared_spectrum: bool = False,
+    paired: bool = True,
+    half_frame: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L444">source</a></p>
+<p>Start time (s, from the start of the frame) of every candidate SS/PBCH block.</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_waveform" class="api-h"><span class="k">def</span>ssb_waveform</h2>
+<div class="api-sig"><b>ssb_waveform</b>(
+    n_id_cell: int,
+    scs_khz: float = 30.0,
+    first_symbol: int = 2,
+    i_ssb: int = 0,
+    l_max: int = 8,
+    n_hf: int = 0,
+    pbch_bits=None,
+    pss_boost_db: float = 0.0,
+    carrier: Carrier | None = None,
+    k0: int | None = None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L460">source</a></p>
+<p>One slot of OFDM signal carrying an SS/PBCH block in symbols <code>first_symbol</code> to <code>first_symbol + 3</code> and subcarriers <code>k0</code> to <code>k0 + 239</code> (default: centred).</p>
+<p>The default carrier is 20 resource blocks at <code>scs_khz</code> with a 256-point FFT. Returns <code>(x, carrier, k0)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_search" class="api-h"><span class="k">def</span>cell_search</h2>
+<div class="api-sig"><b>cell_search</b>(
+    y,
+    carrier: Carrier | None = None,
+    k0: int | None = None,
+    l_max: int = 8,
+    n_hf: int | None = None,
+    decode: bool = True,
+    scs_khz: float = 30.0,
+    list_size: int = 8,
+    time_average: bool = True
+) -&gt; CellSearchResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L545">source</a></p>
+<p>Find an SS/PBCH block in the received samples <code>y</code> (n_rx, n_samples) or (n_samples,).</p>
+<ol><li>PSS: correlation with the three time-domain PSS symbols, in two halves combined non-coherently (robust to a frequency offset), summed over receive antennas; the peak gives the timing and N_ID^(2), the phase between the halves the fractional frequency offset, which is then removed.</li><li>SSS: the four symbols are FFT'd; the PSS gives a channel estimate per subcarrier, and the 336 SSS candidates are correlated with it. The largest magnitude wins (a residual frequency offset turns the phase between the two symbols), and the angle of the winner refines the frequency offset.</li><li>PBCH DM-RS: the 8 candidate sequences i-bar are correlated per resource block and combined non-coherently.</li><li>PBCH: least-squares channel estimate on the DM-RS of the found i-bar, smoothed over three DM-RS in frequency and (<code>time_average</code>, for slow channels) averaged over the three symbols, linear interpolation in frequency, MRC over the antennas, QPSK LLRs, descrambling and BCH decoding.</li></ol>
+<p><code>k0</code> is the first subcarrier of the block in the carrier (default: centred). The block must not contain the first symbol of a half subframe (true for every candidate position of TS 38.213 4.1), so its four symbols have the same cyclic prefix. <code>n_hf</code> (for L_max = 4) is the half frame if known; otherwise i-bar covers both half frames.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_cell_search" class="api-h"><span class="k">def</span>run_cell_search</h2>
+<div class="api-sig"><b>run_cell_search</b>(
+    snr_db=(-12, -10, -8, -6, -4, -2, 0),
+    trials: int = 100,
+    scs_khz: float = 30.0,
+    channel=None,
+    n_rx: int = 1,
+    fc: float = 3500000000.0,
+    speed: float = 0.0,
+    cfo: float = 0.0,
+    l_max: int = 8,
+    pss_boost_db: float = 0.0,
+    decode: bool = True,
+    list_size: int = 8,
+    rng=None
+) -&gt; CellSearchStats</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L687">source</a></p>
+<p>Monte Carlo cell search: random cell ID, block index, SFN and MIB, a random start sample within one OFDM symbol and a random frequency offset uniform in +-<code>cfo</code> subcarrier spacings; <code>channel</code> is <code>None</code> (AWGN), a <a href="{{docs}}api/propagon.cdl/#TDL"><code>TDL</code></a> model, or a callable <code>channel(rng) -&gt; Channel</code> with <code>n_rx</code> receive ports and one transmit port. The BCH of all trials at one SNR is decoded in one batch.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="N_SC_SSB"><td><code>N_SC_SSB</code></td><td><code>240</code></td></tr>
+<tr id="N_SYM_SSB"><td><code>N_SYM_SSB</code></td><td><code>4</code></td></tr>
+<tr id="M_BIT"><td><code>M_BIT</code></td><td><code>864</code></td></tr>
+<tr id="MIB_BITS"><td><code>MIB_BITS</code></td><td><code>24</code></td></tr>
+<tr id="PBCH_A"><td><code>PBCH_A</code></td><td><code>MIB_BITS + 8</code></td></tr>
+<tr id="PBCH_K"><td><code>PBCH_K</code></td><td><code>PBCH_A + 24</code></td></tr>
+<tr id="N_ID1"><td><code>N_ID1</code></td><td><code>336</code></td></tr>
+<tr id="N_ID2"><td><code>N_ID2</code></td><td><code>3</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

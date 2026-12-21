@@ -1,0 +1,122 @@
+<p class="crumb-mod"><code>from propagon.atlas import dataset</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/dataset.py">propagon/atlas/dataset.py</a></p>
+<p>Dataset tools (2.12): sample, filter, merge, move and inspect generated channels.</p>
+<p>A <a href="#Dataset"><code>Dataset</code></a> comes from <a href="{{docs}}api/propagon.atlas.generator/#generate"><code>propagon.atlas.generate</code></a>. It keeps the channels <code>H</code>, the device positions, per-link summaries (line of sight, path count, path gain, delay spread, strongest-path angles) and the paths behind them, so filters on paths recompute the channels exactly.</p>
+<ul><li>user selection: <a href="#Dataset.select"><code>Dataset.select</code></a>, <a href="#Dataset.sample"><code>sample</code></a> (uniform, random, or weighted by power), <code>grid</code> (rows, columns, steps of the grid), <a href="#Dataset.within"><code>within</code></a> (coordinate limits), <a href="#Dataset.active"><code>active</code></a> (links with paths), <a href="#Dataset.along"><code>along</code></a> (points near a route), <a href="#Dataset.coverage"><code>coverage</code></a> (above a power or SNR);</li><li>path filters: <a href="#Dataset.filter_paths"><code>filter_paths</code></a> (kind, number of interactions, power, field of view at the transmitter or the receiver);</li><li>motion: <a href="#Dataset.with_velocity"><code>with_velocity</code></a> (Doppler from transmitter and receiver velocities on any scenario), <a href="#Dataset.time_series"><code>time_series</code></a> (channels at several instants);</li><li><a href="#merge"><code>merge</code></a> (datasets of the same scenario and parameters, or any with the same channel shape), <a href="#Dataset.stats"><code>stats</code></a>, plots, <a href="#Dataset.save"><code>save</code></a>, <a href="#load_dataset"><code>load_dataset</code></a>, <a href="#Dataset.to_torch"><code>to_torch</code></a>.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Dataset"><code>Dataset</code></a></td><td>class · Generated channels of selected links of a scenario.</td></tr>
+<tr><td><a href="#load_dataset"><code>load_dataset</code></a></td><td>Read a dataset written by save.</td></tr>
+<tr><td><a href="#merge"><code>merge</code></a></td><td>Join datasets along the receivers: same scenario link (transmitters, carrier, parameters) with different receivers, e.g. two parts of a grid or two receiver sets.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Dataset" class="api-h"><span class="k">class</span>Dataset</h2>
+<div class="api-sig"><b>Dataset</b>()</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/dataset.py#L35">source</a></p>
+<p>Generated channels of selected links of a scenario.</p>
+<p class="api-sec">Attributes</p>
+<dl class="api-params">
+<dt>H</dt><dd><p><code>(n_tx, n_rx, U, S, K)</code> channels (<code>None</code> for <code>kind = "paths"</code>).</p></dd>
+<dt>tx_positions, rx_positions</dt><dd><p><code>(n_tx, 3)</code>, <code>(n_rx, 3)</code>.</p></dd>
+<dt>tx_index, rx_index</dt><dd><p>indices into the scenario's device sets.</p></dd>
+<dt>los, n_paths, gain_db, delay_spread, first_delay</dt><dd><p><code>(n_tx, n_rx)</code>.</p></dd>
+<dt>aod, zod, aoa, zoa</dt><dd><p>angles (deg) of the strongest path, <code>(n_tx, n_rx)</code>.</p></dd>
+<dt>paths</dt><dd><p>flat path arrays of the links (<code>offsets</code> over <code>n_tx * n_rx</code>).</p></dd>
+<dt>params</dt><dd><p>the generator parameters; fc : carrier (Hz); freqs : subcarrier offsets.</p></dd>
+</dl>
+<div class="api-meth">
+<h3 class="api-m" id="Dataset.n_tx"><span class="k">property</span>n_tx</h3>
+
+<h3 class="api-m" id="Dataset.n_rx"><span class="k">property</span>n_rx</h3>
+
+<h3 class="api-m" id="Dataset.select">select</h3>
+<div class="api-sig"><b>select</b>(rx=None, tx=None) -&gt; Dataset</div>
+<p>A new dataset with receivers <code>rx</code> and transmitters <code>tx</code> (indices or boolean masks into this dataset).</p>
+<h3 class="api-m" id="Dataset.sample">sample</h3>
+<div class="api-sig"><b>sample</b>(
+    n: int,
+    method: str = 'uniform',
+    seed: int = 0,
+    weight: str | None = None
+) -&gt; Dataset</div>
+<p><code>n</code> receivers: <code>"uniform"</code> (evenly spaced in index), <code>"random"</code> (without replacement), or random with probability proportional to the best link's path gain (<code>weight="power"</code>) or to line of sight (<code>weight="los"</code>).</p>
+<h3 class="api-m" id="Dataset.grid_rc">grid_rc</h3>
+<div class="api-sig"><b>grid_rc</b>()</div>
+<p>Row and column of every receiver on its grid (<code>None</code> if not a grid).</p>
+<h3 class="api-m" id="Dataset.grid_select">grid_select</h3>
+<div class="api-sig"><b>grid_select</b>(rows=None, cols=None, step: int = 1) -&gt; Dataset</div>
+<p>Receivers on the given grid <code>rows</code> / <code>cols</code> (indices or slices), every <code>step</code>-th row and column.</p>
+<h3 class="api-m" id="Dataset.within">within</h3>
+<div class="api-sig"><b>within</b>(x=None, y=None, z=None) -&gt; Dataset</div>
+<p>Receivers with coordinates inside the given <code>(min, max)</code> limits.</p>
+<h3 class="api-m" id="Dataset.active">active</h3>
+<div class="api-sig"><b>active</b>(min_paths: int = 1) -&gt; Dataset</div>
+<p>Receivers with at least <code>min_paths</code> paths from some transmitter.</p>
+<h3 class="api-m" id="Dataset.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>(
+    min_gain_db: float | None = None,
+    min_snr_db: float | None = None,
+    tx_power_dbm: float = 30.0,
+    noise_dbm: float = -94.0
+) -&gt; Dataset</div>
+<p>Receivers whose best link has path gain &gt;= <code>min_gain_db</code> or SNR &gt;= <code>min_snr_db</code> (with <code>tx_power_dbm</code> and <code>noise_dbm</code>).</p>
+<h3 class="api-m" id="Dataset.along">along</h3>
+<div class="api-sig"><b>along</b>(route, width: float = 2.5) -&gt; Dataset</div>
+<p>Receivers within <code>width</code> metres of the polyline <code>route</code> (K, 2|3), ordered along it.</p>
+<h3 class="api-m" id="Dataset.filter_paths">filter_paths</h3>
+<div class="api-sig"><b>filter_paths</b>(
+    kinds=None,
+    max_order=None,
+    min_power_db=None,
+    max_paths=None,
+    tx_fov=None,
+    rx_fov=None
+) -&gt; Dataset</div>
+<p>Keep only some paths and recompute the channels. <code>kinds</code>: names (<code>"LOS"</code>, <code>"reflection"</code>, <code>"diffraction"</code>, <code>"scattering"</code>) or codes; <code>max_order</code>: interactions; <code>min_power_db</code>: path gain; <code>max_paths</code>: strongest per link; <code>tx_fov</code> / <code>rx_fov</code>: <code>[azimuth centre, azimuth width, elevation centre, elevation width]</code> degrees.</p>
+<h3 class="api-m" id="Dataset.with_params">with_params</h3>
+<div class="api-sig"><b>with_params</b>(**sections) -&gt; Dataset</div>
+<p>The same links with other generator parameters (arrays, OFDM, output).</p>
+<h3 class="api-m" id="Dataset.doppler">doppler</h3>
+<div class="api-sig"><b>doppler</b>() -&gt; np.ndarray</div>
+<p>Doppler shift (Hz) of every path from the stored path Doppler (moving objects of the scene) plus the transmitter and receiver velocities: <code>f_D += (v_rx . doa + v_tx . dod) / lambda</code>.</p>
+<h3 class="api-m" id="Dataset.with_velocity">with_velocity</h3>
+<div class="api-sig"><b>with_velocity</b>(rx_velocity=None, tx_velocity=None) -&gt; Dataset</div>
+<p>Give the receivers and/or transmitters velocities (m/s, <code>(3,)</code> or one per device). Doppler then follows from the path directions on any scenario, also one traced without motion.</p>
+<h3 class="api-m" id="Dataset.time_series">time_series</h3>
+<div class="api-sig"><b>time_series</b>(times) -&gt; Dataset</div>
+<p>Channels at the instants <code>times</code> (s): each path turns by its Doppler shift and its delay changes by <code>-f_D t / f_c</code> (first order, exact over short times). <code>H</code> becomes <code>(T, n_tx, n_rx, U, S, K)</code>.</p>
+<h3 class="api-m" id="Dataset.stats">stats</h3>
+<div class="api-sig"><b>stats</b>() -&gt; dict</div>
+<p>Summary statistics of the dataset.</p>
+<h3 class="api-m" id="Dataset.gain_map">gain_map</h3>
+<div class="api-sig"><b>gain_map</b>(tx: int | None = None)</div>
+<p><code>(ny, nx)</code> map of path gain (dB) of transmitter <code>tx</code> or of the best one, NaN where there is no receiver (grid receivers only).</p>
+<h3 class="api-m" id="Dataset.plot_coverage">plot_coverage</h3>
+<div class="api-sig"><b>plot_coverage</b>(tx: int | None = None, ax=None, **kw)</div>
+<p>Path-gain map (matplotlib).</p>
+<h3 class="api-m" id="Dataset.plot_rays">plot_rays</h3>
+<div class="api-sig"><b>plot_rays</b>(rx: int, tx: int = 0, ax=None)</div>
+<p>Top view of the paths of one link (matplotlib).</p>
+<h3 class="api-m" id="Dataset.plot_pdp">plot_pdp</h3>
+<div class="api-sig"><b>plot_pdp</b>(rx: int, tx: int = 0, ax=None)</div>
+<p>Power-delay profile of one link (matplotlib).</p>
+<h3 class="api-m" id="Dataset.save">save</h3>
+<div class="api-sig"><b>save</b>(path) -&gt; str</div>
+<p>Write a compressed <code>.npz</code> (arrays) with the parameters as JSON.</p>
+<h3 class="api-m" id="Dataset.to_torch">to_torch</h3>
+<div class="api-sig"><b>to_torch</b>(device=None)</div>
+<p><code>H</code> as a torch tensor (complex64).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="load_dataset" class="api-h"><span class="k">def</span>load_dataset</h2>
+<div class="api-sig"><b>load_dataset</b>(path) -&gt; Dataset</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/dataset.py#L489">source</a></p>
+<p>Read a dataset written by <a href="#Dataset.save"><code>Dataset.save</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="merge" class="api-h"><span class="k">def</span>merge</h2>
+<div class="api-sig"><b>merge</b>(*datasets) -&gt; Dataset</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/dataset.py#L509">source</a></p>
+<p>Join datasets along the receivers: same scenario link (transmitters, carrier, parameters) with different receivers, e.g. two parts of a grid or two receiver sets.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

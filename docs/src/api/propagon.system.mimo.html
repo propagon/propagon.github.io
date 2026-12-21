@@ -1,0 +1,53 @@
+<p class="crumb-mod"><code>from propagon.system import mimo</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/mimo.py">propagon/system/mimo.py</a></p>
+<p>Downlink SU/MU-MIMO with reciprocity CSI (Propagon System 1.2, System 2.0 module 2).</p>
+<p><a href="#MUMIMOSimulation"><code>MUMIMOSimulation</code></a> extends <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> to multi-user MIMO in the downlink, the transmission scheme of the 3GPP IMT-2020 self-evaluation of massive MIMO (TR 37.910 Clause 5.4: up to 12 MU layers, up to 4 SU layers for 4-antenna UEs, PRB bundling of 4 PRBs, SRS reciprocity in TDD, proportional fair scheduling, MMSE-IRC receivers):</p>
+<ul><li><b>Frame.</b> A TDD pattern such as <code>"DDDSU"</code>: D and S slots carry the PDSCH, the U slot carries no downlink; HARQ feedback goes in the first U slot at least <code>harq_k1</code> slots after the PDSCH and the retransmission in the first D or S slot after it ("the next available UL slot" / "the next available DL slot after receiving NACK" of the 3GPP assumptions).</li><li><b>CSI.</b> Every <code>srs_period</code> slots (default in the S slot's uplink symbols) every UE sounds its antennas; the gNB estimates the channel of every UE antenna and TXRU with the error of a DFT-based SRS estimator: error variance (N + I) / (P_RE G) per coefficient, with P_RE the SRS power per port and resource element (open-loop power control of TS 38.213 Clause 7.3.1 over the sounded band, <code>p0_dbm</code> and <code>alpha</code>), N the noise and I the SRS of the users of all other cells per resource element, and the processing gain G = (SRS symbols) / (comb x CP fraction) of a delay window as long as the cyclic prefix. The estimate is used <code>srs_delay</code> slots later and ages with the channel until the next one. Interference plus noise per RBG comes from CSI-IM measurements every <code>csi_period</code> slots (the other cells' actual transmissions), reported <code>csi_delay</code> slots later. <code>csi="ideal"</code>: the current channel without error.</li><li><b>Precoding.</b> Per RBG (one precoder per bundle) the gNB takes every UE's dominant eigenmodes of the estimated channel (<code>rank</code> modes) and computes regularized zero forcing over the stacked modes of all co-scheduled UEs, W = H^H (H H^H + diag(Lambda sigma^2 / P))^-1, columns normalized, equal power per layer (<code>precoder="zf"</code>: no regularization).</li><li><b>Scheduling.</b> Proportional fair (or max-rate) greedy pairing per RBG: starting from the HARQ retransmissions, add the UE (with its MU rank, <code>mu_max_rank</code>) that increases the sum of PF metrics most, with the layer SINRs the gNB predicts from its estimates, until no UE helps or <code>max_layers</code> (<code>max_users</code>) is reached; compare with the best single UE at its SU rank (rank adaptation up to <code>su_max_rank</code> from the estimated eigenvalues) and keep the better (SU/MU switching). A UE has one rank in a slot, so a UE that is SU on one RBG and MU on another uses its MU rank on both. Only the <code>candidates</code> UEs with the best SU metric per RBG are tried.</li><li><b>Link adaptation.</b> One transport block per UE over its RBGs and layers (one codeword up to 4 layers), MCS from the predicted layer SINRs plus the outer-loop offset, BLER from the abstraction over all layers and resource blocks, chase combining over retransmissions with the same rank and RBG count.</li><li><b>Receiver.</b> Per resource block MMSE-IRC with the actual channels: the own layers, the co-scheduled UEs' layers of the serving cell and the layers of the <code>n_links - 1</code> strongest other cells with their actual precoders, the remaining cells as white interference, plus noise: layer SINR p g^H A^-1 g / (1 - p g^H A^-1 g) with A the total covariance.</li></ul>
+<p>Not modelled: DMRS-based channel estimation at the UE (the receiver knows its channels and covariance), CSI-RS beam management, codebook (Type I/II) feedback, uplink data, two codewords (more than 4 layers per UE), SRS antenna switching (<code>srs_ports</code> fewer than the UE antennas sounds only the first antennas), and the SRS capacity limit (every UE sounds every period).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MUMIMOSimulation"><code>MUMIMOSimulation</code></a></td><td>class · Downlink SU/MU-MIMO simulation (see the module docstring).</td></tr>
+<tr><td><a href="#frame_timing"><code>frame_timing</code></a></td><td>Slot kinds and HARQ timing of a TDD frame pattern (e.g. "DDDSU") repeated over n_slots: returns (dl (n_slots,) bool, due (n_slots,) int), due[n] = slot of the retransmission of a PDSCH sent in slot n (the first D/S slot …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MUMIMOSimulation" class="api-h"><span class="k">class</span>MUMIMOSimulation</h2>
+<div class="api-sig"><b>MUMIMOSimulation</b>(
+    max_layers: int = 12,
+    max_users: int | None = None,
+    su_max_rank: int = 4,
+    mu_max_rank: int = 2,
+    precoder: str = 'rzf',
+    csi: str = 'srs',
+    srs_noise: bool = True,
+    frame: str | None = 'DDDSU',
+    srs_period: int = 5,
+    srs_slot: int | None = None,
+    srs_delay: int = 1,
+    srs_symbols: int = 2,
+    srs_comb: int = 2,
+    srs_ports: int | None = None,
+    srs_power_control: bool = True,
+    srs_p0_dbm: float | None = None,
+    srs_alpha: float | None = None,
+    srs_gain_db: float | None = None,
+    srs_interference: str = 'all',
+    srs_estimator: str = 'lmmse',
+    csi_period: int = 5,
+    harq_k1: int = 1,
+    candidates: int = 8
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mimo.py#L109">source</a></p>
+<p>Downlink SU/MU-MIMO simulation (see the module docstring).</p>
+<p>Extra parameters: <code>max_layers</code> per cell and RBG (12), <code>max_users</code> per RBG (default: no limit beyond the layers), <code>su_max_rank</code> (4), <code>mu_max_rank</code> (2), <code>precoder</code> (<code>"rzf"</code> or <code>"zf"</code>), <code>csi</code> (<code>"srs"</code> or <code>"ideal"</code>), <code>srs_noise</code> (False: aged SRS channels without estimation error), <code>frame</code> (TDD pattern, None = every slot DL with <code>harq_rtt</code>), <code>srs_period</code> / <code>srs_slot</code> (slot of the period with the SRS; default the first S slot, else the first U slot) / <code>srs_delay</code> / <code>srs_symbols</code> / <code>srs_comb</code> / <code>srs_ports</code> / <code>srs_power_control</code> (False: full power), <code>csi_period</code> (CSI-IM), <code>harq_k1</code>, <code>candidates</code> (UEs tried per RBG). The other parameters are those of <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> (<code>direction</code> must be <code>"DL"</code>; <code>scheduler</code> <code>"pf"</code> or <code>"max-rate"</code>). <code>record_cells</code>: the result's <code>grid[c]</code> is (n_slots, n_rbg, max_layers), the UE of every layer.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MUMIMOSimulation.run">run</h3>
+<div class="api-sig"><b>run</b>() -&gt; SimulationResult</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="frame_timing" class="api-h"><span class="k">def</span>frame_timing</h2>
+<div class="api-sig"><b>frame_timing</b>(frame: str | None, n_slots: int, k1: int = 1, rtt: int = 8)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mimo.py#L81">source</a></p>
+<p>Slot kinds and HARQ timing of a TDD <code>frame</code> pattern (e.g. <code>"DDDSU"</code>) repeated over <code>n_slots</code>: returns (dl (n_slots,) bool, due (n_slots,) int), <code>due[n]</code> = slot of the retransmission of a PDSCH sent in slot <code>n</code> (the first D/S slot after the first U slot at least <code>k1</code> slots later). No frame: every slot is DL and <code>due = n + rtt</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

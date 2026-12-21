@@ -1,0 +1,158 @@
+<p class="crumb-mod"><code>from propagon.link import sch</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py">propagon/link/sch.py</a></p>
+<p>Shared channel coding: MCS, TBS and the DL-SCH / UL-SCH chain.</p>
+<ul><li><a href="#mcs"><code>mcs</code></a> - modulation order and target code rate from the MCS index tables of TS 38.214 (Tables 5.1.3.1-1 to -4 for PDSCH and PUSCH without transform precoding, 6.1.4.1-1 and -2 for PUSCH with transform precoding);</li><li><a href="#transport_block_size"><code>transport_block_size</code></a> - TBS determination of TS 38.214 Clause 5.1.3.2 (exact arithmetic, Table 5.1.3.2-1);</li><li><a href="#sch_layout"><code>sch_layout</code></a> - TB CRC, LDPC base graph (TS 38.212 7.2.2 / 6.2.2), code block segmentation, rate-matched lengths E_r and limited-buffer N_cb (5.4.2.1);</li><li><a href="#sch_encode"><code>sch_encode</code></a> / <a href="#sch_decode"><code>sch_decode</code></a> - the whole chain: CRC24A/CRC16, segmentation with CRC24B, LDPC, rate matching per redundancy version, code block concatenation; and back, with HARQ soft combining over redundancy versions.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SCHLayout"><code>SCHLayout</code></a></td><td>class · </td></tr>
+<tr><td><a href="#SCHResult"><code>SCHResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#mcs"><code>mcs</code></a></td><td>(Qm, R) of MCS index; R is the target code rate (fraction, not x1024).</td></tr>
+<tr><td><a href="#mcs_table"><code>mcs_table</code></a></td><td>All usable MCS of a table as [(index, Qm, R, spectral efficiency), ...].</td></tr>
+<tr><td><a href="#transport_block_size"><code>transport_block_size</code></a></td><td>TBS of TS 38.214 Clause 5.1.3.2.</td></tr>
+<tr><td><a href="#lbrm_prb"><code>lbrm_prb</code></a></td><td>n_PRB,LBRM of TS 38.212 Table 5.4.2.1-1 for a carrier with n_prb PRBs.</td></tr>
+<tr><td><a href="#tbs_lbrm"><code>tbs_lbrm</code></a></td><td>TBS_LBRM of TS 38.212 Clause 5.4.2.1 (rate 948/1024 on 156 n_PRB,LBRM REs per layer).</td></tr>
+<tr><td><a href="#base_graph"><code>base_graph</code></a></td><td>LDPC base graph of a transport block of A bits at code rate R (7.2.2 / 6.2.2).</td></tr>
+<tr><td><a href="#sch_layout"><code>sch_layout</code></a></td><td>Everything the shared channel coding chain needs for one transport block.</td></tr>
+<tr><td><a href="#sch_encode"><code>sch_encode</code></a></td><td>Transport block(s) a (..., A) -&gt; G coded bits of redundancy version rv.</td></tr>
+<tr><td><a href="#sch_combine"><code>sch_combine</code></a></td><td>Add the LLRs (..., G) of one transmission to the soft buffer (..., C, N) without decoding: the rate recovery of sch_decode, for the repetitions of a transport block that the receiver combines before it decodes (PUSCH …</td></tr>
+<tr><td><a href="#sch_decode"><code>sch_decode</code></a></td><td>Decode LLRs (..., G) of one transport block transmission.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SCHLayout" class="api-h"><span class="k">class</span>SCHLayout</h2>
+<div class="api-sig"><b>SCHLayout</b>(
+    A: int,
+    crc: str,
+    bg: int,
+    C: int,
+    Kp: int,
+    K: int,
+    Z: int,
+    n_filler: int,
+    N: int,
+    ncb: int,
+    E: tuple,
+    Qm: int,
+    n_layers: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L127">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SCHLayout.G"><span class="k">property</span>G</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SCHResult" class="api-h"><span class="k">class</span>SCHResult</h2>
+<div class="api-sig"><b>SCHResult</b>(
+    bits: np.ndarray,
+    tb_ok: np.ndarray,
+    cb_ok: np.ndarray,
+    iterations: np.ndarray,
+    buffer: np.ndarray,
+    layout: SCHLayout
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L191">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="mcs" class="api-h"><span class="k">def</span>mcs</h2>
+<div class="api-sig"><b>mcs</b>(index: int, table: str = 'qam64', transform_precoding: bool = False, q: int = 2)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L33">source</a></p>
+<p><code>(Qm, R)</code> of MCS <code>index</code>; <code>R</code> is the target code rate (fraction, not x1024).</p>
+<p><code>table</code>: 'qam64', 'qam256', 'qam64LowSE' or 'qam1024' (TS 38.214 Tables 5.1.3.1-1 to -4, also used for PUSCH without transform precoding).  With <code>transform_precoding</code> the PUSCH Tables 6.1.4.1-1 ('qam64') or 6.1.4.1-2 ('qam64LowSE') apply, where <code>q</code> is 1 with pi/2-BPSK and 2 otherwise.</p>
+</div>
+<div class="api-obj">
+<h2 id="mcs_table" class="api-h"><span class="k">def</span>mcs_table</h2>
+<div class="api-sig"><b>mcs_table</b>(table: str = 'qam64', transform_precoding: bool = False, q: int = 2)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L58">source</a></p>
+<p>All usable MCS of a table as <code>[(index, Qm, R, spectral efficiency), ...]</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="transport_block_size" class="api-h"><span class="k">def</span>transport_block_size</h2>
+<div class="api-sig"><b>transport_block_size</b>(
+    Qm: int,
+    R,
+    n_prb: int | None = None,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0,
+    n_layers: int = 1,
+    n_re: int | None = None,
+    scaling=1
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L70">source</a></p>
+<p>TBS of TS 38.214 Clause 5.1.3.2.</p>
+<p><code>N_RE = min(156, 12 n_symb - n_dmrs_prb - n_oh_prb) n_prb</code> unless <code>n_re</code> is given; <code>R</code> is the code rate (a fraction such as <code>Fraction(658, 1024)</code> or a float).</p>
+</div>
+<div class="api-obj">
+<h2 id="lbrm_prb" class="api-h"><span class="k">def</span>lbrm_prb</h2>
+<div class="api-sig"><b>lbrm_prb</b>(n_prb: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L104">source</a></p>
+<p>n_PRB,LBRM of TS 38.212 Table 5.4.2.1-1 for a carrier with <code>n_prb</code> PRBs.</p>
+</div>
+<div class="api-obj">
+<h2 id="tbs_lbrm" class="api-h"><span class="k">def</span>tbs_lbrm</h2>
+<div class="api-sig"><b>tbs_lbrm</b>(n_prb: int, max_layers: int = 4, max_qm: int = 8) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L112">source</a></p>
+<p>TBS_LBRM of TS 38.212 Clause 5.4.2.1 (rate 948/1024 on 156 n_PRB,LBRM REs per layer).</p>
+</div>
+<div class="api-obj">
+<h2 id="base_graph" class="api-h"><span class="k">def</span>base_graph</h2>
+<div class="api-sig"><b>base_graph</b>(A: int, R) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L118">source</a></p>
+<p>LDPC base graph of a transport block of <code>A</code> bits at code rate <code>R</code> (7.2.2 / 6.2.2).</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_layout" class="api-h"><span class="k">def</span>sch_layout</h2>
+<div class="api-sig"><b>sch_layout</b>(A: int, R, G: int, Qm: int, n_layers: int = 1, tbs_lbrm=None) -&gt; SCHLayout</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L147">source</a></p>
+<p>Everything the shared channel coding chain needs for one transport block.</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_encode" class="api-h"><span class="k">def</span>sch_encode</h2>
+<div class="api-sig"><b>sch_encode</b>(
+    bits,
+    R,
+    G: int,
+    Qm: int,
+    n_layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L177">source</a></p>
+<p>Transport block(s) <code>a</code> (..., A) -&gt; <code>G</code> coded bits of redundancy version <code>rv</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_combine" class="api-h"><span class="k">def</span>sch_combine</h2>
+<div class="api-sig"><b>sch_combine</b>(
+    llr,
+    A: int,
+    R,
+    Qm: int,
+    n_layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None,
+    buffer=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L200">source</a></p>
+<p>Add the LLRs (..., G) of one transmission to the soft buffer (..., C, N) without decoding: the rate recovery of <a href="#sch_decode"><code>sch_decode</code></a>, for the repetitions of a transport block that the receiver combines before it decodes (PUSCH repetition, slot aggregation).</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_decode" class="api-h"><span class="k">def</span>sch_decode</h2>
+<div class="api-sig"><b>sch_decode</b>(
+    llr,
+    A: int,
+    R,
+    Qm: int,
+    n_layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None,
+    buffer=None,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    **kw
+) -&gt; SCHResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sch.py#L218">source</a></p>
+<p>Decode LLRs (..., G) of one transport block transmission.</p>
+<p>Pass the <code>buffer</code> of an earlier <a href="#SCHResult"><code>SCHResult</code></a> of the same transport block (other or same <code>rv</code>) to combine the transmissions (HARQ incremental redundancy / chase combining).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,63 @@
+<p class="lead-s">Users move through the network while the five handover parameter sets of TR 36.839 run on the same paths and fading. In the two TR 36.839 scenarios Propagon compares handover failures and ping-pongs with the average of the companies that ran the 3GPP calibration (orange) and the range from the lowest to the highest company (grey bars); the NR scenario adds SSB beams, beam switching and beam failure recovery. The map shows where the traced user went and the last chart what its UE measured. A few users for 40 s give a noisy sample of rare events; the tables above use 40 to 60 users for 120 s or more.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.cdl import TDL
+from propagon.system import (Beams, Handover, MobilitySimulation, Network, NetworkPropagation, TapFading,
+                       calibrate_36839)
+
+# TR 36.839 hotspot: one pico on a macro boresight, users bouncing around it, the 5 parameter sets
+cal = calibrate_36839("hotspot", speeds=(30,), n_ues=20, duration=60.0, seed=1)    # about 7 s
+print(cal.table())          # HOF, ping-pong and RLF rates: Propagon, 3GPP average, company range
+
+# NR: users at 60 km/h through a TR 38.901 UMa network at 3.5 GHz, 8 SSB beams per cell
+net = Network.preset("38.901-UMa", fc=3.5e9)
+fading = TapFading(TDL.from_3gpp("C", delay_spread=300e-9), subcarrier_spacing=30e3, bands=(240, 612))
+ho = Handover(a3_offset_db=3.0, ttt=0.16, filter_k=4, rsrp_period=0.02)
+sim = MobilitySimulation(net, ho, propagation=NetworkPropagation(net, seed=1), speed_kmh=60, duration=30,
+                   n_ues=8, fading=fading, subcarrier_spacing=30e3, beams=Beams(), seed=1)
+res = sim.run()
+res.summary()      # handovers, failures by state, ping-pongs, RLFs, beam switches, failures, recoveries</code></pre>
+<h2 id="details">How it works</h2>
+<p><code>MobilitySimulation</code> moves users along paths through a network and follows, every 10 ms, what the UE measures and how the network reacts: handovers, radio link failures and, in NR, beam management. Several handover configurations run on the same paths and fading, so parameter sets are compared on identical channels. Paths: straight lines that turn back at a circle around a hotspot, straight lines through the wrap-around layout, or any polyline.</p>
+<p><b>Signals.</b> The large scale comes from the TR 36.839 assumptions (TR 36.814 macro and pico path loss, the 3D macro pattern with 15° tilt, shadowing as spatially consistent maps) or from Propagon's link budget for any network, which for the TR 38.901 presets includes the spatially consistent LOS state. Fast fading for the strongest cells of each path is a tapped delay line (ETU, EVA, TDL-A to E) with one Jakes process per tap and receive antenna.</p>
+<p><b>Measurements and handover.</b> RSRP samples every 40 ms (20 ms SSBs in NR) are averaged over the 200 ms L1 period with the 1.2 dB measurement error of TR 36.839, then layer-3 filtered (TS 38.331 clause 5.5.3.2, with the filter weight scaled so the time constant matches a 200 ms input period). Event A3 or A5 with time-to-trigger leads to a handover command after 50 ms of preparation and 40 ms of execution. Radio link monitoring averages the wideband SINR (2-branch MRC) over 200 ms for Qout (−8 dB) and 100 ms for Qin (−6 dB), with N310, N311 and T310.</p>
+<p><b>Failures.</b> The three handover states and failure definitions of TR 36.839: a handover fails if T310 is running when the command arrives or expires before it (state 2), or if the target SINR is below Qout at the end of the execution (state 3). A ping-pong is A to B to A with less than 1 s in B; a short time of stay is less than 1 s in a cell.</p>
+<p><b>NR beams.</b> Each cell sweeps 8 SSB beams over 120° (an 8-column array averaged over a 5° azimuth spread). The cell quality is the best L1-filtered beam, or the average of the best few above a threshold (TS 38.331 clause 5.5.3.3). The UE reports the serving cell's beams every 40 ms (L1-RSRP over 60 ms, TS 38.133) and the gNB switches to a beam that is 3 dB better. Beam failure detection checks the serving beam's SINR over 100 ms every 20 ms against Qout,LR; three failure instances start random access on the strongest SSB (TS 38.321 clause 5.17), and ten failed attempts are a radio link failure (TS 38.331 clause 5.3.10.3).</p>
+<p><b>Calibration.</b> <code>calibrate_36839(case)</code> rebuilds the 3GPP HetNet mobility calibration of TR 36.839 (19 sites of 3 macro cells, ISD 500 m, 2 GHz, 10 MHz, ETU fading) and compares it with every company result in the RAN2 calibration workbooks R2-116122 (hotspot) and R2-121706 (large area), which Propagon bundles. Parameter sets 1 to 5 of Table 5.3.2.1 have time-to-trigger 480, 160, 160, 80 and 40 ms, A3 offset 3, 3, 2, 1 and −1 dB, and filter coefficient 4, 4, 1, 1 and 0. Hotspot handover failure rate (%), Propagon with the average of the 11 companies in brackets:</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Speed</th><th>Set 1</th><th>Set 2</th><th>Set 3</th><th>Set 4</th><th>Set 5</th></tr></thead><tbody>
+  <tr><td>3 km/h</td><td>1.1 (7.5)</td><td>0.8 (3.8)</td><td>0.0 (2.5)</td><td>0.0 (1.2)</td><td>0.4 (0.6)</td></tr>
+  <tr><td>30 km/h</td><td>38.6 (37.2)</td><td>17.7 (19.3)</td><td>4.5 (8.9)</td><td>0.9 (3.5)</td><td>0.6 (1.7)</td></tr>
+  <tr><td>60 km/h</td><td>63.3 (54.8)</td><td>42.2 (34.9)</td><td>16.1 (15.7)</td><td>3.9 (7.3)</td><td>1.3 (3.7)</td></tr>
+  <tr><td>120 km/h</td><td>74.2 (64.3)</td><td>66.4 (49.2)</td><td>37.7 (30.7)</td><td>14.9 (16.5)</td><td>4.0 (8.2)</td></tr>
+</tbody></table></div>
+<p>Hotspot ping-pong rate (%), Propagon (3GPP average):</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Speed</th><th>Set 1</th><th>Set 2</th><th>Set 3</th><th>Set 4</th><th>Set 5</th></tr></thead><tbody>
+  <tr><td>3 km/h</td><td>0.0 (0.1)</td><td>0.0 (1.8)</td><td>19.0 (14.4)</td><td>48.7 (31.7)</td><td>77.5 (80.0)</td></tr>
+  <tr><td>30 km/h</td><td>0.0 (1.0)</td><td>0.0 (3.4)</td><td>7.2 (10.3)</td><td>27.9 (20.5)</td><td>65.7 (64.5)</td></tr>
+  <tr><td>60 km/h</td><td>0.0 (1.4)</td><td>1.3 (4.7)</td><td>7.6 (11.2)</td><td>16.9 (19.7)</td><td>55.5 (53.3)</td></tr>
+  <tr><td>120 km/h</td><td>0.0 (3.4)</td><td>2.2 (9.9)</td><td>6.9 (16.8)</td><td>13.5 (24.7)</td><td>39.9 (45.7)</td></tr>
+</tbody></table></div>
+<p>117 of the 120 hotspot values (handover failures overall and in states 2 and 3, ping-pongs, and radio link failures in states 1 and 2, for 5 sets at 4 speeds) lie inside the range of the companies, including all 80 failure values. The three outside are ping-pong rates at 120 km/h (sets 2 to 4: 2.2, 6.9 and 13.5 % against the lowest company's 2.9, 9.5 and 15.0 %). Propagon's failure rates at 120 km/h are above the average, and in the hotspot a user that fails is dropped before it can return to its first cell, which likely explains part of the gap. Large area (set 3, 30 km/h), Propagon with the average of the 16 companies and their range:</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Macro cells and 57 picos</th><th>Macro only</th></tr></thead><tbody>
+  <tr><td>Handover failure rate</td><td>2.2 % (4.6; 1.1 to 12.4)</td><td>1.6 % (2.4; 0.05 to 8.5)</td></tr>
+  <tr><td>macro to pico, pico to macro, macro to macro</td><td>0.7, 5.5, 1.7 % (4.7, 10.5, 3.5)</td><td>–</td></tr>
+  <tr><td>Handovers per user per second</td><td>0.110 (0.099)</td><td>0.093 (0.088)</td></tr>
+  <tr><td>Short time-of-stay rate</td><td>22.5 % (16.9)</td><td>20.6 % (14.2)</td></tr>
+  <tr><td>Radio link failures per user per second</td><td>0.0015 (0.0035)</td><td>0.0007 (0.0012)</td></tr>
+</tbody></table></div>
+<p>All 26 defined large-area values (no pico to pico handover happened, so its 3 failure rates are undefined) and all 9 macro-only values lie inside the company range. Settings: hotspot 40 users for 300 s at 3 km/h and 120 s at the other speeds, large area 60 users for 120 s, seed 1 (<code>examples/system/06_mobility.py</code>).</p>
+<p><b>NR with beams</b> (TR 38.901 UMa at 3.5 GHz, ISD 500 m, outdoor users at 60 km/h, TDL-C 300 ns, 30 kHz subcarriers, A3 3 dB with 160 ms time-to-trigger, 30 users for 60 s):</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Configuration</th><th>Handovers per user per s</th><th>Handover failures</th><th>Ping-pongs</th><th>Radio link failures per user per s</th><th>Beam switches per user per s</th><th>Beam failures per user per s</th><th>Recovered</th></tr></thead><tbody>
+  <tr><td>Cell-level signals, no beams</td><td>0.097</td><td>49.4 %</td><td>4.0 %</td><td>0.036</td><td>–</td><td>–</td><td>–</td></tr>
+  <tr><td>8 beams, switch hysteresis 1 dB</td><td>0.144</td><td>23.8 %</td><td>8.1 %</td><td>0.026</td><td>2.50</td><td>0.080</td><td>62 %</td></tr>
+  <tr><td>8 beams, 3 dB (default)</td><td>0.144</td><td>23.8 %</td><td>7.7 %</td><td>0.026</td><td>0.98</td><td>0.078</td><td>61 %</td></tr>
+  <tr><td>8 beams, 6 dB</td><td>0.144</td><td>24.0 %</td><td>7.7 %</td><td>0.026</td><td>0.30</td><td>0.080</td><td>62 %</td></tr>
+</tbody></table></div>
+<p>The beams raise the serving SINR (up to 9 dB of array gain, while interferers count at their beam-averaged power), which halves the handover failures. The best-beam cell quality varies more along a path than the cell-level RSRP, so there are about 50 % more handovers and twice the ping-pongs. 61 % of the beam failures are recovered by random access on another beam, and nearly all remaining radio link failures (43 of 47 at 3 dB) are random access problems. The switch hysteresis sets how often the serving beam changes and hardly changes the failures.</p>
+<p><b>Known limits.</b> The NR results are not calibrated against 3GPP company results. Their failure rates are high because the TR 38.901 LOS state switches hard: crossing a LOS to NLOS boundary changes a link by 10 to 30 dB within a metre. The state is a threshold on an exponentially correlated random field, which flips back and forth near the threshold: along a straight line more than half of a link's LOS and NLOS stretches are shorter than 5 m, so a user at 60 km/h sees bursts of 20 dB jumps (visible in the demo's last chart). The optional soft LOS of TR 38.901, whose transition is only 1 to 2 m wide at 3.5 GHz, is not implemented. Beams are azimuth-only analog beams that share the fast fading of their cell, and a random access attempt succeeds when the downlink SINR of the chosen beam is above Qout,LR (the uplink is not modelled). State-3 handover failures are rare in Propagon (none in the large area, where the companies average 0.8 %), and the hotspot runs have no radio link failures (the companies average at most 0.006 per user per second, and the lowest company reports none). Conditional handover, dual active protocol stack handover, L1/L2-triggered mobility and handover interruption time are not modelled yet.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#mobility-demo">Move users through the network</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/06_mobility.py"><code>examples/system/06_mobility.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.mobility/"><code>propagon.system.mobility</code></a></li>
+</ul>

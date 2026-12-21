@@ -1,0 +1,224 @@
+<p class="crumb-mod"><code>from propagon import simulation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/simulation.py">propagon/simulation.py</a></p>
+<p>Link-level channel generation: from layout to channel coefficients.</p>
+<p>The pipeline follows TR 38.901 Sec. 7.5 / 7.6 and adds QuaDRiGa-style *drifting*: every ray is anchored to a last-bounce scatterer (LBS) placed in the 3-D scene, so delays, arrival angles, phases and Doppler shifts evolve continuously and geometrically while the terminal moves along its track.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ExtrapolationWarning"><code>ExtrapolationWarning</code></a></td><td>class · A model is used outside the frequency range it was specified for.</td></tr>
+<tr><td><a href="#Channel"><code>Channel</code></a></td><td>class · Channel of one TX-RX link over a track.</td></tr>
+<tr><td><a href="#Simulation"><code>Simulation</code></a></td><td>class · Generate channels for a scenario.</td></tr>
+<tr><td><a href="#psd_sqrt"><code>psd_sqrt</code></a></td><td>Matrix square root of a correlation matrix, repairing it if not PSD.</td></tr>
+<tr><td><a href="#combine_channels"><code>combine_channels</code></a></td><td>Join channels of one receiver from several transmitters (axis="tx") or of several receivers on one track from one transmitter ("rx") into one channel: antennas are stacked and the paths of each input occupy their own …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ExtrapolationWarning" class="api-h"><span class="k">class</span>ExtrapolationWarning</h2>
+<div class="api-sig"><b>ExtrapolationWarning</b>(...)</div>
+<p class="api-bases">Bases: <code>UserWarning</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/simulation.py#L42">source</a></p>
+<p>A model is used outside the frequency range it was specified for.</p>
+</div>
+<div class="api-obj">
+<h2 id="Channel" class="api-h"><span class="k">class</span>Channel</h2>
+<div class="api-sig"><b>Channel</b>(
+    coeff: np.ndarray,
+    delays: np.ndarray,
+    fc: float,
+    times: np.ndarray,
+    rx_positions: np.ndarray,
+    tx_position: np.ndarray,
+    state: str,
+    los: bool,
+    loss_db: np.ndarray,
+    lsp: dict,
+    path_info: dict = dict(),
+    clusters: ClusterSet | None = None,
+    segments: list = list(),
+    version: str = '',
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/simulation.py#L65">source</a></p>
+<p>Channel of one TX-RX link over a track.</p>
+<p class="api-sec">Attributes</p>
+<dl class="api-params">
+<dt>coeff</dt><dd><p>complex array <code>(T, n_rx, n_tx, P)</code> - path coefficients including path loss, shadowing, antenna patterns and polarisation.</p></dd>
+<dt>delays</dt><dd><p>float array <code>(T, P)</code> - absolute path delays in seconds.</p></dd>
+</dl>
+<div class="api-meth">
+<h3 class="api-m" id="Channel.n_snapshots"><span class="k">property</span>n_snapshots</h3>
+
+<h3 class="api-m" id="Channel.n_paths"><span class="k">property</span>n_paths</h3>
+
+<h3 class="api-m" id="Channel.shape"><span class="k">property</span>shape</h3>
+
+<h3 class="api-m" id="Channel.frequency_response">frequency_response</h3>
+<div class="api-sig"><b>frequency_response</b>(
+    bandwidth: float,
+    n_subcarriers: int = 0,
+    snapshots=None,
+    excess_delay: bool = True,
+    as_numpy: bool = True,
+    carriers=None
+)</div>
+<p>Frequency response <code>(T, F, n_rx, n_tx)</code> over <code>n_subcarriers</code> across <code>bandwidth</code>.</p>
+<p><code>carriers</code> (optional) gives arbitrary carrier positions instead, as fractions of <code>bandwidth</code> relative to the centre frequency (e.g. <code>[-0.5, 0, 0.25]</code>). With <code>excess_delay</code> the propagation delay of the first path is removed (sets the timing reference to the earliest arrival). Runs on the active compute backend (see <a href="{{docs}}api/propagon.backend/#set_backend"><code>propagon.set_backend</code></a>); with <code>as_numpy=False</code> the backend array is returned and stays on the device.</p>
+<h3 class="api-m" id="Channel.path_powers">path_powers</h3>
+<div class="api-sig"><b>path_powers</b>(snapshot: int = 0)</div>
+<p>Power per path summed over all antenna pairs, linear.</p>
+<h3 class="api-m" id="Channel.received_power_db">received_power_db</h3>
+<div class="api-sig"><b>received_power_db</b>()</div>
+<p>Mean received power per snapshot (average over antenna pairs) in dB.</p>
+<h3 class="api-m" id="Channel.rms_delay_spread">rms_delay_spread</h3>
+<div class="api-sig"><b>rms_delay_spread</b>(snapshot: int = 0)</div>
+
+<h3 class="api-m" id="Channel.impulse_response">impulse_response</h3>
+<div class="api-sig"><b>impulse_response</b>(
+    sample_rate: float,
+    n_taps: int,
+    snapshot: int = 0,
+    as_numpy: bool = True
+)</div>
+<p>Band-limited (sinc) tapped delay line <code>(n_rx, n_tx, n_taps)</code>.</p>
+<h3 class="api-m" id="Channel.save">save</h3>
+<div class="api-sig"><b>save</b>(path: str)</div>
+<p>Save to a compressed <code>.npz</code> file (read back with <code>load</code>).</p>
+<h3 class="api-m" id="Channel.load"><span class="k">classmethod</span>load</h3>
+<div class="api-sig"><b>load</b>(path, snapshots=None) -&gt; 'Channel'</div>
+<p>Read a channel saved with <code>save</code>; <code>snapshots</code> (index or slice) loads part of it.</p>
+<h3 class="api-m" id="Channel.copy">copy</h3>
+<div class="api-sig"><b>copy</b>() -&gt; 'Channel'</div>
+
+<h3 class="api-m" id="Channel.split_rx">split_rx</h3>
+<div class="api-sig"><b>split_rx</b>(groups) -&gt; list</div>
+<p>One channel per group of receive antennas (lists of indices).</p>
+<h3 class="api-m" id="Channel.split_tx">split_tx</h3>
+<div class="api-sig"><b>split_tx</b>(groups) -&gt; list</div>
+<p>One channel per group of transmit antennas (lists of indices).</p>
+<h3 class="api-m" id="Channel.split_snapshots">split_snapshots</h3>
+<div class="api-sig"><b>split_snapshots</b>(groups) -&gt; list</div>
+<p>One channel per group of snapshots (lists of indices or slices).</p>
+<h3 class="api-m" id="Channel.swap_tx_rx">swap_tx_rx</h3>
+<div class="api-sig"><b>swap_tx_rx</b>() -&gt; 'Channel'</div>
+<p>Reverse link (uplink &lt;-&gt; downlink): antennas, positions and angles swapped (valid for a static transmitter).</p>
+<h3 class="api-m" id="Channel.interpolate">interpolate</h3>
+<div class="api-sig"><b>interpolate</b>(positions=None, times=None, method: str = 'linear') -&gt; 'Channel'</div>
+<p>Channel at other points along the track: <code>positions</code> are distances [m] from the track start, or <code>times</code> [s]. Delays and path amplitudes are interpolated linearly, phases along their unwrapped trajectory (<code>method="linear"</code>) or with a cubic spline of the unwrapped phase (<code>"cubic"</code>). Times are first mapped to distances along the track, so stops hold the channel. The input needs at least about four samples per wavelength. Used for variable speed and sample-rate changes.</p>
+<h3 class="api-m" id="Channel.quantize_delays">quantize_delays</h3>
+<div class="api-sig"><b>quantize_delays</b>(
+    sample_rate: float,
+    max_taps: int | None = None,
+    merge: bool = True
+) -&gt; 'Channel'</div>
+<p>Put the paths on the sampling grid of <code>sample_rate</code>: each path is split over the two neighbouring taps with amplitude weights (1 - f) and f, f its fractional delay. <code>merge</code> adds paths that land on the same tap; <code>max_taps</code> keeps the strongest taps. Delays become shared by all snapshots (the union of the taps used).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Simulation" class="api-h"><span class="k">class</span>Simulation</h2>
+<div class="api-sig"><b>Simulation</b>(
+    scenario='UMa',
+    fc: float = 3500000000.0,
+    seed: int | None = None,
+    spherical_waves: bool = False,
+    atmosphere='standard',
+    visibility=None,
+    release: int | None = None,
+    n_clusters=None,
+    polarization_variability: bool = False,
+    near_field: str = 'geometric',
+    faraday_rotation=None,
+    scene=None,
+    use_3gpp_baseline: bool = False,
+    absolute_delays: bool = True,
+    random_initial_phase: bool = True,
+    sample_density: float = 2.5,
+    autocorrelation: str = 'exp',
+    n_sinusoids: int = 512,
+    sos_dims: int = 2,
+    ssf_consistency: bool = False,
+    absolute_toa: bool = False,
+    subpath_method: str | None = None,
+    bandwidth: float | None = None,
+    drifting: str = 'single',
+    scatterer_min_distance: float | None = None,
+    ground_reflection=None,
+    polarization: str = '3gpp',
+    anchor_fc: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/simulation.py#L385">source</a></p>
+<p>Generate channels for a scenario.</p>
+<p class="api-sec">Parameters</p>
+<p>scenario: scenario name (<code>"UMa"</code>, <code>"UMi"</code>, <code>"RMa"</code>, <code>"InH"</code>) or object. fc: carrier frequency in Hz. seed: master seed; the same seed and layout reproduce the same channels. spherical_waves: use exact element-wise path lengths at both ends (to the first- and last-bounce scatterers, and for the LOS path) instead of the plane-wave approximation. Needed for near-field / extremely large arrays. atmosphere: gaseous absorption (ITU-R P.676) applied to every path over its own length. <code>"standard"</code> (default) is sea level, 15 deg C and 7.5 g/m^3 water vapour; pass a dict with <code>pressure_hpa</code>, <code>temperature_k</code> and <code>humidity_gm3</code> for other weather, or <code>None</code> to switch absorption off (as in the 38.901 calibration). visibility: a <a href="{{docs}}api/propagon.xlmimo/#Visibility"><code>Visibility</code></a> for spatial non-stationarity across a large TX array (each cluster is seen by only part of the array). <code>None</code> (default): every element sees every cluster. release: 3GPP table release (19 default, or 18) for scenarios given by name; ignored when a scenario object is passed. n_clusters: number-of-clusters variability (TR 38.901 Sec. 7.6.15). <code>None</code> uses Table 7.5-6; <code>"random"</code> draws N per link uniformly from the scenario's [D1, D2] range in Table 7.6.15-1; an int fixes N; a callable <code>f(state, (D1, D2), rng) -&gt; int</code> lets you choose. near_field: how far the first- and last-bounce scatterers are, which sets the wavefront curvature when <code>spherical_waves=True</code>. <code>"geometric"</code> (default) places them on the single-bounce ellipse of each ray's path length; <code>"3gpp"</code> uses TR 38.901 Rel-19 Sec. 7.6.13: d1 = s_TRP L, d2 = s_UE L with s from Table 7.6-13-1 (UMa, UMi, InH, InF). polarization_variability: apply the per-ray polarization power variability of TR 38.901 Sec. 7.6.16 (N(0, 3^2) dB per component). faraday_rotation: rotate the polarization of every path by the Faraday angle psi = 108 / f^2 deg (TR 38.811 Sec. 6.8.2). <code>None</code> (default) turns it on for satellite (NTN) scenarios only. scene: a <a href="{{docs}}api/propagon.scene/#Scene"><code>propagon.scene.Scene</code></a> (map of the site). Outdoor links then take their LOS state from the map geometry (straight path blocked or not) instead of the LOS probability, and a receiver standing inside a mapped building becomes an O2I user whose indoor distance is its distance to the nearest wall. Path loss, spreads and clusters still follow the scenario's statistics; ray-traced paths come with the 2.0 ray tracer. use_3gpp_baseline: strict TR 38.901 baseline mode. Path angles, delays, path loss and shadowing stay at their values at the start of each segment; only the phases rotate with the Doppler shift of each ray (Sec. 7.5 step 11), and array phases use plane waves. Meant for short tracks (a warning is raised beyond 10 m). Default <code>False</code> uses Propagon's geometric drifting. absolute_delays: <code>True</code> (default) returns absolute path delays; <code>False</code> removes the LOS delay so the direct path arrives at 0 s. random_initial_phase: <code>False</code> starts every ray with zero phase (deterministic tests); default <code>True</code> draws them uniformly. sample_density: samples per half wavelength used by <code>samples_per_meter</code> / <code>set_speed</code> to size tracks (1 is the spatial sampling limit; 2 or more allows interpolation).</p>
+<p>NTN scenarios (TR 38.811, e.g. <code>"NTN-Urban"</code>) take their gaseous absorption on the slant path from the scenario (eq. 6.6-8) instead of per metre of path, and their indoor users get the building entry loss.</p>
+<p>TR 38.901 covers 0.5-100 GHz. Above 100 GHz (a warning says so) the delay/angle-spread tables are held at their 100 GHz values, the path-loss formulas keep their frequency term, and molecular absorption is modelled line by line.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Simulation.fc_ghz"><span class="k">property</span>fc_ghz</h3>
+
+<h3 class="api-m" id="Simulation.samples_per_meter"><span class="k">property</span>samples_per_meter</h3>
+<p>Track samples per metre for <code>sample_density</code> samples per half wavelength.</p>
+<h3 class="api-m" id="Simulation.set_speed">set_speed</h3>
+<div class="api-sig"><b>set_speed</b>(speed_kmh: float, sampling_rate_s: float) -&gt; float</div>
+<p>Choose the sample density so that a terminal at <code>speed_kmh</code> sampled every <code>sampling_rate_s</code> seconds gets one snapshot per sample; returns it.</p>
+<h3 class="api-m" id="Simulation.checksum">checksum</h3>
+<div class="api-sig"><b>checksum</b>() -&gt; int</div>
+<p>Checksum of the simulation settings (changes when any setting changes).</p>
+<h3 class="api-m" id="Simulation.large_scale">large_scale</h3>
+<div class="api-sig"><b>large_scale</b>(
+    tx: Transmitter,
+    rx: Receiver,
+    rng=None,
+    idx=None,
+    force_state: str | None = None
+) -&gt; dict</div>
+<p>LOS state, link parameters, LSPs and total loss along (part of) the track.</p>
+<p><code>idx</code> selects snapshots (default: all); the state and the parameters are taken at the first selected snapshot. <code>force_state</code> (<code>"LOS"</code> or <code>"NLOS"</code>) overrides the drawn LOS state of an outdoor link.</p>
+<h3 class="api-m" id="Simulation.run">run</h3>
+<div class="api-sig"><b>run</b>(
+    tx: Transmitter,
+    rx: Receiver,
+    segment_length: float | None = 20.0,
+    overlap: float = 0.5,
+    max_chunk: int = 4000000
+) -&gt; Channel</div>
+<p>Generate the channel between <code>tx</code> and <code>rx</code> over the whole track.</p>
+<p>Tracks longer than 1.5 x <code>segment_length</code> metres are split into segments. Each segment draws its own LOS state, large-scale parameters and clusters at its start position (spatially consistent through the random fields), and consecutive segments are cross-faded over <code>overlap x segment_length</code> metres so the channel changes smoothly, e.g. when the user walks from LOS into NLOS. <code>segment_length=None</code> disables segmentation.</p>
+<h3 class="api-m" id="Simulation.run_multifrequency">run_multifrequency</h3>
+<div class="api-sig"><b>run_multifrequency</b>(
+    tx: Transmitter,
+    rx: Receiver,
+    frequencies,
+    method: str = '3gpp',
+    anchor_fc: float | None = None,
+    **kw
+)</div>
+<p>Channels of one link at several carriers with shared randomness.</p>
+<p>All carriers use the same LOS state, the same random fields and the same large-scale draws (TR 38.901 Sec. 7.6.5). <code>method="3gpp"</code> reuses the random draws of Steps 5-7, so delays and angles scale with the frequency-dependent spreads while the scatterers stay put. <code>method="alternative"</code> uses the alternative channel generation method of Sec. 7.6.5.1: delays and angles come from the spreads at <code>anchor_fc</code> (default: the lowest frequency) and are identical at every carrier; only cluster powers (and per-cluster shadowing, ray coupling, XPR and phases) differ. Returns a list of <a href="#Channel"><code>Channel</code></a>.</p>
+<h3 class="api-m" id="Simulation.run_ris">run_ris</h3>
+<div class="api-sig"><b>run_ris</b>(
+    tx: Transmitter,
+    rx: Receiver,
+    ris,
+    include_direct: bool = True,
+    **kw
+) -&gt; Channel</div>
+<p>Channel with one or more reconfigurable intelligent surfaces.</p>
+<p>Each RIS adds one path (the coherent sum over its cells, computed with exact spherical distances; see <a href="{{docs}}api/propagon.ris/"><code>propagon.ris</code></a>) after the paths of the direct channel. <code>include_direct=False</code> returns the RIS paths only. Extra keyword arguments go to <a href="{{docs}}api/propagon.link.ntn/#run"><code>run</code></a>.</p>
+<h3 class="api-m" id="Simulation.run_many">run_many</h3>
+<div class="api-sig"><b>run_many</b>(txs, rxs, progress: bool = False, **kw)</div>
+<p>Channels for every TX-RX pair: <code>result[i_rx][i_tx]</code>.</p>
+<p><code>progress=True</code> prints a progress bar on stderr; extra keyword arguments go to <a href="{{docs}}api/propagon.link.ntn/#run"><code>run</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="psd_sqrt" class="api-h"><span class="k">def</span>psd_sqrt</h2>
+<div class="api-sig"><b>psd_sqrt</b>(c: np.ndarray) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/simulation.py#L53">source</a></p>
+<p>Matrix square root of a correlation matrix, repairing it if not PSD.</p>
+</div>
+<div class="api-obj">
+<h2 id="combine_channels" class="api-h"><span class="k">def</span>combine_channels</h2>
+<div class="api-sig"><b>combine_channels</b>(channels, axis: str = 'tx') -&gt; Channel</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/simulation.py#L319">source</a></p>
+<p>Join channels of one receiver from several transmitters (<code>axis="tx"</code>) or of several receivers on one track from one transmitter (<code>"rx"</code>) into one channel: antennas are stacked and the paths of each input occupy their own columns (zeros elsewhere). Snapshots must match.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="NEAR_FIELD_TABLE"><td><code>NEAR_FIELD_TABLE</code></td><td><code>{'UMa': (2, 1.93, 1.33), 'UMi': (2, 1.53, 1.42), 'InH': (4, 1.25, 1.27), 'InF': (4, 1.3...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

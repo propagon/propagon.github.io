@@ -172,3 +172,12 @@
   s.dataset.siteHl = '';
   document.head.appendChild(s);
 })();
+
+/* Old anchors that moved: an element with data-redirects='{"anchor": "new/url/"}' sends #anchor to its new page. */
+(() => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!h) return;
+  for (const el of document.querySelectorAll('[data-redirects]')) {
+    try { const m = JSON.parse(el.dataset.redirects); if (m[h]) { location.replace(m[h]); return; } } catch { /* ignore */ }
+  }
+})();

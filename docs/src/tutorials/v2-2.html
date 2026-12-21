@@ -1,0 +1,70 @@
+<p class="lead-s">Differentiable channel (3.0, module 2). Needs <code>pip install propagon[torch]</code>.</p>
+<p>Builds a small city grid, traces line-of-sight and reflected paths, and then uses the PyTorch differentiable channel to</p>
+<p>1. check it against the ray tracer (path gains and delays), 2. take the gradient of the received power with respect to the receiver position and the concrete permittivity, 3. find a receiver from its measured 400 MHz channel, starting 6.5 m away, 4. fit the concrete permittivity and conductivity from channels measured at four known positions.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon[torch]</code></pre>
+<p>The code below ran in 25 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>
+</div>
+<h2 id="release">What v2.2 added</h2>
+<ul><li>New <code>propagon.ai.diff</code> (exported from <code>propagon.ai</code>, needs the <code>torch</code> extra): <code>DiffChannel</code> recomputes the ray tracer's line-of-sight and reflected paths in PyTorch, differentiable with respect to positions, permittivity and conductivity per material, array geometry and TR 38.901 sector bearing and downtilt. Matches the ray tracer to about 1e-16 and passes <code>torch.autograd.gradcheck</code>.</li><li><code>locate</code>: receiver position from a measured channel (delay-profile loss, grid search, smoothed coarse-to-fine descent from several starts; about 16 cm from 6-8 m starts in the test city). <code>calibrate_materials</code>: eps_r and sigma from measured channels. Helpers <code>fresnel</code>, <code>permittivity</code>, <code>element_3gpp</code>, <code>delay_profile</code>.</li><li>Example 28.</li><li>Fix: <code>Paths.to_channel</code> (ray tracer, hybrid model) left out the carrier phase exp(-j 2 pi fc tau) of each path, so paths in the same delay tap added without interfering and narrowband fading of ray-traced channels was missing. The coefficients now carry it; their narrowband sum equals <code>Paths.gain_db(coherent=True)</code>. Path powers, delay spreads and coverage maps (power sums) are unchanged.</li><li>Tracks: <code>Track.random_walk</code> (random-direction mobility in legs of <code>leg_time</code> seconds, turn angle uniform in <code>[-max_turn, max_turn]</code>, speed fixed or drawn per leg, optional rectangular area with reflection at the edges) and <code>Track.random_waypoint</code> (straight legs to uniformly drawn waypoints with a speed per leg and optional pauses). Both take <code>rng</code> for reproducible walks. Tests in <code>tests/test_tracks_layouts.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import time
+import warnings
+
+import numpy as np
+import torch
+
+import propagon as pg
+from propagon import ai
+from propagon.raytrace import RayTracer
+
+warnings.simplefilter("ignore")
+fc = 28e9
+scene = pg.scene.city_grid(n_x=3, n_y=3, block=60, street=20)
+rt = RayTracer(scene, max_depth=2, diffraction=False)
+tx = np.array([40.0, -40.0, 10.0])
+true = np.array([35.0, 5.0, 1.5])
+freqs = np.linspace(-200e6, 200e6, 128)</code></pre>
+<h2 id="step-2">2. Same paths as the ray tracer</h2>
+<pre><code class="language-python">dc = ai.DiffChannel(rt, tx, true[None], fc)
+c = dc.check()
+print(f"{c['n_paths']} paths, largest relative gain error {c['rel_err_a']:.1e}, delay error {c['max_delay_err_s']:.1e} s")</code></pre>
+<pre class="out">8 paths, largest relative gain error 1.8e-16, delay error 0.0e+00 s</pre>
+<h2 id="step-3">3. Gradients of the received power</h2>
+<pre><code class="language-python">r = dc.rx.clone().requires_grad_(True)
+e = dc.eps_r.clone().requires_grad_(True)
+H = dc.frequency_response(freqs, rx=r, eps_r=e)
+p_db = 10 * torch.log10(H.abs().pow(2).mean())
+p_db.backward()
+print(f"received power {p_db.item():.1f} dB; d/d(rx) = {np.round(r.grad[0].numpy(), 3)} dB/m; "
+      f"d/d(eps_r concrete) = {e.grad[0].item():.3f} dB")</code></pre>
+<pre class="out">received power -91.7 dB; d/d(rx) = [-47.317  -7.234  15.741] dB/m; d/d(eps_r concrete) = 0.219 dB</pre>
+<h2 id="step-4">4. Locate the receiver from its measured channel</h2>
+<pre><code class="language-python">H_meas = dc.frequency_response(freqs).detach()[0]
+t = time.time()
+res = ai.locate(rt, tx, H_meas, freqs, fc, true + np.array([5.3, 3.7, 0.0]), steps=240, lr=0.2,
+                search_radius=8, search_step=2, retrace_every=40)
+err = np.linalg.norm(res["position"][:2] - true[:2])
+print(f"located at {np.round(res['position'], 2)} (true {true}), error {err:.3f} m in {time.time() - t:.0f} s")</code></pre>
+<pre class="out">located at [35.16  4.98  1.5 ] (true [35.   5.   1.5]), error 0.157 m in 22 s</pre>
+<h2 id="step-5">5. Fit the concrete from four measured channels</h2>
+<pre><code class="language-python">rxs = np.array([[35, 5, 1.5], [40, 80, 1.5], [0, -40, 1.5], [-40, 40, 1.5]])
+dc4 = ai.DiffChannel(rt, tx, rxs, fc)
+eps, sig = dc4.eps_r.clone(), dc4.sigma.clone()
+eps[0], sig[0] = 6.0, 0.15          # the "real" wall material
+H4 = dc4.frequency_response(freqs, eps_r=eps, sigma=sig).detach()
+cal = ai.calibrate_materials(rt, tx, rxs, H4, freqs, fc, materials=["concrete"], steps=300)
+print(f"concrete: start eps_r {cal['start']['eps_r'][0]:.2f}, sigma {cal['start']['sigma'][0]:.3f} S/m -&gt; "
+      f"fitted eps_r {cal['eps_r'][0]:.3f}, sigma {cal['sigma'][0]:.3f} S/m (true 6.000, 0.150)")</code></pre>
+<pre class="out">concrete: start eps_r 5.31, sigma 0.484 S/m -&gt; fitted eps_r 6.000, sigma 0.150 S/m (true 6.000, 0.150)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}differentiable-channel/">Differentiable channel</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/28_differentiable_channel.py"><code>examples/28_differentiable_channel.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.scene.city_grid</code></a> <a href="{{docs}}api/propagon.scene/"><code>pg.scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> <a href="{{docs}}api/propagon.ai.diff/#DiffChannel"><code>ai.DiffChannel</code></a> <a href="{{docs}}api/propagon.ai/"><code>ai</code></a> <a href="{{docs}}api/propagon.ai.diff/#locate"><code>ai.locate</code></a> <a href="{{docs}}api/propagon.ai.diff/#calibrate_materials"><code>ai.calibrate_materials</code></a></p>

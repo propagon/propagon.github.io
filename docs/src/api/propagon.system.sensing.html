@@ -1,0 +1,291 @@
+<p class="crumb-mod"><code>from propagon.system import sensing</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py">propagon/system/sensing.py</a></p>
+<p>ISAC networks: drone (UAV) sensing by gNB monostatic sensing (TR 38.765).</p>
+<p>The 3GPP Rel-20 study on NR integrated sensing and communication, TR 38.765 V20.0.0, evaluated whether a macro network can detect and locate small UAVs with its own sensing signals: every TRP transmits a sensing reference signal and receives the echoes at the same time (monostatic sensing), and the network fuses what one, several or all TRPs see. This module rebuilds that evaluation:</p>
+<ul><li>deployment (Table A-1): UMa-AV, 7 sites with 3 sectors (no wrap-around), ISD 500 m, BS height 25 m, 4 or 4.9 GHz, 100 MHz at 30 kHz, BS antenna configuration A (8, 8, 2, 1, 1; 4, 8) with (0.5, 0.8) wavelength spacing, M.2412 element pattern, no or 102 degree electrical tilt, 52 or 37 dBm, 5 dB noise figure, self-interference as additive noise of -94 + X dBm in 100 MHz; inter-site and co-site interference not modelled (as the table);</li><li>targets: N small UAVs (0.3 x 0.4 x 0.2 m, RCS model 1) per sector of the centre site, uniform in the sector at 25 to 300 m, horizontal speed uniform 0 to 180 km/h in a random direction, at least 10 m from a BS and from each other;</li><li>channels: the TR 38.901 Clause 7.9 target channels of <a href="{{docs}}api/propagon.isac/#ISACSimulation"><code>propagon.isac.ISACSimulation</code></a> with the TRP-UAV links of TR 36.777 Clause B.1.3 (<a href="{{docs}}api/propagon.scenarios.tr36777/"><code>propagon.scenarios.tr36777</code></a>), path dropping at -40 dB (coupling option 2). The background channel is static in the baseline configurations ("clutter mobility: No"); the receiver removes the zero-Doppler component (moving target indication), which cancels a static background exactly, so it is not generated;</li><li>sensing signal (the T/F mapping is up to the companies): one sensing symbol every <code>period_symbols</code> OFDM symbols over the CPI, on every <code>comb</code>-th subcarrier, the TRP's power spread over the sensing REs of the symbol; one wide Tx beam ("1x1"): by default an ideal 120 x 90 degree quasi-omni sector beam (as LGE and InterDigital), or one element or one TXRU sub-array (<code>tx_beam</code>);</li><li>receiver: per TXRU port (64 ports: 4 x 8 sub-arrays of 2 elements, two polarizations) range-Doppler maps with Hann windows (the 2D FFT of the TR 38.901 channel, whose path delays are fixed within the CPI as in Clause 7.5 Step 11, computed in closed form per path), moving target indication (zero Doppler removed), detection on 2x oversampled DFT beams with a threshold for a design false-alarm rate per drop (noise level known), angles by Bartlett search over the port manifold. With 4 vertical TXRUs 1.6 wavelengths apart the elevation is ambiguous: every candidate direction is kept, those outside the sensing area are dropped (<code>coverage_prior</code>), and the candidates are ranked by how close the RCS they imply is to the small-UAV RCS (<code>alias="rcs"</code>; <code>"mainlobe"</code> ranks by two-way gain). A point-target test (share of the port power that one direction explains, <code>coherence_min</code>) rejects returns smeared over angle, detections of one TRP are clustered within <code>cluster_m</code>, and a multipath gate drops a weaker object right behind a stronger one in the same direction (<code>ghost_db</code>, <code>ghost_m</code>, <code>ghost_deg</code>: the LOS-NLOS ghosts of the 38.901 target channel);</li><li>fusion (TRP selection options 1 to 3): every TRP reports objects; with several TRPs an object needs <code>min_trps</code> votes (default 2) within <code>merge_m</code>, its position is the SNR-weighted mean of the votes and its velocity the least-squares fit of the radial velocities with the Doppler ambiguity enumerated (3D with three or more TRPs, horizontal with two, radial with one);</li><li>metrics (Clause 4.1): horizontal and vertical position error and velocity error at 90 %, missed-detection probability, false-alarm probabilities of type 1 (drops without targets) and type 2 (per drop with detected objects, the TR's formula); association nearest-first, one to one, within <code>gate_m</code> = 10 m (the most common choice in R1-2601669).</li></ul>
+<p>The companies' results (R1-2601668, 21 sources, sheets Baseline 1, Baseline 2 and Other configurations) are in <code>data/isac_38765.json</code> (<code>tools/extract_38765_results.py</code>); <a href="#reference_38765"><code>reference_38765</code></a> reads them.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SensingConfig"><code>SensingConfig</code></a></td><td>class · Evaluation assumptions of TR 38.765 Table A-1 plus the parameters the TR leaves to the companies.</td></tr>
+<tr><td><a href="#Detection"><code>Detection</code></a></td><td>class · A detected point of one TRP: range, radial velocity, SNR of the strongest receive beam, and the candidate directions of the peak (the grating-lobe aliases of the vertical TXRU spacing), preferred first, with their …</td></tr>
+<tr><td><a href="#SensedObject"><code>SensedObject</code></a></td><td>class · </td></tr>
+<tr><td><a href="#DropResult"><code>DropResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#SensingResult"><code>SensingResult</code></a></td><td>class · Metrics of TR 38.765 Clause 4.1 over the drops.</td></tr>
+<tr><td><a href="#SensingSimulation"><code>SensingSimulation</code></a></td><td>class · Drops of the TR 38.765 UAV evaluation for one configuration.</td></tr>
+<tr><td><a href="#sigma_m_uav"><code>sigma_m_uav</code></a></td><td>Mean RCS of a UAV kind (TR 38.901 Table 7.9.2.1-1) [dBsm].</td></tr>
+<tr><td><a href="#uav_network"><code>uav_network</code></a></td><td>The TR 38.765 deployment: 7 sites x 3 sectors (azimuths 30, 150, 270 degrees; sector areas = the clover-leaf hexagons of radius ISD / 3), no wrap-around.</td></tr>
+<tr><td><a href="#centre_cells"><code>centre_cells</code></a></td><td>The three cells (sectors) of the centre site.</td></tr>
+<tr><td><a href="#selected_trps"><code>selected_trps</code></a></td><td>TRPs whose channels contain the targets: the centre site's sectors (option 1: every target in its own sector's TRP only), the centre site's sectors plus the sector of every neighbouring site that points most directly at …</td></tr>
+<tr><td><a href="#drop_targets"><code>drop_targets</code></a></td><td>UAV targets of Table A-1: n_per_sector per sector of the centre site, uniform in the sector area and in height, horizontal speed uniform up to v_max_kmh in a random direction, random heading, at least min_distance_m …</td></tr>
+<tr><td><a href="#cluster_points"><code>cluster_points</code></a></td><td>Per-TRP clustering of detected points into objects: single linkage within eps metres (DBSCAN with one point per core), two points being as close as their closest candidate positions (aliases); every cluster is …</td></tr>
+<tr><td><a href="#multipath_gate"><code>multipath_gate</code></a></td><td>Drop the multipath echoes of one TRP: an object at most ghost_m behind (in range) a stronger object of the same TRP, at least ghost_db weaker and within ghost_deg of its direction (any alias), is taken for a target echo …</td></tr>
+<tr><td><a href="#fuse"><code>fuse</code></a></td><td>Objects from the detected objects of all TRPs.</td></tr>
+<tr><td><a href="#associate"><code>associate</code></a></td><td>One-to-one association, nearest pairs first, within gate_m (3D).</td></tr>
+<tr><td><a href="#reference_38765"><code>reference_38765</code></a></td><td>The companies' results of R1-2601668 (TR 38.765 Annex B) as dicts: sheet "baseline 1", "baseline 2" or "other" (None: all).</td></tr>
+<tr><td><a href="#case_of"><code>case_of</code></a></td><td>TR 38.765 Table 6.3-1 / 6.3-2 case of a baseline result: baseline 1 or 2; multiple / all TRPs or a single TRP; sensing resource ratio (option 1) up to 10 % or above; one wide Tx beam ("1x1") or more.</td></tr>
+<tr><td><a href="#case_of_config"><code>case_of_config</code></a></td><td>The TR 38.765 case of a Propagon configuration (always one wide beam).</td></tr>
+<tr><td><a href="#reference_ranges"><code>reference_ranges</code></a></td><td>Smallest and largest company value of every metric in a TR 38.765 case (Tables 6.3-1 / 6.3-2), with the number of results.</td></tr>
+<tr><td><a href="#compare_38765"><code>compare_38765</code></a></td><td>Every metric of result next to the companies' range in its TR 38.765 case (case defaults to the configuration's): value, min, max, number of company values and whether the value lies in the range.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SensingConfig" class="api-h"><span class="k">class</span>SensingConfig</h2>
+<div class="api-sig"><b>SensingConfig</b>(
+    fc: float = 4000000000.0,
+    bandwidth: float = 100000000.0,
+    scs: float = 30000.0,
+    n_prb: int = 273,
+    power_dbm: float = 52.0,
+    noise_figure_db: float = 5.0,
+    si_x_db: float | None = None,
+    cpi_ms: float = 40.0,
+    period_symbols: int = 14,
+    comb: int = 2,
+    tilt: float | None = None,
+    trp_selection: str = 'single',
+    tx_beam: str = 'quasi-omni',
+    window: str = 'hann',
+    beam_oversampling: int = 2,
+    p_fa_drop: float = 0.01,
+    alias: str = 'rcs',
+    cluster_m: float = 20.0,
+    max_peaks: int = 64,
+    coverage_prior: bool = True,
+    coverage_margin_m: float = 10.0,
+    coherence_min: float | None = 0.95,
+    ghost_db: float | None = 10.0,
+    ghost_m: float = 100.0,
+    ghost_deg: float = 5.0,
+    min_trps: int | None = None,
+    merge_m: float = 10.0,
+    gate_m: float = 10.0,
+    max_range_m: float = 1000.0,
+    isd: float = 500.0,
+    h_bs: float = 25.0,
+    targets_per_sector: int = 5,
+    height_range: tuple = (25.0, 300.0),
+    v_max_kmh: float = 180.0,
+    min_distance_m: float = 10.0,
+    scenario: str = 'UMa',
+    coupling: str = 'option2'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L96">source</a></p>
+<p>Evaluation assumptions of TR 38.765 Table A-1 plus the parameters the TR leaves to the companies. Defaults: baseline configuration 1 (52 dBm), 4 GHz, no electrical tilt, no self-interference, 40 ms CPI with one comb-2 sensing symbol per slot (7.1 % of the resources), one TRP per target (option 1).</p>
+<div class="api-meth">
+<h3 class="api-m" id="SensingConfig.symbol_s"><span class="k">property</span>symbol_s</h3>
+
+<h3 class="api-m" id="SensingConfig.slot_s"><span class="k">property</span>slot_s</h3>
+
+<h3 class="api-m" id="SensingConfig.t_sense"><span class="k">property</span>t_sense</h3>
+<p>Time between sensing symbols [s].</p>
+<h3 class="api-m" id="SensingConfig.n_symbols"><span class="k">property</span>n_symbols</h3>
+
+<h3 class="api-m" id="SensingConfig.n_sub"><span class="k">property</span>n_sub</h3>
+
+<h3 class="api-m" id="SensingConfig.resource_ratio"><span class="k">property</span>resource_ratio</h3>
+<p>Sensing resource ratio, option 1 (REs of the sensing symbols over all REs).</p>
+<h3 class="api-m" id="SensingConfig.range_bin_m"><span class="k">property</span>range_bin_m</h3>
+
+<h3 class="api-m" id="SensingConfig.velocity_bin"><span class="k">property</span>velocity_bin</h3>
+
+<h3 class="api-m" id="SensingConfig.max_radial_speed"><span class="k">property</span>max_radial_speed</h3>
+<p>Unambiguous radial speed +- [m/s].</p>
+<h3 class="api-m" id="SensingConfig.noise_re_mw"><span class="k">property</span>noise_re_mw</h3>
+<p>Thermal noise plus self-interference per RE and receive port [mW].</p>
+<h3 class="api-m" id="SensingConfig.p_re_mw"><span class="k">property</span>p_re_mw</h3>
+
+<h3 class="api-m" id="SensingConfig.votes">votes</h3>
+<div class="api-sig"><b>votes</b>() -&gt; int</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Detection" class="api-h"><span class="k">class</span>Detection</h2>
+<div class="api-sig"><b>Detection</b>(
+    trp: int,
+    range_m: float,
+    radial_velocity: float,
+    snr_db: float,
+    directions: np.ndarray,
+    positions: np.ndarray,
+    gains_db: np.ndarray,
+    rcs_dbsm: np.ndarray,
+    coherence: float = 1.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L485">source</a></p>
+<p>A detected point of one TRP: range, radial velocity, SNR of the strongest receive beam, and the candidate directions of the peak (the grating-lobe aliases of the vertical TXRU spacing), preferred first, with their positions, two-way gains and implied RCS.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Detection.position"><span class="k">property</span>position</h3>
+
+<h3 class="api-m" id="Detection.direction"><span class="k">property</span>direction</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SensedObject" class="api-h"><span class="k">class</span>SensedObject</h2>
+<div class="api-sig"><b>SensedObject</b>(
+    position: np.ndarray,
+    velocity: np.ndarray | None,
+    radial_velocity: float,
+    trp_direction: np.ndarray,
+    trps: tuple
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L741">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="DropResult" class="api-h"><span class="k">class</span>DropResult</h2>
+<div class="api-sig"><b>DropResult</b>(
+    n_targets: int,
+    n_objects: int,
+    n_missed: int,
+    n_false: int,
+    h_err: np.ndarray,
+    v_err: np.ndarray,
+    vel_err: np.ndarray,
+    vel_kind: list,
+    objects: list = list(),
+    targets: list = list(),
+    detections: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L854">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="SensingResult" class="api-h"><span class="k">class</span>SensingResult</h2>
+<div class="api-sig"><b>SensingResult</b>(cfg: SensingConfig, drops: list, empty_drops: list)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L869">source</a></p>
+<p>Metrics of TR 38.765 Clause 4.1 over the drops.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SensingResult.horizontal_90"><span class="k">property</span>horizontal_90</h3>
+
+<h3 class="api-m" id="SensingResult.vertical_90"><span class="k">property</span>vertical_90</h3>
+
+<h3 class="api-m" id="SensingResult.velocity_90"><span class="k">property</span>velocity_90</h3>
+
+<h3 class="api-m" id="SensingResult.velocity_kind"><span class="k">property</span>velocity_kind</h3>
+
+<h3 class="api-m" id="SensingResult.missed_detection"><span class="k">property</span>missed_detection</h3>
+
+<h3 class="api-m" id="SensingResult.false_alarm_1"><span class="k">property</span>false_alarm_1</h3>
+
+<h3 class="api-m" id="SensingResult.false_alarm_2"><span class="k">property</span>false_alarm_2</h3>
+
+<h3 class="api-m" id="SensingResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="SensingResult.meets_objectives">meets_objectives</h3>
+<div class="api-sig"><b>meets_objectives</b>() -&gt; dict</div>
+<p>Table 4.2-1: 5 % missed detection and false alarms, 10 m at 90 %, 5 m/s at 90 %.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SensingSimulation" class="api-h"><span class="k">class</span>SensingSimulation</h2>
+<div class="api-sig"><b>SensingSimulation</b>(cfg: SensingConfig = BASELINE_1, seed: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L938">source</a></p>
+<p>Drops of the TR 38.765 UAV evaluation for one configuration.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SensingSimulation.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>(ci)</div>
+<p>Sensing area of TRP <code>ci</code>: its own sector (one TRP per target) or the centre site's three sectors (several TRPs), at the target heights.</p>
+<h3 class="api-m" id="SensingSimulation.run_drop">run_drop</h3>
+<div class="api-sig"><b>run_drop</b>(drop: int, n_per_sector: int | None = None, keep: bool = False) -&gt; DropResult</div>
+
+<h3 class="api-m" id="SensingSimulation.run">run</h3>
+<div class="api-sig"><b>run</b>(n_drops: int = 20, n_empty: int = 0, progress=None) -&gt; SensingResult</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="sigma_m_uav" class="api-h"><span class="k">def</span>sigma_m_uav</h2>
+<div class="api-sig"><b>sigma_m_uav</b>(kind: str = 'uav-small') -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L86">source</a></p>
+<p>Mean RCS of a UAV kind (TR 38.901 Table 7.9.2.1-1) [dBsm].</p>
+</div>
+<div class="api-obj">
+<h2 id="uav_network" class="api-h"><span class="k">def</span>uav_network</h2>
+<div class="api-sig"><b>uav_network</b>(cfg: SensingConfig = BASELINE_1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L215">source</a></p>
+<p>The TR 38.765 deployment: 7 sites x 3 sectors (azimuths 30, 150, 270 degrees; sector areas = the clover-leaf hexagons of radius ISD / 3), no wrap-around.</p>
+</div>
+<div class="api-obj">
+<h2 id="centre_cells" class="api-h"><span class="k">def</span>centre_cells</h2>
+<div class="api-sig"><b>centre_cells</b>(net) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L225">source</a></p>
+<p>The three cells (sectors) of the centre site.</p>
+</div>
+<div class="api-obj">
+<h2 id="selected_trps" class="api-h"><span class="k">def</span>selected_trps</h2>
+<div class="api-sig"><b>selected_trps</b>(net, cfg: SensingConfig) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L232">source</a></p>
+<p>TRPs whose channels contain the targets: the centre site's sectors (option 1: every target in its own sector's TRP only), the centre site's sectors plus the sector of every neighbouring site that points most directly at the centre site (option 2, 9 TRPs), or all TRPs (option 3).</p>
+</div>
+<div class="api-obj">
+<h2 id="drop_targets" class="api-h"><span class="k">def</span>drop_targets</h2>
+<div class="api-sig"><b>drop_targets</b>(net, cfg: SensingConfig, rng, n_per_sector: int | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L266">source</a></p>
+<p>UAV targets of Table A-1: <code>n_per_sector</code> per sector of the centre site, uniform in the sector area and in height, horizontal speed uniform up to <code>v_max_kmh</code> in a random direction, random heading, at least <code>min_distance_m</code> (3D) from every BS and from each other. Returns <code>(targets, sector)</code> with <a href="{{docs}}api/propagon.isac/#SensingTarget"><code>propagon.isac.SensingTarget</code></a> objects.</p>
+</div>
+<div class="api-obj">
+<h2 id="cluster_points" class="api-h"><span class="k">def</span>cluster_points</h2>
+<div class="api-sig"><b>cluster_points</b>(dets, eps: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L658">source</a></p>
+<p>Per-TRP clustering of detected points into objects: single linkage within <code>eps</code> metres (DBSCAN with one point per core), two points being as close as their closest candidate positions (aliases); every cluster is represented by its strongest point.</p>
+</div>
+<div class="api-obj">
+<h2 id="multipath_gate" class="api-h"><span class="k">def</span>multipath_gate</h2>
+<div class="api-sig"><b>multipath_gate</b>(objs, ghost_db: float, ghost_m: float, ghost_deg: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L687">source</a></p>
+<p>Drop the multipath echoes of one TRP: an object at most <code>ghost_m</code> behind (in range) a stronger object of the same TRP, at least <code>ghost_db</code> weaker and within <code>ghost_deg</code> of its direction (any alias), is taken for a target echo that took a detour over the environment (TR 38.901 target paths with an NLOS leg).</p>
+</div>
+<div class="api-obj">
+<h2 id="fuse" class="api-h"><span class="k">def</span>fuse</h2>
+<div class="api-sig"><b>fuse</b>(dets, positions, cfg: SensingConfig)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L777">source</a></p>
+<p>Objects from the detected objects of all TRPs.</p>
+<p>One TRP (option 1): every TRP's objects, preferred alias. Several TRPs (options 2 and 3): the strongest unused detection anchors a cluster; for each of its aliases, every other TRP contributes its unused detection (any alias) closest to it within <code>merge_m</code>; the alias that gathers the most TRPs wins and the cluster is reported if at least <code>votes()</code> TRPs see it. Position: SNR-weighted mean (Huawei / vivo in R1-2601669); velocity: least squares over the radial velocities.</p>
+</div>
+<div class="api-obj">
+<h2 id="associate" class="api-h"><span class="k">def</span>associate</h2>
+<div class="api-sig"><b>associate</b>(objects, targets, gate_m: float = 10.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L832">source</a></p>
+<p>One-to-one association, nearest pairs first, within <code>gate_m</code> (3D).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_38765" class="api-h"><span class="k">def</span>reference_38765</h2>
+<div class="api-sig"><b>reference_38765</b>(sheet: str | None = None) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L1036">source</a></p>
+<p>The companies' results of R1-2601668 (TR 38.765 Annex B) as dicts: <code>sheet</code> "baseline 1", "baseline 2" or "other" (None: all).</p>
+</div>
+<div class="api-obj">
+<h2 id="case_of" class="api-h"><span class="k">def</span>case_of</h2>
+<div class="api-sig"><b>case_of</b>(row: dict) -&gt; str | None</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L1050">source</a></p>
+<p>TR 38.765 Table 6.3-1 / 6.3-2 case of a baseline result: baseline 1 or 2; multiple / all TRPs or a single TRP; sensing resource ratio (option 1) up to 10 % or above; one wide Tx beam ("1x1") or more.</p>
+</div>
+<div class="api-obj">
+<h2 id="case_of_config" class="api-h"><span class="k">def</span>case_of_config</h2>
+<div class="api-sig"><b>case_of_config</b>(cfg: SensingConfig) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L1065">source</a></p>
+<p>The TR 38.765 case of a Propagon configuration (always one wide beam).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_ranges" class="api-h"><span class="k">def</span>reference_ranges</h2>
+<div class="api-sig"><b>reference_ranges</b>(case: str) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L1073">source</a></p>
+<p>Smallest and largest company value of every metric in a TR 38.765 case (Tables 6.3-1 / 6.3-2), with the number of results.</p>
+</div>
+<div class="api-obj">
+<h2 id="compare_38765" class="api-h"><span class="k">def</span>compare_38765</h2>
+<div class="api-sig"><b>compare_38765</b>(result: 'SensingResult', case: str | None = None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sensing.py#L1086">source</a></p>
+<p>Every metric of <code>result</code> next to the companies' range in its TR 38.765 case (<code>case</code> defaults to the configuration's): value, min, max, number of company values and whether the value lies in the range.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C"><td><code>C</code></td><td><code>SPEED_OF_LIGHT</code></td></tr>
+<tr id="DATA"><td><code>DATA</code></td><td><code>Path(__file__).resolve().parent.parent / 'data' / 'isac_38765.json'</code></td></tr>
+<tr id="WINDOWS"><td><code>WINDOWS</code></td><td><code>{'hann': (0.5, 0.5), 'blackman-harris': (0.35875, 0.48829, 0.14128, 0.01168)}</code></td></tr>
+<tr id="BASELINE_1"><td><code>BASELINE_1</code></td><td><code>SensingConfig()</code></td></tr>
+<tr id="BASELINE_2"><td><code>BASELINE_2</code></td><td><code>SensingConfig(power_dbm=37.0)</code></td></tr>
+<tr id="METRICS"><td><code>METRICS</code></td><td><code>('h_acc', 'v_acc', 'vel_acc', 'p_md', 'p_fa1', 'p_fa2')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

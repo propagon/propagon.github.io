@@ -1,0 +1,46 @@
+<p class="crumb-mod"><code>from propagon.link.engine import polar</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/polar.py">propagon/link/engine/polar.py</a></p>
+<p>NR polar codes on tensors (TS 38.212 Clauses 5.3.1 and 5.4.1).</p>
+<p>Code construction is shared with <a href="{{docs}}api/propagon.link.polar/"><code>propagon.link.polar</code></a> (<a href="{{docs}}api/propagon.link.polar/#polar_code"><code>polar_code</code></a>); encoding, rate matching, rate recovery and successive-cancellation list decoding run on tensors, batched over code blocks and list paths, with the NumPy decoder's recursion, path metrics and frozen-subtree shortcut. <code>list_size=1</code> is SC decoding; with <code>exact=True</code> and one path the decoder output (the LLR path) is differentiable.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#polar_encode"><code>polar_encode</code></a></td><td>Encode c (..., K) into d (..., N) (int8).</td></tr>
+<tr><td><a href="#polar_rate_match"><code>polar_rate_match</code></a></td><td></td></tr>
+<tr><td><a href="#polar_rate_recover"><code>polar_rate_recover</code></a></td><td>LLRs (..., E) -&gt; LLRs of d (..., N): repeats add, punctured 0, shortened known.</td></tr>
+<tr><td><a href="#polar_decode"><code>polar_decode</code></a></td><td>SCL decoding of LLRs of d (..., N): (candidates (..., L, K), metrics (..., L)), best path first, as polar_decode.</td></tr>
+<tr><td><a href="#select_path"><code>select_path</code></a></td><td>CA-SCL choice: the most likely candidate whose check ok holds, else the most likely.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="polar_encode" class="api-h"><span class="k">def</span>polar_encode</h2>
+<div class="api-sig"><b>polar_encode</b>(bits, code: PolarCode) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/polar.py#L34">source</a></p>
+<p>Encode <code>c</code> (..., K) into <code>d</code> (..., N) (int8).</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_rate_match" class="api-h"><span class="k">def</span>polar_rate_match</h2>
+<div class="api-sig"><b>polar_rate_match</b>(d, code: PolarCode) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/polar.py#L61">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_rate_recover" class="api-h"><span class="k">def</span>polar_rate_recover</h2>
+<div class="api-sig"><b>polar_rate_recover</b>(llr, code: PolarCode) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/polar.py#L66">source</a></p>
+<p>LLRs (..., E) -&gt; LLRs of <code>d</code> (..., N): repeats add, punctured 0, shortened known.</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_decode" class="api-h"><span class="k">def</span>polar_decode</h2>
+<div class="api-sig"><b>polar_decode</b>(llr, code: PolarCode, list_size: int = 8, exact: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/polar.py#L156">source</a></p>
+<p>SCL decoding of LLRs of <code>d</code> (..., N): <code>(candidates (..., L, K), metrics (..., L))</code>, best path first, as <a href="{{docs}}api/propagon.link.polar/#polar_decode"><code>propagon.link.polar_decode</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="select_path" class="api-h"><span class="k">def</span>select_path</h2>
+<div class="api-sig"><b>select_path</b>(candidates, metrics, ok)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/polar.py#L176">source</a></p>
+<p>CA-SCL choice: the most likely candidate whose check <code>ok</code> holds, else the most likely.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="LLR_KNOWN"><td><code>LLR_KNOWN</code></td><td><code>_np.LLR_KNOWN</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

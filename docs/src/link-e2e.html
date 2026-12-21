@@ -1,0 +1,54 @@
+<p class="lead-s">Link 3.4 completes the match with Sionna PHY: pulse shaping with raised-cosine and root-raised-cosine filters, windows and resampling, the binary channels used in coding theory, the optical fibre with its amplifiers, and constellations of any shape, trained end to end with the PyTorch engine. The first four views run live in your browser on the real <code>propagon.link</code> code; the trained results and the comparison with Sionna were computed with PyTorch. Choose what to see:
+      <ul>
+        <li><b>Pulse shaping:</b> the eye after the transmit (and matched) filter, the spectrum with and without a window, the leakage and the residual ISI.</li>
+        <li><b>Binary channels:</b> a rate-1/2 5G LDPC code over the binary symmetric, Z and erasure channels against the capacity limit.</li>
+        <li><b>Fibre:</b> 16-QAM at 32 GBd over spans of 80 km with amplifiers: dispersion compensation against digital back-propagation, over launch power.</li>
+        <li><b>Constellations:</b> mutual information and the bit-metric decoding rate of PSK, QAM and APSK on noise.</li>
+        <li><b>Learned constellations:</b> geometric shaping, probabilistic shaping, and a transmitter trained without a channel model.</li>
+        <li><b>Learned fibre receiver:</b> digital back-propagation with one or two steps per span whose parameters were trained.</li>
+        <li><b>Against Sionna:</b> the same inputs through Sionna PHY and Propagon.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon.link import pulse, discrete, optical as O
+from propagon.link.constellations import Constellation, awgn_information, awgn_bmd_rate
+
+rrc = pulse.Filter.rrc(span=16, sps=4, beta=0.22, window="hann")   # also .rc, .sinc, or any taps
+tx = rrc(pulse.upsample(symbols, 4), "full")                        # pulse shaping
+rx = pulse.downsample(rrc(tx, "full", conjugate=True), 4, offset=rrc.length - 1)
+f, psd = pulse.empirical_psd(tx, oversampling=4); aclr = pulse.empirical_aclr(tx, 4)
+
+llr = discrete.bsc(bits, 0.05, rng, llr=True)                       # also z_channel, bec, bmc
+print(discrete.bsc_capacity(0.05), discrete.bmc_capacity(0.0, 0.2))
+
+span = O.SSFM(alpha=0.046, beta_2=-21.67, gamma=1.27, length=80, n_ssfm=40, sample_duration=15.6)
+amp = O.EDFA(g=np.exp(0.046 * 80), f=10 ** 0.5, dt=15.6e-12)
+y = O.link(x, [span], [amp], n_spans=10, rng=rng)                   # x in sqrt(W)
+z = O.dbp(y, span, n_spans=10, steps_per_span=4)                    # or O.cd_compensate(y, -21.67, 800, 15.6)
+
+c = Constellation.qam(4)                                             # .pam, .psk, .apsk, Constellation(points)
+llr = c.demap(c.map(bits) + noise, n0, prior=None)
+print(awgn_information(c, 10.0), awgn_bmd_rate(c, 10.0))
+
+from propagon.link.engine import e2e, optical as EO                 # PyTorch
+t = e2e.Constellation("16qam", center=True)                          # trainable points
+e2e.train_geometric(t, snr_db=10.0, steps=800)
+s = e2e.Constellation("64qam", probabilistic=True)                   # learned probabilities
+e2e.train_probabilistic(s, snr_db=12.0, steps=500)
+net = EO.LearnedDBP(-21.67, 1.27, 0.046, 80, n_spans=10, steps=1, sample_duration=15.6)</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Pulses.</strong> Raised cosine, root raised cosine and sinc with any span and oversampling (odd length, centred), Hann, Hamming, Blackman, Kaiser or custom windows, unit-energy normalisation, full / same / valid convolution, matched filtering, upsampling and downsampling, the frequency response, residual ISI, empirical PSD and ACLR; in the engine with trainable taps or window.</li>
+  <li><strong>Binary channels.</strong> Binary symmetric, Z, erasure and general memoryless channels with binary or bipolar inputs, flip probabilities per bit position and LLR outputs; capacities in closed form and for any binary memoryless channel; in the engine differentiable with respect to the bits and the probabilities.</li>
+  <li><strong>Fibre.</strong> The nonlinear Schroedinger and Manakov equations by the symmetric split-step Fourier method with fixed or adaptive steps, attenuation, dispersion, Kerr nonlinearity, distributed Raman amplification with noise and edge windows; EDFAs with ASE noise; multi-span links; dispersion compensation; digital back-propagation, and in the engine learned back-propagation with trainable steps.</li>
+  <li><strong>Constellations.</strong> QAM, PAM, PSK, APSK and custom points with labels, mapping, exact and max-log demapping with bit priors and symbol probabilities, mutual information and BMD rate on AWGN by quadrature; in the engine trainable points, geometric and probabilistic shaping, a neural demapper and transmitter training without a channel model.</li>
+  <li><strong>Against Sionna PHY 2.2.1.</strong> Raised-cosine and root-raised-cosine taps within 2e-8 (Sionna samples the times in single precision) and the same ACLR; convolution, resampling, PSD and ACLR within 1e-14; the same LLR values from the binary channels; the fibre within 5e-15 relative for fixed steps (also with a window and for Manakov), the same EDFA and Raman noise powers; QAM and PAM points and labels identical, demapping of custom points within 2e-14, also with priors. The fibre runs 1.4 times faster in the engine on a CPU. The <a href="../../link/#ee">demo</a> shows the full comparison (choose "Against Sionna").</li>
+</ul>
+<p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#ee">Learned constellations, pulses, fibre</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/19_e2e.py"><code>examples/link/19_e2e.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.pulse/"><code>propagon.link.pulse</code></a>, <a href="../api/propagon.link.discrete/"><code>propagon.link.discrete</code></a>, <a href="../api/propagon.link.optical/"><code>propagon.link.optical</code></a>, <a href="../api/propagon.link.constellations/"><code>propagon.link.constellations</code></a>, <a href="../api/propagon.link.engine.e2e/"><code>propagon.link.engine.e2e</code></a></li>
+</ul>

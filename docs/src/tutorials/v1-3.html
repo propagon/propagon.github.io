@@ -1,0 +1,64 @@
+<p class="lead-s">Parameter tables: define, edit, save and load your own propagation environments.</p>
+<p>Every scenario can be described by a flat table of named parameters (LSP distributions, correlations, cluster settings and a path-loss model). Propagon ships the TR 38.901 tables in this form and reads the common <code>key = value % comment</code> text format, so parameter files you already own load too.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 1 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.3 added</h2>
+<ul><li>New <code>propagon.params</code>: <code>ScenarioParameters</code>, a flat parameter table for one propagation condition with the generic LSP model (median and spread of DS, KF, SF, ASD, ASA, ZSD, ZSA, XPR depending on frequency, 2-D distance, BS height and elevation; ZSD distance law and floor), 8 decorrelation distances, 28 cross-correlations, cluster parameters and feature switches. Read/write the <code>key = value % comment</code> text format (<code>read_conf</code>, <code>parse_conf</code>, <code>write_conf</code>, so existing QuaDRiGa-style <code>.conf</code> files load) and JSON (<code>to_json</code>, <code>from_json</code>, <code>load</code>).</li><li>New <code>propagon.pathloss</code>: generic path-loss families <code>logdist</code>, <code>logdist_simple</code>, <code>constant</code>, <code>dual_slope</code>, <code>triple_slope</code> (per-region SF), <code>nlos</code> (covers the 38.901 / 36.873 NLOS formulas) and <code>satellite</code> (elevation term + ITU-R P.676 zenith absorption).</li><li>New <code>GenericScenario</code>: runs the full pipeline from LOS/NLOS/O2I tables with a chosen LOS probability law. <code>get_scenario</code> / <code>Simulation</code> accept tables, <code>.json</code>/<code>.conf</code> paths and bundled names. Bundled tables: TR 38.901 UMa, UMi, Indoor office (LOS/NLOS/O2I, Rel-18 values; <code>tools/build_generic_tables.py</code>) and the utility sets <code>Freespace</code>, <code>LOSonly</code>, <code>Null</code>. The bundled 38.901 tables reproduce the built-in calibration statistics (<code>run_calibration(..., scenario_object=)</code>).</li><li>New <code>Simulation</code> settings: <code>use_3gpp_baseline</code> (fixed angles/delays/LSPs per segment, Doppler phase rotation only, plane waves), <code>absolute_delays=False</code> (LOS delay at 0 s), <code>random_initial_phase=False</code>, <code>sample_density</code> with <code>samples_per_meter</code> and <code>set_speed(speed_kmh, sampling_rate_s)</code>, <code>checksum()</code>, <code>run_many(progress=True)</code>.</li><li><code>Track.distances</code>, <code>Track.length</code>, <code>Track.resample(samples_per_meter)</code>.</li><li>LOS-only links (K = inf) are handled exactly.</li><li><code>docs/quadriga-parity.md</code>: item-by-item QuaDRiGa v2.8.1 parity checklist.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon.scenarios.generic import bundled_scenario, bundled_table, list_tables
+
+print("bundled tables:", ", ".join(list_tables()))</code></pre>
+<pre class="out">bundled tables: 3GPP_38.901_Indoor_LOS, 3GPP_38.901_Indoor_NLOS, 3GPP_38.901_UMa_LOS, 3GPP_38.901_UMa_NLOS, 3GPP_38.901_UMa_O2I, 3GPP_38.901_UMi_LOS, 3GPP_38.901_UMi_NLOS, 3GPP_38.901_UMi_O2I, Jaeckel2019_Industrial_LOS, Jaeckel2019_Industrial_NLOS</pre>
+<h2 id="step-2">2. Start from the 38.901 UMa NLOS table and make a "denser city" variant</h2>
+<pre><code class="language-python">nlos = bundled_table("3GPP_38.901_UMa_NLOS").copy()
+nlos.name = "DenseCity_NLOS"
+nlos["DS_mu"] += 0.15             # 40 % larger median delay spread
+nlos["SF_sigma"] = 8.0            # stronger shadowing
+nlos["PL_Bn"] += 3.0              # 3 dB more NLOS path loss
+los = bundled_table("3GPP_38.901_UMa_LOS")
+city = pg.GenericScenario({"LOS": los, "NLOS": nlos}, los_probability="UMa", name="DenseCity")</code></pre>
+<h2 id="step-3">3. Save it (JSON, or the text format) and load it back</h2>
+<pre><code class="language-python">nlos.write_conf("/tmp/DenseCity_NLOS.conf", reference="example")
+again = pg.read_conf("/tmp/DenseCity_NLOS.conf")
+print("round trip DS_mu:", again["DS_mu"])</code></pre>
+<pre class="out">round trip DS_mu: -6.13</pre>
+<h2 id="step-4">4. Compare the two environments on the same links</h2>
+<pre><code class="language-python">rng = np.random.default_rng(0)
+tx = pg.Transmitter([0, 0, 25])
+for sc in (bundled_scenario("3GPP_38.901_UMa"), city):
+    sim = pg.Simulation(sc, fc=3.5e9, seed=1)
+    ds, pl = [], []
+    for k in range(200):
+        r, a = rng.uniform(50, 500), rng.uniform(0, 2 * np.pi)
+        ch = sim.run(tx, pg.Receiver(position=[r * np.cos(a), r * np.sin(a), 1.5], name=f"u{k}"))
+        ds.append(ch.lsp["DS"] * 1e9)
+        pl.append(ch.loss_db[0])
+    print(f"{sc.name:18s} median DS {np.median(ds):5.0f} ns, median loss {np.median(pl):5.1f} dB")</code></pre>
+<pre class="out">3GPP_38.901_UMa    median DS   354 ns, median loss 120.3 dB
+DenseCity          median DS   414 ns, median loss 121.5 dB</pre>
+<h2 id="step-5">5. Utility tables and the 3GPP baseline mode</h2>
+<pre><code class="language-python">fs = pg.Simulation("Freespace", fc=28e9, atmosphere=None)
+ch = fs.run(tx, pg.Receiver(position=[100, 0, 1.5]))
+print(f"free space at 28 GHz, 102.7 m: {-20 * np.log10(abs(ch.coeff[0, 0, 0, 0])):.2f} dB")
+
+sim = pg.Simulation("UMi", fc=3.5e9, seed=3, use_3gpp_baseline=True, absolute_delays=False)
+track = pg.Track.linear([80, 0, 1.5], heading=90, distance=2.0, spacing=0.1)
+ch = sim.run(pg.Transmitter([0, 0, 10]), pg.Receiver(track=track.resample(sim.samples_per_meter)))
+print("baseline mode:", ch.shape, "first delay", ch.delays[0, 0], "s")</code></pre>
+<pre class="out">free space at 28 GHz, 102.7 m: 101.62 dB
+baseline mode: (118, 1, 1, 11) first delay 0.0 s</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}parameter-tables/">Parameter tables</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/13_parameter_tables.py"><code>examples/13_parameter_tables.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scenarios.generic/#list_tables"><code>list_tables</code></a> <a href="{{docs}}api/propagon.scenarios.generic/#bundled_table"><code>bundled_table</code></a> <a href="{{docs}}api/propagon.scenarios.generic/#GenericScenario"><code>pg.GenericScenario</code></a> <a href="{{docs}}api/propagon.params/#read_conf"><code>pg.read_conf</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.scenarios.generic/#bundled_scenario"><code>bundled_scenario</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a></p>

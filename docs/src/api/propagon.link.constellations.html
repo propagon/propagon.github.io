@@ -1,0 +1,80 @@
+<p class="crumb-mod"><code>from propagon.link import constellations</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/constellations.py">propagon/link/constellations.py</a></p>
+<p>Constellations of any shape (Link 3.4).</p>
+<p><a href="#Constellation"><code>Constellation</code></a> holds <code>M = 2**q</code> complex points; point <code>i</code> carries the bits of <code>i</code> (most significant bit first), so a custom or learned constellation needs only its points. The standard ones come in this order too:</p>
+<ul><li><a href="#Constellation.qam"><code>Constellation.qam</code></a> / <a href="#Constellation.pam"><code>Constellation.pam</code></a> / <a href="#Constellation.psk"><code>Constellation.psk</code></a> (Gray labelled; QAM and BPSK/QPSK as TS 38.211), <a href="#Constellation.apsk"><code>Constellation.apsk</code></a> (rings), <a href="#Constellation.from_scheme"><code>Constellation.from_scheme</code></a> for any <a href="{{docs}}api/propagon.link.modulation/"><code>modulation</code></a> scheme name;</li><li><a href="#Constellation.map"><code>map</code></a> bits <code>(..., n q)</code> to symbols, <a href="#Constellation.demap"><code>demap</code></a> to LLRs ln P0/P1 (<code>"maxlog"</code> or <code>"exact"</code>, optional bit priors), <a href="#Constellation.logits"><code>logits</code></a> (symbol log-likelihoods), <a href="#Constellation.hard"><code>hard</code></a>;</li><li><code>normalize</code> scales to unit average energy, <code>center</code> removes the mean (both as in learned constellations, where the raw points drift);</li><li><a href="#awgn_information"><code>awgn_information</code></a> - mutual information of the constellation on an AWGN channel (Gauss-Hermite quadrature), <a href="#awgn_bmd_rate"><code>awgn_bmd_rate</code></a> - the bit-metric decoding rate (GMI with this labelling), both in bits per symbol; <a href="#random_symbols"><code>random_symbols</code></a>.</li></ul>
+<p>Example:</p>
+<pre><code class="language-python">from propagon.link.constellations import Constellation, awgn_information, awgn_bmd_rate
+c = Constellation.qam(4)                       # 16-QAM
+x = c.map(bits)
+llr = c.demap(x + noise, n0)
+print(awgn_information(c, 10.0), awgn_bmd_rate(c, 10.0))</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Constellation"><code>Constellation</code></a></td><td>class · 2**q points; point i carries the binary label of i (MSB first).</td></tr>
+<tr><td><a href="#random_symbols"><code>random_symbols</code></a></td><td>(indices, symbols) drawn uniformly (or with probabilities probs).</td></tr>
+<tr><td><a href="#awgn_information"><code>awgn_information</code></a></td><td>Mutual information I(X; Y) (bits per symbol) on y = x + n, E|x|^2 = 1 (after the constellation's normalisation), noise variance 10^(-snr/10); Gauss-Hermite quadrature of order**2 points per symbol.</td></tr>
+<tr><td><a href="#awgn_bmd_rate"><code>awgn_bmd_rate</code></a></td><td>Bit-metric decoding rate (bits per symbol) on AWGN: H(X) - sum_b E[log2(1 + exp(-(1 - 2 b) L_b))] with exact LLRs (the GMI of this labelling); probs for shaped symbols (H(X) = q when uniform).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Constellation" class="api-h"><span class="k">class</span>Constellation</h2>
+<div class="api-sig"><b>Constellation</b>(points, normalize: bool = False, center: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/constellations.py#L51">source</a></p>
+<p><code>2**q</code> points; point <code>i</code> carries the binary label of <code>i</code> (MSB first).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Constellation.from_scheme"><span class="k">classmethod</span>from_scheme</h3>
+<div class="api-sig"><b>from_scheme</b>(scheme: str) -&gt; 'Constellation'</div>
+<p>Points of a <a href="{{docs}}api/propagon.link.modulation/"><code>modulation</code></a> scheme ("bpsk", "qpsk", "16qam", ...).</p>
+<h3 class="api-m" id="Constellation.qam"><span class="k">classmethod</span>qam</h3>
+<div class="api-sig"><b>qam</b>(q: int) -&gt; 'Constellation'</div>
+<p>Square 2**q-QAM (q even) or BPSK (q = 1), TS 38.211 labelling, unit energy.</p>
+<h3 class="api-m" id="Constellation.pam"><span class="k">classmethod</span>pam</h3>
+<div class="api-sig"><b>pam</b>(q: int) -&gt; 'Constellation'</div>
+<p>2**q-PAM on the real axis, unit energy, labelled as one axis of TS 38.211 QAM: the first bit gives the sign (0 positive), the rest a reflected Gray code of the amplitude.</p>
+<h3 class="api-m" id="Constellation.psk"><span class="k">classmethod</span>psk</h3>
+<div class="api-sig"><b>psk</b>(q: int, phase: float = 0.0) -&gt; 'Constellation'</div>
+<p>2**q-PSK, Gray labelled around the circle, unit energy.</p>
+<h3 class="api-m" id="Constellation.apsk"><span class="k">classmethod</span>apsk</h3>
+<div class="api-sig"><b>apsk</b>(rings=(4, 12), radii=(1.0, 2.7), phases=None) -&gt; 'Constellation'</div>
+<p>Amplitude-phase shift keying: <code>rings[i]</code> points on radius <code>radii[i]</code> (total a power of two), unit energy (DVB-S2 16APSK is <code>(4, 12)</code> with radius ratio 2.57 to 3.15). The labels are Gray along each ring and count the rings in order; they are not a DVB-S2 labelling, so the BMD rate falls below the mutual information at low SNR (give your own point order to <code>Constellation</code> for another labelling).</p>
+<h3 class="api-m" id="Constellation.M"><span class="k">property</span>M</h3>
+
+<h3 class="api-m" id="Constellation.labels"><span class="k">property</span>labels</h3>
+<p><code>(M, q)</code> bits of each point (int8).</p>
+<h3 class="api-m" id="Constellation.points"><span class="k">property</span>points</h3>
+
+<h3 class="api-m" id="Constellation.map">map</h3>
+<div class="api-sig"><b>map</b>(bits) -&gt; np.ndarray</div>
+<p>Bits <code>(..., n q)</code> to symbols <code>(..., n)</code>.</p>
+<h3 class="api-m" id="Constellation.map_indices">map_indices</h3>
+<div class="api-sig"><b>map_indices</b>(idx) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="Constellation.logits">logits</h3>
+<div class="api-sig"><b>logits</b>(y, n0, prior=None) -&gt; np.ndarray</div>
+<p>Symbol log-likelihoods <code>-|y - s|^2 / n0</code> <code>(..., n, M)</code> (plus bit priors).</p>
+<h3 class="api-m" id="Constellation.demap">demap</h3>
+<div class="api-sig"><b>demap</b>(y, n0, method: str = 'exact', prior=None, probs=None) -&gt; np.ndarray</div>
+<p>LLRs ln P0/P1 <code>(..., n q)</code> of the received symbols <code>y (..., n)</code>; with <code>prior</code> the a-posteriori LLRs (subtract the prior for extrinsic ones); <code>probs</code> are non-uniform symbol probabilities (probabilistic shaping).</p>
+<h3 class="api-m" id="Constellation.hard">hard</h3>
+<div class="api-sig"><b>hard</b>(y) -&gt; np.ndarray</div>
+<p>Nearest points' indices <code>(..., n)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="random_symbols" class="api-h"><span class="k">def</span>random_symbols</h2>
+<div class="api-sig"><b>random_symbols</b>(c: Constellation, shape, rng=None, probs=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/constellations.py#L184">source</a></p>
+<p><code>(indices, symbols)</code> drawn uniformly (or with probabilities <code>probs</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn_information" class="api-h"><span class="k">def</span>awgn_information</h2>
+<div class="api-sig"><b>awgn_information</b>(c: Constellation, snr_db, probs=None, order: int = 20) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/constellations.py#L198">source</a></p>
+<p>Mutual information I(X; Y) (bits per symbol) on y = x + n, E|x|^2 = 1 (after the constellation's normalisation), noise variance 10^(-snr/10); Gauss-Hermite quadrature of <code>order**2</code> points per symbol. <code>probs</code> gives non-uniform symbol probabilities.</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn_bmd_rate" class="api-h"><span class="k">def</span>awgn_bmd_rate</h2>
+<div class="api-sig"><b>awgn_bmd_rate</b>(c: Constellation, snr_db, probs=None, order: int = 20) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/constellations.py#L219">source</a></p>
+<p>Bit-metric decoding rate (bits per symbol) on AWGN: <code>H(X) - sum_b E[log2(1 + exp(-(1 - 2 b) L_b))]</code> with exact LLRs (the GMI of this labelling); <code>probs</code> for shaped symbols (<code>H(X) = q</code> when uniform).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

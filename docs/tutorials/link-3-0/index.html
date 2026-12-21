@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Link 3.0 · Satellite and RIS links · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for Link 3.0: satellite and ris links. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Link 3.0 · Satellite and RIS links</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold" open><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/" aria-current="page">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>Tutorials: Propagon Link</p>
+<h1>Link 3.0 · Satellite and RIS links</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-3-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Satellite links with Propagon Link (Link 3.0 module 4): TS 38.108 and the service link.</p>
+<p>1. Every FR1-NTN PUSCH fixed reference channel of TS 38.108 Annex A is recomputed, then the PUSCH requirements of the satellite access node (clause 8.2: plain PUSCH with HARQ, repetition type A over two slots, DM-RS bundling over four or eight slots) are simulated on the NTN-TDLA100-200 and NTN-TDLC5-200 channels and compared with the requirement. 2. The service link along a 600 km pass: Doppler shift, Doppler rate and delay, and what the UE's pre-compensation leaves (update interval, its own carrier error, unknown motion). 3. A residual frequency offset against DM-RS bundling: per-slot estimation does not mind it, a bundle does unless the receiver estimates the offset. 4. HARQ over the long round trip: processes needed and the share of slots one user fills.</p>
+<p>python examples/link/14_ntn.py # one row per kind and the satellite physics, ~3 min python examples/link/14_ntn.py --full --out docs/link-ntn-validation.json # all 32 rows</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 4 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 3.0 added</h2>
+<ul><li><code>ntn</code> module (<code>propagon.link.ntn</code>): the conducted PUSCH requirements of a satellite access node in FR1-NTN, TS 38.108 V20.0.0 clause 8.2 (32 rows of Tables 8.2.1.2-1 to -4, 8.2.4.2-1 to -4 and 8.2.5.2-1 to -4: PUSCH with HARQ, repetition type A, DM-RS bundling), the 8 FRCs of Annex A and the NTN-TDLA100 and NTN-TDLC5 channels of Annex D, extracted from the 3GPP docx by <code>tools/extract_38108_pusch_tables.py</code> into <code>data/ts38108_pusch.json</code>; <code>pusch_requirements</code>, <code>frc</code>, <code>ntn_profile</code>, <code>ntn_channel</code>, <code>run</code>, <code>validate</code> (residual BLER for the repetition rows). The service link along a pass (<code>service_link</code>, <code>ServiceLink</code>: delay, round trip, Doppler shift and rate from the exact range rate and acceleration of <code>propagon.ntn.satellite_pass</code>'s orbit, a moving user, <code>visible_time</code>); the UE's pre-compensation (<code>precompensate</code>, <code>Precompensation</code>: update interval, held or extrapolated, GNSS and ephemeris errors, the UE's carrier error, unknown own motion); HARQ over the long round trip (<code>harq_round_trip</code>: transparent or regenerative payload, processes needed, the share of slots 16 or 32 processes fill).</li><li>HARQ simulator (<code>run_harq</code>): <code>aggregation=K</code> (every transmission K slots, combined in the soft buffer and decoded once, redundancy versions per occasion), <code>bundling=True</code> (joint estimation over the K slots), <code>cfo_hz</code> (a residual carrier frequency offset per block) and <code>frequency_offset</code> (what the bundled estimator assumes: none, known, a value or estimated).</li><li>Estimation: <code>estimate_bundle</code> (an LMMSE filter over the DM-RS of several slots with the measured delay profile, the Doppler correlation J0 and a frequency offset), <code>estimate_frequency_offset</code> (coarse from the DM-RS symbols of a slot, refined from slot to slot), <code>estimate_channel(occasions=True)</code> keeps the per-occasion estimates, <code>ChannelEstimate.frequency_offset</code>. <code>sch_combine</code> adds a slot's soft bits to the HARQ buffer without decoding.</li><li><code>ris</code> module (<code>propagon.link.ris</code>): the wideband channel of a link through a reconfigurable intelligent surface (<code>ris_channel</code>, <code>RISChannel</code>: per-cell gains of <code>propagon.ris</code> and path delays over the band, a free-space, blocked or any Propagon direct part, several receive antennas, receiver tracks; <code>response</code>, <code>gain_db</code>, <code>channel</code> for <code>run_coded</code>); <code>configure</code> (most power over the band, continuous or b-bit phases, exact element-wise updates), <code>quantise</code>, <code>quantisation_loss_db</code>; <code>training_patterns</code> (DFT, Hadamard, on/off), <code>cell_groups</code>, <code>estimate_cascaded</code> (least squares per subcarrier in closed form, by FFT for DFT training; delay-domain denoising; <code>CascadedEstimate.configure</code>); <code>steering_codebook</code> and <code>sweep</code> (beam training); <code>run_loop</code> and <code>LoopResult</code> (the surface reconfigured while the receiver moves, with the training overhead).</li><li>Checks (23 tests): the 32 requirements parsed and all 8 FRCs recomputed; the NTN-TDLC5 K factor and delay spreads; the pass against <code>propagon.ntn.satellite_pass</code> and its rates against finite differences, the Doppler at 10 degrees against TR 38.811's formula; pre-compensation residuals against their closed forms; the round trips; the frequency offset estimate (within 6 Hz from four slots); the bundled filter with a known offset equal to the offset-free filter on de-rotated slots (to 1e-10), and a 200 Hz offset left out making the bundled estimate more than 3 dB worse than per-slot estimation; aggregation and the offset in <code>run_harq</code>; one TS 38.108 row validated; the RIS response against <code>RIS.cascade</code> at the carrier, the gain against Tang et al.'s far-field formula and its N^2 growth, the b-bit loss against Wu and Zhang, the training patterns' orthogonality and the estimate's variance against Jensen and De Carvalho (n0/T, n0, 2 n0 within 10 %), the closed-form least squares against the general solution, the exported channel against the response, the sweep and the loop.</li><li>Results (<code>examples/link/14_ntn.py --full</code>, <code>docs/link-ntn-validation.json</code>): all 32 TS 38.108 requirements met; PUSCH with HARQ 2.4 to 3.5 dB margin, repetition 5.0 to 5.5 dB, bundling 4.7 to 5.7 dB; the terrestrial TS 38.104 repetition and bundling rows 5.8 and 1.6 dB. A 200 Hz residual offset breaks DM-RS bundling unless the receiver estimates it. Examples <code>examples/link/14_ntn.py</code> and <code>examples/link/15_ris.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="s1-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import argparse
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+import numpy as np
+
+from propagon.link import __version__ as LINK_VERSION
+from propagon.link import ntn
+from propagon.link.conformance import check_frc, frc, pusch_slot, run_harq</code></pre>
+<h2 id="s1-2">2. Transport blocks per point, and the terrestrial requirements to compare with</h2>
+<pre><code class="language-python">N_TB = {"throughput": 200, "repetition": 1000, "bundling": 200}
+COARSE_TB = {"throughput": 50, "repetition": 250, "bundling": 50}
+# terrestrial counterparts of 8.2.4 and 8.2.5 in TS 38.104 V20.1.0 (read from the spec text):
+# Table 8.2.7.2-1 (repetition type A, 1Tx 2Rx TDLB100-400, G-FR1-A3A-1, n2): -8.4 dB at 1 % residual BLER;
+# Table 8.2.13.2-1 (DM-RS bundling FDD, 1Tx 2Rx TDLA30-10, G-FR1-A3B-5 pos1, n8): -9.9 dB at 70 %.
+TERRESTRIAL = [
+    {"table": "TS 38.104 8.2.7.2-1", "frc": "G-FR1-A3A-1", "channel": "TDLB100-400", "aggregation": 2,
+     "bundling": False, "snr_db": -8.4, "target_bler": 0.01},
+    {"table": "TS 38.104 8.2.13.2-1", "frc": "G-FR1-A3B-5", "channel": "TDLA30-10", "aggregation": 8,
+     "bundling": True, "snr_db": -9.9, "fraction": 70},
+]
+
+
+def clean(o):
+    """JSON-safe: NaN and infinities (crossing outside the SNR range) become null."""
+    if isinstance(o, dict):
+        return {k: clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v) for v in o]
+    if isinstance(o, float) and not np.isfinite(o):
+        return None
+    if isinstance(o, (np.floating, np.integer)):
+        return clean(o.item())
+    return o
+
+
+def run_row(job):
+    i, n_tb, coarse, seed = job
+    req = ntn.pusch_requirements()[i]
+    v = ntn.validate(req, n_tb=n_tb, coarse_tb=coarse, rng=seed)
+    return {"index": i, **v.as_dict()}
+
+
+def run_terrestrial(job):
+    d, n_tb, seed = job
+    f = frc(d["frc"])
+    car, ch = pusch_slot(f, mapping="A")
+    snr = np.round(d["snr_db"] + np.arange(-7.0, 0.01, 0.5), 2)
+    r = run_harq(car, ch, f.qm, f.rate, snr, channel=d["channel"], n_rx=2, n_tb=n_tb, rng=seed,
+                 rv_sequence=(0, 2, 3, 1), aggregation=d["aggregation"], bundling=d["bundling"])
+    s = ntn.snr_at_bler(r, d["target_bler"]) if "target_bler" in d else r.snr_at(d["fraction"] / 100)
+    return {**d, "simulated_snr_db": s, "margin_db": d["snr_db"] - s, "result": r.as_dict()}</code></pre>
+<h2 id="s1-3">3. DM-RS bundling cases</h2>
+<pre><code class="language-python">BUNDLE_CASES = [("per slot, no offset", {"bundling": False}),
+                ("per slot, 200 Hz", {"bundling": False, "cfo_hz": 200.0}),
+                ("bundle, no offset", {}),
+                ("bundle, 50 Hz", {"cfo_hz": 50.0}),
+                ("bundle, 200 Hz", {"cfo_hz": 200.0}),
+                ("bundle, 200 Hz, offset estimated", {"cfo_hz": 200.0, "frequency_offset": "estimate"}),
+                ("bundle, 200 Hz, offset known", {"cfo_hz": 200.0, "frequency_offset": "known"}),
+                ("bundle, no offset, offset estimated", {"frequency_offset": "estimate"})]
+BUNDLE_SNR = np.arange(-12.0, -1.9, 1.0)
+
+
+def run_bundle_case(job):
+    """One receiver of the residual-offset comparison: the 8.2.5.2-1 1Rx row (G-FR1-NTN-A3-7, a bundle of
+    four slots) with its channel replaced by NTN-TDLC5 at 10 Hz, so the bundle is long against the fading."""
+    name, kw, n_tb = job
+    req = ntn.pusch_requirements("8.2.5.2-1", n_rx=1)[0]
+    tdl, _ = ntn.ntn_channel("NTN-TDLC5-200")
+    r = ntn.run(req, BUNDLE_SNR, n_tb=n_tb, rng=5, channel=(tdl, 10.0), **kw)
+    return {"case": name, "snr70_db": r.snr_at(0.7), "throughput": r.throughput.tolist()}
+
+
+def physics(ex=None, n_tb=150):
+    """The service link, pre-compensation, a residual offset against bundling, HARQ."""
+    out = {}
+    link = ntn.service_link(600e3, 2e9, max_elevation_deg=90, min_elevation_deg=10, step_s=1.0)
+    print(f"\n600 km pass overhead, 2 GHz uplink, above 10 deg for {link.times[-1] - link.times[0]:.0f} s: "
+          f"Doppler up to {np.max(np.abs(link.doppler_hz)) / 1e3:.1f} kHz "
+          f"({np.max(np.abs(link.doppler_hz)) / 2e9 * 1e6:.1f} ppm), Doppler rate up to "
+          f"{np.max(np.abs(link.doppler_rate_hz_s)):.0f} Hz/s, round trip {link.rtt_s.min() * 1e3:.2f} to "
+          f"{link.rtt_s.max() * 1e3:.2f} ms")
+    rows = []
+    for name, kw in [("update every 10 ms, held", {"update_interval_s": 0.01}),
+                     ("update every 100 ms, held", {"update_interval_s": 0.1}),
+                     ("update every 1 s, held", {"update_interval_s": 1.0}),
+                     ("update every 1 s, extrapolated", {"update_interval_s": 1.0, "hold": "linear"}),
+                     ("GNSS 10 m, ephemeris 10 m and 0.1 m/s", {"gnss_error_m": 10, "ephemeris_error_m": 10,
+                                                                     "ephemeris_velocity_error_mps": 0.1, "rng": 1}),
+                     ("UE carrier error 0.1 ppm (TS 38.101-5 limit)", {"frequency_error_ppm": 0.1})]:
+        p = ntn.precompensate(link, **kw)
+        s = p.summary()
+        rows.append({"case": name, **s})
+        print(f"  {name:&lt;46} residual offset up to {s['max_abs_cfo_hz']:7.1f} Hz, timing up to "
+              f"{s['max_abs_timing_us']:6.2f} us")
+    car_link = ntn.service_link(600e3, 2e9, ue_velocity=(33.3, 0, 0))
+    p = ntn.precompensate(car_link, ue_velocity_known=False)
+    rows.append({"case": "UE at 120 km/h along the track, motion not compensated", **p.summary()})
+    print(f"  {'UE at 120 km/h, its motion not compensated':&lt;46} residual offset up to "
+          f"{p.summary()['max_abs_cfo_hz']:7.1f} Hz")
+    out["pass"] = {"altitude_m": 600e3, "fc": 2e9, "rows": rows}
+
+    print(f"\nA residual offset against DM-RS bundling (G-FR1-NTN-A3-7, bundle of 4 slots, 1 Rx, "
+          f"NTN-TDLC5 at 10 Hz Doppler, {n_tb} blocks):")
+    jobs = [(name, kw, n_tb) for name, kw in BUNDLE_CASES]
+    res = list(ex.map(run_bundle_case, jobs)) if ex is not None else [run_bundle_case(j) for j in jobs]
+    for d in res:
+        s = d["snr70_db"]
+        print(f"  {d['case']:&lt;36} 70 % at {s:6.2f} dB" if np.isfinite(s) else f"  {d['case']:&lt;36} never 70 %")
+    out["bundling"] = {"snr_db": BUNDLE_SNR.tolist(), "n_tb": n_tb, "frc": "G-FR1-NTN-A3-7",
+                       "channel": "NTN-TDLC5 at 10 Hz", "rows": res}
+
+    print("\nHARQ round trip (30 deg elevation, gateway at 10 deg, 15 kHz):")
+    rt = []
+    for alt, pay in [(600e3, "regenerative"), (600e3, "transparent"), (1200e3, "transparent"),
+                     (35786e3, "transparent")]:
+        h = ntn.harq_round_trip(alt, 30.0, payload=pay)
+        rt.append(h)
+        print(f"  {alt / 1e3:7.0f} km {pay:&lt;12} round trip {h['rtt_s'] * 1e3:7.2f} ms, {h['processes_needed']:4d} "
+              f"processes needed; 16 fill {h['share'][16]:.0%}, 32 fill {h['share'][32]:.0%} of the slots")
+    out["harq"] = rt
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--full", action="store_true", help="all 32 rows of TS 38.108 8.2.1, 8.2.4, 8.2.5")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args()
+
+    bad = [f.name for f in ntn.frcs() if any(x != y for x, y in check_frc(f).values())]
+    print(f"{len(ntn.frcs())} FR1-NTN FRCs of TS 38.108 Annex A recomputed: {len(bad)} differ {bad}")
+    reqs = ntn.pusch_requirements()
+    if a.full:
+        idx = list(range(len(reqs)))
+    else:
+        idx = [next(i for i, r in enumerate(reqs) if r.kind == k and r.n_rx == 2) for k in N_TB]
+    scale = 1.0 if a.full else 0.25
+    jobs = [(i, max(20, int(N_TB[reqs[i].kind] * scale)), max(10, int(COARSE_TB[reqs[i].kind] * scale)),
+             2000 + i) for i in idx]
+    jobs.sort(key=lambda j: -j[1] * reqs[j[0]].aggregation)               # longest first
+    t0 = time.time()
+    out = []
+    with ProcessPoolExecutor(max_workers=max(1, a.jobs)) as ex:
+        for d in ex.map(run_row, jobs):
+            q = d["requirement"]
+            out.append(d)
+            what = "residual BLER" if d["metric"] == "residual_bler" else "throughput"
+            print(f"{q['table']:&gt;10} {q['kind']:&lt;10} {q['n_rx']}Rx {q['channel']:&lt;16} {q['frc']:&lt;16} "
+                  f"type {q['mapping']}  required {q['snr_db']:5.1f} dB  simulated {d['simulated_snr_db']:6.2f} dB  "
+                  f"margin {d['margin_db']:5.2f} dB  ({what} {d['throughput_at_requirement']:.3f} at the "
+                  f"requirement) {'pass' if d['passed'] else 'FAIL'}", flush=True)
+        terr = []
+        phys = physics(ex, n_tb=150 if a.full else 40)
+        if a.full:
+            terr = list(ex.map(run_terrestrial, [(d, 1000 if "target_bler" in d else 200, 3000 + k)
+                                                for k, d in enumerate(TERRESTRIAL)]))
+            for d in terr:
+                print(f"{d['table']:&gt;22}: required {d['snr_db']:5.1f} dB, simulated {d['simulated_snr_db']:6.2f} dB, "
+                      f"margin {d['margin_db']:5.2f} dB")
+    out.sort(key=lambda d: d["index"])
+    for kind in N_TB:
+        m = np.array([d["margin_db"] for d in out if d["requirement"]["kind"] == kind], float)
+        if m.size:
+            print(f"{kind:&lt;10}: {m.size} rows, margin {np.nanmin(m):.1f} to {np.nanmax(m):.1f} dB "
+                  f"(median {np.nanmedian(m):.1f})")
+    print(f"{len(out)} requirements, {sum(d['passed'] for d in out)} met; {time.time() - t0:.0f} s")
+    if a.out:
+        with open(a.out, "w") as f:
+            json.dump(clean({"source": "examples/link/14_ntn.py", "spec": ntn.tables()["source"],
+                             "link_version": LINK_VERSION, "frcs": {"total": len(ntn.frcs()), "differ": bad},
+                             "n_tb": N_TB, "coarse_tb": COARSE_TB,
+                             "receiver": "LMMSE channel estimation from the DM-RS (joint over the bundle for "
+                                         "8.2.5), MMSE detection, LDPC belief propagation (20 iterations)",
+                             "harq": {"max_transmissions": ntn.MAX_TRANSMISSIONS, "rtt_slots": 8},
+                             "results": out, "terrestrial": terr, "physics": phys}),
+                      f, indent=None, separators=(",", ":"), allow_nan=False)
+
+
+if __name__ == "__main__":
+    sys.exit(main())</code></pre>
+<pre class="out">8 FR1-NTN FRCs of TS 38.108 Annex A recomputed: 0 differ []
+ 8.2.4.2-1 repetition 2Rx NTN-TDLA100-200  G-FR1-NTN-A3A-1  type A  required  -8.5 dB  simulated -14.07 dB  margin  5.57 dB  (residual BLER 0.000 at the requirement) pass
+ 8.2.5.2-1 bundling   2Rx NTN-TDLA100-200  G-FR1-NTN-A3-7   type A  required  -4.2 dB  simulated  -9.48 dB  margin  5.28 dB  (throughput 1.000 at the requirement) pass
+ 8.2.1.2-1 throughput 2Rx NTN-TDLA100-200  G-FR1-NTN-A3-1   type A  required  -0.7 dB  simulated  -2.92 dB  margin  2.22 dB  (throughput 0.847 at the requirement) pass
+
+600 km pass overhead, 2 GHz uplink, above 10 deg for 508 s: Doppler up to 45.4 kHz (22.7 ppm), Doppler rate up to 581 Hz/s, round trip 4.00 to 12.85 ms
+  update every 10 ms, held                       residual offset up to     5.8 Hz, timing up to   0.45 us
+  update every 100 ms, held                      residual offset up to    58.1 Hz, timing up to   4.54 us
+  update every 1 s, held                         residual offset up to   581.0 Hz, timing up to  45.40 us
+  update every 1 s, extrapolated                 residual offset up to     3.0 Hz, timing up to   0.29 us
+  GNSS 10 m, ephemeris 10 m and 0.1 m/s          residual offset up to     0.7 Hz, timing up to   0.06 us
+  UE carrier error 0.1 ppm (TS 38.101-5 limit)   residual offset up to   200.0 Hz, timing up to   0.00 us
+  UE at 120 km/h, its motion not compensated     residual offset up to   218.7 Hz
+
+A residual offset against DM-RS bundling (G-FR1-NTN-A3-7, bundle of 4 slots, 1 Rx, NTN-TDLC5 at 10 Hz Doppler, 40 blocks):
+  per slot, no offset                  70 % at  -5.38 dB
+  per slot, 200 Hz                     70 % at  -5.46 dB
+  bundle, no offset                    70 % at  -6.02 dB
+  bundle, 50 Hz                        70 % at  -5.38 dB
+  bundle, 200 Hz                       never 70 %
+  bundle, 200 Hz, offset estimated     70 % at  -6.20 dB
+  bundle, 200 Hz, offset known         70 % at  -6.21 dB
+  bundle, no offset, offset estimated  70 % at  -6.02 dB
+
+HARQ round trip (30 deg elevation, gateway at 10 deg, 15 kHz):
+      600 km regenerative round trip    7.17 ms,   16 processes needed; 16 fill 100%, 32 fill 100% of the slots
+      600 km transparent  round trip   20.06 ms,   29 processes needed; 16 fill 55%, 32 fill 100% of the slots
+     1200 km transparent  round trip   34.22 ms,   43 processes needed; 16 fill 37%, 32 fill 74% of the slots
+    35786 km transparent  round trip  528.30 ms,  537 processes needed; 16 fill 3%, 32 fill 6% of the slots
+throughput: 1 rows, margin 2.2 to 2.2 dB (median 2.2)
+repetition: 1 rows, margin 5.6 to 5.6 dB (median 5.6)
+bundling  : 1 rows, margin 5.3 to 5.3 dB (median 5.3)
+3 requirements, 3 met; 99 s</pre>
+<h2 id="part-2">Part 2: RIS-assisted links with Propagon Link (Link 3</h2>
+<p>RIS-assisted links with Propagon Link (Link 3.0 module 4).</p>
+<h2 id="s2-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import sys
+import time
+
+import numpy as np
+
+from propagon.link import mcs, run_coded
+from propagon.link import ris as R
+from propagon.link.dmrs import DMRSConfig, SharedChannel
+from propagon.link.numerology import Carrier
+from propagon.ris import RIS, ris_power_far_field</code></pre>
+<h2 id="s2-2">2. The link</h2>
+<p>24 resource blocks at 120 kHz, a base station, a user and a surface.</p>
+<pre><code class="language-python">CAR = Carrier(n_rb=24, scs_khz=120)
+TX = np.array([30.0, -20.0, 10.0])
+RX = np.array([5.0, 4.0, 1.5])
+
+
+def surface(n=32):
+    return RIS(position=[0, 0, 3.0], rows=n, cols=n, fc=28e9)
+
+
+def gains():
+    print("1. Gains (dB, absolute path gain):")
+    for n in (16, 32, 64):
+        rc = R.ris_channel(surface(n), [80.0, 0, 3.0], [40.0, 0.5, 3.0], CAR, direct=None, scale=1.0)
+        g = rc.gain_db(R.configure(rc))
+        ff = 10 * np.log10(ris_power_far_field(surface(n), 80.0, 40.0))
+        print(f"   {n:3d} x {n:&lt;3d} cells, normal incidence, 80 m and 40 m: {g:7.2f} (far-field formula {ff:7.2f})")
+    rc = R.ris_channel(surface(32), TX, RX, CAR, direct="los", direct_loss_db=30.0, n_rx=2, scale=1.0)
+    print(f"   the example link: direct path blocked {rc.gain_db(np.zeros(rc.n_cells)):7.2f}, with the surface "
+          f"configured {rc.gain_db(R.configure(rc)):7.2f}, randomly {rc.gain_db(np.exp(2j * np.pi * np.random.default_rng(0).random(rc.n_cells))):7.2f}"
+          f"; unblocked direct path {rc.gain_db(np.zeros(rc.n_cells)) + 30:7.2f}")
+
+
+def quantisation():
+    print("2. b-bit phases, loss against continuous phases (dB):")
+    rc = R.ris_channel(surface(32), TX, RX, CAR, direct=None, scale=1.0)
+    v = R.configure(rc)
+    for b in (1, 2, 3):
+        print(f"   {b} bit: rounded {rc.gain_db(v) - rc.gain_db(R.quantise(v, b)):.2f}, optimised "
+              f"{rc.gain_db(v) - rc.gain_db(R.configure(rc, bits=b)):.2f}, Wu &amp; Zhang "
+              f"{float(R.quantisation_loss_db(b)):.2f}")
+
+
+def training(rc):
+    print("3. Training (pilot symbols, error of the estimate, gain of the configuration it gives, dB):")
+    rows = []
+    for snr in (-10.0, 0.0, 10.0):
+        for kind, group in [("dft", (1, 1)), ("dft", (2, 2)), ("dft", (4, 4)), ("dft", (8, 8)),
+                            ("hadamard", (4, 4)), ("onoff", (4, 4))]:
+            e = R.estimate_cascaded(rc, snr, kind=kind, group=group, rng=1)
+            g = rc.gain_db(e.configure())
+            rows.append((snr, kind, group, e.n_symbols, e.nmse_db, g))
+            print(f"   at {snr:5.1f} dB {kind:&lt;8} groups of {group[0]}x{group[1]}: {e.n_symbols:5d} symbols, "
+                  f"error {e.nmse_db:6.1f}, configured {g:6.2f}")
+    cb = R.steering_codebook(rc.ris, TX, 32, 16)
+    for snr in (-10.0, 10.0):
+        j, _, true = R.sweep(rc, cb, snr, rng=1)
+        print(f"   at {snr:5.1f} dB beam sweep over {len(cb)} far-field beams: {10 * np.log10(true[j]):6.2f} "
+              f"(best beam {10 * np.log10(true.max()):6.2f})")
+    return rows
+
+
+def coded(rc):
+    qm, rate = mcs(10, "qam64")
+    print(f"4. Coded link, MCS 10 ({2 ** qm}QAM, rate {rate:.2f}), DM-RS + LMMSE, 40 slots: SNR at 10 % BLER (dB):")
+    pd = SharedChannel(link="downlink", mapping="A", start_symbol=0, n_symbols=14, ports=(0,),
+                       dmrs=DMRSConfig(additional_position=1), rnti=1, n_id=0)
+    cb = R.steering_codebook(rc.ris, TX, 32, 16)
+    configs = {"ideal": R.configure(rc),
+               "2-bit": R.configure(rc, bits=2),
+               "1-bit": R.configure(rc, bits=1),
+               "trained, 4x4 groups at 10 dB": R.estimate_cascaded(rc, 10.0, kind="dft", group=(4, 4), rng=2).configure(),
+               "trained, 8x8 groups at 0 dB": R.estimate_cascaded(rc, 0.0, kind="dft", group=(8, 8), rng=2).configure(),
+               "beam sweep at 10 dB": cb[R.sweep(rc, cb, 10.0, rng=2)[0]],
+               "surface off": np.zeros(rc.n_cells)}
+    snr = np.arange(-2.0, 24.1, 1.0)
+    out = {}
+    for name, v in configs.items():
+        r = run_coded(CAR, mcs_index=10, table="qam64", snr_db=snr, channel=rc.channel(v, 0), normalize=False,
+                      n_blocks=40, pdsch=pd, estimator="lmmse", rng=1, target_errors=40)
+        i = np.flatnonzero(r.bler &lt;= 0.1)
+        s = float(snr[i[0]]) if i.size else float("nan")
+        out[name] = s
+        print(f"   {name:&lt;30} gain {rc.gain_db(v):7.2f}  10 % BLER at {s:5.1f}" if np.isfinite(s)
+              else f"   {name:&lt;30} gain {rc.gain_db(v):7.2f}  above {snr[-1]:.0f}")
+    return out
+
+
+def loop():
+    print("5. In the loop: UE walking 1.5 m/s for 2 s, SNR 10 dB with the ideal configuration:")
+    t = np.arange(0, 2.0, 0.01)
+    rx = np.stack([np.full_like(t, 5.0), 2.0 + 1.5 * t, np.full_like(t, 1.5)], 1)
+    rc = R.ris_channel(surface(32), TX, rx, CAR, times=t, direct="los", direct_loss_db=30.0, n_rx=2)
+    cb = R.steering_codebook(rc.ris, TX, 32, 16)
+    spb = 14 * 80                                       # symbols per 10 ms step at 120 kHz
+    rows = []
+    for name, kw in [("configured once", {"method": "fixed"}),
+                     ("ideal, every 10 ms", {"method": "ideal", "period": 1}),
+                     ("ideal, every 50 ms", {"method": "ideal", "period": 5}),
+                     ("ideal, every 200 ms", {"method": "ideal", "period": 20}),
+                     ("trained 4x4, every 50 ms", {"method": "estimate", "period": 5, "group": (4, 4)}),
+                     ("trained 8x8, every 50 ms", {"method": "estimate", "period": 5, "group": (8, 8)}),
+                     ("beam sweep, every 50 ms", {"method": "sweep", "period": 5, "codebook": cb})]:
+        r = R.run_loop(rc, 10.0, symbols_per_step=spb, rng=1, **kw)
+        s = r.summary()
+        rows.append((name, s))
+        print(f"   {name:&lt;26} loss {s['mean_loss_db']:5.2f} dB, {s['rate']:.2f} bit/s/Hz, net {s['net_rate']:.2f} "
+              f"(overhead {100 * s['overhead']:.2f} %)")
+    return rows
+
+
+def main():
+    t0 = time.time()
+    gains()
+    quantisation()
+    rc = R.ris_channel(surface(32), TX, RX, CAR, direct="los", direct_loss_db=30.0, n_rx=2)
+    training(rc)
+    coded(rc)
+    loop()
+    print(f"{time.time() - t0:.0f} s")
+
+
+if __name__ == "__main__":
+    sys.exit(main())</code></pre>
+<pre class="out">1. Gains (dB, absolute path gain):
+    16 x 16  cells, normal incidence, 80 m and 40 m: -135.69 (far-field formula -135.69)
+    32 x 32  cells, normal incidence, 80 m and 40 m: -123.65 (far-field formula -123.65)
+    64 x 64  cells, normal incidence, 80 m and 40 m: -111.61 (far-field formula -111.61)
+   the example link: direct path blocked -122.44, with the surface configured -102.24, randomly -122.20; unblocked direct path  -92.44
+2. b-bit phases, loss against continuous phases (dB):
+   1 bit: rounded 3.87, optimised 3.87, Wu &amp; Zhang 3.92
+   2 bit: rounded 0.91, optimised 0.91, Wu &amp; Zhang 0.91
+   3 bit: rounded 0.22, optimised 0.22, Wu &amp; Zhang 0.22
+3. Training (pilot symbols, error of the estimate, gain of the configuration it gives, dB):
+   at -10.0 dB dft      groups of 1x1:  1025 symbols, error   19.0, configured -17.71
+   at -10.0 dB dft      groups of 2x2:   257 symbols, error   18.0, configured -17.38
+   at -10.0 dB dft      groups of 4x4:    65 symbols, error   15.3, configured -11.04
+   at -10.0 dB dft      groups of 8x8:    17 symbols, error   11.8, configured  -6.52
+   at -10.0 dB hadamard groups of 4x4:   128 symbols, error   12.5, configured  -3.85
+   at -10.0 dB onoff    groups of 4x4:    65 symbols, error   36.1, configured -19.66
+   at   0.0 dB dft      groups of 1x1:  1025 symbols, error    9.0, configured  -7.24
+   at   0.0 dB dft      groups of 2x2:   257 symbols, error    8.0, configured  -1.81
+   at   0.0 dB dft      groups of 4x4:    65 symbols, error    5.3, configured  -0.75
+   at   0.0 dB dft      groups of 8x8:    17 symbols, error    1.8, configured  -1.36
+   at   0.0 dB hadamard groups of 4x4:   128 symbols, error    2.5, configured  -0.41
+   at   0.0 dB onoff    groups of 4x4:    65 symbols, error   26.1, configured -19.55
+   at  10.0 dB dft      groups of 1x1:  1025 symbols, error   -1.0, configured  -0.52
+   at  10.0 dB dft      groups of 2x2:   257 symbols, error   -2.0, configured  -0.16
+   at  10.0 dB dft      groups of 4x4:    65 symbols, error   -4.6, configured  -0.33
+   at  10.0 dB dft      groups of 8x8:    17 symbols, error   -8.1, configured  -1.25
+   at  10.0 dB hadamard groups of 4x4:   128 symbols, error   -7.4, configured  -0.31
+   at  10.0 dB onoff    groups of 4x4:    65 symbols, error   16.1, configured -18.94
+   at -10.0 dB beam sweep over 512 far-field beams: -20.19 (best beam  -3.48)
+   at  10.0 dB beam sweep over 512 far-field beams:  -3.48 (best beam  -3.48)
+4. Coded link, MCS 10 (16QAM, rate 0.33), DM-RS + LMMSE, 40 slots: SNR at 10 % BLER (dB):
+   ideal                          gain    0.00  10 % BLER at   1.0
+   2-bit                          gain   -0.89  10 % BLER at   2.0
+   1-bit                          gain   -3.77  10 % BLER at   5.0
+   trained, 4x4 groups at 10 dB   gain   -0.32  10 % BLER at   1.0
+   trained, 8x8 groups at 0 dB    gain   -1.32  10 % BLER at   2.0
+   beam sweep at 10 dB            gain   -3.48  10 % BLER at   4.0
+   surface off                    gain  -20.20  10 % BLER at  21.0
+5. In the loop: UE walking 1.5 m/s for 2 s, SNR 10 dB with the ideal configuration:
+   configured once            loss 17.18 dB, 0.61 bit/s/Hz, net 0.61 (overhead 0.00 %)
+   ideal, every 10 ms         loss  0.00 dB, 3.98 bit/s/Hz, net 3.98 (overhead 0.00 %)
+   ideal, every 50 ms         loss  0.13 dB, 3.94 bit/s/Hz, net 3.94 (overhead 0.00 %)
+   ideal, every 200 ms        loss  1.57 dB, 3.50 bit/s/Hz, net 3.50 (overhead 0.00 %)
+   trained 4x4, every 50 ms   loss  0.82 dB, 3.72 bit/s/Hz, net 3.68 (overhead 1.16 %)
+   trained 8x8, every 50 ms   loss  3.06 dB, 3.07 bit/s/Hz, net 3.06 (overhead 0.30 %)
+   beam sweep, every 50 ms    loss  6.48 dB, 2.23 bit/s/Hz, net 2.03 (overhead 9.14 %)
+119 s</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../link-ntn/">Satellite links (TS 38.108)</a></li>
+<li>Try it in your browser: <a href="../../../link/#nt">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/14_ntn.py"><code>examples/link/14_ntn.py</code></a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/15_ris.py"><code>examples/link/15_ris.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-3-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.link.ntn/#pusch_requirements"><code>ntn.pusch_requirements</code></a> <a href="../../api/propagon.link.ntn/"><code>ntn</code></a> <a href="../../api/propagon.link.ntn/#validate"><code>ntn.validate</code></a> <a href="../../api/propagon.link.conformance/#frc"><code>frc</code></a> <a href="../../api/propagon.link.conformance/#pusch_slot"><code>pusch_slot</code></a> <a href="../../api/propagon.link.conformance/#run_harq"><code>run_harq</code></a> <a href="../../api/propagon.link.ntn/#snr_at_bler"><code>ntn.snr_at_bler</code></a> <a href="../../api/propagon.link.ntn/#ntn_channel"><code>ntn.ntn_channel</code></a> <a href="../../api/propagon.link.ntn/#run"><code>ntn.run</code></a> <a href="../../api/propagon.link.ntn/#service_link"><code>ntn.service_link</code></a> <a href="../../api/propagon.link.ntn/#precompensate"><code>ntn.precompensate</code></a> <a href="../../api/propagon.link.ntn/#harq_round_trip"><code>ntn.harq_round_trip</code></a> <a href="../../api/propagon.link.ntn/#frcs"><code>ntn.frcs</code></a> <a href="../../api/propagon.link.conformance/#check_frc"><code>check_frc</code></a> <a href="../../api/propagon.link.ntn/#tables"><code>ntn.tables</code></a> <a href="../../api/propagon.link.numerology/#Carrier"><code>Carrier</code></a> <a href="../../api/propagon.ris/#RIS"><code>RIS</code></a> <a href="../../api/propagon.link.ris/#ris_channel"><code>R.ris_channel</code></a> <a href="../../api/propagon.link.ris/"><code>R</code></a> <a href="../../api/propagon.link.ris/#configure"><code>R.configure</code></a> <a href="../../api/propagon.ris/#ris_power_far_field"><code>ris_power_far_field</code></a> <a href="../../api/propagon.link.ris/#quantise"><code>R.quantise</code></a> <a href="../../api/propagon.link.ris/#quantisation_loss_db"><code>R.quantisation_loss_db</code></a> <a href="../../api/propagon.link.ris/#estimate_cascaded"><code>R.estimate_cascaded</code></a> <a href="../../api/propagon.link.ris/#steering_codebook"><code>R.steering_codebook</code></a> <a href="../../api/propagon.link.ris/#sweep"><code>R.sweep</code></a> <a href="../../api/propagon.link.sch/#mcs"><code>mcs</code></a> <a href="../../api/propagon.link.dmrs/#SharedChannel"><code>SharedChannel</code></a> <a href="../../api/propagon.link.dmrs/#DMRSConfig"><code>DMRSConfig</code></a> <a href="../../api/propagon.link.sim/#run_coded"><code>run_coded</code></a> <a href="../../api/propagon.link.ris/#run_loop"><code>R.run_loop</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/link-2-3/"><span>Previous</span>Link 2.3 · Neural receivers</a><a class="next" href="../../tutorials/link-3-1/"><span>Next</span>Link 3.1 · The PyTorch engine</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What Link 3.0 added</a><a href="#s1-1">Set up</a><a href="#s1-2">2. Transport blocks per point, and the terrestrial requirements to compare with</a><a href="#s1-3">3. DM-RS bundling cases</a><a href="#part-2">Part 2: RIS-assisted links with Propagon Link (Link 3</a><a href="#s2-1">Set up</a><a href="#s2-2">2. The link</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<p class="lead-s">FR3 (7-24 GHz): suburban macro (SMa) with the TR 38.901 Rel-19 model.</p>
+<p>A 35 m macro serves a residential UT indoors (low-loss A walls), an outdoor UT in a car and an outdoor pedestrian at 10 GHz, with cluster-number and polarization power variability switched on and the Rel-19 stochastic SNS at the base station.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.7 added</h2>
+<ul><li>Tables from TR 38.901 V19.5.0. UMa and UMi-Street Canyon use the Rel-19 LSP tables by default (<code>release=18</code> keeps the previous ones); IRR-glass loss updated.</li><li>New scenario <code>SMa</code> (suburban macro) with vegetation-dependent LOS probability, low-loss A O2I model, residential/commercial indoor distances and car penetration loss (<code>Receiver(o2i_model=, building=, in_car=)</code>).</li><li>New: number-of-clusters variability (<code>n_clusters="random"</code>), polarization power variability (<code>polarization_variability=True</code>), 3GPP near-field scatterer distances (<code>near_field="3gpp"</code>), stochastic SNS at the BS (<code>StochasticSNS</code>), hand-grip SNS at the UT (<code>grip_attenuation_db</code>, <code>Receiver(element_loss_db=)</code>), handheld element pattern.</li><li>Frequency-range warnings for RMa (LSPs to 7 GHz, path loss to 30 GHz) and SMa (24 / 37 GHz).</li><li>Calibration against the Rel-19 campaign (R1-2506406): <code>run_calibration(..., release=19)</code>, SMa layouts, bundled reference curves and <code>tools/extract_r19_calibration.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. Suburban macro at 10 GHz</h2>
+<p>Users in houses, in cars and outdoors.</p>
+<pre><code class="language-python">fc = 10e9
+bs = pg.Transmitter([0, 0, 35], pg.AntennaArray(8, 16, "X", "3gpp", fc=fc), orientation=(0, 5, 0))
+users = [
+    pg.Receiver(position=(400, 120, 4.5), indoor=True, o2i_model="low-A", building="residential",
+                name="indoor"),
+    pg.Receiver(position=(650, -200, 1.5), in_car="standard", name="car"),
+    pg.Receiver(position=(250, 60, 1.5), name="pedestrian"),
+]
+sim = pg.Simulation(pg.scenarios.SMa(vegetation="sparse"), fc=fc, seed=11,
+                    n_clusters=None, polarization_variability=True,
+                    visibility=pg.StochasticSNS())
+for ue in users:
+    ch = sim.run(bs, ue)
+    print(f"{ue.name:10s} {ch.state:4s} loss {ch.loss_db[0]:6.1f} dB  "
+          f"DS {ch.rms_delay_spread() * 1e9:5.1f} ns  paths {ch.n_paths}")</code></pre>
+<pre class="out">indoor     O2I  loss  114.3 dB  DS 126.8 ns  paths 18
+car        NLOS loss  147.8 dB  DS  10.3 ns  paths 18
+pedestrian LOS  loss  100.5 dB  DS  17.5 ns  paths 16</pre>
+<h2 id="step-3">3. Rel-19 vs Rel-18 UMa tables at 15 GHz</h2>
+<pre><code class="language-python">for rel in (18, 19):
+    p = pg.get_scenario("UMa", release=rel).params("NLOS", 15.0, 300.0, 1.5, 25.0)
+    print(f"UMa NLOS Rel-{rel}: median DS {10 ** p.mu['DS'] * 1e9:5.0f} ns, "
+          f"ASD {10 ** p.mu['ASD']:4.1f} deg, ASA {10 ** p.mu['ASA']:4.1f} deg")</code></pre>
+<pre class="out">UMa NLOS Rel-18: median DS   302 ns, ASD 23.2 deg, ASA 57.9 deg
+UMa NLOS Rel-19: median DS   236 ns, ASD 12.3 deg, ASA 55.7 deg</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}release-19/">Release 19 and FR3</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/07_fr3_sma.py"><code>examples/07_fr3_sma.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-7.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.scenarios.tr38901/#SMa"><code>pg.scenarios.SMa</code></a> <a href="{{docs}}api/propagon.scenarios/"><code>pg.scenarios</code></a> <a href="{{docs}}api/propagon.xlmimo/#StochasticSNS"><code>pg.StochasticSNS</code></a></p>

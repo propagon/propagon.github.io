@@ -1,0 +1,90 @@
+<p class="crumb-mod"><code>from propagon.system import simulation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/simulation.py">propagon/system/simulation.py</a></p>
+<p>Slot-level system simulation (Propagon System module 3).</p>
+<p><a href="#SystemSimulation"><code>SystemSimulation</code></a> runs a network slot by slot in the downlink or the uplink: traffic arrives in per-user buffers; every cell schedules its users on resource block groups from delayed CSI; the link abstraction picks the MCS (with outer-loop link adaptation) and decides whether each transport block is received; failed blocks are retransmitted with chase combining.</p>
+<p>Physical layer per slot: the fast-fading MIMO channel of every user to its <code>n_links</code> strongest cells (serving cell first) at <code>samples_per_rbg</code> frequencies per RBG, from <a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a>; all other cells add their large-scale power when they transmit on that RBG. Downlink: eigen-beamforming on the dominant right singular vector from the CSI (no codebook quantization), one layer, equal power per PRB, interference from the precoders that the other cells actually use, MMSE-IRC receiver. Uplink: one UE antenna, open-loop power control of TS 38.213 V19.5.0 Clause 7.1.1 (P0, alpha, maximum power; no closed loop and no Delta_TF), MMSE-IRC over the BS ports.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SimulationResult"><code>SimulationResult</code></a></td><td>class · What a SystemSimulation run produced.</td></tr>
+<tr><td><a href="#SystemSimulation"><code>SystemSimulation</code></a></td><td>class · Slot-level simulation of one link direction.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SimulationResult" class="api-h"><span class="k">class</span>SimulationResult</h2>
+<div class="api-sig"><b>SimulationResult</b>(
+    direction: str,
+    n_slots: int,
+    slot_s: float,
+    serving: np.ndarray,
+    delivered_bits: np.ndarray,
+    served_slots: np.ndarray,
+    first_tx: np.ndarray,
+    first_nack: np.ndarray,
+    olla_db: np.ndarray,
+    tb: dict,
+    packets: dict | None,
+    rbg_use: np.ndarray,
+    slot_bits: np.ndarray,
+    config: dict = dict(),
+    grid: dict = dict(),
+    prb_use: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/simulation.py#L277">source</a></p>
+<p>What a <a href="#SystemSimulation"><code>SystemSimulation</code></a> run produced.</p>
+<p>Per user: <code>delivered_bits</code>, <code>served_slots</code>, <code>first_tx</code> and <code>first_nack</code> (initial transmissions and their failures), <code>olla_db</code> (final outer-loop offset), <code>serving</code>. Per transport block (first transmission): <code>tb</code> dict of arrays (<code>ue</code>, <code>cell</code>, <code>slot</code>, <code>mcs</code>, <code>tbs</code>, <code>n_prb</code>, <code>sinr_db</code> = effective SINR of the first transmission, <code>n_tx</code> = transmissions used, <code>ok</code>). Per packet: <code>packets</code> dict of arrays (<code>ue</code>, <code>t</code>, <code>bits</code>, <code>pdb</code>, <code>flow</code>, <code>done</code> = completion time or NaN, <code>dropped</code>, <code>drop_t</code> = time of the drop, <code>acked_bits</code> = bits delivered, also of packets not completed). Per cell: <code>rbg_use</code> and <code>prb_use</code> (fraction of RBGs, and of PRBs, used over the run; a cell that serves no user stays idle, which happens with few users per cell because users attach to the strongest cell, not the one they were dropped in). <code>slot_bits</code>: bits delivered in the network per slot. <code>grid</code>: for the cells in <code>record_cells</code>, the user of every RBG in every slot (n_slots, n_rbg), -1 = idle. <code>slot_s</code>, <code>n_slots</code>, <code>config</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SimulationResult.duration"><span class="k">property</span>duration</h3>
+
+<h3 class="api-m" id="SimulationResult.throughput_bps">throughput_bps</h3>
+<div class="api-sig"><b>throughput_bps</b>() -&gt; np.ndarray</div>
+<p>(U,) delivered bits per second over the run.</p>
+<h3 class="api-m" id="SimulationResult.initial_bler">initial_bler</h3>
+<div class="api-sig"><b>initial_bler</b>() -&gt; float</div>
+
+<h3 class="api-m" id="SimulationResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SystemSimulation" class="api-h"><span class="k">class</span>SystemSimulation</h2>
+<div class="api-sig"><b>SystemSimulation</b>(
+    lb: LinkBudget,
+    traffic: object = None,
+    scheduler: object = 'pf',
+    abstraction: LinkAbstraction | None = None,
+    direction: str = 'DL',
+    n_slots: int = 200,
+    scs: float | None = None,
+    n_prb: int | None = None,
+    rbg_config: int = 1,
+    samples_per_rbg: int = 2,
+    n_sites: int = 3,
+    n_links: int = 4,
+    ue_antenna: object = None,
+    ue_orientation: np.ndarray | None = None,
+    csi_delay: int = 4,
+    csi_interference: str = 'measured',
+    target_bler: float = 0.1,
+    olla_step_db: float = 0.5,
+    harq_max_tx: int = 4,
+    harq_rtt: int = 8,
+    drop_expired: bool = True,
+    p0_dbm: float = -90.0,
+    alpha: float = 0.8,
+    p_max_dbm: float = 23.0,
+    ul_interference_window: float = 20.0,
+    ul_phr: bool = True,
+    attach: str = 'channel',
+    record_cells: tuple = (),
+    seed: int | None = 0,
+    channel: NetworkChannel | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/simulation.py#L345">source</a></p>
+<p>Slot-level simulation of one link direction.</p>
+<p><code>lb</code>: link budget of the network and its users (serving cells, large-scale powers); <code>traffic</code>: a traffic model, a <a href="{{docs}}api/propagon.system.traffic/#Packets"><code>Packets</code></a> list or None (full buffer); <code>scheduler</code>: <code>"pf"</code>, <code>"rr"</code>, <code>"max-rate"</code> or a <a href="{{docs}}api/propagon.system.scheduler/#Scheduler"><code>Scheduler</code></a>; <code>abstraction</code>: a <a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction"><code>LinkAbstraction</code></a> (default <a href="{{docs}}api/propagon.system.abstraction/#MIESMAbstraction"><code>MIESMAbstraction</code></a>); <code>direction</code>: <code>"DL"</code> or <code>"UL"</code>; <code>n_slots</code>; <code>scs</code> (default 30 kHz below 10 GHz, else 120 kHz); <code>n_prb</code> (default 90 % of the bandwidth); <code>rbg_config</code> (TS 38.214 Table 5.1.2.2.1-1); <code>samples_per_rbg</code>; <code>n_sites</code> / <code>n_links</code>: sites and cells with explicit fast fading per user; <code>ue_antenna</code> (default two cross-polarized isotropic elements); <code>csi_delay</code> (slots); <code>csi_interference</code>: <code>"measured"</code> (the interference of the slot the CSI was measured in) or <code>"full"</code> (every cell transmitting); <code>target_bler</code>, <code>olla_step_db</code>; <code>harq_max_tx</code>, <code>harq_rtt</code> (slots); <code>drop_expired</code>: drop packets past their delay budget; uplink power control <code>p0_dbm</code>, <code>alpha</code>, <code>p_max_dbm</code>; <code>ul_interference_window</code>: slots over which the uplink CSI averages the measured interference; <code>ul_phr</code>: limit each uplink allocation to the PRBs the UE can fill at its open-loop power per PRB (power headroom); <code>attach</code>: <code>"channel"</code> (serving cell by the port-0 RSRP of the fast-fading channels, as in the TR 38.901 Table 7.8-2 calibration; the uplink path loss for power control comes from the same RSRP) or <code>"budget"</code> (keep the link budget's serving cells); <code>record_cells</code>: cells whose resource grid (user per RBG and slot) is kept in the result.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SystemSimulation.run">run</h3>
+<div class="api-sig"><b>run</b>() -&gt; SimulationResult</div>
+
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

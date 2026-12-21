@@ -1,0 +1,133 @@
+<p class="crumb-mod"><code>from propagon.system import ai_ran</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py">propagon/system/ai_ran.py</a></p>
+<p>AI-RAN: AI/ML beam management in the network (System 3.0, module 1, shipped with System 2.1).</p>
+<p>The gNB sweeps only a few of its beams (Set B) and a neural network predicts the best beam of the full codebook (Set A), as studied in 3GPP TR 38.843 V19.0.0 clause 6.3 (Rel-18/19 AI/ML for the NR air interface):</p>
+<ul><li>BM-Case1, spatial-domain DL Tx beam prediction: the L1-RSRPs of the Set B beams (each with its best UE Rx beam) of one measurement in, the Top-1 beam of Set A out (<a href="#bm_case1"><code>bm_case1</code></a>);</li><li>BM-Case2, time-domain prediction: the L1-RSRPs of <code>instances</code> past measurements of Set B in, the Top-1 beam of Set A <code>horizon</code> measurement periods later out (<a href="#bm_case2"><code>bm_case2</code></a>).</li></ul>
+<p>The channels are the TR 38.843 Table 6.3.1-1 beam datasets of <a href="{{docs}}api/propagon.ai.datasets/#beam_dataset"><code>propagon.ai.beam_dataset</code></a> (dense urban macro at 30 GHz, 200 m, 32 Tx beams of a 4 x 8 cross-polarized panel, 8 Rx beams on two UE panels, 40 dBm over 80 MHz), with optional L1-RSRP reporting resolution (<code>quantize_db</code>) and measurement error (<code>error_db</code>). The model (<a href="#BeamPredictor"><code>BeamPredictor</code></a>) is a small multilayer perceptron in NumPy (the layers of <a href="{{docs}}api/propagon.link.nn/"><code>propagon.link.nn</code></a>, Adam, softmax cross-entropy over the Set A beams: option 1a of the report, "Top-1 beam probabilities"). The KPIs are those of TR 38.843 clause 6.3.1 (<a href="{{docs}}api/propagon.ai.datasets/#beam_metrics"><code>propagon.ai.beam_metrics</code></a>): Top-1 and Top-2/1 accuracy against the genie-aided Top-1 Tx beam (option A), the average L1-RSRP difference of the Top-1 predicted beam, the RS overhead reduction 1 - N/M, and the same KPIs of the non-AI baseline (option 2: the best beam inside Set B; BM-Case2: the best beam of the last measurement). <a href="#compare_38843"><code>compare_38843</code></a> puts them next to every company's result in the report's evaluation workbooks for the same Set A / Set B sizes (<a href="#reference_38843"><code>reference_38843</code></a>, <code>propagon/data/ai_bm_38843.json</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BeamPredictor"><code>BeamPredictor</code></a></td><td>class · Multilayer perceptron from Set B L1-RSRPs to Set A beam scores.</td></tr>
+<tr><td><a href="#BeamResult"><code>BeamResult</code></a></td><td>class · KPIs of one beam prediction evaluation: ai and nonai (dicts of beam_metrics: top1, top2/1, rsrp_diff_db), rs_overhead_reduction (1 - N/M), sizes and config.</td></tr>
+<tr><td><a href="#set_b_beams"><code>set_b_beams</code></a></td><td>A fixed Set B of n beams of the (zenith x azimuth) grid of Set A, spread evenly: 16 = every other azimuth at every zenith, 8 = every other azimuth at every other zenith (the default of beam_dataset), 4 = every fourth …</td></tr>
+<tr><td><a href="#beam_features"><code>beam_features</code></a></td><td>L1-RSRPs (dB) of the Set B beams, each with its best Rx beam, from rsrp_dbm (..., tx beams, rx beams), with a Gaussian measurement error (dB) and the reporting resolution; clipped at floor_dbm.</td></tr>
+<tr><td><a href="#bm_case1"><code>bm_case1</code></a></td><td>BM-Case1 spatial Tx beam prediction from set_b of the 32 beams (set_b_beams): datasets of n_train and n_test static UEs (80 % indoor, TR 38.843 Table 6.3.1-1) in chunks of chunk UEs with their own seeds (processes in …</td></tr>
+<tr><td><a href="#bm_case2"><code>bm_case2</code></a></td><td>BM-Case2 time-domain Tx beam prediction: outdoor UEs on TR 38.843 trajectories at speed_kmh, one measurement of Set B every period s; instances past measurements in, the Top-1 Set A beam horizon periods after the last …</td></tr>
+<tr><td><a href="#reference_38843"><code>reference_38843</code></a></td><td>Spread of the companies' Top-1, Top-2/1 and L1-RSRP difference of the TR 38.843 workbooks for one case and Set A / Set B size: dict of {kpi: dict(min, median, max, n)} and the rows.</td></tr>
+<tr><td><a href="#compare_38843"><code>compare_38843</code></a></td><td>Propagon's KPIs next to the companies' spread for the same case and Set A / Set B sizes: one row per KPI with value, min, median, max, n and within.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BeamPredictor" class="api-h"><span class="k">class</span>BeamPredictor</h2>
+<div class="api-sig"><b>BeamPredictor</b>(
+    n_in: int,
+    n_out: int,
+    hidden: tuple = (256, 256),
+    seed: int = 0,
+    history: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L94">source</a></p>
+<p>Multilayer perceptron from Set B L1-RSRPs to Set A beam scores.</p>
+<p><code>n_in</code>: inputs per sample (Set B size x measurements), <code>n_out</code>: Set A size, <code>hidden</code>: widths of the hidden layers (ReLU).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BeamPredictor.n_params"><span class="k">property</span>n_params</h3>
+
+<h3 class="api-m" id="BeamPredictor.scores">scores</h3>
+<div class="api-sig"><b>scores</b>(x, batch: int = 4096) -&gt; np.ndarray</div>
+<p>Logits (N, n_out) for raw Set B L1-RSRPs <code>x</code> (N, n_in) in dBm.</p>
+<h3 class="api-m" id="BeamPredictor.fit">fit</h3>
+<div class="api-sig"><b>fit</b>(x, y, epochs: int = 30, batch: int = 256, lr: float = 0.002, x_val=None, y_val=None)</div>
+<p>Train on raw L1-RSRPs <code>x</code> (N, n_in) and Top-1 Set A beams <code>y</code> (N,) with softmax cross-entropy and Adam (cosine learning-rate decay); keeps the epoch losses and validation Top-1 in <code>history</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="BeamResult" class="api-h"><span class="k">class</span>BeamResult</h2>
+<div class="api-sig"><b>BeamResult</b>(
+    case: str,
+    set_a: int,
+    set_b: int,
+    ai: dict,
+    nonai: dict,
+    rs_overhead_reduction: float,
+    n_train: int,
+    n_test: int,
+    n_params: int,
+    config: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L161">source</a></p>
+<p>KPIs of one beam prediction evaluation: <code>ai</code> and <code>nonai</code> (dicts of <a href="{{docs}}api/propagon.ai.datasets/#beam_metrics"><code>propagon.ai.beam_metrics</code></a>: <code>top1</code>, <code>top2/1</code>, <code>rsrp_diff_db</code>), <code>rs_overhead_reduction</code> (1 - N/M), sizes and <code>config</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="BeamResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="set_b_beams" class="api-h"><span class="k">def</span>set_b_beams</h2>
+<div class="api-sig"><b>set_b_beams</b>(n: int, n_az: int = 8, n_zen: int = 4) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L56">source</a></p>
+<p>A fixed Set B of <code>n</code> beams of the (zenith x azimuth) grid of Set A, spread evenly: 16 = every other azimuth at every zenith, 8 = every other azimuth at every other zenith (the default of <a href="{{docs}}api/propagon.ai.datasets/#beam_dataset"><code>propagon.ai.beam_dataset</code></a>), 4 = every fourth azimuth (offset by one) at every other zenith, 2 = two azimuths at the two middle zeniths.</p>
+</div>
+<div class="api-obj">
+<h2 id="beam_features" class="api-h"><span class="k">def</span>beam_features</h2>
+<div class="api-sig"><b>beam_features</b>(
+    rsrp_dbm,
+    set_b,
+    quantize_db: float | None = 1.0,
+    error_db: float = 0.0,
+    rng=None,
+    floor_dbm: float = -140.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L72">source</a></p>
+<p>L1-RSRPs (dB) of the Set B beams, each with its best Rx beam, from <code>rsrp_dbm</code> (..., tx beams, rx beams), with a Gaussian measurement error (dB) and the reporting resolution; clipped at <code>floor_dbm</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="bm_case1" class="api-h"><span class="k">def</span>bm_case1</h2>
+<div class="api-sig"><b>bm_case1</b>(
+    n_train: int = 20000,
+    n_test: int = 5000,
+    set_b: int = 8,
+    quantize_db: float | None = 1.0,
+    error_db: float = 0.0,
+    hidden=(256, 256),
+    epochs: int = 30,
+    seed: int = 1,
+    processes: int = 1,
+    chunk: int = 2500,
+    data=None
+) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L207">source</a></p>
+<p>BM-Case1 spatial Tx beam prediction from <code>set_b</code> of the 32 beams (<a href="#set_b_beams"><code>set_b_beams</code></a>): datasets of <code>n_train</code> and <code>n_test</code> static UEs (80 % indoor, TR 38.843 Table 6.3.1-1) in chunks of <code>chunk</code> UEs with their own seeds (<code>processes</code> in parallel), or <code>data</code> = (train rsrp, test rsrp) arrays. Returns (<a href="#BeamResult"><code>BeamResult</code></a>, <a href="#BeamPredictor"><code>BeamPredictor</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="bm_case2" class="api-h"><span class="k">def</span>bm_case2</h2>
+<div class="api-sig"><b>bm_case2</b>(
+    n_train_ue: int = 4000,
+    n_test_ue: int = 1000,
+    set_b: int = 32,
+    instances: int = 4,
+    horizon: int = 1,
+    period: float = 0.08,
+    speed_kmh: float = 30.0,
+    quantize_db: float | None = 1.0,
+    error_db: float = 0.0,
+    hidden=(256, 256),
+    epochs: int = 30,
+    seed: int = 1,
+    processes: int = 1,
+    chunk: int = 500,
+    data=None
+) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L244">source</a></p>
+<p>BM-Case2 time-domain Tx beam prediction: outdoor UEs on TR 38.843 trajectories at <code>speed_kmh</code>, one measurement of Set B every <code>period</code> s; <code>instances</code> past measurements in, the Top-1 Set A beam <code>horizon</code> periods after the last one out (every window of every trajectory is a sample). Returns (<a href="#BeamResult"><code>BeamResult</code></a>, <a href="#BeamPredictor"><code>BeamPredictor</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_38843" class="api-h"><span class="k">def</span>reference_38843</h2>
+<div class="api-sig"><b>reference_38843</b>(case: str = 'BM-Case1', set_a: int = 32, set_b: int | None = 8) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L294">source</a></p>
+<p>Spread of the companies' Top-1, Top-2/1 and L1-RSRP difference of the TR 38.843 workbooks for one case and Set A / Set B size: dict of {kpi: dict(min, median, max, n)} and the rows.</p>
+</div>
+<div class="api-obj">
+<h2 id="compare_38843" class="api-h"><span class="k">def</span>compare_38843</h2>
+<div class="api-sig"><b>compare_38843</b>(res: BeamResult) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ai_ran.py#L311">source</a></p>
+<p>Propagon's KPIs next to the companies' spread for the same case and Set A / Set B sizes: one row per KPI with <code>value</code>, <code>min</code>, <code>median</code>, <code>max</code>, <code>n</code> and <code>within</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

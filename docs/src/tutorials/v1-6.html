@@ -1,0 +1,68 @@
+<p class="lead-s">Antenna toolbox: pattern-based arrays, generators, operations, QDANT files.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 8 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.6 added</h2>
+<ul><li>New <code>propagon.arrayant</code> with <code>PatternArray</code>: complex theta/phi field patterns on an elevation x azimuth grid (shared or per element), element positions anywhere in 3-D, a complex element-to-port coupling matrix, linear or SLERP interpolation. Works as <code>Transmitter(array=)</code> / <code>Receiver(array=)</code> like the analytic <code>AntennaArray</code> (sampled analytic arrays give the same channel to 1e-5).</li><li>19 generators (<code>arrayant.generate</code>): omni, short and half-wave dipoles, patch, custom (half-power widths and rear gain), parametric, multi (stacked elements with electrical tilt), 3gpp-macro (TR 36.814 Table A.2.1.1-2), 3gpp-3d (TR 36.873 with the six polarization/K options), 3gpp-mmw (TR 38.901 multi-panel), parabolic (circular aperture, V/H/LHCP/RHCP/dual), xpol, LHCP/RHCP/dual circular crossed dipoles, ula2/4/8.</li><li>Operations: <code>rotate</code> (pattern and polarization, pattern only, polarization only), <code>combine</code> (virtual port patterns), <code>append</code>, <code>sub_array</code>, <code>copy_element</code>, <code>set_grid</code>, <code>normalize_gain</code>, <code>gain_dbi</code>, <code>directivity_dbi</code>, <code>beamwidth</code>, <code>import_pattern</code> for measured patterns, <code>from_array</code> for analytic arrays.</li><li>QDANT XML antenna files: <code>read_qdant</code> / <code>write_qdant</code> (several arrays per file, layout, coupling, namespaces with or without prefix).</li><li>Example 16, tests (<code>tests/test_arrayant.py</code>), parity checklist: 118 present, 57 partial, 104 missing (52.5 %).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import tempfile
+from pathlib import Path
+
+import numpy as np
+
+import propagon as pg
+from propagon import arrayant as aa
+
+print("element            ports  directivity  HPBW az/el")
+for kind, kw in [("half-wave-dipole", {}), ("patch", {}), ("3gpp-macro", {}),
+                 ("custom", dict(hpbw_az_deg=40, hpbw_el_deg=20, rear_gain=0.001)),
+                 ("parabolic", dict(radius_m=0.15, fc=20e9))]:
+    a = aa.generate(kind, **kw)
+    bw = a.beamwidth()
+    print(f"{kind:18s} {a.n_ports:5d}  {a.directivity_dbi()[0]:6.2f} dBi   "
+          f"{bw['azimuth']:5.1f} / {bw['elevation']:5.1f} deg")</code></pre>
+<pre class="out">element            ports  directivity  HPBW az/el
+half-wave-dipole       1    2.15 dBi   360.0 /  78.1 deg
+patch                  1    7.51 dBi    90.0 /  90.0 deg
+3gpp-macro             1   16.55 dBi    70.1 /  10.0 deg
+custom                 1   16.45 dBi    40.0 /  20.0 deg
+parabolic              1   34.64 dBi     2.9 /   2.9 deg</pre>
+<h2 id="step-2">2. TR 38.901 multi-panel array with column sub-arrays (K = M) and 6 deg tilt</h2>
+<pre><code class="language-python">bs = aa.generate("3gpp-mmw", M=4, N=4, fc=28e9, pol=6, tilt_deg=6, Mg=1, Ng=2, res_deg=1)
+print(f"\n3gpp-mmw: {bs.n_elements} elements, {bs.n_ports} ports, "
+      f"port 1 points to elevation {bs.combine().beamwidth(0)['pointing'][1]:.1f} deg")</code></pre>
+<pre class="out">3gpp-mmw: 64 elements, 16 ports, port 1 points to elevation -5.0 deg</pre>
+<h2 id="step-3">3. Circularly polarized link, both ends facing each other</h2>
+<pre><code class="language-python">cp = aa.generate("lhcp-rhcp-dipole", fc=3.5e9)
+tx = pg.Transmitter([0, 0, 10], array=cp)
+rx = pg.Receiver(track=pg.Track(np.array([[100.0, 0, 10]]), np.zeros(1), np.array([[180.0, 0, 0]])),
+                 array=cp)
+h = pg.Simulation("Freespace", fc=3.5e9).run(tx, rx).coeff[0].sum(-1)
+print("LHCP/RHCP link power (dB):\n", np.round(20 * np.log10(np.abs(h) + 1e-30), 1))</code></pre>
+<pre class="out">LHCP/RHCP link power (dB):
+ [[ -79.8 -600. ]
+ [-600.   -79.8]]</pre>
+<h2 id="step-4">4. Operations</h2>
+<p>Rotate, append, sub-array, QDANT round trip.</p>
+<pre><code class="language-python">patch = aa.generate("patch", fc=3.5e9)
+four = patch.rotate(z_deg=0).append(patch.rotate(z_deg=90)).append(patch.rotate(z_deg=180)) \
+    .append(patch.rotate(z_deg=-90))
+print("\nfour patches, pointing azimuths:",
+      [round(four.sub_array([i]).beamwidth()["pointing"][0]) for i in range(4)])
+f = Path(tempfile.gettempdir()) / "four_patches.qdant"
+pg.write_qdant(f, four.set_grid(res_deg=5))
+back, _ = pg.read_qdant(f)
+print(f"QDANT round trip: {back[0].n_elements} elements, {f.stat().st_size // 1024} kB")</code></pre>
+<pre class="out">four patches, pointing azimuths: [0, 90, -180, -90]
+QDANT round trip: 4 elements, 208 kB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}antenna-toolbox/">Antenna toolbox</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/16_antenna_toolbox.py"><code>examples/16_antenna_toolbox.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-6.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.arrayant/#generate"><code>aa.generate</code></a> <a href="{{docs}}api/propagon.arrayant/"><code>aa</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.arrayant/#write_qdant"><code>pg.write_qdant</code></a> <a href="{{docs}}api/propagon.arrayant/#read_qdant"><code>pg.read_qdant</code></a></p>

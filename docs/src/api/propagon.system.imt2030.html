@@ -1,0 +1,89 @@
+<p class="crumb-mod"><code>from propagon.system import imt2030</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py">propagon/system/imt2030.py</a></p>
+<p>Propagon System IMT-2030 (6G) evaluation: the 6G requirements of 3GPP TR 38.914 and a scorecard of Propagon networks against them.</p>
+<p>System 3.0, module 4 (System 3.0.0).</p>
+<p>TR 38.914 V20.1.0 (Release 20, "Study on 6G scenarios and requirements") holds the technical performance requirements that 3GPP takes from the ITU-R draft Report M.[IMT-2030.TECH PERF REQ] (not published), plus 3GPP-internal ones, and the 6G deployment scenarios. <a href="#requirements"><code>requirements</code></a> and <a href="#scenario_38914"><code>scenario_38914</code></a> read them from <code>data/imt2030_38914.json</code> (built from the report by <code>tools/extract_38914.py</code>, with the NR peak-rate constants of TS 38.306).</p>
+<p>The ITU-R evaluation guideline M.[IMT-2030.EVAL] is not public, so the system-level evaluation keeps the IMT-2020 method (Report ITU-R M.2412 as in <a href="{{docs}}api/propagon.system.imt2020_se/"><code>propagon.system.imt2020_se</code></a>: full buffer, multi-user MIMO from SRS, the same normalization and overhead) and the TR 38.914 layouts, which are the IMT-2020 ones (indoor hotspot 12 TRxPs on 120 m x 50 m, dense urban ISD 200 m, rural ISD 1732 m), with 6G carriers and arrays (<code>IMT2030_CASES</code>). <a href="#peak_rate"><code>peak_rate</code></a> is the TS 38.306 max data rate formula; <a href="#derived_kpis"><code>derived_kpis</code></a> turns spectral efficiencies into the 5th percentile user data rate and the area traffic capacity of TR 38.914 clauses 5.1.3 and 5.1.6; <a href="#sensing_check"><code>sensing_check</code></a> compares sensing results (System 2.0, TR 38.765) with the IMT-2030 sensing requirements; and <a href="#scorecard"><code>scorecard</code></a> collects everything into one table of requirement, Propagon value and whether it is met.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#requirements"><code>requirements</code></a></td><td>The TR 38.914 clause 5.1 requirements (see tools/extract_38914.py): average_se / p5_se {scenario: {dl, ul}} (bit/s/Hz/TRxP, bit/s/Hz), p5_user_data_rate_mbps, peak_data_rate_gbps, peak_se, area_traffic_capacity_mbps_m2, …</td></tr>
+<tr><td><a href="#scenario_38914"><code>scenario_38914</code></a></td><td>The attributes of a TR 38.914 clause 4 deployment scenario (e.g. "Attributes for dense urban", or any unique part of the caption, case-insensitive) as {attribute: [lines]}.</td></tr>
+<tr><td><a href="#evaluate_imt2030"><code>evaluate_imt2030</code></a></td><td>System-level evaluation of an IMT2030_CASES case (or a case dict of the same form) by evaluate_se (keywords go there, e.g. drops, n_slots, seed, mu_max_rank). Returns its SEResult.</td></tr>
+<tr><td><a href="#peak_rate"><code>peak_rate</code></a></td><td>Peak data rate and peak spectral efficiency by the TS 38.306 clause 4.1.2 formula: n_carriers carriers of bandwidth_hz with layers layers, modulation order qm (10 = 1024QAM), R_max = 948/1024, the TS 38.306 overhead of …</td></tr>
+<tr><td><a href="#derived_kpis"><code>derived_kpis</code></a></td><td>TR 38.914 clause 5.1.3 (5th percentile user data rate = W x 5 % SE, one band and one layer) and 5.1.6 (area traffic capacity = rho x W x average SE) for an aggregated bandwidth agg_bandwidth (Hz) and a TRxP density …</td></tr>
+<tr><td><a href="#sensing_check"><code>sensing_check</code></a></td><td>A sensing result (summary of a System 2.0 SensingSimulation run: missed_detection, false_alarm_1, horizontal_90, vertical_90, velocity_90) against the IMT-2030 sensing requirements of TR 38.914 Table 5.1.17-1 for …</td></tr>
+<tr><td><a href="#relative_energy"><code>relative_energy</code></a></td><td>IMT-2030 energy efficiency (TR 38.914 clause 5.1.15): the energy used at each load level relative to a fully loaded reference. load_power {label: mean BS power} and full_power in the same unit.</td></tr>
+<tr><td><a href="#scorecard"><code>scorecard</code></a></td><td>One row per requirement: kpi, scenario, requirement, value, met (None when the requirement has no threshold), and case.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="requirements" class="api-h"><span class="k">def</span>requirements</h2>
+<div class="api-sig"><b>requirements</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L56">source</a></p>
+<p>The TR 38.914 clause 5.1 requirements (see <code>tools/extract_38914.py</code>): <code>average_se</code> / <code>p5_se</code> {scenario: {dl, ul}} (bit/s/Hz/TRxP, bit/s/Hz), <code>p5_user_data_rate_mbps</code>, <code>peak_data_rate_gbps</code>, <code>peak_se</code>, <code>area_traffic_capacity_mbps_m2</code>, <code>user_plane_latency_ms</code>, <code>control_plane_latency_ms</code>, <code>connection_density_per_km2</code>, <code>reliability</code>, <code>mobility</code>, <code>positioning_h90_m</code>, <code>sensing</code>, <code>composite</code>, <code>bandwidth_mhz</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="scenario_38914" class="api-h"><span class="k">def</span>scenario_38914</h2>
+<div class="api-sig"><b>scenario_38914</b>(name: str) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L67">source</a></p>
+<p>The attributes of a TR 38.914 clause 4 deployment scenario (e.g. <code>"Attributes for dense urban"</code>, or any unique part of the caption, case-insensitive) as {attribute: [lines]}.</p>
+</div>
+<div class="api-obj">
+<h2 id="evaluate_imt2030" class="api-h"><span class="k">def</span>evaluate_imt2030</h2>
+<div class="api-sig"><b>evaluate_imt2030</b>(case: str = 'DenseUrban-7GHz-128T', **kw)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L109">source</a></p>
+<p>System-level evaluation of an <code>IMT2030_CASES</code> case (or a case dict of the same form) by <a href="{{docs}}api/propagon.system.imt2020_se/#evaluate_se"><code>evaluate_se</code></a> (keywords go there, e.g. <code>drops</code>, <code>n_slots</code>, <code>seed</code>, <code>mu_max_rank</code>). Returns its <a href="{{docs}}api/propagon.system.imt2020_se/#SEResult"><code>SEResult</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="peak_rate" class="api-h"><span class="k">def</span>peak_rate</h2>
+<div class="api-sig"><b>peak_rate</b>(
+    layers: int = 8,
+    qm: int = 10,
+    bandwidth_hz: float = 100000000.0,
+    scs_hz: float = 30000.0,
+    direction: str = 'DL',
+    fr: str = 'FR1',
+    scaling: float = 1.0,
+    n_carriers: int = 1
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L124">source</a></p>
+<p>Peak data rate and peak spectral efficiency by the TS 38.306 clause 4.1.2 formula: <code>n_carriers</code> carriers of <code>bandwidth_hz</code> with <code>layers</code> layers, modulation order <code>qm</code> (10 = 1024QAM), R_max = 948/1024, the TS 38.306 overhead of <code>fr</code> / <code>direction</code> and N_PRB of TS 38.104 Tables 5.3.2-1/-2. Returns rate (Gbit/s), peak SE (bit/s/Hz over the aggregated bandwidth) and the inputs.</p>
+</div>
+<div class="api-obj">
+<h2 id="derived_kpis" class="api-h"><span class="k">def</span>derived_kpis</h2>
+<div class="api-sig"><b>derived_kpis</b>(
+    avg_se: float,
+    p5_se: float,
+    agg_bandwidth: float,
+    trxp_per_m2: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L144">source</a></p>
+<p>TR 38.914 clause 5.1.3 (5th percentile user data rate = W x 5 % SE, one band and one layer) and 5.1.6 (area traffic capacity = rho x W x average SE) for an aggregated bandwidth <code>agg_bandwidth</code> (Hz) and a TRxP density <code>trxp_per_m2</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sensing_check" class="api-h"><span class="k">def</span>sensing_check</h2>
+<div class="api-sig"><b>sensing_check</b>(summary: dict, scenario: str = 'Urban Macro') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L166">source</a></p>
+<p>A sensing result (<code>summary</code> of a System 2.0 <a href="{{docs}}api/propagon.system.sensing/#SensingSimulation"><code>SensingSimulation</code></a> run: <code>missed_detection</code>, <code>false_alarm_1</code>, <code>horizontal_90</code>, <code>vertical_90</code>, <code>velocity_90</code>) against the IMT-2030 sensing requirements of TR 38.914 Table 5.1.17-1 for <code>scenario</code> (<code>"Urban Macro"</code> or <code>"Indoor Factory"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="relative_energy" class="api-h"><span class="k">def</span>relative_energy</h2>
+<div class="api-sig"><b>relative_energy</b>(load_power: dict, full_power: float) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L191">source</a></p>
+<p>IMT-2030 energy efficiency (TR 38.914 clause 5.1.15): the energy used at each load level relative to a fully loaded reference. <code>load_power</code> {label: mean BS power} and <code>full_power</code> in the same unit.</p>
+</div>
+<div class="api-obj">
+<h2 id="scorecard" class="api-h"><span class="k">def</span>scorecard</h2>
+<div class="api-sig"><b>scorecard</b>(
+    se: dict | None = None,
+    peak: dict | None = None,
+    sensing: dict | None = None,
+    energy: dict | None = None
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2030.py#L198">source</a></p>
+<p>One row per requirement: <code>kpi</code>, <code>scenario</code>, <code>requirement</code>, <code>value</code>, <code>met</code> (None when the requirement has no threshold), and <code>case</code>. <code>se</code>: {case name: dict(avg, p5)} of <code>IMT2030_CASES</code> results; <code>peak</code>: {"DL": peak_rate(...), "UL": ...}; <code>sensing</code>: a <a href="#sensing_check"><code>sensing_check</code></a> result; <code>energy</code>: a <a href="#relative_energy"><code>relative_energy</code></a> result.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SCENARIO_NAMES"><td><code>SCENARIO_NAMES</code></td><td><code>{'InH': 'Indoor Hotspot', 'DenseUrban': 'Dense Urban', 'Rural': 'Rural'}</code></td></tr>
+<tr id="IMT2030_CASES"><td><code>IMT2030_CASES</code></td><td><code>{'InH-7GHz-64T': _case('InH-A-12-32T', name='InH-7GHz-64T', fc=7000000000.0, bs=(4, 8, ...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

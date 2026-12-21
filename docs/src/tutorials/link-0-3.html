@@ -1,0 +1,98 @@
+<p class="lead-s">Propagon Link, module 3: reference signals and scrambling (TS 38.211 Clauses 5.2, 6.4.1, 7.4.1).</p>
+<p>1. A PDSCH slot with two layers: DM-RS, PT-RS and a 4-port CSI-RS the data is rate-matched around, drawn as a map of one PRB, with the overhead and the TBS it leaves. 2. DM-RS ports of every configuration are orthogonal (CDM in frequency and time). 3. SRS frequency hopping over 10 slots, and the PAPR of low-PAPR (Zadoff-Chu) sequences next to Gold QPSK sequences on the same comb. 4. The coded link with reference-signal overhead and scrambling.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 1 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 0.3 added</h2>
+<ul><li>Sequences (TS 38.211 5.2): <code>gold_sequence</code> for one or many c_init (whole blocks of bits per step; equal to the bit-by-bit recursion), <code>qpsk_sequence</code>, <code>low_papr_base</code> / <code>low_papr_sequence</code> (type 1: Zadoff-Chu from 36 subcarriers, the length-30 formula and Tables 5.2.2.2-1..4 below).</li><li>Scrambling (6.3.1.1, 7.3.1.1): <code>scrambling_cinit</code> (incl. msgA PUSCH), <code>scramble</code>, <code>descramble</code> (LLRs).</li><li>DM-RS (7.4.1.1, 6.4.1.1 without transform precoding): <code>DMRSConfig</code> (types 1 and 2, basic or enhanced, single or double symbol, additional positions, type A position, scrambling IDs, n_SCID, per-CDM-group scrambling), <code>dmrs_positions</code>, <code>dmrs_cinit</code>, <code>dmrs_parameters</code>, <code>supported_ports</code>.</li><li>PT-RS (7.4.1.2, TS 38.214 5.1.6.3): <code>PTRSConfig</code>, <code>ptrs_symbols</code>, <code>ptrs_density</code>.</li><li><code>SharedChannel</code> and <code>slot_grid</code>: a PDSCH or PUSCH slot with its DM-RS, PT-RS and data REs, power ratios of TS 38.214 Tables 4.1-1, 4.1-2, 4.1-2A and 6.2.2-1, N_DMRS^PRB and the TBS, rate matching around reserved REs, mapping k first then l, scrambling c_init. Up to 8 PDSCH layers (two codewords from 5 layers, <code>codeword_layers</code> per Table 7.3.1.3-1, one TBS per codeword) and 4 PUSCH layers.</li><li>CSI-RS (7.4.1.5): <code>CSIRSConfig</code> and <code>csi_rs</code> for rows 1 to 18 (NZP and ZP, densities 3, 1 and 0.5).</li><li>SRS (6.4.1.4): <code>SRSConfig</code> and <code>srs</code> (1 to 8 ports, combs 2, 4, 8, cyclic shifts, Table 6.4.1.4.3-1 bandwidths, frequency hopping, group / sequence hopping, repetition, periodicity).</li><li><code>Carrier(n_start=...)</code>: N_grid^start, so sequence values follow common resource block 0.</li><li><code>run_coded(pdsch=..., cell_id=...)</code>: DM-RS and PT-RS overhead in every slot, TBS with N_DMRS^PRB, scrambled codewords.</li><li>Tables: <code>tools/extract_38211_rs_tables.py</code> writes <code>propagon/link/data/ts38211_rs.json</code> from 38211-j50.docx and 38214-j50.docx.</li></ul>
+<p>And 2 more changes in the release notes.</p>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)                       # 51 RB</code></pre>
+<h2 id="step-2">2. A PDSCH slot</h2>
+<pre><code class="language-python">pdsch = L.SharedChannel(start_symbol=2, n_symbols=12, ports=(0, 1),
+                        dmrs=L.DMRSConfig(config_type=1, additional_position=1),
+                        ptrs=L.PTRSConfig(time_density=2, frequency_density=2), rnti=0x4601)
+csi = L.csi_rs(c, L.CSIRSConfig(row=4, bitmap="001", l0=13, scrambling_id=1))
+g = L.slot_grid(c, pdsch, slot=3, cell_id=1, reserved=csi.re)
+kinds = g.kinds()
+kinds[csi.re] = 6
+mark = {0: ".", 1: "d", 2: "0", 3: "1", 4: "2", 5: "P", 6: "C"}
+print("PRB 0 (rows: subcarrier 11..0, columns: symbol 0..13; d data, 0/1 DM-RS CDM group, P PT-RS, C CSI-RS)")
+for k in range(11, -1, -1):
+    print(f"  {k:2d} " + "".join(mark[int(x)] for x in kinds[k]))
+alloc = c.n_rb * 12 * 12
+print(f"DM-RS symbols {g.dmrs_symbols}, PT-RS symbols {g.ptrs_symbols}, N_DMRS^PRB = {g.n_dmrs_prb}, "
+      f"beta_DMRS = {g.beta_dmrs:.3f}, beta_PTRS = {g.beta_ptrs:.3f}")
+print(f"data REs {g.n_data_re} of {alloc} ({100 * (1 - g.n_data_re / alloc):.1f} % reference-signal overhead)")
+qm, R = L.mcs(20)
+print(f"TBS at MCS 20, 2 layers: {g.tbs(qm, R)} bits (no DM-RS overhead would give "
+      f"{L.transport_block_size(qm, R, c.n_rb, n_symb=12, n_dmrs_prb=0, n_layers=2)})")</code></pre>
+<pre class="out">PRB 0 (rows: subcarrier 11..0, columns: symbol 0..13; d data, 0/1 DM-RS CDM group, P PT-RS, C CSI-RS)
+  11 ..1dddddddd1dd
+  10 ..0dddddddd0dd
+   9 ..1dddddddd1dd
+   8 ..0dddddddd0dd
+   7 ..1dddddddd1dd
+   6 ..0dddddddd0dd
+   5 ..1dddddddd1dd
+   4 ..0dddddddd0dd
+   3 ..1dddddddd1dC
+   2 ..0dddddddd0dC
+   1 ..1dddddddd1dC
+   0 ..0dPdPdPdP0dC
+DM-RS symbols [2, 11], PT-RS symbols [4, 6, 8, 10, 13], N_DMRS^PRB = 24, beta_DMRS = 1.413, beta_PTRS = 1.413
+data REs 5812 of 7344 (20.9 % reference-signal overhead)
+TBS at MCS 20, 2 layers: 40976 bits (no DM-RS overhead would give 49176)</pre>
+<h2 id="step-3">3. Port orthogonality</h2>
+<pre><code class="language-python">for cfg, ports in ((L.DMRSConfig(length=2), range(8)), (L.DMRSConfig(config_type=2, length=2), range(12)),
+                   (L.DMRSConfig(config_type=2, length=2, enhanced=True), range(24))):
+    d = L.slot_grid(c, L.SharedChannel(ports=tuple(ports), dmrs=cfg)).dmrs.reshape(len(ports), -1)
+    gram = np.abs(d @ d.conj().T)
+    print(f"type {cfg.config_type}{' enhanced' if cfg.enhanced else ''}, {len(ports)} ports: largest cross-correlation "
+          f"{np.max(gram - np.diag(np.diag(gram))) / gram[0, 0]:.1e}")</code></pre>
+<pre class="out">type 1, 8 ports: largest cross-correlation 2.3e-18
+type 2, 12 ports: largest cross-correlation 4.8e-18
+type 2 enhanced, 24 ports: largest cross-correlation 4.8e-18</pre>
+<h2 id="step-4">4. SRS hopping and PAPR</h2>
+<pre><code class="language-python">cfg = L.SRSConfig(c_srs=11, b_srs=2, b_hop=0, periodicity=1, hopping="groupHopping", sequence_id=7)
+print("SRS start RB per slot:", [L.srs(c, cfg, slot=n).k0[0][0] // 12 for n in range(10)])
+rng = np.random.default_rng(1)
+papr = {"low-PAPR": [], "Gold QPSK": []}
+for t in range(200):
+    for name, values in papr.items():
+        grid = np.zeros((1, c.n_sc, 14), complex)
+        if name == "low-PAPR":
+            grid[0, 0:480:2, 0] = L.low_papr_sequence(int(rng.integers(30)), 0, 240, 2 * np.pi * rng.integers(8) / 8)
+        else:
+            grid[0, 0:480:2, 0] = L.qpsk_sequence(int(rng.integers(2 ** 31)), 240)
+        x = L.ofdm_modulate(grid, c)[0, c.cp_lengths(1)[0]:c.cp_lengths(1)[0] + c.nfft]
+        values.append(10 * np.log10(np.max(np.abs(x) ** 2) / np.mean(np.abs(x) ** 2)))
+for name, v in papr.items():
+    print(f"  PAPR of a 240-subcarrier comb, {name}: median {np.median(v):.1f} dB, 99 % {np.percentile(v, 99):.1f} dB")</code></pre>
+<pre class="out">SRS start RB per slot: [0, 20, 8, 28, 16, 36, 4, 24, 12, 32]
+  PAPR of a 240-subcarrier comb, low-PAPR: median 4.0 dB, 99 % 6.3 dB
+  PAPR of a 240-subcarrier comb, Gold QPSK: median 8.1 dB, 99 % 10.0 dB</pre>
+<h2 id="step-5">5. Coded link with reference signals</h2>
+<pre><code class="language-python">for ch in (None, L.SharedChannel(start_symbol=2, ptrs=L.PTRSConfig())):
+    r = L.run_coded(c, 15, "qam64", [8.0], pdsch=ch, n_blocks=20, rng=2)
+    print(f"{'no reference signals' if ch is None else 'DM-RS + PT-RS, symbols 2-13'}: TBS {r.tbs}, "
+          f"G {r.G}, BLER {r.bler[0]:.2f}, {r.throughput_mbps[0]:.1f} Mbit/s")</code></pre>
+<pre class="out">no reference signals: TBS 18960, G 34272, BLER 0.00, 37.9 Mbit/s
+DM-RS + PT-RS, symbols 2-13: TBS 14600, G 23440, BLER 0.25, 21.9 Mbit/s</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-reference-signals/">Reference signals and scrambling</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#rs">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/03_reference_signals.py"><code>examples/link/03_reference_signals.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-0-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>L.Carrier</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.dmrs/#SharedChannel"><code>L.SharedChannel</code></a> <a href="{{docs}}api/propagon.link.dmrs/#DMRSConfig"><code>L.DMRSConfig</code></a> <a href="{{docs}}api/propagon.link.dmrs/#PTRSConfig"><code>L.PTRSConfig</code></a> <a href="{{docs}}api/propagon.link.csirs/#csi_rs"><code>L.csi_rs</code></a> <a href="{{docs}}api/propagon.link.csirs/#CSIRSConfig"><code>L.CSIRSConfig</code></a> <a href="{{docs}}api/propagon.link.dmrs/#slot_grid"><code>L.slot_grid</code></a> <a href="{{docs}}api/propagon.link.sch/#mcs"><code>L.mcs</code></a> <a href="{{docs}}api/propagon.link.sch/#transport_block_size"><code>L.transport_block_size</code></a> <a href="{{docs}}api/propagon.link.srs/#SRSConfig"><code>L.SRSConfig</code></a> <a href="{{docs}}api/propagon.link.srs/"><code>L.srs</code></a> <a href="{{docs}}api/propagon.link.sequences/#low_papr_sequence"><code>L.low_papr_sequence</code></a> <a href="{{docs}}api/propagon.link.sequences/#qpsk_sequence"><code>L.qpsk_sequence</code></a> <a href="{{docs}}api/propagon.link.ofdm/#ofdm_modulate"><code>L.ofdm_modulate</code></a> <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>L.run_coded</code></a></p>

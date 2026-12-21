@@ -1,0 +1,228 @@
+<p class="lead-s">Propagon System 3.2: network planning and more RAN.</p>
+<p>1. Poisson networks: the closed-form coverage of the PPP downlink (Andrews, Baccelli and Ganti 2011; Dhillon et al. 2012) against Monte Carlo, the mean rate, the MISR and the SIR gain of the hexagonal lattice; and a Poisson urban macro network against the hexagonal one of the same site density through the System loop. 2. Planning: neighbour relations, PCIs and a three-channel frequency plan on the 57-cell urban macro network; capacity planning on a ray-traced city (25 candidate rooftop sites, 300 users). 3. Carrier aggregation (3.5 GHz + 2.1 GHz, joint and independent schedulers, all and half of the users CA-capable) and dual connectivity (2.1 GHz macro + 3.5 GHz small cells) with the split bearer. 4. NR V2X Mode 2 on the TR 37.885 highway: sensing and random selection, PRR against distance, compared with the TR 38.885 company results, and the random-selection closed form. 5. Edge computing: local, all-edge and best-response offloading, and the server queues against M/M/1.</p>
+<p>python examples/system/18_planning_ran.py # ~5 minutes on 4 cores python examples/system/18_planning_ran.py --quick # ~1.5 minutes</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 48 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The outputs below come from <code>python examples/system/18_planning_ran.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
+</div>
+<h2 id="release">What System 3.2 added</h2>
+<ul><li><code>propagon.system.stochastic</code>: Poisson (and Matern hard-core) networks as ordinary <code>Network</code>s (<code>poisson_network</code>, <code>poisson_users</code> with Thomas clusters), closed-form PPP coverage with noise, shadowing and several tiers (Andrews, Baccelli and Ganti 2011; Dhillon et al. 2012), mean rate, MISR, Monte Carlo checks and the hexagonal lattice SIR gain (<code>coverage_check</code>, <code>sir_gain</code>).</li><li><code>propagon.system.planning</code>: neighbour relations, PCI planning (TS 38.211 PCI structure, no collisions or confusions, fewer mod-3 clashes), frequency planning (simulated annealing on the sum log2 SINR) and capacity planning with a load-coupling interference model.</li><li><code>propagon.system.carriers</code>: carrier aggregation with joint or independent proportional-fair schedulers and CA-capable shares, dual connectivity against the best single layer, and the split bearer.</li><li><code>propagon.system.sidelink</code>: NR V2X Mode 2 broadcast on the TR 37.885 highway with the V2V channel and vehicle blockage, sensing-based (TS 38.214 8.1.4) or random resource selection, PRR against distance compared with the TR 38.885 company results, and the random-selection closed form.</li><li><code>propagon.system.mec</code>: task offloading to edge servers, best-response planning and a task-by-task queue simulation checked against M/M/1.</li><li><code>BatchedSimulation</code>: <code>carriers=True</code> (one PF metric across batch items) and <code>active</code> (per user and item) masks.</li><li>Example <code>examples/system/18_planning_ran.py</code> (writes <code>docs/system-ran.json</code>); tests <code>tests/test_system_ran.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import dataclasses
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+import propagon as pg
+import propagon.system as ps
+from propagon.antenna import AntennaArray
+from propagon.coverage import Site
+from propagon.system import carriers, mec, planning, sidelink, stochastic
+from propagon.system.batched import BatchedSimulation
+from propagon.system.rtnet import rt_link_budget, rt_users
+
+quick = "--quick" in sys.argv
+out = Path(__file__).resolve().parents[2] / "docs" / "system-ran.json"
+R = dict(quick=quick, system_version=ps.__version__)
+f = lambda a, n=4: [None if not np.isfinite(v) else round(float(v), n) for v in np.asarray(a, float).ravel()]  # noqa: E731
+
+
+def cdf(x, n=40):
+    x = np.sort(np.asarray(x, float))
+    q = np.linspace(0, 1, n)
+    return dict(x=f(np.quantile(x, q), 3), y=f(q, 3))</code></pre>
+<h2 id="step-2">2. PPP</h2>
+<pre><code class="language-python">t0 = time.time()
+T = np.arange(-10.0, 21.0, 2.0)
+checks = stochastic.coverage_check(T, n_drops=8000 if quick else 40000, seed=1)
+R["ppp"] = dict(T_db=f(T, 1), checks=[dict(label=c.label, closed=f(c.closed_form), mc=f(c.monte_carlo),
+                                           max_error=round(c.max_error, 4)) for c in checks],
+                mean_rate_alpha4=round(stochastic.mean_rate(alpha=4.0), 4),
+                sir_gain=stochastic.sir_gain(4.0, n_drops=5000 if quick else 20000, seed=2))
+print("ppp", [(c.label, round(c.max_error, 4)) for c in checks], R["ppp"]["sir_gain"]["gain_db"])
+# Poisson vs hexagonal network with the same site density, TR 38.901 UMa, through the System loop
+isd = 500.0
+dens = 1e6 / (np.sqrt(3) / 2 * isd ** 2)                              # sites per km2 of the hexagonal grid
+hexn = ps.Network.hexagonal(isd=isd, n_rings=2, sectors=3)
+rows = []
+for name, mk in (("hexagonal", lambda s: hexn),
+                 ("poisson", lambda s: stochastic.poisson_network(dens, 2500.0, sectors=3, seed=s))):
+    geo, cell = [], []
+    for s in range(1 if quick else 3):
+        net = mk(s)
+        ues = net.drop_ues(per_cell=10, seed=s + 1) if name == "hexagonal" else \
+            stochastic.poisson_users(net, n=net.n_cells * 10, seed=s + 1)
+        lb = ps.link_budget(net, ues, seed=s + 1)
+        geo.append(lb.geometry_db)
+        r = BatchedSimulation([lb], n_slots=60 if quick else 150, seed=s).run()
+        cell.append(r.results()[0].summary()["cell_throughput_mbps"])
+    g = np.concatenate(geo)
+    rows.append(dict(layout=name, geometry=cdf(g), geometry_p5=round(float(np.percentile(g, 5)), 2),
+                     geometry_p50=round(float(np.median(g)), 2), cell_mbps=round(float(np.mean(cell)), 2)))
+R["ppp"]["networks"] = rows
+R["ppp"]["density_per_km2"] = round(dens, 3)
+print("ppp networks", [(r["layout"], r["geometry_p50"], r["cell_mbps"]) for r in rows], round(time.time() - t0, 1))</code></pre>
+<pre class="out">ppp [('SIR, alpha 3', 0.0127), ('SIR, alpha 4', 0.006), ('SIR, alpha 5', 0.0074), ('SINR, alpha 4, SNR 0 dB at 1 km', 0.0044), ('SINR, alpha 4, 8 dB shadowing', 0.0142), ('Two tiers (macro 46 dBm + 5x pico 30 dBm), T &gt; 0 dB', 0.0077)] 3.716612585011192
+ppp networks [('hexagonal', 7.77, 42.08), ('poisson', 5.86, 39.05)] 20.3</pre>
+<h2 id="step-3">3. Planning</h2>
+<pre><code class="language-python">t0 = time.time()
+net = ps.Network.hexagonal(isd=500, n_rings=2, sectors=3)
+ues = net.drop_ues(per_cell=10, seed=1)
+lb = ps.link_budget(net, ues, seed=1)
+nb = planning.neighbour_relations(lb)
+pci = planning.plan_pci(nb, net.site_of_cell, [c.azimuth for c in net.cells])
+fp = planning.plan_frequencies(lb, 3, anneal_steps=8000 if quick else 40000)
+sector = np.array([k % 3 for k in range(net.n_cells)])
+cases = dict(reuse1=lb, plan=dataclasses.replace(lb, network=fp.network),
+             sector=dataclasses.replace(lb, network=planning._with_channels(net, sector, 20e6)))
+freq = {}
+for k, v in cases.items():
+    s = v.sinr_db()
+    freq[k] = dict(cdf=cdf(s), p5=round(float(np.percentile(s, 5)), 2), p50=round(float(np.median(s)), 2),
+                   sum_log2=round(float(np.log2(10 ** (s / 10)).sum()), 1))
+R["planning"] = dict(neighbours=nb.summary(), pci=dict(plan=pci.conflicts, random=pci.random_conflicts, **pci.info),
+                     frequency=freq)
+print("planning", nb.summary(), pci.conflicts, {k: (v["p5"], v["p50"]) for k, v in freq.items()})
+# capacity planning on a ray-traced city
+sc = pg.city_grid(6, 6, seed=3)
+cross = [-160, -80, 0, 80, 160]
+ant = AntennaArray(2, 2, "X", "3gpp")
+S = []
+for i, x in enumerate(cross):
+    for j, y in enumerate(cross):
+        S += Site.tri_sector((float(x), float(y), 25.0), 40.0, ant, downtilt_deg=10, name=f"site-{i}{j}")
+cnet = ps.Network.from_sites(S, fc=3.5e9, bandwidth=20e6, scenario="UMi")
+cues = rt_users(sc, n=120 if quick else 300, seed=4)
+t1 = time.time()
+clb = rt_link_budget(cnet, cues, tracer=pg.RayTracer(sc, max_depth=2, diffraction=True), seed=1)
+t_trace = time.time() - t1
+cap = []
+for dm in (0.5, 1.0, 2.0):
+    cp = planning.capacity_plan(clb, demand_mbps=dm, target=0.95)
+    xy = np.array([cnet.cells[np.flatnonzero(cnet.site_of_cell == s)[0]].position[:2] for s in cp.sites])
+    cap.append(dict(demand_mbps=dm, sites=len(cp.sites), satisfied=f(cp.satisfied, 3), covered=f(cp.covered, 3),
+                    served=f(cp.info["served_share"], 3), mean_mbps=f(cp.mean_rate_mbps, 3), site_xy=xy.tolist()))
+R["planning"]["capacity"] = dict(candidates=int(cnet.n_sites), users=len(cues), trace_s=round(t_trace, 1), runs=cap,
+                                 buildings=[[f(np.r_[b.footprint[:, 0], b.footprint[0, 0]], 1),
+                                             f(np.r_[b.footprint[:, 1], b.footprint[0, 1]], 1)] for b in sc.buildings],
+                                 candidates_xy=[list(map(float, p)) for p in
+                                                {tuple(c.position[:2]) for c in cnet.cells}])
+print("capacity", [(c["demand_mbps"], c["sites"], c["satisfied"][-1], c["served"][-1]) for c in cap],
+      round(time.time() - t0, 1))</code></pre>
+<pre class="out">planning {'cells': 57, 'relations': 170, 'mean_neighbours': 5.964912280701754, 'max_neighbours': 12} {'collisions': 0, 'confusions': 0, 'mod3': 17, 'mod3_weight': 1.6746, 'mod3_cosite': 0} {'reuse1': (-4.3, 6.15), 'plan': (-2.91, 18.85), 'sector': (-3.0, 18.82)}
+capacity [(0.5, 2, 1.0, 1.0), (1.0, 2, 1.0, 1.0), (2.0, 4, 1.0, 1.0)] 10.3</pre>
+<h2 id="step-4">4. CA and DC</h2>
+<pre><code class="language-python">t0 = time.time()
+unet = ps.Network.hexagonal(isd=200, n_rings=1 if quick else 2, sectors=3, h_bs=10, scenario="UMi", fc=3.5e9,
+                            bandwidth=20e6, power_dbm=44)
+uues = unet.drop_ues(per_cell=6, seed=1)
+cars = [dict(fc=3.5e9), dict(fc=2.1e9)]
+slots = 80 if quick else 200
+ca = {"single carrier": carriers.carrier_aggregation(unet, uues, cars[:1], n_slots=slots, seed=1).summary()}
+for joint in (True, False):
+    for share in (1.0, 0.5):
+        r = carriers.carrier_aggregation(unet, uues, cars, ca_share=share, joint=joint, n_slots=slots, seed=1)
+        ca[f"{'joint' if joint else 'independent'}, {int(share * 100)} % CA"] = r.summary()
+R["ca"] = ca
+print("ca", {k: (v["mean"], v["p5"], v.get("legacy_users", {}).get("mean")) for k, v in ca.items()})
+mac = ps.Network.hexagonal(isd=500, n_rings=1, sectors=3, fc=2.1e9, scenario="UMa")
+scn = mac.add_small_cells(per_cell=2, fc=3.5e9, power_dbm=30, seed=1)
+small = ps.Network([c for c in scn.cells if c.layer == "micro"], mac.area, mac.wrap, mac.ue_rule)
+dues = mac.drop_ues(per_cell=8, seed=2)
+dc = carriers.dual_connectivity(mac, small, dues, n_slots=slots, seed=1)
+split = {}
+for d_ms in (0.0, 5.0, 20.0):
+    sb = carriers.split_bearer(dc.mcg, dc.scg, 4e6, d_ms)
+    split[str(d_ms)] = dict(p5=round(float(np.percentile(sb["throughput_bps"], 5) / 1e6), 3),
+                            p50=round(float(np.median(sb["throughput_bps"]) / 1e6), 3),
+                            split_p50=round(float(np.median(sb["split"])), 3),
+                            gain_p50=round(float(np.median(sb["gain"])), 3))
+R["dc"] = dict(summary=dc.summary(), info=dc.info, split_bearer=split,
+               cdf=dict(mcg=cdf(dc.mcg / 1e6), best=cdf(dc.best_layer / 1e6), dc=cdf(dc.dc / 1e6)))
+print("dc", dc.summary(), split, round(time.time() - t0, 1))</code></pre>
+<pre class="out">ca {'single carrier': (7.341, 1.164, None), 'joint, 100 % CA': (15.891, 3.045, None), 'joint, 50 % CA': (14.997, 2.072, 11.062), 'independent, 100 % CA': (15.008, 2.673, None), 'independent, 50 % CA': (14.51, 1.637, 7.097)}
+dc {'mcg': {'mean': 6.065, 'p5': 0.981, 'p50': 5.722}, 'scg': {'mean': 8.273, 'p5': 0.489, 'p50': 6.505}, 'best_layer': {'mean': 14.759, 'p5': 2.825, 'p50': 9.006}, 'dc': {'mean': 14.338, 'p5': 3.644, 'p50': 12.045}} {'0.0': {'p5': 3.644, 'p50': 12.045, 'split_p50': 0.419, 'gain_p50': 2.385}, '5.0': {'p5': 3.638, 'p50': 11.944, 'split_p50': 0.423, 'gain_p50': 2.362}, '20.0': {'p5': 3.621, 'p50': 11.612, 'split_p50': 0.439, 'gain_p50': 2.279}} 16.0</pre>
+<h2 id="step-5">5. Sidelink</h2>
+<pre><code class="language-python">t0 = time.time()
+sl = {}
+for sch in ("sensing", "random"):
+    prr, n = [], []
+    for s in range(1 if quick else 3):
+        r = sidelink.simulate_sidelink(sidelink.SidelinkConfig(scheme=sch), duration_s=3 if quick else 8,
+                                       warmup_s=1.5, seed=s)
+        prr.append(r.prr * r.n)
+        n.append(r.n)
+        info, fails = r.info, r.failures
+    p = np.sum(prr, 0) / np.maximum(np.sum(n, 0), 1)
+    sl[sch] = dict(edges=f(r.edges, 1), prr=f(p), prr_300_320=round(float(p[15]), 4), failures=fails, info=info)
+ref = dict(broadcast_periodic_highway=dict(all_sources=[0.9938, 0.9615, 0.9577, 0.9471, 0.9969, 0.9974, 0.9940,
+                                                        0.9842, 0.9815, 0.9893, 0.8879, 0.9471, 0.9389, 0.9695,
+                                                        0.9828, 0.8714, 0.9590, 0.8684, 0.8472],
+                                           long_term_sensing=dict(note2=0.9615, note7a=0.9815, note16=0.9828,
+                                                                  note22=0.8684),
+                                           random_note17=0.8714))
+sl["tr38885"] = ref
+rng = np.random.default_rng(10)
+Lh = 20000.0
+nv = rng.poisson(0.02 * Lh)
+V = dict(x=rng.uniform(0, Lh, nv), y=np.zeros(nv), direction=np.ones(nv), speed=np.zeros(nv))
+cfg = sidelink.SidelinkConfig(channel="ideal", scheme="random", ideal_threshold_db=3.0, packet_bytes=(300,),
+                              packet_prob=(1.0,), mcs=4)
+r = sidelink.simulate_sidelink(cfg, sidelink.Highway(length=Lh), duration_s=4 if quick else 10, warmup_s=0.5,
+                               seed=1, vehicles=V)
+noise = -174 + 10 * np.log10(r.info["subchannels_per_tx"] * 10 * 12 * 30e3) + 9
+snr1 = 23 - (32.4 + 20 * np.log10(6)) - noise
+a = r.info["transmitters"] / r.info["vehicles"]
+cf = sidelink.prr_random_closed_form(r.edges[:-1] + 10, nv / Lh, a, r.info["resources"], r.info["slots_per_period"],
+                                     3.0, snr1)
+sl["closed_form_check"] = dict(edges=f(r.edges, 1), sim=f(r.prr), closed=f(cf),
+                               max_error=round(float(np.nanmax(np.abs(r.prr - cf))), 4))
+R["sidelink"] = sl
+print("sidelink", sl["sensing"]["prr_300_320"], sl["random"]["prr_300_320"], sl["closed_form_check"]["max_error"],
+      round(time.time() - t0, 1))</code></pre>
+<pre class="out">sidelink 0.9623 0.7414 0.0248 1.7</pre>
+<h2 id="step-6">6. MEC</h2>
+<pre><code class="language-python">t0 = time.time()
+mnet = ps.Network.hexagonal(isd=200, n_rings=1, sectors=3, h_bs=10, scenario="UMi", fc=3.5e9, bandwidth=100e6,
+                            power_dbm=44)
+mlb = ps.link_budget(mnet, mnet.drop_ues(per_cell=5, seed=1), seed=1)
+tk = mec.Tasks()
+plan = mec.plan_offloading(mlb, tk)
+pol = {}
+for name, o in (("local", "local"), ("all to the edge", "edge"), ("best response", plan.offload)):
+    res = mec.simulate_offloading(mlb, tk, o, duration_s=20 if quick else 60, seed=2)
+    pol[name] = dict(res.summary(), cdf=cdf(res.latency_s * 1e3))
+tk2 = mec.Tasks(f_server_hz=10e9, independent_work=True)
+res = mec.simulate_offloading(mlb, tk2, "edge", duration_s=100 if quick else 600, seed=3)
+site = mnet.site_of_cell[mlb.serving]
+on = mec.uplink_rates(mlb)[0] &gt; 0
+mm1 = []
+for s_ in np.unique(site):
+    m = res.edge &amp; (site[res.user] == s_)
+    lam = ((site == s_) &amp; on).sum() * tk2.rate_hz
+    mu = tk2.f_server_hz / tk2.cycles
+    if m.any():
+        mm1.append(dict(site=int(s_), load=round(lam / mu, 3), sim_ms=round(float(res.server_sojourn_s[m].mean() * 1e3), 2),
+                        mm1_ms=round(float(mec.mm1_sojourn(lam, mu)) * 1e3, 2)))
+R["mec"] = dict(policies=pol, plan=dict(plan.info, rounds=plan.rounds), mm1=mm1, tasks=dataclasses.asdict(tk))
+print("mec", {k: (v["mean_ms"], v["edge_share"]) for k, v in pol.items()}, mm1, round(time.time() - t0, 1))
+
+out.write_text(json.dumps(R, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
+print("wrote", out)</code></pre>
+<pre class="out">mec {'local': (311.59, 0.0), 'all to the edge': (108.27, 0.889), 'best response': (105.08, 0.868)} [{'site': 0, 'load': np.float64(0.64), 'sim_ms': 56.05, 'mm1_ms': 55.56}, {'site': 1, 'load': np.float64(0.44), 'sim_ms': 37.0, 'mm1_ms': 35.71}, {'site': 2, 'load': np.float64(0.6), 'sim_ms': 46.63, 'mm1_ms': 50.0}, {'site': 3, 'load': np.float64(0.32), 'sim_ms': 28.99, 'mm1_ms': 29.41}, {'site': 4, 'load': np.float64(0.4), 'sim_ms': 31.96, 'mm1_ms': 33.33}, {'site': 5, 'load': np.float64(0.52), 'sim_ms': 42.57, 'mm1_ms': 41.67}, {'site': 6, 'load': np.float64(0.8), 'sim_ms': 121.16, 'mm1_ms': 100.0}] 0.0
+wrote /tmp/tmpnihw_n2y/repo/docs/system-ran.json</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}system-ran/">Network planning and more RAN</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#ppp-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/18_planning_ran.py"><code>examples/system/18_planning_ran.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-3-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system/"><code>ps</code></a> <a href="{{docs}}api/propagon.system.stochastic/#coverage_check"><code>stochastic.coverage_check</code></a> <a href="{{docs}}api/propagon.system.stochastic/"><code>stochastic</code></a> <a href="{{docs}}api/propagon.system.stochastic/#mean_rate"><code>stochastic.mean_rate</code></a> <a href="{{docs}}api/propagon.system.stochastic/#sir_gain"><code>stochastic.sir_gain</code></a> <a href="{{docs}}api/propagon.system.network/#Network.hexagonal"><code>ps.Network.hexagonal</code></a> <a href="{{docs}}api/propagon.system.network/#Network"><code>ps.Network</code></a> <a href="{{docs}}api/propagon.system.stochastic/#poisson_network"><code>stochastic.poisson_network</code></a> <a href="{{docs}}api/propagon.system.stochastic/#poisson_users"><code>stochastic.poisson_users</code></a> <a href="{{docs}}api/propagon.system.budget/#link_budget"><code>ps.link_budget</code></a> <a href="{{docs}}api/propagon.system.batched/#BatchedSimulation"><code>BatchedSimulation</code></a> <a href="{{docs}}api/propagon.system.planning/#neighbour_relations"><code>planning.neighbour_relations</code></a> <a href="{{docs}}api/propagon.system.planning/"><code>planning</code></a> <a href="{{docs}}api/propagon.system.planning/#plan_pci"><code>planning.plan_pci</code></a> <a href="{{docs}}api/propagon.system.planning/#plan_frequencies"><code>planning.plan_frequencies</code></a> <a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> <a href="{{docs}}api/propagon.coverage/#Site.tri_sector"><code>Site.tri_sector</code></a> <a href="{{docs}}api/propagon.coverage/#Site"><code>Site</code></a> <a href="{{docs}}api/propagon.system.network/#Network.from_sites"><code>ps.Network.from_sites</code></a> <a href="{{docs}}api/propagon.system.rtnet/#rt_users"><code>rt_users</code></a> <a href="{{docs}}api/propagon.system.rtnet/#rt_link_budget"><code>rt_link_budget</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.system.planning/#capacity_plan"><code>planning.capacity_plan</code></a> <a href="{{docs}}api/propagon.system.carriers/#carrier_aggregation"><code>carriers.carrier_aggregation</code></a> <a href="{{docs}}api/propagon.system.carriers/"><code>carriers</code></a> <a href="{{docs}}api/propagon.system.carriers/#dual_connectivity"><code>carriers.dual_connectivity</code></a> <a href="{{docs}}api/propagon.system.carriers/#split_bearer"><code>carriers.split_bearer</code></a> <a href="{{docs}}api/propagon.system.sidelink/#simulate_sidelink"><code>sidelink.simulate_sidelink</code></a> <a href="{{docs}}api/propagon.system.sidelink/"><code>sidelink</code></a> <a href="{{docs}}api/propagon.system.sidelink/#SidelinkConfig"><code>sidelink.SidelinkConfig</code></a> <a href="{{docs}}api/propagon.system.sidelink/#Highway"><code>sidelink.Highway</code></a> <a href="{{docs}}api/propagon.system.sidelink/#prr_random_closed_form"><code>sidelink.prr_random_closed_form</code></a> <a href="{{docs}}api/propagon.system.mec/#Tasks"><code>mec.Tasks</code></a> <a href="{{docs}}api/propagon.system.mec/"><code>mec</code></a> <a href="{{docs}}api/propagon.system.mec/#plan_offloading"><code>mec.plan_offloading</code></a> <a href="{{docs}}api/propagon.system.mec/#simulate_offloading"><code>mec.simulate_offloading</code></a> <a href="{{docs}}api/propagon.system.mec/#uplink_rates"><code>mec.uplink_rates</code></a> <a href="{{docs}}api/propagon.system.mec/#mm1_sojourn"><code>mec.mm1_sojourn</code></a></p>

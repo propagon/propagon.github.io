@@ -1,0 +1,61 @@
+<p class="lead-s">Dataset generator: OFDM channels for any antenna arrays from one scenario file.</p>
+<p>Runs on the CPU with NumPy in under a minute. Traces a small city first (see 37_scenario_files.py).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.11 added</h2>
+<ul><li>New <code>propagon.atlas.generate(scenario, params)</code>: one parameter file (TOML, JSON, YAML or dict) turns a stored scenario into channels: antenna arrays at both ends (any <code>AntennaArray</code> or <code>arrayant</code> kind) and their orientation, OFDM frequency responses, sampled impulse responses or raw paths, path filters (kinds, order, power, field of view). Matches <code>Paths.to_channel</code> to 1e-15.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import tempfile
+
+import numpy as np
+
+import propagon as pg
+from propagon import atlas</code></pre>
+<h2 id="step-2">2. A traced scenario</h2>
+<p>Two base stations and a street-level grid (kept in memory here)</p>
+<pre><code class="language-python">scene = pg.city_grid(3, 3, seed=1)
+bs = np.array([[-60.0, -60.0, 35.0], [60.0, 60.0, 30.0]])
+grid = atlas.user_grid(scene, half_size=100, spacing=5, height=1.5)
+sc = atlas.trace_scenario("my-city", scene, {"bs": bs}, {"grid": grid}, carriers=[28e9], max_depth=2,
+                          diffraction=True, max_paths=32)</code></pre>
+<h2 id="step-3">3. The parameters</h2>
+<p>Which links, which arrays, which OFDM grid (a dict, or the same as a TOML file)</p>
+<pre><code class="language-python">params = {
+    "scenario": {"tx_set": "bs", "rx_set": "grid", "carrier": 28e9, "tx_index": [0]},
+    "tx_array": {"rows": 4, "cols": 8, "polarization": "X", "element": "3gpp", "orientation": "toward_center"},
+    "rx_array": {"rows": 1, "cols": 2},
+    "ofdm": {"subcarriers": 64, "spacing": 120e3},
+    "output": {"kind": "ofdm", "dtype": "complex64"},
+}
+ds = atlas.generate(sc, params)
+print("H:", ds.H.shape, "(tx, rx, rx ports, tx ports, subcarriers)", ds.H.dtype)
+ok = np.isfinite(ds.gain_db[0])
+print(f"{ok.mean():.0%} of users have paths; LOS share {ds.los[0][ok].mean():.0%}; "
+      f"median delay spread {np.nanmedian(ds.delay_spread[0][ok]) * 1e9:.0f} ns")</code></pre>
+<pre class="out">H: (1, 592, 2, 64, 64) (tx, rx, rx ports, tx ports, subcarriers) complex64
+89% of users have paths; LOS share 5%; median delay spread 11 ns</pre>
+<h2 id="step-4">4. Change one setting without tracing again</h2>
+<p>A bigger array and band-limited impulse responses.</p>
+<pre><code class="language-python">big = atlas.generate(sc, params, tx_array={"rows": 8, "cols": 8})
+cir = atlas.generate(sc, params, output={"kind": "cir", "taps": 32})
+print("8 x 8 array:", big.H.shape, "| impulse responses:", cir.H.shape)</code></pre>
+<pre class="out">8 x 8 array: (1, 592, 2, 128, 64) | impulse responses: (1, 592, 2, 64, 32)</pre>
+<h2 id="step-5">5. Save the dataset for training and load it back (to_torch() gives PyTorch tensors)</h2>
+<pre><code class="language-python">path = os.path.join(tempfile.mkdtemp(), "my-dataset.npz")
+ds.save(path)
+back = atlas.load_dataset(path)
+print(f"saved {os.path.getsize(path) / 1e6:.1f} MB; loaded H {back.H.shape}, equal: {np.array_equal(back.H, ds.H)}")</code></pre>
+<pre class="out">saved 28.6 MB; loaded H (1, 592, 2, 64, 64), equal: True</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}dataset-generator/">Dataset generator</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/38_dataset_generator.py"><code>examples/38_dataset_generator.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-11.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.atlas.city/#user_grid"><code>atlas.user_grid</code></a> <a href="{{docs}}api/propagon.atlas/"><code>atlas</code></a> <a href="{{docs}}api/propagon.atlas.format/#trace_scenario"><code>atlas.trace_scenario</code></a> <a href="{{docs}}api/propagon.atlas.generator/#generate"><code>atlas.generate</code></a> <a href="{{docs}}api/propagon.atlas.dataset/#load_dataset"><code>atlas.load_dataset</code></a></p>

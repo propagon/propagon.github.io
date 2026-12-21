@@ -1,0 +1,55 @@
+<p class="crumb-mod"><code>from propagon.scenarios import tr36873</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py">propagon/scenarios/tr36873.py</a></p>
+<p>3GPP TR 36.873 V12.7.0 3D channel model: 3D-UMa and 3D-UMi.</p>
+<p>The LTE-era 3D model that preceded TR 38.901 (6 GHz and below). It shares the 38.901 procedure; the differences are the tables, which are read from <code>data/tr36873_tables.json</code> (extracted by <code>tools/extract_v2x_3d_tables.py</code>):</p>
+<ul><li>path loss (Table 7.2-1): 3D-UMa NLOS uses the ITU-R M.2135 macro formula with street width <code>W</code> and building height <code>h</code>; 3D-UMi NLOS <code>36.7 log10(d3D) + 22.7 + 26 log10(fc) - 0.3 (h_UT - 1.5)</code></li><li>LOS probability (Table 7.2-2): the same laws as 38.901 UMa / UMi</li><li>O2I (Sec. 7.2.3): PL_tw = 20 dB, PL_in = 0.5 d_2D-in, d_2D-in ~ U(0, 25 m), sigma_SF = 7 dB</li><li>LSPs (Table 7.3-6), ZSD and ZOD offset (Tables 7.3-7 / 7.3-8), the AOA/AOD and ZOA/ZOD scaling factors (Tables 7.3-2 / 7.3-4) and fixed sub-cluster delays of 0, 5 and 10 ns (Table 7.3-5).</li></ul>
+<p>O2I links use the NLOS ZSD/ZOD-offset values (the outdoor part is assumed NLOS). Frequencies are in GHz inside this module.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#UMa3D"><code>UMa3D</code></a></td><td>class · TR 36.873 3D-UMa. street_width W and building_height h (m) enter the NLOS path loss (defaults 20 m, 20 m; valid 5-50 m).</td></tr>
+<tr><td><a href="#UMi3D"><code>UMi3D</code></a></td><td>class · TR 36.873 3D-UMi (hexagonal layout).</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The TR 36.873 (3D-UMa and 3D-UMi) parameter tables bundled with Propagon.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="UMa3D" class="api-h"><span class="k">class</span>UMa3D</h2>
+<div class="api-sig"><b>UMa3D</b>(street_width: float = 20.0, building_height: float = 20.0)</div>
+<p class="api-bases">Bases: <code>_O2I36873</code>, <a href="{{docs}}api/propagon.scenarios.tr38901/#UMa"><code>UMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L78">source</a></p>
+<p>TR 36.873 3D-UMa. <code>street_width</code> W and <code>building_height</code> h (m) enter the NLOS path loss (defaults 20 m, 20 m; valid 5-50 m).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UMa3D.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None)</div>
+<p><code>h_bp</code> overrides the UT height in the breakpoint distance only (TR 38.901 Sec. 7.9.3: sensing targets use h_UT = 1.5 m there).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#UMa.pathloss"><code>UMa.pathloss</code></a>.</p>
+<h3 class="api-m" id="UMa3D.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+<p>The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state <code>"LOS"</code>, <code>"NLOS"</code> or <code>"O2I"</code> and the carrier <code>fc</code> in GHz.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.params"><code>Scenario.params</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UMi3D" class="api-h"><span class="k">class</span>UMi3D</h2>
+<div class="api-sig"><b>UMi3D</b>()</div>
+<p class="api-bases">Bases: <code>_O2I36873</code>, <a href="{{docs}}api/propagon.scenarios.tr38901/#UMi"><code>UMi</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L118">source</a></p>
+<p>TR 36.873 3D-UMi (hexagonal layout).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UMi3D.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None)</div>
+<p>Path loss and shadow-fading standard deviation, both in dB (TR 38.901 Table 7.4.1-1).</p>
+<p><code>d2d</code> and <code>d3d</code> are the 2D and 3D distances (m), <code>h_bs</code> and <code>h_ut</code> the antenna heights (m), <code>fc</code> the carrier in GHz and <code>los</code> the LOS state (True or False). Returns <code>(pl_db, sigma_sf_db)</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.pathloss"><code>Scenario.pathloss</code></a>.</p>
+<h3 class="api-m" id="UMi3D.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+<p>The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state <code>"LOS"</code>, <code>"NLOS"</code> or <code>"O2I"</code> and the carrier <code>fc</code> in GHz.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.params"><code>Scenario.params</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L32">source</a></p>
+<p>The TR 36.873 (3D-UMa and 3D-UMi) parameter tables bundled with Propagon.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SCENARIOS_36873"><td><code>SCENARIOS_36873</code></td><td><code>{'3D-UMa': UMa3D, '3D-UMi': UMi3D}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

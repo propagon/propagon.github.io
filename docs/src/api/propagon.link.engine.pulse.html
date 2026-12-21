@@ -1,0 +1,97 @@
+<p class="crumb-mod"><code>from propagon.link.engine import pulse</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py">propagon/link/engine/pulse.py</a></p>
+<p>Pulse shaping, windows, resampling and spectra on tensors (Link 3.4).</p>
+<p>The PyTorch versions of <a href="{{docs}}api/propagon.link.pulse/"><code>propagon.link.pulse</code></a>, equal to NumPy in double precision and differentiable: <a href="#convolve"><code>convolve</code></a>, <a href="#upsample"><code>upsample</code></a>, <a href="#downsample"><code>downsample</code></a>, <a href="#empirical_psd"><code>empirical_psd</code></a>, <a href="#empirical_aclr"><code>empirical_aclr</code></a>, and <a href="#Filter"><code>Filter</code></a>, a module whose taps (and window) can be trained, for instance to learn a pulse under an ACLR constraint (<a href="#Filter.aclr"><code>Filter.aclr</code></a> is differentiable).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Filter"><code>Filter</code></a></td><td>class · Pulse-shaping filter with optional trainable taps and window.</td></tr>
+<tr><td><a href="#convolve"><code>convolve</code></a></td><td>Convolution along axis with the kernel h ("full", "same" or "valid").</td></tr>
+<tr><td><a href="#upsample"><code>upsample</code></a></td><td>Insert sps - 1 zeros after every sample along axis.</td></tr>
+<tr><td><a href="#downsample"><code>downsample</code></a></td><td></td></tr>
+<tr><td><a href="#empirical_psd"><code>empirical_psd</code></a></td><td>(f, psd) as empirical_psd.</td></tr>
+<tr><td><a href="#empirical_aclr"><code>empirical_aclr</code></a></td><td>Out-of-band over in-band power (bins on an edge count in neither); differentiable.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Filter" class="api-h"><span class="k">class</span>Filter</h2>
+<div class="api-sig"><b>Filter</b>(
+    taps,
+    sps: int,
+    window=None,
+    normalize: bool = True,
+    trainable: bool = False,
+    trainable_window: bool = False
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py#L81">source</a></p>
+<p>Pulse-shaping filter with optional trainable taps and window.</p>
+<p><code>Filter.rrc(span, sps, beta, trainable=True)</code> starts from a root raised cosine and lets the optimiser change every tap; <code>trainable_window=True</code> learns a window instead (taps fixed). Call <code>f(x, padding, conjugate)</code> as the NumPy <a href="{{docs}}api/propagon.link.pulse/#Filter"><code>Filter</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Filter.rc"><span class="k">classmethod</span>rc</h3>
+<div class="api-sig"><b>rc</b>(span, sps, beta, window=None, normalize=True, **kw)</div>
+
+<h3 class="api-m" id="Filter.rrc"><span class="k">classmethod</span>rrc</h3>
+<div class="api-sig"><b>rrc</b>(span, sps, beta, window=None, normalize=True, **kw)</div>
+
+<h3 class="api-m" id="Filter.sinc"><span class="k">classmethod</span>sinc</h3>
+<div class="api-sig"><b>sinc</b>(span, sps, window=None, normalize=True, **kw)</div>
+
+<h3 class="api-m" id="Filter.length"><span class="k">property</span>length</h3>
+
+<h3 class="api-m" id="Filter.coefficients"><span class="k">property</span>coefficients</h3>
+
+<h3 class="api-m" id="Filter.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(
+    x,
+    padding: str = 'full',
+    conjugate: bool = False,
+    axis: int = -1
+) -&gt; torch.Tensor</div>
+
+<h3 class="api-m" id="Filter.aclr">aclr</h3>
+<div class="api-sig"><b>aclr</b>(f_min: float = -0.5, f_max: float = 0.5) -&gt; torch.Tensor</div>
+
+<h3 class="api-m" id="Filter.isi">isi</h3>
+<div class="api-sig"><b>isi</b>() -&gt; torch.Tensor</div>
+<p>Residual ISI power of the filter with its matched filter (differentiable).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="convolve" class="api-h"><span class="k">def</span>convolve</h2>
+<div class="api-sig"><b>convolve</b>(x, h, padding: str = 'full', axis: int = -1) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py#L26">source</a></p>
+<p>Convolution along <code>axis</code> with the kernel <code>h</code> (<code>"full"</code>, <code>"same"</code> or <code>"valid"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="upsample" class="api-h"><span class="k">def</span>upsample</h2>
+<div class="api-sig"><b>upsample</b>(x, sps: int, axis: int = -1) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py#L49">source</a></p>
+<p>Insert <code>sps - 1</code> zeros after every sample along <code>axis</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="downsample" class="api-h"><span class="k">def</span>downsample</h2>
+<div class="api-sig"><b>downsample</b>(
+    x,
+    sps: int,
+    offset: int = 0,
+    n_symbols: int | None = None,
+    axis: int = -1
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py#L56">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="empirical_psd" class="api-h"><span class="k">def</span>empirical_psd</h2>
+<div class="api-sig"><b>empirical_psd</b>(x, oversampling: float = 1.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py#L63">source</a></p>
+<p><code>(f, psd)</code> as <a href="{{docs}}api/propagon.link.pulse/#empirical_psd"><code>propagon.link.pulse.empirical_psd</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="empirical_aclr" class="api-h"><span class="k">def</span>empirical_aclr</h2>
+<div class="api-sig"><b>empirical_aclr</b>(
+    x,
+    oversampling: float = 1.0,
+    f_min: float = -0.5,
+    f_max: float = 0.5
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/pulse.py#L74">source</a></p>
+<p>Out-of-band over in-band power (bins on an edge count in neither); differentiable.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

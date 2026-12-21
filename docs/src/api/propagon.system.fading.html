@@ -1,0 +1,94 @@
+<p class="crumb-mod"><code>from propagon.system import fading</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/fading.py">propagon/system/fading.py</a></p>
+<p>Small-scale channels of a whole network (Propagon System 1.0, module 2).</p>
+<p><a href="#NetworkChannel"><code>NetworkChannel</code></a> turns a <a href="{{docs}}api/propagon.system.budget/#LinkBudget"><code>LinkBudget</code></a> into MIMO channel matrices per resource block for every user and its strongest cells, so that schedulers and receivers can work on frequency-selective, time-varying channels:</p>
+<blockquote><p>lb = link_budget(net, ues, seed=1) ch = NetworkChannel(lb, n_sites=7, ue_antenna=ue_array, seed=1) H = ch.response(t=0.0)            # list: H[u] (L_u, K, Nr, Nt) complex ch.wideband_power_db(port=0)      # (U, C) received power gain incl. fading</p></blockquote>
+<p>For every user and each of its <code>n_sites</code> strongest sites one cluster set is generated with the TR 38.901 Sec. 7.5 procedure (steps 5 to 11: delays, powers, angles, ray coupling, XPRs and phases; LOS ray with the Ricean K factor) from the correlated large-scale parameters already drawn by the link budget, so shadowing, K factor and spreads of one link are consistent; the site's sectors share the cluster set and differ only in their antennas. The channel coefficients follow eq. 7.5-22 / 7.5-28 (polarized antenna fields of the BS ports and UE elements, element phases, Doppler from the UE velocity), evaluated at the centre frequency of every resource block. Cells outside the explicit set contribute their large-scale power (fast fading averages out over the band), see <a href="#NetworkChannel.residual_dbm"><code>NetworkChannel.residual_dbm</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PortPattern"><code>PortPattern</code></a></td><td>class · Port patterns of an array, precomputed on a zenith/azimuth grid in the array's local coordinates relative to each port's phase centre.</td></tr>
+<tr><td><a href="#LinkRays"><code>LinkRays</code></a></td><td>class · Rays of one (UE, site) link: delays (s), complex polarization matrices already scaled by the ray amplitude, departure and arrival unit vectors.</td></tr>
+<tr><td><a href="#NetworkChannel"><code>NetworkChannel</code></a></td><td>class · Fast-fading channels of every UE to its strongest sites.</td></tr>
+<tr><td><a href="#site_rays"><code>site_rays</code></a></td><td>Rays of the link between user u and site s (TR 38.901 Sec. 7.5 steps 5 to 11) from the correlated large-scale parameters of the link budget; the sectors of a site share them.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PortPattern" class="api-h"><span class="k">class</span>PortPattern</h2>
+<div class="api-sig"><b>PortPattern</b>(arr, lam: float, res_deg: float = 1.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/fading.py#L58">source</a></p>
+<p>Port patterns of an array, precomputed on a zenith/azimuth grid in the array's local coordinates relative to each port's phase centre.</p>
+<p>A port's complex pattern (theta and phi field) is the weighted sum of its elements' fields and phases; relative to the port's phase centre it varies slowly with angle, so it is interpolated bilinearly, and the phase of the centre is applied exactly. This replaces one complex exponential per element and ray by one per port and ray. <code>res_deg</code> is the grid step.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PortPattern.response">response</h3>
+<div class="api-sig"><b>response</b>(dirs, R)</div>
+<p>(n, Pp, 2) global theta/phi port fields towards global unit <code>dirs</code> (n, 3) for array rotations <code>R</code> (n, 3, 3), phases included.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LinkRays" class="api-h"><span class="k">class</span>LinkRays</h2>
+<div class="api-sig"><b>LinkRays</b>(
+    tau: np.ndarray,
+    pol: np.ndarray,
+    d_tx: np.ndarray,
+    d_rx: np.ndarray,
+    los: bool,
+    k_factor: float,
+    ds: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/fading.py#L178">source</a></p>
+<p>Rays of one (UE, site) link: delays (s), complex polarization matrices already scaled by the ray amplitude, departure and arrival unit vectors.</p>
+</div>
+<div class="api-obj">
+<h2 id="NetworkChannel" class="api-h"><span class="k">class</span>NetworkChannel</h2>
+<div class="api-sig"><b>NetworkChannel</b>(
+    lb: LinkBudget,
+    n_sites: int = 7,
+    ue_antenna: object = None,
+    ue_orientation: np.ndarray | None = None,
+    bs_antenna: object = None,
+    scs: float = 30000.0,
+    n_prb: int | None = None,
+    velocity: np.ndarray | None = None,
+    seed: int | None = 0,
+    release: int = 19,
+    fast_antennas: bool = True,
+    cache: bool = False,
+    rays: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/fading.py#L230">source</a></p>
+<p>Fast-fading channels of every UE to its strongest sites.</p>
+<p><code>lb</code>: the link budget (positions, LOS states, LSP draws, coupling). <code>n_sites</code>: explicit sites per UE (the strongest by coupling; all their sectors are explicit links). <code>ue_antenna</code>: UE array (default one isotropic V element); <code>ue_orientation</code>: (U, 3) bearing / downtilt / slant in degrees (default: random bearing, 0, 0). <code>bs_antenna</code>: optional array replacing every cell's antenna for the fading channel. <code>n_prb</code> resource blocks of <code>12 * scs</code> Hz centred on the carrier (default: as many as fit in the cell bandwidth). <code>velocity</code>: (U, 3) m/s (default: the drop's speeds in random horizontal directions). <code>fast_antennas</code>: BS port responses from precomputed port patterns (<a href="#PortPattern"><code>PortPattern</code></a>, 1 degree grid) instead of element by element. <code>cache</code>: keep every user's ray coefficients once computed (faster when several simulations share the channel, at the cost of memory).</p>
+<div class="api-meth">
+<h3 class="api-m" id="NetworkChannel.large_scale_amplitude">large_scale_amplitude</h3>
+<div class="api-sig"><b>large_scale_amplitude</b>(u, c) -&gt; float</div>
+<p>sqrt of the path gain without antenna gains (path loss, shadowing, O2I and car loss) of link (u, c), linear.</p>
+<h3 class="api-m" id="NetworkChannel.user_coefficients">user_coefficients</h3>
+<div class="api-sig"><b>user_coefficients</b>(u)</div>
+<p>Per-ray MIMO coefficients of UE <code>u</code> to each of its explicit cells <code>self.links[u]</code>: a list of (C (R, Nr, Nt), tau (R,), nu (R,)) with the large-scale amplitude included and Doppler frequencies nu in Hz. The antenna responses of all links are evaluated in one batch per array type.</p>
+<h3 class="api-m" id="NetworkChannel.coefficients">coefficients</h3>
+<div class="api-sig"><b>coefficients</b>(u, c)</div>
+<p>(C, tau, nu) of UE <code>u</code> and explicit cell <code>c</code> (see <code>user_coefficients</code>).</p>
+<h3 class="api-m" id="NetworkChannel.response">response</h3>
+<div class="api-sig"><b>response</b>(t=0.0, users=None, prb=None, freqs=None) -&gt; list</div>
+<p>Channel per resource block at time <code>t</code> (s): a list over users of arrays (L_u, K, Nr, Nt) for the explicit cells <code>self.links[u]</code>. With an array of times <code>t</code> (T,) each entry is (T, L_u, K, Nr, Nt). <code>prb</code> selects resource blocks (default: all); <code>freqs</code> gives any other frequencies instead, as offsets from the carrier in Hz.</p>
+<h3 class="api-m" id="NetworkChannel.residual_dbm">residual_dbm</h3>
+<div class="api-sig"><b>residual_dbm</b>() -&gt; np.ndarray</div>
+<p>(U,) total large-scale received power (dBm) of the cells that are not explicit for each UE (interference without fast fading).</p>
+<h3 class="api-m" id="NetworkChannel.wideband_power_db">wideband_power_db</h3>
+<div class="api-sig"><b>wideband_power_db</b>(port: int | None = None, rx_sum: bool = True) -&gt; np.ndarray</div>
+<p>(U, C) wideband channel power gain in dB (mean over resource blocks) for the explicit links (NaN elsewhere): of BS <code>port</code> (<code>None</code>: sum over ports), summed (<code>rx_sum</code>) or averaged over the UE antennas.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="site_rays" class="api-h"><span class="k">def</span>site_rays</h2>
+<div class="api-sig"><b>site_rays</b>(
+    lb: LinkBudget,
+    u: int,
+    s: int,
+    rng,
+    release: int = 19,
+    geo: dict | None = None,
+    cache: dict | None = None
+) -&gt; 'LinkRays'</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/fading.py#L190">source</a></p>
+<p>Rays of the link between user <code>u</code> and site <code>s</code> (TR 38.901 Sec. 7.5 steps 5 to 11) from the correlated large-scale parameters of the link budget; the sectors of a site share them. <code>geo</code>: the network geometry for the users (computed if <code>None</code>); <code>cache</code>: a dict for scenario objects shared between calls.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

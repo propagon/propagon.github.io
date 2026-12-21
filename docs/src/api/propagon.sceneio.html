@@ -1,0 +1,95 @@
+<p class="crumb-mod"><code>from propagon import sceneio</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py">propagon/sceneio.py</a></p>
+<p>Scene files: Mitsuba XML (the format Sionna RT and Blender's Mitsuba add-on use), glTF 2.0 (<code>.gltf</code> / <code>.glb</code>) and plain meshes, in and out.</p>
+<pre><code class="language-python">&gt;&gt;&gt; import propagon as pg
+&gt;&gt;&gt; scene = pg.load_scene("street_canyon/scene.xml")   # Mitsuba XML + PLY meshes
+&gt;&gt;&gt; scene = pg.load_scene("campus.glb")               # glTF 2.0 from Blender, SketchUp, ...
+&gt;&gt;&gt; pg.save_scene(scene, "out/scene.xml", fc=3.5e9)   # back to Mitsuba XML (Sionna RT can read it)
+&gt;&gt;&gt; pg.save_scene(scene, "out/scene.glb")             # glTF for Blender or a web viewer</code></pre>
+<p class="api-sec">Materials</p>
+<ul><li>Mitsuba <code>itu-radio-material</code> (<code>type</code> = <code>concrete</code>, <code>glass</code>, ..., optional <code>thickness</code>) maps to Propagon's ITU-R P.2040 materials <code>"itu-concrete"</code>, <code>"itu-glass"</code>, ... A thickness other than the default gives a copy named <code>"itu-glass 0.1 m"</code>.</li><li>Mitsuba <code>radio-material</code> with <code>relative_permittivity</code>, <code>conductivity</code> and <code>thickness</code> becomes a frequency-flat <a href="{{docs}}api/propagon.materials/#Material"><code>Material</code></a> named after the bsdf id.</li><li>Any other bsdf or glTF material is matched by name: a known Propagon material name, or a word such as <code>concrete</code>, <code>brick</code>, <code>glass</code>, <code>metal</code>, <code>wood</code>, <code>marble</code>, <code>ground</code> in it. Unmatched names get <code>default_material</code> and are listed in <code>scene.import_report["unmatched"]</code>.</li><li><code>scattering_coefficient</code> and <code>xpd_coefficient</code> found in the file are kept in <code>scene.import_report</code> so they can be passed to the ray tracer.</li></ul>
+<p class="api-sec">Ground</p>
+<p>Propagon scenes normally have an infinite ground plane at <code>scene.ground_z</code>. Scene files usually model the ground as a mesh. With <code>ground="auto"</code> the largest flat horizontal shape at the bottom of the scene that covers at least half of its footprint becomes the ground plane (its height and material) and is not added as a mesh; a file without such a shape gets no ground plane (<code>scene.ground_plane = False</code>), like in Sionna RT. <code>ground="keep"</code> keeps every shape as a mesh and adds no plane; <code>ground="plane"</code> adds a plane at the lowest point when no ground shape is found.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#material_for"><code>material_for</code></a></td><td>Propagon material for a material name found in a scene file, or None if nothing matches (see the module notes).</td></tr>
+<tr><td><a href="#load_mitsuba"><code>load_mitsuba</code></a></td><td>Scene from a Mitsuba 3 XML file (Sionna RT scenes, Blender + Mitsuba add-on).</td></tr>
+<tr><td><a href="#scene_meshes"><code>scene_meshes</code></a></td><td>The scene as a list of named meshes dict(name, slug, vertices, faces, material, kind): one per building material, one per named mesh, one per object, and a square ground (ground_size metres, "auto" = scene footprint …</td></tr>
+<tr><td><a href="#save_mitsuba"><code>save_mitsuba</code></a></td><td>Write the scene as Mitsuba XML with binary PLY meshes in meshes/ next to it, readable by Sionna RT's load_scene (use merge_shapes=False there to keep objects separate).</td></tr>
+<tr><td><a href="#load_gltf"><code>load_gltf</code></a></td><td>Scene from a glTF 2.0 file (.gltf with its buffers, or .glb).</td></tr>
+<tr><td><a href="#save_gltf"><code>save_gltf</code></a></td><td>Write the scene as glTF 2.0 (.glb binary or .gltf with the buffer embedded), Y-up as the format requires.</td></tr>
+<tr><td><a href="#load_scene"><code>load_scene</code></a></td><td>Load a scene by file type: .xml (Mitsuba / Sionna RT), .gltf / .glb, .obj / .ply / .stl meshes, .osm (OpenStreetMap) or .geojson building footprints. Keywords go to the reader.</td></tr>
+<tr><td><a href="#save_scene"><code>save_scene</code></a></td><td>Save a scene by file type: .xml (Mitsuba, see save_mitsuba), .glb / .gltf (save_gltf), or one .ply / .obj mesh of all triangles (no materials).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="material_for" class="api-h"><span class="k">def</span>material_for</h2>
+<div class="api-sig"><b>material_for</b>(name: str, default='itu-concrete')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L86">source</a></p>
+<p>Propagon material for a material name found in a scene file, or <code>None</code> if nothing matches (see the module notes).</p>
+</div>
+<div class="api-obj">
+<h2 id="load_mitsuba" class="api-h"><span class="k">def</span>load_mitsuba</h2>
+<div class="api-sig"><b>load_mitsuba</b>(
+    path,
+    ground: str = 'auto',
+    objects=None,
+    default_material='itu-concrete',
+    variables: dict | None = None,
+    origin=None
+) -&gt; Scene</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L409">source</a></p>
+<p>Scene from a Mitsuba 3 XML file (Sionna RT scenes, Blender + Mitsuba add-on).</p>
+<p>Reads <code>ply</code>, <code>obj</code> and <code>stl</code> shapes and the built-in <code>rectangle</code>, <code>cube</code>, <code>disk</code>, <code>sphere</code> and <code>cylinder</code> with their <code>transform</code> (translate, rotate, scale, matrix, lookat), <code>&lt;default&gt;</code>/<code>$name</code> variables, <code>&lt;include&gt;</code> and <code>bsdf</code> materials (see the module notes).</p>
+<p><code>objects</code>: shape names (without Sionna's <code>mesh-</code> prefix), <code>"all"</code> or a function of the name; those shapes become movable <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a> s, the rest static meshes. <code>scene.import_report</code> lists unmatched materials, skipped shapes, the ground plane used and any scattering/XPD coefficients.</p>
+</div>
+<div class="api-obj">
+<h2 id="scene_meshes" class="api-h"><span class="k">def</span>scene_meshes</h2>
+<div class="api-sig"><b>scene_meshes</b>(scene: Scene, ground_size='auto')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L452">source</a></p>
+<p>The scene as a list of named meshes <code>dict(name, slug, vertices, faces, material, kind)</code>: one per building material, one per named mesh, one per object, and a square ground (<code>ground_size</code> metres, <code>"auto"</code> = scene footprint plus 20 %, <code>None</code> = no ground). Used by <a href="#save_scene"><code>save_scene</code></a> and the viewer.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_mitsuba" class="api-h"><span class="k">def</span>save_mitsuba</h2>
+<div class="api-sig"><b>save_mitsuba</b>(
+    scene: Scene,
+    path,
+    fc: float | None = None,
+    ground_size='auto',
+    scattering_coefficient: dict | None = None
+) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L519">source</a></p>
+<p>Write the scene as Mitsuba XML with binary PLY meshes in <code>meshes/</code> next to it, readable by Sionna RT's <code>load_scene</code> (use <code>merge_shapes=False</code> there to keep objects separate).</p>
+<p>ITU-R P.2040 materials are written as <code>itu-radio-material</code>; any other material as a <code>radio-material</code> with its permittivity and conductivity at <code>fc</code> (needed then). Each object keeps its name; buildings are grouped by material. <code>scattering_coefficient</code> (material name -&gt; S) is written into the materials.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_gltf" class="api-h"><span class="k">def</span>load_gltf</h2>
+<div class="api-sig"><b>load_gltf</b>(
+    path,
+    ground: str = 'auto',
+    objects=None,
+    default_material='itu-concrete',
+    z_up: bool = False,
+    origin=None
+) -&gt; Scene</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L595">source</a></p>
+<p>Scene from a glTF 2.0 file (<code>.gltf</code> with its buffers, or <code>.glb</code>).</p>
+<p>glTF is Y-up; the model is turned to Propagon's Z-up unless <code>z_up=True</code> (for files already exported Z-up). Triangle, strip and fan primitives of every node of the default scene are read with their transforms. Each primitive's material is matched by name, or by <code>extras.propagon_material</code> as written by <a href="#save_gltf"><code>save_gltf</code></a>. Mesh (node) names are kept; <code>objects</code> and <code>ground</code> work as in <a href="#load_mitsuba"><code>load_mitsuba</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_gltf" class="api-h"><span class="k">def</span>save_gltf</h2>
+<div class="api-sig"><b>save_gltf</b>(scene: Scene, path, ground_size='auto') -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L729">source</a></p>
+<p>Write the scene as glTF 2.0 (<code>.glb</code> binary or <code>.gltf</code> with the buffer embedded), Y-up as the format requires. Each mesh keeps its name; each material stores its Propagon parameters in <code>extras</code> so <a href="#load_gltf"><code>load_gltf</code></a> reads them back exactly.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_scene" class="api-h"><span class="k">def</span>load_scene</h2>
+<div class="api-sig"><b>load_scene</b>(path, **kw) -&gt; Scene</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L789">source</a></p>
+<p>Load a scene by file type: <code>.xml</code> (Mitsuba / Sionna RT), <code>.gltf</code> / <code>.glb</code>, <code>.obj</code> / <code>.ply</code> / <code>.stl</code> meshes, <code>.osm</code> (OpenStreetMap) or <code>.geojson</code> building footprints. Keywords go to the reader.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_scene" class="api-h"><span class="k">def</span>save_scene</h2>
+<div class="api-sig"><b>save_scene</b>(scene: Scene, path, **kw) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L811">source</a></p>
+<p>Save a scene by file type: <code>.xml</code> (Mitsuba, see <a href="#save_mitsuba"><code>save_mitsuba</code></a>), <code>.glb</code> / <code>.gltf</code> (<a href="#save_gltf"><code>save_gltf</code></a>), or one <code>.ply</code> / <code>.obj</code> mesh of all triangles (no materials).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

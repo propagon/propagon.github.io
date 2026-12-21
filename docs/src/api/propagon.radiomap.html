@@ -1,0 +1,217 @@
+<p class="crumb-mod"><code>from propagon import radiomap</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py">propagon/radiomap.py</a></p>
+<p>Radio maps 2.0 (2.7): maps on any surface, precoded and beam-swept maps, received power, SINR and best server, and sampling user positions from a map.</p>
+<p>A radio map is the ray-traced received power of one or more transmitters on a set of points: a <a href="#MapSurface"><code>MapSurface</code></a>. Surfaces come from</p>
+<ul><li><a href="#plane"><code>plane</code></a> - a grid of cells on any plane (horizontal, tilted or vertical),</li><li><a href="#ground"><code>ground</code></a> - a grid that follows the ground or the terrain at a height,</li><li><a href="#facades"><code>facades</code></a> - points on building walls (one row per floor), just outside,</li><li><a href="#roofs"><code>roofs</code></a> - points above the roofs (rooftop site search, drones),</li><li><a href="#mesh"><code>mesh</code></a> - one point per triangle of any mesh (a road surface, a stadium),</li><li><a href="#route"><code>route</code></a> - points every few metres along a polyline (a road, a drive test).</li></ul>
+<p><a href="#radio_map"><code>radio_map</code></a> traces every transmitter to every point once and weights each path with the transmit array and precoder: a single precoder per transmitter, or a codebook of beams (a beam sweep) that gives one map per beam and the best beam per point. Path powers add incoherently (the local mean, as in most radio-map tools); <code>coherent=True</code> keeps the carrier phase of each path and shows the small-scale fading. On planar surfaces <code>cell_samples=k</code> averages <code>k x k</code> points per cell, the mean over the cell's area.</p>
+<p>The <a href="#RadioMap"><code>RadioMap</code></a> result gives path gain, received power, SINR (every other transmitter interferes), the serving transmitter and beam, CDFs and coverage, and <a href="#RadioMap.sample_positions"><code>RadioMap.sample_positions</code></a> draws user positions from the map, by metric range and distance from the serving transmitter.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MapSurface"><code>MapSurface</code></a></td><td>class · Points of a radio map.</td></tr>
+<tr><td><a href="#RadioMap"><code>RadioMap</code></a></td><td>class · Radio map of S transmitters on a MapSurface.</td></tr>
+<tr><td><a href="#plane"><code>plane</code></a></td><td>A grid of cells on the plane through center with unit normal. size is (width, height) in metres along the plane's axes: for a horizontal plane (normal up) the x and y axes, for a vertical plane the horizontal direction …</td></tr>
+<tr><td><a href="#ground"><code>ground</code></a></td><td>A horizontal grid x (nx,) by y (ny,) at height above the ground, following the terrain of scene if it has one.</td></tr>
+<tr><td><a href="#facades"><code>facades</code></a></td><td>Points on the outside of every wall: along each wall every spacing metres, one row per floor (first m up, then every floor_height), offset metres out from the wall. buildings limits the walls to some building indices.</td></tr>
+<tr><td><a href="#roofs"><code>roofs</code></a></td><td>Points height metres above every roof on a spacing grid.</td></tr>
+<tr><td><a href="#mesh"><code>mesh</code></a></td><td>One point per triangle of a mesh (vertices (V, 3), faces (F, 3)), offset metres along the triangle normal. Triangles longer than max_cell metres are split first.</td></tr>
+<tr><td><a href="#route"><code>route</code></a></td><td>Points every spacing metres along a polyline points (K, 2 or 3) (a road, a drive-test route). height sets z for 2D points (default 1.5 m). info["distance"] is the distance along the route.</td></tr>
+<tr><td><a href="#steering_precoder"><code>steering_precoder</code></a></td><td>Unit-norm matched-filter precoder of antenna (ports, port weights applied) towards a global unit direction (or (theta, phi) in degrees).</td></tr>
+<tr><td><a href="#dft_codebook"><code>dft_codebook</code></a></td><td>A beam-sweep codebook (n_az * n_el, ports): steering precoders over azimuths and elevations (degrees, in the antenna's own frame: azimuth 0 is boresight, elevation positive up).</td></tr>
+<tr><td><a href="#radio_map"><code>radio_map</code></a></td><td>Ray-traced radio map of sites (Site, a list of them, or (S, 3) positions of isotropic 46 dBm transmitters) on surface.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MapSurface" class="api-h"><span class="k">class</span>MapSurface</h2>
+<div class="api-sig"><b>MapSurface</b>(
+    points: np.ndarray,
+    normals: np.ndarray,
+    areas: np.ndarray,
+    valid: np.ndarray,
+    kind: str = 'points',
+    shape: tuple | None = None,
+    u: np.ndarray | None = None,
+    v: np.ndarray | None = None,
+    samples: np.ndarray | None = None,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L43">source</a></p>
+<p>Points of a radio map.</p>
+<p><code>points (M, 3)</code> cell centres, <code>normals (M, 3)</code>, <code>areas (M,)</code> in m^2 (0 for points of a route), <code>valid (M,)</code> False where a point is inside a building, <code>shape</code> <code>(ny, nx)</code> for grids (<code>None</code> otherwise), <code>u, v</code> the grid axes in metres for plots, <code>samples</code> <code>(M, K, 3)</code> extra points per cell for cell averages (<code>None</code>: the centre only) and <code>kind</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MapSurface.n"><span class="k">property</span>n</h3>
+
+<h3 class="api-m" id="MapSurface.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(values) -&gt; np.ndarray</div>
+<p>Reshape per-point <code>values (..., M)</code> to the grid <code>(..., ny, nx)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RadioMap" class="api-h"><span class="k">class</span>RadioMap</h2>
+<div class="api-sig"><b>RadioMap</b>(
+    surface: MapSurface,
+    sites: list,
+    fc: float,
+    beam_gain: np.ndarray,
+    beams: np.ndarray,
+    bandwidth: float = 20000000.0,
+    noise_figure_db: float = 7.0,
+    coherent: bool = False,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L301">source</a></p>
+<p>Radio map of <code>S</code> transmitters on a <a href="#MapSurface"><code>MapSurface</code></a>.</p>
+<p><code>beam_gain (S, B, M)</code> linear path gain of every transmitter with each of its <code>B</code> precoders (<code>B = 1</code> without a sweep; transmitters with fewer beams are padded with zeros); <code>beams (S,)</code> how many each has. The map of a transmitter is its best beam per point (<code>path_gain</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RadioMap.n_tx"><span class="k">property</span>n_tx</h3>
+
+<h3 class="api-m" id="RadioMap.best_beam"><span class="k">property</span>best_beam</h3>
+<p>Best beam of every transmitter at every point <code>(S, M)</code>.</p>
+<h3 class="api-m" id="RadioMap.path_gain"><span class="k">property</span>path_gain</h3>
+<p>Linear path gain <code>(S, M)</code> with each transmitter's best beam (NaN at invalid points).</p>
+<h3 class="api-m" id="RadioMap.path_gain_db"><span class="k">property</span>path_gain_db</h3>
+
+<h3 class="api-m" id="RadioMap.power_dbm"><span class="k">property</span>power_dbm</h3>
+
+<h3 class="api-m" id="RadioMap.rss_dbm"><span class="k">property</span>rss_dbm</h3>
+<p>Received power <code>(S, M)</code> in dBm.</p>
+<h3 class="api-m" id="RadioMap.noise_dbm"><span class="k">property</span>noise_dbm</h3>
+
+<h3 class="api-m" id="RadioMap.tx_association">tx_association</h3>
+<div class="api-sig"><b>tx_association</b>(metric: str = 'rss') -&gt; np.ndarray</div>
+<p>Serving transmitter of every point (-1 where invalid or no signal), by <code>"path_gain"</code> or <code>"rss"</code> (<code>"sinr"</code> serves by RSS too).</p>
+<h3 class="api-m" id="RadioMap.sinr_db"><span class="k">property</span>sinr_db</h3>
+<p>SINR <code>(S, M)</code> of every transmitter, all others interfering.</p>
+<h3 class="api-m" id="RadioMap.metric">metric</h3>
+<div class="api-sig"><b>metric</b>(name: str, serving: bool = True) -&gt; np.ndarray</div>
+<p><code>"path_gain"</code> (dB), <code>"rss"</code> (dBm) or <code>"sinr"</code> (dB): <code>(M,)</code> of the serving transmitter (<code>serving=True</code>) or <code>(S, M)</code> of all.</p>
+<h3 class="api-m" id="RadioMap.cdf">cdf</h3>
+<div class="api-sig"><b>cdf</b>(name: str = 'rss', tx: int | None = None)</div>
+<p><code>(values, probabilities)</code> of a metric over valid points (serving transmitter, or transmitter <code>tx</code>).</p>
+<h3 class="api-m" id="RadioMap.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>(name: str = 'rss', threshold: float = -100.0) -&gt; float</div>
+<p>Share of valid points (area-weighted on surfaces with areas) whose serving metric reaches <code>threshold</code>.</p>
+<h3 class="api-m" id="RadioMap.sample_positions">sample_positions</h3>
+<div class="api-sig"><b>sample_positions</b>(
+    n: int,
+    metric: str = 'path_gain',
+    min_val: float | None = None,
+    max_val: float | None = None,
+    min_dist: float | None = None,
+    max_dist: float | None = None,
+    tx_association: bool = True,
+    tx: int | None = None,
+    jitter: bool = True,
+    seed: int | None = None
+) -&gt; dict</div>
+<p>Draw <code>n</code> user positions from the map's points (uniformly over area): points whose <code>metric</code> (dB or dBm) is in <code>[min_val, max_val]</code> and whose distance from the transmitter is in <code>[min_dist, max_dist]</code>. With <code>tx_association</code> the metric and distance are those of the serving transmitter; otherwise of <code>tx</code> (default 0). <code>jitter</code> moves each position uniformly within its cell (grid surfaces). Returns <code>positions (n, 3)</code>, <code>cell (n,)</code>, <code>tx (n,)</code> and <code>value (n,)</code>.</p>
+<h3 class="api-m" id="RadioMap.summary">summary</h3>
+<div class="api-sig"><b>summary</b>(rss_dbm: float = -100.0, sinr_db: float = 0.0) -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="plane" class="api-h"><span class="k">def</span>plane</h2>
+<div class="api-sig"><b>plane</b>(
+    center,
+    size,
+    cell_size=2.0,
+    normal=(0.0, 0.0, 1.0),
+    rotation_deg: float = 0.0,
+    scene=None,
+    cell_samples: int = 1
+) -&gt; MapSurface</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L93">source</a></p>
+<p>A grid of cells on the plane through <code>center</code> with unit <code>normal</code>. <code>size</code> is (width, height) in metres along the plane's axes: for a horizontal plane (normal up) the x and y axes, for a vertical plane the horizontal direction along it and the vertical. <code>rotation_deg</code> turns the grid about the normal. <code>cell_size</code> is one value or (du, dv); <code>cell_samples=k</code> adds <code>k x k</code> points per cell for cell averages. Points inside buildings of <code>scene</code> are invalid.</p>
+</div>
+<div class="api-obj">
+<h2 id="ground" class="api-h"><span class="k">def</span>ground</h2>
+<div class="api-sig"><b>ground</b>(x, y, height: float = 1.5, scene=None, cell_samples: int = 1) -&gt; MapSurface</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L122">source</a></p>
+<p>A horizontal grid <code>x (nx,)</code> by <code>y (ny,)</code> at <code>height</code> above the ground, following the terrain of <code>scene</code> if it has one.</p>
+</div>
+<div class="api-obj">
+<h2 id="facades" class="api-h"><span class="k">def</span>facades</h2>
+<div class="api-sig"><b>facades</b>(
+    scene,
+    spacing: float = 3.0,
+    floor_height: float = 3.0,
+    first: float = 1.5,
+    offset: float = 0.5,
+    buildings=None
+) -&gt; MapSurface</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L146">source</a></p>
+<p>Points on the outside of every wall: along each wall every <code>spacing</code> metres, one row per floor (<code>first</code> m up, then every <code>floor_height</code>), <code>offset</code> metres out from the wall. <code>buildings</code> limits the walls to some building indices. <code>info["building"]</code> holds each point's building.</p>
+</div>
+<div class="api-obj">
+<h2 id="roofs" class="api-h"><span class="k">def</span>roofs</h2>
+<div class="api-sig"><b>roofs</b>(scene, spacing: float = 4.0, height: float = 1.5, buildings=None) -&gt; MapSurface</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L182">source</a></p>
+<p>Points <code>height</code> metres above every roof on a <code>spacing</code> grid.</p>
+</div>
+<div class="api-obj">
+<h2 id="mesh" class="api-h"><span class="k">def</span>mesh</h2>
+<div class="api-sig"><b>mesh</b>(
+    vertices,
+    faces,
+    offset: float = 0.0,
+    max_cell: float | None = None,
+    scene=None
+) -&gt; MapSurface</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L205">source</a></p>
+<p>One point per triangle of a mesh (<code>vertices (V, 3)</code>, <code>faces (F, 3)</code>), <code>offset</code> metres along the triangle normal. Triangles longer than <code>max_cell</code> metres are split first.</p>
+</div>
+<div class="api-obj">
+<h2 id="route" class="api-h"><span class="k">def</span>route</h2>
+<div class="api-sig"><b>route</b>(
+    points,
+    spacing: float = 2.0,
+    height: float | None = None,
+    scene=None
+) -&gt; MapSurface</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L229">source</a></p>
+<p>Points every <code>spacing</code> metres along a polyline <code>points (K, 2 or 3)</code> (a road, a drive-test route). <code>height</code> sets z for 2D points (default 1.5 m). <code>info["distance"]</code> is the distance along the route.</p>
+</div>
+<div class="api-obj">
+<h2 id="steering_precoder" class="api-h"><span class="k">def</span>steering_precoder</h2>
+<div class="api-sig"><b>steering_precoder</b>(
+    antenna,
+    direction,
+    fc: float,
+    orientation=(0.0, 0.0, 0.0)
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L251">source</a></p>
+<p>Unit-norm matched-filter precoder of <code>antenna</code> (ports, port weights applied) towards a global unit <code>direction</code> (or (theta, phi) in degrees).</p>
+</div>
+<div class="api-obj">
+<h2 id="dft_codebook" class="api-h"><span class="k">def</span>dft_codebook</h2>
+<div class="api-sig"><b>dft_codebook</b>(
+    antenna,
+    fc: float,
+    n_az: int = 8,
+    n_el: int = 1,
+    az_range=(-60.0, 60.0),
+    el_range=(0.0, 0.0),
+    orientation=(0.0, 0.0, 0.0)
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L264">source</a></p>
+<p>A beam-sweep codebook <code>(n_az * n_el, ports)</code>: steering precoders over azimuths and elevations (degrees, in the antenna's own frame: azimuth 0 is boresight, elevation positive up).</p>
+</div>
+<div class="api-obj">
+<h2 id="radio_map" class="api-h"><span class="k">def</span>radio_map</h2>
+<div class="api-sig"><b>radio_map</b>(
+    sites,
+    surface: MapSurface,
+    fc: float = 3500000000.0,
+    scene=None,
+    tracer=None,
+    precoders=None,
+    rx_antenna=None,
+    coherent: bool = False,
+    bandwidth: float = 20000000.0,
+    noise_figure_db: float = 7.0,
+    chunk: int = 2000,
+    **tracer_kw
+) -&gt; RadioMap</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L466">source</a></p>
+<p>Ray-traced radio map of <code>sites</code> (<a href="{{docs}}api/propagon.coverage/#Site"><code>propagon.coverage.Site</code></a>, a list of them, or <code>(S, 3)</code> positions of isotropic 46 dBm transmitters) on <code>surface</code>.</p>
+<p><code>precoders</code>: <code>None</code> (each site's antenna with its first port, as <a href="{{docs}}api/propagon.coverage/#coverage_map"><code>propagon.coverage.coverage_map</code></a>), one precoder <code>(ports,)</code> for all sites, or a list with one entry per site: <code>None</code>, a precoder <code>(ports,)</code> or a codebook <code>(B, ports)</code> for a beam sweep. Precoders are normalised to unit power. <code>rx_antenna</code>: an <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> with one port (its pattern and polarization in the global frame, orientation (0, 0, 0)); <code>None</code> collects both polarizations isotropically. <code>coherent</code> adds the paths with their carrier phase (small-scale fading) instead of their powers. On surfaces with <code>samples</code> the gain is the mean over each cell's points.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

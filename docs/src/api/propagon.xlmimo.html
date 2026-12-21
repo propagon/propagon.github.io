@@ -1,0 +1,73 @@
+<p class="crumb-mod"><code>from propagon import xlmimo</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/xlmimo.py">propagon/xlmimo.py</a></p>
+<p>Near-field and extremely large arrays (XL-MIMO).</p>
+<p>Two effects matter once an array is large compared with the distance to the users and scatterers:</p>
+<ul><li><b>Spherical wavefronts.</b> Beyond the Rayleigh distance 2 D^2 / lambda the plane-wave model is accurate; closer in, every element sees its own angle and distance. <code>Simulation(..., spherical_waves=True)</code> computes exact element-to-scatterer distances at both ends of every ray.</li><li><b>Spatial non-stationarity.</b> Different parts of a large array see different clusters. <a href="#Visibility"><code>Visibility</code></a> gives every cluster a visibility region on the array, drawn from a spatially consistent random field over the array aperture, so neighbouring elements see similar clusters.</li></ul>
+<p>Two spatial non-stationarity models are available:</p>
+<ul><li><a href="#StochasticSNS"><code>StochasticSNS</code></a> - the TR 38.901 Rel-19 stochastic model at the TRP (Sec. 7.6.14.1.3): a share of the clusters gets a rectangular visibility region in one corner of the array, sized from the cluster power, with an exponential roll-off outside (Tables 7.6.14.1.2-1 to -3).</li><li><a href="#Visibility"><code>Visibility</code></a> - Propagon's own visibility-region model (in the spirit of COST 2100) with user-set parameters.</li></ul>
+<p>The UT-side (hand grip) model of Sec. 7.6.14.2 is <a href="#grip_attenuation_db"><code>grip_attenuation_db</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Visibility"><code>Visibility</code></a></td><td>class · Cluster visibility regions on a large TX array.</td></tr>
+<tr><td><a href="#StochasticSNS"><code>StochasticSNS</code></a></td><td>class · TR 38.901 Rel-19 stochastic spatial non-stationarity at the TRP.</td></tr>
+<tr><td><a href="#rayleigh_distance"><code>rayleigh_distance</code></a></td><td>Rayleigh (Fraunhofer) distance 2 D^2 / lambda of an antenna array or RIS, in metres.</td></tr>
+<tr><td><a href="#array_power_profile"><code>array_power_profile</code></a></td><td>Received power per TX element (summed over RX ports and paths), first snapshot.</td></tr>
+<tr><td><a href="#grip_attenuation_db"><code>grip_attenuation_db</code></a></td><td>Per-antenna power attenuation (dB) of a handheld UT held by its user.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Visibility" class="api-h"><span class="k">class</span>Visibility</h2>
+<div class="api-sig"><b>Visibility</b>(fraction: float = 0.5, corr_length: float = 1.0, transition: float = 0.3)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/xlmimo.py#L79">source</a></p>
+<p>Cluster visibility regions on a large TX array.</p>
+<p class="api-sec">Parameters</p>
+<p>fraction: share of the array, on average, that sees a cluster (0..1]. corr_length: correlation length of the visibility field along the aperture in metres; regions are about this size. transition: width of the soft edge of a region, in units of the field's standard deviation (0 gives hard edges).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Visibility.mask">mask</h3>
+<div class="api-sig"><b>mask</b>(array, n_paths: int, rng: np.random.Generator) -&gt; np.ndarray</div>
+<p>Amplitude gains in [0, 1], shape <code>(n_paths, n_elements)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="StochasticSNS" class="api-h"><span class="k">class</span>StochasticSNS</h2>
+<div class="api-sig"><b>StochasticSNS</b>(roll_off: float = 13.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/xlmimo.py#L146">source</a></p>
+<p>TR 38.901 Rel-19 stochastic spatial non-stationarity at the TRP.</p>
+<p>The parameters come from Tables 7.6.14.1.2-1/2/3 for the simulation's scenario. <code>roll_off</code> is C (13). The TRP array is the transmitter.</p>
+<div class="api-meth">
+<h3 class="api-m" id="StochasticSNS.factors">factors</h3>
+<div class="api-sig"><b>factors</b>(array, cluster_power_db, scenario: str, rng: np.random.Generator)</div>
+<p>Power attenuation alpha (n_clusters, n_elements) for clusters with powers <code>cluster_power_db</code> (the LOS path, if any, counted as a cluster).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="rayleigh_distance" class="api-h"><span class="k">def</span>rayleigh_distance</h2>
+<div class="api-sig"><b>rayleigh_distance</b>(array, fc: float | None = None) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/xlmimo.py#L38">source</a></p>
+<p>Rayleigh (Fraunhofer) distance 2 D^2 / lambda of an antenna array or RIS, in metres.</p>
+<p><code>D</code> is the largest distance between two elements (the aperture diagonal).</p>
+</div>
+<div class="api-obj">
+<h2 id="array_power_profile" class="api-h"><span class="k">def</span>array_power_profile</h2>
+<div class="api-sig"><b>array_power_profile</b>(channel, path=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/xlmimo.py#L115">source</a></p>
+<p>Received power per TX element (summed over RX ports and paths), first snapshot.</p>
+</div>
+<div class="api-obj">
+<h2 id="grip_attenuation_db" class="api-h"><span class="k">def</span>grip_attenuation_db</h2>
+<div class="api-sig"><b>grip_attenuation_db</b>(
+    antenna_locations,
+    fc: float,
+    rng: np.random.Generator | None = None,
+    usage: str | None = None,
+    impacted_ratio: float = 0.9
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/xlmimo.py#L215">source</a></p>
+<p>Per-antenna power attenuation (dB) of a handheld UT held by its user.</p>
+<p><code>antenna_locations</code> are the candidate locations 1..8 of TR 38.901 Fig. 7.3-2 used by the UT's antennas, <code>fc</code> the carrier in Hz. With <code>usage</code> omitted, 90 % of UTs are impacted and the usage (one-hand grip, dual-hand grip, head and one hand) is drawn with probabilities 58/29/13 % (Table 7.6.14.2-1). The table covers below 1 GHz (locations 4 and 8 only), 1-8.4 GHz and 14.5-15.5 GHz; other carriers raise <code>ValueError</code>. Pass the result as <code>Receiver(element_loss_db=...)</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SNS_TABLE"><td><code>SNS_TABLE</code></td><td><code>{'RMa': (0.14, 0.08, 0.16, 0.74, 60.0, 0.0016), 'SMa': (0.24, 0.07, 0.06, 0.56, 23.0, 0...</code></td></tr>
+<tr id="GRIP_USAGE"><td><code>GRIP_USAGE</code></td><td><code>{'one_hand': 0.58, 'dual_hand': 0.29, 'head_and_hand': 0.13}</code></td></tr>
+<tr id="GRIP_TABLE"><td><code>GRIP_TABLE</code></td><td><code>{'one_hand': [(None, 0.7, 1.0), (None, 4.1, 2.4), (None, 3.3, 3.8), (13.6, 7.2, 3.6), (...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

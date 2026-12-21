@@ -1,0 +1,137 @@
+<p class="crumb-mod"><code>from propagon.link.engine import ldpc</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py">propagon/link/engine/ldpc.py</a></p>
+<p>NR LDPC codes on tensors (TS 38.212 Clauses 5.2.2, 5.3.2, 5.4.2).</p>
+<p>Same base graphs, lifting sizes, encoder, decoders and rate matching as <a href="{{docs}}api/propagon.link.ldpc/"><code>propagon.link.ldpc</code></a>, on any device and batched over leading axes:</p>
+<ul><li><a href="#ldpc_encode"><code>ldpc_encode</code></a> - systematic encoding; the extension parities of all rows come out of one gather and one segmented sum;</li><li><a href="#ldpc_decode"><code>ldpc_decode</code></a> - layered decoding (<code>schedule="layered"</code>: the NumPy decoder's order and results, exact sum-product or min-sum variants, early stopping per block) or flooding (<code>"flooding"</code>: every check at once, one gather per iteration, the faster schedule on a GPU); both are differentiable with respect to the LLRs and to the min-sum <code>alpha</code> and <code>beta</code>, so they can sit inside a trained chain;</li><li><a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a> / <a href="#ldpc_rate_recover"><code>ldpc_rate_recover</code></a> and <a href="#ldpc_observable"><code>ldpc_observable</code></a>.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LDPCResult"><code>LDPCResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#LDPCEncoder"><code>LDPCEncoder</code></a></td><td>class · </td></tr>
+<tr><td><a href="#LDPCDecoder"><code>LDPCDecoder</code></a></td><td>class · Block form of ldpc_decode; with trainable=True the min-sum alpha (nms) or beta (oms) is a parameter.</td></tr>
+<tr><td><a href="#ldpc_encode"><code>ldpc_encode</code></a></td><td>Encode c (..., K) into d (..., N) (int8); filler bits must be 0.</td></tr>
+<tr><td><a href="#syndrome"><code>syndrome</code></a></td><td>Parity checks (..., rows Z) of full codewords x (..., cols Z) (zero for a codeword).</td></tr>
+<tr><td><a href="#ldpc_decode"><code>ldpc_decode</code></a></td><td>Decode rate-recovered LLRs llr (..., N) of d; see ldpc_decode.</td></tr>
+<tr><td><a href="#ldpc_observable"><code>ldpc_observable</code></a></td><td>Bits of c (..., K) that channel information reaches (erasure decoding), as ldpc_observable.</td></tr>
+<tr><td><a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a></td><td>Bit selection and interleaving: d (..., N) -&gt; f (..., E).</td></tr>
+<tr><td><a href="#ldpc_rate_recover"><code>ldpc_rate_recover</code></a></td><td>Soft inverse of ldpc_rate_match (repeats add, unsent bits 0, filler known), with optional HARQ buffer (..., N) to add to. Differentiable.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LDPCResult" class="api-h"><span class="k">class</span>LDPCResult</h2>
+<div class="api-sig"><b>LDPCResult</b>(
+    bits: torch.Tensor,
+    llr: torch.Tensor,
+    iterations: torch.Tensor,
+    converged: torch.Tensor
+)</div>
+<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L118">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="LDPCEncoder" class="api-h"><span class="k">class</span>LDPCEncoder</h2>
+<div class="api-sig"><b>LDPCEncoder</b>(bg: int, Z: int)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L342">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LDPCEncoder.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(bits)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LDPCDecoder" class="api-h"><span class="k">class</span>LDPCDecoder</h2>
+<div class="api-sig"><b>LDPCDecoder</b>(
+    bg: int,
+    Z: int,
+    n_filler: int = 0,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    alpha: float = 0.75,
+    beta: float = 0.5,
+    early_stop: bool = True,
+    schedule: str = 'layered',
+    trainable: bool = False
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L351">source</a></p>
+<p>Block form of <a href="#ldpc_decode"><code>ldpc_decode</code></a>; with <code>trainable=True</code> the min-sum <code>alpha</code> (nms) or <code>beta</code> (oms) is a parameter.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LDPCDecoder.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(llr) -&gt; LDPCResult</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_encode" class="api-h"><span class="k">def</span>ldpc_encode</h2>
+<div class="api-sig"><b>ldpc_encode</b>(bits, bg: int, Z: int) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L76">source</a></p>
+<p>Encode <code>c</code> (..., K) into <code>d</code> (..., N) (int8); filler bits must be 0.</p>
+</div>
+<div class="api-obj">
+<h2 id="syndrome" class="api-h"><span class="k">def</span>syndrome</h2>
+<div class="api-sig"><b>syndrome</b>(x, bg: int, Z: int) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L107">source</a></p>
+<p>Parity checks <code>(..., rows Z)</code> of full codewords <code>x</code> (..., cols Z) (zero for a codeword).</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_decode" class="api-h"><span class="k">def</span>ldpc_decode</h2>
+<div class="api-sig"><b>ldpc_decode</b>(
+    llr,
+    bg: int,
+    Z: int,
+    n_filler: int = 0,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    alpha=0.75,
+    beta=0.5,
+    early_stop: bool = True,
+    schedule: str = 'layered'
+) -&gt; LDPCResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L170">source</a></p>
+<p>Decode rate-recovered LLRs <code>llr</code> (..., N) of <code>d</code>; see <a href="{{docs}}api/propagon.link.ldpc/#ldpc_decode"><code>propagon.link.ldpc_decode</code></a>.</p>
+<p><code>schedule="layered"</code> gives the NumPy decoder's results; <code>"flooding"</code> updates every check at once. <code>alpha</code> / <code>beta</code> may be tensors (trainable). Early-stopped blocks keep the LLRs of the iteration where all their checks first held.</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_observable" class="api-h"><span class="k">def</span>ldpc_observable</h2>
+<div class="api-sig"><b>ldpc_observable</b>(
+    llr,
+    bg: int,
+    Z: int,
+    n_filler: int = 0,
+    max_iter: int = 20
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L273">source</a></p>
+<p>Bits of <code>c</code> (..., K) that channel information reaches (erasure decoding), as <a href="{{docs}}api/propagon.link.ldpc/#ldpc_observable"><code>propagon.link.ldpc_observable</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_rate_match" class="api-h"><span class="k">def</span>ldpc_rate_match</h2>
+<div class="api-sig"><b>ldpc_rate_match</b>(
+    d,
+    E: int,
+    rv: int,
+    Qm: int,
+    bg: int,
+    Z: int,
+    n_filler: int = 0,
+    ncb=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L310">source</a></p>
+<p>Bit selection and interleaving: <code>d</code> (..., N) -&gt; <code>f</code> (..., E).</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_rate_recover" class="api-h"><span class="k">def</span>ldpc_rate_recover</h2>
+<div class="api-sig"><b>ldpc_rate_recover</b>(
+    llr,
+    rv: int,
+    Qm: int,
+    bg: int,
+    Z: int,
+    n_filler: int = 0,
+    ncb=None,
+    buffer=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L322">source</a></p>
+<p>Soft inverse of <a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a> (repeats add, unsent bits 0, filler known), with optional HARQ <code>buffer</code> (..., N) to add to. Differentiable.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="LLR_KNOWN"><td><code>LLR_KNOWN</code></td><td><code>_np.LLR_KNOWN</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

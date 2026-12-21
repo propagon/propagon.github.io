@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Link 2.0 · Link-to-system abstraction · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for Link 2.0: link-to-system abstraction. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Link 2.0 · Link-to-system abstraction</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold" open><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/" aria-current="page">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>Tutorials: Propagon Link</p>
+<h1>Link 2.0 · Link-to-system abstraction</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-2-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Propagon Link 2.0.0 (Link 2.0 module 5): link-to-system abstraction.</p>
+<p>1. The effective SINR of one TDL-C drop with each mapping, the block error rate each one predicts for 16QAM rate 0.42, and what the decoder gives on that drop. 2. The AWGN model: SNR at 10 % block errors of four MCS on allocations from 2 to 273 PRBs, against the decoder (shipped checks in data/link_l2s.json) and against the 52-PRB curve. 3. The fading calibration: beta of MIESM and EESM per modulation, and how well each mapping predicts the decoder on 70,500 TDL drops (bias and spread in dB). 4. A live check with two layers: 2 x 2 TDL-B drops, MMSE detection, 16QAM rate 0.6, the model fed with the post-MMSE SINR of every resource element and layer, against the decoder. 5. HARQ: what the model gives after each transmission with chase combining and with incremental redundancy, and the shipped checks against the decoder (a retransmission at another SNR, both transmissions at the same SNR, and both on fading drops). 6. Propagon System's interface, if Propagon System is installed.</p>
+<p>Run: python examples/link/10_abstraction.py (about a minute)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 2.0 added</h2>
+<ul><li><code>abstraction</code> module (<code>propagon.link.abstraction</code>): <code>esm</code> with <code>ESM_METHODS</code> (MIESM with the BICM mutual information of the NR constellations, EESM, capacity, linear average); <code>L2SModel</code> (<code>bler</code>, <code>threshold</code>, <code>effective_sinr</code>, <code>decoder_params</code>, <code>beta</code>, <code>chase_sinr</code>, <code>transmit</code> returning an <code>L2SBlock</code> with the effective SINR and error probability of every code block, the transport block error rate and, for retransmissions, the conditional error rate); <code>l2s_data</code>; <code>system_abstraction</code> (Propagon System's <code>LinkAbstraction</code> backed by the model).</li><li>The model: TS 38.212 segmentation and rate matching trace every coded bit of every code block to its RE, layer and bit level; per code block an effective SINR and a normal approximation with a decoder loss and slope per modulation and code rate, fitted to the 47 shipped AWGN curves (10 % points within 0.06 dB); HARQ chase combining as the soft buffer adds max-log LLRs (tabulated loss against maximum-ratio combining); incremental redundancy and changes of modulation or allocation by a protograph EXIT analysis of the LDPC base graph with the max-log information of every circular-buffer position (the effective SINR is the first transmission's with the same decoding margin).</li><li>Calibration and checks in <code>data/link_l2s.json</code> (<code>tools/calibrate_l2s.py</code>): beta of MIESM and EESM from 70,500 decoded TDL-A/B/C/D drops (MIESM within 0.05 dB of the decoder for every MCS, EESM within 0.13 dB with its beta per code rate, linear averaging 0.73 dB optimistic); 60 checks on 2 to 273 PRBs (within 0.18 dB from 1,000-bit blocks up, 0.2 to 0.7 dB optimistic below 300 bits); HARQ against the decoder: a retransmission at another SNR after a failed first one (28 checks: chase within 0.18 dB, incremental redundancy within 0.39 dB), both transmissions at one SNR (14: within 0.03 and 0.12 dB) and both on fading drops (14: within 0.09 and 0.06 dB of SINR); averaging the information over the circular-buffer positions instead of the protograph analysis was up to 1.9 dB optimistic for incremental redundancy.</li><li><code>examples/link/10_abstraction.py</code>: one TDL drop through the four mappings against the decoder, block length, the fading calibration, a 2 x 2 MMSE check, HARQ, and Propagon System's interface.</li><li><code>bicm_mi</code> machinery: <code>adaptation._mi_curve(per_bit=True)</code> gives the mutual information of each bit level.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import math
+from fractions import Fraction
+
+import numpy as np
+
+import propagon.link as L
+from propagon.cdl import tdl
+from propagon.link import abstraction as AB
+from propagon.link.detection import detect, layer_map
+from propagon.link.modulation import modulate, random_bits
+from propagon.link.sch import sch_decode, sch_encode
+
+data = AB.l2s_data()
+mi = AB.L2SModel("miesm")
+ee = AB.L2SModel("eesm")
+
+
+def drop(model, ds, n_rx, n_tx, rng, n_sc=624, scs=30e3):
+    """Frequency response (n_sc, n_rx, n_tx) of a static TDL drop, unit mean gain per pair."""
+    tau, pw, _ = tdl(model, delay_spread=ds).taps()
+    pw = pw / pw.sum()
+    f = (np.arange(n_sc) - n_sc // 2) * scs
+    a = (rng.standard_normal((tau.size, n_rx, n_tx)) + 1j * rng.standard_normal((tau.size, n_rx, n_tx))) / math.sqrt(2)
+    return np.einsum("fp,pru-&gt;fru", np.exp(-2j * np.pi * f[:, None] * tau[None]), np.sqrt(pw)[:, None, None] * a)</code></pre>
+<h2 id="step-2">2. One drop, four mappings</h2>
+<pre><code class="language-python">rng = np.random.default_rng(1)
+H = drop("C", 300e-9, 1, 1, rng)[:, 0, 0]
+qm, R = L.mcs(12, "qam64")                                   # 16QAM, 434/1024
+snr = 9.0
+sinr = snr + 10 * np.log10(np.abs(H) ** 2)
+print(f"1. TDL-C 300 ns, 52 PRBs at 30 kHz, mean SNR {snr} dB: per-subcarrier SINR from "
+      f"{sinr.min():.1f} to {sinr.max():.1f} dB")
+s9 = np.tile(sinr, 9)                                        # 9 data symbols of the reference resource
+for name, m in (("MIESM (calibrated beta)", mi), ("EESM (calibrated beta)", ee),
+                ("capacity", AB.L2SModel("capacity")), ("linear average", AB.L2SModel("linear"))):
+    blk = m.transmit(s9, qm, R)
+    print(f"   {name:24s} effective SINR {m.effective_sinr(sinr, qm, R):6.2f} dB   BLER {blk.bler:.3f}")
+print(f"   (16QAM {float(R * 1024):.0f}/1024 needs {mi.threshold(qm, R):.2f} dB on AWGN)")
+h1 = np.sqrt(10 ** (s9 / 10))[:, None, None]                 # per-RE equivalent channel, unit noise
+tbs1, n_tb, err = L.transport_block_size(qm, R, n_re=s9.size), 60, 0
+for _ in range(n_tb):
+    bits = random_bits(tbs1, rng)
+    x = modulate(sch_encode(bits[None], R, s9.size * qm, qm, 1)[0], "16qam")
+    y = h1[:, 0, 0] * x + (rng.standard_normal(s9.size) + 1j * rng.standard_normal(s9.size)) / math.sqrt(2)
+    res = sch_decode(detect(y[:, None], h1, 1.0, "16qam", "mmse").reshape(1, -1), tbs1, R, qm, 1)
+    err += not (res.tb_ok[0] and np.array_equal(res.bits[0], bits))
+print(f"   the decoder on this drop: {err} of {n_tb} transport blocks failed (BLER {err / n_tb:.2f})")</code></pre>
+<pre class="out">1. TDL-C 300 ns, 52 PRBs at 30 kHz, mean SNR 9.0 dB: per-subcarrier SINR from -33.2 to 15.5 dB
+   MIESM (calibrated beta)  effective SINR   4.92 dB   BLER 0.397
+   EESM (calibrated beta)   effective SINR   4.60 dB   BLER 0.985
+   capacity                 effective SINR   5.29 dB   BLER 0.003
+   linear average           effective SINR   8.27 dB   BLER 0.000
+   (16QAM 434/1024 needs 4.99 dB on AWGN)
+   the decoder on this drop: 14 of 60 transport blocks failed (BLER 0.23)</pre>
+<h2 id="step-3">3. Block length</h2>
+<pre><code class="language-python">print("\n2. SNR (dB) at 10 % BLER on AWGN: model / decoder (shipped checks) / the 52-PRB curve")
+sizes = {(e["qm"], e["rate1024"], e["n_prb"]): e for e in data["sizes"]["entries"]}
+for q, r in ((2, 120.0), (2, 602.0), (6, 666.0), (8, 885.0)):
+    Rr = Fraction(r).limit_denominator(4096) / 1024
+    ref = data["awgn"][[(e["qm"], e["rate1024"]) for e in data["awgn"]].index((q, r))]["threshold_sim_db"]
+    cells = []
+    for n in (2, 6, 24, 52, 106, 273):
+        m = mi.threshold(q, Rr, n_re=108 * n)
+        e = sizes.get((q, r, n))
+        cells.append(f"{n:3d}: {m:6.2f}" + (f" / {e['threshold_sim_db']:6.2f}" if e else " /   --  "))
+    print(f"   Qm {q:2d} rate {r:5.0f}/1024 (52-PRB curve {ref:6.2f})  " + "  ".join(cells))
+se = data["sizes"]
+print(f"   over {len(se['entries'])} checks: model error rms {se['model_error_db']['rms']:.2f} dB "
+      f"(max {se['model_error_db']['max_abs']:.2f}); the 52-PRB curve alone: rms "
+      f"{se['reference_curve_error_db']['rms']:.2f} dB (max {se['reference_curve_error_db']['max_abs']:.2f})")</code></pre>
+<pre class="out">2. SNR (dB) at 10 % BLER on AWGN: model / decoder (shipped checks) / the 52-PRB curve
+   Qm  2 rate   120/1024 (52-PRB curve  -6.39)    2:  -5.02 /  -4.30    6:  -6.13 /  -5.72   24:  -6.26 /  -6.19   52:  -6.38 /   --    106:  -6.51 /  -6.51  273:  -6.41 /  -6.45
+   Qm  2 rate   602/1024 (52-PRB curve   1.86)    2:   2.80 /   3.05    6:   2.33 /   2.45   24:   2.15 /   2.15   52:   1.87 /   --    106:   1.92 /   1.92  273:   2.05 /   2.04
+   Qm  6 rate   666/1024 (52-PRB curve  13.30)    2:  13.70 /  13.77    6:  13.33 /  13.40   24:  13.14 /  13.17   52:  13.31 /   --    106:  13.39 /  13.38  273:  13.26 /  13.28
+   Qm  8 rate   885/1024 (52-PRB curve  23.10)    2:  24.13 /  24.30    6:  23.02 /  22.99   24:  23.10 /  23.08   52:  23.11 /   --    106:  23.31 /  23.30  273:  23.25 /  23.26
+   over 60 checks: model error rms 0.16 dB (max 0.71); the 52-PRB curve alone: rms 0.92 dB (max 5.76)</pre>
+<h2 id="step-4">4. Fading calibration</h2>
+<pre><code class="language-python">fad = data["fading"]
+print(f"\n3. Fading calibration ({fad['settings']['drops_per_entry']} drops per entry, "
+      f"{', '.join(fad['settings']['channels'])}, {fad['settings']['delay_spreads_ns']} ns, 1-2 rx):")
+print("   Qm   beta MIESM  beta EESM")
+for q, v in fad["per_qm"].items():
+    print(f"   {int(q):2d}   {v['miesm']:10.3f}  {v['eesm']:9.2f}")
+print("   mapping              bias (dB)  spread (dB), median over the 47 entries")
+for k, name in (("miesm", "MIESM, beta per MCS"), ("miesm_qm", "MIESM, beta per Qm"), ("miesm_beta1", "MIESM, beta 1"),
+                ("eesm", "EESM, beta per MCS"), ("eesm_qm", "EESM, beta per Qm"), ("capacity", "capacity"),
+                ("linear", "linear average")):
+    b = np.median([e["accuracy"][k]["bias_db"] for e in fad["entries"]])
+    s = np.median([e["accuracy"][k]["sigma_db"] for e in fad["entries"]])
+    print(f"   {name:20s} {b:+9.2f}  {s:11.2f}")</code></pre>
+<pre class="out">3. Fading calibration (1500 drops per entry, TDL-A, TDL-B, TDL-C, TDL-D, [30, 100, 300, 1000] ns, 1-2 rx):
+   Qm   beta MIESM  beta EESM
+    2        0.973       1.46
+    4        0.998       4.90
+    6        0.948      24.86
+    8        0.935      98.20
+   10        0.914     418.08
+   mapping              bias (dB)  spread (dB), median over the 47 entries
+   MIESM, beta per MCS      +0.01         0.00
+   MIESM, beta per Qm       +0.00         0.00
+   MIESM, beta 1            -0.02         0.00
+   EESM, beta per MCS       +0.02         0.00
+   EESM, beta per Qm        -0.04         0.07
+   capacity                 -0.17         0.16
+   linear average           -0.73         0.80</pre>
+<h2 id="step-5">5. Live</h2>
+<p>Two layers with MMSE detection.</p>
+<pre><code class="language-python">rng = np.random.default_rng(4)
+qm, R = 4, Fraction(616, 1024)
+n_re, v = 5616, 2
+G = n_re * qm * v
+tbs = L.transport_block_size(qm, R, n_re=n_re, n_layers=v)
+thr = mi.threshold(qm, R, tbs=tbs, n_re=n_re, layers=v)
+pred, outc = [], []
+for k in range(200):
+    Hre = np.tile(drop("B", 100e-9, 2, 2, rng), (9, 1, 1))     # (5616, 2, 2), static over the slot
+
+    def sinr_at(snr, H=Hre):
+        return 10 * np.log10(L.adaptation.post_mmse_sinr(H, np.eye(2)[None], 2 * 10 ** (-snr / 10)))
+
+    target, lo, hi = thr + rng.uniform(-1.5, 1.5), -10.0, 50.0     # the SNR that puts the MIESM near 10 %
+    for _ in range(30):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if mi.effective_sinr(sinr_at(mid), qm, R) &lt; target else (lo, mid)
+    snr = 0.5 * (lo + hi)
+    n0 = 2 * 10 ** (-snr / 10)                                # total transmit power 1 over 2 layers
+    bits = random_bits(tbs, rng)
+    x = layer_map(modulate(sch_encode(bits[None], R, G, qm, v)[0], "16qam"), v).T     # (5616, 2)
+    y = np.einsum("nru,nu-&gt;nr", Hre, x) + math.sqrt(n0 / 2) * (rng.standard_normal((n_re, 2))
+                                                                 + 1j * rng.standard_normal((n_re, 2)))
+    res = sch_decode(detect(y, Hre, n0, "16qam", "mmse").reshape(1, -1), tbs, R, qm, v)
+    outc.append(not (res.tb_ok[0] and np.array_equal(res.bits[0], bits)))
+    pred.append(mi.transmit(sinr_at(snr), qm, R).bler)
+pred, outc = np.array(pred), np.array(outc)
+print(f"\n4. 2 x 2 TDL-B 100 ns, two layers, MMSE, 16QAM 616/1024, {pred.size} drops near the 10 % point:")
+print(f"   block error rate: decoder {outc.mean():.3f}, model {pred.mean():.3f}")
+for a, b in ((0, 0.1), (0.1, 0.5), (0.5, 0.9), (0.9, 1.01)):
+    s = (pred &gt;= a) &amp; (pred &lt; b)
+    if s.any():
+        print(f"   drops the model puts at {100 * a:3.0f}-{min(100 * b, 100):3.0f} %: {s.sum():3d}, model "
+              f"{pred[s].mean():.3f}, decoder {outc[s].mean():.3f}")</code></pre>
+<pre class="out">4. 2 x 2 TDL-B 100 ns, two layers, MMSE, 16QAM 616/1024, 200 drops near the 10 % point:
+   block error rate: decoder 0.495, model 0.488
+   drops the model puts at   0- 10 %:  95, model 0.005, decoder 0.011
+   drops the model puts at  10- 50 %:   7, model 0.337, decoder 0.429
+   drops the model puts at  50- 90 %:   8, model 0.649, decoder 0.625
+   drops the model puts at  90-100 %:  90, model 0.996, decoder 1.000</pre>
+<h2 id="step-6">6. HARQ</h2>
+<pre><code class="language-python">qm, R = 6, Fraction(666, 1024)
+thr = mi.threshold(qm, R)
+print(f"\n5. HARQ, 64QAM 666/1024 (10 % at {thr:.2f} dB on AWGN), every transmission at the same SNR:")
+for s in (thr - 8, thr - 6, thr - 4):
+    for name, rvs in (("chase", (0, 0, 0, 0)), ("incremental redundancy", (0, 2, 3, 1))):
+        blk, out = None, []
+        for rv in rvs:
+            blk = mi.transmit(np.full(5616, s), qm, R if blk is None else None, previous=blk, rv=rv)
+            out.append(blk.bler)
+        print(f"   {s:6.2f} dB {name:23s} BLER after 1-4 transmissions: " + "  ".join(f"{b:.3f}" for b in out))
+h, he = data["harq"], data["harq_equal"]
+print("   checks against the decoder (300 transport blocks per point):")
+for mode, name in (("chase", "chase"), ("ir", "incremental redundancy")):
+    a, b = h[mode], he[mode]["model_error_db"]
+    print(f"   {name:23s} first transmission 1 or 3 dB short, retransmission for 10 %: model off by up to "
+          f"{a['model_error_db']['max_abs']:.2f} dB ({a['effective_sinr_error_db']['max_abs']:.2f} dB of effective SINR); "
+          f"both at one SNR: up to {b['max_abs']:.2f} dB")
+hf = data.get("harq_fading")
+if hf:
+    print("   on fading, each transmission on its own TDL drop at the same mean SNR (300 blocks per MCS):")
+    for mode, name in (("chase", "chase"), ("ir", "incremental redundancy")):
+        ent = [e for e in hf["entries"] if e["mode"] == mode]
+        print(f"   {name:23s} blocks failing both: decoder {sum(e['fail_both'] for e in ent)}, model "
+              f"{sum(e['predicted_both'] for e in ent):.0f}; the SINR shift that would make each MCS agree: "
+              f"within {hf[mode]['bias_db']['max_abs']:.2f} dB")</code></pre>
+<pre class="out">5. HARQ, 64QAM 666/1024 (10 % at 13.31 dB on AWGN), every transmission at the same SNR:
+     5.31 dB chase                   BLER after 1-4 transmissions: 1.000  1.000  1.000  1.000
+     5.31 dB incremental redundancy  BLER after 1-4 transmissions: 1.000  1.000  0.000  0.000
+     7.31 dB chase                   BLER after 1-4 transmissions: 1.000  1.000  1.000  1.000
+     7.31 dB incremental redundancy  BLER after 1-4 transmissions: 1.000  0.000  0.000  0.000
+     9.31 dB chase                   BLER after 1-4 transmissions: 1.000  1.000  0.020  0.000
+     9.31 dB incremental redundancy  BLER after 1-4 transmissions: 1.000  0.000  0.000  0.000
+   checks against the decoder (300 transport blocks per point):
+   chase                   first transmission 1 or 3 dB short, retransmission for 10 %: model off by up to 0.18 dB (0.05 dB of effective SINR); both at one SNR: up to 0.03 dB
+   incremental redundancy  first transmission 1 or 3 dB short, retransmission for 10 %: model off by up to 0.39 dB (0.14 dB of effective SINR); both at one SNR: up to 0.12 dB
+   on fading, each transmission on its own TDL drop at the same mean SNR (300 blocks per MCS):
+   chase                   blocks failing both: decoder 879, model 881; the SINR shift that would make each MCS agree: within 0.09 dB
+   incremental redundancy  blocks failing both: decoder 963, model 949; the SINR shift that would make each MCS agree: within 0.06 dB</pre>
+<h2 id="step-7">7. Propagon System</h2>
+<pre><code class="language-python">try:
+    la = AB.system_abstraction(table=2)
+    thr = la.thresholds_db(24)
+    print("\n6. Propagon System interface, MCS table 2 on 24 PRBs: AWGN thresholds of MCS 0, 9, 18, 27: "
+          + ", ".join(f"{thr[i]:.2f}" for i in (0, 9, 18, 27)) + " dB")
+except ImportError:
+    print("\n6. Propagon System is not installed: system_abstraction() needs propagon.system")</code></pre>
+<pre class="out">6. Propagon System interface, MCS table 2 on 24 PRBs: AWGN thresholds of MCS 0, 9, 18, 27: -6.32, 7.52, 16.37, 25.22 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../link-abstraction/">Link-to-system abstraction</a></li>
+<li>Try it in your browser: <a href="../../../link/#ab">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/10_abstraction.py"><code>examples/link/10_abstraction.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-2-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.link.abstraction/#l2s_data"><code>AB.l2s_data</code></a> <a href="../../api/propagon.link.abstraction/"><code>AB</code></a> <a href="../../api/propagon.link.abstraction/#L2SModel"><code>AB.L2SModel</code></a> <a href="../../api/propagon.cdl/#tdl"><code>tdl</code></a> <a href="../../api/propagon.link.sch/#mcs"><code>L.mcs</code></a> <a href="../../api/propagon.link/"><code>L</code></a> <a href="../../api/propagon.link.sch/#transport_block_size"><code>L.transport_block_size</code></a> <a href="../../api/propagon.link.modulation/#random_bits"><code>random_bits</code></a> <a href="../../api/propagon.link.modulation/#modulate"><code>modulate</code></a> <a href="../../api/propagon.link.sch/#sch_encode"><code>sch_encode</code></a> <a href="../../api/propagon.link.sch/#sch_decode"><code>sch_decode</code></a> <a href="../../api/propagon.link.detection/#detect"><code>detect</code></a> <a href="../../api/propagon.link.adaptation/#post_mmse_sinr"><code>L.adaptation.post_mmse_sinr</code></a> <a href="../../api/propagon.link.adaptation/"><code>L.adaptation</code></a> <a href="../../api/propagon.link.detection/#layer_map"><code>layer_map</code></a> <a href="../../api/propagon.link.abstraction/#system_abstraction"><code>AB.system_abstraction</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/link-1-4/"><span>Previous</span>Link 1.4 · Hardware impairments</a><a class="next" href="../../tutorials/link-2-1/"><span>Next</span>Link 2.1 · 6G waveforms</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What Link 2.0 added</a><a href="#step-1">Set up</a><a href="#step-2">2. One drop, four mappings</a><a href="#step-3">3. Block length</a><a href="#step-4">4. Fading calibration</a><a href="#step-5">5. Live</a><a href="#step-6">6. HARQ</a><a href="#step-7">7. Propagon System</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

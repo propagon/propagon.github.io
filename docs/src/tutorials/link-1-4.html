@@ -1,0 +1,166 @@
+<p class="lead-s">Propagon Link 1.4 (Link 2.0 module 4): hardware impairments.</p>
+<p>1. The phase noise models of TR 38.803 and TR 38.808 at 28 GHz, and what a BS + UE pair of oscillators does to an OFDM symbol at 30, 120 and 480 kHz subcarrier spacing: common phase error (CPE, which the PT-RS can track) and inter-carrier interference (ICI, which stays). 2. The four TR 38.803 power amplifiers (the 2.1 GHz ones on a 20 MHz carrier, the 28 GHz ones on 100 MHz): EVM measured as TS 38.104 Annex B / C defines it and ACLR as 6.6.3 / 9.7.3 define it, against the back-off, without and with digital predistortion, and the smallest back-off that meets the limits. 3. The rest of the front end: IQ image against TS 38.101-1's -28 dB, ADC resolution against the Bussgang theory, the frequency error the specifications allow in Hz and subcarriers. 4. A coded 28 GHz downlink through all of it: BLER without phase tracking, with the PT-RS, and with the frequency offset removed first.</p>
+<p>Run: python examples/link/09_impairments.py (about 1 minute)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 59 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 1.4 added</h2>
+<ul><li><code>impairments</code> module (<code>propagon.link.impairments</code>): <code>PhaseNoise</code> (<code>from_3gpp</code> for TR 38.803 V14.5.0 Examples 1 and 2 and TR 38.808 V17.0.0 sets 1, 2 and the BS fit, <code>wiener</code>, <code>psd</code>, <code>psd_db</code>, <code>variance</code>, <code>rms_degrees</code>, <code>generate</code>), <code>phase_noise_evm</code> (CPE and ICI of an OFDM symbol); <code>PowerAmplifier</code> (the four TR 38.803 Annex A.1 models, memoryless or GMP, Rapp, Saleh, Ghorbani, polynomial; input back-off, output normalisation, memory-polynomial DPD by indirect learning), <code>pa_models</code>, <code>spectrum</code>, <code>aclr</code> (TS 38.104 V20.1.0 6.6.3 / 9.7.3, TS 38.101-1 V20.1.0 6.5.2.4.1), <code>channel_bandwidth</code>; <code>iq_coefficients</code>, <code>iq_imbalance</code>, <code>image_rejection_db</code>, <code>lo_leakage</code>, <code>iq_compensate</code>; <code>quantize</code>, <code>optimal_clip</code>, <code>quantizer_sndr</code>; <code>frequency_offset</code>, <code>resample</code>, <code>cfo_estimate</code>, <code>correct_cfo</code>; <code>Impairments</code> (transmitter and receiver chains); <code>ptrs_phase</code>, <code>correct_phase</code>; <code>measure_evm</code> / <code>EVMResult</code> (TS 38.104 Annexes B and C), <code>evm_window</code>, <code>evm_limit</code>, <code>requirements</code>.</li><li><code>run_coded(impairments=..., phase_tracking="none" | "ptrs" | "cfo" | "cfo+ptrs")</code>: the transmitter chain on each antenna's OFDM signal, the receiver chain on the noisy signal (the same draws at every SNR), PT-RS phase tracking and CP-based frequency correction.</li><li>Tables extracted from the 3GPP Word files (TR 38.803, TR 38.808, TS 38.104, TS 38.101-1) by <code>tools/extract_impairment_tables.py</code> into <code>data/impairments.json</code>.</li><li><code>examples/link/09_impairments.py</code>: the phase noise models and their CPE / ICI against the subcarrier spacing, EVM and ACLR of the four PA models against the back-off with and without DPD, IQ image, ADC resolution, the allowed frequency errors, and a coded 28 GHz downlink through the whole front end.</li><li>Checks: 13 tests in <code>tests/test_link_impairments.py</code> (phase-noise PSDs against the reports' values, generated PSDs, OFDM EVM against the CPE / ICI theory, Max's quantizers and the Bussgang SNDR, CFO inter-carrier interference, EVM measurement, PT-RS tracking in the coded link).</li><li>Fixed: <code>sch_decode</code> counted a correctly decoded code block as failed when a bit's decoder output was exactly zero, which at very high SNR also happens when two saturated check messages cancel on a punctured bit (about 2 % of code blocks with noiseless LLRs; it showed as a block error floor far above the operating point, e.g. 1 of 4 blocks at MCS 28 and 30 dB). The rule for blocks with unobserved bits (redundancy version 1 or 2 alone) now uses erasure decoding, <code>ldpc_observable</code>. Block error rates near the 10 % points are unchanged (checked on seven of the shipped AWGN reference curves, 200 blocks at four SNRs each), so the shipped curves and the validation report stand. New test in <code>tests/test_link_coding.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon.link as L
+from propagon.link import impairments as I</code></pre>
+<h2 id="step-2">2. Phase noise</h2>
+<pre><code class="language-python">print("Phase noise at 28 GHz, L(f) in dBc/Hz:")
+offsets = [1e3, 1e4, 1e5, 1e6, 1e7, 1e8]
+print("  model                                  " + "".join(f"{f:&gt;9.0e}" for f in offsets))
+for m, side in [("38.803-ex1", "ue"), ("38.803-ex2", "bs"), ("38.803-ex2", "ue"), ("38.808-set1", "bs"),
+                ("38.808-set1", "ue"), ("38.808-set2", "ue")]:
+    pn = I.PhaseNoise.from_3gpp(m, 28e9, side)
+    print(f"  {pn.name[:38]:38s} " + "".join(f"{v:9.1f}" for v in pn.psd_db(offsets)))
+pair = [I.PhaseNoise.from_3gpp("38.803-ex2", 28e9, "bs"), I.PhaseNoise.from_3gpp("38.803-ex2", 28e9, "ue")]
+print("\nBS + UE oscillators (TR 38.803 Ex. 2), one slot, DM-RS in symbol 2:")
+print("  SCS      CPE (deg rms)  ICI (dB)  EVM no tracking  EVM with CPE removed")
+for scs in (30, 120, 480):
+    r = I.phase_noise_evm(pair, scs * 1e3)
+    print(f"  {scs:3d} kHz  {np.degrees(np.sqrt(r['cpe'])):12.2f}  {10 * np.log10(r['ici']):8.1f}"
+          f"  {r['evm_no_tracking']:13.2f} %  {r['evm_cpe_corrected']:17.2f} %")</code></pre>
+<pre class="out">Phase noise at 28 GHz, L(f) in dBc/Hz:
+  model                                      1e+03    1e+04    1e+05    1e+06    1e+07    1e+08
+  TR 38.803 Ex. 1 (29.55 GHz set)            -67.2    -87.8    -97.3    -99.9   -109.5   -129.6
+  TR 38.803 Ex. 2, Model 2, BS               -78.6    -86.1    -88.7   -113.2   -130.9   -133.1
+  TR 38.803 Ex. 2, Model 1, UE               -71.7    -80.9    -83.7    -98.9   -118.9   -132.1
+  TR 38.808 set 1, BS (DM 0 dB)              -70.6    -85.8    -94.4   -101.4   -119.1   -139.0
+  TR 38.808 set 1, UE (DM 5 dB)              -65.6    -80.8    -89.4    -96.4   -114.1   -134.0
+  TR 38.808 set 2 (70 GHz UE)                -69.1    -88.8    -95.4    -95.6   -109.6   -128.2
+
+BS + UE oscillators (TR 38.803 Ex. 2), one slot, DM-RS in symbol 2:
+  SCS      CPE (deg rms)  ICI (dB)  EVM no tracking  EVM with CPE removed
+   30 kHz          1.89     -24.6           6.77 %               5.91 %
+  120 kHz          2.45     -25.3           6.91 %               5.43 %
+  480 kHz          3.74     -27.7           7.71 %               4.11 %</pre>
+<h2 id="step-3">3. Power amplifiers</h2>
+<p>EVM (Annex B / C) and ACLR, 2.1 GHz PAs on 20 MHz at 30 kHz, 28 GHz PAs on 100 MHz at 120 kHz, both 4 x oversampled for the adjacent channels.</p>
+<pre><code class="language-python">print("\nPA models with 256QAM data (EVM and ACLR as TS 38.104 measures them)")
+print("  PA                back-off  EVM (%)  ACLR (dB)  | with DPD: EVM  ACLR")
+rng = np.random.default_rng(1)
+for name in I.pa_models():
+    fc = 2.1e9 if name.startswith("2.1") else 28e9
+    car = L.Carrier(n_rb=51, scs_khz=30, nfft=4096) if fc &lt; 6e9 else L.Carrier(n_rb=66, scs_khz=120, nfft=4096)
+    sg = L.slot_grid(car, L.SharedChannel())
+    ideal = np.concatenate([sg.map(L.modulate(rng.integers(0, 2, sg.n_data_re * 8), "256QAM")[None])[0]
+                            for _ in range(2)], axis=1)
+    cp, w = int(car.cp_lengths(1)[1]), I.evm_window(car)["w"]
+    x = L.ofdm_modulate(ideal, car, window=(cp - w) // 2)       # WOLA ramp outside the EVM window
+    meet = None
+    for ibo in (6, 8, 10, 12, 14):
+        row = []
+        for dpd in (False, True):
+            y = I.PowerAmplifier(name, memory=True, backoff_db=ibo, dpd=dpd)(x, car.sample_rate)
+            e = L.measure_evm(y, car, sg, ideal).evm
+            a = I.aclr(y, car, fc=fc)
+            row += [e, a["worst_db"]]
+            if dpd and meet is None and e &lt;= I.evm_limit("64QAM", fc=fc) and a["worst_db"] &gt;= a["limit_db"]:
+                meet = ibo
+        print(f"  {name:16s}  {ibo:5d} dB  {row[0]:7.2f}  {row[1]:9.1f}  | {row[2]:12.2f}  {row[3]:5.1f}")
+    print(f"    {car.n_rb} RB at {car.scs_khz:g} kHz (ideal ACLR {I.aclr(x, car, fc=fc)['worst_db']:.0f} dB); "
+          f"ACLR limit {a['limit_db']:.0f} dB, 64QAM EVM limit {I.evm_limit('64QAM', fc=fc):.0f} %: "
+          + (f"met with DPD from {meet} dB back-off" if meet else "not met up to 14 dB"))</code></pre>
+<pre class="out">PA models with 256QAM data (EVM and ACLR as TS 38.104 measures them)
+  PA                back-off  EVM (%)  ACLR (dB)  | with DPD: EVM  ACLR
+  2.1GHz-GaAs           6 dB     7.85       28.9  |         6.61   29.1
+  2.1GHz-GaAs           8 dB     4.87       32.7  |         2.54   36.2
+  2.1GHz-GaAs          10 dB     3.63       35.1  |         0.74   45.9
+  2.1GHz-GaAs          12 dB     3.25       36.0  |         0.53   48.5
+  2.1GHz-GaAs          14 dB     3.17       36.3  |         0.26   56.2
+    51 RB at 30 kHz (ideal ACLR 72 dB); ACLR limit 45 dB, 64QAM EVM limit 8 %: met with DPD from 10 dB back-off
+  2.1GHz-GaN            6 dB     8.92       27.9  |         6.06   28.5
+  2.1GHz-GaN            8 dB     5.95       31.4  |         3.14   33.7
+  2.1GHz-GaN           10 dB     4.21       34.4  |         1.11   43.0
+  2.1GHz-GaN           12 dB     2.70       38.3  |         0.38   56.1
+  2.1GHz-GaN           14 dB     1.50       43.4  |         0.28   60.6
+    51 RB at 30 kHz (ideal ACLR 72 dB); ACLR limit 45 dB, 64QAM EVM limit 8 %: met with DPD from 12 dB back-off
+  28GHz-CMOS            6 dB    15.51       22.8  |         9.97   25.6
+  28GHz-CMOS            8 dB    10.91       25.8  |         6.74   28.6
+  28GHz-CMOS           10 dB     6.92       29.6  |         3.56   33.8
+  28GHz-CMOS           12 dB     4.19       33.6  |         1.26   41.8
+  28GHz-CMOS           14 dB     2.94       36.7  |         0.26   53.5
+    66 RB at 120 kHz (ideal ACLR 61 dB); ACLR limit 28 dB, 64QAM EVM limit 8 %: met with DPD from 8 dB back-off
+  28GHz-GaN             6 dB    11.26       25.7  |        10.11   25.1
+  28GHz-GaN             8 dB     7.76       28.9  |         6.31   29.3
+  28GHz-GaN            10 dB     5.15       32.3  |         2.29   38.0
+  28GHz-GaN            12 dB     3.46       35.6  |         0.74   48.8
+  28GHz-GaN            14 dB     2.56       38.2  |         0.13   58.2
+    66 RB at 120 kHz (ideal ACLR 60 dB); ACLR limit 28 dB, 64QAM EVM limit 8 %: met with DPD from 8 dB back-off</pre>
+<h2 id="step-4">4. IQ, ADC, frequency error</h2>
+<pre><code class="language-python">print("\nIQ imbalance (amplitude dB, phase deg) -&gt; image (dB below the wanted subcarrier); "
+      "TS 38.101-1 allows -28 dB above 10 dBm:")
+for amp, ph in ((0.1, 1), (0.3, 2), (0.5, 3), (1.0, 5)):
+    print(f"  ({amp}, {ph}): {-I.image_rejection_db(amp, ph):6.1f} dB")
+car30 = L.Carrier(n_rb=51, scs_khz=30, nfft=1024)
+g = L.resource_grid(car30, 2)[0]
+g[:] = L.modulate(rng.integers(0, 2, g.size * 6), "64QAM").reshape(g.shape)
+x30 = L.ofdm_modulate(g, car30)
+print("ADC bits -&gt; SNDR (dB): Gaussian theory / 20 MHz OFDM simulated (in band: 612 of 1024 bins carry signal, "
+      "so 2.2 dB better)")
+for b in (2, 4, 6, 8):
+    Y = L.ofdm_demodulate(I.quantize(x30, b), car30, 2)
+    gb = np.vdot(g, Y) / np.vdot(g, g)
+    sim = -20 * np.log10(L.evm(g * gb, Y) / 100)
+    print(f"  {b} bits: {I.quantizer_sndr(b)['sndr_db']:5.1f} / {sim:5.1f}")
+print("Frequency error the specifications allow:")
+for fc, scs in ((3.5e9, 30), (28e9, 120)):
+    for who, ppm in (("BS wide area", 0.05), ("UE", 0.1)):
+        hz = ppm * 1e-6 * fc
+        print(f"  {fc / 1e9:4.1f} GHz, {scs} kHz SCS, {who:12s} +-{ppm} ppm = {hz:6.0f} Hz = {hz / (scs * 1e3):.4f} SCS")</code></pre>
+<pre class="out">IQ imbalance (amplitude dB, phase deg) -&gt; image (dB below the wanted subcarrier); TS 38.101-1 allows -28 dB above 10 dBm:
+  (0.1, 1):  -39.6 dB
+  (0.3, 2):  -32.2 dB
+  (0.5, 3):  -28.2 dB
+  (1.0, 5):  -22.8 dB
+ADC bits -&gt; SNDR (dB): Gaussian theory / 20 MHz OFDM simulated (in band: 612 of 1024 bins carry signal, so 2.2 dB better)
+  2 bits:   8.7 /  10.8
+  4 bits:  19.3 /  21.6
+  6 bits:  29.8 /  32.4
+  8 bits:  40.6 /  43.1
+Frequency error the specifications allow:
+   3.5 GHz, 30 kHz SCS, BS wide area +-0.05 ppm =    175 Hz = 0.0058 SCS
+   3.5 GHz, 30 kHz SCS, UE           +-0.1 ppm =    350 Hz = 0.0117 SCS
+  28.0 GHz, 120 kHz SCS, BS wide area +-0.05 ppm =   1400 Hz = 0.0117 SCS
+  28.0 GHz, 120 kHz SCS, UE           +-0.1 ppm =   2800 Hz = 0.0233 SCS</pre>
+<h2 id="step-5">5. Coded 28 GHz downlink through the whole chain</h2>
+<pre><code class="language-python">car = L.Carrier(n_rb=66, scs_khz=120)
+pdsch = L.SharedChannel(dmrs=L.DMRSConfig(additional_position=0),
+                        ptrs=L.PTRSConfig(time_density=1, frequency_density=2))
+imp = L.Impairments(fc=28e9, tx_phase_noise="38.803-ex2", rx_phase_noise="38.803-ex2",
+                    pa=I.PowerAmplifier("28GHz-CMOS", backoff_db=12, dpd=True), rx_iq=(0.5, 3.0),
+                    iq_compensation=True, adc_bits=8, frequency_error_ppm=0.1)
+snr = [16, 18, 20, 22, 24, 28]
+qm, R = L.mcs(27, "qam64")
+print(f"\n28 GHz downlink, 66 RB at 120 kHz, MCS 27 (64QAM, rate {float(R * 1024):.0f}/1024), LS estimation; "
+      "BLER per SNR " + str(snr))
+print(f"  {'no impairments':34s}", np.round(L.run_coded(car, mcs_index=27, snr_db=snr, n_blocks=20,
+                                                         pdsch=pdsch, estimator="ls", rng=1).bler, 2))
+for name, tr in (("impairments, no tracking", "none"), ("impairments, PT-RS", "ptrs"),
+                 ("impairments, CFO removed + PT-RS", "cfo+ptrs")):
+    r = L.run_coded(car, mcs_index=27, snr_db=snr, n_blocks=20, pdsch=pdsch, estimator="ls", rng=1,
+                    impairments=imp, phase_tracking=tr)
+    print(f"  {name:34s}", np.round(r.bler, 2))</code></pre>
+<pre class="out">28 GHz downlink, 66 RB at 120 kHz, MCS 27 (64QAM, rate 910/1024), LS estimation; BLER per SNR [16, 18, 20, 22, 24, 28]
+  no impairments                     [1. 1. 1. 0. 0. 0.]
+  impairments, no tracking           [1. 1. 1. 1. 1. 1.]
+  impairments, PT-RS                 [1.   1.   1.   1.   0.95 0.3 ]
+  impairments, CFO removed + PT-RS   [1.   1.   1.   0.95 0.15 0.  ]</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-impairments/">Hardware impairments</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#hw">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/09_impairments.py"><code>examples/link/09_impairments.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-1-4.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.impairments/#PhaseNoise.from_3gpp"><code>I.PhaseNoise.from_3gpp</code></a> <a href="{{docs}}api/propagon.link.impairments/#PhaseNoise"><code>I.PhaseNoise</code></a> <a href="{{docs}}api/propagon.link.impairments/"><code>I</code></a> <a href="{{docs}}api/propagon.link.impairments/#phase_noise_evm"><code>I.phase_noise_evm</code></a> <a href="{{docs}}api/propagon.link.impairments/#pa_models"><code>I.pa_models</code></a> <a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>L.Carrier</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.dmrs/#slot_grid"><code>L.slot_grid</code></a> <a href="{{docs}}api/propagon.link.dmrs/#SharedChannel"><code>L.SharedChannel</code></a> <a href="{{docs}}api/propagon.link.modulation/#modulate"><code>L.modulate</code></a> <a href="{{docs}}api/propagon.link.impairments/#evm_window"><code>I.evm_window</code></a> <a href="{{docs}}api/propagon.link.ofdm/#ofdm_modulate"><code>L.ofdm_modulate</code></a> <a href="{{docs}}api/propagon.link.impairments/#PowerAmplifier"><code>I.PowerAmplifier</code></a> <a href="{{docs}}api/propagon.link.impairments/#measure_evm"><code>L.measure_evm</code></a> <a href="{{docs}}api/propagon.link.impairments/#aclr"><code>I.aclr</code></a> <a href="{{docs}}api/propagon.link.impairments/#evm_limit"><code>I.evm_limit</code></a> <a href="{{docs}}api/propagon.link.impairments/#image_rejection_db"><code>I.image_rejection_db</code></a> <a href="{{docs}}api/propagon.link.ofdm/#resource_grid"><code>L.resource_grid</code></a> <a href="{{docs}}api/propagon.link.ofdm/#ofdm_demodulate"><code>L.ofdm_demodulate</code></a> <a href="{{docs}}api/propagon.link.impairments/#quantize"><code>I.quantize</code></a> <a href="{{docs}}api/propagon.link.metrics/#evm"><code>L.evm</code></a> <a href="{{docs}}api/propagon.link.impairments/#quantizer_sndr"><code>I.quantizer_sndr</code></a> <a href="{{docs}}api/propagon.link.dmrs/#DMRSConfig"><code>L.DMRSConfig</code></a> <a href="{{docs}}api/propagon.link.dmrs/#PTRSConfig"><code>L.PTRSConfig</code></a> <a href="{{docs}}api/propagon.link.impairments/#Impairments"><code>L.Impairments</code></a> <a href="{{docs}}api/propagon.link.sch/#mcs"><code>L.mcs</code></a> <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>L.run_coded</code></a></p>

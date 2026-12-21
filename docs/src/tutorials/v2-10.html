@@ -1,0 +1,56 @@
+<p class="lead-s">Scenario files: trace a city once, save it as one .pgs file, open it anywhere.</p>
+<p>Runs on the CPU with NumPy in about half a minute. Writes my-city.pgs in a temporary folder.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.10 added</h2>
+<ul><li>New <code>propagon.atlas</code> with the <code>.pgs</code> scenario file: a ZIP of a JSON manifest and NumPy arrays holding the exact scene (buildings, meshes, terrain, objects, materials), the tracer settings, every device set and the traced paths of every link and carrier (polarimetric gains, delays, angles, Doppler, interaction points and faces). SHA-256 per array, lazy reads, <code>Scenario.retrace(fc)</code> repeats the trace exactly, <code>prune_paths</code>, <code>trace_scenario(...)</code> traces receivers in chunks.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import tempfile
+
+import numpy as np
+
+import propagon as pg
+from propagon import atlas</code></pre>
+<h2 id="step-2">2. A 3 x 3 block city, two base stations and a street-level grid of users every 5 m</h2>
+<pre><code class="language-python">scene = pg.city_grid(3, 3, seed=1)
+bs = np.array([[-60.0, -60.0, 35.0], [60.0, 60.0, 30.0]])
+grid = atlas.user_grid(scene, half_size=100, spacing=5, height=1.5)
+print(f"{len(grid.positions)} outdoor users on the grid")</code></pre>
+<pre class="out">592 outdoor users on the grid</pre>
+<h2 id="step-3">3. Trace every base station to every user, and the base stations to each other, at</h2>
+<p>Trace every base station to every user, and the base stations to each other, at two carriers</p>
+<pre><code class="language-python">sc = atlas.trace_scenario("my-city", scene, {"bs": bs}, {"grid": grid, "bs": bs},
+                          carriers=[3.5e9, 28e9], pairs=[("bs", "grid"), ("bs", "bs")],
+                          max_depth=2, diffraction=True, max_paths=32)
+path = os.path.join(tempfile.mkdtemp(), "my-city.pgs")
+sc.save(path)
+print(f"saved {path}: {os.path.getsize(path) / 1e6:.1f} MB")</code></pre>
+<pre class="out">saved /tmp/tmpv7096mqt/my-city.pgs: 0.6 MB</pre>
+<h2 id="step-4">4. Open the file again</h2>
+<p>The paths come back as propagon.Paths, ready for any antenna.</p>
+<pre><code class="language-python">sc = atlas.load(path)
+print("summary:", {k: v for k, v in sc.summary().items() if k in ("name", "carriers", "transmitters", "receivers")})
+p = sc.paths("bs", "grid", 28e9, tx_index=0)
+gain = p.gain_db()
+print(f"28 GHz from BS 0: {np.isfinite(gain).mean():.0%} of users reached, median gain {np.median(gain[np.isfinite(gain)]):.1f} dB")</code></pre>
+<pre class="out">summary: {'name': 'my-city'}
+28 GHz from BS 0: 89% of users reached, median gain -112.5 dB</pre>
+<h2 id="step-5">5. Trace the same scene and devices at another carrier and add it to the file</h2>
+<pre><code class="language-python">sc.retrace(60e9)
+p60 = sc.paths("bs", "grid", 60e9, tx_index=0)
+g60 = p60.gain_db()
+print(f"60 GHz from BS 0: median gain {np.median(g60[np.isfinite(g60)]):.1f} dB")</code></pre>
+<pre class="out">60 GHz from BS 0: median gain -119.2 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}scenario-files/">Scenario files</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/37_scenario_files.py"><code>examples/37_scenario_files.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-10.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.atlas.city/#user_grid"><code>atlas.user_grid</code></a> <a href="{{docs}}api/propagon.atlas/"><code>atlas</code></a> <a href="{{docs}}api/propagon.atlas.format/#trace_scenario"><code>atlas.trace_scenario</code></a> <a href="{{docs}}api/propagon.atlas.format/#load"><code>atlas.load</code></a></p>

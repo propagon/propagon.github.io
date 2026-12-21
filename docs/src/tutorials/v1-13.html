@@ -1,0 +1,53 @@
+<p class="lead-s">Map-based hybrid channels (TR 38.901 Clause 8) on the Chicago block.</p>
+<p>Ray-traced paths plus the stochastic random clusters of the scenario table: delay spread, cluster counts and a MIMO channel; then a hybrid coverage map with links that have no ray-traced path filled by the Clause 7.5 model.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
+</div>
+<h2 id="release">What v1.13 added</h2>
+<ul><li>New <code>propagon.hybrid</code>: <code>HybridModel(scenario, n_random=, p0=, threshold_db=, no_path=)</code> and <code>hybrid_paths</code>, the map-based hybrid model of TR 38.901 V19.5.0 Clause 8.4. Ray-traced paths are the deterministic clusters (Step 3, paths within 25 dB of the strongest); the model adds Step 4 (cross-correlated large-scale parameters of Table 7.5-6, LOS state from the ray tracer), Step 5 (random cluster delays with the deterministic-aware mean, eq. 8.4-1 to 8.4-3, removal of random clusters closer than tau_th to any deterministic one), Step 6 (virtual powers of random and deterministic clusters, eq. 8.4-4 to 8.4-9, scaled to the ray-traced power), Step 7 (random cluster angles around the power-weighted centre of the deterministic paths, eq. 8.4-10 to 8.4-18), Step 8 (merge, 25 dB removal), Steps 9-12 (Table 7.5-3 ray offsets with the intra-cluster spreads for every cluster, XPR around the ray-traced XPR for deterministic clusters, random phases). The LOS path keeps its ray-traced field. The output is a <code>Paths</code> object (kind 5 = random-cluster ray), so <code>to_channel</code>, antenna arrays and coverage maps work.</li><li><code>no_path="3gpp"</code> (Propagon extension; Clause 8 sets such links to zero) fills links without a ray-traced path with a Clause 7.5 NLOS channel of the scenario, which removes the empty shadow regions of ray-traced maps.</li><li><code>coverage_map(method="hybrid", scenario=, hybrid=)</code>.</li><li>Checks (<code>tests/test_hybrid.py</code>): with one NLOS ray-traced path the hybrid channel has the 3GPP UMi median delay spread and azimuth arrival spread within 20 % (8 % and 6 % measured); ray-traced power of deterministic clusters kept and the LOS field exact; random delays keep the minimum gap tau_th; the Clause 7.5 fill has the scenario's median path loss.</li><li>Example 23 (hybrid channels and coverage on the Chicago block).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. Ray-traced paths with 3GPP clusters around them (TR 38.901 Sec. 8.4)</h2>
+<pre><code class="language-python">data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
+scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
+rt = pg.RayTracer(scene, max_depth=2, diffraction=True)
+tx = np.array([12.0, -20.0, 10.0])                         # street small cell (UMi)
+rx = np.array([[40.0, 60.0, 1.5], [60.0, 40.0, 1.5], [40.0, -60.0, 1.5], [-100.0, 100.0, 1.5]])
+paths = rt.trace(tx, rx, fc=28e9)
+hyb = pg.HybridModel("UMi", seed=1).apply(paths)
+for i, L in enumerate(hyb.info["links"]):
+    print(f"RX {i}: {L['state']:5s} {L['L_RT']} deterministic + {L['L_RC']} random clusters, "
+          f"DS {paths.delay_spread()[i] * 1e9:5.1f} -&gt; {hyb.delay_spread()[i] * 1e9:5.1f} ns, "
+          f"gain {paths.gain_db()[i]:6.1f} -&gt; {hyb.gain_db()[i]:6.1f} dB")</code></pre>
+<pre class="out">RX 0: LOS   3 deterministic + 4 random clusters, DS  45.7 -&gt;  41.3 ns, gain  -99.3 -&gt;  -99.3 dB
+RX 1: LOS   4 deterministic + 4 random clusters, DS   3.1 -&gt;  17.6 ns, gain  -98.4 -&gt;  -98.2 dB
+RX 2: LOS   4 deterministic + 4 random clusters, DS  20.0 -&gt;  36.6 ns, gain  -94.7 -&gt;  -94.5 dB
+RX 3: NLOS  1 deterministic + 13 random clusters, DS   0.0 -&gt; 188.4 ns, gain -176.9 -&gt; -167.3 dB</pre>
+<h2 id="step-3">3. The hybrid channel for a 4 x 8 panel</h2>
+<pre><code class="language-python">bs = pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp")
+H = hyb.to_channel(tx_array=bs, rx_index=[0])[0].frequency_response(100e6, 64)
+print("channel", H.shape)</code></pre>
+<pre class="out">channel (1, 64, 1, 64)</pre>
+<h2 id="step-4">4. A hybrid coverage map</h2>
+<p>3GPP fills in where no ray arrives.</p>
+<pre><code class="language-python">x = np.linspace(-140, 140, 29)
+cov = pg.coverage_map(pg.Site(tx), x, x, fc=28e9, scene=scene, method="hybrid", scenario="UMi",
+                      hybrid=dict(no_path="3gpp"))
+print("hybrid coverage:", {k: round(v, 3) if isinstance(v, float) else v for k, v in cov.summary(rx_dbm=-60).items()})</code></pre>
+<pre class="out">hybrid coverage: {'method': 'hybrid', 'sites': 1, 'points': 666, 'coverage_rx': 0.614, 'coverage_sinr': 0.911, 'median_rx_dbm': -56.729, 'median_sinr_db': 37.261, 'sinr_5pct_db': -17.94, 'median_delay_spread_ns': 42.011, 'los_share': 0.598, 'noise_dbm': -93.99}</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}hybrid/">Hybrid channels</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/23_hybrid_channels.py"><code>examples/23_hybrid_channels.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-13.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#from_geojson"><code>pg.from_geojson</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.hybrid/#HybridModel"><code>pg.HybridModel</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.coverage/#coverage_map"><code>pg.coverage_map</code></a> <a href="{{docs}}api/propagon.coverage/#Site"><code>pg.Site</code></a></p>

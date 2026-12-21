@@ -1,0 +1,65 @@
+<p class="lead-s">Integrated sensing and communication (TR 38.901 Clause 7.9).</p>
+<p>1. A TRP senses a walking person (monostatic): range-Doppler map of the target and background channels. 2. A car with five scattering points seen by a TRP-UE bistatic pair. 3. A wall (type-2 environment object) adds a mirror-image "ghost". 4. Large-scale calibration against the 3GPP campaign (R1-2509126).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.9 added</h2>
+<ul><li>New <code>propagon.isac</code>: <code>ISACSimulation</code>, <code>SensingNode</code> (TRP or UE), <code>SensingTarget</code> (human, child, UAV, vehicle and AGV with RCS models 1 and 2, one or five scattering points), <code>Wall</code> (type-2 environment object) and <code>ISACChannel</code> (target and background paths with absolute delay and Doppler, <code>range_doppler()</code>).</li><li>Target channels per Sec. 7.9.4.1 (ray coupling options 1 and 2, RCS, target XPR, reciprocal monostatic channels), background channels per Sec. 7.9.4.2 (bistatic reference link or three monostatic reference points), TR 38.858 Annex A.3 TRP-TRP and UE-UE links, wall reflections and LOS blocking, mobile scatterers.</li><li>Tables extracted from the spec docx (<code>tools/extract_isac_tables.py</code>); ISAC calibration against R1-2509126 (<code>propagon.isac_calibration</code>, <code>tools/extract_isac_calibration.py</code>).</li><li>UMa/UMi path loss: optional <code>h_bp</code> (UT height used in the breakpoint distance only).</li><li>InF-SH/DH LOS probability: a "BS" below the clutter height uses the low-BS formula.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+from propagon import ISACSimulation, SensingNode, SensingTarget, Wall
+from propagon.isac_calibration import reference, run_isac_calibration, sheet_name</code></pre>
+<h2 id="step-2">2. Monostatic TRP, person walking towards it at 1.5 m/s</h2>
+<pre><code class="language-python">sim = ISACSimulation("UMi", fc=30e9, seed=1)
+trp = SensingNode([0, 0, 10.0], "trp")
+person = SensingTarget([15, 5, 0], "human", velocity=(-1.5, 0, 0))
+times = np.arange(128) * 0.5e-3
+ch = sim.run(trp, None, [person], times=times)
+print(f"{ch.mode}: {ch.n_paths} paths, target {ch.power_db(0):.1f} dB, background {ch.power_db(-1):.1f} dB")
+rng, dop, rd = ch.range_doppler(400e6, 512, component=0)
+t, f = np.unravel_index(np.argmax(rd), rd.shape)
+print(f"  target peak at {rng[f] / 2:.1f} m (one way), {dop[t]:.0f} Hz "
+      f"(expected {2 * 1.5 * 15 / np.linalg.norm([15, 5, -8.5]) / sim.lam:.0f} Hz)")</code></pre>
+<pre class="out">TRP-mono: 1241 paths, target -121.9 dB, background -95.3 dB
+  target peak at 18.0 m (one way), 250 Hz (expected 251 Hz)</pre>
+<h2 id="step-3">3. Bistatic TRP -&gt; UE with a car (five scattering points)</h2>
+<pre><code class="language-python">car = SensingTarget([40, -5, 0], "vehicle-5", velocity=(0, 10, 0), orientation=(90, 0, 0))
+ue = SensingNode([70, 20, 1.5], "ue")
+ch = sim.run(trp, ue, [car], times=times)
+for p in range(5):
+    sel = (ch.component == 0) &amp; (ch.point == p)
+    print(f"  car point {p}: {10 * np.log10(ch.path_powers()[sel].sum()):.1f} dB")</code></pre>
+<pre class="out">  car point 0: -159.4 dB
+  car point 1: -192.5 dB
+  car point 2: -136.3 dB
+  car point 3: -135.6 dB
+  car point 4: -160.9 dB</pre>
+<h2 id="step-4">4. A concrete wall behind the person</h2>
+<pre><code class="language-python">sim_w = ISACSimulation("UMi", fc=30e9, seed=2, walls=[Wall((-50, 30), (50, 30), z=(0, 20))])
+ch = sim_w.run(trp, None, [person], background=False)
+for d in np.unique(np.round(ch.delays * 3e8 / 2, 1))[:4]:
+    print(f"  path at {d:.1f} m")</code></pre>
+<pre class="out">  path at 18.0 m
+  path at 19.8 m
+  path at 22.4 m
+  path at 22.6 m</pre>
+<h2 id="step-5">5. Calibration</h2>
+<pre><code class="language-python">for mode in ("TRPmo", "TRP-TRP"):
+    r = run_isac_calibration("Human-UMa", mode, 6e9, n_drops=150)
+    ref = reference("Human-UMa", "LS", sheet_name(mode, "t", 6e9), "coupling_loss")
+    print(f"Human UMa {mode}: median coupling loss {np.median(r['t/coupling_loss']):.1f} dB "
+          f"(3GPP {ref[9]:.1f} dB)")</code></pre>
+<pre class="out">Human UMa TRPmo: median coupling loss -214.8 dB (3GPP -215.4 dB)
+Human UMa TRP-TRP: median coupling loss -200.5 dB (3GPP -200.5 dB)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}isac/">Sensing (ISAC)</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/09_isac.py"><code>examples/09_isac.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-9.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.isac/#ISACSimulation"><code>ISACSimulation</code></a> <a href="{{docs}}api/propagon.isac/#SensingNode"><code>SensingNode</code></a> <a href="{{docs}}api/propagon.isac/#SensingTarget"><code>SensingTarget</code></a> <a href="{{docs}}api/propagon.isac/#Wall"><code>Wall</code></a> <a href="{{docs}}api/propagon.isac_calibration/#run_isac_calibration"><code>run_isac_calibration</code></a> <a href="{{docs}}api/propagon.isac_calibration/#reference"><code>reference</code></a> <a href="{{docs}}api/propagon.isac_calibration/#sheet_name"><code>sheet_name</code></a></p>

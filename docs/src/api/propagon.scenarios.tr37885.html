@@ -1,0 +1,68 @@
+<p class="crumb-mod"><code>from propagon.scenarios import tr37885</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr37885.py">propagon/scenarios/tr37885.py</a></p>
+<p>3GPP TR 37.885 V15.3.0 V2X sidelink (vehicle-to-vehicle) channel model.</p>
+<p>Scenarios <code>V2X-Urban</code> (urban grid) and <code>V2X-Highway</code> for V2V, V2P and P2P links between two moving terminals (give the transmitter a <code>track</code> for dual mobility). Tables are read from <code>data/tr37885_tables.json</code> (Table 6.2.3-1, extracted by <code>tools/extract_v2x_3d_tables.py</code>).</p>
+<ul><li>States (Sec. 6.2): LOS, NLOS (different streets, urban only) and NLOSv (LOS path blocked by vehicles). Two vehicles in the same street are LOS or NLOSv with the probabilities of Table 6.2-1; <code>street="different"</code> makes urban links NLOS. NLOSv follows the LOS generation procedure with its own parameter column and adds the vehicle blockage loss of Sec. 6.2.1: max(0, N(mu, sigma)) dB with mu = 5 (or 9) + max(0, 15 log10(d) - 41) and sigma = 4 (or 4.5) dB, zero when both antennas are above the blocking vehicle.</li><li>Path loss (Table 6.2.1-1, fc in GHz, d3D in m): LOS/NLOSv highway <code>32.4 + 20 log10(d) + 20 log10(fc)</code>, urban <code>38.77 + 16.7 log10(d) + 18.2 log10(fc)</code>; NLOS <code>36.85 + 30 log10(d) + 18.9 log10(fc)</code>; sigma_SF 3 dB (LOS/NLOSv) and 4 dB (NLOS).</li><li>ZOD is generated like ZOA (no ZOD offset) with a cluster ZSD of 7 deg.</li></ul>
+<p>The blocker height is drawn from the vehicle types of Sec. 6.1.2 (heights 1.6, 1.6 and 3 m) with the mix <code>vehicle_mix</code> (type 1, 2, 3 shares; the default is dropping option A, 100 % type 2).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#V2X"><code>V2X</code></a></td><td>class · TR 37.885 V2V sidelink, environment="urban" or "highway".</td></tr>
+<tr><td><a href="#V2XUrban"><code>V2XUrban</code></a></td><td>class · TR 37.885 V2X urban grid scenario; street is "same" or "different" (vehicles on the same street or on different streets).</td></tr>
+<tr><td><a href="#V2XHighway"><code>V2XHighway</code></a></td><td>class · TR 37.885 V2X highway scenario.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The TR 37.885 (V2X) parameter tables bundled with Propagon.</td></tr>
+<tr><td><a href="#blockage_loss"><code>blockage_loss</code></a></td><td>Vehicle blockage loss of an NLOSv link (TR 37.885 Sec. 6.2.1), dB.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="V2X" class="api-h"><span class="k">class</span>V2X</h2>
+<div class="api-sig"><b>V2X</b>(environment: str = 'urban', street: str = 'same', vehicle_mix='A')</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr37885.py#L66">source</a></p>
+<p>TR 37.885 V2V sidelink, <code>environment="urban"</code> or <code>"highway"</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="V2X.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+<p>Same street: the link has a LOS path (LOS or NLOSv, see <code>los_substate</code>); different streets (urban): NLOS.</p>
+<h3 class="api-m" id="V2X.p_los">p_los</h3>
+<div class="api-sig"><b>p_los</b>(d)</div>
+<p>Table 6.2-1: probability of LOS (vs. NLOSv) for vehicles in the same street.</p>
+<h3 class="api-m" id="V2X.los_substate">los_substate</h3>
+<div class="api-sig"><b>los_substate</b>(d3d, h_rx, h_tx, rng)</div>
+<p><code>("LOS", 0)</code> or <code>("NLOSv", blockage_loss_dB)</code> for a LOS-path link.</p>
+<h3 class="api-m" id="V2X.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="V2X.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="V2XUrban" class="api-h"><span class="k">class</span>V2XUrban</h2>
+<div class="api-sig"><b>V2XUrban</b>(street: str = 'same', vehicle_mix='A')</div>
+<p class="api-bases">Bases: <a href="#V2X"><code>V2X</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr37885.py#L146">source</a></p>
+<p>TR 37.885 V2X urban grid scenario; <code>street</code> is <code>"same"</code> or <code>"different"</code> (vehicles on the same street or on different streets).</p>
+</div>
+<div class="api-obj">
+<h2 id="V2XHighway" class="api-h"><span class="k">class</span>V2XHighway</h2>
+<div class="api-sig"><b>V2XHighway</b>(vehicle_mix='A')</div>
+<p class="api-bases">Bases: <a href="#V2X"><code>V2X</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr37885.py#L152">source</a></p>
+<p>TR 37.885 V2X highway scenario.</p>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr37885.py#L41">source</a></p>
+<p>The TR 37.885 (V2X) parameter tables bundled with Propagon.</p>
+</div>
+<div class="api-obj">
+<h2 id="blockage_loss" class="api-h"><span class="k">def</span>blockage_loss</h2>
+<div class="api-sig"><b>blockage_loss</b>(d, h_tx, h_rx, h_blocker, rng) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr37885.py#L57">source</a></p>
+<p>Vehicle blockage loss of an NLOSv link (TR 37.885 Sec. 6.2.1), dB.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="VEHICLE_HEIGHTS"><td><code>VEHICLE_HEIGHTS</code></td><td><code>(1.6, 1.6, 3.0)</code></td></tr>
+<tr id="VEHICLE_ANTENNA_HEIGHTS"><td><code>VEHICLE_ANTENNA_HEIGHTS</code></td><td><code>(0.75, 1.6, 3.0)</code></td></tr>
+<tr id="DROPPING_OPTIONS"><td><code>DROPPING_OPTIONS</code></td><td><code>{'A': (0.0, 1.0, 0.0), 'B': (0.2, 0.6, 0.2), 'C': (0.0, 0.67, 0.33)}</code></td></tr>
+<tr id="SCENARIOS_37885"><td><code>SCENARIOS_37885</code></td><td><code>{'V2X-Urban': V2XUrban, 'V2X-Highway': V2XHighway}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

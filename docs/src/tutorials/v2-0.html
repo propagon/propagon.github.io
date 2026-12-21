@@ -1,0 +1,81 @@
+<p class="lead-s">One-file setups, the command line and ns-3 export.</p>
+<p>Builds a setup in code, saves it as TOML, runs it (ray tracing on a city grid), and writes JSON, CSV and ns-3 quasi-deterministic (Q-D) traces that the ns-3 <code>QdChannelModel</code> reads. The same file runs from a shell with <code>propagon run setup.toml</code>. A 3GPP drop is exported the same way.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.0 added</h2>
+<ul><li>All eight 2.0 modules are done: 3D site maps, ray tracer, materials and terrain, coverage and site planning, hybrid channels, measurement calibration, measurement-based statistical model, and tools. No breaking changes: every 1.x name keeps its signature and meaning; the major number marks the completion of the 2.0 roadmap.</li><li>New <code>propagon.config</code>: one-file setups in TOML, JSON or YAML (<code>load_config</code>, <code>validate</code>, <code>save_config</code>, <code>to_toml</code>, <code>run_config</code>) for the 3GPP, ray-tracing, hybrid, statistical (TCSL) and coverage models, with scenes from a city grid, GeoJSON, OSM or meshes, receiver lists or grids, and outputs (<code>json</code>, <code>csv</code>, <code>npz</code>, <code>ns3-qd</code>). Same file and seed, same results.</li><li>New <code>propagon</code> command (also <code>python -m propagon</code>): <code>run setup.toml [--out DIR] [--format F]</code>, <code>check</code>, <code>example</code>, <code>version</code>.</li><li>New <code>propagon.export</code>: <code>export_ns3_qd</code> writes the quasi-deterministic trace layout read by the ns-3 <code>QdChannelModel</code> (paraCfgCurrent.txt, NodesPosition.csv, TxiRxj.txt with delays, path gains, phases and departure/arrival angles per time step, both directions) from ray-traced, hybrid or statistical <code>Paths</code> (one or several time steps) or from 3GPP <code>Channel</code> drops; <code>read_ns3_qd</code> reads it back; <code>export_paths_csv</code> writes one row per path.</li><li>Dependencies: <code>tomli</code> on Python 3.10 only (TOML is in the standard library from 3.11); optional <code>pyyaml</code> (<code>pip install propagon[yaml]</code>).</li><li>Checks (<code>tests/test_tools.py</code>): TOML round trip, validation messages, reproducible runs, Q-D round trip against the path gains and swapped reverse angles, the Q-D sum of paths equals the 3GPP channel coefficient, the command line, and a coverage setup.</li><li>Example 26 (setup file, command line, ns-3 export).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import tempfile
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. A setup file</h2>
+<p>The simulation, the devices and the outputs.</p>
+<pre><code class="language-python">out = tempfile.mkdtemp(prefix="propagon-")
+setup = {
+    "simulation": {"model": "raytrace", "scenario": "UMi", "fc": 28e9, "bandwidth": 400e6, "seed": 1},
+    "scene": {"city_grid": {"n_x": 3, "n_y": 3, "block": 60, "street": 20}},
+    "raytrace": {"max_depth": 2, "diffraction": True},
+    "transmitters": [{"position": [40.0, -40.0, 10.0]}],
+    "receivers": {"positions": [[40.0, 80.0, 1.5], [0.0, -40.0, 1.5], [-40.0, 40.0, 1.5]]},
+    "output": {"dir": "results", "formats": ["json", "csv", "ns3-qd"]},
+}
+path = os.path.join(out, "setup.toml")
+pg.save_config(setup, path)
+print(open(path).read())</code></pre>
+<pre class="out">[simulation]
+model = "raytrace"
+scenario = "UMi"
+fc = 28000000000.0
+bandwidth = 400000000.0
+seed = 1
+
+[scene]
+city_grid = { n_x = 3, n_y = 3, block = 60, street = 20 }
+
+[raytrace]
+max_depth = 2
+diffraction = true
+
+[[transmitters]]
+position = [40.0, -40.0, 10.0]
+
+[receivers]
+positions = [[40.0, 80.0, 1.5], [0.0, -40.0, 1.5], [-40.0, 40.0, 1.5]]
+
+[output]
+dir = "results"
+formats = ["json", "csv", "ns3-qd"]</pre>
+<h2 id="step-3">3. Run it (the same as the command line</h2>
+<p>Propagon run setup.toml)</p>
+<pre><code class="language-python">res = pg.run_config(path)
+for L in res["summary"]["links"]:
+    print(f"RX {L['rx']}: {'LOS ' if L['los'] else 'NLOS'} {L['n_paths']:2d} paths, gain {L['gain_db']:7.1f} dB, "
+          f"DS {L['delay_spread_ns']:5.1f} ns")
+print(f"{len(res['files'])} files under {os.path.join(out, 'results')}")</code></pre>
+<pre class="out">RX 0: LOS  22 paths, gain   -97.5 dB, DS   7.0 ns
+RX 1: LOS  22 paths, gain   -91.1 dB, DS  12.0 ns
+RX 2: NLOS  8 paths, gain  -152.7 dB, DS  41.3 ns
+11 files under /tmp/propagon-20v0puue/results</pre>
+<h2 id="step-4">4. Read the ns-3 Q-D files back, and export a stochastic channel too</h2>
+<pre><code class="language-python">qd = pg.read_ns3_qd(os.path.join(out, "results", "ns3"), "tx0")
+print("ns-3 Q-D:", qd["config"], "nodes", qd["nodes"].tolist(), "links", sorted(qd["links"]))
+
+sim = pg.Simulation("UMi", fc=28e9, seed=1)
+chans = [sim.run(pg.Transmitter(position=[0, 0, 10]), pg.Receiver(position=[x, 20, 1.5])) for x in (50, 100, 150)]
+info = pg.export_ns3_qd(chans, os.path.join(out, "ns3-3gpp"), scenario="umi")
+print("3GPP drop exported:", len(info["files"]), "files,", len(info["nodes"]), "nodes")</code></pre>
+<pre class="out">ns-3 Q-D: {'numberOfTimeDivisions': 1.0, 'totalTimeDuration': 0.001, 'carrierFrequency': 28000000000.0} nodes [[40.0, -40.0, 10.0], [40.0, 80.0, 1.5], [0.0, -40.0, 1.5], [-40.0, 40.0, 1.5]] links [(0, 1), (0, 2), (0, 3), (1, 0), (2, 0), (3, 0)]
+3GPP drop exported: 8 files, 4 nodes</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}cli/">Setup files and ns-3</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/26_setup_files_and_ns3.py"><code>examples/26_setup_files_and_ns3.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.config/#save_config"><code>pg.save_config</code></a> <a href="{{docs}}api/propagon.config/#run_config"><code>pg.run_config</code></a> <a href="{{docs}}api/propagon.export/#read_ns3_qd"><code>pg.read_ns3_qd</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.export/#export_ns3_qd"><code>pg.export_ns3_qd</code></a></p>

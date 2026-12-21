@@ -1,0 +1,144 @@
+<p class="crumb-mod"><code>from propagon import terrain</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py">propagon/terrain.py</a></p>
+<p>Terrain from open elevation data (2.0, module 3).</p>
+<p><a href="#Terrain"><code>Terrain</code></a> is a regular height grid in the local east-north-up frame of a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a>. It can be</p>
+<ul><li>downloaded for any latitude/longitude box with <a href="#fetch_dem"><code>fetch_dem</code></a> from the Copernicus DEM (GLO-30, 1 arc-second, about 30 m, or GLO-90) published as cloud-optimised GeoTIFFs on AWS Open Data; only the 1024 x 1024 blocks that cover the box are read (HTTP range requests) and kept in a disk cache;</li><li>read from any local GeoTIFF in geographic coordinates with <a href="#read_geotiff"><code>read_geotiff</code></a> (float32/float64/int16 samples, tiled or striped, uncompressed or DEFLATE with horizontal or floating-point predictor);</li><li>built from an array with <a href="#Terrain"><code>Terrain</code></a> directly.</li></ul>
+<p><code>terrain.add_to(scene)</code> adds the surface as triangles (material <code>ground</code>) so that line of sight, the ray tracer (reflections from slopes) and penetration see hills, and <code>from_osm(..., terrain=)</code> / <code>from_geojson(..., terrain=)</code> put buildings on the ground. Heights are relative to the terrain at the scene origin (z = 0 there).</p>
+<p>The Copernicus DEM is a surface model: it includes buildings and trees. <code>fetch_dem(..., remove_objects_m=...)</code> applies a morphological opening (minimum then maximum filter of that width) that strips objects narrower than the window, a common first approximation of the bare ground.</p>
+<p>Data notice (required by the Copernicus DEM licence when results are shown): <code>ATTRIBUTION</code> - "produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved".</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Terrain"><code>Terrain</code></a></td><td>class · Heights z (ny, nx) in metres on the grid x (nx,) east, y (ny,) north (local metres, increasing). origin (lat, lon) ties it to a scene; z is relative to the ground at the origin.</td></tr>
+<tr><td><a href="#geotiff_info"><code>geotiff_info</code></a></td><td>Size, georeferencing and layout of a GeoTIFF (path or URL).</td></tr>
+<tr><td><a href="#read_geotiff"><code>read_geotiff</code></a></td><td>Read a window of a GeoTIFF in geographic coordinates (EPSG:4326).</td></tr>
+<tr><td><a href="#morphological_opening"><code>morphological_opening</code></a></td><td>Grey-level opening (minimum then maximum filter, square window of k cells).</td></tr>
+<tr><td><a href="#terrain_from_latlon"><code>terrain_from_latlon</code></a></td><td>Resample a geographic height grid z (len(lat), len(lon)) onto a local metric grid around origin (default: centre) with spacing metres (default: the native spacing).</td></tr>
+<tr><td><a href="#dem_tiles"><code>dem_tiles</code></a></td><td>Copernicus DEM tile URLs (one per 1 x 1 degree cell) covering a box.</td></tr>
+<tr><td><a href="#fetch_dem"><code>fetch_dem</code></a></td><td>Terrain for any lat/lon box from the Copernicus DEM on AWS Open Data.</td></tr>
+<tr><td><a href="#bullington_loss_db"><code>bullington_loss_db</code></a></td><td>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</td></tr>
+<tr><td><a href="#terrain_loss_map"><code>terrain_loss_map</code></a></td><td>Bullington terrain-diffraction loss (dB) from tx (x, y, height above terrain) to every point of the grid x by y at z_rx above terrain.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Terrain" class="api-h"><span class="k">class</span>Terrain</h2>
+<div class="api-sig"><b>Terrain</b>(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    origin: tuple | None = None,
+    material: str = 'medium-dry-ground',
+    elevation_at_origin: float = 0.0,
+    source: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L251">source</a></p>
+<p>Heights <code>z (ny, nx)</code> in metres on the grid <code>x (nx,)</code> east, <code>y (ny,)</code> north (local metres, increasing). <code>origin</code> (lat, lon) ties it to a scene; <code>z</code> is relative to the ground at the origin.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Terrain.height">height</h3>
+<div class="api-sig"><b>height</b>(x, y)</div>
+<p>Bilinear terrain height at local points (clamped at the edges).</p>
+<h3 class="api-m" id="Terrain.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(step: int = 1)</div>
+<p>Vertices <code>(V, 3)</code> and triangle faces <code>(F, 3)</code> of the surface.</p>
+<h3 class="api-m" id="Terrain.add_to">add_to</h3>
+<div class="api-sig"><b>add_to</b>(scene, step: int = 1, group_size: int = 64)</div>
+<p>Add the surface to <code>scene</code> as ground triangles and attach it as <code>scene.terrain</code> (the ray tracer then uses it instead of the flat ground).</p>
+<h3 class="api-m" id="Terrain.profile">profile</h3>
+<div class="api-sig"><b>profile</b>(a, b, n: int = 200)</div>
+<p>Distance (m) and terrain height along the horizontal line <code>a -&gt; b</code>.</p>
+<h3 class="api-m" id="Terrain.resolution"><span class="k">property</span>resolution</h3>
+
+<h3 class="api-m" id="Terrain.to_dict">to_dict</h3>
+<div class="api-sig"><b>to_dict</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="geotiff_info" class="api-h"><span class="k">def</span>geotiff_info</h2>
+<div class="api-sig"><b>geotiff_info</b>(src) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L135">source</a></p>
+<p>Size, georeferencing and layout of a GeoTIFF (path or URL).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_geotiff" class="api-h"><span class="k">def</span>read_geotiff</h2>
+<div class="api-sig"><b>read_geotiff</b>(src, south=None, west=None, north=None, east=None, cache_dir=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L171">source</a></p>
+<p>Read a window of a GeoTIFF in geographic coordinates (EPSG:4326).</p>
+<p>Returns <code>(lat (ny,), lon (nx,), z (ny, nx))</code> for pixel centres, north to south rows flipped to increasing latitude. Without a box the whole raster is read. Blocks are cached as <code>.npy</code> in <code>cache_dir</code> when given.</p>
+</div>
+<div class="api-obj">
+<h2 id="morphological_opening" class="api-h"><span class="k">def</span>morphological_opening</h2>
+<div class="api-sig"><b>morphological_opening</b>(z, k: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L244">source</a></p>
+<p>Grey-level opening (minimum then maximum filter, square window of <code>k</code> cells).</p>
+</div>
+<div class="api-obj">
+<h2 id="terrain_from_latlon" class="api-h"><span class="k">def</span>terrain_from_latlon</h2>
+<div class="api-sig"><b>terrain_from_latlon</b>(
+    lat,
+    lon,
+    z,
+    origin=None,
+    spacing: float | None = None,
+    material='medium-dry-ground',
+    source: str = ''
+) -&gt; Terrain</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L322">source</a></p>
+<p>Resample a geographic height grid <code>z (len(lat), len(lon))</code> onto a local metric grid around <code>origin</code> (default: centre) with <code>spacing</code> metres (default: the native spacing).</p>
+</div>
+<div class="api-obj">
+<h2 id="dem_tiles" class="api-h"><span class="k">def</span>dem_tiles</h2>
+<div class="api-sig"><b>dem_tiles</b>(south, west, north, east, source='glo30')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L349">source</a></p>
+<p>Copernicus DEM tile URLs (one per 1 x 1 degree cell) covering a box.</p>
+</div>
+<div class="api-obj">
+<h2 id="fetch_dem" class="api-h"><span class="k">def</span>fetch_dem</h2>
+<div class="api-sig"><b>fetch_dem</b>(
+    south: float,
+    west: float,
+    north: float,
+    east: float,
+    source: str = 'glo30',
+    origin=None,
+    spacing: float | None = None,
+    remove_objects_m: float = 0.0,
+    cache_dir: str | None = None,
+    material: str = 'medium-dry-ground'
+) -&gt; Terrain</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L362">source</a></p>
+<p>Terrain for any lat/lon box from the Copernicus DEM on AWS Open Data.</p>
+<p><code>source</code> <code>"glo30"</code> (1 arc-second) or <code>"glo90"</code> (3 arc-seconds). Only the GeoTIFF blocks that cover the box are downloaded and they are cached in <code>cache_dir</code> (default <code>~/.cache/propagon/dem</code>). Ocean cells without a tile are 0 m. <code>remove_objects_m</code> &gt; 0 strips buildings and trees narrower than that width (morphological opening) from this surface model. Show <code>ATTRIBUTION</code> with results.</p>
+</div>
+<div class="api-obj">
+<h2 id="bullington_loss_db" class="api-h"><span class="k">def</span>bullington_loss_db</h2>
+<div class="api-sig"><b>bullington_loss_db</b>(
+    d_km,
+    h_m,
+    hts: float,
+    hrs: float,
+    fc: float,
+    k_factor: float = 4.0 / 3.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L410">source</a></p>
+<p>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</p>
+<p><code>d_km</code> (n,) distances from the transmitter (first point 0, last the receiver), <code>h_m</code> (n,) terrain heights, <code>hts</code> / <code>hrs</code> antenna heights above the same datum (m), <code>fc</code> [Hz]. Effective Earth radius <code>k_factor * 6371 km</code>. Returns <code>L_b</code> of eq. (57) (the Bullington part of the complete method of Sec. 4.5; the smooth-Earth correction of Sec. 4.5.2 is not applied).</p>
+</div>
+<div class="api-obj">
+<h2 id="terrain_loss_map" class="api-h"><span class="k">def</span>terrain_loss_map</h2>
+<div class="api-sig"><b>terrain_loss_map</b>(
+    terrain: Terrain,
+    tx,
+    x,
+    y,
+    z_rx: float = 1.5,
+    fc: float = 3500000000.0,
+    n_profile: int = 128,
+    k_factor: float = 4.0 / 3.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L442">source</a></p>
+<p>Bullington terrain-diffraction loss (dB) from <code>tx</code> (x, y, height above terrain) to every point of the grid <code>x</code> by <code>y</code> at <code>z_rx</code> above terrain.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="ATTRIBUTION"><td><code>ATTRIBUTION</code></td><td><code>'produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence an...</code></td></tr>
+<tr id="DEM_URLS"><td><code>DEM_URLS</code></td><td><code>{'glo30': ('https://copernicus-dem-30m.s3.amazonaws.com', 10), 'glo90': ('https://coper...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

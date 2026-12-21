@@ -1,0 +1,506 @@
+<p class="crumb-mod"><code>from propagon.link import waveforms</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py">propagon/link/waveforms.py</a></p>
+<p>6G waveforms on Propagon channels: OFDM, DFT-s-OFDM, zero-tail DFT-s-OFDM, OTFS, AFDM, OCDM.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<p>Every waveform carries a frame of <code>n</code> complex symbols <code>x</code> (a time-frequency grid, a delay-Doppler grid or the chirp domain of the discrete affine Fourier transform) on <code>n_core</code> time samples <code>z = V x</code>, where <code>V</code> has orthonormal columns, and prefixes copy core samples (cyclic, or chirp-periodic for AFDM): the frame is <code>s = C z</code>. The receiver drops the prefixes (<code>S</code>) and takes <code>y = V^H S r</code>. Through a linear time-varying channel with per-sample taps (the matrix <code>G</code>):</p>
+<pre><code class="language-python">y = H x + w,    H = V^H (S G C) V,</code></pre>
+<p>and <code>w</code> is white with the time-domain noise variance, because <code>V^H S S^H V = I</code>. <a href="#effective_channel"><code>effective_channel</code></a> builds <code>H</code> exactly, for any Propagon channel (its taps are interpolated sample by sample, so Doppler, inter-carrier and inter-symbol interference are all in <code>H</code>) or for explicit delay-Doppler paths (<a href="#DDPaths"><code>DDPaths</code></a>). The frame is isolated: nothing is sent before or after it.</p>
+<p>All waveforms are critically sampled: the sample rate is the occupied bandwidth (<code>n_sub</code> subcarriers of <code>scs</code> Hz). Grids are <code>(n_sym, n_sub)</code> arrays, i.e. <code>x.reshape(n_sym, n_sub)</code>: OFDM symbol by subcarrier, or Doppler bin by delay bin for OTFS.</p>
+<p>Sources:</p>
+<ul><li>OTFS: R. Hadani et al., "Orthogonal time frequency space modulation", IEEE WCNC 2017, doi:10.1109/WCNC.2017.7925924; P. Raviteja, K. T. Phan, Y. Hong, E. Viterbo, "Interference cancellation and iterative detection for orthogonal time frequency space modulation", IEEE Trans. Wireless Commun. 17(10), 2018, pp. 6501-6515 (rectangular pulses, reduced CP); P. Raviteja, K. T. Phan, Y. Hong, "Embedded pilot-aided channel estimation for OTFS in delay-Doppler channels", IEEE Trans. Veh. Technol. 68(5), 2019, pp. 4906-4917.</li><li>AFDM: A. Bemani, N. Ksairi, M. Kountouris, "Affine frequency division multiplexing for next generation wireless communications", IEEE Trans. Wireless Commun. 22(11), 2023 (arXiv:2204.12798): the DAFT <code>A = L_c2 F L_c1</code>, the chirp-periodic prefix, <code>c1</code>, the embedded pilot with <code>Q</code> guard symbols each side. The paper writes a Doppler as <code>exp(-2j pi f n)</code>; here it is <code>exp(+2j pi nu t)</code>, so a path lands at <code>-alpha + 2 N c1 l</code>.</li><li>OCDM: X. Ouyang, J. Zhao, "Orthogonal chirp division multiplexing", IEEE Trans. Commun. 64(9), 2016, pp. 3946-3957 (AFDM with <code>c1 = c2 = 1 / (2N)</code>).</li><li>Zero-tail DFT-s-OFDM: G. Berardinelli, F. M. L. Tavares, T. B. Sorensen, P. Mogensen, K. Pajukoski, "Zero-tail DFT-spread-OFDM signals", IEEE Globecom Workshops 2013, pp. 229-234.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Waveform"><code>Waveform</code></a></td><td>class · A frame of n symbols on n_samples time samples at sample_rate.</td></tr>
+<tr><td><a href="#OFDM"><code>OFDM</code></a></td><td>class · CP-OFDM: n_sym symbols of n_sub subcarriers, a cyclic prefix of n_cp each.</td></tr>
+<tr><td><a href="#DFTsOFDM"><code>DFTsOFDM</code></a></td><td>class · DFT-spread OFDM (single-carrier FDMA), optionally zero-tail.</td></tr>
+<tr><td><a href="#OTFS"><code>OTFS</code></a></td><td>class · OTFS with rectangular pulses: n_sym Doppler bins by n_sub delay bins.</td></tr>
+<tr><td><a href="#AFDM"><code>AFDM</code></a></td><td>class · Affine frequency division multiplexing: N = n_sub n_sym chirps in one block.</td></tr>
+<tr><td><a href="#DDPaths"><code>DDPaths</code></a></td><td>class · A channel of discrete paths in delay and Doppler, h(t, tau) = sum_p a_p exp(2j pi nu_p t) delta(tau - tau_p).</td></tr>
+<tr><td><a href="#LMMSE"><code>LMMSE</code></a></td><td>class · Linear MMSE detection of a frame's symbols columns (default all) from y = H x + w.</td></tr>
+<tr><td><a href="#PilotLayout"><code>PilotLayout</code></a></td><td>class · Where the pilots, guards and data of a frame are, and what the estimator reads.</td></tr>
+<tr><td><a href="#PathDictionary"><code>PathDictionary</code></a></td><td>class · Candidate delay-Doppler paths and their responses to a frame's pilots at layout.obs.</td></tr>
+<tr><td><a href="#WaveformResult"><code>WaveformResult</code></a></td><td>class · Coded performance of one waveform (see run_waveforms).</td></tr>
+<tr><td><a href="#waveform"><code>waveform</code></a></td><td>A waveform by name (KINDS) on an n_sub x n_sym frame of scs Hz.</td></tr>
+<tr><td><a href="#frame_taps"><code>frame_taps</code></a></td><td>Per-sample taps (n_samples, n_rx, L) of channel over a frame, and the guard.</td></tr>
+<tr><td><a href="#apply_taps"><code>apply_taps</code></a></td><td>Pass frame samples s (n,) through per-sample taps (n, n_rx, L): (n_rx, n).</td></tr>
+<tr><td><a href="#core_channel"><code>core_channel</code></a></td><td>The time-domain channel between core samples, K = S G C: (n_rx, n_core, n_core).</td></tr>
+<tr><td><a href="#effective_channel"><code>effective_channel</code></a></td><td>H (n_rx, n, n) with y = H x + w for one frame (y = demodulate(r)).</td></tr>
+<tr><td><a href="#effective_from_core"><code>effective_from_core</code></a></td><td>V^H K V by fast transforms (each column and row once).</td></tr>
+<tr><td><a href="#one_tap"><code>one_tap</code></a></td><td>One-tap equalisation per symbol (OFDM's per-subcarrier equaliser), maximum-ratio combined over the receive antennas; inter-carrier and inter-symbol interference from the other columns count as noise in the SINR.</td></tr>
+<tr><td><a href="#fde"><code>fde</code></a></td><td>DFT-s-OFDM receiver: per-subcarrier MMSE equalisation (maximum-ratio over the antennas), then the inverse DFT.</td></tr>
+<tr><td><a href="#no_pilots"><code>no_pilots</code></a></td><td>All symbols carry data (perfect channel knowledge).</td></tr>
+<tr><td><a href="#pilot_layout"><code>pilot_layout</code></a></td><td>The pilot arrangement of each waveform for channels up to max_delay samples and max_doppler Hz, with pilots boost_db above the data symbols' power.</td></tr>
+<tr><td><a href="#estimate_paths"><code>estimate_paths</code></a></td><td>Delay-Doppler paths from the pilots by orthogonal matching pursuit.</td></tr>
+<tr><td><a href="#oversample"><code>oversample</code></a></td><td>Band-limited interpolation of frame samples by factor (zero padding in frequency).</td></tr>
+<tr><td><a href="#papr"><code>papr</code></a></td><td>Peak-to-average power ratio (dB) of each frame of symbols x (..., n), with oversampling times the critical rate so that the peaks between samples count.</td></tr>
+<tr><td><a href="#papr_ccdf"><code>papr_ccdf</code></a></td><td>CCDF of the frame PAPR with random scheme data (and the pilots of layout): (levels_db, P(PAPR &gt; level)).</td></tr>
+<tr><td><a href="#tdl_channel"><code>tdl_channel</code></a></td><td>A source of TDL channels (TR 38.901 7.7.2, Jakes sum of sinusoids) for run_waveforms: speed m/s at fc Hz (or max_doppler Hz), one independent drop per call.</td></tr>
+<tr><td><a href="#jakes_channel"><code>jakes_channel</code></a></td><td>A source of jakes channels (the AFDM paper's model) for run_waveforms.</td></tr>
+<tr><td><a href="#run_waveforms"><code>run_waveforms</code></a></td><td>Coded block error rate and throughput of several waveforms on the same channel drops.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Waveform" class="api-h"><span class="k">class</span>Waveform</h2>
+<div class="api-sig"><b>Waveform</b>(n_sub: int, n_sym: int, scs: float, n_cp: int, cp_per_block: bool, block: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L59">source</a></p>
+<p>A frame of <code>n</code> symbols on <code>n_samples</code> time samples at <code>sample_rate</code>.</p>
+<p>Subclasses define <code>transform</code> (<code>V x</code>), <code>inverse</code> (<code>V^H z</code>, both on the last axis) and the prefix layout. <a href="{{docs}}api/propagon.link.modulation/#modulate"><code>modulate</code></a> and <a href="{{docs}}api/propagon.link.modulation/#demodulate"><code>demodulate</code></a> take whole frames.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Waveform.n"><span class="k">property</span>n</h3>
+<p>Symbols per frame (the length of <code>x</code>).</p>
+<h3 class="api-m" id="Waveform.n_core"><span class="k">property</span>n_core</h3>
+<p>Time samples without prefixes.</p>
+<h3 class="api-m" id="Waveform.n_blocks"><span class="k">property</span>n_blocks</h3>
+
+<h3 class="api-m" id="Waveform.n_samples"><span class="k">property</span>n_samples</h3>
+<p>Time samples per frame, prefixes included.</p>
+<h3 class="api-m" id="Waveform.sample_rate"><span class="k">property</span>sample_rate</h3>
+
+<h3 class="api-m" id="Waveform.duration"><span class="k">property</span>duration</h3>
+
+<h3 class="api-m" id="Waveform.prefix_overhead"><span class="k">property</span>prefix_overhead</h3>
+<p>Fraction of the frame's samples spent on prefixes (and zero head / tail symbols).</p>
+<h3 class="api-m" id="Waveform.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(x) -&gt; np.ndarray</div>
+<p><code>x</code> as the waveform's 2-D grid <code>(n_sym, n_sub)</code>.</p>
+<h3 class="api-m" id="Waveform.describe">describe</h3>
+<div class="api-sig"><b>describe</b>() -&gt; str</div>
+
+<h3 class="api-m" id="Waveform.transform">transform</h3>
+<div class="api-sig"><b>transform</b>(x) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="Waveform.inverse">inverse</h3>
+<div class="api-sig"><b>inverse</b>(z) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="Waveform.layout">layout</h3>
+<div class="api-sig"><b>layout</b>()</div>
+<p><code>(core_pos, pre_pos, pre_src, pre_fac)</code>: where each core sample sits in the frame, and for each prefix sample its position, the core sample it copies and the factor.</p>
+<h3 class="api-m" id="Waveform.modulate">modulate</h3>
+<div class="api-sig"><b>modulate</b>(x) -&gt; np.ndarray</div>
+<p>Frame samples <code>(..., n_samples)</code> of symbols <code>(..., n)</code>.</p>
+<h3 class="api-m" id="Waveform.demodulate">demodulate</h3>
+<div class="api-sig"><b>demodulate</b>(r) -&gt; np.ndarray</div>
+<p>Symbols <code>(..., n)</code> from frame samples <code>(..., n_samples)</code>: drop prefixes, <code>V^H</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="OFDM" class="api-h"><span class="k">class</span>OFDM</h2>
+<div class="api-sig"><b>OFDM</b>(n_sub: int = 16, n_sym: int = 16, scs: float = 15000.0, n_cp: int | None = None)</div>
+<p class="api-bases">Bases: <a href="#Waveform"><code>Waveform</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L176">source</a></p>
+<p>CP-OFDM: <code>n_sym</code> symbols of <code>n_sub</code> subcarriers, a cyclic prefix of <code>n_cp</code> each.</p>
+<div class="api-meth">
+<h3 class="api-m" id="OFDM.transform">transform</h3>
+<div class="api-sig"><b>transform</b>(x)</div>
+
+<h3 class="api-m" id="OFDM.inverse">inverse</h3>
+<div class="api-sig"><b>inverse</b>(z)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DFTsOFDM" class="api-h"><span class="k">class</span>DFTsOFDM</h2>
+<div class="api-sig"><b>DFTsOFDM</b>(
+    n_sub: int = 16,
+    n_sym: int = 16,
+    scs: float = 15000.0,
+    n_cp: int | None = None,
+    n_alloc: int | None = None,
+    head: int = 0,
+    tail: int = 0
+)</div>
+<p class="api-bases">Bases: <a href="#Waveform"><code>Waveform</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L196">source</a></p>
+<p>DFT-spread OFDM (single-carrier FDMA), optionally zero-tail.</p>
+<p>Each of the <code>n_sym</code> symbols spreads <code>n_alloc - head - tail</code> data symbols, with <code>head</code> and <code>tail</code> zeros, by an <code>n_alloc</code>-point DFT onto <code>n_alloc</code> contiguous subcarriers (centred) of <code>n_sub</code>, then an <code>n_sub</code>-point IFFT. <code>n_alloc = n_sub</code> (default) gives single-carrier blocks. Zero-tail DFT-s-OFDM is <code>n_cp = 0</code> with <code>tail</code> (and <code>head</code>) zeros: the low-power tail of each symbol takes the delay spread instead of a CP.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DFTsOFDM.n"><span class="k">property</span>n</h3>
+<p>Symbols per frame (the length of <code>x</code>).</p>
+<p class="api-inh">Description from <a href="#Waveform.n"><code>Waveform.n</code></a>.</p>
+<h3 class="api-m" id="DFTsOFDM.describe">describe</h3>
+<div class="api-sig"><b>describe</b>() -&gt; str</div>
+
+<h3 class="api-m" id="DFTsOFDM.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(x)</div>
+<p><code>x</code> as the waveform's 2-D grid <code>(n_sym, n_sub)</code>.</p>
+<p class="api-inh">Description from <a href="#Waveform.grid"><code>Waveform.grid</code></a>.</p>
+<h3 class="api-m" id="DFTsOFDM.transform">transform</h3>
+<div class="api-sig"><b>transform</b>(x)</div>
+
+<h3 class="api-m" id="DFTsOFDM.inverse">inverse</h3>
+<div class="api-sig"><b>inverse</b>(z)</div>
+
+<h3 class="api-m" id="DFTsOFDM.subcarriers">subcarriers</h3>
+<div class="api-sig"><b>subcarriers</b>(z)</div>
+<p>Allocated subcarriers <code>(..., n_sym, n_alloc)</code> of core samples (for one-tap FDE).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="OTFS" class="api-h"><span class="k">class</span>OTFS</h2>
+<div class="api-sig"><b>OTFS</b>(
+    n_sub: int = 16,
+    n_sym: int = 16,
+    scs: float = 15000.0,
+    n_cp: int | None = None,
+    rcp: bool = True
+)</div>
+<p class="api-bases">Bases: <a href="#Waveform"><code>Waveform</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L263">source</a></p>
+<p>OTFS with rectangular pulses: <code>n_sym</code> Doppler bins by <code>n_sub</code> delay bins.</p>
+<p>The delay-Doppler grid <code>X[k, m]</code> (<code>x.reshape(n_sym, n_sub)</code>) becomes time samples <code>s[q n_sub + m] = N^-1/2 sum_k X[k, m] exp(2j pi q k / N)</code> (ISFFT and OFDM modulation in one step). <code>rcp=True</code> (reduced-CP OTFS) puts one prefix of <code>n_cp</code> before the frame; <code>rcp=False</code> (CP-OTFS) one before each of the <code>n_sym</code> blocks, like OFDM.</p>
+<div class="api-meth">
+<h3 class="api-m" id="OTFS.transform">transform</h3>
+<div class="api-sig"><b>transform</b>(x)</div>
+
+<h3 class="api-m" id="OTFS.inverse">inverse</h3>
+<div class="api-sig"><b>inverse</b>(z)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="AFDM" class="api-h"><span class="k">class</span>AFDM</h2>
+<div class="api-sig"><b>AFDM</b>(
+    n_sub: int = 16,
+    n_sym: int = 16,
+    scs: float = 15000.0,
+    n_cp: int | None = None,
+    alpha_max: int = 1,
+    xi: int = 0,
+    c1: float | None = None,
+    c2: float | None = None
+)</div>
+<p class="api-bases">Bases: <a href="#Waveform"><code>Waveform</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L293">source</a></p>
+<p>Affine frequency division multiplexing: <code>N = n_sub n_sym</code> chirps in one block.</p>
+<p><code>x</code> is in the DAFT domain; <code>s = A^H x</code> with <code>A = L_c2 F L_c1</code>, <code>L_c = diag(exp(-2j pi c n^2))</code> and the unitary DFT <code>F</code>, and a chirp-periodic prefix of <code>n_cp</code> samples <code>s[n] = s[N + n] exp(-2j pi c1 (N^2 + 2 N n))</code> (a plain CP when <code>2 N c1</code> is an integer and <code>N</code> is even). <code>c1 = (2 (alpha_max + xi) + 1) / (2 N)</code> separates paths whose Doppler is up to <code>alpha_max</code> (integer part, in units of <code>sample_rate / N</code>) plus <code>xi</code> guard bins for fractional Doppler; <code>c2</code> defaults to the irrational <code>1 / (2 pi N^2)</code>, much smaller than <code>1 / (2N)</code> as the paper asks (no linear detector's SINR depends on it).</p>
+<div class="api-meth">
+<h3 class="api-m" id="AFDM.ocdm"><span class="k">classmethod</span>ocdm</h3>
+<div class="api-sig"><b>ocdm</b>(
+    n_sub: int = 16,
+    n_sym: int = 16,
+    scs: float = 15000.0,
+    n_cp: int | None = None
+) -&gt; AFDM</div>
+<p>OCDM: the DAFT with <code>c1 = c2 = 1 / (2N)</code> (the discrete Fresnel transform).</p>
+<h3 class="api-m" id="AFDM.chirp_spacing"><span class="k">property</span>chirp_spacing</h3>
+<p>Spacing of the chirp subcarriers, <code>sample_rate / N</code> (Hz): the unit of <code>alpha</code>.</p>
+<h3 class="api-m" id="AFDM.describe">describe</h3>
+<div class="api-sig"><b>describe</b>() -&gt; str</div>
+
+<h3 class="api-m" id="AFDM.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(x)</div>
+<p><code>x</code> as the waveform's 2-D grid <code>(n_sym, n_sub)</code>.</p>
+<p class="api-inh">Description from <a href="#Waveform.grid"><code>Waveform.grid</code></a>.</p>
+<h3 class="api-m" id="AFDM.transform">transform</h3>
+<div class="api-sig"><b>transform</b>(x)</div>
+
+<h3 class="api-m" id="AFDM.inverse">inverse</h3>
+<div class="api-sig"><b>inverse</b>(z)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DDPaths" class="api-h"><span class="k">class</span>DDPaths</h2>
+<div class="api-sig"><b>DDPaths</b>(gain: np.ndarray, delay: np.ndarray, doppler: np.ndarray)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L395">source</a></p>
+<p>A channel of discrete paths in delay and Doppler, <code>h(t, tau) = sum_p a_p exp(2j pi nu_p t) delta(tau - tau_p)</code>.</p>
+<p><code>gain</code> is <code>(P,)</code> or <code>(n_rx, P)</code>, <code>delay</code> in seconds (relative to the receiver's timing; not shifted, may be negative), <code>doppler</code> in Hz. This is the model of the OTFS and AFDM papers; a TDL channel's sum of sinusoids is the same thing with one path per sinusoid.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DDPaths.n_rx"><span class="k">property</span>n_rx</h3>
+
+<h3 class="api-m" id="DDPaths.n_paths"><span class="k">property</span>n_paths</h3>
+
+<h3 class="api-m" id="DDPaths.integer_delays">integer_delays</h3>
+<div class="api-sig"><b>integer_delays</b>(sample_rate: float) -&gt; bool</div>
+
+<h3 class="api-m" id="DDPaths.taps">taps</h3>
+<div class="api-sig"><b>taps</b>(times, sample_rate: float, guard: int = 16)</div>
+<p>Taps <code>(n, n_rx, L)</code> at each time in <code>times</code> and the pre-cursor <code>guard</code>.</p>
+<p>Output sample <code>n</code> is <code>sum_l taps[n, :, l] x[n + guard - l]</code>; integer delays use no guard (exact deltas).</p>
+<h3 class="api-m" id="DDPaths.jakes"><span class="k">classmethod</span>jakes</h3>
+<div class="api-sig"><b>jakes</b>(
+    n_paths: int = 3,
+    max_doppler: float = 0.0,
+    delays=None,
+    powers=None,
+    n_rx: int = 1,
+    rng=None
+) -&gt; DDPaths</div>
+<p>Random paths as in the AFDM paper's simulations: fixed <code>delays</code> (s; default 0), each path's Doppler <code>max_doppler cos(theta)</code> with uniform theta (Jakes), Rayleigh gains with <code>powers</code> (default <code>1 / n_paths</code> each), independent per receive antenna.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LMMSE" class="api-h"><span class="k">class</span>LMMSE</h2>
+<div class="api-sig"><b>LMMSE</b>(H, columns=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L557">source</a></p>
+<p>Linear MMSE detection of a frame's symbols <code>columns</code> (default all) from <code>y = H x + w</code>.</p>
+<p><code>H</code> is <code>(n_rx, n, n)</code> (or <code>(n, n)</code>). The Gram matrix is diagonalised once, so any number of noise levels costs <code>O(n^2)</code> each. <code>__call__</code> returns the unbiased estimates and the post-detection SINR of each symbol, <code>mu / (1 - mu)</code> with <code>mu = 1 - n0 [(H^H H + n0 I)^-1]_kk</code>, the exact SINR of an LMMSE output for Gaussian data.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LMMSE.__call__">__call__</h3>
+<div class="api-sig"><b>__call__</b>(y, n0)</div>
+<p><code>y</code> <code>(..., n_rx, n)</code>, <code>n0</code> scalar or <code>(...)</code> -&gt; (<code>x (..., m)</code>, <code>sinr (..., m)</code>).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PilotLayout" class="api-h"><span class="k">class</span>PilotLayout</h2>
+<div class="api-sig"><b>PilotLayout</b>(pilot: np.ndarray, data: np.ndarray, obs: np.ndarray, kind: str = '')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L644">source</a></p>
+<p>Where the pilots, guards and data of a frame are, and what the estimator reads.</p>
+<p><code>pilot</code> is the frame's pilot part (<code>(n,)</code>, zeros at data and guard symbols), <code>data</code> the data symbol indices, <code>obs</code> the received symbols the channel estimator reads.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PilotLayout.n"><span class="k">property</span>n</h3>
+
+<h3 class="api-m" id="PilotLayout.overhead"><span class="k">property</span>overhead</h3>
+<p>Fraction of the frame's symbols that carry no data (pilots and guards).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PathDictionary" class="api-h"><span class="k">class</span>PathDictionary</h2>
+<div class="api-sig"><b>PathDictionary</b>(
+    waveform: Waveform,
+    layout: PilotLayout,
+    max_delay: float,
+    max_doppler: float = 0.0,
+    delay_step: float = 0.125,
+    doppler_step: float | None = None,
+    min_delay: float = -1.0,
+    start_time: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L778">source</a></p>
+<p>Candidate delay-Doppler paths and their responses to a frame's pilots at <code>layout.obs</code>.</p>
+<p>Delays run from <code>min_delay</code> to <code>max_delay + 1</code> samples in <code>delay_step</code> (default 1/8), Dopplers over <code>+- 1.25 max_doppler</code> in <code>doppler_step</code> (default <code>1 / (16 T)</code> with <code>T</code> the frame duration). Each response goes through the waveform itself (sinc taps as in <a href="#effective_channel"><code>effective_channel</code></a>), so any waveform and pilot pattern works. It depends only on the pilots: build it once and reuse it for every frame.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PathDictionary.size"><span class="k">property</span>size</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WaveformResult" class="api-h"><span class="k">class</span>WaveformResult</h2>
+<div class="api-sig"><b>WaveformResult</b>(
+    name: str,
+    waveform: Waveform,
+    detector: str,
+    estimation: str,
+    snr_db: np.ndarray,
+    bler: np.ndarray,
+    ber: np.ndarray,
+    sinr_db: np.ndarray,
+    throughput: np.ndarray,
+    nmse_db: np.ndarray,
+    tbs: int,
+    n_data: int,
+    pilot_overhead: float,
+    frames: np.ndarray,
+    qm: int = 2,
+    code_rate: float = 0.5,
+    layout: PilotLayout | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L927">source</a></p>
+<p>Coded performance of one waveform (see <a href="#run_waveforms"><code>run_waveforms</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="WaveformResult.overhead"><span class="k">property</span>overhead</h3>
+<p>Share of the frame's time-frequency resources (samples) not carrying data symbols.</p>
+<h3 class="api-m" id="WaveformResult.peak_throughput"><span class="k">property</span>peak_throughput</h3>
+<p>Bits per second per hertz with no errors: <code>tbs / n_samples</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="waveform" class="api-h"><span class="k">def</span>waveform</h2>
+<div class="api-sig"><b>waveform</b>(
+    kind: str,
+    n_sub: int = 16,
+    n_sym: int = 16,
+    scs: float = 15000.0,
+    n_cp: int | None = None,
+    **kw
+) -&gt; Waveform</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L358">source</a></p>
+<p>A waveform by name (<code>KINDS</code>) on an <code>n_sub</code> x <code>n_sym</code> frame of <code>scs</code> Hz.</p>
+<p><code>"zt-dfts-ofdm"</code> takes <code>tail</code> (default <code>n_cp</code> or NR's CP length) and <code>head</code> (default 0) zeros and no prefix; <code>"afdm"</code> takes <code>alpha_max</code>, <code>xi</code>, <code>c1</code>, <code>c2</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="frame_taps" class="api-h"><span class="k">def</span>frame_taps</h2>
+<div class="api-sig"><b>frame_taps</b>(
+    waveform: Waveform,
+    channel,
+    start_time: float = 0.0,
+    guard: int = 16,
+    tx_weights=None,
+    n_samples: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L457">source</a></p>
+<p>Per-sample taps <code>(n_samples, n_rx, L)</code> of <code>channel</code> over a frame, and the guard.</p>
+<p><code>channel</code> is a <a href="#DDPaths"><code>DDPaths</code></a> or any Propagon channel (<code>coeff (T, n_rx, n_tx, P)</code>, <code>delays</code>, <code>times</code>), whose taps (<a href="{{docs}}api/propagon.link.channel/#time_taps"><code>time_taps</code></a>) are interpolated linearly to every sample time <code>start_time + n / sample_rate</code>. Several transmit antennas are combined with <code>tx_weights</code> (default: antenna 0 only if there is one).</p>
+</div>
+<div class="api-obj">
+<h2 id="apply_taps" class="api-h"><span class="k">def</span>apply_taps</h2>
+<div class="api-sig"><b>apply_taps</b>(s, taps, guard: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L493">source</a></p>
+<p>Pass frame samples <code>s (n,)</code> through per-sample taps <code>(n, n_rx, L)</code>: <code>(n_rx, n)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="core_channel" class="api-h"><span class="k">def</span>core_channel</h2>
+<div class="api-sig"><b>core_channel</b>(
+    waveform: Waveform,
+    taps,
+    guard: int,
+    tx_phase=None,
+    rx_phase=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L502">source</a></p>
+<p>The time-domain channel between core samples, <code>K = S G C</code>: <code>(n_rx, n_core, n_core)</code>.</p>
+<p><code>tx_phase</code> / <code>rx_phase</code> (radians per frame sample) put oscillator phase noise into it.</p>
+</div>
+<div class="api-obj">
+<h2 id="effective_channel" class="api-h"><span class="k">def</span>effective_channel</h2>
+<div class="api-sig"><b>effective_channel</b>(
+    waveform: Waveform,
+    channel,
+    start_time: float = 0.0,
+    guard: int = 16,
+    tx_weights=None,
+    tx_phase=None,
+    rx_phase=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L534">source</a></p>
+<p><code>H (n_rx, n, n)</code> with <code>y = H x + w</code> for one frame (<code>y = demodulate(r)</code>).</p>
+<p><code>channel</code> is a <a href="#DDPaths"><code>DDPaths</code></a>, any Propagon channel, or taps from <a href="#frame_taps"><code>frame_taps</code></a> as a <code>(taps, guard)</code> pair. Exact for the sample-spaced, band-limited channel: Doppler spread, inter-carrier and inter-symbol interference and prefixes shorter than the delay spread are all included.</p>
+</div>
+<div class="api-obj">
+<h2 id="effective_from_core" class="api-h"><span class="k">def</span>effective_from_core</h2>
+<div class="api-sig"><b>effective_from_core</b>(waveform: Waveform, K) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L550">source</a></p>
+<p><code>V^H K V</code> by fast transforms (each column and row once).</p>
+</div>
+<div class="api-obj">
+<h2 id="one_tap" class="api-h"><span class="k">def</span>one_tap</h2>
+<div class="api-sig"><b>one_tap</b>(H, y, n0, columns=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L592">source</a></p>
+<p>One-tap equalisation per symbol (OFDM's per-subcarrier equaliser), maximum-ratio combined over the receive antennas; inter-carrier and inter-symbol interference from the other <code>columns</code> count as noise in the SINR. Returns (<code>x</code>, <code>sinr</code>) for <code>columns</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="fde" class="api-h"><span class="k">def</span>fde</h2>
+<div class="api-sig"><b>fde</b>(waveform: DFTsOFDM, K, r_core, n0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L612">source</a></p>
+<p>DFT-s-OFDM receiver: per-subcarrier MMSE equalisation (maximum-ratio over the antennas), then the inverse DFT. Returns (<code>x</code>, <code>sinr</code>) of all data symbols; the SINR counts residual inter-symbol, inter-carrier and despreading interference exactly (from <code>K</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="no_pilots" class="api-h"><span class="k">def</span>no_pilots</h2>
+<div class="api-sig"><b>no_pilots</b>(waveform: Waveform) -&gt; PilotLayout</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L666">source</a></p>
+<p>All symbols carry data (perfect channel knowledge).</p>
+</div>
+<div class="api-obj">
+<h2 id="pilot_layout" class="api-h"><span class="k">def</span>pilot_layout</h2>
+<div class="api-sig"><b>pilot_layout</b>(
+    waveform: Waveform,
+    max_delay: int,
+    max_doppler: float = 0.0,
+    boost_db: float | None = None,
+    extra_delay: int = 1,
+    pilot_spacing=(4, None),
+    pilot_blocks: int | None = None
+) -&gt; PilotLayout</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L679">source</a></p>
+<p>The pilot arrangement of each waveform for channels up to <code>max_delay</code> samples and <code>max_doppler</code> Hz, with pilots <code>boost_db</code> above the data symbols' power. The default (<code>None</code>) keeps the frame's energy: the pilots take the energy of the guard symbols too (OTFS and AFDM: one pilot as strong as its whole guard region, about +17 dB).</p>
+<ul><li>OTFS (Raviteja, Phan, Hong 2019, the fractional-Doppler variant): one pilot in the middle of the delay-Doppler grid; the estimator reads delay bins <code>-extra_delay</code> to <code>max_delay + extra_delay</code> from it over the whole Doppler axis, and the guard keeps data that far away.</li><li>AFDM / OCDM (Bemani et al., Sec. VI): the pilot at chirp 0 with <code>Q</code> zero guards each side; <code>Q</code> from <code>c1</code>, <code>alpha_max + xi</code> (the waveform's) and <code>max_delay + extra_delay</code>. OCDM (<code>2 N c1 = 1</code>) maps every path with the same delay minus Doppler (samples, chirp spacings) onto the same pilot chirp, so with Doppler its paths cannot be told apart.</li><li>OFDM: scattered pilots every <code>pilot_spacing = (subcarriers, symbols)</code>, staggered.</li><li>DFT-s-OFDM and zero-tail: <code>pilot_blocks</code> whole DFT-s symbols of a known QPSK sequence, evenly spaced, like NR's DM-RS.</li></ul>
+<p>The pilots of OFDM and DFT-s-OFDM repeat in time (by default) often enough to sample a Doppler of <code>1.25 max_doppler</code> (at most every 4 symbols for OFDM; for DFT-s-OFDM at least one block and at most half of them, so that data remains): the cost of pilots that are not in the delay-Doppler domain.</p>
+<p><code>extra_delay</code> widens the delay windows for the sinc tails of fractional delays.</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_paths" class="api-h"><span class="k">def</span>estimate_paths</h2>
+<div class="api-sig"><b>estimate_paths</b>(
+    waveform: Waveform,
+    y,
+    layout: PilotLayout,
+    n0: float,
+    max_delay: float = 0.0,
+    max_doppler: float = 0.0,
+    dictionary: PathDictionary | None = None,
+    max_paths: int | None = None,
+    threshold: float | None = None
+) -&gt; DDPaths</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L818">source</a></p>
+<p>Delay-Doppler paths from the pilots by orthogonal matching pursuit.</p>
+<p><code>y</code> is the received frame <code>(n_rx, n)</code> (or <code>(n,)</code>); the candidates come from <code>dictionary</code> (default: a <a href="#PathDictionary"><code>PathDictionary</code></a> for <code>max_delay</code> samples and <code>max_doppler</code> Hz). Paths are added while one explains more than <code>threshold</code> (default <code>n0 n_rx (2 ln(candidates) + 4)</code>) of the observation's energy, up to <code>max_paths</code> (default a third of the observed symbols), and all gains are refitted jointly (least squares, each antenna) after every step. The receive antennas share delays and Dopplers. Like the AFDM paper's estimator (Sec. VI), but greedy on a fine grid.</p>
+</div>
+<div class="api-obj">
+<h2 id="oversample" class="api-h"><span class="k">def</span>oversample</h2>
+<div class="api-sig"><b>oversample</b>(s, factor: int = 4) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L880">source</a></p>
+<p>Band-limited interpolation of frame samples by <code>factor</code> (zero padding in frequency).</p>
+</div>
+<div class="api-obj">
+<h2 id="papr" class="api-h"><span class="k">def</span>papr</h2>
+<div class="api-sig"><b>papr</b>(waveform: Waveform, x, oversampling: int = 4) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L897">source</a></p>
+<p>Peak-to-average power ratio (dB) of each frame of symbols <code>x (..., n)</code>, with <code>oversampling</code> times the critical rate so that the peaks between samples count.</p>
+</div>
+<div class="api-obj">
+<h2 id="papr_ccdf" class="api-h"><span class="k">def</span>papr_ccdf</h2>
+<div class="api-sig"><b>papr_ccdf</b>(
+    waveform: Waveform,
+    scheme: str = 'qpsk',
+    n_frames: int = 500,
+    oversampling: int = 4,
+    levels_db=None,
+    layout: PilotLayout | None = None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L905">source</a></p>
+<p>CCDF of the frame PAPR with random <code>scheme</code> data (and the pilots of <code>layout</code>): <code>(levels_db, P(PAPR &gt; level))</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="tdl_channel" class="api-h"><span class="k">def</span>tdl_channel</h2>
+<div class="api-sig"><b>tdl_channel</b>(
+    model: str = 'C',
+    delay_spread: float = 3e-07,
+    fc: float = 4000000000.0,
+    speed: float = 500 / 3.6,
+    n_rx: int = 1,
+    max_doppler: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L966">source</a></p>
+<p>A source of TDL channels (TR 38.901 7.7.2, Jakes sum of sinusoids) for <a href="#run_waveforms"><code>run_waveforms</code></a>: <code>speed</code> m/s at <code>fc</code> Hz (or <code>max_doppler</code> Hz), one independent drop per call.</p>
+</div>
+<div class="api-obj">
+<h2 id="jakes_channel" class="api-h"><span class="k">def</span>jakes_channel</h2>
+<div class="api-sig"><b>jakes_channel</b>(
+    n_paths: int = 3,
+    max_doppler: float = 0.0,
+    delays=None,
+    powers=None,
+    n_rx: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L981">source</a></p>
+<p>A source of <a href="#DDPaths.jakes"><code>DDPaths.jakes</code></a> channels (the AFDM paper's model) for <a href="#run_waveforms"><code>run_waveforms</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_waveforms" class="api-h"><span class="k">def</span>run_waveforms</h2>
+<div class="api-sig"><b>run_waveforms</b>(
+    waveforms,
+    channel,
+    snr_db,
+    mcs=None,
+    scheme: str = 'qpsk',
+    code_rate=0.5,
+    table: str = 'qam64',
+    n_frames: int = 20,
+    detector='auto',
+    estimation: str = 'perfect',
+    max_delay: float | None = None,
+    max_doppler: float | None = None,
+    pilot_boost_db: float | None = None,
+    impairments=None,
+    coded: bool = True,
+    target_errors: int | None = None,
+    max_iter: int = 20,
+    rng=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/waveforms.py#L1018">source</a></p>
+<p>Coded block error rate and throughput of several waveforms on the same channel drops.</p>
+<p><code>waveforms</code> is a list (or dict name -&gt; waveform) of <a href="#Waveform"><code>Waveform</code></a> with one sample rate. <code>channel</code> is a source <code>(times, rng) -&gt; channel</code> (<a href="#tdl_channel"><code>tdl_channel</code></a>, <a href="#jakes_channel"><code>jakes_channel</code></a>, any function returning a Propagon channel or <a href="#DDPaths"><code>DDPaths</code></a>), or one fixed channel. Every frame draws a new channel, the same for all waveforms; every SNR reuses the frame's noise (scaled), so curves are smooth and waveforms are compared on equal terms.</p>
+<p>The transport block (TS 38.214 TBS for the frame's data symbols and <code>mcs</code> = index of <code>table</code> or <code>(Qm, R)</code>, else <code>scheme</code> at <code>code_rate</code>) is LDPC coded and rate matched (<a href="{{docs}}api/propagon.link.sch/#sch_encode"><code>sch_encode</code></a>), mapped to the data symbols, sent, detected (<code>detector</code>: "auto" = one-tap for OFDM, MMSE-FDE for DFT-s-OFDM, LMMSE otherwise; or one name for all, or a dict per waveform name) and decoded with max-log LLRs from each symbol's post-detection SINR, raised by the errors the receiver's model misses (measured decision-directed on the frame). <code>coded=False</code> sends uncoded bits instead (BER only; <code>bler</code> is then the frame error rate).</p>
+<p><code>estimation</code>: "perfect" (the receiver knows <code>H</code>; no pilots) or "pilots": the pilots of <a href="#pilot_layout"><code>pilot_layout</code></a> for <code>max_delay</code> samples / <code>max_doppler</code> Hz (default from the channel source), boosted by <code>pilot_boost_db</code> (default: the frame's energy is kept), and <a href="#estimate_paths"><code>estimate_paths</code></a>. Throughput counts the pilots, guards and prefixes. <code>impairments</code> (<a href="{{docs}}api/propagon.link.impairments/#Impairments"><code>Impairments</code></a>) act on the time signal and are not known to the receiver; with pilots the estimate absorbs part of them (a carrier offset or the phase noise's slow drift looks like Doppler).</p>
+<p>Returns <code>{name: WaveformResult}</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="KINDS"><td><code>KINDS</code></td><td><code>('ofdm', 'dfts-ofdm', 'zt-dfts-ofdm', 'otfs', 'cp-otfs', 'afdm', 'ocdm')</code></td></tr>
+<tr id="DETECTORS"><td><code>DETECTORS</code></td><td><code>('auto', 'lmmse', 'one-tap', 'fde')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

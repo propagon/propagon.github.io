@@ -1,0 +1,89 @@
+<p class="crumb-mod"><code>from propagon.link import channel</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py">propagon/link/channel.py</a></p>
+<p>Propagon channels on an NR carrier: frequency-domain and time-domain application, AWGN.</p>
+<p>Any <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> works: 3GPP drops from <a href="{{docs}}api/propagon.simulation/#Simulation"><code>propagon.Simulation</code></a>, CDL/TDL channels from <a href="{{docs}}api/propagon.cdl/"><code>propagon.cdl</code></a>, ray-traced or hybrid paths converted with <code>to_channel</code>. Its snapshots should be taken at the OFDM symbol times (see <a href="#channel_times"><code>channel_times</code></a>); otherwise each symbol uses the nearest snapshot (frequency domain) or linear interpolation (time domain).</p>
+<ul><li><a href="#frequency_channel"><code>frequency_channel</code></a> gives <code>H (n_symbols, n_sc, n_rx, n_tx)</code> at the subcarrier frequencies, one value per resource element: the channel seen by a receiver whose CP covers the delay spread and with no change of the channel within a symbol.</li><li><a href="#apply_channel_time"><code>apply_channel_time</code></a> convolves the time signal with the band-limited (sinc) channel that varies sample by sample, so Doppler spreads into inter-carrier interference and delays beyond the CP into inter-symbol interference.</li></ul>
+<p>The timing reference is the earliest path of the whole channel (constant over the block), so the receiver's FFT window stays aligned as a mobile moves.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#snr_to_n0"><code>snr_to_n0</code></a></td><td>Noise variance per resource element for unit-energy symbols at snr_db (Es/N0).</td></tr>
+<tr><td><a href="#ebno_to_snr"><code>ebno_to_snr</code></a></td><td>Es/N0 (dB) from Eb/N0 (dB).</td></tr>
+<tr><td><a href="#awgn"><code>awgn</code></a></td><td>Add complex white Gaussian noise of variance n0 (or 10^(-snr_db/10)) per sample.</td></tr>
+<tr><td><a href="#channel_times"><code>channel_times</code></a></td><td>Snapshot times for a channel: the centre of every OFDM symbol in n_slots slots (plus start). With per_sample = k &gt; 0 the times are k evenly spaced points per symbol instead, for fast time variation in apply_channel_time.</td></tr>
+<tr><td><a href="#frequency_channel"><code>frequency_channel</code></a></td><td>Channel per resource element (n_symbols, n_sc, n_rx, n_tx).</td></tr>
+<tr><td><a href="#apply_channel_freq"><code>apply_channel_freq</code></a></td><td>Received grid (n_rx, n_sc, n_symbols) = H x (+ noise of variance n0).</td></tr>
+<tr><td><a href="#time_taps"><code>time_taps</code></a></td><td>Band-limited taps at every snapshot (T, n_rx, n_tx, n_taps) and the pre-cursor guard.</td></tr>
+<tr><td><a href="#apply_channel_time"><code>apply_channel_time</code></a></td><td>Pass a time signal (n_tx, n_samples) through a time-varying channel.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="snr_to_n0" class="api-h"><span class="k">def</span>snr_to_n0</h2>
+<div class="api-sig"><b>snr_to_n0</b>(snr_db) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L25">source</a></p>
+<p>Noise variance per resource element for unit-energy symbols at <code>snr_db</code> (Es/N0).</p>
+</div>
+<div class="api-obj">
+<h2 id="ebno_to_snr" class="api-h"><span class="k">def</span>ebno_to_snr</h2>
+<div class="api-sig"><b>ebno_to_snr</b>(ebno_db, bits_per_symbol: int, code_rate: float = 1.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L30">source</a></p>
+<p>Es/N0 (dB) from Eb/N0 (dB).</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn" class="api-h"><span class="k">def</span>awgn</h2>
+<div class="api-sig"><b>awgn</b>(x, snr_db: float | None = None, n0: float | None = None, rng=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L35">source</a></p>
+<p>Add complex white Gaussian noise of variance <code>n0</code> (or <code>10^(-snr_db/10)</code>) per sample.</p>
+<p>With unit-energy resource elements and the unitary FFTs of <a href="{{docs}}api/propagon.link.ofdm/"><code>propagon.link.ofdm</code></a>, the same <code>n0</code> per time sample is <code>n0</code> per resource element, so <code>snr_db</code> is Es/N0.</p>
+</div>
+<div class="api-obj">
+<h2 id="channel_times" class="api-h"><span class="k">def</span>channel_times</h2>
+<div class="api-sig"><b>channel_times</b>(
+    carrier: Carrier,
+    n_slots: int = 1,
+    start: float = 0.0,
+    per_sample: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L49">source</a></p>
+<p>Snapshot times for a channel: the centre of every OFDM symbol in <code>n_slots</code> slots (plus <code>start</code>). With <code>per_sample = k</code> &gt; 0 the times are k evenly spaced points per symbol instead, for fast time variation in <a href="#apply_channel_time"><code>apply_channel_time</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="frequency_channel" class="api-h"><span class="k">def</span>frequency_channel</h2>
+<div class="api-sig"><b>frequency_channel</b>(
+    channel,
+    carrier: Carrier,
+    n_slots: int = 1,
+    start_time: float = 0.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L75">source</a></p>
+<p>Channel per resource element <code>(n_symbols, n_sc, n_rx, n_tx)</code>.</p>
+<p>The signal starts at <code>start_time</code> on the channel's clock (<code>channel.times</code>); each symbol takes the channel at the centre of its useful part, interpolated linearly between snapshots (held outside them), as <a href="#apply_channel_time"><code>apply_channel_time</code></a> does sample by sample.</p>
+</div>
+<div class="api-obj">
+<h2 id="apply_channel_freq" class="api-h"><span class="k">def</span>apply_channel_freq</h2>
+<div class="api-sig"><b>apply_channel_freq</b>(grid, H, n0: float = 0.0, rng=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L110">source</a></p>
+<p>Received grid <code>(n_rx, n_sc, n_symbols)</code> = H x (+ noise of variance <code>n0</code>).</p>
+<p><code>grid</code> is <code>(n_tx, n_sc, n_symbols)</code> and <code>H</code> comes from <a href="#frequency_channel"><code>frequency_channel</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="time_taps" class="api-h"><span class="k">def</span>time_taps</h2>
+<div class="api-sig"><b>time_taps</b>(channel, sample_rate: float, guard: int = 16)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L124">source</a></p>
+<p>Band-limited taps at every snapshot <code>(T, n_rx, n_tx, n_taps)</code> and the pre-cursor guard.</p>
+<p>Tap <code>n</code> holds <code>sum_p a_p sinc(n - guard - tau_p * fs)</code> (Hann-tapered over the guard).</p>
+</div>
+<div class="api-obj">
+<h2 id="apply_channel_time" class="api-h"><span class="k">def</span>apply_channel_time</h2>
+<div class="api-sig"><b>apply_channel_time</b>(
+    x,
+    channel,
+    sample_rate: float,
+    n0: float = 0.0,
+    guard: int = 16,
+    rng=None,
+    chunk: int = 8192,
+    start_time: float = 0.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/channel.py#L137">source</a></p>
+<p>Pass a time signal <code>(n_tx, n_samples)</code> through a time-varying channel.</p>
+<p>Sample n is at time <code>start_time + n / sample_rate</code> on the channel's clock. Taps are computed at the snapshot times and interpolated linearly to every sample (held before the first and after the last snapshot), which equals interpolating the path coefficients. Returns <code>(n_rx, n_samples)</code>, aligned to the earliest path.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>
