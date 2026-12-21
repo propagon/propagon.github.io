@@ -474,3 +474,25 @@ runner('mv-run', async () => {
   const top = Math.max(...r.spec_db);
   lineChart($('mv-c4'), { xLabel: 'Doppler (Hz)', yLabel: 'Power (dB)', yRange: [top - 70, top + 3], series: [{ name: 'paths', x: r.spec_f, y: r.spec_db, stems: true }] });
 });
+
+runner('rp-run', async () => {
+  const r = await pgCall('radio_maps', { beams: Number($('rp-b').value), fc_ghz: Number($('rp-f').value), cell: num('rp-g'), users: num('rp-u'), min_sinr: num('rp-lo'), max_sinr: num('rp-hi'), max_dist: num('rp-d') });
+  kpi('rp-kpi', [[r.points, 'street points'], [r.n_beams, 'beams per site'], [r.cov + ' %', 'above -90 dBm, sweep'], [r.cov_single + ' %', 'above -90 dBm, one element'],
+    [r.sinr_med + ' dB', 'median SINR'], [r.users ? r.users.x.length : 0, 'users drawn'], [r.ms_map + ' ms', 'street map'], ['v' + r.version, 'Propagon']]);
+  const sitePts = { x: r.sites.map(s => s[0]), y: r.sites.map(s => s[1]), name: 'sites (43 dBm, 4 by 8 panels)' };
+  const opts = { x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', polys: r.polys, nullLabel: 'inside a building or no path', height: 400 };
+  heatmap($('rp-c1'), Object.assign({ z: r.rss, unit: 'dBm', points: r.users ? { x: r.users.x, y: r.users.y, name: 'drawn users' } : sitePts }, opts));
+  // one beam per site: show the serving site; a sweep: show the serving beam
+  const sweep = r.n_beams > 1, K = sweep ? r.n_beams : 2;
+  const z2 = r.beam.map(row => row.map(v => v == null ? null : (sweep ? v % r.n_beams : Math.floor(v / r.n_beams))));
+  const pal = [], cats = [];
+  for (let k = 0; k < K; k++) {
+    const t = K > 1 ? k / (K - 1) : 0;
+    const h = (210 - 200 * t) / 60, x = 1 - Math.abs(h % 2 - 1), c = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][Math.floor(h) % 6];
+    pal.push(sweep ? c.map(v => Math.round(60 + 180 * v)) : [[51, 140, 237], [251, 179, 21]][k]);
+    cats.push(sweep ? 'beam ' + (k + 1) : 'site ' + (k + 1));
+  }
+  heatmap($('rp-c2'), Object.assign({ z: z2, lo: 0, hi: K - 1, palette: pal, categories: cats, points: sitePts }, opts));
+  lineChart($('rp-c3'), { xLabel: 'Received power (dBm)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: r.n_beams + ' beams', x: r.cdf.x, y: r.cdf.y }, { name: 'one element', x: r.cdf_single.x, y: r.cdf_single.y, dash: true, color: '#e76624' }] });
+  heatmap($('rp-c4'), { z: r.wall.g, x: r.wall.u, y: r.wall.z, xLabel: 'Along the facade (m)', yLabel: 'Height (m)', unit: 'dBm', nullLabel: 'no path', height: 260 });
+});
