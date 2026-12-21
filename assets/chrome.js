@@ -24,6 +24,7 @@
 
   extra.system = { label: 'Propagon System', at: 'next' };
   extra.forum = { label: 'Forum', at: 'docs' };   // the forum page (/forum/)   // the Propagon System page (/system/)
+  extra.atlas = { label: 'Scenario library', at: 'docs' };   // the scenario library page (/atlas/)
   const links = [...header.querySelectorAll('.links a[data-nav]')];
   const btn = header.querySelector('.here-btn');
   const title = header.querySelector('.here-t');

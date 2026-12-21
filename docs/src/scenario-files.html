@@ -1,0 +1,39 @@
+<p>Version 2.10 stores a ray-traced scenario in one open file. The file holds the exact 3D scene with a material on every face, the transmitters and receivers, the map coordinates, and every traced path with all its interactions, at one or more carriers. Trace a place once, keep the file, and compute channels from it as often as you like (see <a href="../dataset-generator/">Dataset generator</a>). The scenarios of the coming Propagon scenario library use this format.</p>
+<pre><code>import propagon as pg
+from propagon import atlas
+
+scene = pg.city_grid(3, 3)
+bs = [[-60, -60, 35], [60, 60, 30]]
+grid = atlas.user_grid(scene, half_size=100, spacing=5, height=1.5)
+
+sc = atlas.trace_scenario("my-city", scene, {"bs": bs}, {"grid": grid, "bs": bs},
+                          carriers=[3.5e9, 28e9], pairs=[("bs", "grid"), ("bs", "bs")],
+                          max_depth=2, diffraction=True, scattering=True, max_paths=32)
+sc.save("my-city.pgs")
+
+sc = atlas.load("my-city.pgs")          # opens at once; arrays are read when used
+p = sc.paths("bs", "grid", 28e9, tx_index=0)   # a propagon.Paths, as from the ray tracer
+p.gain_db(), p.delay_spread(), p.to_channel(...)
+sc.retrace(60e9)                         # trace the same scene and devices at another carrier
+sc.scene(), sc.mesh(), sc.make_tracer()</code></pre>
+<h2 id="inside">What is in the file</h2>
+<p>A <code>.pgs</code> file is a ZIP archive. It holds <code>manifest.json</code> and arrays in NumPy's <code>.npy</code> format, which any language can read. Nothing in it is Python-only.</p>
+<ul>
+  <li><strong>Manifest.</strong> The name, place (map origin, bounding box, city, country, environment), licence and data attribution, the materials with their full ITU-R P.2040 or TR 38.901 definitions, the transmitter and receiver sets, the carriers, the ray-tracer settings that made the paths, the Propagon version, and a SHA-256 checksum of every array. A damaged file is caught when it is read.</li>
+  <li><strong>Scene.</strong> Building footprints, heights and wall and roof materials (so diffracting edges come back exactly), every other mesh, the terrain grid, and moving objects with their velocities. <code>sc.scene()</code> rebuilds the <code>Scene</code>, and <code>sc.make_tracer()</code> rebuilds the ray tracer with the stored settings, so the paths can be traced again and come out the same.</li>
+  <li><strong>Mesh for viewers.</strong> <code>sc.mesh()</code> gives all triangles with a material and a category per face (wall, roof, mesh, terrain or object) and the building each belongs to.</li>
+  <li><strong>Devices.</strong> Each set has positions, orientations and velocities. A grid set also stores its axes and the grid cell of each point (points inside buildings are left out). A route set can store a time for each point.</li>
+  <li><strong>Paths.</strong> For each link (transmitter set, receiver set, carrier), every path keeps its full 2 by 2 polarimetric transfer matrix (both polarizations), delay, departure and arrival directions, Doppler shift, kind, and the type, point and face or edge of every interaction, plus the walls it crosses. Paths are stored flat, with an offset table over transmitter and receiver, so a large city stays compact and one link reads quickly.</li>
+</ul>
+<h2 id="options">Options</h2>
+<ul>
+  <li><code>pairs</code> chooses which links are traced. Use the base stations as receivers too for base station to base station paths. A base station never gets a path to itself.</li>
+  <li><code>max_paths</code> and <code>threshold_db</code> keep only the strongest paths of each link. The choice is written in the manifest.</li>
+  <li><code>rx_chunk</code> traces receivers in parts, so memory stays bounded for tens of thousands of receivers.</li>
+  <li>Building the file from your own paths: <code>sc.add_transmitters</code>, <code>sc.add_receivers</code>, <code>sc.set_scene</code> and <code>sc.add_paths(tx_set, rx_set, fc, [Paths per transmitter])</code>.</li>
+</ul>
+<h2 id="checks">Checks</h2>
+<ul>
+  <li>Paths read from the file equal the traced paths, and tracing again from the rebuilt scene with the stored settings gives the same path gains (<code>tests/test_atlas.py</code>).</li>
+  <li>Changing one byte of an array makes <code>verify()</code> fail with a checksum error.</li>
+</ul>
