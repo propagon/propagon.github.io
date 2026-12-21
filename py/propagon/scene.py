@@ -212,6 +212,9 @@ class Scene:
         self._blocks: list[dict] = []        # tris, kinds, mats, building index (-1 for mesh)
         self._packed = None
         self.terrain = None                  # a propagon.terrain.Terrain once added
+        self.objects: dict = {}              # name -> propagon.objects.SceneObject (2.6)
+        self._version = 0                    # bumped on every geometry change
+        self._obj_blocks = None
 
     # ------------------------------------------------------------------ #
     def _mat(self, m) -> int:
@@ -231,7 +234,7 @@ class Scene:
         self._blocks.append(dict(tris=tris, kinds=kinds, mats=np.where(kinds == 1, mr, mw),
                                  building=len(self.buildings)))
         self.buildings.append(b)
-        self._packed = None
+        self._touch()
         return b
 
     def add_mesh(self, vertices, faces, material="concrete", group_size: int = 64):
@@ -259,12 +262,166 @@ class Scene:
             sel = order[s:s + group_size]
             self._blocks.append(dict(tris=tris[sel], kinds=np.full(len(sel), 2),
                                      mats=np.full(len(sel), m), building=-1))
+        self._touch()
+
+    # ------------------------------------------------------------------ #
+    # Editing and moving objects (2.6)
+    # ------------------------------------------------------------------ #
+    @property
+    def version(self) -> int:
+        """Counter that changes whenever the geometry or a material changes."""
+        return self._version
+
+    def _touch(self):
+        self._version += 1
         self._packed = None
+        self._obj_blocks = None
+
+    def add_object(self, obj, name: str | None = None):
+        """Add a :class:`propagon.objects.SceneObject` (a car, bus, drone, mesh,
+        ...). Its name must be unique in the scene; returns the object."""
+        from .objects import SceneObject
+        if not isinstance(obj, SceneObject):
+            raise TypeError("add a propagon.objects.SceneObject (see objects.box, objects.car, objects.mesh_object)")
+        if name is not None:
+            obj.name = str(name)
+        if not obj.name:
+            obj.name = f"object {len(self.objects)}"
+        if obj.name in self.objects or any(b.name == obj.name for b in self.buildings if b.name):
+            raise ValueError(f"the scene already has something named {obj.name!r}")
+        if obj._scene is not None and obj._scene is not self:
+            raise ValueError("this object belongs to another scene; add obj.copy()")
+        object.__setattr__(obj, "_scene", self)
+        self.objects[obj.name] = obj
+        self._mat(obj.material)
+        self._touch()
+        return obj
+
+    def remove(self, *items):
+        """Remove objects or buildings, given as objects, buildings, names or
+        building indices."""
+        drop_b = set()
+        for it in items:
+            if hasattr(it, "point_velocity"):
+                it = it.name
+            if isinstance(it, Building):
+                drop_b.add(next(i for i, b in enumerate(self.buildings) if b is it))
+            elif isinstance(it, (int, np.integer)):
+                if not 0 <= int(it) < len(self.buildings):
+                    raise IndexError(f"no building {it}")
+                drop_b.add(int(it))
+            elif it in self.objects:
+                o = self.objects.pop(it)
+                object.__setattr__(o, "_scene", None)
+            else:
+                idx = [i for i, b in enumerate(self.buildings) if b.name == it]
+                if not idx:
+                    raise KeyError(f"nothing named {it!r} in the scene")
+                drop_b.update(idx)
+        if drop_b:
+            remap = {}
+            keep = [b for i, b in enumerate(self.buildings) if i not in drop_b]
+            for i in range(len(self.buildings)):
+                if i not in drop_b:
+                    remap[i] = len(remap)
+            blocks = []
+            for blk in self._blocks:
+                if blk["building"] in drop_b:
+                    continue
+                if blk["building"] >= 0:
+                    blk = dict(blk, building=remap[blk["building"]])
+                blocks.append(blk)
+            self._blocks, self.buildings = blocks, keep
+        self._touch()
+
+    def edit(self, add=(), remove=()):
+        """Add and remove several things in one change: ``add`` objects (or
+        ``(footprint, height)`` building tuples / :class:`Building`), ``remove``
+        as in :meth:`remove`."""
+        if remove:
+            self.remove(*(remove if isinstance(remove, (list, tuple)) else [remove]))
+        for it in (add if isinstance(add, (list, tuple)) else [add]):
+            if hasattr(it, "point_velocity"):
+                self.add_object(it)
+            elif isinstance(it, Building):
+                self.add_building(it)
+            else:
+                self.add_building(*it)
+
+    def set_material(self, target, material, roof_material=None):
+        """Change the material of a building (index, name or object) or of a
+        scene object (name or object)."""
+        if hasattr(target, "point_velocity") or (isinstance(target, str) and target in self.objects):
+            o = self.objects[target] if isinstance(target, str) else target
+            self._mat(material)
+            o.material = material
+            return
+        if isinstance(target, Building):
+            idx = [next(i for i, b in enumerate(self.buildings) if b is target)]
+        elif isinstance(target, (int, np.integer)):
+            idx = [int(target)]
+        else:
+            idx = [i for i, b in enumerate(self.buildings) if b.name == target]
+            if not idx:
+                raise KeyError(f"nothing named {target!r} in the scene")
+        for i in idx:
+            b = self.buildings[i]
+            b.material = material
+            b.roof_material = roof_material
+            mw, mr = self._mat(b.material), self._mat(b.roof_material or b.material)
+            for blk in self._blocks:
+                if blk["building"] == i:
+                    blk["mats"] = np.where(blk["kinds"] == 1, mr, mw)
+        self._touch()
+
+    def step(self, dt: float):
+        """Move every object along its velocity (and angular velocity) for ``dt`` seconds."""
+        for o in self.objects.values():
+            if o.moving:
+                o.step(dt)
+
+    def prisms(self):
+        """Upright extruded shapes with diffracting edges: the buildings, then the
+        upright prism objects, as ``(footprint, base, height, material,
+        roof_material, object name or None)``."""
+        out = [(b.footprint, b.base, b.top - b.base, b.material, b.roof_material or b.material, None)
+               for b in self.buildings]
+        for o in self.objects.values():
+            if o.is_prism:
+                fp, base, h = o.world_prism()
+                out.append((fp, base, h, o.material, o.material, o.name))
+        return out
+
+    def _all_blocks(self) -> list:
+        """Static blocks followed by one block per object (triangles in scene coordinates)."""
+        if not self.objects:
+            return self._blocks
+        if self._obj_blocks is None:
+            ob = []
+            nb = len(self.buildings)
+            k = 0
+            for j, o in enumerate(self.objects.values()):
+                tris = o.world_triangles()
+                kinds = np.full(len(tris), 2)
+                if o.is_prism:
+                    n_wall = 2 * len(o.footprint)
+                    kinds = np.r_[np.zeros(n_wall, int), np.ones(len(tris) - n_wall, int)]
+                ob.append(dict(tris=tris, kinds=kinds, mats=np.full(len(tris), self._mat(o.material)),
+                               building=(nb + k) if o.is_prism else -1, obj=j))
+                k += o.is_prism
+            self._obj_blocks = ob
+        return self._blocks + self._obj_blocks
+
+    def triangle_objects(self) -> np.ndarray:
+        """Index into ``list(scene.objects)`` of each triangle's object (-1 for
+        buildings, meshes and the ground)."""
+        return np.concatenate([np.full(len(b["tris"]), b.get("obj", -1)) for b in self._all_blocks()]) \
+            if self._all_blocks() else np.zeros(0, int)
 
     # ------------------------------------------------------------------ #
     @property
     def n_triangles(self):
-        return int(sum(len(b["tris"]) for b in self._blocks))
+        return int(sum(len(b["tris"]) for b in self._all_blocks()))
 
     @property
     def n_buildings(self):
@@ -273,12 +430,13 @@ class Scene:
     def triangles(self):
         """All triangles ``(T, 3, 3)``, material index ``(T,)``, kind ``(T,)``
         (0 wall, 1 roof, 2 mesh) and block index ``(T,)``."""
-        if not self._blocks:
+        blocks = self._all_blocks()
+        if not blocks:
             return np.zeros((0, 3, 3)), np.zeros(0, int), np.zeros(0, int), np.zeros(0, int)
-        tris = np.concatenate([b["tris"] for b in self._blocks])
-        mats = np.concatenate([b["mats"] for b in self._blocks])
-        kinds = np.concatenate([b["kinds"] for b in self._blocks])
-        blk = np.concatenate([np.full(len(b["tris"]), i) for i, b in enumerate(self._blocks)])
+        tris = np.concatenate([b["tris"] for b in blocks])
+        mats = np.concatenate([b["mats"] for b in blocks])
+        kinds = np.concatenate([b["kinds"] for b in blocks])
+        blk = np.concatenate([np.full(len(b["tris"]), i) for i, b in enumerate(blocks)])
         return tris, mats, kinds, blk
 
     def bounds(self):
@@ -290,13 +448,14 @@ class Scene:
 
     def _pack(self):
         if self._packed is None:
-            B = len(self._blocks)
-            K = max((len(b["tris"]) for b in self._blocks), default=1)
+            blocks = self._all_blocks()
+            B = len(blocks)
+            K = max((len(b["tris"]) for b in blocks), default=1)
             T = np.zeros((B, K, 3, 3))
             valid = np.zeros((B, K), bool)
             lo = np.zeros((B, 3))
             hi = np.zeros((B, 3))
-            for i, b in enumerate(self._blocks):
+            for i, b in enumerate(blocks):
                 n = len(b["tris"])
                 T[i, :n] = b["tris"]
                 valid[i, :n] = True
@@ -331,16 +490,16 @@ class Scene:
         tmax = np.full(N, np.inf) if t_max is None else np.broadcast_to(np.asarray(t_max, float), (N,)).copy()
         t_hit = np.full(N, np.inf)
         idx = np.full(N, -1)
-        if not self._blocks or N == 0:
+        if not self._all_blocks() or N == 0:
             return t_hit, idx
         P = self._pack()
-        offs = np.cumsum([0] + [len(b["tris"]) for b in self._blocks])
+        offs = np.cumsum([0] + [len(b["tris"]) for b in self._all_blocks()])
         K = P["T"].shape[1]
         L = np.linalg.norm(d, axis=1)
         eps = 1e-3 / np.maximum(L, 1e-12)
         with np.errstate(divide="ignore", invalid="ignore"):
             inv = 1.0 / d
-        rows_per = max(1, chunk // max(len(self._blocks), 1))
+        rows_per = max(1, chunk // max(len(self._all_blocks()), 1))
         for s in range(0, N, rows_per):
             sl = slice(s, s + rows_per)
             cand = self._slab(o[sl], inv[sl], P["lo"] - 1e-6, P["hi"] + 1e-6, tmax[sl])
@@ -448,7 +607,7 @@ class Scene:
     def summary(self) -> dict:
         lo, hi = self.bounds()
         h = np.array([b.height for b in self.buildings]) if self.buildings else np.zeros(0)
-        return dict(n_buildings=self.n_buildings, n_triangles=self.n_triangles,
+        return dict(n_buildings=self.n_buildings, n_objects=len(self.objects), n_triangles=self.n_triangles,
                     extent_m=[float(v) for v in (hi - lo)[:2]],
                     mean_height_m=float(h.mean()) if len(h) else 0.0,
                     max_height_m=float(h.max()) if len(h) else 0.0,

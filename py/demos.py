@@ -1875,6 +1875,105 @@ def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compa
     return out
 
 
+def moving_scene(vehicles=6, speed_kmh=40.0, user_kmh=5.0, fc_ghz=28.0, duration_ms=10.0, mixed=False, seed=3):
+    """2.6 moving scenes: vehicles drive along the streets of a small city, a
+    roadside unit serves a walking user. Doppler of every path, the channel over
+    time from one trace (Doppler) against re-tracing the moving scene, and the
+    Doppler spectrum."""
+    import time
+    from propagon import objects as O
+    from propagon.raytrace import KIND_NAMES, RayTracer
+    warnings.simplefilter("ignore")
+    rng = np.random.default_rng(int(seed))
+    sc = pg.city_grid(3, 3, seed=2)                       # streets along x, y = +-40
+    fc = float(fc_ghz) * 1e9
+    v = float(speed_kmh) / 3.6
+    makes = (O.car, O.car, O.van, O.bus, O.truck)
+    k = 0
+    tries = 0
+    while k < int(np.clip(vehicles, 0, 12)) and tries < 500:
+        tries += 1
+        along_x = rng.random() < 0.5
+        lane = float(rng.choice([-40.0, 40.0])) + float(rng.choice([-1, 1])) * 3.0
+        u = float(rng.uniform(-105, 105))
+        east = rng.random() < 0.5
+        heading = (0.0 if east else 180.0) + (0.0 if along_x else 90.0)
+        o = makes[int(rng.integers(len(makes)))](name=f"vehicle {k + 1}", position=(u, lane, 0) if along_x else (lane, u, 0),
+                                                 orientation=(heading, 0, 0),
+                                                 velocity=v * np.array([np.cos(np.radians(heading)), np.sin(np.radians(heading)), 0.0]))
+        if np.any(sc.inside(o.world_triangles().reshape(-1, 3) + [0, 0, 0.01]) >= 0):
+            continue
+        if any(np.linalg.norm(o.position[:2] - q.position[:2]) < 14 for q in sc.objects.values()):
+            continue
+        if np.linalg.norm(o.position[:2] - [20.0, -48.0]) < 9 or np.linalg.norm(o.position[:2] - [-100.0, -32.0]) < 9:
+            continue
+        sc.add_object(o)
+        k += 1
+    tx = np.array([-100.0, -32.0, 6.0])                   # roadside unit on a lamp post
+    rx = np.array([[20.0, -48.0, 1.5]])                   # pedestrian on the sidewalk
+    v_rx = np.array([float(user_kmh) / 3.6, 0.0, 0.0])
+    rt = RayTracer(sc, max_depth=2, n_rays=6000, mixed=bool(mixed))
+    t0 = time.perf_counter()
+    p = rt.trace(tx, rx, fc, rx_velocity=v_rx)
+    ms_trace = round(1e3 * (time.perf_counter() - t0))
+    val = p.valid[0]
+    from propagon.raytrace import path_doppler
+    touch = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, np.zeros(3), np.zeros(3),
+                         list(sc.objects.values()))[0, val]
+    g = 10 * np.log10(np.maximum(p.path_gain()[0, val], 1e-30))
+    fd, tau, kind = p.doppler[0, val], p.delay[0, val] * 1e9, p.kind[0, val]
+    groups = {}
+    for i in range(len(fd)):
+        name = "off a vehicle" if abs(touch[i]) > 1e-9 else KIND_NAMES[int(kind[i])]
+        gr = groups.setdefault(name, dict(x=[], y=[], g=[]))
+        gr["x"].append(round(float(tau[i]), 2)); gr["y"].append(round(float(fd[i]), 2)); gr["g"].append(round(float(g[i]), 1))
+    # channel over time: one trace + Doppler, against re-tracing
+    T = float(np.clip(duration_ms, 1, 200)) * 1e-3
+    ts = np.linspace(0, T, 81)
+    ch = p.to_channel(times=ts)[0]
+    h = ch.coeff[:, 0, 0].sum(-1)
+    ts_rt = np.linspace(0, T, 5 if mixed else 9)
+    t0 = time.perf_counter()
+    ser = rt.trace_series(tx, rx, fc, ts_rt, rx_velocity=v_rx)
+    ms_series = round(1e3 * (time.perf_counter() - t0))
+    h_rt = np.array([s.to_channel()[0].coeff[0, 0, 0].sum() if s.valid[0].any() else 0j for s in ser])
+    h_dop = ch.coeff[:, 0, 0].sum(-1)[np.searchsorted(ts, ts_rt).clip(0, len(ts) - 1)]
+    err = float(np.max(np.abs(h_dop - h_rt) / np.maximum(np.abs(h_rt), 1e-30))) if len(h_rt) else None
+    # Doppler spectrum: power per Doppler bin
+    pw = p.path_gain()[0, val]
+    fmax = float(max(np.abs(fd).max(initial=1.0), 1.0))
+    edges = np.linspace(-fmax * 1.05, fmax * 1.05, 61)
+    spec = np.histogram(fd, edges, weights=pw)[0]
+    spec_db = np.where(spec > 0, 10 * np.log10(np.maximum(spec, 1e-30)), np.nan)
+    # top view: building outlines, vehicles, the strongest paths
+    def ring(fp):
+        fp = np.asarray(fp)
+        return list(np.append(fp[:, 0], fp[0, 0])), list(np.append(fp[:, 1], fp[0, 1]))
+    bx, by = [], []
+    for b in sc.buildings:
+        x, y = ring(b.footprint); bx += [*x, None]; by += [*y, None]
+    vx, vy, ax, ay = [], [], [], []
+    for o in sc.objects.values():
+        x, y = ring(o.world_footprint()); vx += [*x, None]; vy += [*y, None]
+        q = o.position[:2]; e = q + o.velocity[:2] * 2.0
+        ax += [float(q[0]), float(e[0]), None]; ay += [float(q[1]), float(e[1]), None]
+    order = np.argsort(-pw)[:12]
+    px, py = [], []
+    pts = p.points[0, val]
+    for i in order:
+        chain = [tx[:2]] + [q[:2] for q in pts[i] if np.all(np.isfinite(q))] + [rx[0, :2]]
+        px += [float(c[0]) for c in chain] + [None]; py += [float(c[1]) for c in chain] + [None]
+    r = lambda a: [None if a_ is None else round(float(a_), 2) for a_ in a]   # noqa: E731
+    return dict(version=pg.__version__, n_vehicles=len(sc.objects), n_paths=int(val.sum()),
+                n_vehicle_paths=int((np.abs(touch) > 1e-9).sum()), fmax=round(float(np.abs(fd).max(initial=0)), 1),
+                ms_trace=ms_trace, ms_series=ms_series, n_series=len(ts_rt), err=None if err is None else float(f"{err:.2g}"),
+                groups=groups, t=_f(ts * 1e3, 3), h_db=_f(20 * np.log10(np.maximum(np.abs(h), 1e-30)), 2),
+                n_rt=[int(q.valid[0].sum()) for q in ser], t_rt=_f(ts_rt * 1e3, 3), h_rt_db=_f(20 * np.log10(np.maximum(np.abs(h_rt), 1e-30)), 2),
+                spec_f=_f((0.5 * (edges[1:] + edges[:-1]))[spec > 0], 1), spec_db=_f(spec_db[spec > 0], 1),
+                bx=r(bx), by=r(by), vx=r(vx), vy=r(vy), ax=r(ax), ay=r(ay), px=r(px), py=r(py),
+                tx=_f(tx, 1), rx=_f(rx[0], 1), user_v=_f(v_rx, 2), lam_cm=round(100 * 299792458.0 / fc, 2))
+
+
 def interaction_physics(refraction=True, mixed=True, scattering=False, pattern="directive", alpha_r=4.0,
                         alpha_i=4.0, lambda_=0.75, xpd=0.0, res=22, seed=1):
     """2.5 interaction physics: the same street grid traced with the 2.4 physics and

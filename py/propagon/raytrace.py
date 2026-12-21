@@ -246,8 +246,8 @@ def _build_edges(scene: Scene) -> _Edges:
     """Diffracting edges of the buildings: convex vertical corners and the
     roof edges (wall-roof wedges, 90 degree interior angle)."""
     rows = []
-    for bi, b in enumerate(scene.buildings):
-        fp = np.asarray(b.footprint, float)
+    for bi, (fp, base, height, mat_w, mat_r, _) in enumerate(scene.prisms()):
+        fp = np.asarray(fp, float)
         if len(fp) > 1 and np.allclose(fp[0], fp[-1]):
             fp = fp[:-1]
         m = len(fp)
@@ -255,9 +255,9 @@ def _build_edges(scene: Scene) -> _Edges:
             continue
         area = 0.5 * np.sum(fp[:, 0] * np.roll(fp[:, 1], -1) - np.roll(fp[:, 0], -1) * fp[:, 1])
         ccw = area > 0
-        mw = scene._mat(b.material)
-        mr = scene._mat(b.roof_material or b.material)
-        base, top = b.base, b.top
+        mw = scene._mat(mat_w)
+        mr = scene._mat(mat_r)
+        top = base + height
         for i in range(m):
             a, c = fp[i], fp[(i + 1) % m]
             d = c - a
@@ -337,7 +337,7 @@ class _Blocker:
         a, b = np.broadcast_arrays(a, b)
         N = len(a)
         out = np.zeros(N, bool)
-        if N == 0 or not self.scene._blocks:
+        if N == 0 or not self.scene._all_blocks():
             return out
         be = get_backend()
         xp = be.xp
@@ -407,6 +407,92 @@ class _Blocker:
 
 
 # --------------------------------------------------------------------------- #
+# Doppler of moving scenes (2.6)
+# --------------------------------------------------------------------------- #
+
+def _on_triangles(Q, T, tol: float = 2e-3) -> np.ndarray:
+    """True where points ``Q (M, 3)`` lie on any triangle of ``T (K, 3, 3)`` (edges included)."""
+    if not len(Q) or not len(T):
+        return np.zeros(len(Q), bool)
+    lo, hi = T.reshape(-1, 3).min(0) - tol, T.reshape(-1, 3).max(0) + tol
+    hit = np.zeros(len(Q), bool)
+    cand = np.nonzero(np.all((Q >= lo) & (Q <= hi), axis=1))[0]
+    if not len(cand):
+        return hit
+    q = Q[cand][:, None]                                   # (m, 1, 3)
+    a, b, c = T[:, 0][None], T[:, 1][None], T[:, 2][None]
+    ab, ac, ap = b - a, c - a, q - a
+    n = np.cross(ab, ac)
+    nn = np.linalg.norm(n, axis=-1)
+    dist = np.abs(np.einsum("mkj,mkj->mk", ap, n)) / np.maximum(nn, 1e-15)
+    d00, d01, d11 = (ab * ab).sum(-1), (ab * ac).sum(-1), (ac * ac).sum(-1)
+    d20, d21 = (ap * ab).sum(-1), (ap * ac).sum(-1)
+    den = np.maximum(d00 * d11 - d01 * d01, 1e-30)
+    v = (d11 * d20 - d01 * d21) / den
+    w = (d00 * d21 - d01 * d20) / den
+    u = 1 - v - w
+    # barycentric tolerance in metres along the triangle's size
+    s = tol / np.sqrt(np.maximum(np.maximum(d00, d11), 1e-30))
+    on = (dist <= tol) & (u >= -s) & (v >= -s) & (w >= -s)
+    hit[cand] = on.any(1)
+    return hit
+
+
+def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_velocity, objects) -> np.ndarray:
+    """Doppler shift ``(N, P)`` in Hz of ray-traced paths.
+
+    The path length ``L`` changes at ``dL/dt = -v_tx . s_0 + v_rx . s_K +
+    sum_i v_i . (s_{i-1} - s_i)``, with ``s_i`` the unit direction of segment
+    ``i`` (``s_0 = dod``, ``s_K = -doa``) and ``v_i`` the velocity of the
+    material point of interaction ``i`` (zero on static geometry). The shift is
+    ``-dL/dt / lambda``. Because each path is stationary in its interaction
+    points (Fermat), the sliding of a reflection point along a moving face or a
+    diffraction point along a moving edge adds nothing to first order, so this
+    holds for reflection, diffraction and scattering alike; refraction keeps
+    the direction and adds nothing either.
+    """
+    lam = wavelength(fc)
+    N, P = valid.shape
+    if N == 0 or P == 0:
+        return np.zeros((N, P))
+    vr = np.broadcast_to(np.asarray(rx_velocity, float), (N, 3))
+    f = (dod @ np.asarray(tx_velocity, float)) + np.einsum("npj,nj->np", doa, vr)   # v_tx.s0 - v_rx.sK
+    moving = [o for o in objects if o.moving]
+    if moving and points is not None and points.shape[2]:
+        D = points.shape[2]
+        inter = interactions if interactions is not None else (np.isfinite(points[..., 0]).astype(int))
+        has = (inter > 0) & valid[..., None]
+        V = np.zeros(points.shape)
+        if has.any():
+            idx = np.nonzero(has)
+            Q = points[idx]
+            vq = np.zeros(Q.shape)
+            free = np.ones(len(Q), bool)
+            for o in moving:
+                on = free & _on_triangles(Q, o.world_triangles())
+                if on.any():
+                    vq[on] = o.point_velocity(Q[on])
+                    free &= ~on
+            V[idx] = vq
+        if np.any(V):
+            # segment directions: s_0 = dod, s_i = unit(p_{i+1} - p_i), s_K = -doa
+            K = has.sum(-1)
+            S = np.zeros((N, P, D + 1, 3))
+            S[:, :, 0] = dod
+            for i in range(1, D + 1):
+                last = K == i                                  # segment i ends at the receiver
+                if i < D:
+                    d = points[:, :, i] - points[:, :, i - 1]
+                    d = d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-15)
+                    S[:, :, i] = np.where(np.isfinite(d), d, 0.0)
+                S[:, :, i] = np.where(last[..., None], -doa, S[:, :, i])
+            for i in range(D):
+                term = np.einsum("npj,npj->np", V[:, :, i], S[:, :, i + 1] - S[:, :, i])
+                f = f + np.where(has[:, :, i], term, 0.0)
+    return np.where(valid, f / lam, 0.0)
+
+
+# --------------------------------------------------------------------------- #
 # Results
 # --------------------------------------------------------------------------- #
 
@@ -433,6 +519,10 @@ class Paths:
         1 specular reflection, 2 edge diffraction, 3 diffuse scattering. The
         matching ``faces`` entry is a face id, an edge id or -1 (tile).
     transmissions : ``(N, P)`` (2.5) walls the path passes through.
+    doppler : ``(N, P)`` (2.6) Doppler shift in Hz from the velocities of the
+        transmitter, the receivers and every moving object the path touches
+        (zero when nothing moves).
+    tx_velocity, rx_velocity : (2.6) ``(3,)`` and ``(N, 3)`` m/s used for ``doppler``.
     """
 
     tx: np.ndarray
@@ -450,6 +540,9 @@ class Paths:
     info: dict = field(default_factory=dict)
     interactions: np.ndarray | None = None
     transmissions: np.ndarray | None = None
+    doppler: np.ndarray | None = None
+    tx_velocity: np.ndarray | None = None
+    rx_velocity: np.ndarray | None = None
 
     @property
     def n_rx(self):
@@ -492,12 +585,18 @@ class Paths:
         return np.any(self.valid & (self.kind == KIND_LOS), axis=1)
 
     def to_channel(self, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0),
-                   rx_orientation=(0.0, 0.0, 0.0), rx_index=None) -> list:
+                   rx_orientation=(0.0, 0.0, 0.0), rx_index=None, times=None) -> list:
         """One :class:`~propagon.Channel` per receiver (or for ``rx_index``),
         coefficients ``(1, n_rx_ports, n_tx_ports, P)`` with the antenna field
         patterns, array phases, the path polarization matrices and the carrier
         phase exp(-j 2 pi fc tau) of each path (``a`` itself excludes it); absolute
-        delays. Snapshots of moving users come from tracing each position."""
+        delays.
+
+        ``times`` (2.6, seconds) gives ``T`` snapshots around this trace: each
+        path keeps its geometry and turns by its Doppler shift,
+        ``exp(j 2 pi f_D t)``, and its delay becomes ``tau - f_D t / fc``. This is
+        exact to first order over short times (a fraction of a metre of motion);
+        for longer runs re-trace with :meth:`RayTracer.trace_series`."""
         from .antenna import AntennaArray
         from .simulation import Channel
 
@@ -518,6 +617,12 @@ class Paths:
             G = G * ph_r[:, :, None] * ph_t[:, None, :]
             G = G * np.exp(-2j * np.pi * self.fc * self.delay[i, v])[:, None, None]   # carrier phase
             coeff = np.transpose(G, (1, 2, 0))[None]                     # (1, U, S, P)
+            tt = np.zeros(1) if times is None else np.atleast_1d(np.asarray(times, float))
+            fd = self.doppler[i, v] if self.doppler is not None else np.zeros(int(v.sum()))
+            if times is not None:
+                coeff = coeff * np.exp(2j * np.pi * fd[None, :] * tt[:, None])[:, None, None, :]
+            delays_t = self.delay[i, v][None] - fd[None, :] * tt[:, None] / self.fc
+            vr = self.rx_velocity[i] if self.rx_velocity is not None else np.zeros(3)
             W_tx, W_rx = tx_array.port_weights(), rx_array.port_weights()
             if W_tx is not None:
                 coeff = np.einsum("tusp,sb->tubp", coeff, W_tx)
@@ -530,8 +635,9 @@ class Paths:
             info = dict(kind=self.kind[i, v].copy(), order=self.order[i, v].copy(),
                         power=self.path_gain()[i, v], aod=np.rad2deg(ph_d), zod=np.rad2deg(th_d),
                         aoa=np.rad2deg(ph_a), zoa=np.rad2deg(th_a), points=self.points[i, v].copy())
-            out.append(Channel(coeff=coeff, delays=self.delay[i, v][None], fc=self.fc, times=np.zeros(1),
-                               rx_positions=self.rx[i][None], tx_position=self.tx.copy(),
+            info["doppler"] = fd.copy()
+            out.append(Channel(coeff=coeff, delays=delays_t, fc=self.fc, times=tt.copy(),
+                               rx_positions=self.rx[i][None] + tt[:, None] * vr, tx_position=self.tx.copy(),
                                state="LOS" if los else "NLOS", los=los,
                                loss_db=np.array([-10 * np.log10(g) if g > 0 else np.inf]),
                                lsp={"DS": float(self.delay_spread()[i])}, path_info=info,
@@ -685,14 +791,10 @@ class RayTracer:
         if wall_model not in ("half-space", "slab"):
             raise ValueError("wall_model is 'half-space' or 'slab'")
         self.wall_model = wall_model
-        self.faces = _build_faces(scene)
-        self.edges = _build_edges(scene)
-        self.tris = scene.triangles()[0]
-        self.blocker = _Blocker(scene)
         if engine not in ("bvh", "brute"):
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
-        self.bvh = BVH(self.tris) if engine == "bvh" else None
+        self._geometry()
         # 2.5 interaction physics
         self.use_refraction = bool(refraction)
         self.max_transmissions = int(max_transmissions)
@@ -708,6 +810,25 @@ class RayTracer:
         if not 0.0 <= scattering_xpd <= 1.0:
             raise ValueError("scattering_xpd is in [0, 1]")
         self.scattering_xpd = float(scattering_xpd)
+
+    # ------------------------------------------------------------------ #
+    def _geometry(self):
+        """(Re)build faces, edges and the BVH from the scene (2.6: called again
+        when the scene was edited or its objects moved)."""
+        scene = self.scene
+        self.faces = _build_faces(scene)
+        self.edges = _build_edges(scene)
+        self.tris = scene.triangles()[0]
+        self.blocker = _Blocker(scene)
+        self.bvh = BVH(self.tris) if self.engine == "bvh" else None
+        self._edge_fan_cache = None
+        self._tile_cache = None
+        self._scene_version = scene.version
+
+    def update(self):
+        """Pick up scene edits now (tracing does it automatically)."""
+        if self.scene.version != self._scene_version:
+            self._geometry()
 
     # ------------------------------------------------------------------ #
     def _blocked(self, a, b, margin: float = 1e-3):
@@ -1623,24 +1744,78 @@ class RayTracer:
                     points=c[tt][:, None], faces=np.full((len(tt), 1), -1))
 
     # ------------------------------------------------------------------ #
-    def trace(self, tx, rx, fc: float) -> Paths:
-        """Trace all paths from ``tx`` (3,) to receivers ``rx`` (N, 3) at carrier ``fc`` [Hz]."""
-        return self._trace_one(tx, rx, fc)
+    def trace(self, tx, rx, fc: float, tx_velocity=None, rx_velocity=None) -> Paths:
+        """Trace all paths from ``tx`` (3,) to receivers ``rx`` (N, 3) at carrier ``fc`` [Hz].
 
-    def trace_many(self, txs, rx, fc: float) -> list:
+        ``tx_velocity`` (3,) and ``rx_velocity`` (3,) or (N, 3) in m/s, together
+        with the velocities of the scene's objects, give :attr:`Paths.doppler`."""
+        p = self._trace_one(tx, rx, fc)
+        return self._with_doppler(p, tx_velocity, rx_velocity)
+
+    def trace_many(self, txs, rx, fc: float, tx_velocity=None, rx_velocity=None) -> list:
         """Trace from several transmitters ``txs (M, 3)`` at once: one
         :class:`Paths` per transmitter. ``rx`` is one ``(N, 3)`` array shared by
         all transmitters or a list of ``M`` arrays. The shoot-and-bounce launches
         of all transmitters run as one batch of ``M * n_rays`` rays; results equal
-        ``[trace(t, rx, fc) for t in txs]``."""
+        ``[trace(t, rx, fc) for t in txs]``. ``tx_velocity`` is ``(3,)`` or
+        ``(M, 3)``; ``rx_velocity`` as in :meth:`trace` (or a list, one per transmitter)."""
+        self.update()
         txs = np.atleast_2d(np.asarray(txs, float)).reshape(-1, 3)
         rxs = list(rx) if isinstance(rx, (list, tuple)) else [rx] * len(txs)
         if len(rxs) != len(txs):
             raise ValueError("rx must be one array or one array per transmitter")
+        vt = np.zeros((len(txs), 3)) if tx_velocity is None else np.broadcast_to(
+            np.asarray(tx_velocity, float), (len(txs), 3))
+        vr = list(rx_velocity) if isinstance(rx_velocity, (list, tuple)) else [rx_velocity] * len(txs)
         launch = self._launch(txs) if (self.use_reflection and self.max_depth >= 2) else [None] * len(txs)
-        return [self._trace_one(t, r, fc, launch=l) for t, r, l in zip(txs, rxs, launch)]
+        return [self._with_doppler(self._trace_one(t, r, fc, launch=l), v, w)
+                for t, r, l, v, w in zip(txs, rxs, launch, vt, vr)]
+
+    def trace_series(self, tx, rx, fc: float, times, tx_velocity=None, rx_velocity=None,
+                     restore: bool = True) -> list:
+        """Re-trace a moving scene at each of ``times`` (s): the objects move
+        along their velocities (:meth:`Scene.step`), the transmitter by
+        ``tx_velocity`` and the receivers by ``rx_velocity``, all from where they
+        are at time 0. Returns one :class:`Paths` per time, each with its Doppler
+        shifts. ``restore`` puts the objects back at the end."""
+        times = np.atleast_1d(np.asarray(times, float))
+        tx = np.asarray(tx, float).reshape(3)
+        rx = np.atleast_2d(np.asarray(rx, float))
+        vt = np.zeros(3) if tx_velocity is None else np.asarray(tx_velocity, float).reshape(3)
+        vr = np.zeros(rx.shape) if rx_velocity is None else np.broadcast_to(
+            np.asarray(rx_velocity, float), rx.shape)
+        saved = {k: (o.position.copy(), o.orientation.copy(), o.velocity.copy())
+                 for k, o in self.scene.objects.items()}
+
+        def reset():
+            for k, (p, q, v) in saved.items():
+                o = self.scene.objects.get(k)
+                if o is not None:
+                    o.position, o.orientation, o.velocity = p, q, v
+        out = []
+        try:
+            for t in times:
+                reset()
+                self.scene.step(t)
+                out.append(self.trace(tx + vt * t, rx + vr * t, fc, vt, vr))
+        finally:
+            if restore:
+                reset()
+        return out
+
+    def _with_doppler(self, p: Paths, tx_velocity, rx_velocity) -> Paths:
+        """Fill ``p.doppler`` (2.6)."""
+        N = p.n_rx
+        vt = np.zeros(3) if tx_velocity is None else np.asarray(tx_velocity, float).reshape(3)
+        vr = np.zeros((N, 3)) if rx_velocity is None else np.broadcast_to(
+            np.asarray(rx_velocity, float), (N, 3)).copy()
+        p.tx_velocity, p.rx_velocity = vt.copy(), vr
+        p.doppler = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, vt, vr,
+                                 list(self.scene.objects.values()))
+        return p
 
     def _trace_one(self, tx, rx, fc: float, launch=None) -> Paths:
+        self.update()
         tx = np.asarray(tx, float).reshape(3)
         rx = np.atleast_2d(np.asarray(rx, float))
         recs = []
