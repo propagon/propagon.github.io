@@ -167,12 +167,40 @@ Link 3.1, the PyTorch engine (the first of the Link releases that match Sionna P
   results; the batched coded-link simulator :func:`engine.run_coded` and the trainable chain
   :class:`engine.CodedLink`. It needs PyTorch (``pip install propagon[torch]``) and is not
   imported by ``import propagon.link``.
+
+Link 3.2, more codes (the second Link release matching Sionna PHY):
+
+* :mod:`~propagon.link.conv` - convolutional codes (any rate 1/n polynomials, recursive
+  systematic codes, the LTE tail-biting code), zero termination and tail biting, Viterbi
+  (soft or hard) and BCJR (log-MAP, max-log-MAP) decoding;
+* :mod:`~propagon.link.turbo` - turbo codes: the LTE turbo code of TS 36.212 (QPP interleaver,
+  trellis termination) and other constraint lengths, rate 1/3 or 1/2, iterative decoding with
+  CRC early stopping, and LTE circular-buffer rate matching with redundancy versions;
+* :mod:`~propagon.link.linear` - linear block codes: GF(2) tools, Hamming, Golay, BCH,
+  Reed-Muller, repetition, single parity check, regular LDPC and alist files; ordered
+  statistics decoding (OSD) and exhaustive ML decoding;
+* :mod:`~propagon.link.bp` - belief propagation for any parity-check matrix (tanh and phi rules,
+  min-sum variants), weighted BP with per-edge weights and EXIT tracking;
+* :mod:`~propagon.link.exitchart` - EXIT charts: J-function, Gaussian priors, analytic LDPC curves,
+  simulated BCJR curves, decoder trajectories;
+* :mod:`~propagon.link.interleaving` - random, row-column and LTE QPP interleavers;
+* :func:`polar_bp_decode` - belief-propagation decoding of polar codes (with
+  :func:`polar_frozen` and :func:`rm_frozen` frozen sets);
+* in the engine: :func:`engine.bcjr_decode`, :func:`engine.turbo_decode`,
+  :func:`engine.bp_decode` with trainable weights (:class:`engine.BPDecoder`) and
+  :func:`engine.polar_bp_decode`, differentiable.
 """
-__version__ = "3.1.0"
+__version__ = "3.2.0"
 
 from . import (  # noqa: F401
                          abstraction,
                          adaptation,
+                         bp,
+                         conv,
+                         exitchart,
+                         interleaving,
+                         linear,
+                         turbo,
                          conformance,
                          impairments,
                          neural,
@@ -376,7 +404,10 @@ from .polar import (  # noqa: F401
                          polar_decode,
                          polar_encode,
                          polar_rate_match,
+                         polar_bp_decode,
+                         polar_frozen,
                          polar_rate_recover,
+                         rm_frozen,
                          select_path,
 )
 from .precoding import (  # noqa: F401
