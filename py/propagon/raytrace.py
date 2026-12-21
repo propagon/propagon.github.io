@@ -523,6 +523,13 @@ class Paths:
         transmitter, the receivers and every moving object the path touches
         (zero when nothing moves).
     tx_velocity, rx_velocity : (2.6) ``(3,)`` and ``(N, 3)`` m/s used for ``doppler``.
+    tiles : (2.8) ``(N, P, D)`` scattering tile of every scattering interaction
+        (index into the tracer's tiles, -1 elsewhere).
+    crossings : (2.8) ``(N, P, D + 1, T)`` walls (face ids, -1 padded) each
+        segment passes through, in order (refraction).
+    scatter_phase : (2.8) ``(N, P, 2)`` random unit phases of the co- and
+        cross-polarized scattered field (1 for other paths).
+    These three let :mod:`propagon.difftrace` rebuild every path exactly.
     """
 
     tx: np.ndarray
@@ -543,6 +550,9 @@ class Paths:
     doppler: np.ndarray | None = None
     tx_velocity: np.ndarray | None = None
     rx_velocity: np.ndarray | None = None
+    tiles: np.ndarray | None = None
+    crossings: np.ndarray | None = None
+    scatter_phase: np.ndarray | None = None
 
     @property
     def n_rx(self):
@@ -1090,7 +1100,8 @@ class RayTracer:
             kind[nt > 0] = KIND_PENETRATION
         return dict(rx=pr, a=A, delay=L / SPEED_OF_LIGHT, dod=kdir[:, 0], doa=doa,
                     kind=kind, order=np.full(S, m), points=chain[:, 1:-1], faces=seqs[pk],
-                    inter=np.full((S, m), INTER_REFLECTION), ntrans=nt)
+                    inter=np.full((S, m), INTER_REFLECTION), ntrans=nt,
+                    **({} if X is None else {"cross": X}))
 
     def _crossings(self, a, b, segblk):
         """Walls crossed by the blocked segments ``a -> b`` of ``P`` paths
@@ -1548,7 +1559,7 @@ class RayTracer:
             xid = x
         else:
             c, area, nrm, mat = tiles
-            M = self._scatter_field(M, ki, ko, aux, area[x], mat[x], sp, so, fc, salt=1)
+            M, sph = self._scatter_field(M, ki, ko, aux, area[x], mat[x], sp, so, fc, salt=1, return_phase=True)
             kind, code = KIND_SCATTERING, INTER_SCATTERING
             xid = np.full(S, -1)
         if hg.any():
@@ -1561,17 +1572,22 @@ class RayTracer:
         pts = np.full((S, D, 3), np.nan)
         fcs = np.full((S, D), -1)
         its = np.zeros((S, D), int)
+        tls = np.full((S, D), -1)
         col = np.zeros(S, int)
         for flag, P, fid, cd in ((hf, P1, f, INTER_REFLECTION), (np.ones(S, bool), Q, xid, code), (hg, P2, g, INTER_REFLECTION)):
             ii = np.nonzero(flag)[0]
             pts[ii, col[ii]] = P[ii]
             fcs[ii, col[ii]] = fid[ii]
             its[ii, col[ii]] = cd
+            if cd == INTER_SCATTERING:
+                tls[ii, col[ii]] = x[ii]
             col[ii] += 1
         L = sp + so
         order = np.lexsort((pr, pk))
         rec = dict(rx=pr, a=Aout, delay=L / SPEED_OF_LIGHT, dod=k_first, doa=-k_last, kind=np.full(S, kind),
-                   order=nint, points=pts, faces=fcs, inter=its, ntrans=np.zeros(S, int))
+                   order=nint, points=pts, faces=fcs, inter=its, ntrans=np.zeros(S, int), tiles=tls)
+        if point_kind != "edge":
+            rec["sphase"] = sph
         return {k: (v[order] if isinstance(v, np.ndarray) else v) for k, v in rec.items()}
 
     def _mixed(self, tx, rx, fc, lit_edges, first_valid):
@@ -1629,8 +1645,8 @@ class RayTracer:
         """Tile centres, areas, unit normals and materials of all faces."""
         if getattr(self, "_tile_cache", None) is None:
             tris, mats, _, _ = self.scene.triangles()
-            cs, ar, nr, mt = [], [], [], []
-            for T, m in zip(tris, mats):
+            cs, ar, nr, mt, tt = [], [], [], [], []
+            for ti_, (T, m) in enumerate(zip(tris, mats)):
                 e1, e2 = T[1] - T[0], T[2] - T[0]
                 nv = np.cross(e1, e2)
                 area = 0.5 * np.linalg.norm(nv)
@@ -1648,6 +1664,8 @@ class RayTracer:
                 ar.append(np.full(len(b), area / kk ** 2))
                 nr.append(np.repeat((nv / (2 * area))[None], len(b), 0))
                 mt.append(np.full(len(b), m))
+                tt.append(np.full(len(b), ti_))
+            self._tile_tri = np.concatenate(tt) if tt else np.zeros(0, int)
             self._tile_cache = (np.concatenate(cs), np.concatenate(ar), np.concatenate(nr), np.concatenate(mt)) \
                 if cs else (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)), np.zeros(0, int))
         return self._tile_cache
@@ -1690,7 +1708,7 @@ class RayTracer:
             return out
         return f
 
-    def _scatter_field(self, M, ki, ko, n_side, area, mat, ri, rs, fc, salt: int = 0):
+    def _scatter_field(self, M, ki, ko, n_side, area, mat, ri, rs, fc, salt: int = 0, return_phase: bool = False):
         """Field vectors ``M (S, 3, 2)`` arriving along ``ki`` after diffuse
         scattering by tiles (unit normals ``n_side`` towards the incoming wave,
         ``area``, material ``mat``) into ``ko``; ``ri``, ``rs`` are the (unfolded)
@@ -1702,12 +1720,15 @@ class RayTracer:
         amp = lam / (4 * np.pi * ri * rs) * self._scat(mat) * np.sqrt(area * cos_i * fpat)
         rng = np.random.default_rng(self.seed if salt == 0 else (self.seed, salt))
         Mr = np.einsum("sij,sjc->sic", _rotation_between(ki, ko), M)     # co-polar, power preserving
-        out = Mr * (amp * np.exp(2j * np.pi * rng.random(len(ki))))[:, None, None]
+        ph = np.ones((len(ki), 2), complex)
+        ph[:, 0] = np.exp(2j * np.pi * rng.random(len(ki)))
+        out = Mr * (amp * ph[:, 0])[:, None, None]
         K = self.scattering_xpd
         if K > 0:
             Mx = np.cross(ko[:, :, None], Mr, axis=1)                    # rotated by 90 degrees about ko
-            out = np.sqrt(1 - K) * out + np.sqrt(K) * Mx * (amp * np.exp(2j * np.pi * rng.random(len(ki))))[:, None, None]
-        return out
+            ph[:, 1] = np.exp(2j * np.pi * rng.random(len(ki)))
+            out = np.sqrt(1 - K) * out + np.sqrt(K) * Mx * (amp * ph[:, 1])[:, None, None]
+        return (out, ph) if return_phase else out
 
     def _scattering(self, tx, rx, fc):
         sel_t = self._scatter_tiles(tx)
@@ -1735,13 +1756,13 @@ class RayTracer:
         ko = ko / rso[:, None]
         th, ph = angles_of(kd)
         M0 = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)
-        Ms = self._scatter_field(M0, kd, ko, n_tx[ti], area[tt], mat[tt], ri, rso, fc)
+        Ms, sph = self._scatter_field(M0, kd, ko, n_tx[ti], area[tt], mat[tt], ri, rso, fc, return_phase=True)
         th_r, ph_r = angles_of(-ko)
         Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
         A = np.einsum("sri,sic->src", Rb, Ms)
         return dict(rx=ni, a=A, delay=(ri + rso) / SPEED_OF_LIGHT,
                     dod=kd, doa=-ko, kind=np.full(len(tt), KIND_SCATTERING), order=np.ones(len(tt), int),
-                    points=c[tt][:, None], faces=np.full((len(tt), 1), -1))
+                    points=c[tt][:, None], faces=np.full((len(tt), 1), -1), tiles=tt[:, None].copy(), sphase=sph)
 
     # ------------------------------------------------------------------ #
     def trace(self, tx, rx, fc: float, tx_velocity=None, rx_velocity=None) -> Paths:
@@ -1892,18 +1913,28 @@ class RayTracer:
                 r["inter"] = np.full((n, m), code if m else 0, int)
             if "ntrans" not in r:
                 r["ntrans"] = np.zeros(n, int)
+            if "sphase" not in r:
+                r["sphase"] = np.ones((n, 2), complex)
         D = max(D, max(r["points"].shape[1] for r in recs))
+        T = max([max(self.max_transmissions, 1)] + [r["cross"].shape[2] for r in recs if "cross" in r])
         cat = lambda k: np.concatenate([r[k] for r in recs])     # noqa: E731
         ridx, delay = cat("rx"), cat("delay")
         pts = np.full((len(ridx), D, 3), np.nan)
         fcs = np.full((len(ridx), D), -1)
         its = np.zeros((len(ridx), D), int)
+        tls = np.full((len(ridx), D), -1)
+        crs = np.full((len(ridx), D + 1, T), -1)
         o = 0
         for r in recs:
             n, m = len(r["rx"]), r["points"].shape[1]
             pts[o:o + n, :m] = r["points"]
             fcs[o:o + n, :m] = r["faces"]
             its[o:o + n, :m] = r["inter"]
+            if "tiles" in r:
+                tls[o:o + n, :r["tiles"].shape[1]] = r["tiles"]
+            if "cross" in r:
+                c_ = r["cross"]
+                crs[o:o + n, :c_.shape[1], :c_.shape[2]] = c_
             o += n
         order = np.lexsort((delay, ridx))
         ridx = ridx[order]
@@ -1921,7 +1952,8 @@ class RayTracer:
                      dod=pad(cat("dod"), 0.0), doa=pad(cat("doa"), 0.0), kind=pad(cat("kind"), -1),
                      order=pad(cat("order"), 0), points=pad(pts, np.nan), faces=pad(fcs, -1),
                      valid=pad(np.ones(len(order), bool), False), info=info,
-                     interactions=pad(its, 0), transmissions=pad(cat("ntrans"), 0))
+                     interactions=pad(its, 0), transmissions=pad(cat("ntrans"), 0),
+                     tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j))
 
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:

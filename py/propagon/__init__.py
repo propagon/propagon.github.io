@@ -38,6 +38,8 @@ from . import objects  # noqa: F401
 from . import radiomap  # noqa: F401
 from .radiomap import RadioMap, radio_map  # noqa: F401
 from .objects import SceneObject  # noqa: F401
+from . import difftrace  # noqa: F401  (2.8: PyTorch is imported only when used)
+from .difftrace import DiffTracer  # noqa: F401
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
 from . import measurement  # noqa: F401
@@ -61,4 +63,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.7.0"
+__version__ = "2.8.0"

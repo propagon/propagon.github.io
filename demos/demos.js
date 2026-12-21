@@ -475,6 +475,31 @@ runner('mv-run', async () => {
   lineChart($('mv-c4'), { xLabel: 'Doppler (Hz)', yLabel: 'Power (dB)', yRange: [top - 70, top + 3], series: [{ name: 'paths', x: r.spec_f, y: r.spec_db, stems: true }] });
 });
 
+let gdData = null;
+runner('gd-run', async () => {
+  if (!gdData) gdData = await (await fetch('../data/gradients-demo.json')).json();
+  const d = gdData, param = $('gd-p').value, which = $('gd-m').value;
+  const r = await pgCall('gradients_check', { param });
+  const ref = d.check[param], n = ref.length, idx = Array.from({ length: n }, (_, i) => i + 1);
+  const scale = Math.max(...ref.map(Math.abs)), err = Math.max(...ref.map((v, i) => Math.abs(v - r.fd[i]))) / scale;
+  const last = d.steps[d.steps.length - 1], first = d.steps[0];
+  const unit = { tx_z: 'dB/m', rx_x: 'dB/m', eps_r: 'dB per unit', sigma: 'dB per S/m' }[param];
+  kpi('gd-kpi', [[first.coverage.toFixed(1) + ' %', 'coverage at the start'], [last.coverage.toFixed(1) + ' %', 'after 30 gradient steps'],
+    [last.bearing.map(v => v.toFixed(0) + '°').join(', '), 'bearings found'], [last.downtilt.map(v => v.toFixed(0) + '°').join(', '), 'downtilts found'],
+    [err < 1e-3 ? err.toExponential(1) : (100 * err).toFixed(2) + ' %', 'largest difference, browser vs PyTorch'], [r.ms + ' ms', 'live check'], ['v' + r.version, 'Propagon']]);
+  const sites = { x: d.sites.map(s => s[0]), y: d.sites.map(s => s[1]), name: 'sites (43 dBm, 4 by 4 panels)' };
+  heatmap($('gd-c1'), { z: d.maps[which], x: d.x, y: d.y, xLabel: 'East (m)', yLabel: 'North (m)', unit: 'dBm', polys: d.polys, points: sites,
+    nullLabel: 'inside a building or no path', height: 400 });
+  lineChart($('gd-c2'), { xLabel: 'Receiver', yLabel: 'd(path gain)/d(parameter) (' + unit + ')', unit, series: [
+    { name: 'PyTorch gradient', x: idx, y: ref, markers: true },
+    { name: 'browser, finite difference', x: idx, y: r.fd, markers: true, dash: true, color: '#e76624' }] });
+  const st = d.steps.map(s => s.step);
+  lineChart($('gd-c3'), { xLabel: 'Gradient step', yLabel: 'Coverage (%)', unit: '%', series: [{ name: 'coverage above -85 dBm', x: st, y: d.steps.map(s => s.coverage) }] });
+  lineChart($('gd-c4'), { xLabel: 'Gradient step', yLabel: 'Angle (degrees)', unit: '°', series: [
+    { name: 'bearing, site 1', x: st, y: d.steps.map(s => s.bearing[0]), color: '#338ced' }, { name: 'bearing, site 2', x: st, y: d.steps.map(s => s.bearing[1]), color: '#e76624' },
+    { name: 'downtilt, site 1', x: st, y: d.steps.map(s => s.downtilt[0]), dash: true, color: '#338ced' }, { name: 'downtilt, site 2', x: st, y: d.steps.map(s => s.downtilt[1]), dash: true, color: '#e76624' }] });
+});
+
 runner('rp-run', async () => {
   const r = await pgCall('radio_maps', { beams: Number($('rp-b').value), fc_ghz: Number($('rp-f').value), cell: num('rp-g'), users: num('rp-u'), min_sinr: num('rp-lo'), max_sinr: num('rp-hi'), max_dist: num('rp-d') });
   kpi('rp-kpi', [[r.points, 'street points'], [r.n_beams, 'beams per site'], [r.cov + ' %', 'above -90 dBm, sweep'], [r.cov_single + ' %', 'above -90 dBm, one element'],

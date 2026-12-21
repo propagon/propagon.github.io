@@ -1,0 +1,50 @@
+<p>Version 2.8 makes the ray tracer differentiable. <code>DiffTracer</code> runs the full ray tracer at each call, so the set of paths always belongs to the current positions, poses and materials. Then it rebuilds every path in PyTorch, which gives gradients of the channel, of path gains and of radio maps for everything that shapes them. It needs <code>pip install propagon[torch]</code>.</p>
+<pre><code>import torch
+import propagon as pg
+from propagon.difftrace import DiffTracer, DiffArray, diff_radio_map
+
+scene = pg.city_grid(3, 3, seed=2)
+rt = pg.RayTracer(scene, max_depth=2, refraction=True, scattering=True)
+dt = DiffTracer(rt, fc=3.5e9)
+
+tx = torch.tensor([0.0, 40.0, 25.0], requires_grad=True)
+eps_r, sigma = dt.parameters("eps_r", "sigma")         # one value per material, ground last
+P = dt.trace(tx, rx)                                    # DiffPaths: a, delay, dod, doa, doppler, points
+H = P.channel(freqs, tx_array=DiffArray(panel, 3.5e9), tx_orientation=ori, times=t)
+loss = (H.abs() - H_meas.abs()).pow(2).sum()
+loss.backward()                                         # tx.grad, dt.eps_r.grad, dt.sigma.grad, ori.grad
+
+m = diff_radio_map(dt, sites, surface, antennas=DiffArray(panel, 3.5e9), orientations=ori, precoders=W)
+coverage = torch.sigmoid((m.rss_dbm(43.0, softmax_temperature=1.0).max(0).values + 85) / 2).mean()</code></pre>
+      <ul>
+        <li><strong>No fixed path set.</strong> In 2.2, <code>ai.DiffChannel</code> kept the paths it found at the start and covered line of sight and reflections only. <code>DiffTracer.trace</code> traces again at every step, so an optimizer can move a transmitter, a car or a wall far from where it started. Whether a path exists is a yes-or-no choice and has no gradient. The next trace finds the new set, as in other differentiable ray tracers.</li>
+        <li><strong>Every path kind.</strong> Each path is rebuilt from its record: which faces, edges, scattering tiles and walls it meets.
+          <ul>
+            <li>Line of sight and specular reflections: half-space Fresnel or layered slab walls, with roughness and the scattering loss.</li>
+            <li>Refraction through walls, as slab transmission.</li>
+            <li>UTD edge diffraction with the Luebbers coefficients for lossy wedges.</li>
+            <li>Diffuse scattering with the Lambertian, directive or backscattering pattern and cross polarization.</li>
+            <li>The mixed paths (R-D, D-R, R-D-R, R-S, S-R, R-S-R).</li>
+          </ul>
+          The rebuilt paths equal the ray tracer's to about 1e-11.</li>
+        <li><strong>Interaction points that slide.</strong> A reflection point lies on its face and a diffraction point on its edge, where the path length is stationary (Fermat's principle). <code>DiffTracer</code> takes one Newton step on the path length in each face's and edge's own coordinates. The ray tracer has already found the stationary points, so the step changes nothing in value. Its derivative, however, is the exact derivative of the stationary points (the implicit function theorem). Gradients therefore include how the points slide when anything moves.</li>
+        <li><strong>What has gradients.</strong>
+          <ul>
+            <li>Transmitter and receiver positions and velocities (the Doppler shifts).</li>
+            <li>For every scene object, in <code>object_names</code> order: <code>object_position</code>, <code>object_orientation</code> (yaw, pitch and roll in degrees), <code>object_velocity</code> and <code>object_angular_velocity</code>.</li>
+            <li>Per material, in <code>material_names</code> order: <code>eps_r</code>, <code>sigma</code>, <code>thickness</code>, <code>roughness</code>, <code>scattering_coefficient</code>, and the pattern parameters <code>alpha_r</code>, <code>alpha_i</code> and <code>lambda_</code>. Also <code>xpd</code>, the cross-polarized share of the scattered power.</li>
+            <li>Antennas, through <code>DiffArray</code>: orientation, element positions, polarization slants, and the TR 38.901 element's beamwidths, limits and gain (<code>hpbw_v</code>, <code>hpbw_h</code>, <code>sla_v</code>, <code>a_max</code>, <code>g_max</code>). Any pattern written in PyTorch can be passed as <code>pattern=</code>.</li>
+            <li>Precoders, combiners, and radio maps through <code>diff_radio_map</code>. Radio maps return path gain, received power and SINR, with an optional soft maximum over beams for smoother gradients.</li>
+          </ul></li>
+        <li><strong>Checks.</strong> Gradients agree with central finite differences of the ray tracer to about 1e-7 for every parameter above, with coherent channels at 28 GHz included. <code>diff_radio_map</code> equals <code>radio_map</code> to 1e-14 (<code>tests/test_difftrace.py</code>).</li>
+        <li><strong>Checked against NVIDIA Sionna RT 2.2.1.</strong> <code>tools/compare_sionna_rt.py sionna-gradients</code> and <code>compare-gradients</code> differentiate the same 8 by 8 street grid in both tools. Sionna uses Dr.Jit; Propagon uses PyTorch. The quantity is the log path gain of each receiver, with vertically polarised antennas. It is compared on the receivers where both tools find the same paths.
+          <ul>
+            <li>With line of sight and up to three reflections (52 receivers), the derivatives with respect to the transmitter and receiver positions and the wall permittivity, conductivity and thickness agree to 3e-5 (normalised RMS).</li>
+            <li>With refraction through up to two walls (26 receivers), they agree to 1.4e-4.</li>
+            <li>That is the single-precision limit of Sionna's float32 arithmetic. The results are in <code>docs/gradient-benchmark.json</code>.</li>
+            <li>Diffraction gradients were not compared, because the two tools already compute different diffraction values (see <a href="../interaction-physics/">interaction physics</a>).</li>
+          </ul></li>
+        <li><strong>Limits.</strong> The choice of scattering tiles and the random phases of diffusely scattered rays have no gradient. Layered walls (<code>Material.layers</code>) keep their layer properties fixed, while single-layer materials learn <code>eps_r</code>, <code>sigma</code> and <code>thickness</code>. Paths of the old <code>penetration=True</code> loss model keep their loss.</li>
+      </ul>
+      <p>Try it: <a href="../../demos/#gradients">gradients demo</a>. It replays two sites tuned with gradients, and it checks PyTorch gradients against finite differences that your browser computes live. Example <code>examples/34_gradients.py</code> tunes two sites from 78 % to 94 % street coverage. It also learns a wall material (6.54 against a true 6.5) and the wall scattering (S 0.497 and lobe exponent 5.90, against true values of 0.5 and 6) from measurements.</p>
+      <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>

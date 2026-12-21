@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Gradients through the ray tracer · Propagon docs</title>
+<meta name="description" content="Differentiable ray tracing with PyTorch: gradients for positions, objects, materials, scattering, antennas and radio maps. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../#thz" data-nav="tech">Technology</a><a href="../../#progress" data-nav="progress">Progress</a><a href="../../#next" data-nav="next">Roadmap</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Gradients</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.8.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../tutorials/">Tutorials</a>
+<a href="../examples/">Examples</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../scenarios/">Scenarios</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/" aria-current="page">Gradients</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</div>
+<div class="dgroup"><p>Reference</p>
+<a href="../channel/">Channel object</a>
+<a href="../calibration/">Calibration</a>
+<a href="../library/">Library</a>
+<a href="../api-stability/">API stability</a>
+<a href="../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../link/#docs">Propagon Link</a>
+<a href="../../system/">Propagon System</a>
+<a href="../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Site-specific channels</p>
+<h1>Gradients through the ray tracer</h1> <span class="added">Added in v2.8</span>
+<p>Version 2.8 makes the ray tracer differentiable. <code>DiffTracer</code> runs the full ray tracer at each call, so the set of paths always belongs to the current positions, poses and materials. Then it rebuilds every path in PyTorch, which gives gradients of the channel, of path gains and of radio maps for everything that shapes them. It needs <code>pip install propagon[torch]</code>.</p>
+<pre><code>import torch
+import propagon as pg
+from propagon.difftrace import DiffTracer, DiffArray, diff_radio_map
+
+scene = pg.city_grid(3, 3, seed=2)
+rt = pg.RayTracer(scene, max_depth=2, refraction=True, scattering=True)
+dt = DiffTracer(rt, fc=3.5e9)
+
+tx = torch.tensor([0.0, 40.0, 25.0], requires_grad=True)
+eps_r, sigma = dt.parameters("eps_r", "sigma")         # one value per material, ground last
+P = dt.trace(tx, rx)                                    # DiffPaths: a, delay, dod, doa, doppler, points
+H = P.channel(freqs, tx_array=DiffArray(panel, 3.5e9), tx_orientation=ori, times=t)
+loss = (H.abs() - H_meas.abs()).pow(2).sum()
+loss.backward()                                         # tx.grad, dt.eps_r.grad, dt.sigma.grad, ori.grad
+
+m = diff_radio_map(dt, sites, surface, antennas=DiffArray(panel, 3.5e9), orientations=ori, precoders=W)
+coverage = torch.sigmoid((m.rss_dbm(43.0, softmax_temperature=1.0).max(0).values + 85) / 2).mean()</code></pre>
+      <ul>
+        <li><strong>No fixed path set.</strong> In 2.2, <code>ai.DiffChannel</code> kept the paths it found at the start and covered line of sight and reflections only. <code>DiffTracer.trace</code> traces again at every step, so an optimizer can move a transmitter, a car or a wall far from where it started. Whether a path exists is a yes-or-no choice and has no gradient. The next trace finds the new set, as in other differentiable ray tracers.</li>
+        <li><strong>Every path kind.</strong> Each path is rebuilt from its record: which faces, edges, scattering tiles and walls it meets.
+          <ul>
+            <li>Line of sight and specular reflections: half-space Fresnel or layered slab walls, with roughness and the scattering loss.</li>
+            <li>Refraction through walls, as slab transmission.</li>
+            <li>UTD edge diffraction with the Luebbers coefficients for lossy wedges.</li>
+            <li>Diffuse scattering with the Lambertian, directive or backscattering pattern and cross polarization.</li>
+            <li>The mixed paths (R-D, D-R, R-D-R, R-S, S-R, R-S-R).</li>
+          </ul>
+          The rebuilt paths equal the ray tracer's to about 1e-11.</li>
+        <li><strong>Interaction points that slide.</strong> A reflection point lies on its face and a diffraction point on its edge, where the path length is stationary (Fermat's principle). <code>DiffTracer</code> takes one Newton step on the path length in each face's and edge's own coordinates. The ray tracer has already found the stationary points, so the step changes nothing in value. Its derivative, however, is the exact derivative of the stationary points (the implicit function theorem). Gradients therefore include how the points slide when anything moves.</li>
+        <li><strong>What has gradients.</strong>
+          <ul>
+            <li>Transmitter and receiver positions and velocities (the Doppler shifts).</li>
+            <li>For every scene object, in <code>object_names</code> order: <code>object_position</code>, <code>object_orientation</code> (yaw, pitch and roll in degrees), <code>object_velocity</code> and <code>object_angular_velocity</code>.</li>
+            <li>Per material, in <code>material_names</code> order: <code>eps_r</code>, <code>sigma</code>, <code>thickness</code>, <code>roughness</code>, <code>scattering_coefficient</code>, and the pattern parameters <code>alpha_r</code>, <code>alpha_i</code> and <code>lambda_</code>. Also <code>xpd</code>, the cross-polarized share of the scattered power.</li>
+            <li>Antennas, through <code>DiffArray</code>: orientation, element positions, polarization slants, and the TR 38.901 element's beamwidths, limits and gain (<code>hpbw_v</code>, <code>hpbw_h</code>, <code>sla_v</code>, <code>a_max</code>, <code>g_max</code>). Any pattern written in PyTorch can be passed as <code>pattern=</code>.</li>
+            <li>Precoders, combiners, and radio maps through <code>diff_radio_map</code>. Radio maps return path gain, received power and SINR, with an optional soft maximum over beams for smoother gradients.</li>
+          </ul></li>
+        <li><strong>Checks.</strong> Gradients agree with central finite differences of the ray tracer to about 1e-7 for every parameter above, with coherent channels at 28 GHz included. <code>diff_radio_map</code> equals <code>radio_map</code> to 1e-14 (<code>tests/test_difftrace.py</code>).</li>
+        <li><strong>Checked against NVIDIA Sionna RT 2.2.1.</strong> <code>tools/compare_sionna_rt.py sionna-gradients</code> and <code>compare-gradients</code> differentiate the same 8 by 8 street grid in both tools. Sionna uses Dr.Jit; Propagon uses PyTorch. The quantity is the log path gain of each receiver, with vertically polarised antennas. It is compared on the receivers where both tools find the same paths.
+          <ul>
+            <li>With line of sight and up to three reflections (52 receivers), the derivatives with respect to the transmitter and receiver positions and the wall permittivity, conductivity and thickness agree to 3e-5 (normalised RMS).</li>
+            <li>With refraction through up to two walls (26 receivers), they agree to 1.4e-4.</li>
+            <li>That is the single-precision limit of Sionna's float32 arithmetic. The results are in <code>docs/gradient-benchmark.json</code>.</li>
+            <li>Diffraction gradients were not compared, because the two tools already compute different diffraction values (see <a href="../interaction-physics/">interaction physics</a>).</li>
+          </ul></li>
+        <li><strong>Limits.</strong> The choice of scattering tiles and the random phases of diffusely scattered rays have no gradient. Layered walls (<code>Material.layers</code>) keep their layer properties fixed, while single-layer materials learn <code>eps_r</code>, <code>sigma</code> and <code>thickness</code>. Paths of the old <code>penetration=True</code> loss model keep their loss.</li>
+      </ul>
+      <p>Try it: <a href="../../demos/#gradients">gradients demo</a>. It replays two sites tuned with gradients, and it checks PyTorch gradients against finite differences that your browser computes live. Example <code>examples/34_gradients.py</code> tunes two sites from 78 % to 94 % street coverage. It also learns a wall material (6.54 against a true 6.5) and the wall scattering (S 0.497 and lobe exponent 5.90, against true values of 0.5 and 6) from measurements.</p>
+      <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/gradients.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../radio-maps/"><span>Previous</span>Radio maps</a><a class="next" href="../terrain/"><span>Next</span>Materials and terrain</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>
