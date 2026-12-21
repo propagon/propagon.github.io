@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">New product · Propagon System <span id="sys-ver">3.1</span></span>
+  <span class="cap">New product · Propagon System <span id="sys-ver">3.2</span></span>
   <h1 style="margin-top:12px">Propagon System</h1>
   <p class="lead">The open-source system-level simulator built on Propagon channels: networks of many cells and users, with the layouts, SINR, throughput and KPIs that 3GPP and ITU-R evaluations use. It has its own version line and ships inside the <code>propagon</code> package as <code>propagon.system</code>. Like everything on this site, the demos below run the real Python package in your browser.</p>
 
@@ -56,6 +56,12 @@
       <tr><td><a href="#ntn-isac" style="text-decoration:underline">NTN and ISAC networks</a></td><td><span class="pill done">Done · System 2.0</span></td><td>Drone detection by gNB monostatic sensing across a macro network, with one, 9 or 21 TRPs fusing their reports: the Rel-20 sensing study TR 38.765 rebuilt against every company's result (21 sources), 18 of 24 values inside their range. One satellite serving 19 beams with the round trip in channel reports and HARQ: the TR 38.821 system-level evaluation against Huawei and Nomor, 34 of 48 values within a factor of 1.5. HAPS cells are not included.</td></tr>
     </tbody></table></div>
   <p style="color:var(--mute);margin-top:12px">System 2.0 is complete; it shipped module by module as System 1.1 to 2.0.</p>
+  <h2 style="margin-top:56px" id="status32">System 3.2 · Network planning and more RAN</h2>
+  <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+    <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#ran" style="text-decoration:underline">Planning and more RAN</a></td><td><span class="pill done">Done · System 3.2</span></td><td>Poisson networks with the closed forms of stochastic geometry checked by Monte Carlo (largest gap 0.009). Network planning: neighbour relations, PCIs with no collisions or confusions, frequency plans and which sites to build for a demand, on statistical or ray-traced networks. Carrier aggregation and dual connectivity with the split bearer. NR V2X sidelink on the 3GPP highway, where sensing-based selection lands inside the range of the TR 38.885 company results. Edge computing: which tasks to offload, with the server queues checked against queueing theory. Phase 3 of the roadmap.</td></tr>
+    </tbody></table></div>
   <h2 style="margin-top:56px" id="status31">System 3.1 · GPU and ray-traced networks</h2>
   <div class="status" style="overflow-x:auto;margin-top:16px"><table>
     <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
@@ -674,6 +680,41 @@ opt = optimize_sites(pg.DiffTracer(scene, fc=3.5e9), sites, users, fc=3.5e9)   #
       <p><b>Against Sionna SYS.</b> <code>tools/compare_sionna_sys.py</code> runs Sionna 2.2.1 next to Propagon on the same 8 x 8 block city (studied from source, no code shared). On 160 points along four streets the ray-traced gains agree to 0.0015 dB in the median and 0.18 dB at most, and both tools find paths at the same 87 points. The BLER thresholds of the two link abstractions differ by 0.5 dB in the median for Propagon's MIESM and 0.1 dB for Propagon Link's calibrated abstraction (Sionna has no tables below MCS 3). Given the same ray-traced SINR traces, the two outer-loop link adaptations reach 4.10 and 4.03 bit/s/Hz at 31 dB and 2.03 and 1.96 at 12 dB; at −4.9 dB Propagon keeps 0.2 bit/s/Hz with MCS 0 to 2, where Sionna's lowest table (MCS 3) fails 99 % of the time. Sionna's slot for 1,140 users (scheduler, link adaptation and its abstraction per resource element) takes 135 ms on the same CPU; Propagon's whole slot, channel synthesis and MMSE-IRC included, takes 39 ms on PyTorch.</p>
       <p><b>Known limits.</b> The batched loop is downlink full buffer only (uplink and traffic models stay in the reference loop). No GPU timings, because the build machine has none. <code>from_trajectory</code> keeps each user's serving cell fixed for the run. The site utility jumps when paths appear or disappear, so the optimizer uses a line search and stops at a local optimum.</p>
       <p>Example: <code>examples/system/17_gpu_rt.py</code> (about 3 minutes, writes <code>docs/system-gpu-rt.json</code>). Comparison: <code>tools/compare_sionna_sys.py</code> (needs Sionna). Tests: <code>tests/test_system_gpu_rt.py</code>.</p>
+      <h2 id="ran">Network planning and more RAN (System 3.2)</h2>
+<pre><code>from propagon.system import stochastic, planning, carriers, sidelink, mec
+
+net = stochastic.poisson_network(density_per_km2=4.6, side_m=2500, sectors=3, seed=1)   # a Network like any other
+p = stochastic.ppp_coverage(T_db, density_per_km2=5, alpha=4, shadow_db=8)              # closed form
+
+nb = planning.neighbour_relations(lb)
+pci = planning.plan_pci(nb, net.site_of_cell, azimuths)
+fp = planning.plan_frequencies(lb, n_channels=3)
+cp = planning.capacity_plan(lb, demand_mbps=2.0, target=0.95)
+
+ca = carriers.carrier_aggregation(net, ues, [dict(fc=3.5e9), dict(fc=2.1e9)], ca_share=0.5)
+dc = carriers.dual_connectivity(macro, small_cells, ues)
+r = sidelink.simulate_sidelink(sidelink.SidelinkConfig(scheme="sensing"))
+res = mec.simulate_offloading(lb, mec.Tasks(), mec.plan_offloading(lb, mec.Tasks()).offload)</code></pre>
+      <p>System 3.2 is the system-level part of the roadmap's third phase: the network tools that a planner, a researcher in stochastic geometry or a V2X engineer reaches for after the core simulator.</p>
+      <p><b>Poisson networks.</b> <code>poisson_network</code> drops sites as a Poisson point process (or a hard-core process with a minimum distance) on a wrapped square and returns an ordinary network, so drops, scheduling and KPIs all run on it. The closed forms of the Poisson downlink with Rayleigh fading and nearest-site association (Andrews, Baccelli and Ganti 2011) give the coverage with and without noise, with log-normal shadowing, and for several tiers (Dhillon et al. 2012), plus the mean rate and the mean interference-to-signal ratio. Monte Carlo checks them, and the hexagonal lattice of the same density shows what regular planning buys.</p>
+      <p><b>Planning.</b> Neighbour relations come from what the users measure. PCIs follow the NR structure, 3 N_ID(1) + N_ID(2) (TS 38.211): one group per site by graph colouring, then one of three values per sector to keep mod-3 clashes away from neighbours. Frequency plans are searched by simulated annealing on the sum of log2 SINR over users. Capacity planning adds candidate sites one at a time, with interference that scales with each cell's load, until the demand is served or no site helps.</p>
+      <p><b>Carriers.</b> Carrier aggregation runs every carrier in one batched loop: the primary carrier picks the serving cell, users without CA stay on it, and the scheduler can be joint (one proportional-fair metric across carriers) or one per carrier. Dual connectivity runs a macro master node and small-cell secondary nodes with their own schedulers, against the better single layer per user; the split bearer gives the best share of a file for each leg.</p>
+      <p><b>Sidelink.</b> NR V2X Mode 2 broadcast on the TR 37.885 highway (3 + 3 lanes, 140 km/h) with its V2V channel, blockage by other vehicles and correlated shadowing, sensing-based resource selection as TS 38.214 clause 8.1.4 describes it or random selection, and reselection as in TS 38.321. The packet reception ratio is given against distance, with the losses split into half duplex, collisions and low SINR.</p>
+      <p><b>Edge computing.</b> Users generate Poisson tasks that they can compute locally or send up to the server of their site; <code>plan_offloading</code> decides by best response, and <code>simulate_offloading</code> runs the uplink and the server queues task by task.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/18_planning_ran.py</code>)</th><th>Result</th></tr></thead><tbody>
+        <tr><td>Poisson coverage, closed form against 40,000 Monte Carlo drops</td><td>largest gap 0.009 (path-loss exponent 3), 0.002 (4), 0.003 (5), 0.005 with noise, 0.004 with 8 dB shadowing, 0.003 for two tiers</td></tr>
+        <tr><td>Mean rate and interference, exponent 4</td><td>2.15 bit/s/Hz (1.49 nats, as published); mean interference-to-signal ratio 1.00 (theory 1), 0.43 for the hexagonal lattice: regular sites gain 3.6 dB</td></tr>
+        <tr><td>Poisson against hexagonal urban macro, same site density</td><td>median geometry 5.8 against 8.2 dB, cell throughput 38.6 against 41.9 Mbit/s</td></tr>
+        <tr><td>PCIs, 57-cell urban macro</td><td>no collisions or confusions; mod-3 clash weight 1.67 against 7.2 for a random plan</td></tr>
+        <tr><td>Frequency plan, 3 channels</td><td>sum of log2 SINR 3,724, against 3,699 for the sector pattern and 1,461 for reuse 1</td></tr>
+        <tr><td>Capacity plan, ray-traced 6 x 6 city, 25 candidate sites, 300 users</td><td>4 sites for 0.5 Mbit/s and 6 for 1 Mbit/s per user, all users satisfied; 14 sites serve 94 % of a 2 Mbit/s demand</td></tr>
+        <tr><td>Carrier aggregation, 3.5 + 2.1 GHz, 57-cell urban micro, 342 users</td><td>mean user throughput 5.85 to 12.68 Mbit/s, 5 % user 0.68 to 2.02; with one scheduler per carrier 11.73 and 1.65; with half the users CA-capable the others get 8.98 (joint) against 6.08 Mbit/s</td></tr>
+        <tr><td>Dual connectivity, 2.1 GHz macro + 3.5 GHz small cells</td><td>5 % user 3.52 against 2.92 Mbit/s for the better single layer (means 14.4 and 14.8); split bearer 2.3 times faster at the median</td></tr>
+        <tr><td>Sidelink, packet reception at 300 to 320 m</td><td>sensing 0.950, inside the range of the TR 38.885 company results for this case (0.847 to 0.997); random 0.732, below the one company result for random selection (0.871); random selection within 0.015 of its closed form</td></tr>
+        <tr><td>Edge computing, 105 users</td><td>mean latency 333 ms local, 108 ms all offloaded, 105 ms best response (87 % offloaded); server queues within 6 % of M/M/1 up to a load of 0.64</td></tr>
+      </tbody></table></div>
+      <p><b>Known limits.</b> The closed forms assume Rayleigh fading and nearest-site association. Carrier aggregation has no cross-carrier scheduling delay or power sharing between carriers; dual connectivity has no flow control between the nodes. The sidelink covers Mode 2 broadcast on the highway (no urban grid, unicast feedback or Mode 1). Each site has one first-come first-served server.</p>
+      <p>Example: <code>examples/system/18_planning_ran.py</code> (about 5 minutes, writes <code>docs/system-ran.json</code>). Tests: <code>tests/test_system_ran.py</code>.</p>
     </article>
   </div>
 
@@ -1087,6 +1128,98 @@ opt = optimize_sites(pg.DiffTracer(scene, fc=3.5e9), sites, users, fc=3.5e9)   #
       <div class="card"><h4>User throughput distribution</h4><div id="bt-c2"></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="bt-src"></p>
+  </section>
+  <section class="demo" id="ppp-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.2 · Poisson networks</span><h2 style="margin-top:8px">Check stochastic geometry</h2>
+      <p>Sites dropped at random as a Poisson process: Propagon's closed-form downlink coverage against Monte Carlo drops, next to a hexagonal grid with the same number of sites per km². A run takes about 2 to 5 s.</p></div></div>
+    <div class="controls">
+      <label>Path-loss exponent<select id="pp-alpha"><option value="3">3</option><option value="3.5">3.5</option><option value="4" selected>4</option><option value="5">5</option></select></label>
+      <label>Sites per km²<input id="pp-lam" type="number" value="5" min="0.5" max="50" step="0.5"></label>
+      <label>Noise<select id="pp-noise"><option value="off" selected>None (SIR)</option><option value="0">SNR 0 dB at 1 km</option><option value="10">SNR 10 dB at 1 km</option></select></label>
+      <label>Shadowing (dB)<select id="pp-sh"><option value="0" selected>0</option><option value="4">4</option><option value="8">8</option></select></label>
+      <label>Drops<select id="pp-n"><option value="2000">2,000</option><option value="4000" selected>4,000</option><option value="10000">10,000</option></select></label>
+      <label>Seed<input id="pp-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="pp-run">Run</button>
+    </div>
+    <div class="kpis" id="pp-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Downlink coverage</h4><div id="pp-c1"></div></div>
+      <div class="card"><h4>One drop of the Poisson network</h4><div id="pp-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="pp-src"></p>
+  </section>
+
+  <section class="demo" id="plan-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.2 · Planning</span><h2 style="margin-top:8px">Plan PCIs and frequencies</h2>
+      <p>Propagon finds each cell's neighbours from what its users measure, gives every cell a PCI with no collisions or confusions, and searches a frequency plan that beats the textbook sector pattern. A run takes about 2 to 10 s.</p></div></div>
+    <div class="controls">
+      <label>Network<select id="pl-rings"><option value="1" selected>7 sites (21 cells)</option><option value="2">19 sites (57 cells)</option></select></label>
+      <label>Channels<select id="pl-ch"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></label>
+      <label>Annealing steps<select id="pl-steps"><option value="1000">1,000</option><option value="4000" selected>4,000</option><option value="12000">12,000</option></select></label>
+      <label>Seed<input id="pl-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="pl-run">Run</button>
+    </div>
+    <div class="kpis" id="pl-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Planned channel of every cell</h4><div id="pl-c1"></div></div>
+      <div class="card"><h4>SINR with each plan</h4><div id="pl-c2"></div></div>
+    </div>
+    <div style="overflow-x:auto;margin-top:12px;max-height:260px"><table id="pl-tab"></table></div>
+    <p style="color:var(--mute);margin-top:12px" id="pl-src"></p>
+  </section>
+
+  <section class="demo" id="carrier-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.2 · Carriers</span><h2 style="margin-top:8px">Aggregate carriers or connect twice</h2>
+      <p>Carrier aggregation adds a 2.1 GHz carrier to a 3.5 GHz urban micro network, for all users or only some. Dual connectivity joins a 2.1 GHz macro layer and 3.5 GHz small cells. A run takes about 5 to 20 s.</p></div></div>
+    <div class="controls">
+      <label>Mode<select id="ka-mode"><option value="ca" selected>Carrier aggregation</option><option value="dc">Dual connectivity</option></select></label>
+      <label>CA-capable users<select id="ka-share"><option value="1" selected>100 %</option><option value="0.5">50 %</option><option value="0.2">20 %</option></select></label>
+      <label>Scheduler<select id="ka-joint"><option value="joint" selected>Joint across carriers</option><option value="independent">One per carrier</option></select></label>
+      <label>Users per cell<select id="ka-n"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+      <label>Slots<select id="ka-slots"><option value="40">40</option><option value="60" selected>60</option><option value="120">120</option></select></label>
+      <label>Seed<input id="ka-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="ka-run">Run</button>
+    </div>
+    <div class="kpis" id="ka-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>User throughput</h4><div id="ka-c1"></div></div>
+      <div class="card"><h4 id="ka-t2">Each user</h4><div id="ka-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="ka-src"></p>
+  </section>
+
+  <section class="demo" id="v2x-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.2 · Sidelink</span><h2 style="margin-top:8px">Broadcast between vehicles</h2>
+      <p>NR V2X Mode 2 on the 3GPP highway: each vehicle picks its own resources, by sensing what others have reserved or at random. The grey bar is the range of the TR 38.885 company results for the default case. A run takes about 3 to 10 s.</p></div></div>
+    <div class="controls">
+      <label>Vehicles transmitting<select id="vx-act"><option value="0.25">25 %</option><option value="0.5" selected>50 %</option><option value="1">100 %</option></select></label>
+      <label>Packet period (ms)<select id="vx-per"><option value="50" selected>50</option><option value="100">100</option></select></label>
+      <label>Simulated time (s)<select id="vx-dur"><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+      <label>Seed<input id="vx-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="vx-run">Run</button>
+    </div>
+    <div class="kpis" id="vx-kpi"></div>
+    <div class="card" style="margin-top:16px"><h4>Packet reception ratio against distance</h4><div id="vx-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="vx-src"></p>
+  </section>
+
+  <section class="demo" id="mec-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.2 · Edge computing</span><h2 style="margin-top:8px">Offload tasks to the edge</h2>
+      <p>Users compute their tasks on the device, send all of them to the server of their site, or follow the best-response plan, which offloads only where it pays. A run takes about 2 to 5 s.</p></div></div>
+    <div class="controls">
+      <label>Tasks per user per s<input id="me-rate" type="number" value="2" min="0.2" max="10" step="0.2"></label>
+      <label>Input per task (kbit)<input id="me-kb" type="number" value="200" min="10" max="2000" step="10"></label>
+      <label>Server per site (GHz)<input id="me-ghz" type="number" value="20" min="1" max="100" step="1"></label>
+      <label>Backhaul (ms)<input id="me-bh" type="number" value="2" min="0" max="50" step="1"></label>
+      <label>Seed<input id="me-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="me-run">Run</button>
+    </div>
+    <div class="kpis" id="me-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Task latency</h4><div id="me-c1"></div></div>
+      <div class="card"><h4>Policies</h4><div style="overflow-x:auto"><table id="me-tab"></table></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="me-src"></p>
   </section>
 </div>
 </main>

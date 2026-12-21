@@ -1436,3 +1436,161 @@ def batched_check(drops=2, ues_per_cell=2, slots=60, seed=1):
                cdf_b=dict(zip(("x", "y"), _cdf(xb, 40))), cdf_r=dict(zip(("x", "y"), _cdf(xr, 40))))
     out["ms"] = round((time.time() - t0) * 1e3)
     return _finite(out)
+
+
+# --------------------------------------------------------------------------- #
+# System 3.2: Poisson networks, planning, CA/DC, sidelink, edge computing
+# --------------------------------------------------------------------------- #
+
+def ppp_check(alpha=4.0, density=5.0, noise="off", shadow=0.0, drops=4000, seed=1):
+    """Downlink coverage of a Poisson network: the closed form (Andrews,
+    Baccelli and Ganti 2011, with shadowing by the displacement theorem)
+    against Monte Carlo, the hexagonal lattice of the same density, and one
+    drop of the Poisson network with the cells of its users."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import stochastic as st
+    a = float(max(2.5, min(float(alpha), 6.0)))
+    lam = float(max(0.5, min(float(density), 50.0)))
+    n = int(max(500, min(int(drops), 20000)))
+    sh = float(max(0.0, min(float(shadow), 12.0)))
+    snr = None if noise == "off" else 10 * a * 3 + float(noise)       # SNR at 1 km
+    T = np.arange(-10.0, 21.0, 1.0)
+    cf = st.ppp_coverage(T, lam, a, snr, shadow_db=sh)
+    mc = st.ppp_coverage_mc(T, lam, a, snr, sh, n, seed=int(seed))
+    hx = st.ppp_coverage_mc(T, lam, a, snr, sh, n, lattice="hex", seed=int(seed) + 1)
+    rng = np.random.default_rng(int(seed))
+    side = 1000.0 * np.sqrt(40.0 / lam)
+    bs = st.ppp_points(lam, side, rng)
+    ue = rng.uniform(-side / 2, side / 2, (300, 2))
+    d = np.hypot(ue[:, None, 0] - bs[None, :, 0], ue[:, None, 1] - bs[None, :, 1])
+    cell = np.argmin(d, 1)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, alpha=a, density=lam, shadow=sh,
+               noise=noise, drops=n, T=_f(T, 1), closed=_f(cf, 4), mc=_f(mc, 4), hex=_f(hx, 4),
+               max_error=round(float(np.nanmax(np.abs(cf - mc))), 4),
+               mean_rate=round(st.mean_rate(lam, a, snr), 3) if sh == 0 else None,
+               misr=round(st.misr_ppp(a), 3) if a > 2 else None,
+               p0=round(float(np.interp(0.0, T, mc)), 3), p0_hex=round(float(np.interp(0.0, T, hx)), 3),
+               drop=dict(bs_x=_f(bs[:, 0], 1), bs_y=_f(bs[:, 1], 1), ue_x=_f(ue[:, 0], 1), ue_y=_f(ue[:, 1], 1),
+                         cell=[int(c % 6) for c in cell], side=round(side, 1)))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def network_plan(rings=1, channels=3, steps=4000, per_cell=10, seed=1):
+    """Neighbour relations, PCIs and a frequency plan for a hexagonal urban
+    macro network, with the SINR of reuse 1, the plan and the sector
+    pattern."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    import dataclasses
+    from propagon.system import planning as pn
+    rings = int(max(1, min(int(rings), 2)))
+    nch = int(max(2, min(int(channels), 4)))
+    steps = int(max(500, min(int(steps), 20000)))
+    net = ps.Network.hexagonal(isd=500, n_rings=rings, sectors=3)
+    ues = net.drop_ues(per_cell=int(max(4, min(int(per_cell), 20))), seed=int(seed))
+    lb = ps.link_budget(net, ues, seed=int(seed))
+    nb = pn.neighbour_relations(lb)
+    pci = pn.plan_pci(nb, net.site_of_cell, [c.azimuth for c in net.cells], seed=int(seed))
+    fp = pn.plan_frequencies(lb, nch, anneal_steps=steps, seed=int(seed))
+    sector = np.array([k % nch for k in range(net.n_cells)])
+    cases = dict(reuse1=lb, plan=dataclasses.replace(lb, network=fp.network),
+                 sector=dataclasses.replace(lb, network=pn._with_channels(net, sector, 20e6)))
+    sinr = {}
+    for k, v in cases.items():
+        s = v.sinr_db()
+        sinr[k] = dict(cdf=dict(zip(("x", "y"), _cdf(s, 40))), p5=round(float(np.percentile(s, 5)), 2),
+                       p50=round(float(np.median(s)), 2), score=round(float(np.log2(10 ** (s / 10)).sum()), 1))
+    cells = [dict(x=round(float(c.position[0] + 60 * np.cos(np.radians(c.azimuth))), 1),
+                  y=round(float(c.position[1] + 60 * np.sin(np.radians(c.azimuth))), 1),
+                  ch=int(fp.channel[k]), pci=int(pci.pci[k])) for k, c in enumerate(net.cells)]
+    edges = [[int(i), int(j)] for i, j in zip(*np.nonzero(np.triu(nb.adjacency | nb.adjacency.T, 1)))]
+    out = dict(version=propagon.__version__, system_version=ps.__version__, cells=cells, edges=edges,
+               neighbours=nb.summary(), pci=dict(plan=pci.conflicts, random=pci.random_conflicts),
+               sinr=sinr, channels=nch, steps=steps, history=_f(fp.history[:: max(1, len(fp.history) // 200)], 1))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def carrier_check(mode="ca", share=1.0, joint="joint", per_cell=4, slots=60, seed=1):
+    """Carrier aggregation (3.5 GHz + 2.1 GHz on a 21-cell urban micro
+    network) against one carrier, or dual connectivity (2.1 GHz macro + 3.5
+    GHz small cells) against the better single layer."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import carriers as ck
+    per = int(max(2, min(int(per_cell), 8)))
+    slots = int(max(20, min(int(slots), 200)))
+    out = dict(version=propagon.__version__, system_version=ps.__version__, mode=mode, slots=slots)
+    if mode == "ca":
+        net = ps.Network.hexagonal(isd=200, n_rings=1, sectors=3, h_bs=10, scenario="UMi", fc=3.5e9,
+                                   bandwidth=20e6, power_dbm=44)
+        ues = net.drop_ues(per_cell=per, seed=int(seed))
+        cars = [dict(fc=3.5e9), dict(fc=2.1e9)]
+        lbs = [ps.link_budget(n, ues, seed=int(seed)) for n in ck.carrier_networks(net, cars)]
+        one = ck.carrier_aggregation(net, ues, cars[:1], n_slots=slots, seed=int(seed), lbs=lbs[:1])
+        two = ck.carrier_aggregation(net, ues, cars, ca_share=float(share), joint=joint == "joint",
+                                     n_slots=slots, seed=int(seed), lbs=lbs)
+        a, b = one.throughput_bps / 1e6, two.throughput_bps / 1e6
+        out.update(single=one.summary(), ca=two.summary(), share=float(share), joint=joint,
+                   cdf_a=dict(zip(("x", "y"), _cdf(a, 40))), cdf_b=dict(zip(("x", "y"), _cdf(b, 40))),
+                   cdf_legacy=dict(zip(("x", "y"), _cdf(b[~two.capable], 40))) if (~two.capable).any() else None,
+                   cdf_capable=dict(zip(("x", "y"), _cdf(b[two.capable], 40))) if two.capable.any() else None,
+                   scatter=dict(x=_f(a, 2), y=_f(b, 2), ca=[bool(c) for c in two.capable]))
+    else:
+        mac = ps.Network.hexagonal(isd=500, n_rings=1, sectors=3, fc=2.1e9, scenario="UMa")
+        scn = mac.add_small_cells(per_cell=2, fc=3.5e9, power_dbm=30, seed=int(seed))
+        small = ps.Network([c for c in scn.cells if c.layer == "micro"], mac.area, mac.wrap, mac.ue_rule)
+        ues = mac.drop_ues(per_cell=per, seed=int(seed) + 1)
+        dc = ck.dual_connectivity(mac, small, ues, n_slots=slots, seed=int(seed))
+        sb = ck.split_bearer(dc.mcg, dc.scg, 4e6, 5.0)
+        out.update(summary=dc.summary(), info=dc.info,
+                   cdf_mcg=dict(zip(("x", "y"), _cdf(dc.mcg / 1e6, 40))),
+                   cdf_best=dict(zip(("x", "y"), _cdf(dc.best_layer / 1e6, 40))),
+                   cdf_dc=dict(zip(("x", "y"), _cdf(dc.dc / 1e6, 40))),
+                   split=dict(x=_f(dc.sinr_scg_db - dc.sinr_mcg_db, 2), y=_f(sb["split"], 3)),
+                   gain_p50=round(float(np.median(sb["gain"])), 3))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def sidelink_check(density=0.5, period=50, duration=3, seed=1):
+    """NR V2X Mode 2 broadcast on the TR 37.885 highway: PRR against
+    distance for sensing-based and random resource selection."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import sidelink as sl
+    act = float(max(0.1, min(float(density), 1.0)))
+    per = int(period) if int(period) in (20, 50, 100) else 50
+    dur = float(max(1.5, min(float(duration), 6.0)))
+    out = dict(version=propagon.__version__, system_version=ps.__version__, active=act, period=per, duration=dur)
+    for sch in ("sensing", "random"):
+        cfg = sl.SidelinkConfig(scheme=sch, active_share=act, period_ms=per, pdb_ms=per)
+        r = sl.simulate_sidelink(cfg, duration_s=dur, warmup_s=1.0, seed=int(seed))
+        out[sch] = dict(prr=_f(r.prr, 4), summary=r.summary())
+        out["edges"] = _f(r.edges[:-1] + 10, 1)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def mec_check(rate=2.0, kbits=200, server_ghz=20, backhaul=2, seed=1):
+    """Edge computing on a 21-cell urban micro network: task latency of local
+    computing, offloading everything and the best-response plan."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system import mec as me
+    net = ps.Network.hexagonal(isd=200, n_rings=1, sectors=3, h_bs=10, scenario="UMi", fc=3.5e9,
+                               bandwidth=100e6, power_dbm=44)
+    lb = ps.link_budget(net, net.drop_ues(per_cell=5, seed=int(seed)), seed=int(seed))
+    tk = me.Tasks(rate_hz=float(max(0.2, min(float(rate), 10.0))), bits=1e3 * float(max(10, min(float(kbits), 2000))),
+                  f_server_hz=1e9 * float(max(1, min(float(server_ghz), 100))),
+                  backhaul_ms=float(max(0, min(float(backhaul), 50))))
+    plan = me.plan_offloading(lb, tk)
+    out = dict(version=propagon.__version__, system_version=ps.__version__, users=int(lb.n_ues), policies={})
+    for name, o in (("Local", "local"), ("All to the edge", "edge"), ("Best response", plan.offload)):
+        res = me.simulate_offloading(lb, tk, o, duration_s=20.0, seed=int(seed) + 1)
+        out["policies"][name] = dict(res.summary(), cdf=dict(zip(("x", "y"), _cdf(res.latency_s * 1e3, 40))))
+    out["plan"] = dict(plan.info, rounds=plan.rounds)
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)

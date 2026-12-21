@@ -471,7 +471,13 @@ class BatchedSimulation:
     RBG at the cell's power per PRB) or ``"fair"`` (the cell's power split
     among its scheduled users by :func:`fair_power_allocation` with
     ``fairness`` alpha; the CSI SINR of each user sets its gain). ``record``:
-    keep per-slot traces. The other arguments are those of
+    keep per-slot traces. ``carriers=True``: the batch items are component
+    carriers of one network serving the same users (carrier aggregation,
+    :mod:`propagon.system.carriers`): the proportional-fair metric of every
+    carrier divides by the user's throughput summed over all carriers, so
+    the scheduler is joint across carriers. ``active`` (B, U) bool: users that
+    may be scheduled on each batch item (for example the CA-capable users on
+    secondary carriers). The other arguments are those of
     :class:`SystemSimulation` (DL, full buffer) and mean the same."""
 
     lbs: list
@@ -489,6 +495,8 @@ class BatchedSimulation:
     pf_window: float = 100.0
     seed: int | None = 0
     sim_kw: dict = field(default_factory=dict)
+    carriers: bool = False
+    active: np.ndarray | None = None
 
     # ------------------------------------------------------------------ #
     def _setup(self):
@@ -670,6 +678,7 @@ class BatchedSimulation:
         h_nprb = o.zeros((B, U, P), "i")
         h_acc = o.zeros((B, U, P, S))
         beta = 1.0 / float(self.pf_window)
+        act_u = None if self.active is None else a(np.broadcast_to(np.asarray(self.active, bool), (B, U)).copy(), "b")
         pf_a, pf_b = dict(pf=(1.0, 1.0), mr=(1.0, 0.0), rr=(0.0, 0.0))[_sched_key(self.scheduler)]
         rbg_prb_f = a(self.sims[0].rbg_prb)
         rec = {k: [] for k in ("mcs", "eff_db", "ack", "bits", "scheduled", "n_prb", "grid")} if self.record else None
@@ -728,12 +737,15 @@ class BatchedSimulation:
             # ---- new transmissions: scheduler per RBG ----
             free_p = ~h_act                                                       # (B, U, P)
             can = o.any(free_p, -1)                                               # a free HARQ process
+            if act_u is not None:
+                can = can & act_u
             rate = self._rate_est(rb_db + olla[..., None])                         # (B, U, K)
             if pf_a == 0.0:                                                       # round robin: longest wait
                 prio = -(last * (U + 1) + uidx)                                   # smaller last, then user
                 metric = xp.where(rate > 0, prio[..., None] + 0 * rate, o.full(rate.shape, -np.inf))
             else:
-                metric = rate ** pf_a / o.clip(avg, 1e-9, None)[..., None] ** pf_b
+                avg_pf = avg.sum(0)[None] + 0 * avg if self.carriers else avg
+                metric = rate ** pf_a / o.clip(avg_pf, 1e-9, None)[..., None] ** pf_b
                 metric = xp.where(rate > 0, metric, o.full(rate.shape, -np.inf))
             metric = xp.where(can[..., None], metric, o.full(metric.shape, -np.inf))
             mc = xp.where(self.member[..., None], metric[:, None], o.full((B, C, U, K), -np.inf))

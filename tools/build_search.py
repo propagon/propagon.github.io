@@ -35,14 +35,14 @@ SYSTEM_DEMOS = {
     "kpis": ["kpi-demo"], "calibration": ["calibration-demo"], "mobility": ["mobility-demo"],
     "mimo": ["mimo-demo", "cellfree-demo"], "duplex": ["duplex-demo"],
     "ntn-isac": ["sensing-demo", "satellite-demo"], "energy": ["energy-demo", "beam-demo"],
-    "scale": ["scale-demo"], "twin": ["twin-demo"], "imt2030": ["imt2030-demo", "ns3-demo"], "gpu-rt": ["rtnet-demo", "batched-demo"],
+    "scale": ["scale-demo"], "twin": ["twin-demo"], "imt2030": ["imt2030-demo", "ns3-demo"], "gpu-rt": ["rtnet-demo", "batched-demo"], "ran": ["ppp-demo", "plan-demo", "carrier-demo", "v2x-demo", "mec-demo"],
 }
 SYSTEM_EXAMPLES = {
     "layouts": ["01_layouts"], "traffic": ["02_users_traffic"], "scheduling": ["03_scheduling"],
     "kpis": ["04_kpis"], "calibration": ["05_calibration"], "mobility": ["06_mobility"],
     "mimo": ["07_mimo"], "duplex": ["08_duplex"], "ntn-isac": ["09_sensing", "10_satellite"],
     "energy": ["11_energy", "12_ai_ran"], "scale": ["13_scale"], "twin": ["14_twin"],
-    "imt2030": ["15_imt2030", "16_ns3"], "gpu-rt": ["17_gpu_rt"],
+    "imt2030": ["15_imt2030", "16_ns3"], "gpu-rt": ["17_gpu_rt"], "ran": ["18_planning_ran"],
 }
 # Propagon Link modules in page order: (demo anchor on /link/, docs heading id, example script)
 LINK_MODULES = [("ofdm", "docs", "01_modulation_ofdm"), ("coding", "use-coding", "02_coding"),

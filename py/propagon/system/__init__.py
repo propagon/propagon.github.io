@@ -171,6 +171,18 @@ control (:func:`fair_power_allocation`), differentiable expected goodput and
 network utilities (:func:`expected_goodput`, :func:`network_utility`,
 :func:`coverage_utility`) and base-station placement by gradient ascent
 through the ray tracer (:func:`optimize_sites`).
+
+System 3.2 (network planning and more RAN; roadmap Phase 3):
+:mod:`propagon.system.stochastic` gives Poisson (stochastic-geometry)
+networks on a torus and the closed-form coverage of the PPP downlink
+(single tier, noise, shadowing, multi-tier) checked by Monte Carlo;
+:mod:`propagon.system.planning` neighbour relations, PCI, frequency and
+capacity planning on any link budget (stochastic or ray-traced);
+:mod:`propagon.system.carriers` carrier aggregation with joint scheduling
+and dual connectivity with a split bearer; :mod:`propagon.system.sidelink`
+NR V2X Mode 2 sensing-based resource selection on the TR 37.885 highway;
+:mod:`propagon.system.mec` edge-computing offloading over the network's
+uplink.
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -243,4 +255,11 @@ from . import batched  # noqa: F401
 from .batched import (BatchedResult, BatchedSimulation, SiteOptimization, coverage_utility,  # noqa: F401
                       expected_goodput, fair_power_allocation, network_utility, optimize_sites)
 
-__version__ = "3.1.0"
+from . import stochastic, planning, carriers, sidelink, mec  # noqa: F401,E402
+from .stochastic import poisson_network, poisson_users, ppp_coverage, ppp_coverage_mc  # noqa: F401,E402
+from .planning import capacity_plan, neighbour_relations, plan_frequencies, plan_pci  # noqa: F401,E402
+from .carriers import carrier_aggregation, dual_connectivity, split_bearer  # noqa: F401,E402
+from .sidelink import SidelinkConfig, simulate_sidelink  # noqa: F401,E402
+from .mec import Tasks, plan_offloading, simulate_offloading  # noqa: F401,E402
+
+__version__ = "3.2.0"
