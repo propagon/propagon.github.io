@@ -1,0 +1,47 @@
+<p>Version 2.11 turns a stored scenario into channels for any antenna arrays, orientations, OFDM numerology and bandwidth, without tracing again. The settings live in a parameter file, and nothing is random: the same scenario and parameters always give the same channels.</p>
+<pre><code>from propagon import atlas
+
+sc = atlas.load("my-city.pgs")
+ds = atlas.generate(sc, "params.toml")       # or a dict, see below
+ds.H.shape        # (n_tx, n_rx, rx ports, tx ports, subcarriers)
+ds.los, ds.gain_db, ds.delay_spread, ds.aoa, ds.zoa   # per link
+ds.save("my-dataset.npz")</code></pre>
+<pre data-lang="toml"><code>[scenario]
+tx_set = "bs"
+rx_set = "grid"
+carrier = 28e9            # one of the stored carriers
+tx_index = [0]            # or "all"
+rx_index = "all"          # or a list, or {start = 0, stop = 1000, step = 2}
+
+[tx_array]                # propagon.AntennaArray keywords, or kind = "3gpp-mmw" for arrayant.generate
+rows = 4
+cols = 8
+polarization = "X"
+element = "3gpp"
+orientation = [0, 10, 0]  # bearing, downtilt, slant in degrees; "stored" or "toward_center"
+
+[rx_array]
+rows = 1
+cols = 2
+
+[ofdm]
+subcarriers = 64
+spacing = 120e3           # or bandwidth = 100e6
+selected = "all"          # or a list of subcarrier indices
+excess_delay = true       # time reference at the first path of each link
+
+[output]
+kind = "ofdm"             # "ofdm", "cir" (band-limited taps) or "paths"
+taps = 32
+dtype = "complex64"
+
+[paths]                   # optional filters, see Dataset tools
+max_order = 2
+kinds = ["LOS", "reflection", "diffraction"]</code></pre>
+<ul>
+  <li><strong>Exact.</strong> Every path gets the antenna field patterns, the array phases of both ends, the 2 by 2 polarization matrix and its carrier phase, exactly as <code>Paths.to_channel</code> does. A generated channel equals the channel of a fresh trace to about one part in a hundred million (<code>tests/test_atlas.py</code>).</li>
+  <li><strong>Any array.</strong> Uniform planar arrays with any element pattern and polarization from <a href="../antennas/">Antennas</a>, any array from the <a href="../antenna-toolbox/">antenna toolbox</a>, sub-array ports with electrical tilt, and a different orientation per base station or per user.</li>
+  <li><strong>Outputs.</strong> <code>"ofdm"</code> gives the frequency response on the chosen subcarriers. <code>"cir"</code> gives a band-limited tapped delay line at the system bandwidth. <code>"paths"</code> keeps only the per-link summaries and paths.</li>
+  <li><strong>Fast.</strong> Paths of many links are computed together, in chunks that bound memory.</li>
+</ul>
+<p>The channels hold only what the ray tracer found. For stochastic clusters on top of the map, near-field arrays or RIS, use <a href="../hybrid/">Hybrid channels</a>, <a href="../near-field/">Near field</a> and <a href="../ris/">RIS</a> on the paths from <code>sc.paths(...)</code>.</p>
