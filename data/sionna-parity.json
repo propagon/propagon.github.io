@@ -1,0 +1,735 @@
+{
+ "intro": "<p>Phase 1 of the <a href=\"../../#next\">release plan</a> was to do everything NVIDIA Sionna does. This page lists every feature of Sionna 2.2.1 (December 2026) in its three parts, ray tracing (Sionna RT), the physical layer (Sionna PHY) and system level (Sionna SYS), with the Propagon release that covers it and how the two tools were compared. The features come from Sionna's public source code. Each comparison ran both tools on the same inputs on the same 4-core CPU; there is no GPU here, so no GPU timings are claimed. The scripts and results are in the simulator repository (<code>tools/compare_sionna_*.py</code>, <code>docs/*.json</code>), and the table itself is <a href=\"https://github.com/propagon/propagon.github.io/blob/main/data/sionna-parity.json\">data/sionna-parity.json</a>.</p>",
+ "outro": "<p>Rows marked <i>goes further</i> are where Propagon covers more than Sionna: the 3GPP and ITU channel models of the core, the 5G NR procedures and conformance tests of Propagon Link, the IMT-2020 and IMT-2030 evaluations of Propagon System, and the extras listed in each row. See the <a href=\"../quadriga/\">QuaDRiGa guide</a> for the other parity check.</p>\n<p style=\"font-size:14px;color:var(--mute)\">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for these comparisons, and no Sionna code is used in Propagon.</p>",
+ "parts": [
+  {
+   "id": "rt",
+   "title": "Ray tracing (Sionna RT)",
+   "about": "Releases v2.4 to v2.9 of Propagon, built on the ray tracer of v1.10 to v1.12.",
+   "rows": [
+    {
+     "feature": "Scene files",
+     "sionna": "Mitsuba XML scenes with PLY meshes, built-in example scenes (Munich, Etoile, Florence, street canyons).",
+     "propagon": "<code>pg.load_scene</code> and <code>save_scene</code> read and write Mitsuba XML, so Sionna's own scenes open directly, plus glTF (.gltf, .glb), OpenStreetMap cities and terrain.",
+     "status": "ahead",
+     "release": "v2.9 (OSM v1.1, terrain v1.11)",
+     "check": "Sionna's Munich scene: 231 of its 232 paths, total gain 0.03 dB apart (median). Street canyon with cars: 711 of 716, 0.01 dB. A Propagon city read by Sionna: all 753 paths, 0.0004 dB.",
+     "links": [
+      [
+       "Docs",
+       "docs/scene-files/"
+      ],
+      [
+       "Demo",
+       "demos/#scenes3d"
+      ]
+     ]
+    },
+    {
+     "feature": "Scene editing and moving objects",
+     "sionna": "Add, remove, move and turn objects, change their material, give them a velocity.",
+     "propagon": "<code>SceneObject</code> with cars, vans, buses, trucks, drones and any mesh; <code>add_object</code>, <code>remove</code>, <code>edit</code>, <code>set_material</code>, <code>step</code>, <code>trace_series</code>.",
+     "status": "same",
+     "release": "v2.6",
+     "check": "Doppler shift of 522 shared paths in a grid with 24 vehicles: 0.0005 Hz apart (median).",
+     "links": [
+      [
+       "Docs",
+       "docs/moving-scenes/"
+      ],
+      [
+       "Demo",
+       "demos/#moving"
+      ]
+     ]
+    },
+    {
+     "feature": "Radio materials",
+     "sionna": "ITU-R P.2040 materials, custom permittivity and conductivity, thickness, scattering and cross-polarization coefficients.",
+     "propagon": "The ITU-R P.2040 and P.527 materials, custom and frequency-dependent materials, thin slabs and layered walls, roughness, scattering and cross polarization.",
+     "status": "ahead",
+     "release": "v1.11, v2.5",
+     "check": "Through-wall paths: 0.005 dB apart per path.",
+     "links": [
+      [
+       "Materials",
+       "docs/terrain/"
+      ],
+      [
+       "Interaction physics",
+       "docs/interaction-physics/"
+      ]
+     ]
+    },
+    {
+     "feature": "Absorbing material",
+     "sionna": "A perfect absorber that ends every path that hits it and casts a radio shadow.",
+     "propagon": "Not yet.",
+     "status": "missing",
+     "release": "Planned",
+     "check": "",
+     "note": "Sionna has a perfect-absorber material. Propagon can only approximate it with a very lossy material, which still reflects a little.",
+     "links": []
+    },
+    {
+     "feature": "Path types",
+     "sionna": "Line of sight, specular reflection, refraction, diffuse scattering and edge diffraction, and paths that mix them.",
+     "propagon": "All of them, with any number of reflections, up to <code>max_transmissions</code> walls, UTD diffraction on any mesh edge, and mixed paths (R-D, D-R, R-D-R, R-S, S-R, R-S-R).",
+     "status": "same",
+     "release": "v1.10, v2.4, v2.5, v2.9",
+     "check": "Shared scenes: 1,394 of 1,395 paths, received power 0.001 dB apart (median). Diffraction on metal 0.02 dB apart, except near grazing incidence, where Propagon matches the exact wedge solution. On concrete wedges the tools use different published lossy-wedge models and differ by 1.7 to 5.6 dB.",
+     "links": [
+      [
+       "Docs",
+       "docs/interaction-physics/"
+      ],
+      [
+       "Demo",
+       "demos/#interactions"
+      ]
+     ]
+    },
+    {
+     "feature": "Scattering patterns",
+     "sionna": "Lambertian, directive and backscattering patterns with a cross-polarization share.",
+     "propagon": "The same three patterns, per material, with the cross-polarization share.",
+     "status": "same",
+     "release": "v2.5",
+     "check": "Same pattern formulas; scattered paths are random, so they are compared through their statistics, not path by path.",
+     "links": [
+      [
+       "Docs",
+       "docs/interaction-physics/"
+      ]
+     ]
+    },
+    {
+     "feature": "Speed of the ray tracer",
+     "sionna": "Shoot-and-bounce on Mitsuba and Dr.Jit, on GPU or CPU.",
+     "propagon": "A BVH engine on NumPy, PyTorch (CUDA, Apple MPS, CPU) or CuPy, many transmitters in one call.",
+     "status": "partial",
+     "release": "v2.4",
+     "check": "On the same CPU: street canyon with cars, Propagon 0.2 s, Sionna 3.9 s. 5,760-triangle scene, Propagon 6.3 s, Sionna 3.5 s. Mixed diffraction paths, Propagon 27 s, Sionna 15 s.",
+     "note": "Sionna is faster on large scenes and on mixed diffraction paths. GPU speed has not been measured here.",
+     "links": [
+      [
+       "Docs",
+       "docs/gpu-ray-tracing/"
+      ],
+      [
+       "Demo",
+       "demos/#rtengine"
+      ]
+     ]
+    },
+    {
+     "feature": "Channels from paths",
+     "sionna": "Channel impulse response, taps, OFDM frequency response, Doppler and time evolution.",
+     "propagon": "<code>Paths.to_channel</code> for any array, orientation, OFDM grid and time, each path turned by its own Doppler shift.",
+     "status": "same",
+     "release": "v1.10, v2.6",
+     "check": "Doppler of every path matches its change in length between two traces to a few millihertz.",
+     "links": [
+      [
+       "Docs",
+       "docs/ray-tracing/"
+      ]
+     ]
+    },
+    {
+     "feature": "Antennas and arrays",
+     "sionna": "Isotropic, dipole, half-wave dipole and TR 38.901 patterns, polarized patterns, planar arrays.",
+     "propagon": "All of them, plus the QuaDRiGa-style antenna toolbox: measured patterns, any element positions and couplings, combining and rotating arrays.",
+     "status": "ahead",
+     "release": "v0.3, v1.6",
+     "check": "Patterns follow the same TR 38.901 formulas; ray-traced gains through planar arrays match (see radio maps).",
+     "links": [
+      [
+       "Antennas",
+       "docs/antennas/"
+      ],
+      [
+       "Antenna toolbox",
+       "docs/antenna-toolbox/"
+      ]
+     ]
+    },
+    {
+     "feature": "Radio maps",
+     "sionna": "Maps on planes and on meshes, precoded transmitters, path gain, received power and SINR, best transmitter, sampling users from a map.",
+     "propagon": "All of them, plus facades floor by floor, roofs, routes, beam sweeps with the best beam per point, and receive patterns.",
+     "status": "partial",
+     "release": "v2.7",
+     "check": "Shared 400 m map: cell means 0.07 dB apart (median), 0.09 dB with a 4 by 4 precoded array.",
+     "note": "Sionna computes radio maps much faster: 0.5 s against 4 to 31 s for Propagon on the same map. A faster map mode is planned.",
+     "links": [
+      [
+       "Docs",
+       "docs/radio-maps/"
+      ],
+      [
+       "Demo",
+       "demos/#radiomaps"
+      ]
+     ]
+    },
+    {
+     "feature": "Gradients through the ray tracer",
+     "sionna": "Differentiable ray tracing with Dr.Jit for positions, orientations and materials.",
+     "propagon": "<code>DiffTracer</code> in PyTorch through every path kind: positions, velocities, object poses, materials, scattering, antennas, precoders and radio maps.",
+     "status": "same",
+     "release": "v2.8",
+     "check": "Gradients agree to 3e-5 with reflections and 1.4e-4 through walls (normalised RMS, the single-precision limit of Sionna). Propagon 2.8 s, Sionna 38.5 s.",
+     "links": [
+      [
+       "Docs",
+       "docs/gradients/"
+      ],
+      [
+       "Demo",
+       "demos/#gradients"
+      ]
+     ]
+    },
+    {
+     "feature": "Radar cross section and sensing targets",
+     "sionna": "Point targets with a constant cross section and the TR 38.901 target models as scattering points.",
+     "propagon": "The same, plus physical-optics cross sections of any mesh (polarimetric, bistatic, near field) and echoes through the scene with range and Doppler.",
+     "status": "ahead",
+     "release": "v2.9 (TR 38.901 ISAC v0.9)",
+     "check": "Point target: all 161 echoes, at most 0.02 dB apart. TR 38.901 vehicle with five points: 767 of 769 echoes, at most 0.16 dB. Propagon 2.5 to 3 times faster.",
+     "links": [
+      [
+       "Docs",
+       "docs/radar/"
+      ],
+      [
+       "Demo",
+       "demos/#radar"
+      ]
+     ]
+    },
+    {
+     "feature": "Interactive 3D preview",
+     "sionna": "A 3D preview of the scene, paths and radio maps in notebooks.",
+     "propagon": "<code>pg.show</code>: WebGL view in Jupyter, VS Code and Colab, and a standalone page to share.",
+     "status": "same",
+     "release": "v2.9",
+     "check": "Same content: scene, paths by type, radio maps, devices.",
+     "links": [
+      [
+       "Docs",
+       "docs/scene-files/"
+      ],
+      [
+       "Demo",
+       "demos/#scenes3d"
+      ]
+     ]
+    },
+    {
+     "feature": "Rendered images",
+     "sionna": "Photo-realistic images and videos of scenes from a camera, with paths and radio maps.",
+     "propagon": "Not yet.",
+     "status": "missing",
+     "release": "Planned with the online viewer of the scenario library",
+     "check": "",
+     "note": "Sionna can render photo-realistic images from a camera. Propagon draws an interactive view in the browser only.",
+     "links": [
+      [
+       "Roadmap",
+       "#next"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "phy",
+   "title": "Physical layer (Sionna PHY)",
+   "about": "Propagon Link, versions 0.1 to 3.4. Link 3.1 added a PyTorch engine with the same interface as the NumPy blocks, so every block is batched and differentiable.",
+   "rows": [
+    {
+     "feature": "PyTorch, autograd and batching",
+     "sionna": "Every block in PyTorch, differentiable, on GPU or CPU.",
+     "propagon": "<code>propagon.link.engine</code>: every link block in PyTorch with the NumPy interface, plus the NumPy blocks.",
+     "status": "same",
+     "release": "Link 3.1",
+     "check": "Every engine block equals the NumPy block. 256 LDPC blocks (k = 8448, 20 iterations): Sionna 15.8 s, Propagon 1.3 s flooding and 0.73 s layered.",
+     "links": [
+      [
+       "Demo",
+       "link/#pt"
+      ],
+      [
+       "Guide",
+       "link/#use-pt"
+      ]
+     ]
+    },
+    {
+     "feature": "Mapping and demapping",
+     "sionna": "QAM, PAM and custom constellations, mapper, APP and max-log demappers, priors, symbol demapper.",
+     "propagon": "All of them, up to 1024-QAM, with the 3GPP bit labels.",
+     "status": "same",
+     "release": "Link 0.1, 3.1",
+     "check": "Symbols identical; LLRs 4e-16 apart.",
+     "links": [
+      [
+       "Demo",
+       "link/#ofdm"
+      ]
+     ]
+    },
+    {
+     "feature": "Trainable constellations and end-to-end learning",
+     "sionna": "Trainable constellation points, autoencoders, probabilistic shaping.",
+     "propagon": "Geometric and probabilistic shaping and end-to-end training, also with reinforcement learning when the channel has no gradient.",
+     "status": "same",
+     "release": "Link 3.4",
+     "review": true,
+     "check": "Probabilistic shaping of 64-QAM gains 0.18 bit at 12 dB.",
+     "links": [
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "CRC, scrambling and interleaving",
+     "sionna": "5G CRCs, scramblers, random, row-column and turbo interleavers.",
+     "propagon": "All 5G CRCs and scramblers and the same interleavers.",
+     "status": "same",
+     "release": "Link 0.2, 3.2",
+     "check": "Turbo and convolutional codewords bit-exact, which needs identical interleavers.",
+     "links": [
+      [
+       "Demo",
+       "link/#coding"
+      ],
+      [
+       "Guide",
+       "link/#use-coding"
+      ]
+     ]
+    },
+    {
+     "feature": "5G LDPC and belief propagation",
+     "sionna": "5G LDPC encoder and decoder, any parity-check matrix, min-sum and sum-product, weighted BP, EXIT charts.",
+     "propagon": "All of them, plus layered decoding and the full 5G rate matching and HARQ.",
+     "status": "ahead",
+     "release": "Link 0.2, 3.1, 3.2",
+     "check": "Codewords of 6 codes bit-exact. Same block error rates with flooding; layered decoding at least 0.25 dB better. EXIT curves 4e-6 apart. Weighted BP on BCH (63, 45) lowers BLER from 0.013 to 0.0067.",
+     "links": [
+      [
+       "Demo",
+       "link/#fc"
+      ],
+      [
+       "Guide",
+       "link/#use-fc"
+      ]
+     ]
+    },
+    {
+     "feature": "Polar and Reed-Muller codes",
+     "sionna": "5G polar encoder, SC, SCL and BP decoders, Reed-Muller codes.",
+     "propagon": "All of them, with CRC-aided list decoding and the 5G DCI and UCI chains.",
+     "status": "same",
+     "release": "Link 0.2, 3.2",
+     "check": "Polar BP gives the same block error rate.",
+     "links": [
+      [
+       "Demo",
+       "link/#coding"
+      ]
+     ]
+    },
+    {
+     "feature": "Convolutional and turbo codes",
+     "sionna": "Convolutional encoder, Viterbi and BCJR decoders, LTE turbo code.",
+     "propagon": "The same codes and decoders.",
+     "status": "same",
+     "release": "Link 3.2",
+     "check": "Codewords bit-exact, Viterbi, BCJR and turbo decisions identical. Turbo k = 6144, 32 blocks: Sionna 8.3 s, Propagon 4.1 s.",
+     "links": [
+      [
+       "Demo",
+       "link/#fc"
+      ]
+     ]
+    },
+    {
+     "feature": "Linear codes and ordered-statistics decoding",
+     "sionna": "Any linear block code from a generator or parity-check matrix, OSD.",
+     "propagon": "The same.",
+     "status": "same",
+     "release": "Link 3.2",
+     "check": "OSD decisions identical on BCH (63, 45).",
+     "links": [
+      [
+       "Demo",
+       "link/#fc"
+      ]
+     ]
+    },
+    {
+     "feature": "OFDM and channel estimation",
+     "sionna": "Resource grid, modulator, pilot patterns, LS and LMMSE estimation, nearest, linear and LMMSE interpolation.",
+     "propagon": "All of them, plus the 5G DM-RS, PT-RS, CSI-RS and SRS of TS 38.211.",
+     "status": "ahead",
+     "release": "Link 0.1, 0.3, 0.4, 3.3",
+     "review": true,
+     "check": "LMMSE interpolation NMSE identical (-11.7, -18.9 and -27.5 dB at 0, 10 and 20 dB).",
+     "links": [
+      [
+       "Reference signals",
+       "link/#rs"
+      ],
+      [
+       "Receivers",
+       "link/#rx"
+      ],
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "MIMO detection",
+     "sionna": "LMMSE, ZF and MF equalizers, K-best, maximum likelihood, EP and MMSE-PIC detectors.",
+     "propagon": "All of them.",
+     "status": "same",
+     "release": "Link 0.4, 3.3",
+     "review": true,
+     "check": "EP LLRs 2e-6 apart (relative), MMSE-PIC 4e-12, maximum likelihood 3e-14.",
+     "links": [
+      [
+       "Demo",
+       "link/#rx"
+      ],
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "Iterative detection and decoding",
+     "sionna": "Iterative detection and decoding with soft feedback.",
+     "propagon": "The same, plus superimposed pilots.",
+     "status": "ahead",
+     "release": "Link 3.3",
+     "review": true,
+     "check": "Same gain per iteration; Propagon reaches a lower block error rate because its decoder is layered.",
+     "links": [
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "Precoding and beams",
+     "sionna": "ZF, RZF and conjugate beamforming precoders, DFT grids of beams, stream management.",
+     "propagon": "All of them, plus the 3GPP Type I, Type II and enhanced Type II codebooks, CSI reports, SSB beam sweeps and hybrid beamforming.",
+     "status": "ahead",
+     "release": "Link 1.1, 1.2",
+     "check": "Same formulas; the 3GPP codebooks are not in Sionna.",
+     "links": [
+      [
+       "Precoding",
+       "link/#pc"
+      ],
+      [
+       "Beam management",
+       "link/#bm"
+      ]
+     ]
+    },
+    {
+     "feature": "5G NR transmitter and receiver",
+     "sionna": "PUSCH transmitter and receiver, transport blocks, DM-RS, layer mapping, MCS and TBS tables.",
+     "propagon": "PUSCH and PDSCH with HARQ, cell search and SSB, link adaptation, and the TS 38.104 conformance tests.",
+     "status": "ahead",
+     "release": "Link 0.2 to 1.3",
+     "check": "All 94 TS 38.104 PUSCH requirements met, with 1.7 to 4.2 dB margin.",
+     "links": [
+      [
+       "Demo",
+       "link/#val"
+      ],
+      [
+       "Guide",
+       "link/#use-val"
+      ]
+     ]
+    },
+    {
+     "feature": "Wireless channel models",
+     "sionna": "AWGN, Rayleigh and flat fading, spatial correlation, TR 38.901 TDL, CDL, UMa, UMi, RMa, InH and InF, blockage, spatial consistency.",
+     "propagon": "All of them, plus Release 19 (7 to 24 GHz) and SMa, sub-THz, near field, RIS, satellites, and QuaDRiGa's features.",
+     "status": "ahead",
+     "release": "v0.3 to v1.9",
+     "check": "Checked against the TR 38.901 calibration results of 3GPP rather than against Sionna.",
+     "links": [
+      [
+       "Scenarios",
+       "docs/scenarios/"
+      ],
+      [
+       "Calibration",
+       "docs/calibration/"
+      ]
+     ]
+    },
+    {
+     "feature": "Channels from datasets",
+     "sionna": "Use stored channel impulse responses as a channel model.",
+     "propagon": "Datasets of channels and paths, loaded back as channels, with PyTorch loaders.",
+     "status": "same",
+     "release": "v2.1",
+     "check": "Same idea; not compared numerically.",
+     "links": [
+      [
+       "Docs",
+       "docs/ai-datasets/"
+      ]
+     ]
+    },
+    {
+     "feature": "Binary channels",
+     "sionna": "Binary symmetric, erasure, Z and memoryless channels.",
+     "propagon": "The same four.",
+     "status": "same",
+     "release": "Link 3.4",
+     "review": true,
+     "check": "LLR values identical.",
+     "links": [
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "Optical fibre",
+     "sionna": "Split-step Fourier fibre with dispersion, Kerr effect and Raman noise, EDFA amplifiers.",
+     "propagon": "The same, plus learned digital back-propagation.",
+     "status": "ahead",
+     "release": "Link 3.4",
+     "review": true,
+     "check": "Fixed-step fibre 4e-15 apart; the adaptive step size differs by 1.7 %. Learned back-propagation with 1 step per span equals classic back-propagation with 2.",
+     "links": [
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "Pulse shaping and spectra",
+     "sionna": "Raised-cosine, root-raised-cosine and sinc filters, windows, up and down sampling, power spectral density, ACLR.",
+     "propagon": "The same.",
+     "status": "same",
+     "release": "Link 3.4",
+     "review": true,
+     "check": "Filter taps 2e-8 apart, ACLR 1e-7 (relative).",
+     "links": [
+      [
+       "Pull request",
+       "https://github.com/propagon/propagon/pull/47"
+      ]
+     ]
+    },
+    {
+     "feature": "Sensing utilities",
+     "sionna": "Steering vectors and angle-delay-Doppler spectra.",
+     "propagon": "The same, plus sensing waveforms (OFDM radar, OTFS, AFDM) and the TR 38.901 sensing channel.",
+     "status": "ahead",
+     "release": "Link 2.2, v0.9",
+     "check": "Same formulas; the waveforms are not in Sionna.",
+     "links": [
+      [
+       "Sensing demo",
+       "link/#sn"
+      ],
+      [
+       "ISAC docs",
+       "docs/isac/"
+      ]
+     ]
+    },
+    {
+     "feature": "Neural receivers",
+     "sionna": "Tutorials on neural receivers trained end to end.",
+     "propagon": "Neural receivers in the library (also trainable with the PyTorch engine).",
+     "status": "same",
+     "release": "Link 2.3",
+     "check": "Not compared: Sionna has these as tutorials, not as blocks.",
+     "links": [
+      [
+       "Demo",
+       "link/#nx"
+      ]
+     ]
+    },
+    {
+     "feature": "Error-rate simulation",
+     "sionna": "Monte Carlo BER and BLER loops with plots.",
+     "propagon": "<code>run_coded</code> with target errors, common random numbers and HARQ.",
+     "status": "same",
+     "release": "Link 0.2",
+     "check": "Same block error rates where both tools run the same link (see LDPC).",
+     "links": [
+      [
+       "Demo",
+       "link/#coded"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sys",
+   "title": "System level (Sionna SYS)",
+   "about": "Propagon System, versions 0.1 to 3.1.",
+   "rows": [
+    {
+     "feature": "PHY abstraction",
+     "sionna": "Effective SINR (EESM) and BLER tables per MCS.",
+     "propagon": "MIESM and calibrated link-to-system abstraction from Propagon Link, BLER per code block, HARQ combining.",
+     "status": "ahead",
+     "release": "Link 2.0, System 0.3",
+     "check": "MCS thresholds 0.1 dB from Sionna's tables (median) with Propagon Link's abstraction, 0.5 dB with plain MIESM. Sionna has no tables below MCS 3.",
+     "links": [
+      [
+       "Abstraction demo",
+       "link/#ab"
+      ],
+      [
+       "System guide",
+       "system/#scheduling"
+      ]
+     ]
+    },
+    {
+     "feature": "Link adaptation",
+     "sionna": "Inner and outer loop link adaptation.",
+     "propagon": "The same, with CQI reports and HARQ.",
+     "status": "same",
+     "release": "System 0.3, Link 1.3",
+     "check": "Spectral efficiency of three users 4.10 against 4.03, 2.03 against 1.96, and 0.20 against 0.004 bit/s/Hz at -4.9 dB, where Sionna has no MCS low enough.",
+     "links": [
+      [
+       "Link adaptation demo",
+       "link/#la"
+      ],
+      [
+       "Scheduling demo",
+       "system/#scheduling-demo"
+      ]
+     ]
+    },
+    {
+     "feature": "Scheduling",
+     "sionna": "Proportional-fair scheduler for single-user MIMO.",
+     "propagon": "Round robin, proportional fair and max-rate schedulers, multi-user MIMO and cell-free networks.",
+     "status": "ahead",
+     "release": "System 0.3, 1.2",
+     "check": "Same proportional-fair metric.",
+     "links": [
+      [
+       "Scheduling demo",
+       "system/#scheduling-demo"
+      ],
+      [
+       "MU-MIMO demo",
+       "system/#mimo-demo"
+      ]
+     ]
+    },
+    {
+     "feature": "Power control",
+     "sionna": "Fair downlink power allocation, open-loop uplink power control.",
+     "propagon": "The same.",
+     "status": "same",
+     "release": "System 0.3, 3.1",
+     "check": "Same formulas.",
+     "links": [
+      [
+       "Docs",
+       "system/#gpu-rt"
+      ]
+     ]
+    },
+    {
+     "feature": "Network layouts",
+     "sionna": "Hexagonal multi-cell grids with wrap-around, indoor office and factory drops.",
+     "propagon": "The same, plus all ITU-R M.2412 test environments, Poisson layouts and network planning.",
+     "status": "ahead",
+     "release": "System 0.1, 3.2",
+     "check": "IMT-2020 calibration against the 3GPP companies' results instead of Sionna.",
+     "links": [
+      [
+       "Layouts demo",
+       "system/#layout-demo"
+      ],
+      [
+       "Calibration demo",
+       "system/#calibration-demo"
+      ]
+     ]
+    },
+    {
+     "feature": "Network metrics",
+     "sionna": "Coupling loss, geometry SINR, received power.",
+     "propagon": "The same, plus IMT-2020 spectral efficiency, user throughput, XR capacity and IMT-2030 scorecards.",
+     "status": "ahead",
+     "release": "System 0.1, 0.4, 3.0",
+     "check": "Same definitions.",
+     "links": [
+      [
+       "KPI demo",
+       "system/#kpi-demo"
+      ],
+      [
+       "IMT-2030 demo",
+       "system/#imt2030-demo"
+      ]
+     ]
+    },
+    {
+     "feature": "Batched and differentiable system loop",
+     "sionna": "System-level simulation batched in PyTorch on GPU or CPU.",
+     "propagon": "<code>BatchedSimulation</code> on NumPy or PyTorch, differentiable utilities and site optimisation.",
+     "status": "same",
+     "release": "System 3.1",
+     "check": "One slot with 1,140 users: Propagon 39 ms, Sionna 135 ms on the same CPU. Propagon's slot also synthesises channels and HARQ, so the work is not identical.",
+     "links": [
+      [
+       "Demo",
+       "system/#batched-demo"
+      ]
+     ]
+    },
+    {
+     "feature": "Ray-traced networks",
+     "sionna": "System studies on ray-traced channels.",
+     "propagon": "Networks traced in a city, maps of serving cell and SINR, and mobility along traced routes.",
+     "status": "same",
+     "release": "System 3.1",
+     "check": "Ray-traced gains of 160 users 0.0015 dB apart (median).",
+     "links": [
+      [
+       "Demo",
+       "system/#rtnet-demo"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}
