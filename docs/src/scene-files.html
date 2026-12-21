@@ -1,0 +1,44 @@
+<p>Version 2.9 reads and writes scene files and adds a 3D viewer. <code>pg.load_scene</code> opens Mitsuba XML (the format of NVIDIA Sionna RT scenes and of the Mitsuba add-on for Blender) and glTF 2.0 (<code>.gltf</code> and <code>.glb</code>, which Blender, SketchUp, OSM2World and most 3D tools export). <code>pg.save_scene</code> writes them back. Radio materials travel with the file.</p>
+<pre><code>import propagon as pg
+
+scene = pg.load_scene("munich/munich.xml")                       # Mitsuba XML, as Sionna RT ships it
+print(scene.import_report)                                       # matched materials, skipped shapes, ground
+city = pg.load_scene("district.glb", objects=["car", "bus"])     # these shapes become movable SceneObjects
+
+rt = pg.RayTracer(scene, max_depth=3, diffraction=True)
+paths = rt.trace(tx, rx, 28e9)
+pg.save_scene(scene, "out/scene.xml", fc=28e9)                   # Sionna RT reads this file
+pg.save_scene(scene, "out/scene.glb")                            # materials kept in glTF extras
+
+view = pg.show(scene, paths=paths, radio_map=rmap)               # draws in Jupyter, VS Code or Colab
+view.save("scene.html")                                          # a standalone page you can share</code></pre>
+      <ul>
+        <li><strong>Mitsuba XML.</strong> Shapes in <code>ply</code>, <code>obj</code> and <code>stl</code> files, and the built-in <code>rectangle</code>, <code>cube</code>, <code>disk</code>, <code>sphere</code> and <code>cylinder</code>, with their transforms (translate, rotate, scale, matrix, lookat), <code>&lt;default&gt;</code> variables and <code>&lt;include&gt;</code>.
+          <ul>
+            <li>Materials: <code>itu-radio-material</code> with any thickness (a 10 cm ITU glass becomes <code>"itu-glass 0.1 m"</code>), <code>radio-material</code> with its permittivity, conductivity and thickness, and any other bsdf by its name (concrete, brick, glass, metal, wood, ground and so on).</li>
+            <li>Scattering and cross-polarization coefficients in the file are listed in <code>scene.import_report</code>.</li>
+            <li>Writing gives an XML file with binary PLY meshes beside it, which Sionna RT reads as it is.</li>
+          </ul></li>
+        <li><strong>glTF.</strong> Every node of the scene with its transform. glTF is Y-up, so it is turned to Z-up (<code>z_up=True</code> keeps a file that is already Z-up). Materials are matched by name. Files Propagon writes keep each material's parameters in <code>extras</code>, so they read back exactly.</li>
+        <li><strong>The ground.</strong> With <code>ground="auto"</code>, a flat shape under the whole scene becomes the ground plane. A file without one gets no ground plane (<code>Scene.ground_plane = False</code>), so a free-standing model is not given a floor it does not have. <code>ground="plane"</code> adds one anyway.</li>
+        <li><strong>Moving objects.</strong> <code>objects=[...]</code> turns the shapes you name into <a href="../moving-scenes/">scene objects</a> that can move, turn and carry a velocity for Doppler.</li>
+        <li><strong>Diffraction on any mesh.</strong> The ray tracer now finds the diffracting edges of triangle meshes itself: edges shared by two faces at a convex angle, and the free edges of thin screens. Flat and concave edges and edges on the ground are skipped. Closed parts whose triangles wind inwards are turned the right way first. So an imported city diffracts like Propagon's own buildings.</li>
+      </ul>
+      <h2>3D viewer</h2>
+      <p><code>pg.show(scene, paths=, radio_map=)</code> opens an interactive 3D view: the buildings, the objects, the ground, the paths coloured by kind (line of sight, reflection, diffraction, scattering, through walls) and dimmed with their power, a radio map on any surface, and the transmitters and receivers. Each layer can be switched off. Drag to orbit, right-drag or shift-drag to pan, scroll to zoom, double-click to reset.</p>
+      <ul>
+        <li>It is plain WebGL with no other library, so it works offline and in Jupyter, JupyterLab, VS Code and Colab cells.</li>
+        <li><code>view.save("scene.html")</code> writes a single page that opens in any browser.</li>
+        <li><code>pg.viewer.scene_data(...)</code> returns the data the viewer draws, for your own pages. Options: <code>metric</code>, <code>values</code>, <code>vmin</code>, <code>vmax</code> and <code>dynamic_range_db</code> for the map and the paths, <code>rx_index</code> to show one receiver's paths, <code>max_paths</code>.</li>
+      </ul>
+      <h2>Checked against Sionna RT</h2>
+      <p><code>tools/compare_sionna_rt.py export-scenes</code>, <code>sionna-scenes</code> and <code>compare-scenes</code> trace the same files in both tools (Sionna RT 2.2.1, results in <code>docs/scene-benchmark.json</code>).</p>
+      <ul>
+        <li><strong>Sionna's Munich scene</strong> (38,934 triangles, 300 receivers, two bounces): 231 of Sionna's 232 paths are the same, and the receivers' total gains are 0.03 dB apart (median).</li>
+        <li><strong>Sionna's street canyon with cars</strong> (three bounces): 711 of 716 paths, 0.01 dB apart. Propagon traced it in 0.2 s and Sionna in 3.9 s on the same CPU.</li>
+        <li><strong>A Propagon city written by <code>save_scene</code> and read by Sionna:</strong> all 753 paths, 0.0004 dB apart.</li>
+        <li><strong>With edge diffraction</strong>, where both tools find the edges from the meshes: 97 to 98 % of the paths are the same. Their gains differ by the different lossy-wedge models already seen in <a href="../interaction-physics/">interaction physics</a>.</li>
+      </ul>
+      <p><strong>Limits.</strong> The viewer draws in the browser; it does not render images from Python, and Sionna RT also has a photo-realistic renderer. On large scenes Sionna RT is still faster.</p>
+      <p>Try it: <a href="../../demos/#scenes3d">scene files and 3D viewer demo</a>. Example <code>examples/35_scenes_viewer_radar.py</code> writes a city with vehicles as XML and glTF, reads both back, checks the paths and saves a 3D view.</p>
+      <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>

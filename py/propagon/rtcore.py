@@ -297,9 +297,9 @@ class BVH:
                     t1r = (best[r] if closest else T1[r])[:, None]
                     h = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > t0r) & (t < t1r)
                     if closest:
-                        tt = op.where(h, t, 1e300)
+                        tt = op.where(h, t, 3e38)
                         tmin_pair = op.amin(tt, -1)
-                        good = tmin_pair < 1e299
+                        good = tmin_pair < 1e38
                         if bool(good.any()):
                             gi = op.nz(good)
                             rr, tp = r[gi], tmin_pair[gi]

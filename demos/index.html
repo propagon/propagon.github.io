@@ -367,6 +367,88 @@
     </div>
   </section>
 
+  <section class="demo" id="atlas">
+    <div class="demo-head"><div><span class="cap">Release · v2.10 to v2.13 · scenario library tools</span><h2 style="margin-top:8px">A traced city in one file, channels for any array</h2>
+      <p>The first four releases of the Propagon scenario library. Downtown San Francisco was traced once by the new city pipeline and stored as a scenario file. This demo downloads that file and makes channels from it here, without tracing again.
+      <ul>
+        <li><b>Scenario file (v2.10):</b> buildings, terrain, materials, base stations, a user grid and every path with all its interactions at two carriers, in one open file with checksums.</li>
+        <li><b>Dataset generator (v2.11):</b> choose the base-station array, its polarization and the OFDM numerology. The channels of every user come from the stored paths, exactly as from a fresh trace, and the same settings always give the same channels.</li>
+        <li><b>Dataset tools (v2.12):</b> keep only some path types or interactions, then sample users evenly, at random, or weighted by received power or line of sight.</li>
+        <li><b>City pipeline (v2.13):</b> the file came from one call: Overture Maps buildings, Copernicus terrain with buildings and trees removed, ITU-R P.2040 materials, masts on roof corners, and ray tracing with reflections, diffraction and diffuse scattering. The 100 cities of the first library are being traced the same way.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Carrier<select id="at-f"><option value="3.5">3.5 GHz</option><option value="28" selected>28 GHz</option></select></label>
+      <label>Map of<select id="at-bs"><option value="best" selected>best base station</option><option value="0">base station 1</option><option value="1">base station 2</option><option value="2">base station 3</option></select></label>
+      <label>Array rows<input id="at-r" type="number" value="4" min="1" max="16" step="1"></label>
+      <label>Array columns<input id="at-c" type="number" value="8" min="1" max="16" step="1"></label>
+      <label>Polarization<select id="at-p"><option value="V" selected>vertical</option><option value="X">cross (&plusmn;45&deg;)</option></select></label>
+      <label>Subcarriers<input id="at-k" type="number" value="64" min="4" max="512" step="4"></label>
+      <label>Spacing (kHz)<select id="at-s"><option value="30">30</option><option value="120" selected>120</option><option value="480">480</option></select></label>
+      <label>Paths kept<select id="at-kind"><option value="all" selected>all</option><option value="no-scat">no diffuse scattering</option><option value="los+refl">LOS and reflections</option><option value="los">LOS only</option></select></label>
+      <label>Max interactions<select id="at-o"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></label>
+      <label>Users to sample<input id="at-u" type="number" value="200" min="1" max="2000" step="10"></label>
+      <label>Sampling<select id="at-w"><option value="uniform" selected>even</option><option value="random">random</option><option value="power">by received power</option><option value="los">line of sight only</option></select></label>
+      <label>Probe user (0: most paths)<input id="at-i" type="number" value="0" min="0" step="1"></label>
+      <button class="btn" type="button" id="at-run">Run</button>
+    </div>
+    <div class="kpis" id="at-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain of the kept paths, base stations and sampled users</h4><div id="at-c1"></div></div>
+      <div class="card"><h4>Paths of the probe user (white: line of sight, gold: reflection, red: diffraction, green: scattering)</h4><div id="at-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Power delay profile of the probe user</h4><div id="at-c3"></div></div>
+      <div class="card"><h4>Channel of the probe user: |H| per antenna port and subcarrier (dB)</h4><div id="at-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and &copy; OpenStreetMap contributors (ODbL). Terrain: Copernicus DEM GLO-30, &copy; DLR e.V. 2010-2014 and &copy; Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Docs: <a href="../docs/scenario-files/" style="text-decoration:underline">scenario files</a>, <a href="../docs/dataset-generator/" style="text-decoration:underline">dataset generator</a>, <a href="../docs/dataset-tools/" style="text-decoration:underline">dataset tools</a>, <a href="../docs/city-pipeline/" style="text-decoration:underline">city pipeline</a>.</p>
+  </section>
+
+  <section class="demo" id="scenes3d">
+    <div class="demo-head"><div><span class="cap">Release · v2.9 · scene files and 3D viewer</span><h2 style="margin-top:8px">Open any scene, see every path</h2>
+      <p>Version 2.9 is the last step of the plan to match NVIDIA Sionna RT on the ray-tracing side. Your browser builds a small city with a car, a van and a bus, writes it to a scene file, reads the file back, ray traces it and opens the result in the new 3D viewer.
+      <ul>
+        <li><b>Scene files:</b> Propagon reads and writes Mitsuba XML, the format of Sionna RT and of the Mitsuba add-on for Blender, and glTF (.glb or .gltf), which most 3D tools export. Radio materials travel with the file. Edges for diffraction are found from the mesh itself, so imported buildings diffract like Propagon's own.</li>
+        <li><b>Same paths after the round trip:</b> the KPIs check that the city read back from the file gives exactly the same path delays as the original.</li>
+        <li><b>3D viewer:</b> drag to orbit, right-drag or shift-drag to pan, scroll to zoom, double-click to reset. Paths are coloured by kind and the radio map lies on the street. In Jupyter or Colab, <code>pg.show(scene, paths, radio_map)</code> draws the same view in the cell, and <code>.save("scene.html")</code> writes a page you can share.</li>
+        <li><b>Checked against Sionna RT:</b> Sionna's own Munich scene read by Propagon gives 231 of Sionna's 232 paths, with total gains 0.03 dB apart (median). Propagon's city read by Sionna gives all 753 paths, 0.0004 dB apart.</li>
+      </ul>Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>File format<select id="sv-f"><option value="xml" selected>Mitsuba XML</option><option value="glb">glTF binary (.glb)</option><option value="gltf">glTF text (.gltf)</option></select></label>
+      <label>Carrier<select id="sv-g"><option value="3.5">3.5 GHz</option><option value="28" selected>28 GHz</option></select></label>
+      <label>Bounces<select id="sv-d"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+      <label>Vehicles<select id="sv-v"><option value="1" selected>Car, van and bus</option><option value="0">None</option></select></label>
+      <label>Radio map<select id="sv-m"><option value="1" selected>On</option><option value="0">Off</option></select></label>
+      <button class="btn" type="button" id="sv-run">Run</button>
+    </div>
+    <div class="kpis" id="sv-kpi"></div>
+    <div class="card" style="margin-top:16px"><h4>The scene read back from the file, its paths to five users and the radio map (drag to turn)</h4><div id="sv-c1" style="height:520px;border-radius:6px;overflow:hidden"></div></div>
+    <div class="card" style="margin-top:16px"><h4 id="sv-t">Start of the scene file</h4><pre id="sv-c2" data-lang="xml" style="max-height:320px;overflow:auto">Press Run.</pre></div>
+  </section>
+
+  <section class="demo" id="radar">
+    <div class="demo-head"><div><span class="cap">Release · v2.9 · radar targets</span><h2 style="margin-top:8px">Radar echoes from any object</h2>
+      <p>Any object in a scene can now be a radar target. A roadside radar on a 6 m pole looks at a vehicle driving away from it down the street.
+      <ul>
+        <li><b>Radar cross section from the shape:</b> physical optics turns the triangles of the object into a radar cross section for every pair of directions and both polarisations. The left chart shows how the cross section of the target changes as it turns. A flat side seen face-on reflects like a mirror, which gives the sharp peaks.</li>
+        <li><b>Near field when it matters:</b> a car at 77 GHz is in the far field only beyond about 10 km. Closer than that, Propagon splits each face into small patches and adds their fields with the exact distances, instead of using a single far-field number.</li>
+        <li><b>Echoes through the city:</b> every echo is a ray-traced path to the target and a path back, including bounces off buildings and the ground. Each echo has its range, Doppler shift and power (right).</li>
+        <li><b>TR 38.901 targets too:</b> the "TR 38.901 vehicle" option uses the 3GPP model with five scattering points (front, back, both sides and roof).</li>
+        <li><b>Checked against Sionna RT:</b> with the same targets, Propagon finds 161 of Sionna's 161 echoes for a point target (worst gain 0.02 dB apart) and 767 of 769 for the five-point vehicle (0.16 dB), and runs 2.5 to 3 times faster. Physical optics matches the textbook flat-plate formula to 0.01 dB.</li>
+      </ul>Vehicles are simple boxes for now, so the cross sections are those of boxes, not of real car bodies. Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>Target<select id="rd-t"><option value="car" selected>Car (box)</option><option value="van">Van (box)</option><option value="drone">Drone</option><option value="vehicle-5">TR 38.901 vehicle, 5 points</option></select></label>
+      <label>Carrier<select id="rd-f"><option value="28">28 GHz</option><option value="77" selected>77 GHz</option></select></label>
+      <label>Speed (km/h)<input id="rd-s" type="number" value="50" min="0" max="200" step="5"></label>
+      <label>Bounces<select id="rd-d"><option value="0">0 (direct only)</option><option value="1" selected>1</option></select></label>
+      <button class="btn" type="button" id="rd-run">Run</button>
+    </div>
+    <div class="kpis" id="rd-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Radar cross section of the target as it turns (radar in the horizontal plane)</h4><div id="rd-c1"></div></div>
+      <div class="card"><h4>Echoes at the radar: range against Doppler shift, coloured by power</h4><div id="rd-c2"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gradients">
     <div class="demo-head"><div><span class="cap">Release · v2.8 · gradients through the ray tracer</span><h2 style="margin-top:8px">Every path, differentiable</h2>
       <p>Version 2.8 makes the ray tracer differentiable, the fifth step of the plan to match NVIDIA Sionna RT. Each step runs the full ray tracer, so the paths always belong to the current geometry. Then every path is rebuilt in PyTorch: reflections, refraction through walls, edge diffraction, diffuse scattering and the paths that mix them.
@@ -985,8 +1067,10 @@
   </div>
 </footer>
 <script src="../assets/charts.js"></script>
+<script src="../assets/viewer.js"></script>
 <script src="../assets/runtime.js"></script>
 <script src="demos.js"></script>
+<script src="atlas-demo.js"></script>
 <script src="../assets/chrome.js"></script>
 </body>
 </html>

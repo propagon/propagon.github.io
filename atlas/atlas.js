@@ -1,0 +1,119 @@
+// The scenario library browser: world map, filters, table and a detail panel,
+// all from data/atlas/library.json (written by propagon.atlas.make_library_index).
+(() => {
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 1200, H = 600;
+  const X = lon => (lon + 180) / 360 * W, Y = lat => (90 - lat) / 180 * H;   // equirectangular
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mb = b => (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' MB';
+  const pct = v => v == null ? '–' : Math.round(100 * v) + ' %';
+  const envName = e => ({ 'dense-urban': 'dense urban', 'indoor-office': 'indoor office', 'indoor-factory': 'indoor factory' }[e] || e || '');
+  let lib = null, all = [], shown = [], sel = null, svg = null, tip = null;
+
+  function svgEl(tag, at, parent) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; }
+
+  async function drawMap() {
+    const host = $('a-map');
+    svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'World map with one dot per scenario' }, host);
+    svgEl('rect', { x: 0, y: 0, width: W, height: H, fill: '#05070a' }, svg);
+    try {
+      const land = await (await fetch('../data/atlas/world-land.json')).json();
+      const g = svgEl('g', { fill: '#1b2027', stroke: '#2c333c', 'stroke-width': 0.6 }, svg);
+      land.forEach(r => svgEl('polygon', { points: r.map(([x, y]) => X(x).toFixed(1) + ',' + Y(y).toFixed(1)).join(' ') }, g));
+    } catch (e) { console.warn('no world map', e); }
+    svgEl('g', { id: 'a-dots' }, svg);
+    tip = document.createElement('div'); tip.className = 'tip'; host.appendChild(tip);
+  }
+
+  function drawDots() {
+    const g = svg.querySelector('#a-dots'); g.innerHTML = '';
+    const col = { 'dense-urban': '#3d7bff', urban: '#6fa3ff', suburban: '#30a46c', rural: '#fbb315', 'indoor-office': '#e5484d', 'indoor-factory': '#e76624', campus: '#8e6cf0' };
+    shown.forEach(s => {
+      if (s.lat == null || s.lon == null) return;
+      const c = svgEl('circle', { cx: X(s.lon), cy: Y(s.lat), r: sel === s.name ? 6 : 3.6, fill: col[s.environment] || '#c9ced6', 'fill-opacity': 0.9,
+        stroke: sel === s.name ? '#fff' : '#000', 'stroke-width': sel === s.name ? 2 : 0.8, class: 'dot', tabindex: 0, 'aria-label': s.name }, g);
+      c.addEventListener('mouseenter', ev => { tip.style.display = 'block'; tip.innerHTML = `<b>${esc(s.city)}</b> · ${esc(s.country)}<br>${esc(s.name)}`; move(ev); });
+      c.addEventListener('mousemove', move);
+      c.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      c.addEventListener('click', () => select(s.name));
+      c.addEventListener('keydown', ev => { if (ev.key === 'Enter') select(s.name); });
+    });
+  }
+  function move(ev) { const r = $('a-map').getBoundingClientRect(); tip.style.left = Math.min(ev.clientX - r.left + 12, r.width - 220) + 'px'; tip.style.top = (ev.clientY - r.top + 12) + 'px'; }
+
+  function filter() {
+    const q = $('a-q').value.trim().toLowerCase(), ct = $('a-cont').value, env = $('a-env').value, fc = $('a-fc').value;
+    shown = all.filter(s => (!q || q.split(/\s+/).every(w => `${s.name} ${s.city} ${s.country}`.toLowerCase().includes(w)))
+      && (!ct || s.continent === ct) && (!env || s.environment === env)
+      && (!fc || (s.carriers_ghz || []).some(c => Math.abs(c - Number(fc)) < 1e-6)));
+    drawDots(); table();
+    $('a-note').textContent = `${shown.length} of ${all.length} scenarios shown.`;
+  }
+
+  function table() {
+    const rows = shown.map(s => `<tr data-n="${esc(s.name)}" class="${sel === s.name ? 'sel' : ''}"><td><code>${esc(s.name)}</code></td><td>${esc(s.city)}</td><td>${esc(s.country)}</td><td>${esc(envName(s.environment))}</td>
+      <td>${s.n_buildings ?? ''}</td><td>${(s.rx_sets && s.rx_sets.grid) || ''}</td><td>${pct((s.los_share || {})['28GHz'])}</td><td>${s.bytes ? mb(s.bytes) : ''}</td>
+      <td>${s.url ? `<a href="${esc(s.url)}" download>Download</a>` : ''}</td></tr>`).join('');
+    $('a-rows').innerHTML = rows || '<tr><td colspan="9">No scenario matches.</td></tr>';
+    $('a-rows').querySelectorAll('tr[data-n]').forEach(tr => tr.addEventListener('click', ev => { if (ev.target.tagName !== 'A') select(tr.dataset.n); }));
+  }
+
+  async function select(name) {
+    sel = name; drawDots(); table();
+    const s = all.find(x => x.name === name), d = $('a-detail');
+    d.hidden = false;
+    const los = Object.entries(s.los_share || {}).map(([k, v]) => `${k.replace('GHz', ' GHz')}: ${pct(v)}`).join(', ');
+    d.innerHTML = `<div><span class="cap">${esc(envName(s.environment))} · ${esc(s.continent)}</span><h3>${esc(s.city)}, ${esc(s.country)}</h3>
+      <dl><dt>Name</dt><dd><code>${esc(s.name)}</code></dd><dt>Centre</dt><dd>${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</dd>
+      <dt>Area</dt><dd>${s.radius_m ? (2 * s.radius_m) + ' m square' : ''}</dd><dt>Buildings</dt><dd>${s.n_buildings ?? ''} (${s.n_triangles ?? ''} triangles)</dd>
+      <dt>Devices</dt><dd>${Object.entries(s.tx_sets || {}).map(([k, v]) => v + ' ' + k).join(', ')} → ${Object.entries(s.rx_sets || {}).map(([k, v]) => v + ' ' + k).join(', ')}</dd>
+      <dt>Carriers</dt><dd>${(s.carriers_ghz || []).join(', ')} GHz</dd><dt>Paths</dt><dd>${(s.n_paths || 0).toLocaleString()}</dd>
+      <dt>Line of sight</dt><dd>${los}</dd><dt>File</dt><dd>${s.bytes ? mb(s.bytes) : ''}${s.url ? ` · <a href="${esc(s.url)}" download>download</a>` : ''}</dd>
+      <dt>SHA-256</dt><dd><code style="font-size:12px">${esc((s.sha256 || '').slice(0, 32))}…</code></dd></dl>
+      <pre><code>from propagon import atlas
+sc = atlas.load("${esc(s.name)}")
+p = sc.paths("bs", "grid", 28e9)</code></pre></div><div class="prev" id="a-prev"></div>`;
+    try {
+      const pv = await (await fetch(`../data/atlas/preview/${encodeURIComponent(name)}.json`)).json();
+      preview($('a-prev'), pv);
+    } catch (e) { $('a-prev').innerHTML = '<p class="anote">No preview for this scenario yet.</p>'; }
+  }
+
+  // buildings, base stations and a path-gain map at 28 GHz (preview JSON from tools/build_atlas_site.py)
+  function preview(host, pv) {
+    const S = 420, pad = 10, R = pv.half;
+    const P = v => pad + (v + R) / (2 * R) * (S - 2 * pad), Q = v => S - pad - (v + R) / (2 * R) * (S - 2 * pad);
+    const s = svgEl('svg', { viewBox: `0 0 ${S} ${S}`, role: 'img', 'aria-label': 'Top view with the path gain map' });
+    if (pv.map) {
+      const ny = pv.map.length, nx = pv.map[0].length, cw = (S - 2 * pad) / nx, ch = (S - 2 * pad) / ny;
+      const lo = pv.lo, hi = pv.hi;
+      pv.map.forEach((row, i) => row.forEach((v, j) => { if (v == null) return;
+        const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))), c = [Math.round(16 + 191 * t), Math.round(46 + 180 * t), Math.round(102 + 153 * t)];
+        svgEl('rect', { x: pad + j * cw, y: S - pad - (i + 1) * ch, width: cw + 0.3, height: ch + 0.3, fill: `rgb(${c})` }, s); }));
+    }
+    pv.polys.forEach(([px, py]) => svgEl('polygon', { points: px.map((v, i) => P(v).toFixed(1) + ',' + Q(py[i]).toFixed(1)).join(' '), fill: '#2a3038', stroke: '#596270', 'stroke-width': 0.5 }, s));
+    pv.bs.forEach(b => svgEl('path', { d: `M${P(b[0])},${Q(b[1]) - 7} l6,11 h-12 z`, fill: '#fbb315', stroke: '#000', 'stroke-width': 1 }, s));
+    host.innerHTML = ''; host.appendChild(s);
+    const n = document.createElement('p'); n.className = 'anote'; n.style.marginTop = '8px';
+    n.textContent = `Path gain at 28 GHz from the best base station (gold), ${pv.lo} to ${pv.hi} dB; grey: buildings.`; host.appendChild(n);
+  }
+
+  (async () => {
+    await drawMap();
+    try { lib = await (await fetch('../data/atlas/library.json')).json(); }
+    catch (e) { $('a-rows').innerHTML = '<tr><td colspan="9">The library index could not be loaded.</td></tr>'; return; }
+    const base = lib.base_url || '';
+    all = Object.entries(lib.scenarios || {}).map(([name, e]) => Object.assign({}, e, { name, url: base ? base.replace(/\/$/, '') + '/' + (e.file || name + '.pgs') : null }));
+    const uniq = k => [...new Set(all.map(s => s[k]).filter(Boolean))].sort();
+    uniq('continent').forEach(c => $('a-cont').insertAdjacentHTML('beforeend', `<option>${esc(c)}</option>`));
+    uniq('environment').forEach(c => $('a-env').insertAdjacentHTML('beforeend', `<option value="${esc(c)}">${esc(envName(c))}</option>`));
+    [...new Set(all.flatMap(s => s.carriers_ghz || []))].sort((a, b) => a - b).forEach(c => $('a-fc').insertAdjacentHTML('beforeend', `<option value="${c}">${c} GHz</option>`));
+    const countries = new Set(all.map(s => s.country)).size, cont = new Set(all.map(s => s.continent)).size;
+    const tot = all.reduce((a, s) => a + (s.bytes || 0), 0), paths = all.reduce((a, s) => a + (s.n_paths || 0), 0);
+    $('a-stats').innerHTML = [[all.length, 'scenarios'], [countries, 'countries'], [cont, 'continents'], [paths.toLocaleString(), 'traced paths'], [(tot / 1e9).toFixed(1) + ' GB', 'in total']]
+      .map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join('');
+    ['a-q', 'a-cont', 'a-env', 'a-fc'].forEach(id => $(id).addEventListener('input', filter));
+    filter();
+  })();
+})();
