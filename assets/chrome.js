@@ -156,7 +156,17 @@
   const header = document.querySelector('header.site');
   if (!header || document.querySelector('script[data-site-search]')) return;
   const s = document.createElement('script');
-  s.src = (header.dataset.base || '') + 'assets/search.js?v=1';
+  s.src = (header.dataset.base || '') + 'assets/search.js?v=2';
   s.dataset.siteSearch = '';
+  document.head.appendChild(s);
+})();
+
+// Code colors like a code editor (assets/highlight.js) for every code block.
+(() => {
+  if (document.querySelector('script[data-site-hl]') || !document.querySelector('pre')) return;
+  const header = document.querySelector('header.site');
+  const s = document.createElement('script');
+  s.src = ((header && header.dataset.base) || '') + 'assets/highlight.js?v=1';
+  s.dataset.siteHl = '';
   document.head.appendChild(s);
 })();
