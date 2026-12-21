@@ -1927,3 +1927,138 @@ runner('fc-run', async () => {
   const r = await linkCall('codes', kw);
   ({ compare: fcCompare, exit: fcExit, short: fcShort, wbp: fcWbp })[w](r);
 });
+
+// --- Link 3.3: iterative receivers (live; trained superimposed pilots and Sionna comparison precomputed) ----
+let IR = null;
+const irData = async () => IR || (IR = await (await fetch('iterative.json', { cache: 'no-cache' })).json());
+const irShow = () => { const w = $('ir-what').value;
+  document.querySelectorAll('[data-ir]').forEach(e => e.style.display = e.dataset.ir.split(' ').includes(w) ? '' : 'none');
+  $('ir-run').textContent = (w === 'sionna' || w === 'neural') ? 'Show' : 'Run'; };
+$('ir-what').addEventListener('change', () => {
+  const w = $('ir-what').value;
+  if (w === 'sip' && num('ir-v') < 60) $('ir-v').value = 120;
+  irShow(); if (w === 'sionna' || w === 'neural') $('ir-run').click(); });
+irShow();
+const IR_COL = { lmmse: '#9aa3ae', pic: '#fbb315', ep: '#338ced', kbest: '#e76624', kbest64: '#ff6b6b', idd2: '#00a888', idd3: '#ffffff',
+  idd3r: '#9b8cff', nearest: '#9aa3ae', linear: '#fbb315', avg: '#e76624', lmmse_s: '#00a888', perfect: '#ffffff', pilots: '#338ced',
+  sip1: '#fbb315', sip3: '#e76624', neural: '#00a888' };
+const irPos = (x, y) => ({ x: x.filter((_, j) => y[j] > 0), y: y.filter(v => v > 0) });
+
+function irDetect(r) {
+  const lo = Math.max(1e-6, 0.5 / (r.n * r.U * 4));
+  kpi('ir-kpi', [...r.rows.slice(0, 4).map(x => [x.e3 != null ? x.e3.toFixed(1) + ' dB' : 'not reached', 'SNR at BER ' + (r.R === 4 ? '1e-2' : '1e-3') + ', ' + x.name.split(',')[0]]),
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  $('ir-t1').textContent = `Uncoded bit error rate, ${r.U} streams of 16-QAM into ${r.R} antennas, Rayleigh, ${r.n} vectors per point`;
+  lineChart($('ir-c1'), { xLabel: 'SNR per antenna (dB)', yLabel: 'BER', yLog: true, yRange: [lo, 0.5], series:
+    r.rows.map(x => ({ name: x.name, ...irPos(r.snr, x.ber), color: IR_COL[x.id], markers: true })) });
+  noEnds('ir-c1');
+  $('ir-t2').textContent = 'Time per received vector here (µs)';
+  lineChart($('ir-c2'), { xLabel: 'Detector', yLabel: 'µs per vector', series: [{ name: 'time', x: r.rows.map((_, i) => i + 1), y: r.rows.map(x => x.us), color: '#338ced', markers: true }] });
+  noEnds('ir-c2');
+  $('ir-tab').innerHTML = ntTable(['Detector', 'SNR at BER ' + (r.R === 4 ? '1e-2' : '1e-3'), 'Time per vector here'], r.rows.map((x, i) => [`${i + 1}. ${x.name}`, x.e3 != null ? x.e3.toFixed(2) + ' dB' : 'not reached', x.us + ' µs']));
+  $('ir-note').textContent = `Each vector carries one 16-QAM symbol per stream; the channel is i.i.d. Rayleigh and known. LMMSE treats the other streams as Gaussian noise. MMSE-PIC with self-iterations feeds its own a-posteriori LLRs back as a prior and cancels the interference it believes in. EP refines a Gaussian approximation of every symbol, matched to its posterior on the real constellation, over 10 iterations (with Sionna's damping). K-best keeps the best partial paths in a tree search. With as many antennas as streams the gap between linear and non-linear detection is large; with twice as many it shrinks, and EP comes within a fraction of a dB of K-best at a fraction of its cost.`;
+}
+
+function irIdd(r) {
+  const lo = Math.max(1e-3, 0.5 / (r.blocks * r.U));
+  kpi('ir-kpi', [...r.rows.slice(0, 4).map(x => [dB(x.e10), 'at 10 % BLER, ' + x.name]), [r.ms + ' ms', 'run time']]);
+  $('ir-t1').textContent = `Block error rate, ${r.U} users x ${r.R} antennas, 16-QAM, 5G LDPC k = ${r.k}, n = ${r.n}, ${r.blocks} slots per point`;
+  lineChart($('ir-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], series:
+    r.rows.map(x => ({ name: x.name, ...irPos(r.ebno, x.bler), color: IR_COL[x.id], markers: true })) });
+  noEnds('ir-c1');
+  $('ir-t2').textContent = 'Receiver time per point here (ms)';
+  lineChart($('ir-c2'), { xLabel: 'Receiver', yLabel: 'ms per point', series: [{ name: 'time', x: r.rows.map((_, i) => i + 1), y: r.rows.map(x => x.ms), color: '#338ced', markers: true }] });
+  noEnds('ir-c2');
+  $('ir-tab').innerHTML = ntTable(['Receiver', 'Eb/N0 at 10 % BLER', 'Time per point here'], r.rows.map((x, i) => [`${i + 1}. ${x.name}`, dB(x.e10), x.ms + ' ms']));
+  $('ir-note').textContent = 'Each user sends one rate-1/2 LDPC code block on its own stream; the base station knows the i.i.d. Rayleigh channel (one draw per slot). One-shot receivers detect once and decode with 12 layered BP iterations. IDD first detects with LMMSE, decodes, then runs MMSE-PIC with the decoder\'s a-posteriori LLRs as prior and decodes again; the decoder keeps its check messages between passes (non-resetting) unless reset. Each pass costs one detection and 12 more decoder iterations.';
+}
+
+function irInterp(r) {
+  const at = (x, s) => x.nmse[r.snr.indexOf(s)];
+  kpi('ir-kpi', [...r.rows.map(x => [at(x, 10).toFixed(1) + ' dB', 'NMSE at 10 dB, ' + x.name]), [r.ms + ' ms', 'run time']]);
+  $('ir-t1').textContent = `Channel estimation error, TDL-C 300 ns, ${r.speed} km/h (Doppler ${r.fd} Hz at 3.5 GHz), ${r.R} antennas`;
+  lineChart($('ir-c1'), { xLabel: 'SNR (dB)', yLabel: 'NMSE (dB)', series: r.rows.map(x => ({ name: x.name, x: r.snr, y: x.nmse, color: IR_COL[x.id], markers: true })) });
+  noEnds('ir-c1');
+  const sel = $('ir-t2');
+  sel.textContent = 'Error of the space-frequency LMMSE estimate at 10 dB, antenna 1 (dB); pilots on symbols ' + r.pilots.sym.map(v => v + 1).join(' and ');
+  heatmap($('ir-c2'), { z: r.maps.lmmse, x: Array.from({ length: r.S }, (_, i) => i + 1), y: Array.from({ length: r.K }, (_, i) => i), xLabel: 'OFDM symbol', yLabel: 'Subcarrier', unit: 'dB', hi: -5, lo: -45 });
+  $('ir-tab').innerHTML = ntTable(['Interpolator', ...r.snr.map(s => s + ' dB')], r.rows.map(x => [x.name, ...x.nmse.map(v => v.toFixed(1))]));
+  $('ir-note').textContent = 'Pilots on every second subcarrier of symbols 3 and 12 (4 PRB, 30 kHz). Least squares at the pilots, then: nearest neighbour; linear over frequency and time (extrapolated at the edges, as Sionna does); linear over frequency with the two pilot symbols averaged; LMMSE with the TDL-C frequency covariance and the Jakes time covariance; and LMMSE with a joint space-frequency filter that also uses the correlation between the antennas (10° angular spread). Averaging over time wins at low speed and fails at high speed; LMMSE adapts to both, and the antennas add about one more dB.';
+}
+
+function irSip(r, neural) {
+  kpi('ir-kpi', [...r.rows.map(x => [Math.max(...x.rate).toFixed(2), 'best rate, ' + x.name]), [r.ms != null ? r.ms + ' ms' : 'PyTorch', r.ms != null ? 'run time' : 'trained offline']]);
+  $('ir-t1').textContent = `Achievable rate (bits per resource element), QPSK, TDL-C 300 ns, ${r.speed} km/h, 2 antennas`;
+  lineChart($('ir-c1'), { xLabel: 'SNR (dB)', yLabel: 'bits / RE', yRange: [0, 2], series: r.rows.map(x => ({ name: x.name, x: r.snr, y: x.rate, color: IR_COL[x.id], markers: true })) });
+  noEnds('ir-c1');
+  if (neural) {
+    $('ir-t2').textContent = `Learned pilot share of the energy per resource element (mean ${neural.alpha_mean.toFixed(3)})`;
+    heatmap($('ir-c2'), { z: neural.alpha_map, x: Array.from({ length: 14 }, (_, i) => i + 1), y: Array.from({ length: neural.alpha_map.length }, (_, i) => i), xLabel: 'OFDM symbol', yLabel: 'Subcarrier', unit: '' });
+  } else {
+    $('ir-t2').textContent = 'Uncoded bit error rate';
+    lineChart($('ir-c2'), { xLabel: 'SNR (dB)', yLabel: 'BER', yLog: true, yRange: [1e-4, 0.5], series: r.rows.map(x => ({ name: x.name, ...irPos(r.snr, x.ber), color: IR_COL[x.id], markers: true })) });
+    noEnds('ir-c2');
+  }
+  $('ir-tab').innerHTML = ntTable(['Receiver', ...r.snr.map(s => s + ' dB')], r.rows.map(x => [x.name, ...x.rate.map(v => v.toFixed(2))]));
+}
+
+async function irNeural() {
+  const d = (await irData()).superimposed;
+  if (!d) { $('ir-note').textContent = 'The trained results are not available.'; return; }
+  const key = Object.keys(d.speeds).includes('120 km/h') ? '120 km/h' : Object.keys(d.speeds)[0];
+  const names = { 'neural SIP': ['neural', 'learned superimposed pilots + neural receiver'], 'classical SIP': ['sip3', 'superimposed, classical, 3 rounds'],
+    'pilot symbols LMMSE': ['pilots', 'pilot symbols, LMMSE estimate'], 'pilot symbols perfect CSI': ['perfect', 'pilot symbols, perfect channel'] };
+  const rows = [];
+  Object.keys(d.speeds).forEach(sp => Object.entries(d.speeds[sp]).forEach(([k, v]) => { if (sp === key) rows.push({ id: names[k][0], name: names[k][1], rate: v.rate, ber: v.ber }); }));
+  irSip({ snr: d.snr_db, speed: parseInt(key), rows }, d);
+  const sp2 = Object.keys(d.speeds);
+  $('ir-tab').innerHTML = sp2.map(sp => `<h4 style="margin:12px 0 6px">${sp}</h4>` + ntTable(['Receiver', ...d.snr_db.map(s => s + ' dB')],
+    Object.entries(d.speeds[sp]).map(([k, v]) => [names[k][1], ...v.rate.map(x => x.toFixed(2))]))).join('');
+  $('ir-note').textContent = `${d.setup}. The neural receiver (${d.parameters.toLocaleString()} weights, a residual CNN over the slot) and the pilot power map were trained together for ${d.steps || 'several thousand'} steps on the bit-metric decoding rate with the PyTorch engine${d.train_seconds ? ' (' + Math.round(d.train_seconds / 60) + ' min on a laptop CPU)' : ''}. Every resource element carries data, so the rate is not cut by pilot symbols; the classical receivers use the same channels and noise. Rates count the resource elements pilot symbols take.`;
+}
+
+async function irSionna() {
+  const d = (await irData()).sionna;
+  const ep = d.ep, pic = d.pic.max_abs_llr_diff, ml = d.ml.max_abs_llr_diff_aposteriori, it = d.interp.max_abs_diff;
+  kpi('ir-kpi', [[Math.max(...Object.values(ep).map(v => v.max_rel_llr_diff)).toExponential(0), 'EP LLRs, largest relative difference'], [Math.max(...Object.values(pic)).toExponential(0), 'MMSE-PIC LLRs, largest difference'],
+    [Math.max(it.nn, it.lin, it.lin_time_avg).toExponential(0), 'interpolated channels, largest difference'], ['Sionna ' + d.sionna_version, 'compared with']]);
+  const idd = d.idd;
+  const col = { 'LMMSE': '#9aa3ae', 'EP': '#338ced', 'IDD 2': '#00a888', 'IDD 3': '#ffffff' };
+  [['sum-product', 'ir-t1', 'ir-c1'], ['min-sum', 'ir-t2', 'ir-c2']].forEach(([alg, t, c]) => {
+    if (!idd) { $(t).textContent = ''; $(c).innerHTML = ''; return; }
+    $(t).textContent = `IDD block error rate, ${alg} decoding, 4 x 16, 16-QAM, rate 1/2, same channels and noise (${idd.blocks * 4} code blocks per point)`;
+    const S = [];
+    Object.keys(col).forEach(k => {
+      const a = idd.sionna[k + ' ' + alg], b = idd.propagon[k + ' ' + alg];
+      if (a) S.push({ name: 'Sionna ' + k, ...irPos(idd.ebno_db, a), color: col[k], dash: '5 4', markers: true });
+      if (b) S.push({ name: 'Propagon ' + k, ...irPos(idd.ebno_db, b), color: col[k], markers: true });
+    });
+    lineChart($(c), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [Math.max(1e-4, 0.5 / (idd.blocks * 4)), 1], series: S });
+    noEnds(c);
+  });
+  const sp = d.speed ? d.speed.seconds : {}, nm = Object.keys(sp);
+  const rows = [
+    ['EP detector LLRs (QPSK, 16-QAM, 64-QAM)', 'same algorithm and damping', `relative ${Math.max(...Object.values(ep).map(v => v.max_rel_llr_diff)).toExponential(1)}`],
+    ['MMSE-PIC LLRs, 1 and 3 self-iterations, max-log and exact', 'same', Math.max(...Object.values(pic)).toExponential(1)],
+    ['ML with bit priors, max-log and exact', 'same', Math.max(ml.maxlog, ml.app).toExponential(1)],
+    ['LS + nearest-neighbour interpolation', 'same', it.nn.toExponential(1)],
+    ['LS + linear interpolation', 'same', it.lin.toExponential(1)],
+    ['LS + linear, time-averaged', 'same', it.lin_time_avg.toExponential(1)],
+    ['TDL-C frequency covariance, Jakes time covariance', 'same', Math.max(it.tdl_freq_cov_C, it.tdl_time_cov_A).toExponential(1)],
+    ['LMMSE estimation (TDL-C, 0 / 10 / 20 dB)', 'NMSE ' + it.lmmse_nmse_db.sionna.join(' / ') + ' dB', 'NMSE ' + it.lmmse_nmse_db.propagon.join(' / ') + ' dB']];
+  nm.forEach(k => rows.push(['Run time, 20,000 vectors, 16 x 4: ' + k, '', sp[k].toFixed(2) + ' s']));
+  $('ir-tab').innerHTML = ntTable(['Check', 'Sionna', 'Propagon (difference)'], rows);
+  $('ir-note').textContent = 'The detectors and interpolators get identical inputs in both libraries (Sionna LLRs flipped to ln P0/P1). EP starts, as Sionna does, from the sample variance of the PAM levels; Propagon\'s default starts from their true energy, which changes the LLRs slightly but not the decisions. The IDD curves use each library\'s own LDPC code and decoder on the same channel and noise draws: flooding in Sionna, layered in Propagon, 12 iterations per pass, both with min-sum and with sum-product. A layered decoder converges in about half the iterations, which is why Propagon\'s curves sit lower; the gain from each IDD pass is the same in both. The run times are on this site\'s build machine, a CPU; there was no GPU.';
+}
+
+runner('ir-run', async () => {
+  const w = $('ir-what').value;
+  if (w === 'sionna') return irSionna();
+  if (w === 'neural') return irNeural();
+  const r = await linkCall('iterative', { what: w, antennas: parseInt($('ir-ant').value), n: num('ir-n'), blocks: num('ir-b'), speed: num('ir-v'),
+    alpha: num('ir-a'), seed: num('ir-seed') });
+  if (w === 'detect') irDetect(r);
+  else if (w === 'idd') irIdd(r);
+  else if (w === 'interp') irInterp(r);
+  else { irSip(r); $('ir-note').textContent = `Two pilot symbols take 2 of 14 resource elements, so at most 12/14 of the 2 bits of QPSK (1.71 bits per resource element) get through; superimposed pilots take ${Math.round(r.alpha * 100)} % of the energy of every resource element instead, so all 14 carry data and the ceiling is 2 bits. Both receivers use LMMSE smoothing with the TDL-C and Jakes covariances; the superimposed receiver cancels the pilots, equalises and, in later rounds, adds its soft data decisions to the known part of the signal and estimates again. From about 5 dB the superimposed pilots deliver more, at any speed; at low SNR the data interferes too much with the estimate and the data-aided rounds can hurt. ${r.blocks} slots per point: the curves are noisy because each slot draws a new fading channel.`; }
+});
