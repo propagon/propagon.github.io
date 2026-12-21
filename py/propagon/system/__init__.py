@@ -155,6 +155,34 @@ rate, area traffic capacity, peak rates, sensing and energy
 and its users to the ns-3 5G-LENA module (:func:`export_network`, with the
 C++ program from :func:`write_program`), reads ns-3's per-user results back
 (:func:`read_results`) and compares them with Propagon (:func:`compare`).
+
+System 3.1 (GPU and ray-traced networks; roadmap Phase 1, matching Sionna
+SYS): :mod:`propagon.system.rtnet` drives the System simulators with
+Propagon's ray tracer instead of the stochastic channel: users in a scene
+(:func:`rt_users`), a link budget from traced paths with every cell's antenna
+on every path (:func:`rt_link_budget`), per-path MIMO channels with delays,
+polarization and Doppler (:class:`RTNetworkChannel`, a drop-in for
+:class:`NetworkChannel`), moving users re-traced along their tracks
+(:func:`rt_trajectory`) and network SINR and rate maps (:func:`network_map`).
+:mod:`propagon.system.batched` runs the downlink slot loop for many networks
+at once on NumPy or PyTorch, CPU or GPU (:class:`BatchedSimulation`, the same
+statistics as :class:`SystemSimulation`), with alpha-fair downlink power
+control (:func:`fair_power_allocation`), differentiable expected goodput and
+network utilities (:func:`expected_goodput`, :func:`network_utility`,
+:func:`coverage_utility`) and base-station placement by gradient ascent
+through the ray tracer (:func:`optimize_sites`).
+
+System 3.2 (network planning and more RAN; roadmap Phase 3):
+:mod:`propagon.system.stochastic` gives Poisson (stochastic-geometry)
+networks on a torus and the closed-form coverage of the PPP downlink
+(single tier, noise, shadowing, multi-tier) checked by Monte Carlo;
+:mod:`propagon.system.planning` neighbour relations, PCI, frequency and
+capacity planning on any link budget (stochastic or ray-traced);
+:mod:`propagon.system.carriers` carrier aggregation with joint scheduling
+and dual connectivity with a split bearer; :mod:`propagon.system.sidelink`
+NR V2X Mode 2 sensing-based resource selection on the TR 37.885 highway;
+:mod:`propagon.system.mec` edge-computing offloading over the network's
+uplink.
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -220,4 +248,18 @@ from .scale import BatchedAbstraction, Campaign, job_seed, snapshot_throughput  
 from . import twin  # noqa: F401
 from .twin import RadioTwin, RSSData, SurfaceModel, fetch_powder, load_powder  # noqa: F401
 
-__version__ = "3.0.0"
+from . import rtnet  # noqa: F401
+from .rtnet import (NetworkMap, RTNetworkChannel, RTTrajectory, network_map, rt_link_budget,  # noqa: F401
+                    rt_trajectory, rt_users, sample_frequencies)
+from . import batched  # noqa: F401
+from .batched import (BatchedResult, BatchedSimulation, SiteOptimization, coverage_utility,  # noqa: F401
+                      expected_goodput, fair_power_allocation, network_utility, optimize_sites)
+
+from . import stochastic, planning, carriers, sidelink, mec  # noqa: F401,E402
+from .stochastic import poisson_network, poisson_users, ppp_coverage, ppp_coverage_mc  # noqa: F401,E402
+from .planning import capacity_plan, neighbour_relations, plan_frequencies, plan_pci  # noqa: F401,E402
+from .carriers import carrier_aggregation, dual_connectivity, split_bearer  # noqa: F401,E402
+from .sidelink import SidelinkConfig, simulate_sidelink  # noqa: F401,E402
+from .mec import Tasks, plan_offloading, simulate_offloading  # noqa: F401,E402
+
+__version__ = "3.2.0"

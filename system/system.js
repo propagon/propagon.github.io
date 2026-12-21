@@ -865,3 +865,146 @@ runner('n3-run', async () => {
     `ns-3 draws its own LOS states and fading, so the comparison is between distributions, not user by user. Run: ./ns3 run "propagon-network --scenario=scenario.txt --output=results.txt" ` +
     `in ns-3.49 with 5G-LENA v5.3. Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// System 3.1: ray-traced networks and the batched loop
+runner('rn-run', async () => {
+  const r = await sysCall('rt_network', { blocks: num('rn-blocks'), sites: num('rn-sites'), users: num('rn-n'),
+    power: $('rn-pw').value, slots: num('rn-slots'), seed: num('rn-seed') });
+  const M = r.map.summary;
+  kpi('rn-kpi', [[r.n_cells, 'cells'], [r.users, 'users on the streets'], [(100 * r.los).toFixed(0) + ' %', 'users in LOS of their cell'],
+    [r.rt.cell + ' / ' + r.umi.cell + ' Mbps', 'cell throughput: ray-traced / UMi'], [r.rt.p5 + ' / ' + r.umi.p5 + ' Mbps', '5 % user: ray-traced / UMi'],
+    [M.sinr_db_median.toFixed(1) + ' dB', 'median map SINR'], [r.trace_s + ' s', 'ray tracing'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const polys = r.buildings;
+  heatmap($('rn-c1'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dB', polys,
+    points: { x: r.sites.x, y: r.sites.y, name: 'Sites' } });
+  $('rn-t1').textContent = `Ray-traced downlink SINR at 1.5 m, all ${r.n_cells} cells transmitting (outline: buildings)`;
+  lineChart($('rn-c2'), { xLabel: 'User throughput (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false, series: [
+    { name: 'Ray-traced channels', x: r.cdf_rt.x, y: r.cdf_rt.y },
+    { name: 'TR 38.901 UMi, same sites and users', x: r.cdf_umi.x, y: r.cdf_umi.y, dash: true, color: '#e76624' }] });
+  lineChart($('rn-c3'), { xLabel: 'Effective SINR (dB)', yLabel: 'MCS', directLabels: false, series: [
+    { name: 'MCS chosen by outer-loop link adaptation', x: r.la.x, y: r.la.y, scatter: true }] });
+  heatmap($('rn-c4'), { z: r.grid.z, x: r.grid.z[0].map((_, i) => i), y: r.grid.z.map((_, i) => i), xLabel: 'Slot', yLabel: 'Resource block group', unit: '' });
+  $('rn-t4').textContent = `Scheduling grid of the busiest cell (${r.grid.n_users} users, colour: user)`;
+  $('rn-src').textContent = `Ray tracing: two reflections and edge diffraction at 3.5 GHz, 2x2 cross-polarized sector arrays with 10° downtilt, ` +
+    `${r.slots} slots, ${r.power === 'fair' ? 'proportional-fair power control' : 'equal power per resource block'}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('bt-run', async () => {
+  const r = await sysCall('batched_check', { drops: num('bt-drops'), ues_per_cell: num('bt-n'), slots: num('bt-slots'), seed: num('bt-seed') });
+  const mc = r.rows.reduce((a, q) => Math.min(a, q.corr), 1);
+  kpi('bt-kpi', [[r.drops + ' x ' + r.cells, 'drops x cells'], [r.users, 'users per drop'], [mc.toFixed(4), 'lowest per-user correlation'],
+    [r.t_batched + ' s', 'batched loop, all drops'], [r.t_reference + ' s', 'reference loop, one drop at a time']]);
+  $('bt-tab').innerHTML = '<thead><tr><th>Drop</th><th>Cell throughput, batched / reference (Mbit/s)</th><th>5 % user (Mbit/s)</th><th>Initial BLER</th><th>Per-user correlation</th></tr></thead><tbody>' +
+    r.rows.map(q => `<tr><td>${q.drop}</td><td>${q.cell_b} / ${q.cell_r}</td><td>${q.p5_b} / ${q.p5_r}</td><td>${q.bler_b} / ${q.bler_r}</td><td>${q.corr}</td></tr>`).join('') + '</tbody>';
+  const hi = Math.max(...r.scatter.x, ...r.scatter.y);
+  lineChart($('bt-c1'), { xLabel: 'Reference loop (Mbit/s)', yLabel: 'Batched loop (Mbit/s)', unit: 'Mbit/s', directLabels: false, series: [
+    { name: 'Users', x: r.scatter.x, y: r.scatter.y, scatter: true },
+    { name: 'Equal', x: [0, hi], y: [0, hi], dash: true, color: '#9aa3ae' }] });
+  lineChart($('bt-c2'), { xLabel: 'User throughput (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false, series: [
+    { name: 'Batched', x: r.cdf_b.x, y: r.cdf_b.y }, { name: 'Reference', x: r.cdf_r.x, y: r.cdf_r.y, dash: true, color: '#e76624' }] });
+  $('bt-src').textContent = `21-cell urban micro (200 m, 3.5 GHz, 20 MHz), ${r.slots} slots, proportional fair, NumPy in your browser. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+// System 3.2: Poisson networks, planning, carriers, sidelink, edge computing
+const PAL6 = ['#338ced', '#e76624', '#00a888', '#c9a227', '#a05ad6', '#e0457b'];
+runner('pp-run', async () => {
+  const r = await sysCall('ppp_check', { alpha: num('pp-alpha'), density: num('pp-lam'), noise: $('pp-noise').value,
+    shadow: num('pp-sh'), drops: num('pp-n'), seed: num('pp-seed') });
+  kpi('pp-kpi', [[r.p0.toFixed(3), 'P[SINR > 0 dB], Poisson'], [r.p0_hex.toFixed(3), 'P[SINR > 0 dB], hexagonal'],
+    [r.max_error.toFixed(3), 'closed form vs Monte Carlo, largest gap'],
+    [r.mean_rate !== null ? r.mean_rate + ' bit/s/Hz' : '-', 'mean rate (closed form)'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  lineChart($('pp-c1'), { xLabel: 'SINR threshold T (dB)', yLabel: 'P[SINR > T]', yRange: [0, 1], directLabels: false, series: [
+    { name: 'Closed form, Poisson sites', x: r.T, y: r.closed },
+    { name: `Monte Carlo, Poisson sites (${r.drops} drops)`, x: r.T, y: r.mc, scatter: true, color: '#e76624' },
+    { name: 'Monte Carlo, hexagonal sites of the same density', x: r.T, y: r.hex, dash: true, color: '#00a888' }] });
+  const D = r.drop, S = PAL6.map(() => ({ x: [], y: [] }));
+  D.ue_x.forEach((x, k) => { S[D.cell[k]].x.push(x); S[D.cell[k]].y.push(D.ue_y[k]); });
+  lineChart($('pp-c2'), { xLabel: 'x (m)', yLabel: 'y (m)', unit: 'm', directLabels: false, series: [
+    ...S.map((s, k) => ({ name: 'Users (colour: serving site)', x: s.x, y: s.y, scatter: true, color: PAL6[k], hideLegend: k > 0 })),
+    { name: 'Sites', x: D.bs_x, y: D.bs_y, scatter: true, color: '#ffffff' }] });
+  $('pp-src').textContent = `Path-loss exponent ${r.alpha}, ${r.density} sites per km², Rayleigh fading, ${r.shadow} dB shadowing, ` +
+    `nearest (strongest mean power) site serves. Closed form after Andrews, Baccelli and Ganti (2011). Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('pl-run', async () => {
+  const r = await sysCall('network_plan', { rings: num('pl-rings'), channels: num('pl-ch'), steps: num('pl-steps'), seed: num('pl-seed') });
+  const P = r.pci.plan, Q = r.pci.random, s = r.sinr;
+  kpi('pl-kpi', [[r.neighbours.relations, 'neighbour relations'], [r.neighbours.mean_neighbours.toFixed(1), 'neighbours per cell'],
+    [P.collisions + ' / ' + P.confusions, 'PCI collisions / confusions'], [P.mod3_weight + ' / ' + Q.mod3_weight, 'mod-3 clash weight: plan / random'],
+    [s.plan.p5 + ' / ' + s.reuse1.p5 + ' dB', '5 % SINR: plan / reuse 1'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const S = PAL6.slice(0, r.channels).map(() => ({ x: [], y: [] }));
+  r.cells.forEach(c => { S[c.ch].x.push(c.x); S[c.ch].y.push(c.y); });
+  lineChart($('pl-c1'), { xLabel: 'x (m)', yLabel: 'y (m)', unit: 'm', directLabels: false,
+    series: S.map((q, k) => ({ name: `Channel ${k + 1}`, x: q.x, y: q.y, scatter: true, color: PAL6[k] })) });
+  lineChart($('pl-c2'), { xLabel: 'Downlink SINR, all cells loaded (dB)', yLabel: 'CDF', unit: 'dB', yRange: [0, 1], directLabels: false, series: [
+    { name: 'Reuse 1 (one channel)', x: s.reuse1.cdf.x, y: s.reuse1.cdf.y, color: '#9aa3ae' },
+    { name: `Sector pattern (${r.channels} channels)`, x: s.sector.cdf.x, y: s.sector.cdf.y, dash: true, color: '#e76624' },
+    { name: 'Planned (annealing)', x: s.plan.cdf.x, y: s.plan.cdf.y, color: '#338ced' }] });
+  $('pl-tab').innerHTML = '<thead><tr><th>Cell</th><th>PCI</th><th>Channel</th></tr></thead><tbody>' +
+    r.cells.slice(0, 21).map((c, k) => `<tr><td>${k + 1}</td><td>${c.pci}</td><td>${c.ch + 1}</td></tr>`).join('') + '</tbody>';
+  $('pl-src').textContent = `Hexagonal TR 38.901 urban macro (500 m, 3 sectors per site), neighbours within 6 dB of the serving cell, ` +
+    `PCI = 3 N_ID(1) + N_ID(2) (TS 38.211), objective: sum of log2 SINR over users (${r.steps} annealing steps). Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('ka-run', async () => {
+  const mode = $('ka-mode').value;
+  const r = await sysCall('carrier_check', { mode, share: num('ka-share'), joint: $('ka-joint').value, per_cell: num('ka-n'), slots: num('ka-slots'), seed: num('ka-seed') });
+  if (mode === 'ca') {
+    const a = r.single, b = r.ca;
+    kpi('ka-kpi', [[a.mean + ' → ' + b.mean + ' Mbps', 'mean user throughput, 1 → 2 carriers'], [a.p5 + ' → ' + b.p5 + ' Mbps', '5 % user'],
+      [b.legacy_users ? b.legacy_users.mean + ' Mbps' : '-', 'users without CA, mean'], [b.per_carrier_cell.join(' + ') + ' Mbps', 'cell throughput per carrier'],
+      [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+    const ser = [{ name: 'One carrier (3.5 GHz)', x: r.cdf_a.x, y: r.cdf_a.y, color: '#9aa3ae' }];
+    if (r.cdf_capable) ser.push({ name: 'Two carriers, CA users', x: r.cdf_capable.x, y: r.cdf_capable.y, color: '#338ced' });
+    if (r.cdf_legacy) ser.push({ name: 'Two carriers, users without CA', x: r.cdf_legacy.x, y: r.cdf_legacy.y, dash: true, color: '#e76624' });
+    lineChart($('ka-c1'), { xLabel: 'User throughput (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false, series: ser });
+    const X = { a: [[], []], b: [[], []] };
+    r.scatter.x.forEach((x, k) => { const q = r.scatter.ca[k] ? X.a : X.b; q[0].push(x); q[1].push(r.scatter.y[k]); });
+    const hi = Math.max(...r.scatter.y);
+    lineChart($('ka-c2'), { xLabel: 'One carrier (Mbit/s)', yLabel: 'Two carriers (Mbit/s)', unit: 'Mbit/s', directLabels: false, series: [
+      { name: 'CA user', x: X.a[0], y: X.a[1], scatter: true, color: '#338ced' }, { name: 'User without CA', x: X.b[0], y: X.b[1], scatter: true, color: '#e76624' },
+      { name: 'Equal', x: [0, hi], y: [0, hi], dash: true, color: '#9aa3ae' }] });
+    $('ka-t2').textContent = 'Each user with one carrier and with two';
+    $('ka-src').textContent = `21-cell urban micro (200 m), 20 MHz at 3.5 GHz (primary) + 20 MHz at 2.1 GHz, ${Math.round(100 * r.share)} % of users CA-capable, ` +
+      `${r.joint === 'joint' ? 'joint proportional-fair scheduling across carriers' : 'an independent scheduler per carrier'}, ${r.slots} slots. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+  } else {
+    const s = r.summary;
+    kpi('ka-kpi', [[s.mcg.mean + ' / ' + s.dc.mean + ' Mbps', 'mean: macro only / dual connectivity'], [s.best_layer.p5 + ' / ' + s.dc.p5 + ' Mbps', '5 % user: best layer / DC'],
+      [(100 * r.info.share_on_scg).toFixed(0) + ' %', 'users better on the small cells'], [r.gain_p50 + 'x', 'split bearer gain (median, 4 Mbit file)'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+    lineChart($('ka-c1'), { xLabel: 'User throughput (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false, series: [
+      { name: 'Macro layer only (2.1 GHz)', x: r.cdf_mcg.x, y: r.cdf_mcg.y, color: '#9aa3ae' },
+      { name: 'Better single layer per user', x: r.cdf_best.x, y: r.cdf_best.y, dash: true, color: '#e76624' },
+      { name: 'Dual connectivity', x: r.cdf_dc.x, y: r.cdf_dc.y, color: '#338ced' }] });
+    lineChart($('ka-c2'), { xLabel: 'Small-cell SINR minus macro SINR (dB)', yLabel: 'Share sent on the small cell', yRange: [0, 1], directLabels: false, series: [
+      { name: 'Split bearer, optimal share', x: r.split.x, y: r.split.y, scatter: true }] });
+    $('ka-t2').textContent = 'Split bearer: share of a file sent on the small-cell leg';
+    $('ka-src').textContent = `7-site TR 38.901 urban macro at 2.1 GHz (master) + 2 small cells per macro cell at 3.5 GHz, 30 dBm (secondary), ${r.slots} slots, ` +
+      `5 ms between the nodes for the split bearer. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+  }
+});
+
+runner('vx-run', async () => {
+  const r = await sysCall('sidelink_check', { density: num('vx-act'), period: num('vx-per'), duration: num('vx-dur'), seed: num('vx-seed') });
+  const a = r.sensing.summary, b = r.random.summary;
+  kpi('vx-kpi', [[a.vehicles, 'vehicles on 2 km'], [a.prr_300_320 + ' / ' + b.prr_300_320, 'PRR at 300-320 m: sensing / random'],
+    [a.collision + ' / ' + b.collision, 'share lost to collisions'], [a.pir_mean_ms + ' ms', 'mean inter-reception time (sensing)'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const ser = [{ name: 'Sensing-based selection', x: r.edges, y: r.sensing.prr, color: '#338ced' },
+    { name: 'Random selection', x: r.edges, y: r.random.prr, dash: true, color: '#e76624' }];
+  if (r.period === 50 && Math.abs(r.active - 0.5) < 1e-6) ser.push({ name: 'TR 38.885 companies at 300-320 m (range)', x: [310, 310], y: [0.8472, 0.9974], color: '#9aa3ae' });
+  lineChart($('vx-c1'), { xLabel: 'Distance between vehicles (m)', yLabel: 'Packet reception ratio', unit: 'm', yRange: [0.5, 1], directLabels: false, series: ser });
+  $('vx-src').textContent = `TR 37.885 highway (3 + 3 lanes, 2 km wrapped, 140 km/h), 6 GHz, 20 MHz, 30 kHz, ${r.period} ms between packets of 800 or 1200 bytes, ` +
+    `${Math.round(100 * r.active)} % of vehicles transmitting, TR 37.885 V2V channel with vehicle blockage, sensing per TS 38.214 8.1.4. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('me-run', async () => {
+  const r = await sysCall('mec_check', { rate: num('me-rate'), kbits: num('me-kb'), server_ghz: num('me-ghz'), backhaul: num('me-bh'), seed: num('me-seed') });
+  const P = r.policies, L = P['Local'], E = P['All to the edge'], B = P['Best response'];
+  kpi('me-kpi', [[L.mean_ms + ' ms', 'mean latency, local'], [E.mean_ms + ' ms', 'all to the edge'], [B.mean_ms + ' ms', 'best response'],
+    [(100 * B.edge_share).toFixed(0) + ' %', 'tasks offloaded (best response)'], [B.energy_mj + ' mJ', 'device energy per task (best response)']]);
+  lineChart($('me-c1'), { xLabel: 'Task latency (ms)', yLabel: 'CDF', unit: 'ms', yRange: [0, 1], xLog: true, directLabels: false, series: Object.entries(P).map(([k, v], i) => (
+    { name: k, x: v.cdf.x, y: v.cdf.y, color: ['#9aa3ae', '#e76624', '#338ced'][i], dash: i === 1 })) });
+  $('me-tab').innerHTML = '<thead><tr><th>Policy</th><th>Mean (ms)</th><th>95 % (ms)</th><th>Offloaded</th><th>Device energy (mJ)</th></tr></thead><tbody>' +
+    Object.entries(P).map(([k, v]) => `<tr><td>${k}</td><td>${v.mean_ms}</td><td>${v.p95_ms}</td><td>${(100 * v.edge_share).toFixed(0)} %</td><td>${v.energy_mj}</td></tr>`).join('') + '</tbody>';
+  $('me-src').textContent = `${r.users} users on a 21-cell urban micro network (100 MHz at 3.5 GHz), Poisson tasks, uplink with TS 38.213-style power control, ` +
+    `one server per site, queues simulated task by task. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
