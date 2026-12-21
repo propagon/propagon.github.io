@@ -1,0 +1,85 @@
+<p class="lead-s">Non-terrestrial networks (TR 38.811): a LEO pass and a GEO Ka-band drop.</p>
+<p>1. A LEO satellite at 600 km passes over a pedestrian in an urban street at 2 GHz (S band). The satellite steers its 10-wavelength reflector at the user; path loss, LOS state, delay and Doppler change along the pass. 2. Users in a suburban area see a GEO satellite at 30 deg elevation in the Ka band (20 GHz), with gaseous absorption and tropospheric scintillation. 3. The link-level NTN-TDL-C model with the satellite Doppler shift.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.8 added</h2>
+<ul><li>New scenarios <code>NTN-DenseUrban</code>, <code>NTN-Urban</code>, <code>NTN-Suburban</code>, <code>NTN-Rural</code> and <code>NTN-HAPS-*</code> (<code>propagon.NTN</code>): elevation-dependent LOS probability, clutter loss, shadow fading and fast-fading tables for the S and Ka bands, extracted from the 3GPP Word file by <code>tools/extract_38811_tables.py</code>.</li><li>Slant-path gaseous absorption (<code>zenith_attenuation_db</code>, P.676 Annex 1 through the P.835 reference atmosphere), ionospheric and tropospheric scintillation, P.2109 building entry loss.</li><li><code>propagon.ntn</code>: Bessel satellite antenna, <code>satellite_position</code>, <code>satellite_transmitter</code>, <code>satellite_pass</code> (circular orbits with geometric Doppler), Faraday rotation (<code>Simulation(faraday_rotation=)</code>), NTN-TDL and NTN-CDL link-level models.</li><li>C_phi / C_theta now include all entries of TR 38.901 V19 Tables 7.5-2 and 7.5-4 (6, 7, 14 and 16 clusters) and the 2-4 cluster values of TR 38.811.</li><li>Segment cross-fades keep the LOS path coherent, removing a power bump of up to 3 dB at the overlaps of two LOS segments.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import ntn</code></pre>
+<h2 id="step-2">2. LEO pass</h2>
+<pre><code class="language-python">ue_pos = (0.0, 0.0, 1.5)
+t = np.arange(-120.0, 120.0, 0.5)
+track = ntn.satellite_pass(600e3, t, max_elevation_deg=90, ue_position=ue_pos)
+sat = pg.Transmitter(track=track, array=ntn.satellite_antenna(10), name="leo")
+ue = pg.Receiver(pg.Track(np.tile(ue_pos, (t.size, 1)), t), pg.AntennaArray.omni())
+sim = pg.Simulation("NTN-Urban", fc=2e9, seed=4)
+ch = sim.run(sat, ue)
+el = ntn.elevation_of(track.positions, ue_pos)
+gain = 10 * np.log10((np.abs(ch.coeff) ** 2).sum(axis=(1, 2, 3)))
+print("LEO pass, NTN-Urban, 2 GHz")
+for seg in ch.segments:
+    k = seg["start"]
+    print(f"  t={t[k]:6.1f} s  elevation {el[k]:5.1f} deg  {seg['state']:4s}  "
+          f"Doppler {ntn.satellite_doppler_hz(2e9, el[k], 600e3) * np.sign(-t[k]) / 1e3:6.1f} kHz  "
+          f"channel gain {gain[k]:6.1f} dB")</code></pre>
+<pre class="out">LEO pass, NTN-Urban, 2 GHz
+  t=-120.0 s  elevation  30.9 deg  LOS   Doppler   39.6 kHz  channel gain -123.8 dB
+  t=-102.0 s  elevation  35.9 deg  LOS   Doppler   37.3 kHz  channel gain -122.9 dB
+  t= -87.0 s  elevation  40.9 deg  LOS   Doppler   34.8 kHz  channel gain -122.1 dB
+  t= -74.0 s  elevation  45.9 deg  LOS   Doppler   32.1 kHz  channel gain -121.5 dB
+  t= -62.5 s  elevation  51.0 deg  LOS   Doppler   29.0 kHz  channel gain -120.9 dB
+  t= -52.5 s  elevation  56.0 deg  LOS   Doppler   25.8 kHz  channel gain -120.4 dB
+  t= -43.5 s  elevation  61.0 deg  LOS   Doppler   22.4 kHz  channel gain -120.0 dB
+  t= -35.0 s  elevation  66.0 deg  LOS   Doppler   18.7 kHz  channel gain -119.7 dB
+  t= -27.0 s  elevation  71.1 deg  LOS   Doppler   14.9 kHz  channel gain -119.4 dB
+  t= -19.5 s  elevation  76.2 deg  LOS   Doppler   11.0 kHz  channel gain -119.1 dB
+  t= -12.5 s  elevation  81.0 deg  LOS   Doppler    7.2 kHz  channel gain -119.2 dB
+  t=  -5.5 s  elevation  86.0 deg  LOS   Doppler    3.2 kHz  channel gain -119.2 dB
+  t=   1.5 s  elevation  88.9 deg  LOS   Doppler   -0.9 kHz  channel gain -119.0 dB
+  t=   8.5 s  elevation  83.9 deg  LOS   Doppler   -4.9 kHz  channel gain -119.1 dB
+  t=  15.5 s  elevation  78.9 deg  LOS   Doppler   -8.9 kHz  channel gain -119.3 dB
+  t=  22.5 s  elevation  74.1 deg  LOS   Doppler  -12.6 kHz  channel gain -119.4 dB
+  t=  30.5 s  elevation  68.9 deg  LOS   Doppler  -16.6 kHz  channel gain -119.5 dB
+  t=  38.5 s  elevation  63.9 deg  LOS   Doppler  -20.3 kHz  channel gain -119.9 dB
+  t=  47.0 s  elevation  59.0 deg  LOS   Doppler  -23.8 kHz  channel gain -120.1 dB
+  t=  56.5 s  elevation  54.0 deg  LOS   Doppler  -27.1 kHz  channel gain -120.6 dB
+  t=  67.0 s  elevation  49.0 deg  LOS   Doppler  -30.3 kHz  channel gain -121.1 dB
+  t=  78.5 s  elevation  44.1 deg  LOS   Doppler  -33.1 kHz  channel gain -121.7 dB
+  t=  92.5 s  elevation  39.0 deg  LOS   Doppler  -35.8 kHz  channel gain -122.4 dB
+  t= 108.5 s  elevation  34.0 deg  LOS   Doppler  -38.2 kHz  channel gain -123.2 dB</pre>
+<h2 id="step-3">3. GEO Ka-band drop</h2>
+<pre><code class="language-python">sim = pg.Simulation("NTN-Suburban", fc=20e9, seed=5)
+geo = ntn.satellite_transmitter(30.0, 0.0, 35786e3, (0, 0, 1.5),
+                                array=ntn.satellite_antenna(peak_gain_dbi=58.5))
+losses = []
+for k in range(200):
+    ls = sim.large_scale(geo, pg.Receiver(position=(30.0 * k, 0, 1.5), name=f"u{k}"))
+    losses.append((ls["los"], ls["loss_db"][0]))
+los = np.array([x[0] for x in losses])
+loss = np.array([x[1] for x in losses])
+print(f"\nGEO Ka band: LOS {los.mean():.0%} (table 91.9 %), median loss {np.median(loss):.1f} dB, "
+      f"FSPL {ntn.free_space_loss_db(ntn.slant_range(30, 35786e3), 20):.1f} dB, "
+      f"gas {pg.absorption.slant_path_loss_db(20, 30):.2f} dB, "
+      f"scintillation {ntn.scintillation_loss_db(20, 30):.2f} dB")</code></pre>
+<pre class="out">GEO Ka band: LOS 90% (table 91.9 %), median loss 211.6 dB, FSPL 210.2 dB, gas 0.50 dB, scintillation 0.30 dB</pre>
+<h2 id="step-4">4. Link level</h2>
+<pre><code class="language-python">tdl = ntn.ntn_tdl("NTN-TDL-C", delay_spread=50e-9, fc=2e9, times=np.arange(0, 0.01, 1e-5),
+                  ue_speed=3 / 3.6, elevation_deg=50, altitude_m=600e3, rng=1)
+print(f"\nNTN-TDL-C: taps at {np.round(tdl['delays'] * 1e9, 1)} ns, "
+      f"satellite Doppler {tdl['doppler_sat'] / 1e3:.1f} kHz")</code></pre>
+<pre class="out">NTN-TDL-C: taps at [  0.  740.6] ns, satellite Doppler 29.6 kHz</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}ntn/">Satellites (NTN)</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/08_ntn.py"><code>examples/08_ntn.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-8.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.ntn/#satellite_pass"><code>ntn.satellite_pass</code></a> <a href="{{docs}}api/propagon.ntn/"><code>ntn</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.ntn/#satellite_antenna"><code>ntn.satellite_antenna</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray.omni"><code>pg.AntennaArray.omni</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.ntn/#elevation_of"><code>ntn.elevation_of</code></a> <a href="{{docs}}api/propagon.ntn/#satellite_transmitter"><code>ntn.satellite_transmitter</code></a> <a href="{{docs}}api/propagon.absorption/#slant_path_loss_db"><code>pg.absorption.slant_path_loss_db</code></a> <a href="{{docs}}api/propagon.absorption/"><code>pg.absorption</code></a> <a href="{{docs}}api/propagon.ntn/#ntn_tdl"><code>ntn.ntn_tdl</code></a></p>

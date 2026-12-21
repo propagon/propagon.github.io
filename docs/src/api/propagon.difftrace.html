@@ -1,0 +1,149 @@
+<p class="crumb-mod"><code>from propagon import difftrace</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py">propagon/difftrace.py</a></p>
+<p>Gradients through the ray tracer (2.8).</p>
+<p><a href="#DiffTracer"><code>DiffTracer</code></a> wraps a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> and returns paths whose field coefficients, delays, angles and Doppler shifts are PyTorch tensors with gradients. Every call of <a href="#DiffTracer.trace"><code>DiffTracer.trace</code></a> runs the full ray tracer first, so the set of paths always belongs to the current positions, orientations and object poses (no fixed path set as in <a href="{{docs}}api/propagon.ai.diff/#DiffChannel"><code>propagon.ai.DiffChannel</code></a> of 2.2). Then each path is rebuilt in PyTorch from its record (which faces, edges, tiles and walls it meets):</p>
+<ul><li><b>Geometry.</b> The interaction points are refined by one Newton step on the path length (Fermat's principle) in the local coordinates of their faces (two per reflection) and edges (one per diffraction); scattering tiles are fixed points of their surface. The ray tracer already gives the stationary points, so the step changes nothing in value, but its derivative is the exact derivative of the stationary points (implicit function theorem). Gradients therefore include how reflection and diffraction points slide when anything moves.</li><li><b>Physics.</b> Every interaction the ray tracer models: line of sight, specular reflection (half-space Fresnel or layered slab, roughness, the <code>sqrt(1 - S^2)</code> loss), refraction through walls (slab transmission), edge diffraction (UTD with the Luebbers lossy-wedge coefficients), diffuse scattering (Lambertian, directive or backscattering pattern, cross polarization), and every mixed path (R-D, D-R, R-D-R, R-S, S-R, R-S-R).</li></ul>
+<p>Gradients flow with respect to</p>
+<ul><li>transmitter and receiver positions and velocities,</li><li>the pose (position, yaw/pitch/roll) and the velocity and angular velocity of every <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a>,</li><li>per material: relative permittivity, conductivity, slab thickness, surface roughness, scattering coefficient, the scattering pattern exponents and the cross-polarization share,</li><li>antenna arrays (<a href="#DiffArray"><code>DiffArray</code></a>): orientation, element positions, polarization slants, pattern parameters (TR 38.901 element) or any pattern written in PyTorch, and precoders.</li></ul>
+<p><a href="#diff_radio_map"><code>diff_radio_map</code></a> gives differentiable radio maps (path gain, received power, SINR) on any <a href="{{docs}}api/propagon.radiomap/#MapSurface"><code>MapSurface</code></a>.</p>
+<p>What has no gradient: whether a path exists (visibility is a yes/no choice; the next trace finds the new path set), the choice of scattering tiles, and the random phases of diffusely scattered rays. Layered walls (<code>Material.layers</code>) keep their layer properties fixed; single-layer materials learn <code>eps_r</code>, <code>sigma</code> and <code>thickness</code>. Paths of the legacy <code>penetration=True</code> model keep their loss fixed.</p>
+<p>PyTorch is imported when a <a href="#DiffTracer"><code>DiffTracer</code></a> is made.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DiffArray"><code>DiffArray</code></a></td><td>class · A differentiable antenna array built from an AntennaArray.</td></tr>
+<tr><td><a href="#DiffPaths"><code>DiffPaths</code></a></td><td>class · Differentiable paths of one trace, flattened to S paths.</td></tr>
+<tr><td><a href="#DiffTracer"><code>DiffTracer</code></a></td><td>class · Differentiable ray tracing on a RayTracer.</td></tr>
+<tr><td><a href="#DiffRadioMap"><code>DiffRadioMap</code></a></td><td>class · Differentiable radio map: path_gain (S, B, M) tensor of S transmitters with B precoders each on the M cells of surface.</td></tr>
+<tr><td><a href="#rotation"><code>rotation</code></a></td><td>TR 38.901 rotation matrices (local to global) from angles in degrees (tensors), the PyTorch twin of rotation_matrix.</td></tr>
+<tr><td><a href="#diff_radio_map"><code>diff_radio_map</code></a></td><td>Differentiable twin of radio_map.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DiffArray" class="api-h"><span class="k">class</span>DiffArray</h2>
+<div class="api-sig"><b>DiffArray</b>(array=None, fc: float = 3500000000.0, pattern=None, dtype=None, device=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py#L289">source</a></p>
+<p>A differentiable antenna array built from an <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a>.</p>
+<p>Tensors (set <code>requires_grad</code> on the ones to learn): <code>positions (E, 3)</code> element positions in metres in the antenna frame, <code>slants (E,)</code> polarization slants in degrees, and for the TR 38.901 element (<code>element="3gpp"</code>) <code>hpbw_v</code>, <code>hpbw_h</code> (degrees), <code>sla_v</code>, <code>a_max</code> (dB) and <code>g_max</code> (dBi). <code>pattern</code>: a function <code>(theta, phi) -&gt; power gain</code> written in PyTorch (local angles in radians) replaces the element. <code>weights</code>: the element-to-port matrix (<code>None</code>: one port per element).</p>
+<div class="api-meth">
+<h3 class="api-m" id="DiffArray.n_ports"><span class="k">property</span>n_ports</h3>
+
+<h3 class="api-m" id="DiffArray.gain_local">gain_local</h3>
+<div class="api-sig"><b>gain_local</b>(theta, phi)</div>
+
+<h3 class="api-m" id="DiffArray.field_gcs">field_gcs</h3>
+<div class="api-sig"><b>field_gcs</b>(dirs, orientation)</div>
+<p>Element fields <code>(F_theta, F_phi)</code> <code>(..., E)</code> towards global unit <code>dirs (..., 3)</code> for <code>orientation</code> (bearing, downtilt, slant degrees, tensor or tuple).</p>
+<h3 class="api-m" id="DiffArray.response">response</h3>
+<div class="api-sig"><b>response</b>(dirs, orientation=(0.0, 0.0, 0.0))</div>
+<p>Port fields <code>(..., 2, ports)</code> (theta, phi rows) with element phases.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DiffPaths" class="api-h"><span class="k">class</span>DiffPaths</h2>
+<div class="api-sig"><b>DiffPaths</b>(
+    n_rx,
+    fc,
+    rx_index,
+    a,
+    delay,
+    dod,
+    doa,
+    doppler,
+    points,
+    kind,
+    order,
+    interactions,
+    slot,
+    reference
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py#L378">source</a></p>
+<p>Differentiable paths of one trace, flattened to <code>S</code> paths.</p>
+<p><code>rx_index (S,)</code> receiver of each path, <code>a (S, 2, 2)</code> complex field transfer (as <code>propagon.raytrace.Paths.a</code>), <code>delay (S,)</code> s, <code>dod</code>, <code>doa (S, 3)</code>, <code>doppler (S,)</code> Hz, <code>points (S, D, 3)</code> interaction points (NaN padded), and the NumPy <code>kind</code>, <code>order</code>, <code>interactions</code> and <code>slot</code> (the path's index in <code>reference</code>, the <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> of the ray tracer at the same positions).</p>
+<div class="api-meth">
+<h3 class="api-m" id="DiffPaths.n_paths"><span class="k">property</span>n_paths</h3>
+
+<h3 class="api-m" id="DiffPaths.path_gain">path_gain</h3>
+<div class="api-sig"><b>path_gain</b>(tx_pol: str = 'V')</div>
+<p>Power gain of every path for isotropic antennas (<code>(S,)</code>).</p>
+<h3 class="api-m" id="DiffPaths.gain">gain</h3>
+<div class="api-sig"><b>gain</b>(tx_pol: str = 'V', coherent: bool = False)</div>
+<p>Total gain per receiver <code>(N,)</code>: sum of path powers, or with <code>coherent=True</code> the power of the field sum with carrier phases.</p>
+<h3 class="api-m" id="DiffPaths.gain_db">gain_db</h3>
+<div class="api-sig"><b>gain_db</b>(tx_pol: str = 'V', coherent: bool = False)</div>
+
+<h3 class="api-m" id="DiffPaths.padded">padded</h3>
+<div class="api-sig"><b>padded</b>(x, fill=0.0)</div>
+<p><code>(N, P, ...)</code> array of a per-path tensor in the slot order of <code>reference</code>.</p>
+<h3 class="api-m" id="DiffPaths.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(
+    freqs=None,
+    tx_array: DiffArray | None = None,
+    rx_array: DiffArray | None = None,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    precoder=None,
+    combiner=None,
+    times=None,
+    carrier_phase: bool = True
+)</div>
+<p>Frequency response <code>H (N, T, F, U, S)</code>: <code>T</code> times (default one), <code>F</code> baseband frequencies (Hz, default 0), <code>U</code> receive and <code>S</code> transmit ports (or 1 with <code>combiner</code> / <code>precoder</code> vectors). Includes antenna fields, element phases, carrier phase and, over <code>times</code>, the Doppler rotation of every path (as <a href="{{docs}}api/propagon.raytrace/#Paths.to_channel"><code>propagon.raytrace.Paths.to_channel</code></a>).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DiffTracer" class="api-h"><span class="k">class</span>DiffTracer</h2>
+<div class="api-sig"><b>DiffTracer</b>(rt: RayTracer, fc: float, dtype=None, device=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py#L474">source</a></p>
+<p>Differentiable ray tracing on a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a>.</p>
+<p><code>rt</code> the ray tracer (all its settings are used), <code>fc</code> carrier (Hz), <code>dtype</code> the real torch dtype (float64 default), <code>device</code> a torch device.</p>
+<p>Learnable tensors (turn on <code>requires_grad</code> for the ones to learn; an optimizer may update them in place):</p>
+<ul><li>per material, in the order of <code>material_names</code> (the scene materials, then the ground): <code>eps_r</code>, <code>sigma</code> (S/m), <code>thickness</code> (m), <code>roughness</code> (m), <code>scattering_coefficient</code>, <code>alpha_r</code>, <code>alpha_i</code>, <code>lambda_</code> (scattering pattern parameters);</li><li><code>xpd</code>: the scattered cross-polarization share;</li><li>per scene object, in the order of <code>object_names</code>: <code>object_position</code> <code>(K, 3)</code>, <code>object_orientation</code> <code>(K, 3)</code> (yaw, pitch, roll degrees), <code>object_velocity</code> and <code>object_angular_velocity</code> <code>(K, 3)</code>.</li></ul>
+<p><code>trace</code> takes the transmitter and receivers as tensors too. Object poses are written into the scene before each trace, so the ray tracer always searches the current geometry.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DiffTracer.parameters">parameters</h3>
+<div class="api-sig"><b>parameters</b>(*names)</div>
+<p>Turn on gradients for the named tensors and return them, e.g. <code>opt = torch.optim.Adam(dt.parameters("eps_r", "sigma"), lr=0.05)</code>.</p>
+<h3 class="api-m" id="DiffTracer.trace">trace</h3>
+<div class="api-sig"><b>trace</b>(tx, rx, tx_velocity=None, rx_velocity=None) -&gt; DiffPaths</div>
+<p>Trace from <code>tx (3,)</code> to <code>rx (N, 3)</code> (tensors or arrays) and rebuild every path in PyTorch. Velocities (m/s, tensors allowed) give the Doppler shifts together with the object velocities.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DiffRadioMap" class="api-h"><span class="k">class</span>DiffRadioMap</h2>
+<div class="api-sig"><b>DiffRadioMap</b>(surface, beam_gain, fc, bandwidth=20000000.0, noise_figure_db=7.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py#L930">source</a></p>
+<p>Differentiable radio map: <code>path_gain (S, B, M)</code> tensor of <code>S</code> transmitters with <code>B</code> precoders each on the <code>M</code> cells of <code>surface</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DiffRadioMap.path_gain">path_gain</h3>
+<div class="api-sig"><b>path_gain</b>(softmax_temperature: float | None = None)</div>
+<p><code>(S, M)</code>: best beam per cell (max; or a soft maximum with <code>softmax_temperature</code> in dB for smoother gradients).</p>
+<h3 class="api-m" id="DiffRadioMap.rss_dbm">rss_dbm</h3>
+<div class="api-sig"><b>rss_dbm</b>(power_dbm=46.0, **kw)</div>
+
+<h3 class="api-m" id="DiffRadioMap.sinr_db">sinr_db</h3>
+<div class="api-sig"><b>sinr_db</b>(power_dbm=46.0, **kw)</div>
+<p><code>(M,)</code> SINR of the strongest transmitter against the others and noise.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="rotation" class="api-h"><span class="k">def</span>rotation</h2>
+<div class="api-sig"><b>rotation</b>(yaw, pitch, roll)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py#L127">source</a></p>
+<p>TR 38.901 rotation matrices (local to global) from angles in degrees (tensors), the PyTorch twin of <a href="{{docs}}api/propagon.geometry/#rotation_matrix"><code>propagon.geometry.rotation_matrix</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="diff_radio_map" class="api-h"><span class="k">def</span>diff_radio_map</h2>
+<div class="api-sig"><b>diff_radio_map</b>(
+    dt: DiffTracer,
+    tx_positions,
+    surface,
+    antennas=None,
+    orientations=None,
+    precoders=None,
+    rx_array: DiffArray | None = None,
+    coherent: bool = False,
+    bandwidth: float = 20000000.0,
+    noise_figure_db: float = 7.0
+) -&gt; DiffRadioMap</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py#L962">source</a></p>
+<p>Differentiable twin of <a href="{{docs}}api/propagon.radiomap/#radio_map"><code>propagon.radiomap.radio_map</code></a>.</p>
+<p><code>tx_positions (S, 3)</code> tensor; <code>antennas</code>: one <a href="#DiffArray"><code>DiffArray</code></a> for all transmitters, a list, or <code>None</code> (isotropic, theta polarised); <code>orientations (S, 3)</code> degrees (bearing, downtilt, slant; tensor); <code>precoders</code>: <code>None</code> (first port), one <code>(ports,)</code> or <code>(B, ports)</code> tensor for all, or a list per transmitter; precoders are normalised to unit power. <code>rx_array</code>: one-port receive antenna (<code>None</code>: both polarizations isotropically). Gains are means over each cell's samples.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

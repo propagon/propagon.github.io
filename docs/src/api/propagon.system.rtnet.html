@@ -1,0 +1,186 @@
+<p class="crumb-mod"><code>from propagon.system import rtnet</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py">propagon/system/rtnet.py</a></p>
+<p>Ray-traced networks: system-level simulation on ray-traced channels.</p>
+<p>System 3.1, part 1. The stochastic TR 38.901 channels of System 1.0 to 3.0 are replaced by Propagon's ray tracer (<a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>propagon.raytrace.RayTracer</code></a>):</p>
+<ul><li><a href="#rt_users"><code>rt_users</code></a> places users in a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> (on the streets, outside buildings) or takes given positions and velocities;</li><li><a href="#rt_link_budget"><code>rt_link_budget</code></a> traces every site of a <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> (built with <a href="{{docs}}api/propagon.system.network/#Network.from_sites"><code>Network.from_sites</code></a> or any preset) to every user and returns the usual <a href="{{docs}}api/propagon.system.budget/#LinkBudget"><code>LinkBudget</code></a>: coupling with the cell's antenna pattern and orientation on every path, line of sight, serving cell and received powers. The traced paths stay in <code>lb.info["rt"]</code>;</li><li><a href="#RTNetworkChannel"><code>RTNetworkChannel</code></a> turns those paths into the per-user, per-cell MIMO channels the slot-level simulators read (it has the interface of <a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a>). Each path is one ray with its absolute delay, its Doppler shift and its full 2 x 2 polarization matrix; the port responses of the BS and UE arrays are applied per path. <code>SystemSimulation(lb, channel=RTNetworkChannel(lb))</code> therefore runs the whole System loop (scheduling, HARQ, link adaptation, MMSE-IRC, uplink power control) on ray-traced channels, and so does the batched loop of <a href="{{docs}}api/propagon.system.batched/"><code>propagon.system.batched</code></a>;</li><li><a href="#rt_trajectory"><code>rt_trajectory</code></a> re-traces moving users along their tracks at a given step and gives the channel tensor of every slot (the path set follows the users: paths appear and disappear as they would in reality);</li><li><a href="#network_map"><code>network_map</code></a> gives serving cell, SINR, spectral efficiency and rate maps of a whole network on a radio-map surface (<a href="{{docs}}api/propagon.radiomap/"><code>propagon.radiomap</code></a>), with the cells' antennas and powers.</li></ul>
+<p>Sionna SYS does the same with Sionna RT (channel frequency responses of a traced scene fed to its scheduler and link adaptation); here the channels feed the full System simulator and every cell of a multi-site network.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RTNetworkChannel"><code>RTNetworkChannel</code></a></td><td>class · Per-user MIMO channels to the explicit cells, built from the traced paths of rt_link_budget.</td></tr>
+<tr><td><a href="#RTTrajectory"><code>RTTrajectory</code></a></td><td>class · Channels of moving users along their tracks.</td></tr>
+<tr><td><a href="#NetworkMap"><code>NetworkMap</code></a></td><td>class · Maps of a network on a MapSurface.</td></tr>
+<tr><td><a href="#rt_users"><code>rt_users</code></a></td><td>Outdoor users for a ray-traced network.</td></tr>
+<tr><td><a href="#rt_link_budget"><code>rt_link_budget</code></a></td><td>Link budget of every user to every cell from traced paths.</td></tr>
+<tr><td><a href="#sample_frequencies"><code>sample_frequencies</code></a></td><td>Frequency samples (offsets from the carrier, Hz) at which SystemSimulation evaluates the channel: samples_per_rbg per resource-block group of TS 38.214 (rbg_config).</td></tr>
+<tr><td><a href="#rt_trajectory"><code>rt_trajectory</code></a></td><td>Re-trace users moving in straight lines and return the channel of every slot.</td></tr>
+<tr><td><a href="#network_map"><code>network_map</code></a></td><td>Serving cell, SINR, spectral efficiency and rate maps of net on surface, ray traced (radio_map with every cell's antenna, orientation and power).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RTNetworkChannel" class="api-h"><span class="k">class</span>RTNetworkChannel</h2>
+<div class="api-sig"><b>RTNetworkChannel</b>(
+    lb: LinkBudget,
+    n_sites: int = 3,
+    scs: float = 30000.0,
+    n_prb: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L262">source</a></p>
+<p>Per-user MIMO channels to the explicit cells, built from the traced paths of <a href="#rt_link_budget"><code>rt_link_budget</code></a>.</p>
+<p>Interface of <a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a>: <code>links</code> (explicit cells per user: every sector of its <code>n_sites</code> strongest sites, the serving site always included), <code>user_coefficients</code> (one ray per path: coefficients (P, Nr, Nt) with the carrier phase, absolute delays and Doppler shifts), <code>response</code> (channel per resource block at any times), <code>residual_dbm</code> and <code>wideband_power_db</code>. The UE array and orientations come from the link budget. Over a slot-level run the path set is fixed and each path turns with its Doppler shift, which is exact while the users move a fraction of a metre; for longer tracks use <a href="#rt_trajectory"><code>rt_trajectory</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RTNetworkChannel.user_coefficients">user_coefficients</h3>
+<div class="api-sig"><b>user_coefficients</b>(u)</div>
+<p>List over <code>links[u]</code> of (C (P, Nr, Nt), tau (P,), nu (P,)).</p>
+<h3 class="api-m" id="RTNetworkChannel.coefficients">coefficients</h3>
+<div class="api-sig"><b>coefficients</b>(u, c)</div>
+
+<h3 class="api-m" id="RTNetworkChannel.response">response</h3>
+<div class="api-sig"><b>response</b>(t=0.0, users=None, prb=None, freqs=None) -&gt; list</div>
+<p>As <a href="{{docs}}api/propagon.system.fading/#NetworkChannel.response"><code>NetworkChannel.response</code></a>: per user (L_u, K, Nr, Nt), or (T, L_u, K, Nr, Nt) for an array of times.</p>
+<h3 class="api-m" id="RTNetworkChannel.residual_dbm">residual_dbm</h3>
+<div class="api-sig"><b>residual_dbm</b>() -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="RTNetworkChannel.wideband_power_db">wideband_power_db</h3>
+<div class="api-sig"><b>wideband_power_db</b>(port: int | None = None, rx_sum: bool = True) -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RTTrajectory" class="api-h"><span class="k">class</span>RTTrajectory</h2>
+<div class="api-sig"><b>RTTrajectory</b>(
+    H: np.ndarray,
+    positions: np.ndarray,
+    coupling_db: np.ndarray,
+    freqs: np.ndarray,
+    slot_s: float,
+    retraced: np.ndarray,
+    lb: LinkBudget,
+    n_prb: int,
+    scs: float,
+    samples_per_rbg: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L390">source</a></p>
+<p>Channels of moving users along their tracks.</p>
+<p><code>H (T, U, C, S, Nr, Nt)</code> complex64: the channel of every user to every cell at <code>freqs (S,)</code> (offsets from the carrier) in each of <code>T</code> slots; <code>positions (T, U, 3)</code>; <code>coupling_db (T, U, C)</code> (as in <a href="#rt_link_budget"><code>rt_link_budget</code></a>); <code>retraced (T,)</code> marks the slots where the paths were traced again (in between each path turns with its Doppler shift); <code>lb</code>: the link budget of the first slot (serving cells, powers); <code>n_prb</code>, <code>scs</code>, <code>samples_per_rbg</code>: the resource layout of <code>freqs</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RTTrajectory.n_slots"><span class="k">property</span>n_slots</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NetworkMap" class="api-h"><span class="k">class</span>NetworkMap</h2>
+<div class="api-sig"><b>NetworkMap</b>(
+    surface: object,
+    rx_dbm: np.ndarray,
+    serving: np.ndarray,
+    sinr_db: np.ndarray,
+    se: np.ndarray,
+    rate_mbps: np.ndarray,
+    noise_dbm: float,
+    radio_map: object,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L487">source</a></p>
+<p>Maps of a network on a <a href="{{docs}}api/propagon.radiomap/#MapSurface"><code>MapSurface</code></a>.</p>
+<p><code>rx_dbm (C, M)</code> received power of every cell (best beam of its codebook when one is given), <code>serving (M,)</code>, <code>sinr_db (M,)</code> with every other cell at <code>load</code> (share of its power), <code>se (M,)</code> bit/s/Hz from the NR MCS table at 10 % BLER (<a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction.thresholds_db"><code>LinkAbstraction.thresholds_db</code></a>) and <code>rate_mbps (M,)</code> the cell's spectral efficiency times its bandwidth, shared equally among <code>users_per_cell</code> (rate of one user of a loaded cell). <code>radio_map</code>: the <a href="{{docs}}api/propagon.radiomap/#RadioMap"><code>RadioMap</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NetworkMap.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(values)</div>
+
+<h3 class="api-m" id="NetworkMap.summary">summary</h3>
+<div class="api-sig"><b>summary</b>(sinr_db: float = -5.0) -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="rt_users" class="api-h"><span class="k">def</span>rt_users</h2>
+<div class="api-sig"><b>rt_users</b>(
+    scene=None,
+    n: int = 30,
+    positions=None,
+    area=None,
+    height: float = 1.5,
+    speed_kmh=3.0,
+    noise_figure_db: float = 7.0,
+    seed: int | None = 0,
+    min_distance_to=None,
+    min_distance: float = 10.0
+) -&gt; UEs</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L53">source</a></p>
+<p>Outdoor users for a ray-traced network.</p>
+<p><code>positions (U, 3)</code> are used as given; otherwise <code>n</code> users are drawn uniformly in <code>area</code> ((x0, x1), (y0, y1)) (default: the scene's bounds) at <code>height</code>, keeping only points outside every building and at least <code>min_distance</code> from the points <code>min_distance_to</code> (for example the sites). <code>speed_kmh</code> sets <code>UEs.speed_kmh</code> (a value or (U,)).</p>
+</div>
+<div class="api-obj">
+<h2 id="rt_link_budget" class="api-h"><span class="k">def</span>rt_link_budget</h2>
+<div class="api-sig"><b>rt_link_budget</b>(
+    net: Network,
+    ues: UEs,
+    scene=None,
+    tracer=None,
+    ue_antenna=None,
+    ue_orientation=None,
+    velocity=None,
+    association: str = 'rsrp',
+    bias_db: dict | None = None,
+    bs_antenna=None,
+    seed: int | None = 0,
+    paths=None,
+    **tracer_kw
+) -&gt; LinkBudget</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L163">source</a></p>
+<p>Link budget of every user to every cell from traced paths.</p>
+<p>Every distinct site position is traced once to all users (<a href="{{docs}}api/propagon.raytrace/#RayTracer.trace_many"><code>RayTracer.trace_many</code></a>); each sector then weights the paths by its own port pattern in its own orientation. <code>coupling_db (U, C)</code> is the power of all paths summed without their phases (the local average, no small-scale fading), with the mean gain of the cell's ports and the UE array's pattern (summed over its ports and divided by their number) and <code>ues.antenna_gain_db</code>; <code>pathloss_db</code> is the same for isotropic antennas (both polarizations collected). Users with no path to a cell get -300 dB. <code>scene</code> or <code>tracer</code> (default <code>RayTracer(scene, max_depth=2, diffraction=True, **tracer_kw)</code>). <code>velocity (U, 3)</code> m/s gives the Doppler shifts (default: <code>ues.speed_kmh</code> in random horizontal directions); <code>ue_orientation (U, 3)</code> bearing / downtilt / slant (default random bearing). <code>paths</code>: already traced paths, one per site (skips the tracing). The paths, velocities and orientations are kept in <code>lb.info["rt"]</code> for <a href="#RTNetworkChannel"><code>RTNetworkChannel</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sample_frequencies" class="api-h"><span class="k">def</span>sample_frequencies</h2>
+<div class="api-sig"><b>sample_frequencies</b>(
+    n_prb: int,
+    scs: float = 30000.0,
+    samples_per_rbg: int = 2,
+    rbg_config: int = 1
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L375">source</a></p>
+<p>Frequency samples (offsets from the carrier, Hz) at which <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> evaluates the channel: <code>samples_per_rbg</code> per resource-block group of TS 38.214 (<code>rbg_config</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="rt_trajectory" class="api-h"><span class="k">def</span>rt_trajectory</h2>
+<div class="api-sig"><b>rt_trajectory</b>(
+    net: Network,
+    start,
+    end=None,
+    velocity=None,
+    n_slots: int = 200,
+    scene=None,
+    tracer=None,
+    retrace_every: int = 20,
+    n_prb: int | None = None,
+    scs: float | None = None,
+    samples_per_rbg: int = 2,
+    ue_antenna=None,
+    ue_orientation=None,
+    noise_figure_db: float = 7.0,
+    bs_antenna=None,
+    seed: int | None = 0,
+    **tracer_kw
+) -&gt; RTTrajectory</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L418">source</a></p>
+<p>Re-trace users moving in straight lines and return the channel of every slot.</p>
+<p>Users start at <code>start (U, 3)</code> and move either to <code>end (U, 3)</code> over the <code>n_slots</code> slots or with <code>velocity (U, 3)</code> m/s. Every <code>retrace_every</code> slots the paths are traced again at the users' current positions (all sites at once); in between every path keeps its geometry and turns by its Doppler shift. The slot is 1 ms / 2^mu for the subcarrier spacing <code>scs</code> (default 30 kHz below 10 GHz, else 120 kHz); the frequency samples are those of <a href="#sample_frequencies"><code>sample_frequencies</code></a> for <code>n_prb</code> PRBs (default 90 % of the bandwidth), so <a href="{{docs}}api/propagon.system.batched/#BatchedSimulation.from_trajectory"><code>BatchedSimulation.from_trajectory</code></a> can run on them directly.</p>
+</div>
+<div class="api-obj">
+<h2 id="network_map" class="api-h"><span class="k">def</span>network_map</h2>
+<div class="api-sig"><b>network_map</b>(
+    net: Network,
+    surface,
+    scene=None,
+    tracer=None,
+    load: float = 1.0,
+    codebooks=None,
+    users_per_cell: float = 1.0,
+    noise_figure_db: float = 7.0,
+    abstraction=None,
+    rx_antenna=None,
+    **tracer_kw
+) -&gt; NetworkMap</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L522">source</a></p>
+<p>Serving cell, SINR, spectral efficiency and rate maps of <code>net</code> on <code>surface</code>, ray traced (<a href="{{docs}}api/propagon.radiomap/#radio_map"><code>propagon.radiomap.radio_map</code></a> with every cell's antenna, orientation and power). <code>codebooks</code>: optional list (one per cell) of beam codebooks (B, ports); each point then sees the best beam of its serving cell and the average beam power of the others.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

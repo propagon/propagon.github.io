@@ -1,0 +1,216 @@
+<p class="lead-s">Propagon Link 2.0.0 (Link 2.0 module 5): link-to-system abstraction.</p>
+<p>1. The effective SINR of one TDL-C drop with each mapping, the block error rate each one predicts for 16QAM rate 0.42, and what the decoder gives on that drop. 2. The AWGN model: SNR at 10 % block errors of four MCS on allocations from 2 to 273 PRBs, against the decoder (shipped checks in data/link_l2s.json) and against the 52-PRB curve. 3. The fading calibration: beta of MIESM and EESM per modulation, and how well each mapping predicts the decoder on 70,500 TDL drops (bias and spread in dB). 4. A live check with two layers: 2 x 2 TDL-B drops, MMSE detection, 16QAM rate 0.6, the model fed with the post-MMSE SINR of every resource element and layer, against the decoder. 5. HARQ: what the model gives after each transmission with chase combining and with incremental redundancy, and the shipped checks against the decoder (a retransmission at another SNR, both transmissions at the same SNR, and both on fading drops). 6. Propagon System's interface, if Propagon System is installed.</p>
+<p>Run: python examples/link/10_abstraction.py (about a minute)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 2.0 added</h2>
+<ul><li><code>abstraction</code> module (<code>propagon.link.abstraction</code>): <code>esm</code> with <code>ESM_METHODS</code> (MIESM with the BICM mutual information of the NR constellations, EESM, capacity, linear average); <code>L2SModel</code> (<code>bler</code>, <code>threshold</code>, <code>effective_sinr</code>, <code>decoder_params</code>, <code>beta</code>, <code>chase_sinr</code>, <code>transmit</code> returning an <code>L2SBlock</code> with the effective SINR and error probability of every code block, the transport block error rate and, for retransmissions, the conditional error rate); <code>l2s_data</code>; <code>system_abstraction</code> (Propagon System's <code>LinkAbstraction</code> backed by the model).</li><li>The model: TS 38.212 segmentation and rate matching trace every coded bit of every code block to its RE, layer and bit level; per code block an effective SINR and a normal approximation with a decoder loss and slope per modulation and code rate, fitted to the 47 shipped AWGN curves (10 % points within 0.06 dB); HARQ chase combining as the soft buffer adds max-log LLRs (tabulated loss against maximum-ratio combining); incremental redundancy and changes of modulation or allocation by a protograph EXIT analysis of the LDPC base graph with the max-log information of every circular-buffer position (the effective SINR is the first transmission's with the same decoding margin).</li><li>Calibration and checks in <code>data/link_l2s.json</code> (<code>tools/calibrate_l2s.py</code>): beta of MIESM and EESM from 70,500 decoded TDL-A/B/C/D drops (MIESM within 0.05 dB of the decoder for every MCS, EESM within 0.13 dB with its beta per code rate, linear averaging 0.73 dB optimistic); 60 checks on 2 to 273 PRBs (within 0.18 dB from 1,000-bit blocks up, 0.2 to 0.7 dB optimistic below 300 bits); HARQ against the decoder: a retransmission at another SNR after a failed first one (28 checks: chase within 0.18 dB, incremental redundancy within 0.39 dB), both transmissions at one SNR (14: within 0.03 and 0.12 dB) and both on fading drops (14: within 0.09 and 0.06 dB of SINR); averaging the information over the circular-buffer positions instead of the protograph analysis was up to 1.9 dB optimistic for incremental redundancy.</li><li><code>examples/link/10_abstraction.py</code>: one TDL drop through the four mappings against the decoder, block length, the fading calibration, a 2 x 2 MMSE check, HARQ, and Propagon System's interface.</li><li><code>bicm_mi</code> machinery: <code>adaptation._mi_curve(per_bit=True)</code> gives the mutual information of each bit level.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import math
+from fractions import Fraction
+
+import numpy as np
+
+import propagon.link as L
+from propagon.cdl import tdl
+from propagon.link import abstraction as AB
+from propagon.link.detection import detect, layer_map
+from propagon.link.modulation import modulate, random_bits
+from propagon.link.sch import sch_decode, sch_encode
+
+data = AB.l2s_data()
+mi = AB.L2SModel("miesm")
+ee = AB.L2SModel("eesm")
+
+
+def drop(model, ds, n_rx, n_tx, rng, n_sc=624, scs=30e3):
+    """Frequency response (n_sc, n_rx, n_tx) of a static TDL drop, unit mean gain per pair."""
+    tau, pw, _ = tdl(model, delay_spread=ds).taps()
+    pw = pw / pw.sum()
+    f = (np.arange(n_sc) - n_sc // 2) * scs
+    a = (rng.standard_normal((tau.size, n_rx, n_tx)) + 1j * rng.standard_normal((tau.size, n_rx, n_tx))) / math.sqrt(2)
+    return np.einsum("fp,pru-&gt;fru", np.exp(-2j * np.pi * f[:, None] * tau[None]), np.sqrt(pw)[:, None, None] * a)</code></pre>
+<h2 id="step-2">2. One drop, four mappings</h2>
+<pre><code class="language-python">rng = np.random.default_rng(1)
+H = drop("C", 300e-9, 1, 1, rng)[:, 0, 0]
+qm, R = L.mcs(12, "qam64")                                   # 16QAM, 434/1024
+snr = 9.0
+sinr = snr + 10 * np.log10(np.abs(H) ** 2)
+print(f"1. TDL-C 300 ns, 52 PRBs at 30 kHz, mean SNR {snr} dB: per-subcarrier SINR from "
+      f"{sinr.min():.1f} to {sinr.max():.1f} dB")
+s9 = np.tile(sinr, 9)                                        # 9 data symbols of the reference resource
+for name, m in (("MIESM (calibrated beta)", mi), ("EESM (calibrated beta)", ee),
+                ("capacity", AB.L2SModel("capacity")), ("linear average", AB.L2SModel("linear"))):
+    blk = m.transmit(s9, qm, R)
+    print(f"   {name:24s} effective SINR {m.effective_sinr(sinr, qm, R):6.2f} dB   BLER {blk.bler:.3f}")
+print(f"   (16QAM {float(R * 1024):.0f}/1024 needs {mi.threshold(qm, R):.2f} dB on AWGN)")
+h1 = np.sqrt(10 ** (s9 / 10))[:, None, None]                 # per-RE equivalent channel, unit noise
+tbs1, n_tb, err = L.transport_block_size(qm, R, n_re=s9.size), 60, 0
+for _ in range(n_tb):
+    bits = random_bits(tbs1, rng)
+    x = modulate(sch_encode(bits[None], R, s9.size * qm, qm, 1)[0], "16qam")
+    y = h1[:, 0, 0] * x + (rng.standard_normal(s9.size) + 1j * rng.standard_normal(s9.size)) / math.sqrt(2)
+    res = sch_decode(detect(y[:, None], h1, 1.0, "16qam", "mmse").reshape(1, -1), tbs1, R, qm, 1)
+    err += not (res.tb_ok[0] and np.array_equal(res.bits[0], bits))
+print(f"   the decoder on this drop: {err} of {n_tb} transport blocks failed (BLER {err / n_tb:.2f})")</code></pre>
+<pre class="out">1. TDL-C 300 ns, 52 PRBs at 30 kHz, mean SNR 9.0 dB: per-subcarrier SINR from -33.2 to 15.5 dB
+   MIESM (calibrated beta)  effective SINR   4.92 dB   BLER 0.397
+   EESM (calibrated beta)   effective SINR   4.60 dB   BLER 0.985
+   capacity                 effective SINR   5.29 dB   BLER 0.003
+   linear average           effective SINR   8.27 dB   BLER 0.000
+   (16QAM 434/1024 needs 4.99 dB on AWGN)
+   the decoder on this drop: 14 of 60 transport blocks failed (BLER 0.23)</pre>
+<h2 id="step-3">3. Block length</h2>
+<pre><code class="language-python">print("\n2. SNR (dB) at 10 % BLER on AWGN: model / decoder (shipped checks) / the 52-PRB curve")
+sizes = {(e["qm"], e["rate1024"], e["n_prb"]): e for e in data["sizes"]["entries"]}
+for q, r in ((2, 120.0), (2, 602.0), (6, 666.0), (8, 885.0)):
+    Rr = Fraction(r).limit_denominator(4096) / 1024
+    ref = data["awgn"][[(e["qm"], e["rate1024"]) for e in data["awgn"]].index((q, r))]["threshold_sim_db"]
+    cells = []
+    for n in (2, 6, 24, 52, 106, 273):
+        m = mi.threshold(q, Rr, n_re=108 * n)
+        e = sizes.get((q, r, n))
+        cells.append(f"{n:3d}: {m:6.2f}" + (f" / {e['threshold_sim_db']:6.2f}" if e else " /   --  "))
+    print(f"   Qm {q:2d} rate {r:5.0f}/1024 (52-PRB curve {ref:6.2f})  " + "  ".join(cells))
+se = data["sizes"]
+print(f"   over {len(se['entries'])} checks: model error rms {se['model_error_db']['rms']:.2f} dB "
+      f"(max {se['model_error_db']['max_abs']:.2f}); the 52-PRB curve alone: rms "
+      f"{se['reference_curve_error_db']['rms']:.2f} dB (max {se['reference_curve_error_db']['max_abs']:.2f})")</code></pre>
+<pre class="out">2. SNR (dB) at 10 % BLER on AWGN: model / decoder (shipped checks) / the 52-PRB curve
+   Qm  2 rate   120/1024 (52-PRB curve  -6.39)    2:  -5.02 /  -4.30    6:  -6.13 /  -5.72   24:  -6.26 /  -6.19   52:  -6.38 /   --    106:  -6.51 /  -6.51  273:  -6.41 /  -6.45
+   Qm  2 rate   602/1024 (52-PRB curve   1.86)    2:   2.80 /   3.05    6:   2.33 /   2.45   24:   2.15 /   2.15   52:   1.87 /   --    106:   1.92 /   1.92  273:   2.05 /   2.04
+   Qm  6 rate   666/1024 (52-PRB curve  13.30)    2:  13.70 /  13.77    6:  13.33 /  13.40   24:  13.14 /  13.17   52:  13.31 /   --    106:  13.39 /  13.38  273:  13.26 /  13.28
+   Qm  8 rate   885/1024 (52-PRB curve  23.10)    2:  24.13 /  24.30    6:  23.02 /  22.99   24:  23.10 /  23.08   52:  23.11 /   --    106:  23.31 /  23.30  273:  23.25 /  23.26
+   over 60 checks: model error rms 0.16 dB (max 0.71); the 52-PRB curve alone: rms 0.92 dB (max 5.76)</pre>
+<h2 id="step-4">4. Fading calibration</h2>
+<pre><code class="language-python">fad = data["fading"]
+print(f"\n3. Fading calibration ({fad['settings']['drops_per_entry']} drops per entry, "
+      f"{', '.join(fad['settings']['channels'])}, {fad['settings']['delay_spreads_ns']} ns, 1-2 rx):")
+print("   Qm   beta MIESM  beta EESM")
+for q, v in fad["per_qm"].items():
+    print(f"   {int(q):2d}   {v['miesm']:10.3f}  {v['eesm']:9.2f}")
+print("   mapping              bias (dB)  spread (dB), median over the 47 entries")
+for k, name in (("miesm", "MIESM, beta per MCS"), ("miesm_qm", "MIESM, beta per Qm"), ("miesm_beta1", "MIESM, beta 1"),
+                ("eesm", "EESM, beta per MCS"), ("eesm_qm", "EESM, beta per Qm"), ("capacity", "capacity"),
+                ("linear", "linear average")):
+    b = np.median([e["accuracy"][k]["bias_db"] for e in fad["entries"]])
+    s = np.median([e["accuracy"][k]["sigma_db"] for e in fad["entries"]])
+    print(f"   {name:20s} {b:+9.2f}  {s:11.2f}")</code></pre>
+<pre class="out">3. Fading calibration (1500 drops per entry, TDL-A, TDL-B, TDL-C, TDL-D, [30, 100, 300, 1000] ns, 1-2 rx):
+   Qm   beta MIESM  beta EESM
+    2        0.973       1.46
+    4        0.998       4.90
+    6        0.948      24.86
+    8        0.935      98.20
+   10        0.914     418.08
+   mapping              bias (dB)  spread (dB), median over the 47 entries
+   MIESM, beta per MCS      +0.01         0.00
+   MIESM, beta per Qm       +0.00         0.00
+   MIESM, beta 1            -0.02         0.00
+   EESM, beta per MCS       +0.02         0.00
+   EESM, beta per Qm        -0.04         0.07
+   capacity                 -0.17         0.16
+   linear average           -0.73         0.80</pre>
+<h2 id="step-5">5. Live</h2>
+<p>Two layers with MMSE detection.</p>
+<pre><code class="language-python">rng = np.random.default_rng(4)
+qm, R = 4, Fraction(616, 1024)
+n_re, v = 5616, 2
+G = n_re * qm * v
+tbs = L.transport_block_size(qm, R, n_re=n_re, n_layers=v)
+thr = mi.threshold(qm, R, tbs=tbs, n_re=n_re, layers=v)
+pred, outc = [], []
+for k in range(200):
+    Hre = np.tile(drop("B", 100e-9, 2, 2, rng), (9, 1, 1))     # (5616, 2, 2), static over the slot
+
+    def sinr_at(snr, H=Hre):
+        return 10 * np.log10(L.adaptation.post_mmse_sinr(H, np.eye(2)[None], 2 * 10 ** (-snr / 10)))
+
+    target, lo, hi = thr + rng.uniform(-1.5, 1.5), -10.0, 50.0     # the SNR that puts the MIESM near 10 %
+    for _ in range(30):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if mi.effective_sinr(sinr_at(mid), qm, R) &lt; target else (lo, mid)
+    snr = 0.5 * (lo + hi)
+    n0 = 2 * 10 ** (-snr / 10)                                # total transmit power 1 over 2 layers
+    bits = random_bits(tbs, rng)
+    x = layer_map(modulate(sch_encode(bits[None], R, G, qm, v)[0], "16qam"), v).T     # (5616, 2)
+    y = np.einsum("nru,nu-&gt;nr", Hre, x) + math.sqrt(n0 / 2) * (rng.standard_normal((n_re, 2))
+                                                                 + 1j * rng.standard_normal((n_re, 2)))
+    res = sch_decode(detect(y, Hre, n0, "16qam", "mmse").reshape(1, -1), tbs, R, qm, v)
+    outc.append(not (res.tb_ok[0] and np.array_equal(res.bits[0], bits)))
+    pred.append(mi.transmit(sinr_at(snr), qm, R).bler)
+pred, outc = np.array(pred), np.array(outc)
+print(f"\n4. 2 x 2 TDL-B 100 ns, two layers, MMSE, 16QAM 616/1024, {pred.size} drops near the 10 % point:")
+print(f"   block error rate: decoder {outc.mean():.3f}, model {pred.mean():.3f}")
+for a, b in ((0, 0.1), (0.1, 0.5), (0.5, 0.9), (0.9, 1.01)):
+    s = (pred &gt;= a) &amp; (pred &lt; b)
+    if s.any():
+        print(f"   drops the model puts at {100 * a:3.0f}-{min(100 * b, 100):3.0f} %: {s.sum():3d}, model "
+              f"{pred[s].mean():.3f}, decoder {outc[s].mean():.3f}")</code></pre>
+<pre class="out">4. 2 x 2 TDL-B 100 ns, two layers, MMSE, 16QAM 616/1024, 200 drops near the 10 % point:
+   block error rate: decoder 0.495, model 0.488
+   drops the model puts at   0- 10 %:  95, model 0.005, decoder 0.011
+   drops the model puts at  10- 50 %:   7, model 0.337, decoder 0.429
+   drops the model puts at  50- 90 %:   8, model 0.649, decoder 0.625
+   drops the model puts at  90-100 %:  90, model 0.996, decoder 1.000</pre>
+<h2 id="step-6">6. HARQ</h2>
+<pre><code class="language-python">qm, R = 6, Fraction(666, 1024)
+thr = mi.threshold(qm, R)
+print(f"\n5. HARQ, 64QAM 666/1024 (10 % at {thr:.2f} dB on AWGN), every transmission at the same SNR:")
+for s in (thr - 8, thr - 6, thr - 4):
+    for name, rvs in (("chase", (0, 0, 0, 0)), ("incremental redundancy", (0, 2, 3, 1))):
+        blk, out = None, []
+        for rv in rvs:
+            blk = mi.transmit(np.full(5616, s), qm, R if blk is None else None, previous=blk, rv=rv)
+            out.append(blk.bler)
+        print(f"   {s:6.2f} dB {name:23s} BLER after 1-4 transmissions: " + "  ".join(f"{b:.3f}" for b in out))
+h, he = data["harq"], data["harq_equal"]
+print("   checks against the decoder (300 transport blocks per point):")
+for mode, name in (("chase", "chase"), ("ir", "incremental redundancy")):
+    a, b = h[mode], he[mode]["model_error_db"]
+    print(f"   {name:23s} first transmission 1 or 3 dB short, retransmission for 10 %: model off by up to "
+          f"{a['model_error_db']['max_abs']:.2f} dB ({a['effective_sinr_error_db']['max_abs']:.2f} dB of effective SINR); "
+          f"both at one SNR: up to {b['max_abs']:.2f} dB")
+hf = data.get("harq_fading")
+if hf:
+    print("   on fading, each transmission on its own TDL drop at the same mean SNR (300 blocks per MCS):")
+    for mode, name in (("chase", "chase"), ("ir", "incremental redundancy")):
+        ent = [e for e in hf["entries"] if e["mode"] == mode]
+        print(f"   {name:23s} blocks failing both: decoder {sum(e['fail_both'] for e in ent)}, model "
+              f"{sum(e['predicted_both'] for e in ent):.0f}; the SINR shift that would make each MCS agree: "
+              f"within {hf[mode]['bias_db']['max_abs']:.2f} dB")</code></pre>
+<pre class="out">5. HARQ, 64QAM 666/1024 (10 % at 13.31 dB on AWGN), every transmission at the same SNR:
+     5.31 dB chase                   BLER after 1-4 transmissions: 1.000  1.000  1.000  1.000
+     5.31 dB incremental redundancy  BLER after 1-4 transmissions: 1.000  1.000  0.000  0.000
+     7.31 dB chase                   BLER after 1-4 transmissions: 1.000  1.000  1.000  1.000
+     7.31 dB incremental redundancy  BLER after 1-4 transmissions: 1.000  0.000  0.000  0.000
+     9.31 dB chase                   BLER after 1-4 transmissions: 1.000  1.000  0.020  0.000
+     9.31 dB incremental redundancy  BLER after 1-4 transmissions: 1.000  0.000  0.000  0.000
+   checks against the decoder (300 transport blocks per point):
+   chase                   first transmission 1 or 3 dB short, retransmission for 10 %: model off by up to 0.18 dB (0.05 dB of effective SINR); both at one SNR: up to 0.03 dB
+   incremental redundancy  first transmission 1 or 3 dB short, retransmission for 10 %: model off by up to 0.39 dB (0.14 dB of effective SINR); both at one SNR: up to 0.12 dB
+   on fading, each transmission on its own TDL drop at the same mean SNR (300 blocks per MCS):
+   chase                   blocks failing both: decoder 879, model 881; the SINR shift that would make each MCS agree: within 0.09 dB
+   incremental redundancy  blocks failing both: decoder 963, model 949; the SINR shift that would make each MCS agree: within 0.06 dB</pre>
+<h2 id="step-7">7. Propagon System</h2>
+<pre><code class="language-python">try:
+    la = AB.system_abstraction(table=2)
+    thr = la.thresholds_db(24)
+    print("\n6. Propagon System interface, MCS table 2 on 24 PRBs: AWGN thresholds of MCS 0, 9, 18, 27: "
+          + ", ".join(f"{thr[i]:.2f}" for i in (0, 9, 18, 27)) + " dB")
+except ImportError:
+    print("\n6. Propagon System is not installed: system_abstraction() needs propagon.system")</code></pre>
+<pre class="out">6. Propagon System interface, MCS table 2 on 24 PRBs: AWGN thresholds of MCS 0, 9, 18, 27: -6.32, 7.52, 16.37, 25.22 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-abstraction/">Link-to-system abstraction</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#ab">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/10_abstraction.py"><code>examples/link/10_abstraction.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-2-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.abstraction/#l2s_data"><code>AB.l2s_data</code></a> <a href="{{docs}}api/propagon.link.abstraction/"><code>AB</code></a> <a href="{{docs}}api/propagon.link.abstraction/#L2SModel"><code>AB.L2SModel</code></a> <a href="{{docs}}api/propagon.cdl/#tdl"><code>tdl</code></a> <a href="{{docs}}api/propagon.link.sch/#mcs"><code>L.mcs</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.sch/#transport_block_size"><code>L.transport_block_size</code></a> <a href="{{docs}}api/propagon.link.modulation/#random_bits"><code>random_bits</code></a> <a href="{{docs}}api/propagon.link.modulation/#modulate"><code>modulate</code></a> <a href="{{docs}}api/propagon.link.sch/#sch_encode"><code>sch_encode</code></a> <a href="{{docs}}api/propagon.link.sch/#sch_decode"><code>sch_decode</code></a> <a href="{{docs}}api/propagon.link.detection/#detect"><code>detect</code></a> <a href="{{docs}}api/propagon.link.adaptation/#post_mmse_sinr"><code>L.adaptation.post_mmse_sinr</code></a> <a href="{{docs}}api/propagon.link.adaptation/"><code>L.adaptation</code></a> <a href="{{docs}}api/propagon.link.detection/#layer_map"><code>layer_map</code></a> <a href="{{docs}}api/propagon.link.abstraction/#system_abstraction"><code>AB.system_abstraction</code></a></p>

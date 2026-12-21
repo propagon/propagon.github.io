@@ -1,0 +1,65 @@
+<p class="crumb-mod"><code>from propagon.link import csirs</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/csirs.py">propagon/link/csirs.py</a></p>
+<p>CSI reference signals (TS 38.211 V19.5.0 7.4.1.5): NZP and ZP CSI-RS of rows 1 to 18.</p>
+<p>The resource is given as in the CSI-RS-ResourceMapping IE: the row of Table 7.4.1.5.3-1, the frequencyDomainAllocation bitmap (or the k_i directly), firstOFDMSymbolInTimeDomain (l0) and firstOFDMSymbolInTimeDomain2 (l1), the density, the band and scramblingID.  Ports are 3000 + p' with p' = s + jL (s the CDM sequence index, j the CDM group); aggregated resources of 48 to 128 ports are not modelled.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CSIRSConfig"><code>CSIRSConfig</code></a></td><td>class · One CSI-RS resource.</td></tr>
+<tr><td><a href="#CSIRS"><code>CSIRS</code></a></td><td>class · A CSI-RS resource in a slot: values (ports, n_sc, n_symbols), re the RE mask, cdm_group 1 + CDM group per RE (0 elsewhere) and the ports 3000 + p'.</td></tr>
+<tr><td><a href="#csi_rs"><code>csi_rs</code></a></td><td>REs and values of a CSI-RS resource (TS 38.211 7.4.1.5.2 and 7.4.1.5.3).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CSIRSConfig" class="api-h"><span class="k">class</span>CSIRSConfig</h2>
+<div class="api-sig"><b>CSIRSConfig</b>(
+    row: int = 3,
+    bitmap: str | None = '000001',
+    k: tuple | None = None,
+    l0: int = 13,
+    l1: int = 8,
+    density: float = 1.0,
+    odd_prbs: bool = False,
+    rb_start: int | None = None,
+    n_rb: int | None = None,
+    scrambling_id: int = 0,
+    power: float = 1.0,
+    zero_power: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/csirs.py#L23">source</a></p>
+<p>One CSI-RS resource.</p>
+<ul><li><code>row</code> - row of Table 7.4.1.5.3-1 (1..18), which sets the ports, CDM type and pattern;</li><li><code>bitmap</code> - frequencyDomainAllocation as a string of bits [b_n-1 ... b_0] (4 bits for row 1, 12 for row 2, 3 for row 4, 6 otherwise) or <code>k</code> the k_i directly;</li><li><code>l0</code>, <code>l1</code> - first symbols (firstOFDMSymbolInTimeDomain, ...2);</li><li><code>density</code> - ρ: 3 (row 1), 1 or 0.5; <code>odd_prbs</code> picks the odd PRBs at ρ = 0.5;</li><li><code>rb_start</code>, <code>n_rb</code> - the band in common resource blocks (None: the whole carrier);</li><li><code>scrambling_id</code> - n_ID; <code>power</code> - β_CSIRS; <code>zero_power</code> - a ZP CSI-RS (pattern only).</li></ul>
+<div class="api-meth">
+<h3 class="api-m" id="CSIRSConfig.spec"><span class="k">property</span>spec</h3>
+
+<h3 class="api-m" id="CSIRSConfig.n_ports"><span class="k">property</span>n_ports</h3>
+
+<h3 class="api-m" id="CSIRSConfig.k_values">k_values</h3>
+<div class="api-sig"><b>k_values</b>() -&gt; list[int]</div>
+<p>k_0, k_1, ... of the row from the bitmap (7.4.1.5.3): k_(i-1) = f(i), 4 f(i) or 2 f(i).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CSIRS" class="api-h"><span class="k">class</span>CSIRS</h2>
+<div class="api-sig"><b>CSIRS</b>(
+    config: CSIRSConfig,
+    values: np.ndarray,
+    re: np.ndarray,
+    cdm_group: np.ndarray,
+    ports: list
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/csirs.py#L76">source</a></p>
+<p>A CSI-RS resource in a slot: <code>values</code> (ports, n_sc, n_symbols), <code>re</code> the RE mask, <code>cdm_group</code> 1 + CDM group per RE (0 elsewhere) and the ports 3000 + p'.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CSIRS.n_re"><span class="k">property</span>n_re</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="csi_rs" class="api-h"><span class="k">def</span>csi_rs</h2>
+<div class="api-sig"><b>csi_rs</b>(carrier: Carrier, cfg: CSIRSConfig | None = None, slot: int = 0) -&gt; CSIRS</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/csirs.py#L91">source</a></p>
+<p>REs and values of a CSI-RS resource (TS 38.211 7.4.1.5.2 and 7.4.1.5.3).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CDM_SIZE"><td><code>CDM_SIZE</code></td><td><code>{'noCDM': 1, 'fd-CDM2': 2, 'cdm4-FD2-TD2': 4, 'cdm8-FD2-TD4': 8}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

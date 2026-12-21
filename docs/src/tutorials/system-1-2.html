@@ -1,0 +1,150 @@
+<p class="lead-s">Propagon System 2.0, module 2: multi-user MIMO, massive MIMO and cell-free.</p>
+<p>Part 1 rebuilds the IMT-2020 spectral efficiency evaluation of 3GPP (TR 37.910 Annex B.4.1, eMBB, channel model B, TDD 20 MHz at 30 kHz, DDDSU): average spectral efficiency per TRxP and 5th percentile user spectral efficiency in Indoor Hotspot (32 TxRUs), Dense Urban (32 and 64 TxRUs) and Rural A/B/C, with SRS-based multi-user MIMO of up to 12 layers, against the lowest and highest company of the 3GPP workbooks. Three SRS assumptions: noise-limited sounding (no other UE's SRS in the estimates), the SRS of the cells of other sites on the same resources (co-sited cells on different combs or cyclic shifts), and the SRS of every other cell on the same resources.</p>
+<p>Part 2 reproduces the running example of E. Bjornson, O. T. Demir and L. Sanguinetti, "Foundations of User-Centric Cell-Free Massive MIMO" (2021): 1 km x 1 km with wrap-around, 40 UEs, 10 pilots, L = 100 APs with 4 antennas or L = 400 with 1 antenna on a square grid, Gaussian local scattering (15 deg): uplink and downlink spectral efficiency of the centralized and distributed operation, and the 90 % likely uplink SE of the distributed operation against small cells (the book: around 24 % higher with L = 100, 86 % with L = 400).</p>
+<p>python examples/system/07_mimo.py # everything (~45 minutes) python examples/system/07_mimo.py --quick # a smaller run (~3 minutes) python examples/system/07_mimo.py --part cellfree # only part 2 (updates the report)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The outputs below come from <code>python examples/system/07_mimo.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
+</div>
+<h2 id="release">What System 1.2 added</h2>
+<ul><li><code>propagon.system.mimo</code>: <code>MUMIMOSimulation</code>, downlink single- and multi-user MIMO with reciprocity channel knowledge on top of <code>SystemSimulation</code>: TDD frames (<code>frame="DDDSU"</code>, <code>frame_timing</code>) with HARQ feedback in the U slot; SRS channel estimates with the error of a DFT-based estimator (open-loop SRS power control, noise, and the SRS of other cells: <code>srs_interference</code> <code>"all"</code>, <code>"other-sites"</code> or <code>"none"</code>), aged until the next sounding; CSI-IM interference reports; regularized zero forcing per resource block group over the users' dominant eigenmodes; greedy proportional-fair user pairing with SU/MU switching (up to <code>max_layers</code> 12 per cell, <code>mu_max_rank</code> 2, <code>su_max_rank</code> 4); MMSE-IRC receivers that see the co-scheduled layers and the precoded layers of the strongest other cells.</li><li><code>propagon.system.imt2020_se</code>: the IMT-2020 spectral efficiency evaluation of TR 37.910 V19.0.0 (every company's result, assumptions and overhead from the Annex B.4.1 workbooks in <code>data/se_imt2020.json</code>, built by <code>tools/extract_imt2020_se.py</code>): <code>evaluate_se(case)</code>, <code>reference_se(case)</code>, <code>nr_overhead()</code> and <code>SE_CASES</code> for Indoor Hotspot, Dense Urban (32 and 64 TXRUs) and Rural A, B and C with channel model B. With noise-limited sounding 9 of the 12 values lie within the company range, with the SRS of every other cell 6 (tables in <code>docs/system.md</code>).</li><li><code>propagon.system.cellfree</code>: user-centric cell-free massive MIMO after Demir, Bjornson and Sanguinetti (2021): <code>cellfree_network</code> (local scattering or TR 38.901 Urban Micro correlation), <code>assign_pilots_and_clusters</code> (Algorithm 4.1), <code>CellFreeEvaluation</code> (MMSE estimation; centralized MMSE, P-MMSE, P-RZF and MR; distributed L-MMSE, LP-MMSE and MR with optimal, n-opt or no large-scale fading decoding; small cells; downlink with the fractional power allocations (7.43) and (7.47); MR closed forms) and <code>local_scattering_R</code>. The book's running example gives a 24 % higher 90 % likely uplink SE than small cells with 100 APs of 4 antennas (the book: around 24 %) and 96 % with 400 single-antenna APs (around 86 %).</li><li><code>NetworkChannel(cache=True)</code> keeps every user's ray coefficients, so several simulations on one channel (single- against multi-user MIMO) compute the antenna responses once.</li><li><code>NetworkChannel</code> binds a BS array without a carrier frequency to the carrier once per channel instead of once per link. The antenna-pattern cache is keyed by the array, so before, almost every link built a new pattern (about 35 MB for a 16-element panel; results unchanged).</li><li><code>SystemSimulation</code>: the packet buffers moved into a class shared with <code>MUMIMOSimulation</code>, and the per-slot channel sums of equal-size delay groups run as one batched product (results unchanged up to rounding). <code>bs_array_imt2020</code>, <code>ue_array_imt2020</code> and <code>network_imt2020</code> also accept a case dict.</li><li>Example <code>examples/system/07_mimo.py</code> (writes <code>docs/system-mimo.json</code>); tests <code>tests/test_system_mimo.py</code> and <code>tests/test_system_cellfree.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+from propagon.system.cellfree import CellFreeEvaluation, cellfree_network
+from propagon.system.imt2020_se import SE_CASES, evaluate_se
+
+quick = "--quick" in sys.argv
+part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "all"
+out = Path(__file__).resolve().parents[2] / "docs" / "system-mimo.json"
+report = {}
+report["source"] = ("TR 37.910 V19.0.0 Annex B.4.1 workbooks; Bjornson, Demir, Sanguinetti, "
+                    "Foundations of User-Centric Cell-Free Massive MIMO (2021), Section 5.3")</code></pre>
+<h2 id="step-2">2. Part 1</h2>
+<p>IMT-2020 spectral efficiency with multi-user MIMO.</p>
+<pre><code class="language-python">if part in ("all", "imt2020"):
+    se_kw = dict(n_slots=60, warmup=40) if quick else dict(n_slots=300, warmup=100)
+    cases = ("InH-A-12-32T", "Rural-A-8T") if quick else tuple(SE_CASES)
+    rows = []
+    print("== IMT-2020 spectral efficiency (TR 37.910 Annex B.4.1), DL, SRS-based MU-MIMO ==")
+    print(f"{'case':18s} {'SRS':&gt;12s} {'avg SE':&gt;7s} {'companies':&gt;14s} {'5 % SE':&gt;7s} {'companies':&gt;14s} "
+          f"{'layers':&gt;6s} {'OH %':&gt;5s} {'s':&gt;5s}")
+    for case in cases:
+        for srs in ("none", "other-sites", "all"):
+            t0 = time.time()
+            r = evaluate_se(case, seed=1, srs_interference=srs, **se_kw)
+            s = r.summary()
+            s.update(srs_interference=srs, seconds=round(time.time() - t0, 1))
+            rows.append(s)
+            ok = s["within_range"]
+            print(f"{case:18s} {srs:&gt;12s} {s['avg_se']:7.2f} {s['ref_avg_range'][0]:6.2f}..{s['ref_avg_range'][1]:&lt;6.2f}"
+                  f"{'*' if ok['avg'] else ' '} {s['p5_se']:7.3f} {s['ref_p5_range'][0]:6.3f}..{s['ref_p5_range'][1]:&lt;6.3f}"
+                  f"{'*' if ok['p5'] else ' '} {s.get('mean_layers', float('nan')):6.1f} {s['overhead_percent']:5.1f} "
+                  f"{s['seconds']:5.0f}", flush=True)
+    print("(* within the company range)\n")
+    report["imt2020"] = dict(settings=dict(seed=1, drops=1, ues_per_trxp=10, **se_kw), rows=rows)</code></pre>
+<pre class="out">== IMT-2020 spectral efficiency (TR 37.910 Annex B.4.1), DL, SRS-based MU-MIMO ==
+case                        SRS  avg SE      companies  5 % SE      companies layers  OH %     s
+InH-A-12-32T               none   12.49  10.72..13.02 *   0.428  0.356..0.481 *   10.4  37.9     8
+InH-A-12-32T        other-sites   11.20  10.72..13.02 *   0.402  0.356..0.481 *    9.9  37.6     7
+InH-A-12-32T                all   11.20  10.72..13.02 *   0.402  0.356..0.481 *    9.9  37.6     7
+Rural-A-8T                 none    7.17   5.07..7.75  *   0.152  0.147..0.196 *    5.7  28.9    18
+Rural-A-8T          other-sites    6.89   5.07..7.75  *   0.153  0.147..0.196 *    5.6  28.7    18
+Rural-A-8T                  all    6.43   5.07..7.75  *   0.136  0.147..0.196      5.5  28.6    18
+(* within the company range)</pre>
+<h2 id="step-3">3. Part 2</h2>
+<p>User-centric cell-free massive MIMO.</p>
+<pre><code class="language-python">if part in ("all", "cellfree"):
+    setups, n_real = (3, 100) if quick else (30, 200)
+    cf = {}
+    print("== Cell-free massive MIMO, the book's running example (40 UEs, tau_p = 10, grid APs) ==")
+    for L, N in ((100, 4), (400, 1)):
+        acc = {k: [] for k in ("UL centralized P-MMSE", "UL centralized MR", "UL distributed LP-MMSE n-opt LSFD",
+                               "UL distributed LP-MMSE opt LSFD", "UL distributed MR opt LSFD", "UL small cells",
+                               "DL centralized P-MMSE", "DL distributed LP-MMSE", "DL distributed MR")}
+        serving, mr_gap = [], []
+        t0 = time.time()
+        for s in range(setups):
+            net = cellfree_network(n_ap=L, n_ant=N, n_ue=40, ap_layout="grid", seed=100 + s)
+            ev = CellFreeEvaluation(net, n_real=n_real, seed=200 + s)
+            serving.append(net.info["mean_serving_aps"])
+            acc["UL centralized P-MMSE"].append(ev.uplink("P-MMSE"))
+            acc["UL centralized MR"].append(ev.uplink("MR"))
+            acc["UL distributed LP-MMSE n-opt LSFD"].append(ev.uplink("LP-MMSE", distributed=True, lsfd="n-opt"))
+            acc["UL distributed LP-MMSE opt LSFD"].append(ev.uplink("LP-MMSE", distributed=True))
+            mr = ev.uplink("MR", distributed=True)
+            acc["UL distributed MR opt LSFD"].append(mr)
+            mr_gap.append(np.abs(mr - ev.closed_form_mr("ul")))
+            acc["UL small cells"].append(ev.cellular_uplink())
+            acc["DL centralized P-MMSE"].append(ev.downlink("P-MMSE"))
+            acc["DL distributed LP-MMSE"].append(ev.downlink("LP-MMSE", distributed=True))
+            acc["DL distributed MR"].append(ev.downlink("MR", distributed=True))
+        key = f"L={L}, N={N}"
+        stats = {}
+        print(f"-- {key}: {setups} setups x 40 UEs, {n_real} channel realizations, "
+              f"{np.mean(serving):.1f} serving APs per UE ({time.time() - t0:.0f} s)")
+        for name, v in acc.items():
+            v = np.concatenate(v)
+            stats[name] = dict(mean=float(v.mean()), median=float(np.median(v)), p10=float(np.percentile(v, 10)))
+            print(f"   {name:36s} mean {v.mean():6.2f}  median {np.median(v):6.2f}  90 % likely "
+                  f"{np.percentile(v, 10):5.2f} bit/s/Hz")
+        gain = stats["UL distributed LP-MMSE n-opt LSFD"]["p10"] / stats["UL small cells"]["p10"] - 1
+        book = {100: 24, 400: 86}[L]
+        print(f"   90 % likely UL SE, distributed (LP-MMSE, n-opt LSFD) over small cells: {100 * gain:+.0f} % "
+              f"(book: around +{book} %)")
+        gap = np.concatenate(mr_gap)
+        print(f"   distributed MR, Monte Carlo against the closed form (Corollary 5.6): mean difference "
+              f"{gap.mean():.3f}, largest {gap.max():.3f} bit/s/Hz\n")
+        cf[key] = dict(setups=setups, n_real=n_real, mean_serving_aps=float(np.mean(serving)), se=stats,
+                       p10_gain_distributed_over_small_cells_percent=100 * gain, book_percent=book,
+                       mr_closed_form_mean_abs_diff=float(gap.mean()), mr_closed_form_max_diff=float(gap.max()))
+    report["cellfree"] = cf
+
+if not quick:
+    if part != "all" and out.exists():                 # keep the other part (read now: parts may run in parallel)
+        report = dict(json.loads(out.read_text()), **report)
+    out.write_text(json.dumps(report, indent=1, default=float))
+    print(f"wrote {out}")</code></pre>
+<pre class="out">== Cell-free massive MIMO, the book's running example (40 UEs, tau_p = 10, grid APs) ==
+-- L=100, N=4: 3 setups x 40 UEs, 100 channel realizations, 25.0 serving APs per UE (13 s)
+   UL centralized P-MMSE                mean   8.04  median   7.58  90 % likely  6.35 bit/s/Hz
+   UL centralized MR                    mean   4.09  median   3.53  90 % likely  1.62 bit/s/Hz
+   UL distributed LP-MMSE n-opt LSFD    mean   5.78  median   5.21  90 % likely  4.11 bit/s/Hz
+   UL distributed LP-MMSE opt LSFD      mean   5.78  median   5.21  90 % likely  4.11 bit/s/Hz
+   UL distributed MR opt LSFD           mean   2.61  median   2.62  90 % likely  2.09 bit/s/Hz
+   UL small cells                       mean   5.63  median   5.03  90 % likely  3.52 bit/s/Hz
+   DL centralized P-MMSE                mean   7.06  median   6.97  90 % likely  6.23 bit/s/Hz
+   DL distributed LP-MMSE               mean   5.22  median   4.88  90 % likely  3.39 bit/s/Hz
+   DL distributed MR                    mean   2.01  median   1.97  90 % likely  1.55 bit/s/Hz
+   90 % likely UL SE, distributed (LP-MMSE, n-opt LSFD) over small cells: +17 % (book: around +24 %)
+   distributed MR, Monte Carlo against the closed form (Corollary 5.6): mean difference 0.079, largest 0.259 bit/s/Hz
+
+-- L=400, N=1: 3 setups x 40 UEs, 100 channel realizations, 100.0 serving APs per UE (16 s)
+   UL centralized P-MMSE                mean   8.71  median   8.60  90 % likely  7.17 bit/s/Hz
+   UL centralized MR                    mean   4.69  median   4.47  90 % likely  2.18 bit/s/Hz
+   UL distributed LP-MMSE n-opt LSFD    mean   4.99  median   4.73  90 % likely  3.38 bit/s/Hz
+   UL distributed LP-MMSE opt LSFD      mean   4.99  median   4.73  90 % likely  3.39 bit/s/Hz
+   UL distributed MR opt LSFD           mean   3.12  median   3.17  90 % likely  2.52 bit/s/Hz
+   UL small cells                       mean   4.87  median   4.95  90 % likely  1.87 bit/s/Hz
+   DL centralized P-MMSE                mean   7.86  median   7.96  90 % likely  6.96 bit/s/Hz
+   DL distributed LP-MMSE               mean   3.92  median   3.95  90 % likely  2.80 bit/s/Hz
+   DL distributed MR                    mean   2.03  median   2.02  90 % likely  1.45 bit/s/Hz
+   90 % likely UL SE, distributed (LP-MMSE, n-opt LSFD) over small cells: +81 % (book: around +86 %)
+   distributed MR, Monte Carlo against the closed form (Corollary 5.6): mean difference 0.140, largest 0.378 bit/s/Hz</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}system-mimo/">Multi-user MIMO and cell-free</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#mimo-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/07_mimo.py"><code>examples/system/07_mimo.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system.imt2020_se/#evaluate_se"><code>evaluate_se</code></a> <a href="{{docs}}api/propagon.system.cellfree/#cellfree_network"><code>cellfree_network</code></a> <a href="{{docs}}api/propagon.system.cellfree/#CellFreeEvaluation"><code>CellFreeEvaluation</code></a></p>

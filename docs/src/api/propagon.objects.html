@@ -1,0 +1,114 @@
+<p class="crumb-mod"><code>from propagon import objects</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/objects.py">propagon/objects.py</a></p>
+<p>Movable scene objects: cars, buses, drones or any mesh, with velocities (2.6).</p>
+<p>A <a href="#SceneObject"><code>SceneObject</code></a> is a shape in its own local frame (an extruded footprint or a triangle mesh) placed in a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> with a <code>position</code>, an <code>orientation</code> (yaw, pitch, roll in degrees, the TR 38.901 rotation of <a href="{{docs}}api/propagon.geometry/#rotation_matrix"><code>propagon.geometry.rotation_matrix</code></a>), a <code>scale</code>, a <code>material</code>, a <code>velocity</code> (m/s) and an <code>angular_velocity</code> (rad/s about the object's position). Changing the position, orientation, scale or material updates the scene; ray tracers built on the scene see the change at their next trace. Velocities do not move anything by themselves: they give the Doppler shift of every path that touches the object (<code>propagon.raytrace.Paths.doppler</code>), and <a href="{{docs}}api/propagon.scene/#Scene.step"><code>propagon.scene.Scene.step</code></a> moves the objects along them.</p>
+<p>An upright extruded shape (pitch and roll zero) stays a prism, so its corners and roof edges diffract like a building's. A tilted prism or a mesh has no diffracting edges (reflection, refraction and scattering only), as for meshes added with <a href="{{docs}}api/propagon.scene/#Scene.add_mesh"><code>add_mesh</code></a>.</p>
+<p>Shapes: <a href="#box"><code>box</code></a>, <a href="#car"><code>car</code></a>, <a href="#van"><code>van</code></a>, <a href="#bus"><code>bus</code></a>, <a href="#truck"><code>truck</code></a> and <a href="#drone"><code>drone</code></a> are boxes of typical outer dimensions with a metal default material; <a href="#mesh_object"><code>mesh_object</code></a> wraps any (vertices, faces) mesh.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SceneObject"><code>SceneObject</code></a></td><td>class · A movable object. Build one with box, car, ... or mesh_object and add it with add_object.</td></tr>
+<tr><td><a href="#box"><code>box</code></a></td><td>An upright box, length along the local x axis (the heading), centred on the position in x and y, from the position's height up.</td></tr>
+<tr><td><a href="#car"><code>car</code></a></td><td>A passenger car: 4.5 by 1.8 by 1.5 m metal box.</td></tr>
+<tr><td><a href="#van"><code>van</code></a></td><td>A van: 5.5 by 2.0 by 2.5 m metal box.</td></tr>
+<tr><td><a href="#bus"><code>bus</code></a></td><td>A city bus: 12 by 2.55 by 3.2 m metal box.</td></tr>
+<tr><td><a href="#truck"><code>truck</code></a></td><td>A truck: 16.5 by 2.55 by 4.0 m metal box.</td></tr>
+<tr><td><a href="#drone"><code>drone</code></a></td><td>A small drone body: 0.5 by 0.5 by 0.2 m metal box.</td></tr>
+<tr><td><a href="#mesh_object"><code>mesh_object</code></a></td><td>Any triangle mesh (vertices (V, 3) in the object's frame, faces (F, 3)).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SceneObject" class="api-h"><span class="k">class</span>SceneObject</h2>
+<div class="api-sig"><b>SceneObject</b>(
+    name='',
+    footprint=None,
+    height=1.0,
+    base=0.0,
+    vertices=None,
+    faces=None,
+    material='itu-metal',
+    position=(0.0, 0.0, 0.0),
+    orientation=(0.0, 0.0, 0.0),
+    scale=1.0,
+    velocity=(0.0, 0.0, 0.0),
+    angular_velocity=(0.0, 0.0, 0.0)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L34">source</a></p>
+<p>A movable object. Build one with <a href="#box"><code>box</code></a>, <a href="#car"><code>car</code></a>, ... or <a href="#mesh_object"><code>mesh_object</code></a> and add it with <a href="{{docs}}api/propagon.scene/#Scene.add_object"><code>propagon.scene.Scene.add_object</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SceneObject.is_prism"><span class="k">property</span>is_prism</h3>
+<p>True when the object is an upright extruded shape (diffracting edges).</p>
+<h3 class="api-m" id="SceneObject.rotation"><span class="k">property</span>rotation</h3>
+<p>Local-to-global rotation matrix <code>(3, 3)</code>.</p>
+<h3 class="api-m" id="SceneObject.world_footprint">world_footprint</h3>
+<div class="api-sig"><b>world_footprint</b>() -&gt; np.ndarray</div>
+<p>Footprint <code>(N, 2)</code> in scene coordinates (upright prisms).</p>
+<h3 class="api-m" id="SceneObject.world_prism">world_prism</h3>
+<div class="api-sig"><b>world_prism</b>()</div>
+<p><code>(footprint, base, height)</code> in scene coordinates of an upright prism.</p>
+<h3 class="api-m" id="SceneObject.local_triangles">local_triangles</h3>
+<div class="api-sig"><b>local_triangles</b>() -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="SceneObject.world_triangles">world_triangles</h3>
+<div class="api-sig"><b>world_triangles</b>() -&gt; np.ndarray</div>
+<p>Triangles <code>(K, 3, 3)</code> in scene coordinates.</p>
+<h3 class="api-m" id="SceneObject.point_velocity">point_velocity</h3>
+<div class="api-sig"><b>point_velocity</b>(points) -&gt; np.ndarray</div>
+<p>Velocity <code>(N, 3)</code> of the object's material points at <code>points</code>: <code>velocity + angular_velocity x (point - position)</code>.</p>
+<h3 class="api-m" id="SceneObject.moving"><span class="k">property</span>moving</h3>
+
+<h3 class="api-m" id="SceneObject.step">step</h3>
+<div class="api-sig"><b>step</b>(dt: float)</div>
+<p>Move for <code>dt</code> seconds at constant <code>velocity</code> and <code>angular_velocity</code>. The velocity turns with the object, so a car with a yaw rate drives along a circular arc (exact for any <code>dt</code>).</p>
+<h3 class="api-m" id="SceneObject.copy">copy</h3>
+<div class="api-sig"><b>copy</b>(**kw) -&gt; SceneObject</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="box" class="api-h"><span class="k">def</span>box</h2>
+<div class="api-sig"><b>box</b>(
+    length=4.5,
+    width=1.8,
+    height=1.5,
+    name='box',
+    material='itu-metal',
+    **kw
+) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L162">source</a></p>
+<p>An upright box, <code>length</code> along the local x axis (the heading), centred on the position in x and y, from the position's height up.</p>
+</div>
+<div class="api-obj">
+<h2 id="car" class="api-h"><span class="k">def</span>car</h2>
+<div class="api-sig"><b>car</b>(name='car', **kw) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L170">source</a></p>
+<p>A passenger car: 4.5 by 1.8 by 1.5 m metal box.</p>
+</div>
+<div class="api-obj">
+<h2 id="van" class="api-h"><span class="k">def</span>van</h2>
+<div class="api-sig"><b>van</b>(name='van', **kw) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L175">source</a></p>
+<p>A van: 5.5 by 2.0 by 2.5 m metal box.</p>
+</div>
+<div class="api-obj">
+<h2 id="bus" class="api-h"><span class="k">def</span>bus</h2>
+<div class="api-sig"><b>bus</b>(name='bus', **kw) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L180">source</a></p>
+<p>A city bus: 12 by 2.55 by 3.2 m metal box.</p>
+</div>
+<div class="api-obj">
+<h2 id="truck" class="api-h"><span class="k">def</span>truck</h2>
+<div class="api-sig"><b>truck</b>(name='truck', **kw) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L185">source</a></p>
+<p>A truck: 16.5 by 2.55 by 4.0 m metal box.</p>
+</div>
+<div class="api-obj">
+<h2 id="drone" class="api-h"><span class="k">def</span>drone</h2>
+<div class="api-sig"><b>drone</b>(name='drone', **kw) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L190">source</a></p>
+<p>A small drone body: 0.5 by 0.5 by 0.2 m metal box.</p>
+</div>
+<div class="api-obj">
+<h2 id="mesh_object" class="api-h"><span class="k">def</span>mesh_object</h2>
+<div class="api-sig"><b>mesh_object</b>(vertices, faces, name='mesh', material='itu-metal', **kw) -&gt; SceneObject</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/objects.py#L195">source</a></p>
+<p>Any triangle mesh (<code>vertices (V, 3)</code> in the object's frame, <code>faces (F, 3)</code>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

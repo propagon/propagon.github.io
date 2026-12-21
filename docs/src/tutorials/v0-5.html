@@ -1,0 +1,41 @@
+<p class="lead-s">A RIS on a wall reaches a user who has no direct line of sight.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.5 added</h2>
+<ul><li>New: reconfigurable intelligent surfaces, <code>propagon.RIS</code>. Element-wise cascaded channel with exact spherical distances (near and far field), unit-cell model of Tang et al. (IEEE TWC 2021), cos^q cell pattern, reflection amplitude, phase profiles <code>focus</code> (near-field focusing), <code>steer</code> (far-field anomalous reflection), <code>specular</code>, and phase quantisation.</li><li>New: <code>Simulation.run_ris(tx, rx, ris)</code> adds one path per surface to the direct channel, with the TX/RX antenna patterns, polarisation and array phases, and gaseous absorption.</li><li><code>ris_power_far_field</code> gives the closed-form far-field beamforming gain for checks.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. A base station, a user without line of sight and a RIS on a wall</h2>
+<pre><code class="language-python">fc = 28e9
+bs = pg.Transmitter([0, 0, 10], pg.AntennaArray(4, 4, "V", "3gpp"), (0, 0, 0))
+ue = pg.Receiver(pg.Track.static([60, -40, 1.5]), pg.AntennaArray(1, 1, "V", "omni"))
+ris = pg.RIS([60, 20, 6], rows=32, cols=32, fc=fc, orientation=(-90, 0, 0))  # faces -y</code></pre>
+<h2 id="step-3">3. The received power with a focused, a 1-bit and a specular surface</h2>
+<pre><code class="language-python">sim = pg.Simulation("UMi", fc=fc, seed=7)
+for name, prof in (("focused", lambda r: r.focus(bs.position, ue.track.positions[0])),
+                   ("1-bit", lambda r: r.focus(bs.position, ue.track.positions[0], bits=1)),
+                   ("mirror", lambda r: r.specular())):
+    prof(ris)
+    ch = sim.run_ris(bs, ue, ris, include_direct=False)
+    p = 10 * np.log10(np.sum(np.abs(ch.coeff[0]) ** 2))
+    print(f"{name:8s} RIS path gain {p:6.1f} dB")
+direct = sim.run(bs, ue)
+print(f"direct ({direct.state}) gain {10 * np.log10(np.sum(np.abs(direct.coeff[0]) ** 2)):6.1f} dB")</code></pre>
+<pre class="out">focused  RIS path gain -109.0 dB
+1-bit    RIS path gain -112.4 dB
+mirror   RIS path gain -146.5 dB
+direct (LOS) gain  -86.0 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}ris/">RIS</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/05_ris.py"><code>examples/05_ris.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-5.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.static"><code>pg.Track.static</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.ris/#RIS"><code>pg.RIS</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a></p>

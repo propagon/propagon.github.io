@@ -1,0 +1,109 @@
+<p class="crumb-mod"><code>from propagon import analysis</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py">propagon/analysis.py</a></p>
+<p>Analysis helpers: statistics, fits, polarization metrics and angle estimation.</p>
+<ul><li><a href="#acdf"><code>acdf</code></a>: empirical CDFs of several repetitions on common bins, with the mean CDF and its spread.</li><li><a href="#log2dfit"><code>log2dfit</code></a>: fit <code>v = a log10(x) + b log10(y) + c</code> (plus the residual spread), the two-variable dependency used by parameter tables (e.g. a spread depending on frequency and distance).</li><li><a href="#regression"><code>regression</code></a>: N-variable linear regression of the mean *and* of the standard deviation, <code>mu = X b_mu</code>, <code>sigma = X b_sigma</code>.</li><li><a href="#calc_xpr"><code>calc_xpr</code></a>: linear and circular cross-polarization ratios and the co-polar ratio from Jones matrices or a <a href="{{docs}}api/propagon.clusters/#ClusterSet"><code>ClusterSet</code></a>.</li><li><a href="#angular_spreads_sphere"><code>angular_spreads_sphere</code></a>: azimuth/elevation spreads on the sphere, after rotating the power-weighted mean direction to the horizon (no distortion near the poles), with the optional bank angle that maximizes the azimuth spread.</li><li><a href="#pack_sphere"><code>pack_sphere</code></a>: N nearly equidistant directions (Fibonacci lattice).</li><li><a href="#estimate_angles"><code>estimate_angles</code></a>: arrival (or departure) angles of every path of a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> from its coefficients on a known array, by beam scanning over a sphere grid with local refinement.</li><li><a href="#phase_center"><code>phase_center</code></a>: phase-centre (element position) estimate from a measured complex pattern.</li><li><a href="#check_los"><code>check_los</code></a>: LOS / ground-reflection state of a channel; <a href="#los_channels"><code>los_channels</code></a>: a quick LOS-only preview of links.</li><li><a href="#slerp"><code>slerp</code></a>, <a href="#xcorrcoeff"><code>xcorrcoeff</code></a>.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#acdf"><code>acdf</code></a></td><td>Empirical CDFs of the columns of values (samples x repetitions) on common bins. Returns (bins, cdfs, mean_cdf, std_cdf); NaNs are ignored.</td></tr>
+<tr><td><a href="#log2dfit"><code>log2dfit</code></a></td><td>Least-squares fit of values = a log10(x) + b log10(y) + c.</td></tr>
+<tr><td><a href="#regression"><code>regression</code></a></td><td>Linear regression of y on the columns of X (an intercept is added). With model_sigma the standard deviation is modelled too: E|residual| * sqrt(pi / 2) is regressed on the same variables (exact for Gaussian residuals).</td></tr>
+<tr><td><a href="#calc_xpr"><code>calc_xpr</code></a></td><td>Cross-polarization metrics of Jones matrices (..., 2, 2) (or (..., 4) as (tt, tp, pt, pp), or a ClusterSet with jones).</td></tr>
+<tr><td><a href="#angular_spreads_sphere"><code>angular_spreads_sphere</code></a></td><td>Azimuth and elevation spreads (deg) of paths on the sphere.</td></tr>
+<tr><td><a href="#pack_sphere"><code>pack_sphere</code></a></td><td>n nearly equidistant unit vectors (Fibonacci lattice); returns (vectors (n, 3), azimuth_deg, elevation_deg).</td></tr>
+<tr><td><a href="#slerp"><code>slerp</code></a></td><td>Spherical linear interpolation between (complex) vectors a and b at t in [0, 1] (keeps the norm when both have the same norm).</td></tr>
+<tr><td><a href="#xcorrcoeff"><code>xcorrcoeff</code></a></td><td>Complex correlation coefficient sum(a conj b) / sqrt(sum|a|^2 sum|b|^2) of zero-mean versions of a and b.</td></tr>
+<tr><td><a href="#estimate_angles"><code>estimate_angles</code></a></td><td>Angles of every path of channel estimated from its coefficients.</td></tr>
+<tr><td><a href="#phase_center"><code>phase_center</code></a></td><td>Phase centre (m, local frame) of an element from its complex far-field pattern field sampled on theta_deg x phi_deg (zenith and azimuth grids, field shape (n_theta, n_phi)).</td></tr>
+<tr><td><a href="#check_los"><code>check_los</code></a></td><td>LOS and ground-reflection state of a Channel.</td></tr>
+<tr><td><a href="#los_channels"><code>los_channels</code></a></td><td>LOS-only channel of a link (direct path with antenna patterns, polarization and spherical-wave geometry, no scattering): a fast preview, like QuaDRiGa's get_los_channels.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="acdf" class="api-h"><span class="k">def</span>acdf</h2>
+<div class="api-sig"><b>acdf</b>(values, bins=None, n_bins: int = 201)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L33">source</a></p>
+<p>Empirical CDFs of the columns of <code>values</code> (samples x repetitions) on common <code>bins</code>. Returns <code>(bins, cdfs, mean_cdf, std_cdf)</code>; NaNs are ignored.</p>
+</div>
+<div class="api-obj">
+<h2 id="log2dfit" class="api-h"><span class="k">def</span>log2dfit</h2>
+<div class="api-sig"><b>log2dfit</b>(x, y, values, weights=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L51">source</a></p>
+<p>Least-squares fit of <code>values = a log10(x) + b log10(y) + c</code>.</p>
+<p>Returns <code>a</code>, <code>b</code>, <code>c</code> and the residual standard deviation <code>sigma</code>. Pass <code>y=None</code> for a one-variable fit (<code>b</code> = 0).</p>
+</div>
+<div class="api-obj">
+<h2 id="regression" class="api-h"><span class="k">def</span>regression</h2>
+<div class="api-sig"><b>regression</b>(X, y, model_sigma: bool = True) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L72">source</a></p>
+<p>Linear regression of <code>y</code> on the columns of <code>X</code> (an intercept is added). With <code>model_sigma</code> the standard deviation is modelled too: <code>E|residual| * sqrt(pi / 2)</code> is regressed on the same variables (exact for Gaussian residuals). Returns <code>beta_mu</code>, <code>beta_sigma</code> (intercept first), <code>sigma</code> (overall residual std) and <code>r2</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="calc_xpr" class="api-h"><span class="k">def</span>calc_xpr</h2>
+<div class="api-sig"><b>calc_xpr</b>(jones, powers=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L94">source</a></p>
+<p>Cross-polarization metrics of Jones matrices <code>(..., 2, 2)</code> (or <code>(..., 4)</code> as (tt, tp, pt, pp), or a ClusterSet with <code>jones</code>).</p>
+<p><code>xpr_linear</code> = (|tt|^2 + |pp|^2) / (|tp|^2 + |pt|^2), <code>xpr_circular</code> the same in the LHCP/RHCP basis, and <code>cpr</code> = |tt|^2 / |pp|^2 (V/H co-polar ratio), all in dB and power-weighted over the leading axes.</p>
+</div>
+<div class="api-obj">
+<h2 id="angular_spreads_sphere" class="api-h"><span class="k">def</span>angular_spreads_sphere</h2>
+<div class="api-sig"><b>angular_spreads_sphere</b>(az_deg, el_deg, powers, bank: bool = True) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L134">source</a></p>
+<p>Azimuth and elevation spreads (deg) of paths on the sphere.</p>
+<p>The power-weighted mean direction is rotated to (az, el) = (0, 0), so paths near the zenith are not distorted; with <code>bank</code> the bundle is also rolled about the mean direction by the angle that maximizes the azimuth spread (the elevation spread is then the minor spread). Returns <code>as</code>, <code>es</code>, the mean <code>az</code>, <code>el</code> and the <code>bank</code> angle.</p>
+</div>
+<div class="api-obj">
+<h2 id="pack_sphere" class="api-h"><span class="k">def</span>pack_sphere</h2>
+<div class="api-sig"><b>pack_sphere</b>(n: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L169">source</a></p>
+<p><code>n</code> nearly equidistant unit vectors (Fibonacci lattice); returns <code>(vectors (n, 3), azimuth_deg, elevation_deg)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="slerp" class="api-h"><span class="k">def</span>slerp</h2>
+<div class="api-sig"><b>slerp</b>(a, b, t)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L180">source</a></p>
+<p>Spherical linear interpolation between (complex) vectors <code>a</code> and <code>b</code> at <code>t</code> in [0, 1] (keeps the norm when both have the same norm).</p>
+</div>
+<div class="api-obj">
+<h2 id="xcorrcoeff" class="api-h"><span class="k">def</span>xcorrcoeff</h2>
+<div class="api-sig"><b>xcorrcoeff</b>(a, b, axis=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L197">source</a></p>
+<p>Complex correlation coefficient sum(a conj b) / sqrt(sum|a|^2 sum|b|^2) of zero-mean versions of <code>a</code> and <code>b</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_angles" class="api-h"><span class="k">def</span>estimate_angles</h2>
+<div class="api-sig"><b>estimate_angles</b>(
+    channel,
+    array,
+    orientation=(0.0, 0.0, 0.0),
+    side: str = 'rx',
+    snapshot: int = 0,
+    n_grid: int = 4000,
+    refine: int = 3
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L216">source</a></p>
+<p>Angles of every path of <code>channel</code> estimated from its coefficients.</p>
+<p><code>array</code> is the receive (<code>side="rx"</code>) or transmit array the channel was computed with, <code>orientation</code> its orientation. For each path the coefficient vector over that side's elements (summed coherently over the other side) is matched against the array response of every direction of a <a href="#pack_sphere"><code>pack_sphere</code></a> grid, for both polarizations; the best direction is refined <code>refine</code> times on a finer local grid. Works best with many elements spread in 3-D (e.g. a cube or sphere of dipoles or patches). Returns azimuth and elevation (deg) and the matching quality (normalized correlation 0..1) per path.</p>
+</div>
+<div class="api-obj">
+<h2 id="phase_center" class="api-h"><span class="k">def</span>phase_center</h2>
+<div class="api-sig"><b>phase_center</b>(theta_deg, phi_deg, field, fc: float, min_rel_power_db: float = -10.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L292">source</a></p>
+<p>Phase centre (m, local frame) of an element from its complex far-field pattern <code>field</code> sampled on <code>theta_deg</code> x <code>phi_deg</code> (zenith and azimuth grids, field shape (n_theta, n_phi)).</p>
+<p>The far-field phase of an element at position p contains <code>k r(theta, phi) . p</code>. The phase differences between neighbouring samples (above <code>min_rel_power_db</code> of the peak) are fitted by least squares, which needs no phase unwrapping.</p>
+</div>
+<div class="api-obj">
+<h2 id="check_los" class="api-h"><span class="k">def</span>check_los</h2>
+<div class="api-sig"><b>check_los</b>(channel) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L322">source</a></p>
+<p>LOS and ground-reflection state of a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>.</p>
+<p>Returns <code>state</code>: 0 no direct path (NLOS/O2I), 1 LOS path, 2 LOS path and ground reflection, 3 ground reflection without a LOS path; plus the column indices <code>los_path</code> and <code>ground_path</code> (-1 when absent) and the LOS share of the received power per snapshot.</p>
+</div>
+<div class="api-obj">
+<h2 id="los_channels" class="api-h"><span class="k">def</span>los_channels</h2>
+<div class="api-sig"><b>los_channels</b>(sim, tx, rx, include_loss: bool = True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L340">source</a></p>
+<p>LOS-only channel of a link (direct path with antenna patterns, polarization and spherical-wave geometry, no scattering): a fast preview, like QuaDRiGa's <code>get_los_channels</code>. Uses the <code>Freespace</code> scenario at the simulation's frequency; with <code>include_loss=False</code> the free-space loss is removed (coefficients carry only the antenna response and the phase).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

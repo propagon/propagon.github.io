@@ -1,0 +1,44 @@
+<p class="lead-s">Site maps anywhere on Earth: bundled Overture data, cached OSM tiles, Overture download.</p>
+<p>The first part runs offline with the test data around 1130 S Michigan Ave, Chicago (JuliaSpace's home). The other parts need internet access.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
+</div>
+<h2 id="release">What v1.2 added</h2>
+<ul><li><code>fetch_osm_bbox(south, west, north, east)</code>: OpenStreetMap buildings for any lat/lon box, cut into tiles on a fixed global grid (<code>osm_tiles</code>) that are downloaded once and cached on disk (<code>~/.cache/propagon/osm</code>), so large or overlapping areas load offline later.</li><li><code>fetch_overture(...)</code>: Overture Maps buildings (worldwide, lidar heights where available) read straight from the public GeoParquet release with HTTP range requests; a cached row-group index makes later boxes download only what they need (needs <code>pyarrow</code>, <code>shapely</code>).</li><li><code>from_geojson</code>: scenes from GeoJSON footprints (Overture exports and city open data: <code>height</code>, <code>num_floors</code>, <code>min_height</code>, <code>min_floor</code>, facade material, MultiPolygons), with <code>center=</code> / <code>radius_m=</code> cropping.</li><li><code>from_osm</code> accepts a list of files or tiles and drops duplicates.</li><li><code>ATTRIBUTION</code>: the credit lines to show with OpenStreetMap and Overture data.</li><li>Test data: Overture buildings around 1130 S Michigan Ave, Chicago.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. Overture Maps buildings around 1130 South Michigan Avenue, Chicago</h2>
+<pre><code class="language-python">data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
+scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
+home = next(b for b in scene.buildings if b.name == "1130 South Michigan")
+print(scene.summary()["n_buildings"], "buildings;", home.name, f"{home.top:.0f} m tall")
+fp = home.footprint
+tx = np.array([fp[:, 0].max() + 1.0, fp[:, 1].mean(), home.top + 3.0])   # roof edge over Michigan Ave
+los = scene.los_map(tx, np.linspace(-150, 150, 61), np.linspace(-150, 150, 61))
+print(f"LOS share around the building: {(los == 1).mean():.0%}")
+print(pg.ATTRIBUTION["overture"])</code></pre>
+<pre class="out">27 buildings; 1130 South Michigan 124 m tall
+LOS share around the building: 49%
+Buildings (c) OpenStreetMap contributors, Overture Maps Foundation (ODbL); includes Microsoft Global ML Building Footprints (ODbL), Esri Community Maps and Google Open Buildings (CC BY 4.0) and USGS 3DEP heights where used.</pre>
+<h2 id="step-3">3. Downloading OpenStreetMap or Overture data for another place (off by default)</h2>
+<pre><code class="language-python">if __name__ == "__main__" and False:      # set to True to download (needs internet)
+    loop = pg.fetch_osm_bbox(41.875, -87.635, 41.885, -87.620)           # tiles cached on disk
+    print(loop.summary())
+    doc = pg.fetch_overture(41.862, -87.632, 41.885, -87.617, out="south_loop.geojson")
+    print(pg.from_geojson(doc).summary())</code></pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}site-maps/">3D site maps</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/12_world_maps.py"><code>examples/12_world_maps.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#from_geojson"><code>pg.from_geojson</code></a> <a href="{{docs}}api/propagon.scene/#fetch_osm_bbox"><code>pg.fetch_osm_bbox</code></a> <a href="{{docs}}api/propagon.scene/#fetch_overture"><code>pg.fetch_overture</code></a></p>

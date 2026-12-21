@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.system.abstraction · Propagon docs</title>
+<meta name="description" content="Link-to-system abstraction for Propagon System. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">abstraction</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/" aria-current="page">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.system</p>
+<h1>propagon.system.abstraction</h1>
+<p class="crumb-mod"><code>from propagon.system import abstraction</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py">propagon/system/abstraction.py</a></p>
+<p>Link-to-system abstraction for Propagon System.</p>
+<p>The system simulator asks the link level four things: which MCS a link can use, how many bits it carries (TBS), the effective SINR of a transmission over many resource elements, and the probability that the transport block fails (BLER). <a href="#LinkAbstraction"><code>LinkAbstraction</code></a> is that interface. Two implementations come with Propagon System:</p>
+<ul><li><a href="#MIESMAbstraction"><code>MIESMAbstraction</code></a> (default): mutual-information effective SINR mapping with the exact BICM mutual information of the NR QAM constellations (TS 38.211 Clause 5.1 Gray mapping), and a BLER from the finite-blocklength normal approximation per LDPC code block plus a fixed implementation loss. It is a placeholder for decoder curves: it has the right dependence on modulation, code rate and block length, but its absolute thresholds are a model, not a simulated LDPC decoder.</li><li><a href="#TableAbstraction"><code>TableAbstraction</code></a>: BLER-versus-SINR curves per MCS given as tables, for example from Propagon Link's link-level simulations, with the same MIESM mapping.</li></ul>
+<p>MCS tables, transport block sizes, RBG sizes and CQI tables follow TS 38.214 V19.5.0 (tables extracted from the specification by <code>tools/extract_38214_system_tables.py</code> into <code>data/nr_38214_tables.json</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MCS"><code>MCS</code></a></td><td>class · One row of an MCS index table: index, modulation order Q_m, target code rate R (R x 1024 / 1024) and spectral efficiency (bit/symbol).</td></tr>
+<tr><td><a href="#LinkAbstraction"><code>LinkAbstraction</code></a></td><td>class · Interface between Propagon System and the link level.</td></tr>
+<tr><td><a href="#MIESMAbstraction"><code>MIESMAbstraction</code></a></td><td>class · Default placeholder abstraction: MIESM effective SINR with the BICM mutual information of the NR constellations, and a BLER from the finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, IEEE Trans.</td></tr>
+<tr><td><a href="#TableAbstraction"><code>TableAbstraction</code></a></td><td>class · BLER-versus-SINR tables per MCS (for example from Propagon Link).</td></tr>
+<tr><td><a href="#nr_tables"><code>nr_tables</code></a></td><td>The TS 38.214 V19.5.0 tables (MCS, TBS, RBG size, CQI) as a dict.</td></tr>
+<tr><td><a href="#mcs_table"><code>mcs_table</code></a></td><td>MCS index table 1 (up to 64QAM), 2 (256QAM) or 3 (low spectral efficiency) of TS 38.214 Clause 5.1.3.1 (rows without 'reserved').</td></tr>
+<tr><td><a href="#cqi_table"><code>cqi_table</code></a></td><td>4-bit CQI table 1, 2 or 3 (TS 38.214 Tables 5.2.2.1-2..4): rows of (CQI index, Q_m, R x 1024, efficiency); index 0 is 'out of range'.</td></tr>
+<tr><td><a href="#rbg_size"><code>rbg_size</code></a></td><td>Nominal RBG size P for a bandwidth part of bwp_prb PRBs (TS 38.214 Table 5.1.2.2.1-1, configuration 1, 2 or 3).</td></tr>
+<tr><td><a href="#tbs"><code>tbs</code></a></td><td>Transport block size (bits) per TS 38.214 Clause 5.1.3.2.</td></tr>
+<tr><td><a href="#code_blocks"><code>code_blocks</code></a></td><td>Code-block segmentation of a transport block (TS 38.212 V19.4.0: CRC length Clause 7.2.1, LDPC base graph Clause 7.2.2, segmentation Clause 5.2.2): returns (number of code blocks C, information bits per code block …</td></tr>
+<tr><td><a href="#bicm_capacity"><code>bicm_capacity</code></a></td><td>BICM mutual information per coded bit (0..1) of Q_m-QAM at linear SINR.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MCS" class="api-h"><span class="k">class</span>MCS</h2>
+<div class="api-sig"><b>MCS</b>(index: int, qm: int, rate: float, se: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L47">source</a></p>
+<p>One row of an MCS index table: index, modulation order Q_m, target code rate R (R x 1024 / 1024) and spectral efficiency (bit/symbol).</p>
+<div class="api-meth">
+<h3 class="api-m" id="MCS.rate_x1024"><span class="k">property</span>rate_x1024</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LinkAbstraction" class="api-h"><span class="k">class</span>LinkAbstraction</h2>
+<div class="api-sig"><b>LinkAbstraction</b>(...)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L224">source</a></p>
+<p>Interface between Propagon System and the link level.</p>
+<p>A subclass provides <a href="../../api/propagon.link.adaptation/#effective_sinr"><code>effective_sinr</code></a> and <a href="../../api/propagon.link.metrics/#bler"><code>bler</code></a>; MCS choice and transport block sizes follow from them. Propagon Link can supply its own subclass (for example tabulated decoder curves from link-level simulations) and every scheduler and simulation in Propagon System uses it unchanged.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LinkAbstraction.mcs"><span class="k">property</span>mcs</h3>
+
+<h3 class="api-m" id="LinkAbstraction.n_re">n_re</h3>
+<div class="api-sig"><b>n_re</b>(n_prb: int) -&gt; int</div>
+<p>Data resource elements in <code>n_prb</code> PRBs of one slot.</p>
+<h3 class="api-m" id="LinkAbstraction.tbs">tbs</h3>
+<div class="api-sig"><b>tbs</b>(mcs_index: int, n_prb: int, layers: int = 1) -&gt; int</div>
+
+<h3 class="api-m" id="LinkAbstraction.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr, qm: int) -&gt; float</div>
+<p>One AWGN-equivalent SINR (linear) for the per-RE (or per-PRB) SINRs <code>sinr</code> (linear) of a transmission with modulation order Q_m.</p>
+<h3 class="api-m" id="LinkAbstraction.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(sinr_eff, mcs_index: int, tbs_bits: int, n_re: int)</div>
+<p>Transport block error probability at the effective SINR(s) <code>sinr_eff</code> (linear) for MCS <code>mcs_index</code>, <code>tbs_bits</code> and <code>n_re</code> data REs of all layers together (REs per layer times the number of layers, as the simulators pass it).</p>
+<h3 class="api-m" id="LinkAbstraction.thresholds_db">thresholds_db</h3>
+<div class="api-sig"><b>thresholds_db</b>(n_prb: int, target_bler: float = 0.1, layers: int = 1) -&gt; np.ndarray</div>
+<p>AWGN SINR (dB) at which each MCS of the table reaches <code>target_bler</code> over <code>n_prb</code> PRBs (cached). The generic version bisects <a href="../../api/propagon.link.metrics/#bler"><code>bler</code></a>; implementations may solve it directly.</p>
+<h3 class="api-m" id="LinkAbstraction.tbs_list">tbs_list</h3>
+<div class="api-sig"><b>tbs_list</b>(n_prb: int, layers: int = 1) -&gt; np.ndarray</div>
+<p>TBS of every MCS of the table for <code>n_prb</code> PRBs (cached).</p>
+<h3 class="api-m" id="LinkAbstraction.select_mcs">select_mcs</h3>
+<div class="api-sig"><b>select_mcs</b>(
+    sinr,
+    n_prb: int,
+    target_bler: float = 0.1,
+    offset_db: float = 0.0,
+    layers: int = 1,
+    max_bits: float | None = None
+)</div>
+<p>Link adaptation: the highest MCS whose AWGN threshold for <code>target_bler</code> lies below the effective SINR of the per-sample SINRs <code>sinr</code> (linear, the CSI estimate) plus <code>offset_db</code> (the outer-loop correction), for <code>n_prb</code> PRBs. With <code>max_bits</code> the lowest MCS that meets the target and whose TBS covers <code>max_bits</code> is used when it is lower. Returns (MCS index, TBS in bits, effective SINR in dB for that MCS's modulation, including the offset); MCS 0 when none meets the target.</p>
+<h3 class="api-m" id="LinkAbstraction.threshold_db">threshold_db</h3>
+<div class="api-sig"><b>threshold_db</b>(mcs_index: int, n_prb: int = 10, target_bler: float = 0.1) -&gt; float</div>
+<p>AWGN SINR (dB) at which MCS <code>mcs_index</code> reaches <code>target_bler</code> over <code>n_prb</code> PRBs.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MIESMAbstraction" class="api-h"><span class="k">class</span>MIESMAbstraction</h2>
+<div class="api-sig"><b>MIESMAbstraction</b>(
+    table: int = 1,
+    impl_loss_db: float = 1.0,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0
+)</div>
+<p class="api-bases">Bases: <a href="#LinkAbstraction"><code>LinkAbstraction</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L327">source</a></p>
+<p>Default placeholder abstraction: MIESM effective SINR with the BICM mutual information of the NR constellations, and a BLER from the finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, IEEE Trans. IT 2010) per LDPC code block,</p>
+<blockquote><p>BLER_cb = Q((n C - k + log2(n) / 2) / sqrt(n V)), BLER_TB = 1 - (1 - BLER_cb)^C,</p></blockquote>
+<p>with n coded bits and k information bits per code block, C and V the BICM capacity and dispersion per coded bit at the effective SINR minus <code>impl_loss_db</code> (the gap of a practical decoder to the bound). <code>table</code>: MCS table; <code>n_symb</code>, <code>n_dmrs_prb</code>, <code>n_oh_prb</code>: slot format for the TBS.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MIESMAbstraction.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr, qm)</div>
+<p>One AWGN-equivalent SINR (linear) for the per-RE (or per-PRB) SINRs <code>sinr</code> (linear) of a transmission with modulation order Q_m.</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.effective_sinr"><code>LinkAbstraction.effective_sinr</code></a>.</p>
+<h3 class="api-m" id="MIESMAbstraction.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(sinr_eff, mcs_index, tbs_bits, n_re)</div>
+<p>Transport block error probability at the effective SINR(s) <code>sinr_eff</code> (linear) for MCS <code>mcs_index</code>, <code>tbs_bits</code> and <code>n_re</code> data REs of all layers together (REs per layer times the number of layers, as the simulators pass it).</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.bler"><code>LinkAbstraction.bler</code></a>.</p>
+<h3 class="api-m" id="MIESMAbstraction.thresholds_db">thresholds_db</h3>
+<div class="api-sig"><b>thresholds_db</b>(n_prb, target_bler=0.1, layers=1)</div>
+<p>Solved directly: the SINR where n C - z sqrt(n V) = k - log2(n)/2 with z = Q^-1 of the code-block error that gives <code>target_bler</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TableAbstraction" class="api-h"><span class="k">class</span>TableAbstraction</h2>
+<div class="api-sig"><b>TableAbstraction</b>(
+    curves: dict = None,
+    table: int = 1,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0
+)</div>
+<p class="api-bases">Bases: <a href="#LinkAbstraction"><code>LinkAbstraction</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L390">source</a></p>
+<p>BLER-versus-SINR tables per MCS (for example from Propagon Link).</p>
+<p><code>curves</code>: <code>{mcs index: (sinr_db array, bler array)}</code> for AWGN at a reference allocation; the effective SINR is the MIESM value; the BLER is interpolated in log domain (1 below the first point, the last value beyond the last point).</p>
+<div class="api-meth">
+<h3 class="api-m" id="TableAbstraction.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr, qm)</div>
+<p>One AWGN-equivalent SINR (linear) for the per-RE (or per-PRB) SINRs <code>sinr</code> (linear) of a transmission with modulation order Q_m.</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.effective_sinr"><code>LinkAbstraction.effective_sinr</code></a>.</p>
+<h3 class="api-m" id="TableAbstraction.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(sinr_eff, mcs_index, tbs_bits, n_re)</div>
+<p>Transport block error probability at the effective SINR(s) <code>sinr_eff</code> (linear) for MCS <code>mcs_index</code>, <code>tbs_bits</code> and <code>n_re</code> data REs of all layers together (REs per layer times the number of layers, as the simulators pass it).</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.bler"><code>LinkAbstraction.bler</code></a>.</p>
+<h3 class="api-m" id="TableAbstraction.thresholds_db">thresholds_db</h3>
+<div class="api-sig"><b>thresholds_db</b>(n_prb, target_bler=0.1, layers=1)</div>
+<p>Where each MCS curve crosses <code>target_bler</code> (the curves are for one reference allocation, so <code>n_prb</code> does not change them).</p>
+<h3 class="api-m" id="TableAbstraction.from_abstraction"><span class="k">classmethod</span>from_abstraction</h3>
+<div class="api-sig"><b>from_abstraction</b>(other: LinkAbstraction, n_prb: int = 10, sinr_db=None)</div>
+<p>Tabulate another abstraction's AWGN curves at an allocation of <code>n_prb</code> PRBs (useful to compare with or to stand in for link-level tables).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="nr_tables" class="api-h"><span class="k">def</span>nr_tables</h2>
+<div class="api-sig"><b>nr_tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L40">source</a></p>
+<p>The TS 38.214 V19.5.0 tables (MCS, TBS, RBG size, CQI) as a dict.</p>
+</div>
+<div class="api-obj">
+<h2 id="mcs_table" class="api-h"><span class="k">def</span>mcs_table</h2>
+<div class="api-sig"><b>mcs_table</b>(table: int = 1) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L61">source</a></p>
+<p>MCS index table 1 (up to 64QAM), 2 (256QAM) or 3 (low spectral efficiency) of TS 38.214 Clause 5.1.3.1 (rows without 'reserved').</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_table" class="api-h"><span class="k">def</span>cqi_table</h2>
+<div class="api-sig"><b>cqi_table</b>(table: int = 1) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L68">source</a></p>
+<p>4-bit CQI table 1, 2 or 3 (TS 38.214 Tables 5.2.2.1-2..4): rows of (CQI index, Q_m, R x 1024, efficiency); index 0 is 'out of range'.</p>
+</div>
+<div class="api-obj">
+<h2 id="rbg_size" class="api-h"><span class="k">def</span>rbg_size</h2>
+<div class="api-sig"><b>rbg_size</b>(bwp_prb: int, config: int = 1) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L74">source</a></p>
+<p>Nominal RBG size P for a bandwidth part of <code>bwp_prb</code> PRBs (TS 38.214 Table 5.1.2.2.1-1, configuration 1, 2 or 3).</p>
+</div>
+<div class="api-obj">
+<h2 id="tbs" class="api-h"><span class="k">def</span>tbs</h2>
+<div class="api-sig"><b>tbs</b>(
+    qm: int,
+    rate: float,
+    n_prb: int,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0,
+    layers: int = 1
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L83">source</a></p>
+<p>Transport block size (bits) per TS 38.214 Clause 5.1.3.2.</p>
+<p><code>rate</code>: target code rate R (not x 1024); <code>n_symb</code>: PDSCH symbols in the slot; <code>n_dmrs_prb</code>: DM-RS REs per PRB including CDM groups without data; <code>n_oh_prb</code>: xOverhead (0, 6, 12 or 18).</p>
+</div>
+<div class="api-obj">
+<h2 id="code_blocks" class="api-h"><span class="k">def</span>code_blocks</h2>
+<div class="api-sig"><b>code_blocks</b>(tbs_bits: int, rate: float) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L115">source</a></p>
+<p>Code-block segmentation of a transport block (TS 38.212 V19.4.0: CRC length Clause 7.2.1, LDPC base graph Clause 7.2.2, segmentation Clause 5.2.2): returns (number of code blocks C, information bits per code block including the CRCs).</p>
+</div>
+<div class="api-obj">
+<h2 id="bicm_capacity" class="api-h"><span class="k">def</span>bicm_capacity</h2>
+<div class="api-sig"><b>bicm_capacity</b>(sinr, qm: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L184">source</a></p>
+<p>BICM mutual information per coded bit (0..1) of Q_m-QAM at linear SINR.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system/"><span>Previous</span>propagon.system</a><a class="next" href="../../api/propagon.system.ai_ran/"><span>Next</span>ai_ran</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#MCS">MCS</a><a href="#LinkAbstraction">LinkAbstraction</a><a href="#MIESMAbstraction">MIESMAbstraction</a><a href="#TableAbstraction">TableAbstraction</a><a href="#nr_tables">nr_tables</a><a href="#mcs_table">mcs_table</a><a href="#cqi_table">cqi_table</a><a href="#rbg_size">rbg_size</a><a href="#tbs">tbs</a><a href="#code_blocks">code_blocks</a><a href="#bicm_capacity">bicm_capacity</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

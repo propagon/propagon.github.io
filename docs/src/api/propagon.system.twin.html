@@ -1,0 +1,185 @@
+<p class="crumb-mod"><code>from propagon.system import twin</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py">propagon/system/twin.py</a></p>
+<p>Propagon System digital twin: a radio twin of a real network, calibrated against measurements and updated as new measurements arrive.</p>
+<p>System 3.0, module 3 (System 2.3).</p>
+<p>A <a href="#RadioTwin"><code>RadioTwin</code></a> combines</p>
+<ul><li>the real map: a LiDAR digital surface model (<a href="#SurfaceModel"><code>SurfaceModel</code></a>, any projected GeoTIFF such as the State of Utah DSM; buildings and trees included), with the bare ground estimated by a morphological opening;</li><li>real sites: every receiver or base station of the network by name, with its position (fixed or, for mobile receivers, per measurement), its antenna height from the map and its noise floor measured with no transmitter on;</li><li>a site-specific propagation model: distance spreading with a fitted slope per site, the ITU-R P.526 Bullington diffraction loss over the surface profile between the two antennas (vectorized <a href="#bullington_batch"><code>bullington_batch</code></a>, the method of <a href="{{docs}}api/propagon.terrain/#bullington_loss_db"><code>propagon.terrain.bullington_loss_db</code></a>), and the length of the direct path that runs inside buildings or trees (clutter); a calibration offset per site absorbs the uncalibrated receiver gain;</li><li>the measurements themselves: <a href="#RadioTwin.fit"><code>RadioTwin.fit</code></a> calibrates the model by least squares on the links that are above the noise floor (links at the floor are censored), and <a href="#RadioTwin.update"><code>RadioTwin.update</code></a> adds new measurements as they come in. Their residuals feed a per-site Gaussian process (kriging, exponential covariance fitted to the residuals), so the twin's prediction near a new measurement follows it: the "live" part of the twin.</li></ul>
+<p>Predictions are RSS in dBm including the site's noise floor (power sum). <a href="#RadioTwin.radio_map"><code>RadioTwin.radio_map</code></a> gives a site's map on a grid and <a href="#RadioTwin.localize"><code>RadioTwin.localize</code></a> a maximum-likelihood transmitter position from the RSS of many sites. <a href="#load_powder"><code>load_powder</code></a> reads the POWDER outdoor RSS dataset of the University of Utah (Mitchell, Baset, Kasera, Bhaskara, Zenodo 10.5281/zenodo.10962857, CC BY 4.0) into <a href="#RSSData"><code>RSSData</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SurfaceModel"><code>SurfaceModel</code></a></td><td>class · A surface model on a regular grid in projected metres: z (ny, nx) heights (buildings and trees included) at cell centres x (nx,) (east) and y (ny,) (north, increasing); ground the bare earth estimate (morphological …</td></tr>
+<tr><td><a href="#RSSData"><code>RSSData</code></a></td><td>class · Single-transmitter RSS measurements, one row per (sample, receiver) link: sample (L,) sample index, key (S,) sample ids (time stamps), tx (S, 2) transmitter UTM E / N, site (L,) receiver names, rx (L, 2) receiver UTM E …</td></tr>
+<tr><td><a href="#TwinFit"><code>TwinFit</code></a></td><td>class · Calibrated parameters: offset per site (dBm at 1 m), slope (dB per decade of distance; the median over sites when each site has its own), w_diff (weight of the Bullington loss), w_clutter (dB per metre of direct path …</td></tr>
+<tr><td><a href="#RadioTwin"><code>RadioTwin</code></a></td><td>class · A radio digital twin of one network on a SurfaceModel.</td></tr>
+<tr><td><a href="#latlon_to_utm"><code>latlon_to_utm</code></a></td><td>WGS84 / NAD83 latitude and longitude (degrees) to UTM easting and northing (m) in zone (default: the zone of the first point), by the Krueger series of the transverse Mercator projection (scale 0.9996, false easting 500 …</td></tr>
+<tr><td><a href="#bullington_batch"><code>bullington_batch</code></a></td><td>ITU-R P.526-16 Bullington diffraction loss (dB), eqs. (49)-(57), for many profiles at once: d_km (L, n) distances from the transmitter (first column 0, last the receiver), h_m (L, n) surface heights, hts / hrs (L,) …</td></tr>
+<tr><td><a href="#fetch_powder"><code>fetch_powder</code></a></td><td>Download the POWDER outdoor RSS dataset (Zenodo record 10962857, CC BY 4.0; the surface model is State of Utah LiDAR) into dest: separated_data.zip (9 MB, unpacked to separated_data/) and corrected_dsm.tif (283 MB).</td></tr>
+<tr><td><a href="#load_powder"><code>load_powder</code></a></td><td>The single-transmitter samples of the POWDER RSS dataset (a JSON file of the dataset, or its dict) as RSSData; receivers without a position (0, 0) and RSS of -inf are dropped.</td></tr>
+<tr><td><a href="#powder_noise_floors"><code>powder_noise_floors</code></a></td><td>Median RSS (dBm) of every receiver over the no-transmitter samples of the POWDER dataset (all_data/no_tx.json): its noise floor.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SurfaceModel" class="api-h"><span class="k">class</span>SurfaceModel</h2>
+<div class="api-sig"><b>SurfaceModel</b>(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    ground_window_m: float = 60.0,
+    ground: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L83">source</a></p>
+<p>A surface model on a regular grid in projected metres: <code>z (ny, nx)</code> heights (buildings and trees included) at cell centres <code>x (nx,)</code> (east) and <code>y (ny,)</code> (north, increasing); <code>ground</code> the bare earth estimate (morphological opening of <code>z</code> with a window of <code>ground_window_m</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="SurfaceModel.cell"><span class="k">property</span>cell</h3>
+
+<h3 class="api-m" id="SurfaceModel.from_geotiff"><span class="k">classmethod</span>from_geotiff</h3>
+<div class="api-sig"><b>from_geotiff</b>(
+    path,
+    west=None,
+    south=None,
+    east=None,
+    north=None,
+    step: int = 4,
+    ground_window_m: float = 60.0
+) -&gt; 'SurfaceModel'</div>
+<p>Read a projected GeoTIFF (<code>west</code> .. <code>north</code> in its own coordinates, metres) and keep the highest value of every <code>step</code> x <code>step</code> block (so thin buildings survive); no-data cells become the lowest valid height.</p>
+<h3 class="api-m" id="SurfaceModel.height">height</h3>
+<div class="api-sig"><b>height</b>(x, y)</div>
+<p>Surface height (m) at <code>x</code>, <code>y</code>.</p>
+<h3 class="api-m" id="SurfaceModel.ground_height">ground_height</h3>
+<div class="api-sig"><b>ground_height</b>(x, y)</div>
+<p>Bare-earth height (m).</p>
+<h3 class="api-m" id="SurfaceModel.contains">contains</h3>
+<div class="api-sig"><b>contains</b>(x, y, margin: float = 0.0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RSSData" class="api-h"><span class="k">class</span>RSSData</h2>
+<div class="api-sig"><b>RSSData</b>(
+    key: np.ndarray,
+    tx: np.ndarray,
+    sample: np.ndarray,
+    site: np.ndarray,
+    rx: np.ndarray,
+    rss: np.ndarray,
+    month: np.ndarray,
+    transport: np.ndarray,
+    zone: int = 12
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L190">source</a></p>
+<p>Single-transmitter RSS measurements, one row per (sample, receiver) link: <code>sample</code> (L,) sample index, <code>key</code> (S,) sample ids (time stamps), <code>tx</code> (S, 2) transmitter UTM E / N, <code>site</code> (L,) receiver names, <code>rx</code> (L, 2) receiver UTM E / N, <code>rss</code> (L,) dBm, <code>month</code> (S,), <code>transport</code> (S,).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RSSData.n_samples"><span class="k">property</span>n_samples</h3>
+
+<h3 class="api-m" id="RSSData.subset">subset</h3>
+<div class="api-sig"><b>subset</b>(keys) -&gt; 'RSSData'</div>
+<p>The samples with ids in <code>keys</code> (order of <code>keys</code> kept).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TwinFit" class="api-h"><span class="k">class</span>TwinFit</h2>
+<div class="api-sig"><b>TwinFit</b>(
+    offset: dict,
+    slope: float,
+    w_diff: float,
+    w_clutter: float,
+    clutter_cap_m: float,
+    rmse_db: float,
+    n_links: int,
+    n_censored: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L319">source</a></p>
+<p>Calibrated parameters: <code>offset</code> per site (dBm at 1 m), <code>slope</code> (dB per decade of distance; the median over sites when each site has its own), <code>w_diff</code> (weight of the Bullington loss), <code>w_clutter</code> (dB per metre of direct path inside buildings / trees, up to <code>clutter_cap_m</code>), training RMSE and link counts.</p>
+</div>
+<div class="api-obj">
+<h2 id="RadioTwin" class="api-h"><span class="k">class</span>RadioTwin</h2>
+<div class="api-sig"><b>RadioTwin</b>(
+    surface: SurfaceModel,
+    fc: float,
+    noise: dict | None = None,
+    tx_height: float = 1.5,
+    rx_height: float = 2.0,
+    mobile_height: float = 3.0,
+    mobile=None,
+    n_profile: int = 96,
+    model: str = 'twin',
+    clutter_cap_m: float = 200.0,
+    site_slope: bool = True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L335">source</a></p>
+<p>A radio digital twin of one network on a <a href="#SurfaceModel"><code>SurfaceModel</code></a>.</p>
+<p><code>fc</code> carrier (Hz); <code>tx_height</code> the transmitter above the bare ground (m); <code>rx_height</code> fixed receivers' antennas above the surface model at their position (m; rooftop and wall-mounted receivers sit on or at the building the map shows); <code>mobile_height</code> mobile receivers above the ground; <code>mobile</code>: a predicate on site names (default: names starting with <code>bus-</code>); <code>noise</code> noise floor (dBm) per site; <code>n_profile</code> points per terrain profile; <code>model</code>: <code>"twin"</code> (distance, diffraction and clutter) or <code>"log-distance"</code> (per-site offset and slope only, the baseline); <code>site_slope</code>: the twin fits a distance slope per site (default) or one for all sites.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RadioTwin.features">features</h3>
+<div class="api-sig"><b>features</b>(tx, rx, sites, chunk: int = 20000) -&gt; dict</div>
+<p>Per-link geometry: <code>logd</code> (log10 of the 3D distance in m), <code>diff_db</code> (Bullington loss over the surface), <code>clutter_m</code> (length of the direct ray below the surface).</p>
+<h3 class="api-m" id="RadioTwin.fit">fit</h3>
+<div class="api-sig"><b>fit</b>(
+    data: RSSData,
+    margin_db: float = 3.0,
+    ridge: float = 1e-06,
+    iters: int = 3,
+    features: dict | None = None
+) -&gt; TwinFit</div>
+<p>Calibrate on <code>data</code>: links at least <code>margin_db</code> above their site's noise floor are fitted by least squares (one offset per site, and the slope; with <code>model="twin"</code> also the weights of diffraction and clutter; <code>"log-distance"</code> fits a slope per site); links at the floor are censored (they only must not be predicted above it, enforced by a few reweighting iterations). Replaces any live-update residuals.</p>
+<h3 class="api-m" id="RadioTwin.update">update</h3>
+<div class="api-sig"><b>update</b>(
+    data: RSSData,
+    margin_db: float = 3.0,
+    max_points: int = 4000,
+    features: dict | None = None
+)</div>
+<p>Add measurements: their residuals (links above the floor) join each site's Gaussian process (the newest <code>max_points</code> kept); the covariance (sill, range, nugget) is fitted to each site's residual variogram. Returns the number of residuals stored per site.</p>
+<h3 class="api-m" id="RadioTwin.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(tx, rx, sites, live: bool = True, features: dict | None = None) -&gt; np.ndarray</div>
+<p>RSS (dBm) of links from <code>tx</code> (L, 2) or (2,) to receivers <code>rx</code> (L, 2) named <code>sites</code>, including each site's noise floor; with <code>live</code> the kriged residuals of <code>update</code> are added.</p>
+<h3 class="api-m" id="RadioTwin.radio_map">radio_map</h3>
+<div class="api-sig"><b>radio_map</b>(site: str, rx_xy, x, y, live: bool = True) -&gt; np.ndarray</div>
+<p>Predicted RSS (dBm) at the site <code>site</code> (position <code>rx_xy</code>) of a transmitter at every point of the grid <code>x</code> by <code>y</code>: (ny, nx).</p>
+<h3 class="api-m" id="RadioTwin.localize">localize</h3>
+<div class="api-sig"><b>localize</b>(
+    rss: dict,
+    maps: dict,
+    x,
+    y,
+    sigma_db: float = 6.0,
+    top: int | None = None,
+    unknown_power: bool = True
+) -&gt; tuple</div>
+<p>Maximum-likelihood transmitter position from measured RSS <code>rss</code> {site: dBm} and the twin's radio maps {site: (ny, nx)} on the grid <code>x</code> by <code>y</code> (Gaussian errors of <code>sigma_db</code>; with <code>top</code> only the strongest sites relative to their floor are used). With <code>unknown_power</code> a common offset of all sites (the transmitter's power and antenna, unknown) is estimated at every grid point. Returns ((E, N), cost map).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="latlon_to_utm" class="api-h"><span class="k">def</span>latlon_to_utm</h2>
+<div class="api-sig"><b>latlon_to_utm</b>(lat, lon, zone: int | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L55">source</a></p>
+<p>WGS84 / NAD83 latitude and longitude (degrees) to UTM easting and northing (m) in <code>zone</code> (default: the zone of the first point), by the Krueger series of the transverse Mercator projection (scale 0.9996, false easting 500 km; northern hemisphere). Returns (E, N, zone).</p>
+</div>
+<div class="api-obj">
+<h2 id="bullington_batch" class="api-h"><span class="k">def</span>bullington_batch</h2>
+<div class="api-sig"><b>bullington_batch</b>(d_km, h_m, hts, hrs, fc: float, k_factor: float = 4.0 / 3.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L154">source</a></p>
+<p>ITU-R P.526-16 Bullington diffraction loss (dB), eqs. (49)-(57), for many profiles at once: <code>d_km</code> (L, n) distances from the transmitter (first column 0, last the receiver), <code>h_m</code> (L, n) surface heights, <code>hts</code> / <code>hrs</code> (L,) antenna heights above the same datum. The same method as <a href="{{docs}}api/propagon.terrain/#bullington_loss_db"><code>propagon.terrain.bullington_loss_db</code></a>, vectorized.</p>
+</div>
+<div class="api-obj">
+<h2 id="fetch_powder" class="api-h"><span class="k">def</span>fetch_powder</h2>
+<div class="api-sig"><b>fetch_powder</b>(dest, files=tuple(POWDER_FILES)) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L228">source</a></p>
+<p>Download the POWDER outdoor RSS dataset (Zenodo record 10962857, CC BY 4.0; the surface model is State of Utah LiDAR) into <code>dest</code>: <code>separated_data.zip</code> (9 MB, unpacked to <code>separated_data/</code>) and <code>corrected_dsm.tif</code> (283 MB). Files already there with the right MD5 are kept. Returns <code>dest</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_powder" class="api-h"><span class="k">def</span>load_powder</h2>
+<div class="api-sig"><b>load_powder</b>(src, zone: int = 12) -&gt; RSSData</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L271">source</a></p>
+<p>The single-transmitter samples of the POWDER RSS dataset (a JSON file of the dataset, or its dict) as <a href="#RSSData"><code>RSSData</code></a>; receivers without a position (0, 0) and RSS of -inf are dropped.</p>
+</div>
+<div class="api-obj">
+<h2 id="powder_noise_floors" class="api-h"><span class="k">def</span>powder_noise_floors</h2>
+<div class="api-sig"><b>powder_noise_floors</b>(src) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/twin.py#L302">source</a></p>
+<p>Median RSS (dBm) of every receiver over the no-transmitter samples of the POWDER dataset (<code>all_data/no_tx.json</code>): its noise floor.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="POWDER_FILES"><td><code>POWDER_FILES</code></td><td><code>{'separated_data.zip': 'c99cf6226930d4b22e8827807ed01a0d', 'corrected_dsm.tif': '4b3cb7...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

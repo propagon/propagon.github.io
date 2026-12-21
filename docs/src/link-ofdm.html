@@ -1,0 +1,41 @@
+<p class="lead-s">Random bits are mapped to the chosen modulation exactly as TS 38.211 Clause 5.1 defines it, placed on the resource grid of an NR carrier (its size from TS 38.104), turned into OFDM symbols with the Clause 5.3.1 cyclic prefixes, and sent through a Propagon channel sample by sample, so movement spreads energy into neighbouring subcarriers and echoes longer than the cyclic prefix leak into the next symbol. The receiver removes the prefix, equalises each resource element (MMSE, perfect channel knowledge, several antennas combined) and computes soft bits. No coding here: the next two demos add it.
+      <ul>
+        <li><b>BER vs SNR:</b> simulated uncoded bit error rate against the exact AWGN curve and flat Rayleigh fading. In AWGN the two lie on top of each other.</li>
+        <li><b>Constellation:</b> the equalised symbols at 20 dB (or the highest SNR below it).</li>
+        <li><b>Spectrum:</b> rectangular OFDM against windowed overlap-add (WOLA), which pulls in the out-of-band emission.</li>
+        <li><b>Channel:</b> the gain of every resource element in the slot.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import propagon as pg
+from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=100, scs_khz=30)          # 273 RB (TS 38.104), nfft 4096, 122.88 MHz
+bits = L.random_bits(c.n_sc * 14 * 8, rng=1)
+grid = L.modulate(bits, "256qam").reshape(1, c.n_sc, 14, order="F")
+x = L.ofdm_modulate(grid, c, window=64)               # TS 38.211 5.3.1 + WOLA
+
+tdl = pg.cdl.TDL.from_3gpp("C", delay_spread=100e-9)
+ch = tdl.channel(fc=3.5e9, speed=30, times=L.channel_times(c, 1, per_sample=2), rng=2)
+y = L.apply_channel_time(x, ch, c.sample_rate, n0=L.snr_to_n0(30))   # Doppler, ISI, noise
+Y = L.ofdm_demodulate(y, c, 1)                        # FFT window 3/4 into the CP
+H = L.frequency_channel(ch, c, 1)                     # perfect CSI per resource element
+x_hat, var = L.equalize(Y, H, L.snr_to_n0(30), "mmse")
+llr = L.demodulate(x_hat[0].ravel(order="F"), "256qam", var[0].ravel(order="F"))
+
+r = L.run_uncoded(c, "64qam", [10, 15, 20, 25], channel=ch, domain="time")   # whole chain</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Carrier.</strong> Numerologies mu = 0 to 6 (15 to 960 kHz), normal and extended CP. CP lengths are those of TS 38.211 Clause 5.3.1 in units of T<sub>c</sub>: 144&kappa;2<sup>-&mu;</sup>, plus 16&kappa; for symbols 0 and 7&middot;2<sup>&mu;</sup> of each subframe, so every half subframe lasts exactly 0.5 ms; 512&kappa;2<sup>-&mu;</sup> for extended CP. Any FFT size from 128 up; by default the smallest power of two with 15 % guard. <code>n_rb(100, 30)</code> reads the TS 38.104 Tables 5.3.2-1 to 5.3.2-3 (FR1, FR2-1, FR2-2).</li>
+  <li><strong>Modulation.</strong> <code>modulate</code> and <code>demodulate</code> for pi/2-BPSK, BPSK, QPSK, 16QAM, 64QAM, 256QAM and 1024QAM, exact (log-sum-exp) or max-log, with a noise variance per symbol from the equaliser.</li>
+  <li><strong>OFDM.</strong> <code>ofdm_modulate(grid, carrier, window=W)</code> with raised-cosine WOLA ramps of W samples; <code>ofdm_demodulate</code> places the FFT window anywhere in the CP (<code>cp_fraction</code>, default 0.75) and removes the resulting phase ramp; <code>psd</code>, <code>papr_ccdf</code>.</li>
+  <li><strong>Channels.</strong> Any <code>propagon.Channel</code>: <code>frequency_channel</code> gives one gain per resource element (interpolated to each symbol centre), <code>apply_channel_time</code> convolves sample by sample with the band-limited channel, linear in time between snapshots. Snapshots at <code>channel_times(carrier, n_slots)</code>, or <code>per_sample=k</code> for fast fading.</li>
+  <li><strong>Equalisers and metrics.</strong> <code>equalize(y, H, n0, "zf" | "mmse")</code> for any number of antennas and layers, with the post-equalisation noise variance; <code>ber_awgn</code> (exact, from the decision regions of the Gray mapping), <code>ber_rayleigh</code>, <code>ser_awgn</code>, <code>evm</code>.</li>
+  <li><strong>Checks.</strong> Every numerology fills 1 ms exactly; the mappings equal the written-out Clause 5.1 formulas; simulated AWGN BER equals the exact curve; time- and frequency-domain channels agree to -60 dB when the channel is static and fits in the CP; inter-carrier interference equals (&pi;&epsilon;)<sup>2</sup>/3 for a frequency offset and (&pi;f<sub>D</sub>/&Delta;f)<sup>2</sup>/6 for the classical Doppler spectrum.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#ofdm">NR modulation and OFDM over a Propagon channel</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/01_modulation_ofdm.py"><code>examples/link/01_modulation_ofdm.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.modulation/"><code>propagon.link.modulation</code></a>, <a href="../api/propagon.link.numerology/"><code>propagon.link.numerology</code></a>, <a href="../api/propagon.link.ofdm/"><code>propagon.link.ofdm</code></a>, <a href="../api/propagon.link.channel/"><code>propagon.link.channel</code></a>, <a href="../api/propagon.link.equalizer/"><code>propagon.link.equalizer</code></a>, <a href="../api/propagon.link.metrics/"><code>propagon.link.metrics</code></a></li>
+</ul>

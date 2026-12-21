@@ -1,0 +1,185 @@
+<p class="crumb-mod"><code>from propagon import isac</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/isac.py">propagon/isac.py</a></p>
+<p>Integrated sensing and communication (ISAC) channels, TR 38.901 V19.5.0 Clause 7.9.</p>
+<p>The ISAC channel between a sensing transmitter (STX) and a sensing receiver (SRX) is the sum of one *target channel* per sensing target (ST) and a *background channel* (eq. 7.9.4-16):</p>
+<ul><li>every ST is one or more scattering points (SPST) with a radar cross-section (RCS model 1 or 2, Clause 7.9.2.1) and a cross-polarisation matrix (Clause 7.9.2.2);</li><li>the STX-SPST and SPST-SRX links are ordinary 38.901 links (LOS probability, path loss, LSPs, clusters and rays) drawn with the reference link models of Table 7.9.3-1, including the TRP-TRP and UE-UE options of TR 38.858 Annex A.3; their rays are coupled at the SPST (Step 9, option 1 or 2), weighted by the RCS (Step 10) and scaled by the two path losses and sqrt(4 pi sigma_M / lambda^2) (Step 15);</li><li>the background channel is the STX-SRX link for bistatic sensing, and the sum of the links to three reference points (Tables 7.9.4.2-1/2) for monostatic sensing;</li><li>type-2 environment objects (walls, Clause 7.9.5.2) add specular rays and can block LOS; mobile scatterers follow Clause 7.9.5.4.</li></ul>
+<p>The tables come from the spec docx (<code>tools/extract_isac_tables.py</code>). UAV targets use the TRP-UAV links of Table 7.9.3-2: the TR 36.777 Annex B aerial links (UMa-AV, UMi-AV, RMa-AV) with the Clause B.1.3 fast fading (<a href="{{docs}}api/propagon.scenarios.tr36777/"><code>propagon.scenarios.tr36777</code></a>).</p>
+<p>Not modelled: aerial UEs as sensing nodes, UE-UAV and UAV-UAV links, the 37.885 vehicular links (Highway / Urban grid), spatial consistency between links (Clause 7.9.5.1), the low-power clusters of Clause 7.9.5.5 and blockage.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SensingNode"><code>SensingNode</code></a></td><td>class · A sensing transmitter or receiver: a TRP or a terrestrial UE.</td></tr>
+<tr><td><a href="#SensingTarget"><code>SensingTarget</code></a></td><td>class · A sensing target (or type-1 environment object).</td></tr>
+<tr><td><a href="#Wall"><code>Wall</code></a></td><td>class · Type-2 environment object (Clause 7.9.5.2): a vertical rectangle from start to end (x, y) spanning heights z = (bottom, top). material is a Table 7.6.8-1 name or a complex relative permittivity.</td></tr>
+<tr><td><a href="#ISACChannel"><code>ISACChannel</code></a></td><td>class · ISAC channel of one STX-SRX pair.</td></tr>
+<tr><td><a href="#ISACSimulation"><code>ISACSimulation</code></a></td><td>class · Generate ISAC channels (TR 38.901 Clause 7.9) for a sensing scenario.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The Clause 7.9 tables (RCS, XPR, background reference points, Table 7.6.9-1).</td></tr>
+<tr><td><a href="#rcs_db"><code>rcs_db</code></a></td><td>sigma_MD_dB = 10 lg(sigma_M sigma_D) in dBsm (eqs. 7.9.2-2 / 7.9.2-3).</td></tr>
+<tr><td><a href="#sigma_m_dbsm"><code>sigma_m_dbsm</code></a></td><td>First RCS component 10 lg(sigma_M) of a target kind.</td></tr>
+<tr><td><a href="#sigma_s_std_db"><code>sigma_s_std_db</code></a></td><td>Standard deviation sigma_s (dB) of the radar cross-section of target kind kind (TR 38.901 Clause 7.9).</td></tr>
+<tr><td><a href="#target_coupling_loss_db"><code>target_coupling_loss_db</code></a></td><td>Large-scale coupling loss of a target channel (Table 7.9.6.1-1 row "Coupling loss for target channel"); sf are shadowing gains.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SensingNode" class="api-h"><span class="k">class</span>SensingNode</h2>
+<div class="api-sig"><b>SensingNode</b>(
+    position: np.ndarray,
+    kind: str = 'trp',
+    array: AntennaArray = lambda: AntennaArray.omni('VH')(),
+    orientation: tuple = (0.0, 0.0, 0.0),
+    velocity: tuple = (0.0, 0.0, 0.0),
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L175">source</a></p>
+<p>A sensing transmitter or receiver: a TRP or a terrestrial UE.</p>
+</div>
+<div class="api-obj">
+<h2 id="SensingTarget" class="api-h"><span class="k">class</span>SensingTarget</h2>
+<div class="api-sig"><b>SensingTarget</b>(
+    position: np.ndarray,
+    kind: str = 'human',
+    velocity: tuple = (0.0, 0.0, 0.0),
+    orientation: tuple = (0.0, 0.0, 0.0),
+    size: tuple | None = None,
+    micro_velocity: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L193">source</a></p>
+<p>A sensing target (or type-1 environment object).</p>
+<p><code>position</code> is the ground point under a human, vehicle or AGV, and the centre of a UAV. <code>kind</code> is one of <code>human</code>/<code>child</code> (RCS model 1), <code>human-2</code> (model 2), <code>uav-small</code>, <code>uav-large</code>, <code>vehicle</code>, <code>vehicle-5</code> (five scattering points), <code>agv</code>, <code>agv-5</code>. <code>size</code> is length x width x height (length along the heading). <code>micro_velocity</code> (P x 3) adds micro motion per scattering point.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SensingTarget.aerial"><span class="k">property</span>aerial</h3>
+
+<h3 class="api-m" id="SensingTarget.rotation"><span class="k">property</span>rotation</h3>
+
+<h3 class="api-m" id="SensingTarget.scattering_points">scattering_points</h3>
+<div class="api-sig"><b>scattering_points</b>()</div>
+<p>GCS positions (P, 3) and parameter-set index per point (<code>None</code> = by bisector).</p>
+<h3 class="api-m" id="SensingTarget.point_velocities">point_velocities</h3>
+<div class="api-sig"><b>point_velocities</b>(n)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Wall" class="api-h"><span class="k">class</span>Wall</h2>
+<div class="api-sig"><b>Wall</b>(start: tuple, end: tuple, z: tuple = (0.0, 20.0), material: object = 'concrete')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L252">source</a></p>
+<p>Type-2 environment object (Clause 7.9.5.2): a vertical rectangle from <code>start</code> to <code>end</code> (x, y) spanning heights <code>z</code> = (bottom, top). <code>material</code> is a Table 7.6.8-1 name or a complex relative permittivity.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Wall.permittivity">permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(fc)</div>
+
+<h3 class="api-m" id="Wall.side">side</h3>
+<div class="api-sig"><b>side</b>(p)</div>
+
+<h3 class="api-m" id="Wall.blocks">blocks</h3>
+<div class="api-sig"><b>blocks</b>(p, q) -&gt; bool</div>
+<p>True if the segment p-q crosses the wall.</p>
+<h3 class="api-m" id="Wall.reflect">reflect</h3>
+<div class="api-sig"><b>reflect</b>(tx, rx, fc)</div>
+<p>Specular ray tx -&gt; wall -&gt; rx (eqs. 7.9.5-2 .. 7.9.5-13) or <code>None</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ISACChannel" class="api-h"><span class="k">class</span>ISACChannel</h2>
+<div class="api-sig"><b>ISACChannel</b>(
+    coeff: np.ndarray,
+    delays: np.ndarray,
+    doppler: np.ndarray,
+    component: np.ndarray,
+    point: np.ndarray,
+    times: np.ndarray,
+    fc: float,
+    mode: str,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L339">source</a></p>
+<p>ISAC channel of one STX-SRX pair.</p>
+<p><code>coeff</code> is <code>(T, n_rx, n_tx, P)</code> with absolute <code>delays</code> (P,) [s] and <code>doppler</code> (P,) [Hz]; <code>component</code> (P,) is the target index for target paths and -1 for background paths; <code>point</code> the scattering point (or the reference point for the monostatic background).</p>
+<div class="api-meth">
+<h3 class="api-m" id="ISACChannel.n_paths"><span class="k">property</span>n_paths</h3>
+
+<h3 class="api-m" id="ISACChannel.path_powers">path_powers</h3>
+<div class="api-sig"><b>path_powers</b>(snapshot: int = 0)</div>
+<p>Power per path, summed over receive ports and averaged over transmit ports.</p>
+<h3 class="api-m" id="ISACChannel.power_db">power_db</h3>
+<div class="api-sig"><b>power_db</b>(component=None, snapshot: int = 0)</div>
+<p>Total power (coupling gain) in dB of all paths, of target <code>k</code> or of the background (<code>component=-1</code>).</p>
+<h3 class="api-m" id="ISACChannel.frequency_response">frequency_response</h3>
+<div class="api-sig"><b>frequency_response</b>(bandwidth: float, n_subcarriers: int, component=None)</div>
+<p>Frequency response <code>(T, F, n_rx, n_tx)</code> with absolute delays (range information kept), optionally of one component only.</p>
+<h3 class="api-m" id="ISACChannel.range_doppler">range_doppler</h3>
+<div class="api-sig"><b>range_doppler</b>(bandwidth: float, n_subcarriers: int, port=(0, 0), component=None)</div>
+<p>Range-Doppler map (|IFFT over subcarriers, FFT over snapshots|^2).</p>
+<p>Returns <code>(ranges [m], doppler [Hz], power [T, F] in dB)</code>; ranges are the bistatic range c * tau (monostatic: two-way).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ISACSimulation" class="api-h"><span class="k">class</span>ISACSimulation</h2>
+<div class="api-sig"><b>ISACSimulation</b>(
+    scenario='UMa',
+    fc: float = 6000000000.0,
+    seed: int | None = None,
+    release: int | None = None,
+    coupling: str = 'option2',
+    drop_db=None,
+    isd: float | None = None,
+    walls=(),
+    eo_los_blocking: bool = True,
+    mobile_scatterers=None,
+    room: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L433">source</a></p>
+<p>Generate ISAC channels (TR 38.901 Clause 7.9) for a sensing scenario.</p>
+<p class="api-sec">Parameters</p>
+<p>scenario: <code>"UMa"</code>, <code>"UMi"</code>, <code>"RMa"</code>, <code>"InH"</code> or an InF variant (e.g. <code>"InF-SH"</code>); the communication scenario the sensing scenario is built on. fc: carrier frequency [Hz]. seed: master seed. release: 38.901 table release for UMa/UMi/InH (19 default; the 3GPP ISAC calibration campaign R1-2509126 used the earlier tables, <code>18</code>). coupling: <code>"option2"</code> (default; NLOS rays coupled one by one at random, paths 40 dB below the strongest dropped) or <code>"option1"</code> (every NLOS ray with every NLOS ray, 25 dB threshold) - Step 9 / 10. drop_db: override the path-dropping threshold. isd: inter-site distance for the TRP-TRP LOS rule of TR 38.858 (UMa: 75 % LOS up to one ISD). walls: type-2 environment objects (<a href="#Wall"><code>Wall</code></a>). eo_los_blocking: LOS option 1 of Clause 7.9.5.2 (a wall that blocks the direct ray forces NLOS). mobile_scatterers: <code>(p, v_scatt)</code> of Clause 7.9.5.4 (share of moving clutter and its maximum speed in m/s) or <code>None</code>. room: largest room/hall dimension for the 2L/c bound of the absolute delay in InH/InF (defaults 120 m for InH, the hall size for InF).</p>
+<div class="api-meth">
+<h3 class="api-m" id="ISACSimulation.fc_ghz"><span class="k">property</span>fc_ghz</h3>
+
+<h3 class="api-m" id="ISACSimulation.run">run</h3>
+<div class="api-sig"><b>run</b>(
+    stx: SensingNode,
+    srx: SensingNode | None = None,
+    targets=(),
+    times=None,
+    background: bool = True
+) -&gt; ISACChannel</div>
+<p>ISAC channel from <code>stx</code> to <code>srx</code> (<code>None</code> or the same node: monostatic) with the given targets at the given <code>times</code> [s].</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L76">source</a></p>
+<p>The Clause 7.9 tables (RCS, XPR, background reference points, Table 7.6.9-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="rcs_db" class="api-h"><span class="k">def</span>rcs_db</h2>
+<div class="api-sig"><b>rcs_db</b>(kind: str, d_in, d_out, set_index=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L103">source</a></p>
+<p>sigma_MD_dB = 10 lg(sigma_M sigma_D) in dBsm (eqs. 7.9.2-2 / 7.9.2-3).</p>
+<p><code>d_in</code>/<code>d_out</code> are unit vectors (..., 3) in the target's local coordinates pointing from the scattering point towards the incident ray's origin and towards the scattered ray's destination (monostatic: <code>d_in == d_out</code>). <code>set_index</code> picks one parameter set for a target split into several scattering points; <code>None</code> selects the set by the bisector angle (single scattering point).</p>
+</div>
+<div class="api-obj">
+<h2 id="sigma_m_dbsm" class="api-h"><span class="k">def</span>sigma_m_dbsm</h2>
+<div class="api-sig"><b>sigma_m_dbsm</b>(kind: str) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L155">source</a></p>
+<p>First RCS component 10 lg(sigma_M) of a target kind.</p>
+</div>
+<div class="api-obj">
+<h2 id="sigma_s_std_db" class="api-h"><span class="k">def</span>sigma_s_std_db</h2>
+<div class="api-sig"><b>sigma_s_std_db</b>(kind: str) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L162">source</a></p>
+<p>Standard deviation sigma_s (dB) of the radar cross-section of target kind <code>kind</code> (TR 38.901 Clause 7.9).</p>
+</div>
+<div class="api-obj">
+<h2 id="target_coupling_loss_db" class="api-h"><span class="k">def</span>target_coupling_loss_db</h2>
+<div class="api-sig"><b>target_coupling_loss_db</b>(pl_tx, pl_rx, sf_tx, sf_rx, fc, sigma_m_db)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/isac.py#L844">source</a></p>
+<p>Large-scale coupling loss of a target channel (Table 7.9.6.1-1 row "Coupling loss for target channel"); <code>sf</code> are shadowing gains.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C"><td><code>C</code></td><td><code>SPEED_OF_LIGHT</code></td></tr>
+<tr id="EPS0"><td><code>EPS0</code></td><td><code>8.854187817e-12</code></td></tr>
+<tr id="MATERIALS"><td><code>MATERIALS</code></td><td><code>{'concrete': (5.31, 0.0, 0.0326, 0.8095), 'brick': (3.75, 0.0, 0.038, 0.0), 'plasterboa...</code></td></tr>
+<tr id="TARGET_KINDS"><td><code>TARGET_KINDS</code></td><td><code>{'human': (1, 'human', 'human', (0.5, 0.5, 1.75)), 'child': (1, 'human', 'human', (0.2,...</code></td></tr>
+<tr id="K12"><td><code>K12</code></td><td><code>{'uav-large': (6.05, 1.33), 'human-2': (0.5714, 0.1), 'vehicle': (6.0, 1.65), 'vehicle-...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

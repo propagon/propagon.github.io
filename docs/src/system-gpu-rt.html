@@ -1,0 +1,41 @@
+<p class="lead-s">Propagon builds a Manhattan city, puts three-sector sites on street crossings and users on the streets, traces every site to every user and runs the System downlink loop on the traced MIMO channels: scheduling, HARQ and link adaptation all see the ray-traced paths. The same sites and users with the stochastic TR 38.901 urban micro channel are shown for comparison, together with the network's SINR map. A run takes about 10 to 30 s.</p>
+<h2 id="example">Example</h2>
+<pre><code>import propagon as pg
+from propagon.system import (BatchedSimulation, RTNetworkChannel, rt_link_budget, rt_users,
+                       rt_trajectory, network_map, optimize_sites)
+
+# many drops at once, NumPy or PyTorch (CPU or GPU)
+r = BatchedSimulation(lbs, n_slots=400, backend="torch", device="cuda", power_control="fair").run()
+
+# a network on ray-traced channels
+scene = pg.city_grid(6, 6, seed=3)
+ues = rt_users(scene, n=90, seed=1)
+lb = rt_link_budget(net, ues, scene=scene)                # coupling and paths from the ray tracer
+r = BatchedSimulation([lb], channels=[RTNetworkChannel(lb)], n_slots=400).run()
+
+traj = rt_trajectory(net, start, velocity=v, n_slots=2000, scene=scene, retrace_every=20)
+r = BatchedSimulation.from_trajectory(traj).run()          # moving users, re-traced as they move
+nm = network_map(net, surface, scene=scene)                # SINR, best server and rate maps
+opt = optimize_sites(pg.DiffTracer(scene, fc=3.5e9), sites, users, fc=3.5e9)   # gradients through the ray tracer</code></pre>
+<h2 id="details">How it works</h2>
+<p>System 3.1 closes the system-level part of the roadmap's first phase, matching what NVIDIA Sionna SYS does: a system loop that runs batched on a GPU, and network studies that run straight on ray-traced paths.</p>
+<p><b>The batched loop.</b> <code>BatchedSimulation</code> runs the downlink slot loop of System 1.0 for many drops at once, as arrays: proportional fair, round robin or max-rate scheduling on resource block groups, delayed CSI, eigen-beamforming and MMSE-IRC receivers, HARQ with chase combining and retransmissions first, outer-loop link adaptation and the MIESM link abstraction. The same code runs on NumPy or PyTorch, in double or single precision, on a CPU or a GPU. On two urban macro drops (57 cells, 285 users, 200 slots) it matches the one-drop reference loop within 0.3 % in cell throughput (37.65 against 37.55 and 35.98 against 36.05 Mbit/s), with the same BLER (0.117) and a per-user correlation of 0.9999. PyTorch in double precision gives exactly the NumPy result. On the 4-core CPU of the build machine (there is no GPU there, so no GPU timings are given), the reference loop takes 46 ms per slot and drop; the batched loop takes 14 ms for one drop on NumPy and 50 ms for eight drops (2,280 users) on PyTorch, 46,000 user-slots per second, 7 times the reference.</p>
+<p><b>Ray-traced networks.</b> <code>rt_link_budget</code> traces every site to every user with Propagon's ray tracer and turns the paths into the link budget the rest of Propagon System uses: coupling with the real antenna patterns of each sector and user, path loss, LOS state and attachment. <code>RTNetworkChannel</code> builds each link's MIMO channel from the same paths, ray by ray, with their delays and Doppler shifts, so scheduling, beamforming and interference all see the traced channel. <code>rt_trajectory</code> moves users along streets, re-traces every few slots and rotates the phases by each path's Doppler in between. <code>network_map</code> gives SINR, best-server and rate maps on any radio-map surface of Propagon 2.7. Power control can be equal per resource block or proportional fair (<code>fair_power_allocation</code>, differentiable in PyTorch). <code>optimize_sites</code> moves base stations to raise a proportional-fair utility, with gradients through the ray tracer of Propagon 2.8.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/17_gpu_rt.py</code>)</th><th>Result</th></tr></thead><tbody>
+  <tr><td>Ray-traced city, 6 x 6 blocks, 9 cells, 90 users, 400 slots</td><td>54.4 Mbit/s per cell, 5 % user 1.96 Mbit/s, 59 % of users in LOS; the stochastic TR 38.901 UMi channel on the same sites and users gives 48.6 and 1.57</td></tr>
+  <tr><td>Proportional-fair power control on the same network</td><td>5 % user 1.93 to 2.28 Mbit/s for 4 % less cell throughput (54.6 to 52.5)</td></tr>
+  <tr><td>SINR map, 8 m grid, 1,060 street points</td><td>coverage 100 %, median SINR 5.6 dB, 5 % −1.1 dB</td></tr>
+  <tr><td>Three users at 54 km/h for 1 s, re-traced every 10 ms</td><td>BLER 0.09, 0.09 and 0.00 with link adaptation tracking the moving channel</td></tr>
+  <tr><td>Site placement, 3 sites, 4 x 4 blocks, 8 gradient steps (6.6 s)</td><td>mean user rate 0.90 to 2.88 Mbit/s, 5 % user 0.07 to 0.49 Mbit/s</td></tr>
+</tbody></table></div>
+<p><b>Against Sionna SYS.</b> <code>tools/compare_sionna_sys.py</code> runs Sionna 2.2.1 next to Propagon on the same 8 x 8 block city (studied from source, no code shared). On 160 points along four streets the ray-traced gains agree to 0.0015 dB in the median and 0.18 dB at most, and both tools find paths at the same 87 points. The BLER thresholds of the two link abstractions differ by 0.5 dB in the median for Propagon's MIESM and 0.1 dB for Propagon Link's calibrated abstraction (Sionna has no tables below MCS 3). Given the same ray-traced SINR traces, the two outer-loop link adaptations reach 4.10 and 4.03 bit/s/Hz at 31 dB and 2.03 and 1.96 at 12 dB; at −4.9 dB Propagon keeps 0.2 bit/s/Hz with MCS 0 to 2, where Sionna's lowest table (MCS 3) fails 99 % of the time. Sionna's slot for 1,140 users (scheduler, link adaptation and its abstraction per resource element) takes 135 ms on the same CPU; Propagon's whole slot, channel synthesis and MMSE-IRC included, takes 39 ms on PyTorch.</p>
+<p><b>Known limits.</b> The batched loop is downlink full buffer only (uplink and traffic models stay in the reference loop). No GPU timings, because the build machine has none. <code>from_trajectory</code> keeps each user's serving cell fixed for the run. The site utility jumps when paths appear or disappear, so the optimizer uses a line search and stops at a local optimum.</p>
+<p>Example: <code>examples/system/17_gpu_rt.py</code> (about 3 minutes, writes <code>docs/system-gpu-rt.json</code>). Comparison: <code>tools/compare_sionna_sys.py</code> (needs Sionna). Tests: <code>tests/test_system_gpu_rt.py</code>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#rtnet-demo">Run a network on ray-traced channels</a></li>
+<li>Live demo in your browser: <a href="../../system/#batched-demo">Run many drops at once</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/17_gpu_rt.py"><code>examples/system/17_gpu_rt.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.batched/"><code>propagon.system.batched</code></a>, <a href="../api/propagon.system.rtnet/"><code>propagon.system.rtnet</code></a></li>
+</ul>

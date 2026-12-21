@@ -1,0 +1,48 @@
+<p class="lead-s">Coverage and site planning on a real city block (1130 S Michigan Ave, Chicago).</p>
+<p>Three-sector site on JuliaSpace's roof: ray-traced received power, best server, SINR and delay spread; then greedy placement of extra rooftop sites.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 9 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
+</div>
+<h2 id="release">What v1.12 added</h2>
+<ul><li>New <code>propagon.coverage</code>: <code>Site</code> (position, power, sector antenna with TR 38.901 bearing and downtilt; <code>Site.tri_sector</code> with the Table 7.3-1 element), <code>coverage_map(sites, x, y, fc=, scene=, method=)</code> and <code>CoverageMap</code>: path gain with the transmit antenna, received power, best server, SINR (thermal noise -174 dBm/Hz + 10 log10 B + NF, every other site a full-load interferer), attenuated-Shannon spectral efficiency, LOS, delay spread and azimuth angular spread of arrival per site and of the serving site, coverage share for power and SINR targets, <code>summary()</code>.</li><li>Two engines: <code>method="raytrace"</code> (the ray tracer; sectors at one position share a trace and each path is weighted with the antenna gain towards its departure direction) and <code>method="3gpp"</code> (TR 38.901 or any scenario's path-loss formulas, with LOS from the map by ray casting, or drawn from the LOS probability without a map). Site heights can follow the terrain (<code>heights="terrain"</code>).</li><li>Site planning: <code>plan_sites(candidates, x, y, n_sites=, objective=)</code> greedy placement for coverage (submodular, within 1 - 1/e of the optimum), SINR coverage or mean spectral efficiency, with existing sites kept on; candidates from <code>roof_candidates(scene)</code> or <code>grid_candidates</code>.</li><li>Fix: the ray tracer works on a scene without any triangles (free space).</li><li>Checks (<code>tests/test_coverage.py</code>): free-space map equals Friis; the 3GPP engine equals the scenario formula plus the antenna pattern; two equal sites give 0 dB SINR at the midpoint; sector best server follows the azimuth; buildings masked and map LOS used; greedy plan monotone and picks the central site first.</li><li>Example 22 (coverage and rooftop planning around 1130 S Michigan Ave).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. The Chicago block and a grid of users every 10 m</h2>
+<pre><code class="language-python">data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
+scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
+x = np.linspace(-140, 140, 29)</code></pre>
+<h2 id="step-3">3. Coverage of a three-sector site</h2>
+<p>Ray traced against the 3GPP model.</p>
+<pre><code class="language-python">sites = pg.Site.tri_sector([12.0, -20.0, 25.0], power_dbm=40, downtilt_deg=8)
+cov = pg.coverage_map(sites, x, x, fc=3.5e9, scene=scene, method="raytrace", bandwidth=100e6, max_depth=2)
+print("ray traced:", {k: round(v, 3) if isinstance(v, float) else v for k, v in cov.summary(rx_dbm=-90).items()})
+cov3 = pg.coverage_map(sites, x, x, fc=3.5e9, scene=scene, method="3gpp", bandwidth=100e6)
+print("3GPP UMa: ", {k: round(v, 3) if isinstance(v, float) else v for k, v in cov3.summary(rx_dbm=-90).items()})</code></pre>
+<pre class="out">ray traced: {'method': 'raytrace', 'sites': 3, 'points': 666, 'coverage_rx': 0.676, 'coverage_sinr': 0.629, 'median_rx_dbm': -40.712, 'median_sinr_db': 8.453, 'sinr_5pct_db': -18.695, 'median_delay_spread_ns': 2.072, 'los_share': 0.772, 'noise_dbm': -87.0}
+3GPP UMa:  {'method': '3gpp', 'sites': 3, 'points': 666, 'coverage_rx': 1.0, 'coverage_sinr': 0.998, 'median_rx_dbm': -43.234, 'median_sinr_db': 17.895, 'sinr_5pct_db': 1.809, 'median_delay_spread_ns': nan, 'los_share': 0.614, 'noise_dbm': -87.0}</pre>
+<h2 id="step-4">4. Greedy rooftop planning at 28 GHz</h2>
+<p>Maximise the share of points above -70 dBm.</p>
+<pre><code class="language-python">cands = pg.roof_candidates(scene, min_height=15, max_sites=10)
+plan = pg.plan_sites(cands, x, x, n_sites=3, fc=28e9, scene=scene, method="raytrace",
+                     objective="coverage", rx_dbm=-70)
+for i, (k, v) in enumerate(zip(plan.selected, plan.history)):
+    print(f"pick {i + 1}: roof at {cands[k].round(0)} -&gt; coverage {100 * v:.1f} %")</code></pre>
+<pre class="out">pick 1: roof at [-10. -59.  27.] -&gt; coverage 24.2 %
+pick 2: roof at [-14. 131.  34.] -&gt; coverage 33.8 %
+pick 3: roof at [-57. 116.  28.] -&gt; coverage 39.8 %</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}coverage/">Coverage and site planning</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/22_coverage_site_planning.py"><code>examples/22_coverage_site_planning.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-12.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#from_geojson"><code>pg.from_geojson</code></a> <a href="{{docs}}api/propagon.coverage/#Site.tri_sector"><code>pg.Site.tri_sector</code></a> <a href="{{docs}}api/propagon.coverage/#Site"><code>pg.Site</code></a> <a href="{{docs}}api/propagon.coverage/#coverage_map"><code>pg.coverage_map</code></a> <a href="{{docs}}api/propagon.coverage/#roof_candidates"><code>pg.roof_candidates</code></a> <a href="{{docs}}api/propagon.coverage/#plan_sites"><code>pg.plan_sites</code></a></p>

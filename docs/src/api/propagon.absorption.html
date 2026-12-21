@@ -1,0 +1,55 @@
+<p class="crumb-mod"><code>from propagon import absorption</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/absorption.py">propagon/absorption.py</a></p>
+<p>Atmospheric gaseous absorption (Recommendation ITU-R P.676-12, Annex 1).</p>
+<p>Line-by-line specific attenuation of dry air (oxygen) and water vapour, valid from 1 GHz to 1000 GHz. Above about 100 GHz this loss matters even over short links: at sea level it is about 15 dB/km at 60 GHz and several dB/km in the D band (110-170 GHz) on a humid day, and it rises steeply near the water lines at 183 and 325 GHz.</p>
+<p>Only the spectroscopic line tables are data; the code is our own implementation of the published equations.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#specific_attenuation"><code>specific_attenuation</code></a></td><td>Specific attenuation in dB/km at frequency f_ghz (scalar or array).</td></tr>
+<tr><td><a href="#gaseous_loss_db"><code>gaseous_loss_db</code></a></td><td>Absorption loss in dB over a horizontal path of distance_m metres.</td></tr>
+<tr><td><a href="#reference_atmosphere"><code>reference_atmosphere</code></a></td><td>Mean annual global reference atmosphere of ITU-R P.835-6 Sec. 1.</td></tr>
+<tr><td><a href="#zenith_attenuation_db"><code>zenith_attenuation_db</code></a></td><td>Gaseous attenuation in dB for a vertical path through the whole atmosphere (ITU-R P.676-12 Annex 1 Sec. 2.2 with the P.835-6 reference atmosphere). TR 38.811 Sec. 6.6.4 uses sea level and 7.5 g/m^3.</td></tr>
+<tr><td><a href="#slant_path_loss_db"><code>slant_path_loss_db</code></a></td><td>TR 38.811 eq. (6.6-8): zenith attenuation / sin(elevation).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="specific_attenuation" class="api-h"><span class="k">def</span>specific_attenuation</h2>
+<div class="api-sig"><b>specific_attenuation</b>(
+    f_ghz,
+    pressure_hpa=1013.25,
+    temperature_k=288.15,
+    humidity_gm3=7.5,
+    split=False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/absorption.py#L36">source</a></p>
+<p>Specific attenuation in dB/km at frequency <code>f_ghz</code> (scalar or array).</p>
+<p><code>pressure_hpa</code> is the total barometric pressure, <code>humidity_gm3</code> the water-vapour density. With <code>split=True</code> returns <code>(oxygen, water)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="gaseous_loss_db" class="api-h"><span class="k">def</span>gaseous_loss_db</h2>
+<div class="api-sig"><b>gaseous_loss_db</b>(f_ghz, distance_m, **atmosphere)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/absorption.py#L76">source</a></p>
+<p>Absorption loss in dB over a horizontal path of <code>distance_m</code> metres.</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_atmosphere" class="api-h"><span class="k">def</span>reference_atmosphere</h2>
+<div class="api-sig"><b>reference_atmosphere</b>(h_km, rho0=7.5, h0=2.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/absorption.py#L85">source</a></p>
+<p>Mean annual global reference atmosphere of ITU-R P.835-6 Sec. 1.</p>
+<p>Returns <code>(pressure_hpa, temperature_k, humidity_gm3)</code> at geometric heights <code>h_km</code> (0-84 km). Water vapour falls off exponentially with scale height <code>h0</code> km from <code>rho0</code> g/m^3 at sea level.</p>
+</div>
+<div class="api-obj">
+<h2 id="zenith_attenuation_db" class="api-h"><span class="k">def</span>zenith_attenuation_db</h2>
+<div class="api-sig"><b>zenith_attenuation_db</b>(f_ghz, humidity_gm3=7.5, station_height_km=0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/absorption.py#L159">source</a></p>
+<p>Gaseous attenuation in dB for a vertical path through the whole atmosphere (ITU-R P.676-12 Annex 1 Sec. 2.2 with the P.835-6 reference atmosphere). TR 38.811 Sec. 6.6.4 uses sea level and 7.5 g/m^3.</p>
+</div>
+<div class="api-obj">
+<h2 id="slant_path_loss_db" class="api-h"><span class="k">def</span>slant_path_loss_db</h2>
+<div class="api-sig"><b>slant_path_loss_db</b>(f_ghz, elevation_deg, humidity_gm3=7.5, station_height_km=0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/absorption.py#L166">source</a></p>
+<p>TR 38.811 eq. (6.6-8): zenith attenuation / sin(elevation).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="STANDARD_ATMOSPHERE"><td><code>STANDARD_ATMOSPHERE</code></td><td><code>dict(pressure_hpa=1013.25, temperature_k=288.15, humidity_gm3=7.5)</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,78 @@
+<p class="crumb-mod"><code>from propagon import antenna</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/antenna.py">propagon/antenna.py</a></p>
+<p>Antenna elements and planar arrays.</p>
+<p>An <a href="#AntennaArray"><code>AntennaArray</code></a> holds element positions (in metres, local antenna coordinates), a polarisation slant per element and an element radiation pattern. Patterns return the complex far-field components <code>(F_theta, F_phi)</code> in local coordinates; <a href="#AntennaArray.field_gcs"><code>AntennaArray.field_gcs</code></a> rotates them into the global coordinate system for an arbitrary array orientation, following TR 38.901 Sec. 7.1.</p>
+<p>The array boresight is the local +x axis. Columns run along local y and rows along local z, as in TR 38.901 Sec. 7.3.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#AntennaArray"><code>AntennaArray</code></a></td><td>class · A uniform planar array of identical elements (TR 38.901 Sec. 7.3).</td></tr>
+<tr><td><a href="#array_gain_db"><code>array_gain_db</code></a></td><td>Total power gain (dBi) of array towards global direction(s), summed over polarisations, using its port weights if any (first port).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="AntennaArray" class="api-h"><span class="k">class</span>AntennaArray</h2>
+<div class="api-sig"><b>AntennaArray</b>(
+    rows: int = 1,
+    cols: int = 1,
+    polarization: str = 'V',
+    element: str = 'omni',
+    v_spacing: float = 0.5,
+    h_spacing: float = 0.5,
+    fc: float | None = None,
+    electrical_tilt: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/antenna.py#L82">source</a></p>
+<p>A uniform planar array of identical elements (TR 38.901 Sec. 7.3).</p>
+<p class="api-sec">Parameters</p>
+<p>rows, cols: Number of element rows (vertical, M) and columns (horizontal, N). polarization: <code>"V"</code>, <code>"H"</code>, <code>"VH"</code> (co-located V and H) or <code>"X"</code> (+/-45 deg). element: Element pattern name: <code>"omni"</code>, <code>"dipole"</code>, <code>"3gpp"</code> or <code>"handheld"</code> (TR 38.901 Table 7.3-2). v_spacing, h_spacing: Element spacing in wavelengths. fc: Carrier frequency in Hz used to convert spacings to metres. It is set automatically by the simulator when left as <code>None</code>. electrical_tilt: Optional electrical downtilt in degrees. When set, each column of <code>rows</code> elements is combined into one port with the TR 38.901 Sec. 7.3 weights (a "virtualised" sub-array), so the channel has <code>cols * n_pol</code> ports instead of <code>rows * cols * n_pol</code> elements.</p>
+<div class="api-meth">
+<h3 class="api-m" id="AntennaArray.omni"><span class="k">classmethod</span>omni</h3>
+<div class="api-sig"><b>omni</b>(polarization='V')</div>
+<p>A single isotropic element (handy for UEs and calibration).</p>
+<h3 class="api-m" id="AntennaArray.slants"><span class="k">property</span>slants</h3>
+
+<h3 class="api-m" id="AntennaArray.n_pol"><span class="k">property</span>n_pol</h3>
+
+<h3 class="api-m" id="AntennaArray.n_elements"><span class="k">property</span>n_elements</h3>
+
+<h3 class="api-m" id="AntennaArray.n_ports"><span class="k">property</span>n_ports</h3>
+
+<h3 class="api-m" id="AntennaArray.element_positions">element_positions</h3>
+<div class="api-sig"><b>element_positions</b>() -&gt; np.ndarray</div>
+<p>Element positions in metres, local coordinates, shape <code>(n_elements, 3)</code>.</p>
+<p>Ordering: polarisation is the fastest index, then rows, then columns.</p>
+<h3 class="api-m" id="AntennaArray.element_slants">element_slants</h3>
+<div class="api-sig"><b>element_slants</b>() -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="AntennaArray.port_weights">port_weights</h3>
+<div class="api-sig"><b>port_weights</b>() -&gt; np.ndarray | None</div>
+<p>Element-to-port combining matrix <code>(n_elements, n_ports)</code> or <code>None</code>.</p>
+<h3 class="api-m" id="AntennaArray.gain_local">gain_local</h3>
+<div class="api-sig"><b>gain_local</b>(theta, phi)</div>
+
+<h3 class="api-m" id="AntennaArray.field_local">field_local</h3>
+<div class="api-sig"><b>field_local</b>(theta, phi)</div>
+<p>Local field components for every element.</p>
+<p><code>theta</code>/<code>phi</code> (radians) broadcast together to shape <code>S</code>; returns <code>(F_theta, F_phi)</code> each of shape <code>S + (n_elements,)</code>.</p>
+<h3 class="api-m" id="AntennaArray.field_gcs">field_gcs</h3>
+<div class="api-sig"><b>field_gcs</b>(directions, orientation)</div>
+<p>Element fields for global <code>directions</code> (unit vectors, shape <code>S + (3,)</code>).</p>
+<p><code>orientation</code> is <code>(bearing, downtilt, slant)</code> in degrees or a rotation matrix broadcastable to <code>S + (3, 3)</code>. Returns <code>(F_theta, F_phi)</code> in global coordinates, shape <code>S + (n_elements,)</code>.</p>
+<h3 class="api-m" id="AntennaArray.positions_gcs">positions_gcs</h3>
+<div class="api-sig"><b>positions_gcs</b>(orientation) -&gt; np.ndarray</div>
+<p>Element positions rotated into global coordinates (no translation).</p>
+<h3 class="api-m" id="AntennaArray.with_fc">with_fc</h3>
+<div class="api-sig"><b>with_fc</b>(fc: float) -&gt; 'AntennaArray'</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="array_gain_db" class="api-h"><span class="k">def</span>array_gain_db</h2>
+<div class="api-sig"><b>array_gain_db</b>(array: AntennaArray, theta_deg, phi_deg, orientation=(0, 0, 0))</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/antenna.py#L246">source</a></p>
+<p>Total power gain (dBi) of <code>array</code> towards global direction(s), summed over polarisations, using its port weights if any (first port).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="ELEMENT_PATTERNS"><td><code>ELEMENT_PATTERNS</code></td><td><code>{'handheld': _gain_handheld, 'omni': _gain_omni, 'isotropic': _gain_omni, 'dipole': _ga...</code></td></tr>
+<tr id="POLARIZATIONS"><td><code>POLARIZATIONS</code></td><td><code>{'V': [0.0], 'H': [90.0], 'VH': [0.0, 90.0], 'X': [45.0, -45.0], 'cross': [45.0, -45.0]}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

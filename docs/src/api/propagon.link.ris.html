@@ -1,0 +1,235 @@
+<p class="crumb-mod"><code>from propagon.link import ris</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py">propagon/link/ris.py</a></p>
+<p>RIS-assisted links (Link 3.0 module 4): the wideband cascaded channel, configuration, training and estimation of the cascaded channel, and the surface reconfigured in the loop.</p>
+<p>A reconfigurable intelligent surface adds one path per unit cell to a link, so the channel is linear in the cells' reflection coefficients <code>v</code> (<code>|v_m| = 1</code>, or 0 for a cell that is switched off):</p>
+<blockquote><p>H(f) = h_d(f) + sum_m c_m(f) v_m,    c_m(f) = g_m e^{-j 2 pi f tau_m},</p></blockquote>
+<p>where <code>g_m</code> is cell m's cascaded gain at the carrier with reflection 1 (the path-loss model of Tang et al., IEEE TWC 2021, with exact spherical distances: <a href="{{docs}}api/propagon.ris/#RIS.cascade"><code>propagon.ris.RIS.cascade</code></a>), <code>tau_m</code> its path delay and f the baseband frequency of a subcarrier.  Everything here works on that structure:</p>
+<ul><li><a href="#ris_channel"><code>ris_channel</code></a> builds it for a transmitter, a surface and a receiver (or a receiver track) on a carrier, with a free-space direct path that may be attenuated or blocked, or any Propagon channel as the direct part; <a href="#RISChannel"><code>RISChannel</code></a> gives the response of any configuration, its gain, and a <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> for <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>run_coded</code></a>.</li><li><a href="#configure"><code>configure</code></a> maximises the received power over the band (element by element, exact for continuous phases and for b-bit phases), <a href="#quantisation_loss_db"><code>quantisation_loss_db</code></a> is the large-surface loss of b-bit phases, <code>(2^b / pi sin(pi / 2^b))^2</code> (Wu &amp; Zhang, IEEE TCOM 2020, Prop. 1: 3.9, 0.9, 0.2 dB for 1, 2, 3 bits).</li><li><a href="#training_patterns"><code>training_patterns</code></a> and <a href="#estimate_cascaded"><code>estimate_cascaded</code></a>: the receiver measures one pilot OFDM symbol per surface configuration and solves for the direct channel and every cell's (or cell group's) cascaded channel by least squares.  DFT (or, for 1-bit surfaces, Hadamard) patterns reach the variance <code>n0 / T</code> for every unknown with T symbols, against <code>n0</code> and <code>2 n0</code> for switching the cells on one at a time (Jensen &amp; De Carvalho, ICASSP 2020); grouping cells cuts the training (Zheng &amp; Zhang, IEEE WCL 2020).</li><li><a href="#steering_codebook"><code>steering_codebook</code></a> and <a href="#sweep"><code>sweep</code></a>: beam training without any channel estimate, one pilot symbol per codeword of far-field beams.</li><li><a href="#run_loop"><code>run_loop</code></a>: a receiver moving along a track while the surface is reconfigured every few slots from fresh training (or a sweep), with the training overhead and the ageing of the configuration between updates.</li></ul>
+<p>Not modelled: mutual coupling and angle-dependent reflection of the cells, the surface's frequency response (each cell reflects the whole band with the same coefficient), and the control delay of the surface.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RISChannel"><code>RISChannel</code></a></td><td>class · Wideband channel of a link with one surface: H(f) = h_d(f) + sum_m c_m(f) v_m.</td></tr>
+<tr><td><a href="#CascadedEstimate"><code>CascadedEstimate</code></a></td><td>class · Least-squares estimate of the direct channel direct (K, R) and the group channels cascaded (K, R, G) (the sum of the cells of each group), with the training used.</td></tr>
+<tr><td><a href="#LoopResult"><code>LoopResult</code></a></td><td>class · Per time step of run_loop: snr_db with the configuration in use, ideal_db with the best configuration for that instant, rate the spectral efficiency of the data (bit/s/Hz, Shannon on every subcarrier), net_rate after …</td></tr>
+<tr><td><a href="#ris_channel"><code>ris_channel</code></a></td><td>The channel of a link through ris (a RIS) on carrier.</td></tr>
+<tr><td><a href="#quantisation_loss_db"><code>quantisation_loss_db</code></a></td><td>Loss of b-bit phases against continuous ones on a large surface, -10 lg eta(b) with eta(b) = ((2^b / pi) sin(pi / 2^b))^2 (Wu &amp; Zhang, IEEE TCOM 68(3), 2020, Prop. 1).</td></tr>
+<tr><td><a href="#quantise"><code>quantise</code></a></td><td>Reflection coefficients rounded to the nearest of 2^bits phases (0, 2 pi / 2^b, ...); zeros (cells switched off) stay zero.</td></tr>
+<tr><td><a href="#configure"><code>configure</code></a></td><td>Reflection coefficients that maximise the received power summed over the band and the receive antennas.</td></tr>
+<tr><td><a href="#training_patterns"><code>training_patterns</code></a></td><td>(T, n_unknowns) surface settings for training: row t is the reflection of each cell (or group) during pilot symbol t; together with the always-present direct path the unknowns are n_unknowns + 1.</td></tr>
+<tr><td><a href="#cell_groups"><code>cell_groups</code></a></td><td>Group index of every cell (row-major) for blocks of group = (rows, cols) adjacent cells.</td></tr>
+<tr><td><a href="#estimate_cascaded"><code>estimate_cascaded</code></a></td><td>Estimate the direct channel and the cascaded channel of every cell group from training.</td></tr>
+<tr><td><a href="#steering_codebook"><code>steering_codebook</code></a></td><td>(C, M) far-field beams that turn the wave from tx_position towards a grid of n_azimuth x n_elevation directions in front of the surface (up to max_angle_deg off its normal), with bits-bit phases (steer).</td></tr>
+<tr><td><a href="#sweep"><code>sweep</code></a></td><td>Beam sweep: one pilot symbol per codeword, the receiver keeps the codeword with the most measured power (summed over subcarriers and antennas).  Returns (best index, measured powers, true powers).</td></tr>
+<tr><td><a href="#run_loop"><code>run_loop</code></a></td><td>The receiver moves along the channel's track (one time step per entry of rc.times, e.g. one slot) and the surface is reconfigured every period steps.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RISChannel" class="api-h"><span class="k">class</span>RISChannel</h2>
+<div class="api-sig"><b>RISChannel</b>(
+    freqs: np.ndarray,
+    direct: np.ndarray,
+    gains: np.ndarray,
+    delays: np.ndarray,
+    direct_delay: np.ndarray,
+    times: np.ndarray,
+    fc: float,
+    scale: float = 1.0,
+    ris: object = None,
+    tx_position: np.ndarray | None = None,
+    rx_positions: np.ndarray | None = None,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L53">source</a></p>
+<p>Wideband channel of a link with one surface: <code>H(f) = h_d(f) + sum_m c_m(f) v_m</code>.</p>
+<p><code>freqs</code> (K,) are the baseband frequencies of the subcarriers (Hz), <code>direct</code> (T, K, R) the direct part's response (zero when blocked), <code>gains</code> (T, R, M) the cascaded gain of every cell at the carrier with reflection 1, <code>delays</code> (T, M) the cells' path delays and <code>direct_delay</code> (T,) the direct path's, both after the earliest arrival (the receiver's timing).  All responses are divided by <code>scale</code> (by default the RMS response of the best configuration at the first time, so an SNR is the SNR of that link).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RISChannel.n_cells"><span class="k">property</span>n_cells</h3>
+
+<h3 class="api-m" id="RISChannel.n_rx"><span class="k">property</span>n_rx</h3>
+
+<h3 class="api-m" id="RISChannel.n_times"><span class="k">property</span>n_times</h3>
+
+<h3 class="api-m" id="RISChannel.cascaded">cascaded</h3>
+<div class="api-sig"><b>cascaded</b>(t: int = 0, freqs=None) -&gt; np.ndarray</div>
+<p>Per-cell responses <code>(K, R, M)</code> at time index <code>t</code> (reflection 1, scaled).</p>
+<h3 class="api-m" id="RISChannel.direct_response">direct_response</h3>
+<div class="api-sig"><b>direct_response</b>(t: int = 0, freqs=None) -&gt; np.ndarray</div>
+<p>Direct part <code>(K, R)</code> at time index <code>t</code> (scaled).</p>
+<h3 class="api-m" id="RISChannel.response">response</h3>
+<div class="api-sig"><b>response</b>(v, t: int = 0, freqs=None) -&gt; np.ndarray</div>
+<p>Response <code>(K, R)</code> of configuration <code>v</code> (M reflection coefficients).</p>
+<h3 class="api-m" id="RISChannel.gain_db">gain_db</h3>
+<div class="api-sig"><b>gain_db</b>(v, t: int = 0) -&gt; float</div>
+<p>Mean power of the response (over subcarriers and antennas, after <code>scale</code>), in dB.</p>
+<h3 class="api-m" id="RISChannel.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(v, t: int | None = None)</div>
+<p>A <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> (one transmit antenna) of configuration <code>v</code>: the direct path (a single LOS tap; a Propagon direct channel keeps its own taps) and one tap per cell, at time index <code>t</code> (None: every time).  Use it with <code>run_coded(..., normalize=False)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CascadedEstimate" class="api-h"><span class="k">class</span>CascadedEstimate</h2>
+<div class="api-sig"><b>CascadedEstimate</b>(
+    direct: np.ndarray,
+    cascaded: np.ndarray,
+    groups: np.ndarray,
+    patterns: np.ndarray,
+    n0: float,
+    nmse_db: float,
+    kind: str
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L367">source</a></p>
+<p>Least-squares estimate of the direct channel <code>direct (K, R)</code> and the group channels <code>cascaded (K, R, G)</code> (the sum of the cells of each group), with the training used.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CascadedEstimate.n_symbols"><span class="k">property</span>n_symbols</h3>
+
+<h3 class="api-m" id="CascadedEstimate.configure">configure</h3>
+<div class="api-sig"><b>configure</b>(
+    bits: int | None = None,
+    n_freqs: int | None = 32,
+    sweeps: int = 3
+) -&gt; np.ndarray</div>
+<p>Best configuration for the estimate, expanded from groups to cells.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LoopResult" class="api-h"><span class="k">class</span>LoopResult</h2>
+<div class="api-sig"><b>LoopResult</b>(
+    times: np.ndarray,
+    snr_db: np.ndarray,
+    ideal_db: np.ndarray,
+    rate: np.ndarray,
+    net_rate: np.ndarray,
+    overhead: float,
+    updates: np.ndarray,
+    settings: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L505">source</a></p>
+<p>Per time step of <a href="#run_loop"><code>run_loop</code></a>: <code>snr_db</code> with the configuration in use, <code>ideal_db</code> with the best configuration for that instant, <code>rate</code> the spectral efficiency of the data (bit/s/Hz, Shannon on every subcarrier), <code>net_rate</code> after the training overhead.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LoopResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ris_channel" class="api-h"><span class="k">def</span>ris_channel</h2>
+<div class="api-sig"><b>ris_channel</b>(
+    ris,
+    tx_position,
+    rx_positions,
+    carrier,
+    times=None,
+    direct='los',
+    direct_loss_db: float = 0.0,
+    n_rx: int = 1,
+    rx_spacing: float | None = None,
+    scale='ideal'
+) -&gt; RISChannel</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L150">source</a></p>
+<p>The channel of a link through <code>ris</code> (a <a href="{{docs}}api/propagon.ris/#RIS"><code>propagon.ris.RIS</code></a>) on <code>carrier</code>.</p>
+<p><code>rx_positions</code> (3,) or (T, 3) is the receiver (a track: one row per time in <code>times</code>), with <code>n_rx</code> antennas <code>rx_spacing</code> apart (default half a wavelength) along y; the transmitter at <code>tx_position</code> has one isotropic antenna, the cells follow the surface's model (pattern, gain, amplitude).  <code>direct</code> <code>"los"</code> adds the free-space path, weakened by <code>direct_loss_db</code> (a blockage; <code>inf</code> removes it), <code>None</code> leaves it out, and a <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> (one transmit antenna, <code>n_rx</code> receive antennas, one snapshot per time) is used as the direct part as it is: any Propagon channel, so the surface can be added to a 3GPP or ray-traced link.  <code>scale</code> <code>"ideal"</code> divides every response by the RMS response of the best continuous configuration at the first time (so an SNR is that link's), or a number (1: absolute channel gains).</p>
+</div>
+<div class="api-obj">
+<h2 id="quantisation_loss_db" class="api-h"><span class="k">def</span>quantisation_loss_db</h2>
+<div class="api-sig"><b>quantisation_loss_db</b>(bits) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L231">source</a></p>
+<p>Loss of b-bit phases against continuous ones on a large surface, <code>-10 lg eta(b)</code> with <code>eta(b) = ((2^b / pi) sin(pi / 2^b))^2</code> (Wu &amp; Zhang, IEEE TCOM 68(3), 2020, Prop. 1).</p>
+</div>
+<div class="api-obj">
+<h2 id="quantise" class="api-h"><span class="k">def</span>quantise</h2>
+<div class="api-sig"><b>quantise</b>(v, bits: int | None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L238">source</a></p>
+<p>Reflection coefficients rounded to the nearest of <code>2^bits</code> phases (0, 2 pi / 2^b, ...); zeros (cells switched off) stay zero.</p>
+</div>
+<div class="api-obj">
+<h2 id="configure" class="api-h"><span class="k">def</span>configure</h2>
+<div class="api-sig"><b>configure</b>(
+    rc: RISChannel,
+    t: int = 0,
+    bits: int | None = None,
+    n_freqs: int | None = 32,
+    sweeps: int = 2,
+    cascaded=None,
+    direct=None,
+    start=None,
+    parallel: int = 4
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L255">source</a></p>
+<p>Reflection coefficients that maximise the received power summed over the band and the receive antennas.</p>
+<p>Starts from co-phasing every cell with the direct path at the centre subcarrier of the first antenna (with no direct path, with each other).  Then <code>parallel</code> rounds move all cells at once to their best phase given the others (kept only while the power grows), and <code>sweeps</code> rounds update one cell at a time, <code>v_m = e^{j arg sum_k c_m(f_k)^H a_k}</code> with <code>a_k</code> the response without cell m: the exact optimum per cell, for continuous phases and (nearest level) for <code>bits</code>-bit phases, so the power never decreases.  <code>n_freqs</code> subcarriers spread over the band take part (None: all).  <code>cascaded</code> (K, R, M) and <code>direct</code> (K, R) replace the true channel, e.g. by an estimate (<a href="#estimate_cascaded"><code>estimate_cascaded</code></a>) on the same subcarriers.</p>
+</div>
+<div class="api-obj">
+<h2 id="training_patterns" class="api-h"><span class="k">def</span>training_patterns</h2>
+<div class="api-sig"><b>training_patterns</b>(
+    n_unknowns: int,
+    kind: str = 'dft',
+    n_symbols: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L330">source</a></p>
+<p><code>(T, n_unknowns)</code> surface settings for training: row t is the reflection of each cell (or group) during pilot symbol t; together with the always-present direct path the unknowns are <code>n_unknowns + 1</code>.</p>
+<p><code>"dft"</code>: columns 1 to n of a T-point DFT (T &gt;= n + 1; needs T phase levels), <code>"hadamard"</code>: columns 1 to n of a Sylvester Hadamard matrix (T a power of two &gt;= n + 1; a 1-bit surface can do it), both with orthogonal columns, so least squares gives every unknown the variance <code>n0 / T</code> (Jensen &amp; De Carvalho, ICASSP 2020); <code>"onoff"</code>: all cells off for the first symbol, then one cell on at a time (T = n + 1; variance n0 for the direct path, 2 n0 for each cell).</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_groups" class="api-h"><span class="k">def</span>cell_groups</h2>
+<div class="api-sig"><b>cell_groups</b>(ris, group=(1, 1)) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L357">source</a></p>
+<p>Group index of every cell (row-major) for blocks of <code>group = (rows, cols)</code> adjacent cells.</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_cascaded" class="api-h"><span class="k">def</span>estimate_cascaded</h2>
+<div class="api-sig"><b>estimate_cascaded</b>(
+    rc: RISChannel,
+    snr_db: float,
+    t: int = 0,
+    kind: str = 'dft',
+    group=(1, 1),
+    n_symbols: int | None = None,
+    rng=None,
+    denoise: bool = True,
+    max_delay: float | None = None
+) -&gt; CascadedEstimate</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L421">source</a></p>
+<p>Estimate the direct channel and the cascaded channel of every cell group from training.</p>
+<p>The transmitter sends <code>T</code> pilot OFDM symbols (value 1 on every subcarrier) while the surface steps through <a href="#training_patterns"><code>training_patterns</code></a> <code>kind</code> over the groups of <a href="#cell_groups"><code>cell_groups</code></a> <code>group</code> (cells of a group share their reflection); the receiver sees <code>y_t(f) = h_d(f) + sum_g c_g(f) phi_{t, g} + n</code> at <code>snr_db</code> (per subcarrier, against the channel's <code>scale</code>) and solves least squares per subcarrier.  <code>denoise</code> then keeps the delays within <code>max_delay</code> (default the cyclic prefix of 15 kHz scaled to the subcarrier spacing, i.e. 7 % of the symbol) over the band.  <code>nmse_db</code> is the error of all estimated unknowns (direct and group channels) against the true ones, relative to their mean power.</p>
+</div>
+<div class="api-obj">
+<h2 id="steering_codebook" class="api-h"><span class="k">def</span>steering_codebook</h2>
+<div class="api-sig"><b>steering_codebook</b>(
+    ris,
+    tx_position,
+    n_azimuth: int = 16,
+    n_elevation: int = 8,
+    max_angle_deg: float = 60.0,
+    bits: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L466">source</a></p>
+<p><code>(C, M)</code> far-field beams that turn the wave from <code>tx_position</code> towards a grid of <code>n_azimuth x n_elevation</code> directions in front of the surface (up to <code>max_angle_deg</code> off its normal), with <code>bits</code>-bit phases (<a href="{{docs}}api/propagon.ris/#RIS.steer"><code>propagon.ris.RIS.steer</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="sweep" class="api-h"><span class="k">def</span>sweep</h2>
+<div class="api-sig"><b>sweep</b>(rc: RISChannel, codebook, snr_db: float, t: int = 0, rng=None) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L485">source</a></p>
+<p>Beam sweep: one pilot symbol per codeword, the receiver keeps the codeword with the most measured power (summed over subcarriers and antennas).  Returns <code>(best index, measured powers, true powers)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_loop" class="api-h"><span class="k">def</span>run_loop</h2>
+<div class="api-sig"><b>run_loop</b>(
+    rc: RISChannel,
+    snr_db: float,
+    period: int = 10,
+    method: str = 'estimate',
+    bits: int | None = None,
+    kind: str = 'dft',
+    group=(1, 1),
+    n_symbols: int | None = None,
+    codebook=None,
+    symbols_per_step: int = 14,
+    rng=None
+) -&gt; LoopResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ris.py#L525">source</a></p>
+<p>The receiver moves along the channel's track (one time step per entry of <code>rc.times</code>, e.g. one slot) and the surface is reconfigured every <code>period</code> steps.</p>
+<p><code>method</code>: <code>"ideal"</code> (the best configuration for the step at which it is updated, no overhead), <code>"estimate"</code> (training of <a href="#estimate_cascaded"><code>estimate_cascaded</code></a> with <code>kind</code>, <code>group</code> and <code>n_symbols</code> at <code>snr_db</code>, then <a href="#configure"><code>configure</code></a>), <code>"sweep"</code> (one symbol per codeword of <code>codebook</code>) or <code>"fixed"</code> (configured once, at the start, ideally).  The configuration is held until the next update while the receiver moves on.  Training takes its symbols from the update's step: the overhead is the training symbols over <code>period * symbols_per_step</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SPEED_OF_LIGHT"><td><code>SPEED_OF_LIGHT</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

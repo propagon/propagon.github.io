@@ -1,0 +1,74 @@
+<p class="crumb-mod"><code>from propagon.scenarios import tr36777</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36777.py">propagon/scenarios/tr36777.py</a></p>
+<p>Aerial links of TR 36.777 V15.0.0 Annex B: UMa-AV, UMi-AV and RMa-AV.</p>
+<p>TR 38.901 Clause 7.9 (Table 7.9.3-2, TRP-UAV link) and TR 38.765 Table A-1 use these links, with the fast fading of Clause B.1.3 ("Alternative 3"), for the links between a TRP and a UAV sensing target:</p>
+<ul><li>LOS probability: Table B-1;</li><li>path loss: Table B-2 (<code>fc</code> in GHz, distances in m);</li><li>shadow fading standard deviation: Table B-3;</li><li>fast fading (Clause B.1.3): the TR 38.901 Clause 7.5 model of the terrestrial scenario with K = 15 dB; every other parameter is kept (delay and angular spreads, cross-correlations, delay scaling factor, XPR, number of clusters, cluster spreads, per-cluster shadowing, decorrelation distances). Propagon reads "K = 15 dB" as a fixed K-factor (mean 15 dB, no spread).</li></ul>
+<p>Below the aerial height range (UMa-AV and UMi-AV: h_UT &lt;= 22.5 m, RMa-AV: h_UT &lt;= 10 m) the tables refer to the terrestrial TR 38.901 models, which the classes then use unchanged.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#UMaAV"><code>UMaAV</code></a></td><td>class · Urban macro with aerial UEs / UAVs (TR 36.777 Annex B, UMa-AV).</td></tr>
+<tr><td><a href="#UMiAV"><code>UMiAV</code></a></td><td>class · Urban micro with aerial UEs / UAVs (TR 36.777 Annex B, UMi-AV).</td></tr>
+<tr><td><a href="#RMaAV"><code>RMaAV</code></a></td><td>class · Rural macro with aerial UEs / UAVs (TR 36.777 Annex B, RMa-AV).</td></tr>
+<tr><td><a href="#aerial_scenario"><code>aerial_scenario</code></a></td><td>The TR 36.777 aerial counterpart of a terrestrial UMa, UMi or RMa scenario object (same table release).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="UMaAV" class="api-h"><span class="k">class</span>UMaAV</h2>
+<div class="api-sig"><b>UMaAV</b>(...)</div>
+<p class="api-bases">Bases: <code>_Aerial</code>, <a href="{{docs}}api/propagon.scenarios.tr38901/#UMa"><code>UMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36777.py#L61">source</a></p>
+<p>Urban macro with aerial UEs / UAVs (TR 36.777 Annex B, UMa-AV).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UMaAV.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+<p>LOS probability for outdoor 2D distances <code>d2d_out</code> (m) and UT heights <code>h_ut</code> (m) (TR 38.901 Table 7.4.2-1); some scenarios also use the BS height <code>h_bs</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.los_probability"><code>Scenario.los_probability</code></a>.</p>
+<h3 class="api-m" id="UMaAV.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None)</div>
+<p><code>h_bp</code> overrides the UT height in the breakpoint distance only (TR 38.901 Sec. 7.9.3: sensing targets use h_UT = 1.5 m there).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#UMa.pathloss"><code>UMa.pathloss</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UMiAV" class="api-h"><span class="k">class</span>UMiAV</h2>
+<div class="api-sig"><b>UMiAV</b>(...)</div>
+<p class="api-bases">Bases: <code>_Aerial</code>, <a href="{{docs}}api/propagon.scenarios.tr38901/#UMi"><code>UMi</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36777.py#L89">source</a></p>
+<p>Urban micro with aerial UEs / UAVs (TR 36.777 Annex B, UMi-AV).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UMiAV.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+<p>LOS probability for outdoor 2D distances <code>d2d_out</code> (m) and UT heights <code>h_ut</code> (m) (TR 38.901 Table 7.4.2-1); some scenarios also use the BS height <code>h_bs</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.los_probability"><code>Scenario.los_probability</code></a>.</p>
+<h3 class="api-m" id="UMiAV.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None)</div>
+<p>Path loss and shadow-fading standard deviation, both in dB (TR 38.901 Table 7.4.1-1).</p>
+<p><code>d2d</code> and <code>d3d</code> are the 2D and 3D distances (m), <code>h_bs</code> and <code>h_ut</code> the antenna heights (m), <code>fc</code> the carrier in GHz and <code>los</code> the LOS state (True or False). Returns <code>(pl_db, sigma_sf_db)</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.pathloss"><code>Scenario.pathloss</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RMaAV" class="api-h"><span class="k">class</span>RMaAV</h2>
+<div class="api-sig"><b>RMaAV</b>(...)</div>
+<p class="api-bases">Bases: <code>_Aerial</code>, <a href="{{docs}}api/propagon.scenarios.tr38901/#RMa"><code>RMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36777.py#L116">source</a></p>
+<p>Rural macro with aerial UEs / UAVs (TR 36.777 Annex B, RMa-AV).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RMaAV.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+<p>LOS probability for outdoor 2D distances <code>d2d_out</code> (m) and UT heights <code>h_ut</code> (m) (TR 38.901 Table 7.4.2-1); some scenarios also use the BS height <code>h_bs</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.los_probability"><code>Scenario.los_probability</code></a>.</p>
+<h3 class="api-m" id="RMaAV.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None)</div>
+<p>Path loss and shadow-fading standard deviation, both in dB (TR 38.901 Table 7.4.1-1).</p>
+<p><code>d2d</code> and <code>d3d</code> are the 2D and 3D distances (m), <code>h_bs</code> and <code>h_ut</code> the antenna heights (m), <code>fc</code> the carrier in GHz and <code>los</code> the LOS state (True or False). Returns <code>(pl_db, sigma_sf_db)</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.pathloss"><code>Scenario.pathloss</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="aerial_scenario" class="api-h"><span class="k">def</span>aerial_scenario</h2>
+<div class="api-sig"><b>aerial_scenario</b>(base)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36777.py#L148">source</a></p>
+<p>The TR 36.777 aerial counterpart of a terrestrial UMa, UMi or RMa scenario object (same table release).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="K_AERIAL_DB"><td><code>K_AERIAL_DB</code></td><td><code>15.0</code></td></tr>
+<tr id="AERIAL"><td><code>AERIAL</code></td><td><code>{'UMa': UMaAV, 'UMi': UMiAV, 'RMa': RMaAV}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,124 @@
+<p class="crumb-mod"><code>from propagon.ai import diff</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py">propagon/ai/diff.py</a></p>
+<p>Differentiable channel (Propagon 3.0, module 2).</p>
+<p><a href="#DiffChannel"><code>DiffChannel</code></a> recomputes the line-of-sight and specular-reflection paths of a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> in PyTorch, so the channel is a differentiable function of</p>
+<ul><li>the transmitter and receiver positions,</li><li>the complex permittivity of every material (relative permittivity and conductivity, as in ITU-R P.2040),</li><li>the antenna element positions (array geometry) and the bearing and downtilt of a TR 38.901 sector element,</li></ul>
+<p>through the image method, the Fresnel coefficients (ITU-R P.2040 eq. 31-32), the polarization matrices, free-space spreading and the OFDM frequency response. The *set* of paths (which faces each path hits) comes from the ray tracer and is held fixed while gradients flow, as in other differentiable ray tracers: visibility is a discrete choice and has no gradient; <a href="#DiffChannel.retrace"><code>DiffChannel.retrace</code></a> refreshes it after large moves.</p>
+<p>Diffraction, diffuse scattering and penetration are not part of the differentiable model (<code>include</code> lists the path kinds that are); <a href="#DiffChannel.check"><code>DiffChannel.check</code></a> compares the result with the ray tracer.</p>
+<p>Inverse problems built on it: <a href="#locate"><code>locate</code></a> (find a receiver from a measured channel) and <a href="#calibrate_materials"><code>calibrate_materials</code></a> (fit permittivities).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DiffChannel"><code>DiffChannel</code></a></td><td>class · Differentiable LOS + specular-reflection channel on a ray tracer's scene.</td></tr>
+<tr><td><a href="#fresnel"><code>fresnel</code></a></td><td>Torch Fresnel coefficients (TE, TM) of a half-space (ITU-R P.2040 eq. 31-32), differentiable in eps (complex) and cos_i.</td></tr>
+<tr><td><a href="#permittivity"><code>permittivity</code></a></td><td>Complex relative permittivity eps_r - j sigma / (2 pi f eps0) (torch).</td></tr>
+<tr><td><a href="#element_3gpp"><code>element_3gpp</code></a></td><td>Amplitude of the TR 38.901 Table 7.3-1 element (8 dBi, 65 deg, 30 dB) towards GCS unit directions (..., 3) for a boresight at (bearing_deg, downtilt_deg) (torch; differentiable in both).</td></tr>
+<tr><td><a href="#delay_profile"><code>delay_profile</code></a></td><td>|h(tau)|^2 of frequency responses H (..., F, ...) along axis 1 (torch); a smooth target for position fitting.</td></tr>
+<tr><td><a href="#locate"><code>locate</code></a></td><td>Find a receiver position from its measured frequency response by gradient descent through DiffChannel.</td></tr>
+<tr><td><a href="#calibrate_materials"><code>calibrate_materials</code></a></td><td>Fit relative permittivity (and conductivity) of the named materials (default: all) so the modelled frequency responses match H_meas (N, F, Er, Et) at known tx and rx positions.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DiffChannel" class="api-h"><span class="k">class</span>DiffChannel</h2>
+<div class="api-sig"><b>DiffChannel</b>(rt: RayTracer, tx, rx, fc: float, dtype=None, device=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L109">source</a></p>
+<p>Differentiable LOS + specular-reflection channel on a ray tracer's scene.</p>
+<p><code>rt</code>: a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> (its <code>max_depth</code>, <code>ground</code> and <code>roughness</code> settings are used). <code>tx</code> (3,), <code>rx</code> (N, 3), <code>fc</code> (Hz). <code>dtype</code> is the real torch dtype (float64 default).</p>
+<p>Learnable tensors (<code>requires_grad</code> on as needed): <code>tx</code>, <code>rx</code>, <code>eps_r</code> and <code>sigma</code> (one per material, <code>material_names</code> gives the order; the ground is the last entry).</p>
+<div class="api-meth">
+<h3 class="api-m" id="DiffChannel.retrace">retrace</h3>
+<div class="api-sig"><b>retrace</b>()</div>
+<p>Find the path set (face sequences) at the current positions.</p>
+<h3 class="api-m" id="DiffChannel.paths">paths</h3>
+<div class="api-sig"><b>paths</b>(tx=None, rx=None, eps_r=None, sigma=None) -&gt; dict</div>
+<p>Path records as torch tensors: <code>rx</code> index (P,), polarization matrix <code>a</code> (P, 2, 2) (rows rx theta/phi, columns tx theta/phi), <code>delay</code> (P,) s, <code>dod</code> and <code>doa</code> (P, 3), <code>order</code> (P,).</p>
+<h3 class="api-m" id="DiffChannel.frequency_response">frequency_response</h3>
+<div class="api-sig"><b>frequency_response</b>(
+    freqs,
+    tx=None,
+    rx=None,
+    eps_r=None,
+    sigma=None,
+    tx_array=None,
+    rx_array=None,
+    tx_pattern=None,
+    tx_pol=(1.0, 0.0),
+    rx_pol=(1.0, 0.0),
+    excess_delay: bool = False,
+    per_path: bool = False
+)</div>
+<p>OFDM channel <code>H</code> (N_rx, F, n_rx_elements, n_tx_elements), complex torch.</p>
+<p><code>freqs</code>: baseband frequencies (Hz) relative to <code>fc</code>. <code>tx_array</code> / <code>rx_array</code>: element positions (E, 3) in metres, global axes (torch or NumPy; default one element at the node). <code>tx_pattern</code>: <code>None</code> (isotropic) or <code>(bearing_deg, downtilt_deg)</code> for the TR 38.901 sector element (tensors to learn them). <code>tx_pol</code> / <code>rx_pol</code>: field weights on (theta, phi), default vertical. <code>excess_delay</code> removes the earliest delay of each receiver. <code>per_path=True</code> returns the response of every path (P, F, Er, Et) and the receiver index of each path instead of their sum.</p>
+<h3 class="api-m" id="DiffChannel.check">check</h3>
+<div class="api-sig"><b>check</b>() -&gt; dict</div>
+<p>Largest relative difference of the path gains and largest delay difference against the ray tracer for the modelled path kinds.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="fresnel" class="api-h"><span class="k">def</span>fresnel</h2>
+<div class="api-sig"><b>fresnel</b>(eps, cos_i)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L69">source</a></p>
+<p>Torch Fresnel coefficients <code>(TE, TM)</code> of a half-space (ITU-R P.2040 eq. 31-32), differentiable in <code>eps</code> (complex) and <code>cos_i</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="permittivity" class="api-h"><span class="k">def</span>permittivity</h2>
+<div class="api-sig"><b>permittivity</b>(eps_r, sigma, fc)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L80">source</a></p>
+<p>Complex relative permittivity eps_r - j sigma / (2 pi f eps0) (torch).</p>
+</div>
+<div class="api-obj">
+<h2 id="element_3gpp" class="api-h"><span class="k">def</span>element_3gpp</h2>
+<div class="api-sig"><b>element_3gpp</b>(directions, bearing_deg, downtilt_deg)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L86">source</a></p>
+<p>Amplitude of the TR 38.901 Table 7.3-1 element (8 dBi, 65 deg, 30 dB) towards GCS unit <code>directions</code> (..., 3) for a boresight at (<code>bearing_deg</code>, <code>downtilt_deg</code>) (torch; differentiable in both).</p>
+</div>
+<div class="api-obj">
+<h2 id="delay_profile" class="api-h"><span class="k">def</span>delay_profile</h2>
+<div class="api-sig"><b>delay_profile</b>(H, n_fft: int | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L307">source</a></p>
+<p>|h(tau)|^2 of frequency responses <code>H</code> (..., F, ...) along axis 1 (torch); a smooth target for position fitting.</p>
+</div>
+<div class="api-obj">
+<h2 id="locate" class="api-h"><span class="k">def</span>locate</h2>
+<div class="api-sig"><b>locate</b>(
+    rt: RayTracer,
+    tx,
+    H_meas,
+    freqs,
+    fc: float,
+    rx0,
+    steps: int = 200,
+    lr: float = 0.1,
+    retrace_every: int = 50,
+    z_fixed: bool = True,
+    tx_array=None,
+    rx_array=None,
+    search_radius: float = 0.0,
+    search_step: float = 1.0,
+    n_starts: int = 3,
+    coherent: str = 'never'
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L330">source</a></p>
+<p>Find a receiver position from its measured frequency response by gradient descent through <a href="#DiffChannel"><code>DiffChannel</code></a>.</p>
+<p><code>H_meas</code> (F, Er, Et) complex (NumPy or torch) at baseband <code>freqs</code>; <code>rx0</code> (3,) the starting guess. The loss compares normalised delay profiles, which are smooth over about c / bandwidth, so the start should be within a few multiples of that, or give <code>search_radius</code> (m) for a grid search (spacing <code>search_step</code>) around <code>rx0</code> before the descent. The descent then runs from the <code>n_starts</code> best grid points and keeps the one with the lowest final (unsmoothed) loss.</p>
+<p><code>coherent</code>: how the model's delay profile is formed. <code>"never"</code> (default) adds the paths' profiles in power, so the loss does not swing with the carrier phase of paths that share a delay tap (it moves on the centimetre scale and traps the descent); the price is a small bias where paths overlap. <code>"always"</code> uses the coherent sum throughout, <code>"final"</code> only in the last block. Returns the found position, the loss history, the track of the estimate and the final loss.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_materials" class="api-h"><span class="k">def</span>calibrate_materials</h2>
+<div class="api-sig"><b>calibrate_materials</b>(
+    rt: RayTracer,
+    tx,
+    rx,
+    H_meas,
+    freqs,
+    fc: float,
+    materials=None,
+    steps: int = 300,
+    lr: float = 0.05,
+    fit_sigma: bool = True
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/diff.py#L455">source</a></p>
+<p>Fit relative permittivity (and conductivity) of the named <code>materials</code> (default: all) so the modelled frequency responses match <code>H_meas</code> (N, F, Er, Et) at known <code>tx</code> and <code>rx</code> positions. The fit works on log eps_r and log sigma so both stay positive.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="EPS0"><td><code>EPS0</code></td><td><code>8.8541878128e-12</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

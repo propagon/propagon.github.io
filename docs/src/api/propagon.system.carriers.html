@@ -1,0 +1,103 @@
+<p class="crumb-mod"><code>from propagon.system import carriers</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py">propagon/system/carriers.py</a></p>
+<p>Carrier aggregation and dual connectivity.</p>
+<p>System 3.2, part 3. Users served on more than one carrier at once:</p>
+<ul><li><a href="#carrier_aggregation"><code>carrier_aggregation</code></a>: one network on several component carriers (co-located cells, for example 3.5 GHz and 2.1 GHz on every sector), the same users on all of them. Each carrier has its own HARQ, link adaptation and channel (path loss and fading at its own frequency; the LOS states and shadowing of a site are shared because the geometry is). The scheduler is joint: the proportional-fair metric of a user on every carrier divides by its throughput over all carriers (<code>joint=True</code>; <code>False</code> gives independent schedulers per carrier, as without cross-carrier scheduling). <code>ca_share</code> of the users are CA-capable; the others stay on their primary carrier. Runs the batched loop of System 3.1 with the carriers as the batch, so carriers need the same number of PRBs.</li><li><a href="#dual_connectivity"><code>dual_connectivity</code></a>: users connected to a master cell group (a macro layer) and a secondary cell group (a small-cell layer on another carrier) with independent schedulers in each node, compared with the master layer alone and with the best single layer; and <a href="#split_bearer"><code>split_bearer</code></a>, the per-file throughput of a split bearer whose traffic is divided between the two legs, where the secondary leg is reached over an X2/Xn link with <code>backhaul_ms</code> of delay: the split that finishes a file soonest is found per user.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CAResult"><code>CAResult</code></a></td><td>class · Per user throughput (bit/s) on every carrier (per_carrier (K, U)) and in total; capable the CA-capable users.</td></tr>
+<tr><td><a href="#DCResult"><code>DCResult</code></a></td><td>class · Full-buffer user throughput (bit/s) of the master cell group alone (mcg), the secondary group alone (scg), the better single layer for each user by SINR (best_layer), and dual connectivity (both legs, dc).</td></tr>
+<tr><td><a href="#carrier_networks"><code>carrier_networks</code></a></td><td>Copies of net on each carrier: carriers is a list of dicts with fc and optionally bandwidth, power_dbm and scenario for every cell.</td></tr>
+<tr><td><a href="#carrier_aggregation"><code>carrier_aggregation</code></a></td><td>Downlink full-buffer carrier aggregation (see the module docstring). carriers: list of dicts for carrier_networks (the first is the primary carrier, which picks every user's serving cell); ca_share: share of CA-capable …</td></tr>
+<tr><td><a href="#dual_connectivity"><code>dual_connectivity</code></a></td><td>Dual connectivity of every user to its best cell in mcg_net (master node) and in scg_net (secondary node, another carrier), each node with its own proportional-fair scheduler and full buffer.</td></tr>
+<tr><td><a href="#split_bearer"><code>split_bearer</code></a></td><td>Per-user time to deliver a file of file_bits over a split bearer: a share f on the master leg at rate_mcg_bps and 1 - f on the secondary leg at rate_scg_bps that starts backhaul_ms later (X2/Xn forwarding).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CAResult" class="api-h"><span class="k">class</span>CAResult</h2>
+<div class="api-sig"><b>CAResult</b>(
+    per_carrier: np.ndarray,
+    capable: np.ndarray,
+    duration_s: float,
+    serving: np.ndarray,
+    raw: object = None,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py#L61">source</a></p>
+<p>Per user throughput (bit/s) on every carrier (<code>per_carrier</code> (K, U)) and in total; <code>capable</code> the CA-capable users.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CAResult.throughput_bps"><span class="k">property</span>throughput_bps</h3>
+
+<h3 class="api-m" id="CAResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DCResult" class="api-h"><span class="k">class</span>DCResult</h2>
+<div class="api-sig"><b>DCResult</b>(
+    mcg: np.ndarray,
+    scg: np.ndarray,
+    best_layer: np.ndarray,
+    dc: np.ndarray,
+    sinr_mcg_db: np.ndarray,
+    sinr_scg_db: np.ndarray,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py#L122">source</a></p>
+<p>Full-buffer user throughput (bit/s) of the master cell group alone (<code>mcg</code>), the secondary group alone (<code>scg</code>), the better single layer for each user by SINR (<code>best_layer</code>), and dual connectivity (both legs, <code>dc</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="DCResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="carrier_networks" class="api-h"><span class="k">def</span>carrier_networks</h2>
+<div class="api-sig"><b>carrier_networks</b>(net: Network, carriers) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py#L41">source</a></p>
+<p>Copies of <code>net</code> on each carrier: <code>carriers</code> is a list of dicts with <code>fc</code> and optionally <code>bandwidth</code>, <code>power_dbm</code> and <code>scenario</code> for every cell.</p>
+</div>
+<div class="api-obj">
+<h2 id="carrier_aggregation" class="api-h"><span class="k">def</span>carrier_aggregation</h2>
+<div class="api-sig"><b>carrier_aggregation</b>(
+    net: Network,
+    ues: UEs,
+    carriers,
+    ca_share: float = 1.0,
+    joint: bool = True,
+    n_slots: int = 200,
+    seed: int | None = 0,
+    backend: str = 'numpy',
+    device=None,
+    sim_kw: dict | None = None,
+    lbs=None
+) -&gt; CAResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py#L89">source</a></p>
+<p>Downlink full-buffer carrier aggregation (see the module docstring). <code>carriers</code>: list of dicts for <a href="#carrier_networks"><code>carrier_networks</code></a> (the first is the primary carrier, which picks every user's serving cell); <code>ca_share</code>: share of CA-capable users (the first ones of a random order); <code>lbs</code>: link budgets per carrier, instead of computing them.</p>
+</div>
+<div class="api-obj">
+<h2 id="dual_connectivity" class="api-h"><span class="k">def</span>dual_connectivity</h2>
+<div class="api-sig"><b>dual_connectivity</b>(
+    mcg_net: Network,
+    scg_net: Network,
+    ues: UEs,
+    n_slots: int = 200,
+    seed: int | None = 0,
+    sim_kw: dict | None = None,
+    backend: str = 'numpy'
+) -&gt; DCResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py#L143">source</a></p>
+<p>Dual connectivity of every user to its best cell in <code>mcg_net</code> (master node) and in <code>scg_net</code> (secondary node, another carrier), each node with its own proportional-fair scheduler and full buffer. The single-layer reference attaches each user to the layer where its SINR is higher; its throughput comes from a run with only that layer's users in each layer, so the load is shared as it would be.</p>
+</div>
+<div class="api-obj">
+<h2 id="split_bearer" class="api-h"><span class="k">def</span>split_bearer</h2>
+<div class="api-sig"><b>split_bearer</b>(
+    rate_mcg_bps,
+    rate_scg_bps,
+    file_bits: float = 4000000.0,
+    backhaul_ms: float = 5.0,
+    fixed_split: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/carriers.py#L170">source</a></p>
+<p>Per-user time to deliver a file of <code>file_bits</code> over a split bearer: a share f on the master leg at <code>rate_mcg_bps</code> and 1 - f on the secondary leg at <code>rate_scg_bps</code> that starts <code>backhaul_ms</code> later (X2/Xn forwarding). The file is done when both parts are: t(f) = max(f S / R_m, d + (1 - f) S / R_s). The best f (flow control that knows both rates) is f* = (S / R_s + d) / (S / R_m + S / R_s), clipped to [0, 1]; <code>fixed_split</code> uses that share instead. Returns the per-user best split, time and throughput S / t, and those of the master leg alone.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

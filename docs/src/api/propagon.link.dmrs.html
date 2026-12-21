@@ -1,0 +1,209 @@
+<p class="crumb-mod"><code>from propagon.link import dmrs</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py">propagon/link/dmrs.py</a></p>
+<p>DM-RS and PT-RS of the shared channels, and the resource grid of a PDSCH / PUSCH slot.</p>
+<p>TS 38.211 V19.5.0: PDSCH DM-RS 7.4.1.1, PUSCH DM-RS without transform precoding 6.4.1.1, PDSCH PT-RS 7.4.1.2, resource mapping 7.3.1.5 / 6.3.1.6.  TS 38.214 V19.5.0: power ratios (Tables 4.1-1, 4.1-2, 4.1-2A, 6.2.2-1), CDM groups without data for DCI formats 1_0 and 0_0 (5.1.6.2, 6.2.2), PT-RS density (5.1.6.3) and the TBS overhead N_DMRS^PRB (5.1.3.2).</p>
+<p>Ports are numbered as in the specification minus the base: <code>ports=(0, 1)</code> are PDSCH ports 1000 and 1001, or PUSCH ports 0 and 1.  Each port is one layer.  Subcarrier indices k count from subcarrier 0 of common resource block 0, so a carrier with <code>n_start &gt; 0</code> sees the sequence values a UE would see at that position.</p>
+<p>Not modelled here: PUSCH with transform precoding (its DM-RS is a low-PAPR sequence, see <a href="{{docs}}api/propagon.link.sequences/#low_papr_sequence"><code>propagon.link.sequences.low_papr_sequence</code></a>), intra-slot frequency hopping, the CORESET collision shift of type-B DM-RS and uplink PT-RS.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DMRSConfig"><code>DMRSConfig</code></a></td><td>class · DM-RS of a PDSCH or PUSCH (the DMRS-DownlinkConfig / DMRS-UplinkConfig fields).</td></tr>
+<tr><td><a href="#PTRSConfig"><code>PTRSConfig</code></a></td><td>class · PDSCH PT-RS (PTRS-DownlinkConfig).</td></tr>
+<tr><td><a href="#SharedChannel"><code>SharedChannel</code></a></td><td>class · A PDSCH or PUSCH (CP-OFDM) in one slot: allocation, layers, DM-RS, PT-RS, scrambling.</td></tr>
+<tr><td><a href="#SlotGrid"><code>SlotGrid</code></a></td><td>class · Resource elements of one PDSCH / PUSCH slot.</td></tr>
+<tr><td><a href="#codeword_layers"><code>codeword_layers</code></a></td><td>Layers of each codeword for n_layers layers (TS 38.211 Table 7.3.1.3-1).</td></tr>
+<tr><td><a href="#dmrs_parameters"><code>dmrs_parameters</code></a></td><td>{port: (λ, Δ, w_f[4], w_t[2])} of Table 7.4.1.1.2-1/-2 (downlink) or 6.4.1.1.3-1/-2.</td></tr>
+<tr><td><a href="#supported_ports"><code>supported_ports</code></a></td><td>Ports allowed by Table 7.4.1.1.2-5 / 6.4.1.1.3-5 (counted from the base port).</td></tr>
+<tr><td><a href="#dmrs_positions"><code>dmrs_positions</code></a></td><td>l̄ of each DM-RS occasion, as symbol indices in the slot (Tables 7.4.1.1.2-3/-4, 6.4.1.1.3-3/-4).</td></tr>
+<tr><td><a href="#dmrs_cinit"><code>dmrs_cinit</code></a></td><td>c_init of the CP-OFDM DM-RS sequence (TS 38.211 7.4.1.1.1 / 6.4.1.1.1.1), with N_ID^n̄_SCID = n_id.</td></tr>
+<tr><td><a href="#ptrs_symbols"><code>ptrs_symbols</code></a></td><td>PT-RS symbols relative to the start of the allocation (TS 38.211 7.4.1.2.2, steps 1 to 5).</td></tr>
+<tr><td><a href="#ptrs_density"><code>ptrs_density</code></a></td><td>(L_PT-RS, K_PT-RS) of a PDSCH, or None when PT-RS is absent (TS 38.214 5.1.6.3).</td></tr>
+<tr><td><a href="#slot_grid"><code>slot_grid</code></a></td><td>DM-RS, PT-RS and data REs of a PDSCH / PUSCH in slot slot of a frame.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DMRSConfig" class="api-h"><span class="k">class</span>DMRSConfig</h2>
+<div class="api-sig"><b>DMRSConfig</b>(
+    config_type: int = 1,
+    type_a_position: int = 2,
+    additional_position: int = 1,
+    length: int = 1,
+    enhanced: bool = False,
+    scrambling_id: tuple = (None, None),
+    n_scid: int = 0,
+    cdm_group_scrambling: bool = False,
+    cdm_groups_without_data: int | None = None,
+    lte_crs_l1: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L34">source</a></p>
+<p>DM-RS of a PDSCH or PUSCH (the DMRS-DownlinkConfig / DMRS-UplinkConfig fields).</p>
+<ul><li><code>config_type</code> - dmrs-Type, 1 or 2;</li><li><code>type_a_position</code> - dmrs-TypeA-Position, 2 or 3 (l0 of mapping type A);</li><li><code>additional_position</code> - dmrs-AdditionalPosition, 0..3 (pos0..pos3);</li><li><code>length</code> - 1 for single-symbol, 2 for double-symbol DM-RS;</li><li><code>enhanced</code> - dmrs-TypeEnh: 8 (type 1) or 12 (type 2) ports per symbol pair;</li><li><code>scrambling_id</code> - (N_ID^0, N_ID^1), each None for the cell ID;</li><li><code>n_scid</code> - the DM-RS sequence initialisation n_SCID, 0 or 1;</li><li><code>cdm_group_scrambling</code> - dmrs-Downlink / dmrs-Uplink present: n̄_SCID and λ̄ follow the CDM group;</li><li><code>cdm_groups_without_data</code> - 1..3; None applies the DCI format 1_0 / 0_0 rule (TS 38.214 5.1.6.2 / 6.2.2), raised if needed to cover the ports' CDM groups;</li><li><code>lte_crs_l1</code> - l1 = 12 instead of 11 (the LTE-CRS case of 7.4.1.1.2).</li></ul>
+</div>
+<div class="api-obj">
+<h2 id="PTRSConfig" class="api-h"><span class="k">class</span>PTRSConfig</h2>
+<div class="api-sig"><b>PTRSConfig</b>(
+    time_density: int = 1,
+    frequency_density: int = 2,
+    re_offset: str = '00',
+    epre_ratio: int = 0,
+    port: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L80">source</a></p>
+<p>PDSCH PT-RS (PTRS-DownlinkConfig).</p>
+<p><code>time_density</code> L_PT-RS (1, 2 or 4 symbols), <code>frequency_density</code> K_PT-RS (2 or 4 RB), <code>re_offset</code> resourceElementOffset ('00', '01', '10' or '11'), <code>epre_ratio</code> (0 or 1), <code>port</code> the associated DM-RS port (None: the lowest port of the PDSCH, TS 38.214 5.1.6.3).</p>
+</div>
+<div class="api-obj">
+<h2 id="SharedChannel" class="api-h"><span class="k">class</span>SharedChannel</h2>
+<div class="api-sig"><b>SharedChannel</b>(
+    link: str = 'downlink',
+    mapping: str = 'A',
+    start_symbol: int = 0,
+    n_symbols: int | None = None,
+    rb_start: int = 0,
+    n_rb: int | None = None,
+    ports: tuple = (0,),
+    dmrs: DMRSConfig = DMRSConfig(),
+    ptrs: PTRSConfig | None = None,
+    rnti: int = 1,
+    n_id: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L106">source</a></p>
+<p>A PDSCH or PUSCH (CP-OFDM) in one slot: allocation, layers, DM-RS, PT-RS, scrambling.</p>
+<p><code>start_symbol</code> S and <code>n_symbols</code> L (default: to the end of the slot) follow TS 38.214 5.1.2.1 / 6.1.2.1; <code>rb_start</code> and <code>n_rb</code> place the allocation in the carrier (default: all of it); <code>ports</code> are the DM-RS ports, one per layer; <code>rnti</code> and <code>n_id</code> set the scrambling (n_ID None: the cell ID) and <code>rnti</code> also the PT-RS RB offset.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SharedChannel.n_layers"><span class="k">property</span>n_layers</h3>
+
+<h3 class="api-m" id="SharedChannel.codeword_layers"><span class="k">property</span>codeword_layers</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SlotGrid" class="api-h"><span class="k">class</span>SlotGrid</h2>
+<div class="api-sig"><b>SlotGrid</b>(
+    carrier: Carrier,
+    channel: SharedChannel,
+    slot: int,
+    dmrs: np.ndarray,
+    ptrs: np.ndarray,
+    data: np.ndarray,
+    dmrs_group: np.ndarray,
+    ptrs_re: np.ndarray,
+    reserved: np.ndarray,
+    dmrs_symbols: list,
+    ptrs_symbols: list,
+    ptrs_layer: int | None,
+    n_dmrs_prb: int,
+    cdm_groups_without_data: int,
+    beta_dmrs: float,
+    beta_ptrs: float,
+    rb: tuple,
+    n_id: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L309">source</a></p>
+<p>Resource elements of one PDSCH / PUSCH slot.</p>
+<p>Arrays are <code>(n_sc, n_symbols)</code> of the carrier (<code>(layers, n_sc, n_symbols)</code> for values):</p>
+<ul><li><code>dmrs</code>, <code>ptrs</code> - reference-signal values per layer, power scaling included;</li><li><code>data</code> - REs carrying data (all layers);</li><li><code>dmrs_group</code> - 1 + CDM group of every DM-RS RE of the CDM groups without data, else 0;</li><li><code>ptrs_re</code> - PT-RS REs;</li><li><code>reserved</code> - REs the PDSCH / PUSCH is rate-matched around (CSI-RS, others);</li><li><code>n_dmrs_prb</code> - N_DMRS^PRB of the TBS (DM-RS REs per PRB incl. CDM groups without data).</li></ul>
+<div class="api-meth">
+<h3 class="api-m" id="SlotGrid.n_data_re"><span class="k">property</span>n_data_re</h3>
+
+<h3 class="api-m" id="SlotGrid.n_layers"><span class="k">property</span>n_layers</h3>
+
+<h3 class="api-m" id="SlotGrid.scrambling_cinit"><span class="k">property</span>scrambling_cinit</h3>
+
+<h3 class="api-m" id="SlotGrid.codeword_layers"><span class="k">property</span>codeword_layers</h3>
+<p>Layers of each codeword (TS 38.211 Table 7.3.1.3-1): (v,) up to 4 layers, else two codewords.</p>
+<h3 class="api-m" id="SlotGrid.tbs">tbs</h3>
+<div class="api-sig"><b>tbs</b>(Qm: int, R, n_oh_prb: int = 0, scaling=1, codeword: int | None = None) -&gt; int</div>
+<p>TBS of TS 38.214 5.1.3.2 / 6.1.4.2 for this allocation.</p>
+<p>With five to eight layers the PDSCH carries two transport blocks, each with its own MCS and with the layers of its codeword (Table 7.3.1.3-1): pass <code>codeword</code> 0 or 1 together with that codeword's <code>Qm</code> and <code>R</code>.</p>
+<h3 class="api-m" id="SlotGrid.n_symbols"><span class="k">property</span>n_symbols</h3>
+
+<h3 class="api-m" id="SlotGrid.map">map</h3>
+<div class="api-sig"><b>map</b>(symbols) -&gt; np.ndarray</div>
+<p>Grid <code>(layers, n_sc, n_symbols)</code>: data symbols <code>(layers, n_data_re)</code> plus DM-RS and PT-RS.</p>
+<h3 class="api-m" id="SlotGrid.extract">extract</h3>
+<div class="api-sig"><b>extract</b>(grid) -&gt; np.ndarray</div>
+<p>The data REs of a grid <code>(..., n_sc, n_symbols)</code> in mapping order: <code>(..., n_data_re)</code>.</p>
+<h3 class="api-m" id="SlotGrid.extract_channel">extract_channel</h3>
+<div class="api-sig"><b>extract_channel</b>(H) -&gt; np.ndarray</div>
+<p>The channel <code>H (n_symbols, n_sc, n_rx, n_layers)</code> on the data REs: <code>(n_data_re, n_rx, n_layers)</code>.</p>
+<h3 class="api-m" id="SlotGrid.kinds">kinds</h3>
+<div class="api-sig"><b>kinds</b>() -&gt; np.ndarray</div>
+<p>RE categories <code>(n_sc, n_symbols)</code>: 0 empty, 1 data, 2 + λ DM-RS of CDM group λ, 5 PT-RS, 6 reserved (rate-matched around).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="codeword_layers" class="api-h"><span class="k">def</span>codeword_layers</h2>
+<div class="api-sig"><b>codeword_layers</b>(n_layers: int, link: str = 'downlink') -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L150">source</a></p>
+<p>Layers of each codeword for <code>n_layers</code> layers (TS 38.211 Table 7.3.1.3-1).</p>
+<p>Up to four layers carry one codeword; five to eight PDSCH layers carry two, codeword 0 on the first floor(v/2) layers and codeword 1 on the other ceil(v/2): (2, 3), (3, 3), (3, 4), (4, 4).  A PUSCH carries one codeword on up to four layers (6.3.1.3).  A slot may hold more DM-RS ports than that (ports of co-scheduled users); only its TBS needs this split.</p>
+</div>
+<div class="api-obj">
+<h2 id="dmrs_parameters" class="api-h"><span class="k">def</span>dmrs_parameters</h2>
+<div class="api-sig"><b>dmrs_parameters</b>(link: str = 'downlink', config_type: int = 1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L173">source</a></p>
+<p><code>{port: (λ, Δ, w_f[4], w_t[2])}</code> of Table 7.4.1.1.2-1/-2 (downlink) or 6.4.1.1.3-1/-2.</p>
+</div>
+<div class="api-obj">
+<h2 id="supported_ports" class="api-h"><span class="k">def</span>supported_ports</h2>
+<div class="api-sig"><b>supported_ports</b>(dmrs: DMRSConfig, link: str = 'downlink') -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L180">source</a></p>
+<p>Ports allowed by Table 7.4.1.1.2-5 / 6.4.1.1.3-5 (counted from the base port).</p>
+</div>
+<div class="api-obj">
+<h2 id="dmrs_positions" class="api-h"><span class="k">def</span>dmrs_positions</h2>
+<div class="api-sig"><b>dmrs_positions</b>(ch: SharedChannel, symbols_per_slot: int = 14) -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L194">source</a></p>
+<p>l̄ of each DM-RS occasion, as symbol indices in the slot (Tables 7.4.1.1.2-3/-4, 6.4.1.1.3-3/-4).</p>
+<p>A double-symbol occasion also covers l̄ + 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="dmrs_cinit" class="api-h"><span class="k">def</span>dmrs_cinit</h2>
+<div class="api-sig"><b>dmrs_cinit</b>(
+    slot: int,
+    symbol: int,
+    n_id: int,
+    n_scid: int,
+    lam_bar: int = 0,
+    symbols_per_slot: int = 14
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L225">source</a></p>
+<p>c_init of the CP-OFDM DM-RS sequence (TS 38.211 7.4.1.1.1 / 6.4.1.1.1.1), with N_ID^n̄_SCID = <code>n_id</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ptrs_symbols" class="api-h"><span class="k">def</span>ptrs_symbols</h2>
+<div class="api-sig"><b>ptrs_symbols</b>(time_density: int, occasions, n_symbols: int) -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L264">source</a></p>
+<p>PT-RS symbols relative to the start of the allocation (TS 38.211 7.4.1.2.2, steps 1 to 5).</p>
+<p><code>occasions</code> are the DM-RS occasions as (first, last) symbol, relative to the same start.</p>
+</div>
+<div class="api-obj">
+<h2 id="ptrs_density" class="api-h"><span class="k">def</span>ptrs_density</h2>
+<div class="api-sig"><b>ptrs_density</b>(
+    mcs_index: int,
+    n_rb: int,
+    mcs_thresholds=None,
+    nrb_thresholds=None,
+    table: str = 'qam64'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L281">source</a></p>
+<p>(L_PT-RS, K_PT-RS) of a PDSCH, or None when PT-RS is absent (TS 38.214 5.1.6.3).</p>
+<p><code>mcs_thresholds</code> = (ptrs-MCS1, ptrs-MCS2, ptrs-MCS3) and <code>nrb_thresholds</code> = (N_RB0, N_RB1) are the timeDensity / frequencyDensity fields.  Without both, PT-RS is present with L = 1 and K = 2 except for low MCS (below 10, 5, 15, 3 for the 'qam64', 'qam256', 'qam64LowSE', 'qam1024' tables) or fewer than 3 RB.  MCS indices from ptrs-MCS4 up (reserved rates) keep the last row, L = 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="slot_grid" class="api-h"><span class="k">def</span>slot_grid</h2>
+<div class="api-sig"><b>slot_grid</b>(
+    carrier: Carrier,
+    ch: SharedChannel | None = None,
+    slot: int = 0,
+    cell_id: int = 0,
+    reserved=None
+) -&gt; SlotGrid</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/dmrs.py#L418">source</a></p>
+<p>DM-RS, PT-RS and data REs of a PDSCH / PUSCH in slot <code>slot</code> of a frame.</p>
+<p><code>reserved</code> is a boolean <code>(n_sc, n_symbols)</code> mask of REs the data avoids (CSI-RS, others; from <a href="{{docs}}api/propagon.link.csirs/#csi_rs"><code>propagon.link.csi_rs</code></a> <code>.re</code>).  PT-RS REs that fall on reserved REs are dropped, as 7.4.1.2.2 requires.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="LINKS"><td><code>LINKS</code></td><td><code>('downlink', 'uplink')</code></td></tr>
+<tr id="MAX_LAYERS"><td><code>MAX_LAYERS</code></td><td><code>{'downlink': 8, 'uplink': 4}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

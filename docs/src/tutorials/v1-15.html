@@ -1,0 +1,76 @@
+<p class="lead-s">Measurement-based statistical channels (time clusters and spatial lobes), with human blockage, rain and foliage.</p>
+<p>Omnidirectional and directional delay spreads from 6.75 to 140 GHz, a 140 GHz indoor MIMO channel, a person stepping into a 28 GHz street link (TR 38.901 blockage model B), and the rain and foliage margins of a 73 GHz link.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.15 added</h2>
+<ul><li>New <code>propagon.tcsl</code>: <code>TCSLModel("UMi"|"InH")</code>, a time-cluster / spatial-lobe statistical channel model built from published measurement campaigns. Outdoor street: step procedure and 28/73 GHz parameters of arXiv:1510.03081 (uniform cluster and subpath counts, Poisson lobe counts, bandwidth-dependent intra-cluster delays, exponential cluster/subpath power decay, Laplacian AOA offsets). Indoor office: procedure and 28/140 GHz parameters of arXiv:2103.17127 (Poisson clusters, composite subpath counts, exponential/lognormal inter-cluster delays, 6 ns minimum cluster gap). Parameters with citations in <code>data/tcsl_params.json</code>.</li><li><code>ci_path_loss</code>: omnidirectional close-in (1 m) path loss with PLE and shadow fading measured at 6.75, 16.95, 28, 73 and 142 GHz (UMi: arXiv:2410.17539 Table III; InH: arXiv:2405.01358 Table III), interpolated in log-frequency, held outside, <code>ExtrapolationWarning</code> below 6.75 GHz.</li><li>0.5-150 GHz: temporal/spatial parameters from the nearest measured band; <code>delay_scaling= "measured"</code> (default, Propagon extension) scales all delays so the omnidirectional delay spread follows the measured 6.75-142 GHz means; <code>"none"</code> reproduces the published sets. Optional P.676 absorption (<code>atmosphere=True</code>), bandwidth up to 1 GHz.</li><li><code>TCSLChannel</code>: omni PDP, delay and angular spreads, power azimuth spectrum, directional PDPs with Gaussian-beam horns (<code>directional</code>, <code>directional_delay_spread</code>). <code>TCSLModel.paths()</code> returns a <code>Paths</code> object (kind 6 "statistical", exact LOS direction, optional XPR), so antenna arrays, MIMO channels, blockage and coverage tools apply.</li><li>New <code>propagon.environment</code>: TR 38.901 Clause 7.6.4 blockage model A (<code>blockage_model_a</code>, self-blocking portrait/landscape regions and K non-self-blocking regions, Tables 7.6.4.1-1/-2/-3) and model B (<code>screen_loss</code>, <code>blockage_model_b</code> on any <code>Paths</code>, Table 7.6.4.2-5 human, vehicle, AGV, robot screens); ITU-R P.838-3 rain (<code>rain_coefficients</code>, <code>rain_loss</code>, 1-1000 GHz, any polarization and elevation); ITU-R P.833-10 foliage (<code>woodland_loss</code> eq. (1)-(2), <code>foliage_path_loss</code> eq. (3)-(4), <code>single_tree_loss</code> eq. (7), <code>tree_attenuation_60ghz</code> Table 11).</li><li>Checks (<code>tests/test_tcsl.py</code>): simulated median omni delay spreads within 20 % of the values the parameter papers report for their own simulator (UMi 28 LOS/NLOS, 73 NLOS; InH 28 NLOS within 10 %, 140 LOS within 25 %); CI path loss and interpolation; cluster voids; P.838-3 Table 5 coefficients at 10, 28, 60 and 150 GHz; P.833 formulas; blockage ordering and geometry.</li><li>Known gaps: InH 28 GHz LOS (7 vs 10.8 ns) and 140 GHz NLOS (4.3 vs 6.7 ns) median delay spreads are lower than published; Model A blockers are redrawn per call (no Step d consistency).</li><li>Example 25 (statistical channels 6.75-140 GHz, blockage, rain, foliage).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import warnings
+
+import numpy as np
+
+import propagon as pg
+from propagon import environment as env</code></pre>
+<h2 id="step-2">2. Delay spread seen by an omnidirectional and a directional receiver</h2>
+<pre><code class="language-python">warnings.simplefilter("ignore", pg.tcsl.ExtrapolationWarning)
+rng = np.random.default_rng(1)
+
+print("median RMS delay spread (ns), UMi NLOS, 60-200 m: omnidirectional / 10-degree RX horn on the strongest path")
+for f in (6.75e9, 16.95e9, 28e9, 73e9, 140e9):
+    m = pg.TCSLModel("UMi", seed=1)
+    ch = [m.generate(d, f, los=False) for d in rng.uniform(60, 200, 400)]
+    omni = np.median([c.delay_spread() for c in ch]) * 1e9
+    dirs = np.median([c.directional_delay_spread((10, 10))[np.argmax(c.power)] for c in ch[:100]]) * 1e9
+    print(f"  {f / 1e9:6.2f} GHz: {omni:5.1f} / {dirs:5.1f}   PL n = {pg.ci_path_loss(1, f, 'UMi', False)[1]:.2f}")</code></pre>
+<pre class="out">median RMS delay spread (ns), UMi NLOS, 60-200 m: omnidirectional / 10-degree RX horn on the strongest path
+    6.75 GHz:  52.8 /  17.7   PL n = 2.56
+   16.95 GHz:  45.9 /  15.4   PL n = 2.59
+   28.00 GHz:  32.0 /  10.7   PL n = 3.56
+   73.00 GHz:  38.6 /  19.4   PL n = 2.79
+  140.00 GHz:  20.5 /  10.2   PL n = 2.92</pre>
+<h2 id="step-3">3. An indoor 140 GHz channel with its time clusters and spatial lobes</h2>
+<pre><code class="language-python">inh = pg.TCSLModel("InH", seed=2)
+p = inh.paths([0, 0, 2.5], [[12, 4, 1.5]], 140e9, los=False, xpr_db=25)
+c = p.info["channels"][0]
+print(f"\nInH 140 GHz NLOS: {c.n_clusters} time clusters, {c.delay.size} subpaths, "
+      f"lobes AOD/AOA {c.n_lobes}, PL {c.pl_db:.1f} dB, ASA {c.angular_spread('aoa'):.1f} deg")
+bs = pg.AntennaArray(rows=4, cols=4, fc=140e9)
+H = p.to_channel(tx_array=bs)[0].frequency_response(400e6, 32)
+print("  MIMO channel", H.shape)</code></pre>
+<pre class="out">InH 140 GHz NLOS: 3 time clusters, 3 subpaths, lobes AOD/AOA (1, 1), PL 107.8 dB, ASA 1.2 deg
+  MIMO channel (1, 32, 1, 16)</pre>
+<h2 id="step-4">4. A person walking into a 28 GHz street link (blockage model B)</h2>
+<pre><code class="language-python">street = pg.TCSLModel("UMi", seed=3).paths([0, 0, 6], [[60, 0, 1.5]], 28e9, los=True)
+for x in (20.0, 45.0, 58.0, 59.5):
+    _, L = env.blockage_model_b(street, [[x, 0.0]], "human")
+    print(f"person at {x:4.1f} m on the 60 m link: direct path -{L[0, 0]:.1f} dB")
+L, _ = env.blockage_model_a(c.aoa, 90 - c.eoa, 140e9, "InH", rng=4)
+print(f"InH model A (self + 4 blockers): {np.sum(L &gt; 0)} of {L.size} subpaths attenuated")</code></pre>
+<pre class="out">person at 20.0 m on the 60 m link: direct path -0.0 dB
+person at 45.0 m on the 60 m link: direct path -0.2 dB
+person at 58.0 m on the 60 m link: direct path -5.7 dB
+person at 59.5 m on the 60 m link: direct path -12.9 dB
+InH model A (self + 4 blockers): 3 of 3 subpaths attenuated</pre>
+<h2 id="step-5">5. Rain and foliage</h2>
+<pre><code class="language-python">for r in (5, 25, 100):
+    print(f"rain {r:3d} mm/h over 200 m at 73 GHz: {env.rain_loss(73e9, r, 200):.2f} dB")
+print(f"10 m of Austrian pine at 28 GHz, 5 deg elevation: {env.foliage_path_loss(28e9, 10, 5):.1f} dB")
+x = env.tree_attenuation_60ghz("english-oak", "summer", size=10000, rng=5)
+print(f"one oak at 60.5 GHz, summer: median {np.median(x):.1f} dB, 90% {np.percentile(x, 90):.1f} dB")</code></pre>
+<pre class="out">rain   5 mm/h over 200 m at 73 GHz: 0.68 dB
+rain  25 mm/h over 200 m at 73 GHz: 2.14 dB
+rain 100 mm/h over 200 m at 73 GHz: 5.77 dB
+10 m of Austrian pine at 28 GHz, 5 deg elevation: 26.1 dB
+one oak at 60.5 GHz, summer: median 27.2 dB, 90% 29.5 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}statistical-model/">Statistical model</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/25_statistical_model.py"><code>examples/25_statistical_model.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-15.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.tcsl/#ExtrapolationWarning"><code>pg.tcsl.ExtrapolationWarning</code></a> <a href="{{docs}}api/propagon.tcsl/"><code>pg.tcsl</code></a> <a href="{{docs}}api/propagon.tcsl/#TCSLModel"><code>pg.TCSLModel</code></a> <a href="{{docs}}api/propagon.tcsl/#ci_path_loss"><code>pg.ci_path_loss</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.environment/#blockage_model_b"><code>env.blockage_model_b</code></a> <a href="{{docs}}api/propagon.environment/"><code>env</code></a> <a href="{{docs}}api/propagon.environment/#blockage_model_a"><code>env.blockage_model_a</code></a> <a href="{{docs}}api/propagon.environment/#rain_loss"><code>env.rain_loss</code></a> <a href="{{docs}}api/propagon.environment/#foliage_path_loss"><code>env.foliage_path_loss</code></a> <a href="{{docs}}api/propagon.environment/#tree_attenuation_60ghz"><code>env.tree_attenuation_60ghz</code></a></p>

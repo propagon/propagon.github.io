@@ -1,0 +1,68 @@
+<p class="crumb-mod"><code>from propagon.link.engine import sim</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sim.py">propagon/link/engine/sim.py</a></p>
+<p>End-to-end coded links on tensors: the batched simulator and a trainable link model.</p>
+<p><a href="#run_coded"><code>run_coded</code></a> is <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>propagon.link.run_coded</code></a> for the data-only slot (one layer on <code>n_prb</code> RBs, perfect channel knowledge, ZF/MMSE and the soft demapper, the DL-SCH chain) with every slot and every SNR of a batch processed at once on the device. Given a <code>channel</code> or <code>channel_factory</code> it draws the transport blocks, channels and noise from the same NumPy streams as the NumPy simulator and returns the same result; given <code>fading</code> (a <a href="{{docs}}api/propagon.link.engine.channel/#TDLChannel"><code>TDLChannel</code></a>) everything is drawn on the device.</p>
+<p><a href="#CodedLink"><code>CodedLink</code></a> is the same chain as a <code>torch.nn.Module</code> whose forward pass returns the decoder's LLRs and a training loss, so any trainable block (the demapper's LLR scale, the min-sum factor, a neural detector passed as <code>detector</code>) learns end to end.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CodedLink"><code>CodedLink</code></a></td><td>class · A trainable coded link: DL-SCH encoder, mapper, channel, detector, demapper, LDPC decoder.</td></tr>
+<tr><td><a href="#run_coded"><code>run_coded</code></a></td><td>BLER, BER and throughput per SNR of an LDPC-coded link, batched on device.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CodedLink" class="api-h"><span class="k">class</span>CodedLink</h2>
+<div class="api-sig"><b>CodedLink</b>(
+    carrier: Carrier,
+    mcs_index: int = 9,
+    table: str = 'qam64',
+    fading=None,
+    n_prb: int | None = None,
+    max_iter: int = 10,
+    algorithm: str = 'nms',
+    alpha: float = 0.75,
+    beta: float = 0.5,
+    schedule: str = 'flooding',
+    detector=None,
+    demapper: str = 'maxlog',
+    equalizer: str = 'mmse',
+    trainable: bool = True
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sim.py#L153">source</a></p>
+<p>A trainable coded link: DL-SCH encoder, mapper, channel, detector, demapper, LDPC decoder.</p>
+<p><code>forward(batch, snr_db)</code> draws <code>batch</code> transport blocks and channels on the module's device and returns a dict with <code>loss</code> (binary cross-entropy of the decoder's a-posteriori LLRs against the code block bits, natural log), <code>llr</code> (S, B, C, K), <code>bits</code> and <code>tb_ok</code>. Trainable parts: <code>llr_scale</code> (the demapper output scale), <code>alpha</code> / <code>beta</code> of the min-sum decoder, and any <code>torch.nn.Module</code> passed as <code>detector</code> (called as <code>detector(y, H, n0)</code> with <code>y (..., n_re, n_rx)</code>, <code>H (..., n_re, n_rx, 1)</code>, returning LLRs <code>(..., n_re, q)</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CodedLink.device"><span class="k">property</span>device</h3>
+
+<h3 class="api-m" id="CodedLink.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(batch: int, snr_db, generator=None, early_stop: bool = False)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="run_coded" class="api-h"><span class="k">def</span>run_coded</h2>
+<div class="api-sig"><b>run_coded</b>(
+    carrier: Carrier,
+    mcs_index: int = 9,
+    table: str = 'qam64',
+    snr_db=(0, 2, 4, 6, 8, 10),
+    channel=None,
+    n_blocks: int = 10,
+    equalizer: str = 'mmse',
+    demapper: str = 'maxlog',
+    channel_factory=None,
+    rng=None,
+    normalize: bool = True,
+    tx_weights=None,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    n_prb: int | None = None,
+    target_errors: int | None = None,
+    batch: int | None = None,
+    fading=None,
+    device=None,
+    schedule: str = 'layered',
+    dtype=torch.float64
+) -&gt; CodedLinkResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sim.py#L46">source</a></p>
+<p>BLER, BER and throughput per SNR of an LDPC-coded link, batched on <code>device</code>.</p>
+<p>Arguments as in <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>propagon.link.run_coded</code></a> (data-only slot, perfect channel knowledge). Without <code>fading</code> the slots use the NumPy simulator's random streams, so with the same <code>rng</code> the result equals NumPy's. <code>fading</code> (a <a href="{{docs}}api/propagon.link.engine.channel/#TDLChannel"><code>TDLChannel</code></a>, or any callable <code>fading(carrier, batch, generator=g)</code> returning <code>(batch, n_symbols, n_sc, n_rx, n_tx)</code>) draws channels, bits and noise on the device instead. <code>schedule</code> picks the LDPC decoder's schedule; <code>dtype</code> the real precision.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

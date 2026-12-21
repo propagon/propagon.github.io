@@ -4,11 +4,11 @@
 
 The search box in the top bar of every page (assets/search.js) loads this file. It holds:
 
-  topic     one per docs page, per Propagon Link module and per Propagon System module:
+  topic     one per docs page (Propagon Link and System modules have their own pages):
             what Propagon does (w), how the channel or link is generated (h), the syntax
             (c, the first code block), and where to try it (l: guide, Colab tutorial,
-            live demo, example script). Built from docs/src, docs/nav.json, link/index.html
-            and system/index.html, so it follows the pages when they change.
+            live demo, example script). Built from docs/src and docs/nav.json, so it follows
+            the pages when they change.
   section   the h2 sections of longer docs pages (install, quick start, ...)
   demo      every live demo on /demos/, /link/ and /system/ and the home page sections
   tutorial  the Colab notebooks in notebooks/
@@ -29,31 +29,21 @@ SRC = DOCS / "src"
 COLAB = "https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/"
 EXAMPLES = "https://github.com/propagon/propagon/blob/main/examples/"
 
-# Demo sections that belong to each Propagon System module (system/index.html h2 ids)
-SYSTEM_DEMOS = {
-    "layouts": ["layout-demo"], "traffic": ["traffic-demo"], "scheduling": ["scheduling-demo"],
-    "kpis": ["kpi-demo"], "calibration": ["calibration-demo"], "mobility": ["mobility-demo"],
-    "mimo": ["mimo-demo", "cellfree-demo"], "duplex": ["duplex-demo"],
-    "ntn-isac": ["sensing-demo", "satellite-demo"], "energy": ["energy-demo", "beam-demo"],
-    "scale": ["scale-demo"], "twin": ["twin-demo"], "imt2030": ["imt2030-demo", "ns3-demo"], "gpu-rt": ["rtnet-demo", "batched-demo"], "ran": ["ppp-demo", "plan-demo", "carrier-demo", "v2x-demo", "mec-demo"],
-}
-SYSTEM_EXAMPLES = {
-    "layouts": ["01_layouts"], "traffic": ["02_users_traffic"], "scheduling": ["03_scheduling"],
-    "kpis": ["04_kpis"], "calibration": ["05_calibration"], "mobility": ["06_mobility"],
-    "mimo": ["07_mimo"], "duplex": ["08_duplex"], "ntn-isac": ["09_sensing", "10_satellite"],
-    "energy": ["11_energy", "12_ai_ran"], "scale": ["13_scale"], "twin": ["14_twin"],
-    "imt2030": ["15_imt2030", "16_ns3"], "gpu-rt": ["17_gpu_rt"], "ran": ["18_planning_ran"],
-}
-# Propagon Link modules in page order: (demo anchor on /link/, docs heading id, example script)
-LINK_MODULES = [("ofdm", "docs", "01_modulation_ofdm"), ("coding", "use-coding", "02_coding"),
-                ("rs", "use-rs", "03_reference_signals"), ("rx", "use-rx", "04_receivers"),
-                ("val", "use-val", "05_validation"), ("pc", "use-pc", "06_precoding"),
-                ("bm", "use-bm", "07_beam_management"), ("la", "use-la", "08_link_adaptation"),
-                ("hw", "use-hw", "09_impairments"), ("ab", "use-ab", "10_abstraction"),
-                ("wf", "use-wf", "11_waveforms"), ("sn", "use-sn", "12_sensing"),
-                ("nx", "use-nx", "13_neural_receiver"), ("nt", "use-nt", "14_ntn"), ("ri", "use-ri", "15_ris"),
-                ("pt", "use-pt", "16_pytorch_engine"),
-                ("fc", "use-fc", "17_codes")]
+def load_nav():
+    """docs/nav.json with its {"include": file} groups replaced by the groups in that file."""
+    nav = json.loads((DOCS / "nav.json").read_text())
+    groups = []
+    for g in nav["groups"]:
+        if "include" in g:
+            f = DOCS / g["include"]
+            if f.exists():
+                groups += json.loads(f.read_text())["groups"]
+            else:
+                print(f"warning: {g['include']} missing, its pages are left out")
+        else:
+            groups.append(g)
+    nav["groups"] = groups
+    return nav
 
 
 def strip(s):
@@ -110,7 +100,7 @@ def page_sections(path, url):
 
 
 def main():
-    nav = json.loads((DOCS / "nav.json").read_text())
+    nav = load_nav()
     aliases = json.loads((ROOT / "tools" / "search_aliases.json").read_text())
     aliases.pop("_about", None)
     errors = []
@@ -160,7 +150,9 @@ def main():
             return None
         return ["demo", "Live demo: " + table[sid]["t"], u]
 
-    def nb_link(name):
+    def nb_link(name, title=None):
+        if name.startswith("tutorials/") and (ROOT / "notebooks" / (name + ".ipynb")).exists():
+            return ["tutorial", "Colab notebook: " + (title or name), COLAB + name + ".ipynb"]
         if name not in notebooks:
             errors.append(f"unknown notebook {name}")
             return None
@@ -194,60 +186,37 @@ def main():
     used = set()
     for g in nav["groups"]:
         for p in g["pages"]:
-            if "slug" not in p:
-                continue
+            if "slug" not in p or p["slug"] == "api" or p["slug"].startswith("api/"):
+                continue                     # the API reference has its own records below
             slug = p["slug"]
             name = slug or "overview"
             body = (SRC / f"{name}.html").read_text().replace("{{version}}", nav["version"]).replace("{{colab-icon}}", "").replace("{{cards}}", "")
             url = "docs/" + (slug + "/" if slug else "")
             links = []
             if p.get("colab"):
-                links.append(nb_link(p["colab"]))
+                links.append(nb_link(p["colab"], p.get("title")))
             for m in re.finditer(r'href="\.\./\.\./((?:demos|link|system)/#[a-z0-9-]+)"', body):
                 links.append(demo_link(m.group(1)))
             for key in examples_by_doc.get(slug, []):
                 links.append(ex_link(key))
+            for m in re.finditer(r'href="' + re.escape(EXAMPLES) + r'([^"]+)\.py"', body):
+                links.append(ex_link(m.group(1)))
             tid = "docs:" + name
             used.add(tid)
             topic(tid, p["title"], g["title"], url, p.get("desc", ""), body, links)
             for hid, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body):
+                if hid in ("example", "details", "try"):   # the topic record already has these
+                    continue
+                if slug.startswith("tutorials/") and (hid in ("release", "next", "api") or strip(t) == "Set up"):
+                    continue                     # tutorial boilerplate: only the real steps are worth finding
                 sec = body.split(f'<h2 id="{hid}">', 1)[1].split("<h2 ", 1)[0]
                 recs.append({"k": "section", "t": f'{p["title"]} · {strip(t)}', "u": f"{url}#{hid}", "s": "Docs",
                              "d": first_para(sec, 30), "c": first_code(sec, 12), "x": prose(sec)[:900]})
 
-    # Propagon Link modules: the "Using Propagon Link" docs, split at its h3 headings
-    s = (ROOT / "link" / "index.html").read_text()
-    docs = s.split('<section class="demo" id="docs">', 1)[1].split("</section>", 1)[0]
-    chunks = re.split(r'<h3 id="([^"]+)">(.*?)</h3>', docs)
-    blocks = [("docs", "NR modulation and OFDM (module 1)", chunks[0])]
-    for i in range(1, len(chunks), 3):
-        blocks.append((chunks[i], strip(chunks[i + 1]), chunks[i + 2]))
-    if len(blocks) != len(LINK_MODULES):
-        errors.append(f"link/index.html: {len(blocks)} docs blocks, expected {len(LINK_MODULES)}")
-    for (demo, hid, exkey), (bid, title, body) in zip(LINK_MODULES, blocks):
-        if bid != hid:
-            errors.append(f"link/index.html: block {bid} where {hid} was expected")
-        d = link_secs.get(demo, {})
-        tid = "link:" + demo
-        used.add(tid)
-        topic(tid, title, "Propagon Link", f"link/#{hid}", d.get("t", ""), body,
-              [demo_link(f"link/#{demo}"), ex_link("link/" + exkey), nb_link("08_link_level")])
-
-    # Propagon System modules: h2 blocks of the guide on system/index.html
-    s = (ROOT / "system" / "index.html").read_text()
-    parts = re.split(r'<h2 id="([^"]+)">(.*?)</h2>', s)
-    for i in range(1, len(parts), 3):
-        hid, title = parts[i], strip(parts[i + 1])
-        if hid not in SYSTEM_DEMOS:
-            errors.append(f"system/index.html: no demo mapping for h2 #{hid}")
-            continue
-        body = re.split(r"<section\b|</article>", parts[i + 2], maxsplit=1)[0]
-        first = sys_secs.get(SYSTEM_DEMOS[hid][0], {})
-        links = [demo_link("system/#" + d) for d in SYSTEM_DEMOS[hid]]
-        links += [ex_link("system/" + k) for k in SYSTEM_EXAMPLES[hid]] + [nb_link("09_system_level")]
-        tid = "system:" + hid
-        used.add(tid)
-        topic(tid, title, "Propagon System", f"system/#{hid}", first.get("t", ""), body, links)
+    # API reference: one record per class and function (tools/build_api.py)
+    api = DOCS / "api-search.json"
+    if api.exists():
+        recs += json.loads(api.read_text())
 
     for k in aliases:
         if k not in used:

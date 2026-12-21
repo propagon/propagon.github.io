@@ -1,0 +1,64 @@
+<p class="crumb-mod"><code>from propagon.link import ofdm</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ofdm.py">propagon/link/ofdm.py</a></p>
+<p>Resource grids and OFDM baseband signal generation (3GPP TS 38.211 Clauses 4.4 and 5.3.1).</p>
+<p>The transmitter places subcarrier <code>k</code> of the grid at baseband frequency <code>(k - N_sc/2) * scs</code> (the Clause 5.3.1 signal with <code>k0 = 0</code>), runs an inverse FFT of <code>nfft</code> points and prepends the cyclic prefix of each symbol. The FFTs are unitary, so a resource element of energy 1 gives a time signal whose noise and signal powers per sample map one to one back onto the grid: noise of variance <code>N0</code> per time sample is noise of variance <code>N0</code> per resource element.</p>
+<p>Windowing is not specified by 3GPP (it is an implementation choice limited by the EVM and emission requirements of TS 38.104/38.101); <a href="#ofdm_modulate"><code>ofdm_modulate</code></a> offers the usual windowed overlap-add (WOLA): each symbol is extended by a cyclic suffix of <code>window</code> samples, both edges are shaped by a raised-cosine ramp, and the suffix overlaps the next symbol's CP.</p>
+<p>Upconversion (Clause 5.4) adds the carrier and a per-symbol phase term <code>exp(j 2 pi f0 (t - t_start - N_CP T_c))</code>; at complex baseband this term is a known constant phase per symbol and is left out (it is removed again at the receiver).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#resource_grid"><code>resource_grid</code></a></td><td>Empty grid (n_ports, n_sc, n_symbols).</td></tr>
+<tr><td><a href="#ofdm_modulate"><code>ofdm_modulate</code></a></td><td>Time signal (n_ports, n_samples) of a grid (n_ports, n_sc, n_symbols) (or 2-D).</td></tr>
+<tr><td><a href="#ofdm_demodulate"><code>ofdm_demodulate</code></a></td><td>Grid (n_rx, n_sc, n_symbols) from a time signal (n_rx, n_samples) (or 1-D).</td></tr>
+<tr><td><a href="#psd"><code>psd</code></a></td><td>Welch power spectral density, Hann window: (freq_hz, psd_db) (centred, normalised so the peak of an OFDM signal's in-band PSD is near 0 dB).</td></tr>
+<tr><td><a href="#papr_ccdf"><code>papr_ccdf</code></a></td><td>CCDF of the peak-to-average power ratio: (levels_db, P(PAPR &gt; level)).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="resource_grid" class="api-h"><span class="k">def</span>resource_grid</h2>
+<div class="api-sig"><b>resource_grid</b>(
+    carrier: Carrier,
+    n_slots: int = 1,
+    n_ports: int = 1,
+    dtype=complex
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ofdm.py#L25">source</a></p>
+<p>Empty grid <code>(n_ports, n_sc, n_symbols)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ofdm_modulate" class="api-h"><span class="k">def</span>ofdm_modulate</h2>
+<div class="api-sig"><b>ofdm_modulate</b>(
+    grid,
+    carrier: Carrier,
+    window: int = 0,
+    first_slot: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ofdm.py#L35">source</a></p>
+<p>Time signal <code>(n_ports, n_samples)</code> of a grid <code>(n_ports, n_sc, n_symbols)</code> (or 2-D).</p>
+<p><code>window</code> is the WOLA ramp length in samples (0 = rectangular, must not exceed the shortest CP). The number of symbols must be a whole number of slots.</p>
+</div>
+<div class="api-obj">
+<h2 id="ofdm_demodulate" class="api-h"><span class="k">def</span>ofdm_demodulate</h2>
+<div class="api-sig"><b>ofdm_demodulate</b>(
+    x,
+    carrier: Carrier,
+    n_slots: int | None = None,
+    cp_fraction: float = 0.75,
+    timing_offset: int = 0,
+    first_slot: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ofdm.py#L77">source</a></p>
+<p>Grid <code>(n_rx, n_sc, n_symbols)</code> from a time signal <code>(n_rx, n_samples)</code> (or 1-D).</p>
+<p>The FFT window of each symbol starts <code>cp_fraction</code> of the way into the cyclic prefix (0 = at its start, 1 = at its end) plus <code>timing_offset</code> samples, and the phase ramp of the early start is removed. Paths delayed by up to <code>cp_fraction * N_CP</code> samples and pre-cursors (band-limiting, early timing) of up to <code>(1 - cp_fraction) * N_CP</code> samples then give exactly one complex gain per resource element. The default 0.75 keeps three quarters of the CP for the delay spread.</p>
+</div>
+<div class="api-obj">
+<h2 id="psd" class="api-h"><span class="k">def</span>psd</h2>
+<div class="api-sig"><b>psd</b>(x, sample_rate: float, nfft: int = 1024, overlap: float = 0.5)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ofdm.py#L116">source</a></p>
+<p>Welch power spectral density, Hann window: <code>(freq_hz, psd_db)</code> (centred, normalised so the peak of an OFDM signal's in-band PSD is near 0 dB).</p>
+</div>
+<div class="api-obj">
+<h2 id="papr_ccdf" class="api-h"><span class="k">def</span>papr_ccdf</h2>
+<div class="api-sig"><b>papr_ccdf</b>(x, carrier: Carrier | None = None, levels_db=None, per_symbol: bool = True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ofdm.py#L132">source</a></p>
+<p>CCDF of the peak-to-average power ratio: <code>(levels_db, P(PAPR &gt; level))</code>.</p>
+<p>With <code>carrier</code> and <code>per_symbol</code> the PAPR is measured per OFDM symbol (useful part).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

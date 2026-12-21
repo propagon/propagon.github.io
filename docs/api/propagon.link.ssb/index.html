@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.link.ssb · Propagon docs</title>
+<meta name="description" content="SS/PBCH blocks, PBCH coding and cell search. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">ssb</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/" aria-current="page">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.link</p>
+<h1>propagon.link.ssb</h1>
+<p class="crumb-mod"><code>from propagon.link import ssb</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py">propagon/link/ssb.py</a></p>
+<p>SS/PBCH blocks, PBCH coding and cell search.</p>
+<ul><li><a href="#pss"><code>pss</code></a>, <a href="#sss"><code>sss</code></a> - the primary and secondary synchronisation signals of TS 38.211 7.4.2.2 and 7.4.2.3 (length-127 m-sequences; N_ID^cell = 3 N_ID^(1) + N_ID^(2));</li><li><a href="#pbch_dmrs"><code>pbch_dmrs</code></a> - the PBCH DM-RS of TS 38.211 7.4.1.4.1, whose sequence carries the 2 or 3 least significant bits of the SS/PBCH block index (and the half frame for L_max = 4);</li><li><a href="#ssb_resources"><code>ssb_resources</code></a>, <a href="#ssb_grid"><code>ssb_grid</code></a> - the 240 x 4 resource grid of an SS/PBCH block (TS 38.211 Table 7.4.3.1-1) with the PSS-to-SSS EPRE ratio of TS 38.213 4.1;</li><li><a href="#mib_encode"><code>mib_encode</code></a>, <a href="#pbch_encode"><code>pbch_encode</code></a>, <a href="#pbch_decode"><code>pbch_decode</code></a> - the BCH transport channel of TS 38.212 7.1 (MIB of TS 38.331, timing bits, payload interleaving, scrambling, CRC24C, polar code with K = 56 and E = 864) and the PBCH scrambling of TS 38.211 7.3.3.1;</li><li><a href="#ssb_candidates"><code>ssb_candidates</code></a>, <a href="#ssb_times"><code>ssb_times</code></a> - the first symbols of the candidate SS/PBCH blocks of a half frame, Cases A to G of TS 38.213 4.1, and their start times;</li><li><a href="#ssb_waveform"><code>ssb_waveform</code></a>, <a href="#cell_search"><code>cell_search</code></a>, <a href="#run_cell_search"><code>run_cell_search</code></a> - a transmitted SS/PBCH block in an OFDM slot, and the receiver that finds it: PSS timing, N_ID^(2) and fractional frequency offset, SSS N_ID^(1), the block index from the PBCH DM-RS, then PBCH decoding.</li></ul>
+<p>The tables (resource positions, candidate positions, the payload interleaver G(j) of TS 38.212 Table 7.1.1-1, the MIB fields) come from the 3GPP Word files through <code>tools/extract_beam_tables.py</code>; the DM-RS positions of Table 7.4.3.1-1 are equation pictures in the Word file and are written out in <a href="#ssb_resources"><code>ssb_resources</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PBCHResult"><code>PBCHResult</code></a></td><td>class · A decoded BCH transport block: crc_ok, the MIB fields, the 10-bit sfn, the half frame bit and the block-index MSBs (L_max = 10, 20, 64) or k_SSB's MSB (other L_max).</td></tr>
+<tr><td><a href="#CellSearchResult"><code>CellSearchResult</code></a></td><td>class · What cell_search found: the cell ID, the start sample of the PSS symbol's useful part, the fractional frequency offset, the DM-RS index i-bar_SSB, the detection metrics and, if decoded, the BCH (PBCHResult).</td></tr>
+<tr><td><a href="#CellSearchStats"><code>CellSearchStats</code></a></td><td>class · Detection rates of run_cell_search per SNR (Es/N0 per resource element of the SSS).</td></tr>
+<tr><td><a href="#pss"><code>pss</code></a></td><td>d_PSS(n) = 1 - 2x(m), m = (n + 43 N_ID^(2)) mod 127 (TS 38.211 7.4.2.2.1).</td></tr>
+<tr><td><a href="#sss"><code>sss</code></a></td><td>d_SSS(n) of TS 38.211 7.4.2.3.1; n_id1 may be an array (result shape + (127,)).</td></tr>
+<tr><td><a href="#cell_id"><code>cell_id</code></a></td><td>N_ID^cell = 3 N_ID^(1) + N_ID^(2).</td></tr>
+<tr><td><a href="#split_cell_id"><code>split_cell_id</code></a></td><td>(N_ID^(1), N_ID^(2)) of a physical cell ID 0..1007.</td></tr>
+<tr><td><a href="#i_ssb_bar"><code>i_ssb_bar</code></a></td><td>The DM-RS index i-bar_SSB: the 2 LSBs of the block index plus 4 n_hf for L_max = 4, the 3 LSBs for L_max &gt; 4 (TS 38.211 7.4.1.4.1).</td></tr>
+<tr><td><a href="#pbch_dmrs_cinit"><code>pbch_dmrs_cinit</code></a></td><td>c_init = 2^11 (i-bar + 1)(floor(N_ID / 4) + 1) + 2^6 (i-bar + 1) + (N_ID mod 4).</td></tr>
+<tr><td><a href="#pbch_dmrs"><code>pbch_dmrs</code></a></td><td>The 144 PBCH DM-RS symbols r(0..143) for DM-RS index i_bar (0..7).</td></tr>
+<tr><td><a href="#ssb_resources"><code>ssb_resources</code></a></td><td>Subcarrier and symbol indices (k, l) within the block of "pss", "sss", "pbch" (data), "dmrs" and "zero" (set to 0), each in mapping order.</td></tr>
+<tr><td><a href="#pbch_scrambling"><code>pbch_scrambling</code></a></td><td>c(i + v M_bit), i = 0..863, with c_init = N_ID^cell (TS 38.211 7.3.3.1).</td></tr>
+<tr><td><a href="#ssb_grid"><code>ssb_grid</code></a></td><td>The 240 x 4 resource grid of one SS/PBCH block.</td></tr>
+<tr><td><a href="#mib_fields"><code>mib_fields</code></a></td><td>The BCCH-BCH-Message bit fields (TS 38.331) in transmission order, with widths.</td></tr>
+<tr><td><a href="#mib_encode"><code>mib_encode</code></a></td><td>The 24 bits of a BCCH-BCH-Message carrying a MIB (unaligned PER, MSB first).</td></tr>
+<tr><td><a href="#mib_decode"><code>mib_decode</code></a></td><td>Fields of a 24-bit BCCH-BCH-Message, named as the arguments of mib_encode (sfn_msb holds the 6 MSBs of the system frame number).</td></tr>
+<tr><td><a href="#pbch_payload"><code>pbch_payload</code></a></td><td>The 32 payload bits a_i after interleaving (TS 38.212 7.1.1), scrambled as in 7.1.2 when n_id_cell is given.</td></tr>
+<tr><td><a href="#pbch_encode"><code>pbch_encode</code></a></td><td>The 864 coded BCH bits of TS 38.212 7.1 (before the PBCH scrambling of TS 38.211).</td></tr>
+<tr><td><a href="#pbch_decode"><code>pbch_decode</code></a></td><td>CA-SCL decoding of BCH LLRs (..., 864), already descrambled with pbch_scrambling.</td></tr>
+<tr><td><a href="#ssb_cases"><code>ssb_cases</code></a></td><td>Cases A to G of TS 38.213 4.1: SCS, first symbols, period and the rules for n.</td></tr>
+<tr><td><a href="#ssb_candidates"><code>ssb_candidates</code></a></td><td>First symbols of the candidate SS/PBCH blocks of a half frame (symbol 0 = first symbol of the first slot), in increasing order; their number is L_max-bar (TS 38.213 4.1).</td></tr>
+<tr><td><a href="#ssb_times"><code>ssb_times</code></a></td><td>Start time (s, from the start of the frame) of every candidate SS/PBCH block.</td></tr>
+<tr><td><a href="#ssb_waveform"><code>ssb_waveform</code></a></td><td>One slot of OFDM signal carrying an SS/PBCH block in symbols first_symbol to first_symbol + 3 and subcarriers k0 to k0 + 239 (default: centred).</td></tr>
+<tr><td><a href="#cell_search"><code>cell_search</code></a></td><td>Find an SS/PBCH block in the received samples y (n_rx, n_samples) or (n_samples,).</td></tr>
+<tr><td><a href="#run_cell_search"><code>run_cell_search</code></a></td><td>Monte Carlo cell search: random cell ID, block index, SFN and MIB, a random start sample within one OFDM symbol and a random frequency offset uniform in +-cfo subcarrier spacings; channel is None (AWGN), a TDL model, or …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PBCHResult" class="api-h"><span class="k">class</span>PBCHResult</h2>
+<div class="api-sig"><b>PBCHResult</b>(
+    crc_ok: np.ndarray,
+    mib_bits: np.ndarray,
+    sfn: np.ndarray,
+    half_frame: np.ndarray,
+    ssb_index_msb: np.ndarray,
+    k_ssb_msb: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L343">source</a></p>
+<p>A decoded BCH transport block: <code>crc_ok</code>, the MIB fields, the 10-bit <code>sfn</code>, the half frame bit and the block-index MSBs (L_max = 10, 20, 64) or k_SSB's MSB (other L_max).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PBCHResult.mib">mib</h3>
+<div class="api-sig"><b>mib</b>(i: int = 0) -&gt; dict</div>
+<p>Fields of the <code>i</code>-th decoded MIB (<a href="#mib_decode"><code>mib_decode</code></a>) plus <code>sfn</code> and <code>half_frame</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CellSearchResult" class="api-h"><span class="k">class</span>CellSearchResult</h2>
+<div class="api-sig"><b>CellSearchResult</b>(
+    n_id_cell: int,
+    n_id1: int,
+    n_id2: int,
+    timing: int,
+    cfo_hz: float,
+    i_bar: int,
+    pss_metric: float,
+    sss_metric: np.ndarray,
+    dmrs_metric: np.ndarray,
+    l_max: int = 8,
+    pbch_llr: np.ndarray | None = None,
+    pbch: PBCHResult | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L491">source</a></p>
+<p>What <a href="#cell_search"><code>cell_search</code></a> found: the cell ID, the start sample of the PSS symbol's useful part, the fractional frequency offset, the DM-RS index i-bar_SSB, the detection metrics and, if decoded, the BCH (<a href="#PBCHResult"><code>PBCHResult</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellSearchResult.ssb_index"><span class="k">property</span>ssb_index</h3>
+<p>The block index: the 2 (L_max = 4) or 3 LSBs from i-bar, and for L_max = 10, 20 and 64 the MSBs from the decoded BCH (when its CRC passed).</p>
+<h3 class="api-m" id="CellSearchResult.half_frame"><span class="k">property</span>half_frame</h3>
+<p>The half frame from i-bar (L_max = 4) or from the decoded BCH, else None.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CellSearchStats" class="api-h"><span class="k">class</span>CellSearchStats</h2>
+<div class="api-sig"><b>CellSearchStats</b>(
+    snr_db: np.ndarray,
+    cell_id: np.ndarray,
+    timing: np.ndarray,
+    ssb_index: np.ndarray,
+    pbch: np.ndarray,
+    success: np.ndarray,
+    cfo_error_hz: np.ndarray,
+    trials: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L666">source</a></p>
+<p>Detection rates of <a href="#run_cell_search"><code>run_cell_search</code></a> per SNR (Es/N0 per resource element of the SSS).</p>
+<p><code>cell_id</code>: N_ID^cell found; <code>timing</code>: PSS timing within half a cyclic prefix of the first path; <code>ssb_index</code>: i-bar right too; <code>pbch</code>: BCH CRC passed with the MIB that was sent; <code>success</code>: all of these.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellSearchStats.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="pss" class="api-h"><span class="k">def</span>pss</h2>
+<div class="api-sig"><b>pss</b>(n_id2: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L78">source</a></p>
+<p>d_PSS(n) = 1 - 2x(m), m = (n + 43 N_ID^(2)) mod 127 (TS 38.211 7.4.2.2.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="sss" class="api-h"><span class="k">def</span>sss</h2>
+<div class="api-sig"><b>sss</b>(n_id1, n_id2: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L87">source</a></p>
+<p>d_SSS(n) of TS 38.211 7.4.2.3.1; <code>n_id1</code> may be an array (result <code>shape + (127,)</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_id" class="api-h"><span class="k">def</span>cell_id</h2>
+<div class="api-sig"><b>cell_id</b>(n_id1: int, n_id2: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L99">source</a></p>
+<p>N_ID^cell = 3 N_ID^(1) + N_ID^(2).</p>
+</div>
+<div class="api-obj">
+<h2 id="split_cell_id" class="api-h"><span class="k">def</span>split_cell_id</h2>
+<div class="api-sig"><b>split_cell_id</b>(n_id_cell: int) -&gt; tuple[int, int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L104">source</a></p>
+<p>(N_ID^(1), N_ID^(2)) of a physical cell ID 0..1007.</p>
+</div>
+<div class="api-obj">
+<h2 id="i_ssb_bar" class="api-h"><span class="k">def</span>i_ssb_bar</h2>
+<div class="api-sig"><b>i_ssb_bar</b>(i_ssb: int, l_max: int = 8, n_hf: int = 0) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L112">source</a></p>
+<p>The DM-RS index i-bar_SSB: the 2 LSBs of the block index plus 4 n_hf for L_max = 4, the 3 LSBs for L_max &gt; 4 (TS 38.211 7.4.1.4.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_dmrs_cinit" class="api-h"><span class="k">def</span>pbch_dmrs_cinit</h2>
+<div class="api-sig"><b>pbch_dmrs_cinit</b>(n_id_cell: int, i_bar: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L118">source</a></p>
+<p>c_init = 2^11 (i-bar + 1)(floor(N_ID / 4) + 1) + 2^6 (i-bar + 1) + (N_ID mod 4).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_dmrs" class="api-h"><span class="k">def</span>pbch_dmrs</h2>
+<div class="api-sig"><b>pbch_dmrs</b>(n_id_cell: int, i_bar: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L124">source</a></p>
+<p>The 144 PBCH DM-RS symbols r(0..143) for DM-RS index <code>i_bar</code> (0..7).</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_resources" class="api-h"><span class="k">def</span>ssb_resources</h2>
+<div class="api-sig"><b>ssb_resources</b>(n_id_cell: int = 0) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L162">source</a></p>
+<p>Subcarrier and symbol indices <code>(k, l)</code> within the block of <code>"pss"</code>, <code>"sss"</code>, <code>"pbch"</code> (data), <code>"dmrs"</code> and <code>"zero"</code> (set to 0), each in mapping order.</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_scrambling" class="api-h"><span class="k">def</span>pbch_scrambling</h2>
+<div class="api-sig"><b>pbch_scrambling</b>(n_id_cell: int, i_ssb: int, l_max: int = 8) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L168">source</a></p>
+<p>c(i + v M_bit), i = 0..863, with c_init = N_ID^cell (TS 38.211 7.3.3.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_grid" class="api-h"><span class="k">def</span>ssb_grid</h2>
+<div class="api-sig"><b>ssb_grid</b>(
+    n_id_cell: int,
+    i_ssb: int = 0,
+    l_max: int = 8,
+    n_hf: int = 0,
+    pbch_bits=None,
+    pss_boost_db: float = 0.0,
+    rng=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L174">source</a></p>
+<p>The 240 x 4 resource grid of one SS/PBCH block.</p>
+<p><code>pbch_bits</code> are the 864 coded BCH bits (<a href="#pbch_encode"><code>pbch_encode</code></a>); without them the PBCH carries random bits. <code>pss_boost_db</code> is the PSS-to-SSS EPRE ratio, 0 or 3 dB in TS 38.213 4.1. SSS, PBCH DM-RS and PBCH have unit energy per resource element.</p>
+</div>
+<div class="api-obj">
+<h2 id="mib_fields" class="api-h"><span class="k">def</span>mib_fields</h2>
+<div class="api-sig"><b>mib_fields</b>() -&gt; list[tuple[str, int]]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L199">source</a></p>
+<p>The BCCH-BCH-Message bit fields (TS 38.331) in transmission order, with widths.</p>
+</div>
+<div class="api-obj">
+<h2 id="mib_encode" class="api-h"><span class="k">def</span>mib_encode</h2>
+<div class="api-sig"><b>mib_encode</b>(
+    sfn: int = 0,
+    scs_common: int = 1,
+    k_ssb: int = 0,
+    dmrs_type_a_position: int = 0,
+    coreset_zero: int = 0,
+    search_space_zero: int = 0,
+    cell_barred: int = 1,
+    intra_freq_reselection: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L212">source</a></p>
+<p>The 24 bits of a BCCH-BCH-Message carrying a MIB (unaligned PER, MSB first).</p>
+<p><code>sfn</code> is the whole 10-bit system frame number: the MIB carries its 6 MSBs (the 4 LSBs travel in the PBCH timing bits); <code>k_ssb</code> is 0..31 and the MIB carries its 4 LSBs. Enumerations are given by value index (<code>cell_barred=1</code> is notBarred).</p>
+</div>
+<div class="api-obj">
+<h2 id="mib_decode" class="api-h"><span class="k">def</span>mib_decode</h2>
+<div class="api-sig"><b>mib_decode</b>(bits) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L234">source</a></p>
+<p>Fields of a 24-bit BCCH-BCH-Message, named as the arguments of <a href="#mib_encode"><code>mib_encode</code></a> (<code>sfn_msb</code> holds the 6 MSBs of the system frame number).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_payload" class="api-h"><span class="k">def</span>pbch_payload</h2>
+<div class="api-sig"><b>pbch_payload</b>(
+    mib_bits,
+    sfn: int,
+    half_frame: int = 0,
+    l_max: int = 8,
+    i_ssb: int = 0,
+    k_ssb: int = 0,
+    pdcch_repetition: int = 0,
+    n_id_cell: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L312">source</a></p>
+<p>The 32 payload bits a_i after interleaving (TS 38.212 7.1.1), scrambled as in 7.1.2 when <code>n_id_cell</code> is given.</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_encode" class="api-h"><span class="k">def</span>pbch_encode</h2>
+<div class="api-sig"><b>pbch_encode</b>(
+    mib_bits,
+    n_id_cell: int,
+    sfn: int,
+    half_frame: int = 0,
+    l_max: int = 8,
+    i_ssb: int = 0,
+    k_ssb: int = 0,
+    pdcch_repetition: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L333">source</a></p>
+<p>The 864 coded BCH bits of TS 38.212 7.1 (before the PBCH scrambling of TS 38.211).</p>
+</div>
+<div class="api-obj">
+<h2 id="pbch_decode" class="api-h"><span class="k">def</span>pbch_decode</h2>
+<div class="api-sig"><b>pbch_decode</b>(llr, n_id_cell: int, l_max: int = 8, list_size: int = 8) -&gt; PBCHResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L363">source</a></p>
+<p>CA-SCL decoding of BCH LLRs (..., 864), already descrambled with <a href="#pbch_scrambling"><code>pbch_scrambling</code></a>.</p>
+<p>The first scrambling is undone after decoding: its offset comes from the 2nd and 3rd LSB of the SFN, which are themselves not scrambled.</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_cases" class="api-h"><span class="k">def</span>ssb_cases</h2>
+<div class="api-sig"><b>ssb_cases</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L422">source</a></p>
+<p>Cases A to G of TS 38.213 4.1: SCS, first symbols, period and the rules for n.</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_candidates" class="api-h"><span class="k">def</span>ssb_candidates</h2>
+<div class="api-sig"><b>ssb_candidates</b>(
+    case: str,
+    fc_ghz: float,
+    shared_spectrum: bool = False,
+    paired: bool = True
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L427">source</a></p>
+<p>First symbols of the candidate SS/PBCH blocks of a half frame (symbol 0 = first symbol of the first slot), in increasing order; their number is L_max-bar (TS 38.213 4.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_times" class="api-h"><span class="k">def</span>ssb_times</h2>
+<div class="api-sig"><b>ssb_times</b>(
+    case: str,
+    fc_ghz: float,
+    shared_spectrum: bool = False,
+    paired: bool = True,
+    half_frame: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L444">source</a></p>
+<p>Start time (s, from the start of the frame) of every candidate SS/PBCH block.</p>
+</div>
+<div class="api-obj">
+<h2 id="ssb_waveform" class="api-h"><span class="k">def</span>ssb_waveform</h2>
+<div class="api-sig"><b>ssb_waveform</b>(
+    n_id_cell: int,
+    scs_khz: float = 30.0,
+    first_symbol: int = 2,
+    i_ssb: int = 0,
+    l_max: int = 8,
+    n_hf: int = 0,
+    pbch_bits=None,
+    pss_boost_db: float = 0.0,
+    carrier: Carrier | None = None,
+    k0: int | None = None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L460">source</a></p>
+<p>One slot of OFDM signal carrying an SS/PBCH block in symbols <code>first_symbol</code> to <code>first_symbol + 3</code> and subcarriers <code>k0</code> to <code>k0 + 239</code> (default: centred).</p>
+<p>The default carrier is 20 resource blocks at <code>scs_khz</code> with a 256-point FFT. Returns <code>(x, carrier, k0)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_search" class="api-h"><span class="k">def</span>cell_search</h2>
+<div class="api-sig"><b>cell_search</b>(
+    y,
+    carrier: Carrier | None = None,
+    k0: int | None = None,
+    l_max: int = 8,
+    n_hf: int | None = None,
+    decode: bool = True,
+    scs_khz: float = 30.0,
+    list_size: int = 8,
+    time_average: bool = True
+) -&gt; CellSearchResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L545">source</a></p>
+<p>Find an SS/PBCH block in the received samples <code>y</code> (n_rx, n_samples) or (n_samples,).</p>
+<ol><li>PSS: correlation with the three time-domain PSS symbols, in two halves combined non-coherently (robust to a frequency offset), summed over receive antennas; the peak gives the timing and N_ID^(2), the phase between the halves the fractional frequency offset, which is then removed.</li><li>SSS: the four symbols are FFT'd; the PSS gives a channel estimate per subcarrier, and the 336 SSS candidates are correlated with it. The largest magnitude wins (a residual frequency offset turns the phase between the two symbols), and the angle of the winner refines the frequency offset.</li><li>PBCH DM-RS: the 8 candidate sequences i-bar are correlated per resource block and combined non-coherently.</li><li>PBCH: least-squares channel estimate on the DM-RS of the found i-bar, smoothed over three DM-RS in frequency and (<code>time_average</code>, for slow channels) averaged over the three symbols, linear interpolation in frequency, MRC over the antennas, QPSK LLRs, descrambling and BCH decoding.</li></ol>
+<p><code>k0</code> is the first subcarrier of the block in the carrier (default: centred). The block must not contain the first symbol of a half subframe (true for every candidate position of TS 38.213 4.1), so its four symbols have the same cyclic prefix. <code>n_hf</code> (for L_max = 4) is the half frame if known; otherwise i-bar covers both half frames.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_cell_search" class="api-h"><span class="k">def</span>run_cell_search</h2>
+<div class="api-sig"><b>run_cell_search</b>(
+    snr_db=(-12, -10, -8, -6, -4, -2, 0),
+    trials: int = 100,
+    scs_khz: float = 30.0,
+    channel=None,
+    n_rx: int = 1,
+    fc: float = 3500000000.0,
+    speed: float = 0.0,
+    cfo: float = 0.0,
+    l_max: int = 8,
+    pss_boost_db: float = 0.0,
+    decode: bool = True,
+    list_size: int = 8,
+    rng=None
+) -&gt; CellSearchStats</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py#L687">source</a></p>
+<p>Monte Carlo cell search: random cell ID, block index, SFN and MIB, a random start sample within one OFDM symbol and a random frequency offset uniform in +-<code>cfo</code> subcarrier spacings; <code>channel</code> is <code>None</code> (AWGN), a <a href="../../api/propagon.cdl/#TDL"><code>TDL</code></a> model, or a callable <code>channel(rng) -&gt; Channel</code> with <code>n_rx</code> receive ports and one transmit port. The BCH of all trials at one SNR is decoded in one batch.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="N_SC_SSB"><td><code>N_SC_SSB</code></td><td><code>240</code></td></tr>
+<tr id="N_SYM_SSB"><td><code>N_SYM_SSB</code></td><td><code>4</code></td></tr>
+<tr id="M_BIT"><td><code>M_BIT</code></td><td><code>864</code></td></tr>
+<tr id="MIB_BITS"><td><code>MIB_BITS</code></td><td><code>24</code></td></tr>
+<tr id="PBCH_A"><td><code>PBCH_A</code></td><td><code>MIB_BITS + 8</code></td></tr>
+<tr id="PBCH_K"><td><code>PBCH_K</code></td><td><code>PBCH_A + 24</code></td></tr>
+<tr id="N_ID1"><td><code>N_ID1</code></td><td><code>336</code></td></tr>
+<tr id="N_ID2"><td><code>N_ID2</code></td><td><code>3</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/ssb.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.srs/"><span>Previous</span>srs</a><a class="next" href="../../api/propagon.link.tables/"><span>Next</span>tables</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#PBCHResult">PBCHResult</a><a href="#CellSearchResult">CellSearchResult</a><a href="#CellSearchStats">CellSearchStats</a><a href="#pss">pss</a><a href="#sss">sss</a><a href="#cell_id">cell_id</a><a href="#split_cell_id">split_cell_id</a><a href="#i_ssb_bar">i_ssb_bar</a><a href="#pbch_dmrs_cinit">pbch_dmrs_cinit</a><a href="#pbch_dmrs">pbch_dmrs</a><a href="#ssb_resources">ssb_resources</a><a href="#pbch_scrambling">pbch_scrambling</a><a href="#ssb_grid">ssb_grid</a><a href="#mib_fields">mib_fields</a><a href="#mib_encode">mib_encode</a><a href="#mib_decode">mib_decode</a><a href="#pbch_payload">pbch_payload</a><a href="#pbch_encode">pbch_encode</a><a href="#pbch_decode">pbch_decode</a><a href="#ssb_cases">ssb_cases</a><a href="#ssb_candidates">ssb_candidates</a><a href="#ssb_times">ssb_times</a><a href="#ssb_waveform">ssb_waveform</a><a href="#cell_search">cell_search</a><a href="#run_cell_search">run_cell_search</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

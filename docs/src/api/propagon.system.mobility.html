@@ -1,0 +1,398 @@
+<p class="crumb-mod"><code>from propagon.system import mobility</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py">propagon/system/mobility.py</a></p>
+<p>Mobility (Propagon System 2.0, module 1): handover, radio-link failure, ping-pong and time-of-stay statistics along user trajectories.</p>
+<p>Users move along trajectories (<a href="#Hotspot"><code>Hotspot</code></a> bounce model, wrap-around <a href="#WrapAround"><code>WrapAround</code></a> straight lines, or a fixed <a href="#Path"><code>Path</code></a>) through a <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a>. Along every trajectory Propagon builds the received signal of each cell every 10 ms: large-scale coupling from a propagation model (<a href="#HetNet36814"><code>HetNet36814</code></a>, the TR 36.814 model 1 used by the TR 36.839 mobility study, with spatially consistent shadowing maps), and frequency-selective fast fading for the strongest cells (tapped delay lines, for example the TS 36.104 ETU profile, with Jakes Doppler spectra, one process per tap and receive antenna). From these the UE takes</p>
+<ul><li>RSRP samples over the central 6 resource blocks (every 40 ms by default), averaged over the 200 ms L1 measurement period, with the RSRP measurement error of TS 36.133, then the layer-3 filter of TS 36.331 / TS 38.331 clause 5.5.3.2 (F_n = (1 - a) F_(n-1) + a M_n, a = 1 / 2^(k/4));</li><li>event A3 (TS 38.331 clause 5.5.4.4: Mn + Ofn + Ocn - Hys &gt; Mp + Ofp + Ocp + Off) with time-to-trigger on the layer-3 results, or event A5;</li><li>radio link monitoring on the wideband SINR (2-branch MRC over the whole band, 10 ms samples linearly averaged over 200 ms for Qout and 100 ms for Qin), N310 / N311 / T310 (TS 38.331 clauses 5.3.10.1-5.3.10.3);</li></ul>
+<p>and the handover runs through the three states of TR 36.839 clause 5.2.1.1: state 1 until the A3 entering condition, state 2 until the handover command (time-to-trigger, then the 50 ms preparation), state 3 during the 40 ms execution. Handover failures follow TR 36.839 Definition 3 (T310 running when the command arrives, a radio link failure in state 2, or a target-cell SINR below Qout at the end of the execution), ping-pongs Definition 5 (A -&gt; B -&gt; A with a time of stay in B below the minimum time of stay, MTS = 1 s) and short times of stay Definition 9.</p>
+<p><a href="#calibrate_36839"><code>calibrate_36839</code></a> rebuilds the TR 36.839 HetNet mobility calibration (hotspot: 5 parameter sets x 4 speeds; large area: HetNet and macro only) and compares the handover-failure, ping-pong, radio-link-failure and short time-of-stay results with the 3GPP company average and range (<a href="#reference_36839"><code>reference_36839</code></a>, from TR 36.839 V11.1.0 and the RAN2 calibration workbooks R2-116122 and R2-121706).</p>
+<p>NR networks: <a href="#NetworkPropagation"><code>NetworkPropagation</code></a> takes the large scale of any <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> (TR 38.901 path loss, spatially consistent LOS state and shadow fading) and <a href="#Beams"><code>Beams</code></a> adds SSB beam sweeping: the cell quality of TS 38.331 clause 5.5.3.3 from the L1-filtered beams, L1-RSRP beam reports and serving-beam switching, and beam failure detection and recovery (TS 38.213 clause 6, TS 38.321 clause 5.17) with radio link failure after a random access problem (TS 38.331 clause 5.3.10.3).</p>
+<p>All channel draws of one user slot are shared by every handover configuration that runs on it (common random numbers), so parameter sets are compared on identical channels.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Handover"><code>Handover</code></a></td><td>class · Handover measurement, triggering and execution parameters.</td></tr>
+<tr><td><a href="#RadioLinkMonitoring"><code>RadioLinkMonitoring</code></a></td><td>class · Radio link monitoring and failure detection (TR 36.839 Table 5.2.1.3.1, TS 38.331 clauses 5.3.10.1-5.3.10.3).</td></tr>
+<tr><td><a href="#Beams"><code>Beams</code></a></td><td>class · SSB beams and beam management of NR cells.</td></tr>
+<tr><td><a href="#HetNet36814"><code>HetNet36814</code></a></td><td>class · Large-scale propagation of the TR 36.839 HetNet mobility study (Table 5.2.3.1): TR 36.814 model 1 path loss for macro and pico cells, 20 dB penetration loss, the TR 36.814 3D macro pattern (15 degree tilt, 15 dBi …</td></tr>
+<tr><td><a href="#NetworkPropagation"><code>NetworkPropagation</code></a></td><td>class · Large-scale propagation of any Network along trajectories: path loss, LOS state, shadow fading and BS antenna gains of link_budget (TR 38.901 for the 38.901 and M.2412 presets) with spatial_consistency=True.</td></tr>
+<tr><td><a href="#Hotspot"><code>Hotspot</code></a></td><td>class · TR 36.839 clause 5.3.1 hotspot mobility: a UE starts uniformly in a circle (radius m around center), moves in a straight line at a random direction and, at the circle, turns back in a direction drawn uniformly within …</td></tr>
+<tr><td><a href="#WrapAround"><code>WrapAround</code></a></td><td>class · TR 36.839 clause 5.4.4 large-area mobility: a UE starts uniformly in the wrap-around area of net and moves in a straight line at a random direction; leaving the area it re-enters from the opposite side (positions are …</td></tr>
+<tr><td><a href="#Path"><code>Path</code></a></td><td>class · A fixed polyline points (m) travelled at constant speed from the first point (the UE stays at the last point once there).</td></tr>
+<tr><td><a href="#TapFading"><code>TapFading</code></a></td><td>class · Frequency-selective Rayleigh fading of one link and its band-averaged power gains.</td></tr>
+<tr><td><a href="#MobilityResult"><code>MobilityResult</code></a></td><td>class · Events of one handover configuration over all user slots.</td></tr>
+<tr><td><a href="#MobilitySimulation"><code>MobilitySimulation</code></a></td><td>class · Users moving through net with one or more handover configurations.</td></tr>
+<tr><td><a href="#Calibration36839"><code>Calibration36839</code></a></td><td>class · Propagon against the TR 36.839 calibration: rows of dicts with the metric, configuration, Propagon's value, the 3GPP average and the company minimum / maximum (and count).</td></tr>
+<tr><td><a href="#pattern_36814"><code>pattern_36814</code></a></td><td>3D sector pattern of TR 36.814 Table A.2.1.1-2 (dB, 0 at boresight): A_H = -min(12 (phi / phi_3dB)^2, A_m), A_V = -min(12 ((theta - theta_etilt) / theta_3dB)^2, SLA_v), A = -min(-(A_H + A_V), A_m); elev_down_deg is the …</td></tr>
+<tr><td><a href="#pathloss_36814"><code>pathloss_36814</code></a></td><td>TR 36.814 model 1 path loss (dB) at 2 GHz; the distance is clamped to the TR 36.814 minimum UE distance (35 m macro, 10 m pico).</td></tr>
+<tr><td><a href="#network_36839"><code>network_36839</code></a></td><td>The TR 36.839 calibration layout (Table 5.2.3.1, clauses 5.3.2 and 5.4.5.1): 19 macro sites x 3 sectors with wrap-around, ISD 500 m, 46 dBm, 2 GHz, 10 MHz, sector boresights towards the neighbouring sites (azimuths 0, …</td></tr>
+<tr><td><a href="#jakes_processes"><code>jakes_processes</code></a></td><td>(n_proc, n) unit-power complex Gaussian processes sampled every dt with the classical Jakes Doppler spectrum (maximum Doppler fd Hz), by spectral synthesis: every FFT bin gets the exact Jakes power folded into it …</td></tr>
+<tr><td><a href="#consolidate_beams"><code>consolidate_beams</code></a></td><td>Cell quality from beam measurements (TS 38.331 clause 5.5.3.3; last axis = beams, dBm): the best beam, or, when n_average &gt; 1 (nrofSS-BlocksToAverage) and abs_thresh_dbm (absThreshSS-BlocksConsolidation) are set and the …</td></tr>
+<tr><td><a href="#reference_36839"><code>reference_36839</code></a></td><td>The TR 36.839 calibration data (data/mobility_36839.json, built by tools/extract_36839_calibration.py from TR 36.839 V11.1.0 and the RAN2 workbooks R2-116122 and R2-121706).</td></tr>
+<tr><td><a href="#calibrate_36839"><code>calibrate_36839</code></a></td><td>Rebuild the TR 36.839 HetNet mobility calibration and compare it with the 3GPP company results.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Handover" class="api-h"><span class="k">class</span>Handover</h2>
+<div class="api-sig"><b>Handover</b>(
+    a3_offset_db: float = 3.0,
+    hysteresis_db: float = 0.0,
+    ttt: float = 0.48,
+    filter_k: int = 4,
+    l3_period: float = 0.04,
+    l1_window: float = 0.2,
+    rsrp_period: float = 0.04,
+    meas_error_db: float = 1.216,
+    preparation: float = 0.05,
+    execution: float = 0.04,
+    error_per_sample: bool = False,
+    cio_db: dict = dict(),
+    event: str = 'A3',
+    a5_thresholds: tuple = (-110.0, -110.0),
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L76">source</a></p>
+<p>Handover measurement, triggering and execution parameters.</p>
+<p><code>a3_offset_db</code> (Off), <code>hysteresis_db</code> (Hys) and <code>ttt</code> (time to trigger, s) define event A3; <code>event="A5"</code> uses <code>a5_thresholds</code> (Thresh1 for the serving cell, Thresh2 for the neighbour, dBm) instead. <code>filter_k</code> is the layer-3 filterCoefficient k. The UE takes an RSRP sample every <code>rsrp_period</code> and averages the samples linearly over the sliding L1 measurement period <code>l1_window</code> (TR 36.839 Table 5.2.4.1: T_Measurement_Period,Intra = 200 ms, the "L1 to L3 period" of Table 5.3.2.1); the layer-3 filter takes this L1 output every <code>l3_period</code> (default: every 40 ms sample) with its weight scaled so that the filter keeps the time characteristics it has at a 200 ms input period, as TS 36.331 / 38.331 clause 5.5.3.2 requires and TR 36.839 clause 5.2.4 notes ("scaling the K value when the sample period is less than 200ms"); <code>l3_period=0.2</code> filters once per measurement period instead. <code>meas_error_db</code> is the standard deviation of the RSRP error at the layer-3 input (TR 36.839 Table 5.2.4.1: 2 dB / (sqrt(2) erfinv(0.9)) = 1.216 dB, independent per cell), added to the samples with sqrt(n) that standard deviation so that the L1 average of n samples meets it; <code>error_per_sample=True</code> gives every sample the 1.216 dB instead (the L1 averaging then reduces it). <code>cio_db</code> maps a cell layer to its cell individual offset (Ocn / Ocp, range extension). <code>preparation</code> and <code>execution</code> are the handover preparation delay and execution time (s).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Handover.filter_a"><span class="k">property</span>filter_a</h3>
+<p>Layer-3 filter weight a at the <code>l3_period</code> input rate: a = 2^(-k/4) for a 200 ms input period; other periods keep the filter's time constant (TS 38.331 clause 5.5.3.2: "adapt the filter such that the time characteristics of the filter are preserved").</p>
+<h3 class="api-m" id="Handover.set_36839"><span class="k">classmethod</span>set_36839</h3>
+<div class="api-sig"><b>set_36839</b>(n: int, **kw) -&gt; 'Handover'</div>
+<p>Calibration parameter set <code>n</code> (1-5) of TR 36.839 Table 5.3.2.1.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RadioLinkMonitoring" class="api-h"><span class="k">class</span>RadioLinkMonitoring</h2>
+<div class="api-sig"><b>RadioLinkMonitoring</b>(
+    q_out_db: float = -8.0,
+    q_in_db: float = -6.0,
+    t310: float = 1.0,
+    n310: int = 1,
+    n311: int = 1,
+    out_window: float = 0.2,
+    in_window: float = 0.1,
+    mts: float = 1.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L148">source</a></p>
+<p>Radio link monitoring and failure detection (TR 36.839 Table 5.2.1.3.1, TS 38.331 clauses 5.3.10.1-5.3.10.3).</p>
+<p>Wideband SINR samples every 10 ms are averaged linearly over <code>out_window</code> (Qout, 200 ms) and <code>in_window</code> (Qin, 100 ms) after every sample; an average below <code>q_out_db</code> is an out-of-sync indication, one above <code>q_in_db</code> an in-sync indication. <code>n310</code> consecutive out-of-sync indications start T310, <code>n311</code> consecutive in-sync indications stop it, and T310 expiry is a radio link failure.</p>
+</div>
+<div class="api-obj">
+<h2 id="Beams" class="api-h"><span class="k">class</span>Beams</h2>
+<div class="api-sig"><b>Beams</b>(
+    n_beams: int = 8,
+    columns: int | None = None,
+    coverage_deg: float = 120.0,
+    angular_spread_deg: float = 5.0,
+    layers: tuple | None = ('macro',),
+    n_average: int = 1,
+    abs_thresh_dbm: float | None = None,
+    report_period: float = 0.04,
+    report_window: float = 0.06,
+    switch_hysteresis_db: float = 3.0,
+    q_out_lr_db: float = -8.0,
+    bfd_period: float = 0.02,
+    bfd_window: float = 0.1,
+    bfi_max_count: int = 3,
+    bfd_timer: int = 3,
+    ra_attempt: float = 0.04,
+    preamble_trans_max: int = 10
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L170">source</a></p>
+<p>SSB beams and beam management of NR cells.</p>
+<p>Each cell of a layer in <code>layers</code> sweeps <code>n_beams</code> SSB beams whose directions split the azimuth range <code>coverage_deg</code> around the boresight evenly; a beam is formed by <code>columns</code> half-wavelength spaced columns (default <code>n_beams</code>), so its gain towards azimuth phi relative to the cell's element pattern is the array factor |AF(phi)|^2 / M (peak M = 10 log10 M dB), averaged over a Gaussian BS-side azimuth spread of <code>angular_spread_deg</code> (multipath arrives from around the line of sight; the default 5 deg is of the order of the cluster ASD of TR 38.901 Table 7.5-6). Interfering cells count at their beam-averaged power (full load, users in every direction) and the fast fading is common to the beams of a cell. Cells of other layers transmit one wide beam (gain 1).</p>
+<p>Measurements follow TS 38.300 clause 9.2.4: every beam is L1 filtered (the <code>l1_window</code> of <a href="#Handover"><code>Handover</code></a>), the cell quality of TS 38.331 clause 5.5.3.3 is the best beam, or, with <code>n_average</code> &gt; 1 (nrofSS-BlocksToAverage) and <code>abs_thresh_dbm</code> (absThreshSS-BlocksConsolidation) set and the best beam above it, the linear average of the up to <code>n_average</code> best beams above the threshold; layer 3 then filters the cell quality.</p>
+<p>Beam management: every <code>report_period</code> the UE reports the L1-RSRP of the serving cell's beams, measured over <code>report_window</code> (TS 38.133 Table 9.5.4.1-1, FR1 without DRX: max(T_Report, ceil(3 P) T_SSB) = 60 ms for 20 ms SSBs), and the gNB switches the serving beam when the best reported beam beats it by <code>switch_hysteresis_db</code> (a gNB choice; the reports carry the RSRP errors of the samples, so a small hysteresis switches back and forth between neighbouring beams).</p>
+<p>Beam failure detection and recovery (TS 38.213 clause 6, TS 38.321 clause 5.17): every <code>bfd_period</code> (the SSB periodicity: max(2 ms, shortest BFD-RS period)) layer 1 indicates a beam failure instance when the serving beam's SINR, averaged over <code>bfd_window</code> (TS 38.133 Table 8.5.2.2-1, FR1 without DRX: max(50 ms, ceil(5 P) T_SSB) = 100 ms), is below <code>q_out_lr_db</code> (Qout,LR, 10 % hypothetical PDCCH BLER as Qout of radio link monitoring). Each indication starts or restarts beamFailureDetectionTimer (<code>bfd_timer</code> indication periods, pbfd) and increments BFI_COUNTER, which is reset when the timer expires or the serving beam (the BFD reference signal) changes; BFI_COUNTER = <code>bfi_max_count</code> (beamFailureInstanceMaxCount) starts random access on the strongest SSB of the serving cell. An attempt takes <code>ra_attempt</code> s (preamble on the next random access occasion and the response window; 40 ms by default) and succeeds when that beam's SINR over the attempt is at least Qout,LR (the UE decodes the response; the uplink is not modelled); the beam then serves the UE. After <code>preamble_trans_max</code> failed attempts MAC indicates a random access problem and the UE declares radio link failure (TS 38.331 clause 5.3.10.3).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Beams.directions">directions</h3>
+<div class="api-sig"><b>directions</b>() -&gt; np.ndarray</div>
+<p>Beam directions (deg from the cell boresight).</p>
+<h3 class="api-m" id="Beams.gains">gains</h3>
+<div class="api-sig"><b>gains</b>(az_off_deg) -&gt; np.ndarray</div>
+<p><code>(..., n_beams)</code> linear beam gains towards the azimuth offsets <code>az_off_deg</code> (deg from the boresight).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="HetNet36814" class="api-h"><span class="k">class</span>HetNet36814</h2>
+<div class="api-sig"><b>HetNet36814</b>(
+    net: Network,
+    seed: int | None = 0,
+    shadow_db: dict | None = None,
+    corr_distance_m: float = 25.0,
+    site_correlation: float = 0.5,
+    penetration_db: float = 20.0,
+    bs_gain_db: dict | None = None,
+    tilt_deg: float = 15.0,
+    n_sinusoids: int = 128,
+    shadowing: bool = True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L300">source</a></p>
+<p>Large-scale propagation of the TR 36.839 HetNet mobility study (Table 5.2.3.1): TR 36.814 model 1 path loss for macro and pico cells, 20 dB penetration loss, the TR 36.814 3D macro pattern (15 degree tilt, 15 dBi including cable loss) and omni picos (5 dBi), 0 dBi UEs, and log-normal shadowing of 8 dB (macro) and 10 dB (pico) with a correlation distance of 25 m (where the correlation is 0.5), correlation 0.5 between sites and 1 between the sectors of a site.</p>
+<p>Shadowing is a spatially consistent map: each site has a 2-D Gaussian field with exponential correlation exp(-d ln 2 / 25 m) in coordinates relative to its nearest wrap-around image, plus a field common to all sites, mixed as sqrt(rho) common + sqrt(1 - rho) site (rho = 0.5).</p>
+<div class="api-meth">
+<h3 class="api-m" id="HetNet36814.coupling_db">coupling_db</h3>
+<div class="api-sig"><b>coupling_db</b>(xy: np.ndarray, h_ue: float = 1.5) -&gt; np.ndarray</div>
+<p>(N, C) coupling gain in dB (negative) at the points <code>xy</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NetworkPropagation" class="api-h"><span class="k">class</span>NetworkPropagation</h2>
+<div class="api-sig"><b>NetworkPropagation</b>(
+    net: Network,
+    seed: int | None = 0,
+    release: int = 19,
+    car_loss_db: float = 0.0,
+    chunk: int = 2048,
+    n_sinusoids: int = 256
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L382">source</a></p>
+<p>Large-scale propagation of any <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> along trajectories: path loss, LOS state, shadow fading and BS antenna gains of <a href="{{docs}}api/propagon.system.budget/#link_budget"><code>link_budget</code></a> (TR 38.901 for the 38.901 and M.2412 presets) with <code>spatial_consistency=True</code>. The LOS state and the shadow fading of every site are 2-D random fields fixed by <code>seed</code> (exponential correlation with the scenario's decorrelation distances), so a point gets the same coupling in every call and the coupling along a trajectory varies smoothly, apart from the LOS / NLOS switches. Users are outdoors; <code>car_loss_db</code> adds a fixed in-car penetration loss (one vehicle for the whole trajectory); <code>n_sinusoids</code> per random field as in <a href="{{docs}}api/propagon.system.budget/#link_budget"><code>link_budget</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NetworkPropagation.coupling_db">coupling_db</h3>
+<div class="api-sig"><b>coupling_db</b>(xy: np.ndarray, h_ue: float = 1.5) -&gt; np.ndarray</div>
+<p>(N, C) coupling gain in dB at the points <code>xy</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Hotspot" class="api-h"><span class="k">class</span>Hotspot</h2>
+<div class="api-sig"><b>Hotspot</b>(center, radius: float = 100.0, spread_deg: float = 45.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L454">source</a></p>
+<p>TR 36.839 clause 5.3.1 hotspot mobility: a UE starts uniformly in a circle (<code>radius</code> m around <code>center</code>), moves in a straight line at a random direction and, at the circle, turns back in a direction drawn uniformly within <code>spread_deg</code> of the inward radius (the "trial" model's +/- 45 degrees).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Hotspot.trajectory">trajectory</h3>
+<div class="api-sig"><b>trajectory</b>(speed: float, n: int, dt: float, rng) -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WrapAround" class="api-h"><span class="k">class</span>WrapAround</h2>
+<div class="api-sig"><b>WrapAround</b>(net: Network)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L496">source</a></p>
+<p>TR 36.839 clause 5.4.4 large-area mobility: a UE starts uniformly in the wrap-around area of <code>net</code> and moves in a straight line at a random direction; leaving the area it re-enters from the opposite side (positions are mapped into the central cluster).</p>
+<div class="api-meth">
+<h3 class="api-m" id="WrapAround.trajectory">trajectory</h3>
+<div class="api-sig"><b>trajectory</b>(speed: float, n: int, dt: float, rng) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="WrapAround.wrap">wrap</h3>
+<div class="api-sig"><b>wrap</b>(xy)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Path" class="api-h"><span class="k">class</span>Path</h2>
+<div class="api-sig"><b>Path</b>(points)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L526">source</a></p>
+<p>A fixed polyline <code>points</code> (m) travelled at constant speed from the first point (the UE stays at the last point once there).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Path.trajectory">trajectory</h3>
+<div class="api-sig"><b>trajectory</b>(speed: float, n: int, dt: float, rng=None) -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TapFading" class="api-h"><span class="k">class</span>TapFading</h2>
+<div class="api-sig"><b>TapFading</b>(
+    profile='ETU',
+    n_rx: int = 2,
+    subcarrier_spacing: float = 15000.0,
+    bands=(72, 600)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L587">source</a></p>
+<p>Frequency-selective Rayleigh fading of one link and its band-averaged power gains.</p>
+<p><code>profile</code> is a <a href="{{docs}}api/propagon.cdl/#TDL"><code>propagon.cdl.TDL</code></a> (or any object with <code>delays</code> (normalised by <code>delay_spread</code>, s) and <code>powers_db</code>) or a TS 36.104 / TR 38.901 profile name (<code>"ETU"</code>, <code>"EVA"</code>, <code>"EPA"</code>). Each tap of each receive antenna is an independent Jakes process. For a band of N subcarriers the mean power gain over the band is g^H M g with M = D R D (D = diag(sqrt(p)), R_lm = mean over the band of exp(-j 2 pi f (tau_l - tau_m))), computed as ||A g||^2 with A = S^(1/2) U^H from the eigen-decomposition M = U S U^H (eigenvalues below 1e-6 of the largest dropped). <code>bands</code> lists the bandwidths in subcarriers (default: the 72 subcarriers of the central 6 RBs used for RSRP and the 600 of 50 RBs used for the wideband SINR).</p>
+<div class="api-meth">
+<h3 class="api-m" id="TapFading.band_gains">band_gains</h3>
+<div class="api-sig"><b>band_gains</b>(n: int, fd: float, dt: float, rng, every=(1, 1), offset=(0, 0)) -&gt; list</div>
+<p>Band-averaged power gains (mean 1), one <code>(n_rx, len(range(offset[b], n, every[b])))</code> array per band, all from the same taps.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MobilityResult" class="api-h"><span class="k">class</span>MobilityResult</h2>
+<div class="api-sig"><b>MobilityResult</b>(
+    name: str,
+    events: list,
+    time_s: float,
+    layers: list,
+    log_types: tuple | None = None,
+    tos: list = list(),
+    traces: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L1288">source</a></p>
+<p>Events of one handover configuration over all user slots.</p>
+<p><code>events</code> are dicts with <code>t</code> (s), <code>ue</code> (slot), <code>kind</code> (<code>"ho"</code> successful handover, <code>"hof"</code> handover failure, <code>"rlf"</code> radio link failure), <code>src</code> / <code>dst</code> cells, <code>state</code> (HOF: <code>"2"</code> or <code>"3"</code>; RLF: <code>"1"</code>, <code>"2"</code> or <code>"2hof"</code>, the RLF after a state-2 handover failure of the large-area model), and for handovers the time of stay in the source cell (<code>tos</code>, s, if the stay began with a handover) and the <code>pingpong</code> flag. <code>time_s</code> is the total UE time; <code>layers</code> the layer of every cell. Rates count the handover types in <code>log_types</code> (<code>None</code>: all), e.g. only macro-pico and pico-macro in the TR 36.839 hotspot.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MobilityResult.ho_type">ho_type</h3>
+<div class="api-sig"><b>ho_type</b>(e) -&gt; str</div>
+
+<h3 class="api-m" id="MobilityResult.n_ho">n_ho</h3>
+<div class="api-sig"><b>n_ho</b>(types=None) -&gt; int</div>
+
+<h3 class="api-m" id="MobilityResult.n_hof">n_hof</h3>
+<div class="api-sig"><b>n_hof</b>(types=None, state=None) -&gt; int</div>
+
+<h3 class="api-m" id="MobilityResult.hof_rate">hof_rate</h3>
+<div class="api-sig"><b>hof_rate</b>(types=None, state=None) -&gt; float</div>
+<p>Handover failure rate in percent (TR 36.839 Definition 4): failures / (failures + successful handovers); <code>state</code> counts the failures of one state only.</p>
+<h3 class="api-m" id="MobilityResult.pingpong_rate">pingpong_rate</h3>
+<div class="api-sig"><b>pingpong_rate</b>(types=None) -&gt; float</div>
+<p>Ping-pongs per successful handover in percent (Definition 6).</p>
+<h3 class="api-m" id="MobilityResult.rlf_per_ue_s">rlf_per_ue_s</h3>
+<div class="api-sig"><b>rlf_per_ue_s</b>(state=None) -&gt; float</div>
+
+<h3 class="api-m" id="MobilityResult.ho_per_ue_s">ho_per_ue_s</h3>
+<div class="api-sig"><b>ho_per_ue_s</b>(types=None) -&gt; float</div>
+
+<h3 class="api-m" id="MobilityResult.hof_per_ue_s">hof_per_ue_s</h3>
+<div class="api-sig"><b>hof_per_ue_s</b>(types=None, state=None) -&gt; float</div>
+
+<h3 class="api-m" id="MobilityResult.short_tos">short_tos</h3>
+<div class="api-sig"><b>short_tos</b>(mts: float = 1.0, types=None) -&gt; int</div>
+
+<h3 class="api-m" id="MobilityResult.short_tos_rate">short_tos_rate</h3>
+<div class="api-sig"><b>short_tos_rate</b>(mts: float = 1.0, types=None) -&gt; float</div>
+<p>Short times of stay (ToS &lt; MTS) per successful handover in percent (TR 36.839 Definition 10).</p>
+<h3 class="api-m" id="MobilityResult.short_tos_per_ue_s">short_tos_per_ue_s</h3>
+<div class="api-sig"><b>short_tos_per_ue_s</b>(mts: float = 1.0, types=None) -&gt; float</div>
+
+<h3 class="api-m" id="MobilityResult.tos_cdf">tos_cdf</h3>
+<div class="api-sig"><b>tos_cdf</b>(layer=None)</div>
+<p>Sorted times of stay (s) of stays that began and ended with a successful handover, optionally in cells of one <code>layer</code>.</p>
+<h3 class="api-m" id="MobilityResult.n_events">n_events</h3>
+<div class="api-sig"><b>n_events</b>(kind: str) -&gt; int</div>
+<p>Number of events of one kind: <code>"ho"</code>, <code>"hof"</code>, <code>"rlf"</code>, and with beams <code>"beam"</code> (serving-beam switch), <code>"bf"</code> (beam failure detected), <code>"bfr"</code> (recovered by random access).</p>
+<h3 class="api-m" id="MobilityResult.beam_switch_per_ue_s">beam_switch_per_ue_s</h3>
+<div class="api-sig"><b>beam_switch_per_ue_s</b>() -&gt; float</div>
+
+<h3 class="api-m" id="MobilityResult.beam_failure_per_ue_s">beam_failure_per_ue_s</h3>
+<div class="api-sig"><b>beam_failure_per_ue_s</b>() -&gt; float</div>
+
+<h3 class="api-m" id="MobilityResult.bfr_success_rate">bfr_success_rate</h3>
+<div class="api-sig"><b>bfr_success_rate</b>() -&gt; float</div>
+<p>Recovered beam failures in % of the detected ones (the others end in a radio link failure, a handover or the end of the slot).</p>
+<h3 class="api-m" id="MobilityResult.rlf_reasons">rlf_reasons</h3>
+<div class="api-sig"><b>rlf_reasons</b>() -&gt; dict</div>
+<p>Radio link failures by cause: <code>"t310"</code> (T310 expiry) and <code>"ra"</code> (random access problem after a failed beam recovery).</p>
+<h3 class="api-m" id="MobilityResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MobilitySimulation" class="api-h"><span class="k">class</span>MobilitySimulation</h2>
+<div class="api-sig"><b>MobilitySimulation</b>(
+    net: Network,
+    handover=None,
+    mobility=None,
+    propagation=None,
+    speed_kmh: float = 30.0,
+    duration: float = 60.0,
+    n_ues: int = 20,
+    rlm: RadioLinkMonitoring | None = None,
+    fading='ETU',
+    n_rx: int = 2,
+    mode: str = 'large-area',
+    log_types=None,
+    tracked: int = 8,
+    track_margin: float = 2.0,
+    ls_spacing: float = 1.0,
+    ue_height: float = 1.5,
+    subcarrier_spacing: float = 15000.0,
+    subcarriers: int | None = None,
+    beams: Beams | None = None,
+    seed: int | None = 0,
+    trace: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L1420">source</a></p>
+<p>Users moving through <code>net</code> with one or more handover configurations.</p>
+<p><code>handover</code>: a <a href="#Handover"><code>Handover</code></a>, a list of them or a dict name -&gt; Handover; every configuration runs on the same channel realisations. <code>mobility</code>: <a href="#Hotspot"><code>Hotspot</code></a>, <a href="#WrapAround"><code>WrapAround</code></a> or <a href="#Path"><code>Path</code></a> (default: wrap-around if the network has it). <code>propagation</code>: an object with <code>coupling_db(xy, h_ue) -&gt; (N, C)</code> (default <a href="#HetNet36814"><code>HetNet36814</code></a> for TR 36.814 networks such as <a href="#network_36839"><code>network_36839</code></a>, otherwise <a href="#NetworkPropagation"><code>NetworkPropagation</code></a>). <code>beams</code>: <a href="#Beams"><code>Beams</code></a> for NR SSB beam sweeping, beam management and beam failure recovery (<code>None</code>: cell-level signals, as in LTE). <code>fading</code>: a <a href="#TapFading"><code>TapFading</code></a>, a profile name (<code>"ETU"</code>, <code>"TDL-C"</code> ...) or <code>None</code> (large scale only). <code>n_ues</code> user slots of <code>duration</code> s each move at <code>speed_kmh</code>. <code>mode="hotspot"</code> removes a UE after any handover failure or radio link failure (a new call starts, TR 36.839 clause 5.3.2); <code>"large-area"</code> keeps it after a state-2 handover failure with T310 running until Qin or radio link failure (clause 5.4.1). Fast fading is simulated for the <code>tracked</code> strongest cells of each trajectory (the other cells count at their mean power); the large scale is evaluated every <code>ls_spacing</code> m and interpolated.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MobilitySimulation.run">run</h3>
+<div class="api-sig"><b>run</b>()</div>
+<p>Simulate every user slot; returns a <a href="#MobilityResult"><code>MobilityResult</code></a> (one configuration) or a dict name -&gt; result.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Calibration36839" class="api-h"><span class="k">class</span>Calibration36839</h2>
+<div class="api-sig"><b>Calibration36839</b>(case: str, rows: list, results: dict, info: dict = dict())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L1563">source</a></p>
+<p>Propagon against the TR 36.839 calibration: <code>rows</code> of dicts with the metric, configuration, Propagon's value, the 3GPP average and the company minimum / maximum (and count).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Calibration36839.within_range">within_range</h3>
+<div class="api-sig"><b>within_range</b>(metric: str | None = None) -&gt; float</div>
+<p>Share of rows (with company data; one metric or all) where Propagon lies within the company range.</p>
+<h3 class="api-m" id="Calibration36839.table">table</h3>
+<div class="api-sig"><b>table</b>() -&gt; str</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="pattern_36814" class="api-h"><span class="k">def</span>pattern_36814</h2>
+<div class="api-sig"><b>pattern_36814</b>(
+    az_off_deg,
+    elev_down_deg,
+    tilt_deg: float = 15.0,
+    phi_3db: float = 70.0,
+    a_m: float = 25.0,
+    theta_3db: float = 10.0,
+    sla_v: float = 20.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L276">source</a></p>
+<p>3D sector pattern of TR 36.814 Table A.2.1.1-2 (dB, 0 at boresight): A_H = -min(12 (phi / phi_3dB)^2, A_m), A_V = -min(12 ((theta - theta_etilt) / theta_3dB)^2, SLA_v), A = -min(-(A_H + A_V), A_m); <code>elev_down_deg</code> is the angle below the horizon.</p>
+</div>
+<div class="api-obj">
+<h2 id="pathloss_36814" class="api-h"><span class="k">def</span>pathloss_36814</h2>
+<div class="api-sig"><b>pathloss_36814</b>(d_m, layer: str = 'macro', min_distance_m: float | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L292">source</a></p>
+<p>TR 36.814 model 1 path loss (dB) at 2 GHz; the distance is clamped to the TR 36.814 minimum UE distance (35 m macro, 10 m pico).</p>
+</div>
+<div class="api-obj">
+<h2 id="network_36839" class="api-h"><span class="k">def</span>network_36839</h2>
+<div class="api-sig"><b>network_36839</b>(case: str = 'hotspot', isd: float = 500.0) -&gt; Network</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L420">source</a></p>
+<p>The TR 36.839 calibration layout (Table 5.2.3.1, clauses 5.3.2 and 5.4.5.1): 19 macro sites x 3 sectors with wrap-around, ISD 500 m, 46 dBm, 2 GHz, 10 MHz, sector boresights towards the neighbouring sites (azimuths 0, 120, 240 degrees), 32 m antennas; picos (30 dBm, omni, 10 m) at 0.5 ISD on the boresight of macro cell 0 (<code>"hotspot"</code>) or of every macro cell (<code>"large-area"</code>: the midpoint of every site border, 57 picos, one per macro cell on average), or none (<code>"macro-only"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="jakes_processes" class="api-h"><span class="k">def</span>jakes_processes</h2>
+<div class="api-sig"><b>jakes_processes</b>(n_proc: int, n: int, fd: float, dt: float, rng) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L570">source</a></p>
+<p><code>(n_proc, n)</code> unit-power complex Gaussian processes sampled every <code>dt</code> with the classical Jakes Doppler spectrum (maximum Doppler <code>fd</code> Hz), by spectral synthesis: every FFT bin gets the exact Jakes power folded into it (sampling below 2 fd aliases the spectrum, as it should), so the process has the J0(2 pi fd tau) autocorrelation at the sample lags (up to the circular wrap of the FFT length) without any clipping. Single precision (complex64).</p>
+</div>
+<div class="api-obj">
+<h2 id="consolidate_beams" class="api-h"><span class="k">def</span>consolidate_beams</h2>
+<div class="api-sig"><b>consolidate_beams</b>(
+    l1: np.ndarray,
+    n_average: int = 1,
+    abs_thresh_dbm: float | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L834">source</a></p>
+<p>Cell quality from beam measurements (TS 38.331 clause 5.5.3.3; last axis = beams, dBm): the best beam, or, when <code>n_average</code> &gt; 1 (nrofSS-BlocksToAverage) and <code>abs_thresh_dbm</code> (absThreshSS-BlocksConsolidation) are set and the best beam is above the threshold, the linear average of the up to <code>n_average</code> best beams above the threshold.</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_36839" class="api-h"><span class="k">def</span>reference_36839</h2>
+<div class="api-sig"><b>reference_36839</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L1539">source</a></p>
+<p>The TR 36.839 calibration data (<code>data/mobility_36839.json</code>, built by <code>tools/extract_36839_calibration.py</code> from TR 36.839 V11.1.0 and the RAN2 workbooks R2-116122 and R2-121706).</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_36839" class="api-h"><span class="k">def</span>calibrate_36839</h2>
+<div class="api-sig"><b>calibrate_36839</b>(
+    case: str = 'hotspot',
+    sets=(1, 2, 3, 4, 5),
+    speeds=(3, 30, 60, 120),
+    n_ues: int = 40,
+    duration: float | dict = 120.0,
+    seed: int = 0,
+    fading='ETU',
+    **kw
+) -&gt; Calibration36839</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mobility.py#L1588">source</a></p>
+<p>Rebuild the TR 36.839 HetNet mobility calibration and compare it with the 3GPP company results.</p>
+<p><code>case="hotspot"</code> (clause 5.3: one pico at 0.5 ISD on the boresight of a macro cell, UEs bouncing in a 200 m circle around it, removed after any failure, macro-macro handovers simulated but not counted): handover failure rate (overall, state 2, state 3), ping-pong rate and RLFs per UE per second for every set of Table 5.3.2.1 and every speed. <code>case="large-area"</code> or <code>"macro-only"</code> (clause 5.4.5: 57 picos at the site-border midpoints or none, wrap-around straight lines, 30 km/h, set 3): handover failure rate per handover type, successful handovers per UE per second, short time-of-stay rate and RLFs per UE per second. <code>duration</code> may map a speed to the slot duration (s).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="DT"><td><code>DT</code></td><td><code>0.01</code></td></tr>
+<tr id="SPEED_OF_LIGHT"><td><code>SPEED_OF_LIGHT</code></td><td><code>299792458.0</code></td></tr>
+<tr id="LAYERS_36839"><td><code>LAYERS_36839</code></td><td><code>('macro', 'pico')</code></td></tr>
+<tr id="PATHLOSS_36814"><td><code>PATHLOSS_36814</code></td><td><code>{'macro': (128.1, 37.6), 'pico': (140.7, 36.7)}</code></td></tr>
+<tr id="SPEEDS_36839"><td><code>SPEEDS_36839</code></td><td><code>(3, 30, 60, 120)</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

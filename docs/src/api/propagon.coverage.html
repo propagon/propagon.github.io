@@ -1,0 +1,189 @@
+<p class="crumb-mod"><code>from propagon import coverage</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py">propagon/coverage.py</a></p>
+<p>Coverage maps and site planning (2.0, module 4).</p>
+<p>Coverage, best-server, SINR, delay-spread and angular-spread maps for any number of base-station sites (sectors), computed either with the ray tracer on a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> or with 3GPP path-loss formulas (with line of sight taken from the map when a scene is given). Greedy site selection picks base stations from candidate positions to reach a coverage or SINR target.</p>
+<blockquote><p>sites = Site.tri_sector([0, 0, 30], power_dbm=46, antenna=pg.AntennaArray(element="3gpp")) cov = coverage_map(sites, x, y, fc=3.5e9, scene=scene, method="raytrace") cov.sinr_db, cov.best_server, cov.coverage(rx_dbm=-100), cov.summary() plan = plan_sites(roof_candidates(scene), x, y, n_sites=4, scene=scene)</p></blockquote>
+<p>Received power is the total power of the carrier at an isotropic receive antenna (path gain + transmit antenna gain + transmit power); SINR uses the thermal noise <code>-174 dBm/Hz + 10 log10(bandwidth) + noise figure</code> and treats every other site on the same carrier as a full-load interferer.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Site"><code>Site</code></a></td><td>class · One transmitter (a cell or sector).</td></tr>
+<tr><td><a href="#CoverageMap"><code>CoverageMap</code></a></td><td>class · Maps for S sites on the grid x (nx,) by y (ny,).</td></tr>
+<tr><td><a href="#SitePlan"><code>SitePlan</code></a></td><td>class · Result of plan_sites: chosen candidate indices in order, the objective after each pick, and the coverage map of the chosen sites.</td></tr>
+<tr><td><a href="#roof_candidates"><code>roof_candidates</code></a></td><td>Candidate base-station positions: the centroid of every roof at least min_height metres high, mast metres above it (tallest first).</td></tr>
+<tr><td><a href="#grid_candidates"><code>grid_candidates</code></a></td><td>Candidate positions on a regular grid at height z, outside buildings.</td></tr>
+<tr><td><a href="#noise_dbm"><code>noise_dbm</code></a></td><td>Thermal noise power in dBm: -174 dBm/Hz + 10 log10(B) + NF.</td></tr>
+<tr><td><a href="#coverage_map"><code>coverage_map</code></a></td><td>Coverage maps for sites (a Site, a list of them, or an (S, 3) array of positions with isotropic 46 dBm transmitters).</td></tr>
+<tr><td><a href="#plan_sites"><code>plan_sites</code></a></td><td>Greedy base-station placement.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Site" class="api-h"><span class="k">class</span>Site</h2>
+<div class="api-sig"><b>Site</b>(
+    position: np.ndarray,
+    power_dbm: float = 46.0,
+    antenna: AntennaArray | None = None,
+    azimuth_deg: float = 0.0,
+    downtilt_deg: float = 0.0,
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L36">source</a></p>
+<p>One transmitter (a cell or sector).</p>
+<p><code>position</code> (x, y, z) in scene metres (z above the flat ground, or above the terrain with <code>coverage_map(..., heights="terrain")</code>). <code>antenna</code> is an <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> (<code>None</code>: isotropic); its boresight points to <code>azimuth_deg</code> (TR 38.901 bearing: degrees from east, counter-clockwise) and <code>downtilt_deg</code> below the horizon.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Site.tri_sector"><span class="k">classmethod</span>tri_sector</h3>
+<div class="api-sig"><b>tri_sector</b>(
+    position,
+    power_dbm: float = 46.0,
+    antenna: AntennaArray | None = None,
+    downtilt_deg: float = 6.0,
+    azimuth0_deg: float = 30.0,
+    name: str = 'site'
+)</div>
+<p>Three sectors 120 degrees apart (default antenna: the TR 38.901 Table 7.3-1 element, 65 degree beamwidth, 8 dBi).</p>
+<h3 class="api-m" id="Site.antenna_gain_db">antenna_gain_db</h3>
+<div class="api-sig"><b>antenna_gain_db</b>(directions, fc: float = 3500000000.0) -&gt; np.ndarray</div>
+<p>Transmit antenna gain (dBi) towards unit <code>directions</code> (..., 3); <code>fc</code> sets the element spacing of arrays without a carrier.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CoverageMap" class="api-h"><span class="k">class</span>CoverageMap</h2>
+<div class="api-sig"><b>CoverageMap</b>(
+    x: np.ndarray,
+    y: np.ndarray,
+    z: float,
+    fc: float,
+    sites: list,
+    gain_db: np.ndarray,
+    los: np.ndarray,
+    delay_spread: np.ndarray,
+    angular_spread: np.ndarray,
+    bandwidth: float = 20000000.0,
+    noise_figure_db: float = 7.0,
+    method: str = '',
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L119">source</a></p>
+<p>Maps for <code>S</code> sites on the grid <code>x</code> (nx,) by <code>y</code> (ny,).</p>
+<p><code>gain_db (S, ny, nx)</code>: path gain including the transmit antenna (NaN inside buildings, <code>-inf</code> without a path). <code>los</code>, <code>delay_spread</code> (s) and <code>angular_spread</code> (deg, azimuth of arrival) per site.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CoverageMap.n_sites"><span class="k">property</span>n_sites</h3>
+
+<h3 class="api-m" id="CoverageMap.indoor"><span class="k">property</span>indoor</h3>
+
+<h3 class="api-m" id="CoverageMap.rx_dbm"><span class="k">property</span>rx_dbm</h3>
+<p>Received power (dBm) from every site <code>(S, ny, nx)</code>.</p>
+<h3 class="api-m" id="CoverageMap.noise_dbm"><span class="k">property</span>noise_dbm</h3>
+
+<h3 class="api-m" id="CoverageMap.best_server"><span class="k">property</span>best_server</h3>
+<p>Index of the strongest site (-1 indoors or without signal).</p>
+<h3 class="api-m" id="CoverageMap.best_rx_dbm"><span class="k">property</span>best_rx_dbm</h3>
+<p>Received power of the best server (dBm; NaN indoors).</p>
+<h3 class="api-m" id="CoverageMap.sinr_db"><span class="k">property</span>sinr_db</h3>
+<p>SINR of the best server with all other sites interfering (dB).</p>
+<h3 class="api-m" id="CoverageMap.spectral_efficiency">spectral_efficiency</h3>
+<div class="api-sig"><b>spectral_efficiency</b>(max_bps_hz: float = 7.4, alpha: float = 0.6) -&gt; np.ndarray</div>
+<p>Attenuated Shannon bound <code>min(alpha log2(1 + SINR), max)</code> (bit/s/Hz).</p>
+<h3 class="api-m" id="CoverageMap.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>(rx_dbm: float | None = None, sinr_db: float | None = None) -&gt; float</div>
+<p>Share of outdoor grid points with best-server power &gt;= <code>rx_dbm</code> and/or SINR &gt;= <code>sinr_db</code>.</p>
+<h3 class="api-m" id="CoverageMap.subset">subset</h3>
+<div class="api-sig"><b>subset</b>(idx) -&gt; 'CoverageMap'</div>
+<p>The same maps for a subset of sites.</p>
+<h3 class="api-m" id="CoverageMap.serving">serving</h3>
+<div class="api-sig"><b>serving</b>(what: str) -&gt; np.ndarray</div>
+<p><code>delay_spread</code>, <code>angular_spread</code> or <code>los</code> of the best server.</p>
+<h3 class="api-m" id="CoverageMap.summary">summary</h3>
+<div class="api-sig"><b>summary</b>(rx_dbm: float = -100.0, sinr_db: float = 0.0) -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SitePlan" class="api-h"><span class="k">class</span>SitePlan</h2>
+<div class="api-sig"><b>SitePlan</b>(
+    selected: list,
+    history: list,
+    objective: str,
+    coverage: CoverageMap,
+    candidates: CoverageMap
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L369">source</a></p>
+<p>Result of <a href="#plan_sites"><code>plan_sites</code></a>: chosen candidate indices in order, the objective after each pick, and the coverage map of the chosen sites.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SitePlan.sites"><span class="k">property</span>sites</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="roof_candidates" class="api-h"><span class="k">def</span>roof_candidates</h2>
+<div class="api-sig"><b>roof_candidates</b>(
+    scene,
+    min_height: float = 10.0,
+    mast: float = 3.0,
+    max_sites: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L76">source</a></p>
+<p>Candidate base-station positions: the centroid of every roof at least <code>min_height</code> metres high, <code>mast</code> metres above it (tallest first).</p>
+</div>
+<div class="api-obj">
+<h2 id="grid_candidates" class="api-h"><span class="k">def</span>grid_candidates</h2>
+<div class="api-sig"><b>grid_candidates</b>(x, y, z: float, scene=None, spacing: float | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L90">source</a></p>
+<p>Candidate positions on a regular grid at height <code>z</code>, outside buildings.</p>
+</div>
+<div class="api-obj">
+<h2 id="noise_dbm" class="api-h"><span class="k">def</span>noise_dbm</h2>
+<div class="api-sig"><b>noise_dbm</b>(bandwidth: float, noise_figure_db: float = 7.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L113">source</a></p>
+<p>Thermal noise power in dBm: -174 dBm/Hz + 10 log10(B) + NF.</p>
+</div>
+<div class="api-obj">
+<h2 id="coverage_map" class="api-h"><span class="k">def</span>coverage_map</h2>
+<div class="api-sig"><b>coverage_map</b>(
+    sites,
+    x,
+    y,
+    z: float = 1.5,
+    fc: float = 3500000000.0,
+    scene=None,
+    method: str = 'raytrace',
+    tracer=None,
+    scenario='UMa',
+    bandwidth: float = 20000000.0,
+    noise_figure_db: float = 7.0,
+    tx_pol: str = 'V',
+    heights: str = 'absolute',
+    seed: int = 0,
+    hybrid=None,
+    **tracer_kw
+) -&gt; CoverageMap</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L261">source</a></p>
+<p>Coverage maps for <code>sites</code> (a <a href="#Site"><code>Site</code></a>, a list of them, or an <code>(S, 3)</code> array of positions with isotropic 46 dBm transmitters).</p>
+<p><code>method</code>:</p>
+<ul><li><code>"raytrace"</code> - <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> on <code>scene</code> (or <code>tracer</code>; extra keywords go to the ray tracer). Sites at the same position share one trace; each path is weighted with the sector antenna gain towards its departure direction.</li><li><code>"hybrid"</code> - the ray tracer plus the stochastic clusters of TR 38.901 Clause 8 (<a href="{{docs}}api/propagon.hybrid/#HybridModel"><code>HybridModel</code></a>; pass one as <code>hybrid=</code> or a dict of its arguments, default scenario <code>scenario</code>).</li><li><code>"3gpp"</code> - the path-loss formulas of <code>scenario</code> (TR 38.901 by default, UMa) for the median loss. LOS comes from the map (ray cast) when <code>scene</code> is given, otherwise from a random draw with the scenario's LOS probability. Delay and angular spreads are not computed (NaN).</li></ul>
+<p><code>heights="terrain"</code> puts site heights above the terrain of <code>scene</code>; the receivers are always <code>z</code> above the ground or terrain.</p>
+</div>
+<div class="api-obj">
+<h2 id="plan_sites" class="api-h"><span class="k">def</span>plan_sites</h2>
+<div class="api-sig"><b>plan_sites</b>(
+    candidates,
+    x,
+    y,
+    n_sites: int = 3,
+    z: float = 1.5,
+    fc: float = 3500000000.0,
+    scene=None,
+    method: str = 'raytrace',
+    objective: str = 'coverage',
+    rx_dbm: float = -100.0,
+    sinr_db: float = 0.0,
+    existing=(),
+    candidate_map: CoverageMap | None = None,
+    **kw
+) -&gt; SitePlan</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L394">source</a></p>
+<p>Greedy base-station placement.</p>
+<p><code>candidates</code>: <a href="#Site"><code>Site</code></a> objects or <code>(K, 3)</code> positions (isotropic, 46 dBm). At each step the candidate that raises <code>objective</code> most is added: <code>"coverage"</code> (share of points with best-server power &gt;= <code>rx_dbm</code>), <code>"sinr"</code> (share with SINR &gt;= <code>sinr_db</code>, interference from every chosen site) or <code>"rate"</code> (mean spectral efficiency). <code>existing</code> sites are always on. For coverage the greedy choice is within <code>1 - 1/e</code> of the best set (the objective is submodular). The candidate maps are computed once (or pass <code>candidate_map</code>); other keywords go to <a href="#coverage_map"><code>coverage_map</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

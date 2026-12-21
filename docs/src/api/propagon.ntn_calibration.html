@@ -1,0 +1,79 @@
+<p class="crumb-mod"><code>from propagon import ntn_calibration</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py">propagon/ntn_calibration.py</a></p>
+<p>TR 38.821 Sec. 6.1.1 NTN system-level calibration (single satellite, DL).</p>
+<p>A satellite with a 19-beam layout on the UV plane (hexagonal beam grid with the adjacent beam spacing of Table 6.1.1.1-6, central beam at nadir for LEO or at 45 deg elevation for GEO), wrapped by two (frequency reuse 1) or four (reuse &gt; 1) extra tiers of interfering beams. Every beam uses the circular aperture pattern of TR 38.811 Sec. 6.4.1 with the aperture and maximum gain of satellite parameter set 1 or 2 (Tables 6.1.1.1-1/-2) and the same EIRP density. Users are dropped uniformly in the hexagonal (Voronoi) cells of the inner 19 beams, attach to the strongest beam, and see interference from all other beams that share their frequency band (and polarization for reuse option 3). Path loss is free space plus TR 38.811 gaseous absorption at the user's elevation (clear sky, LOS, no scintillation, as Table 6.1.1.1-5).</p>
+<p>Metrics (DL): coupling loss (antenna port to antenna port, positive dB), geometry SIR and geometry SINR. <a href="#reference"><code>reference</code></a> returns the company averages of Table 6.1.1.2-1 at 5/50/95 %.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NTNCalibrationResult"><code>NTNCalibrationResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The TR 38.811 calibration results bundled with Propagon (a dictionary read from JSON).</td></tr>
+<tr><td><a href="#reference"><code>reference</code></a></td><td>Company-average 5/50/95 % values of Table 6.1.1.2-1 (link="dl") or 6.1.1.2-2 ("ul") for calibration case case (1-30); metrics coupling_loss, sir, sinr.</td></tr>
+<tr><td><a href="#hex_grid"><code>hex_grid</code></a></td><td>Integer axial coordinates (i, j) of a hexagonal grid with n_tiers rings around the centre (1 + 3 n (n + 1) points), centre first.</td></tr>
+<tr><td><a href="#beam_colors"><code>beam_colors</code></a></td><td>Frequency/polarization colour of each beam: 1 (all equal), 3 (the three-colour hexagonal pattern) or 4 (two frequencies x two polarizations, reuse option 3).</td></tr>
+<tr><td><a href="#aperture_gain"><code>aperture_gain</code></a></td><td>TR 38.811 eq. 6.4.1: Gmax * 4 |J1(ka sin t) / (ka sin t)|^2 in dBi.</td></tr>
+<tr><td><a href="#run_ntn_calibration"><code>run_ntn_calibration</code></a></td><td>Run TR 38.821 DL calibration case case (Table 6.1.1.1-9).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NTNCalibrationResult" class="api-h"><span class="k">class</span>NTNCalibrationResult</h2>
+<div class="api-sig"><b>NTNCalibrationResult</b>(
+    case: int,
+    coupling_loss: np.ndarray,
+    sir: np.ndarray,
+    sinr: np.ndarray,
+    elevation: np.ndarray,
+    beam: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L80">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NTNCalibrationResult.percentiles">percentiles</h3>
+<div class="api-sig"><b>percentiles</b>(metric, q=(5, 50, 95))</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L35">source</a></p>
+<p>The TR 38.811 calibration results bundled with Propagon (a dictionary read from JSON).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference" class="api-h"><span class="k">def</span>reference</h2>
+<div class="api-sig"><b>reference</b>(case: int, metric: str = 'coupling_loss', link: str = 'dl')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L40">source</a></p>
+<p>Company-average 5/50/95 % values of Table 6.1.1.2-1 (<code>link="dl"</code>) or 6.1.1.2-2 (<code>"ul"</code>) for calibration case <code>case</code> (1-30); metrics <code>coupling_loss</code>, <code>sir</code>, <code>sinr</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="hex_grid" class="api-h"><span class="k">def</span>hex_grid</h2>
+<div class="api-sig"><b>hex_grid</b>(n_tiers: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L47">source</a></p>
+<p>Integer axial coordinates (i, j) of a hexagonal grid with <code>n_tiers</code> rings around the centre (1 + 3 n (n + 1) points), centre first.</p>
+</div>
+<div class="api-obj">
+<h2 id="beam_colors" class="api-h"><span class="k">def</span>beam_colors</h2>
+<div class="api-sig"><b>beam_colors</b>(ij: np.ndarray, reuse: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L56">source</a></p>
+<p>Frequency/polarization colour of each beam: 1 (all equal), 3 (the three-colour hexagonal pattern) or 4 (two frequencies x two polarizations, reuse option 3).</p>
+</div>
+<div class="api-obj">
+<h2 id="aperture_gain" class="api-h"><span class="k">def</span>aperture_gain</h2>
+<div class="api-sig"><b>aperture_gain</b>(cos_offset, aperture_m, fc_hz, max_gain_dbi)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L70">source</a></p>
+<p>TR 38.811 eq. 6.4.1: Gmax * 4 |J1(ka sin t) / (ka sin t)|^2 in dBi.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_ntn_calibration" class="api-h"><span class="k">def</span>run_ntn_calibration</h2>
+<div class="api-sig"><b>run_ntn_calibration</b>(
+    case: int = 6,
+    ue_per_beam: int = 200,
+    seed: int = 0,
+    gaseous: bool = True
+) -&gt; NTNCalibrationResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn_calibration.py#L108">source</a></p>
+<p>Run TR 38.821 DL calibration case <code>case</code> (Table 6.1.1.1-9).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="DATA"><td><code>DATA</code></td><td><code>Path(__file__).parent / 'data' / 'calibration_38821.json'</code></td></tr>
+<tr id="BOLTZMANN_DBW"><td><code>BOLTZMANN_DBW</code></td><td><code>-228.6</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

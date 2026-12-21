@@ -1,0 +1,212 @@
+<p class="crumb-mod"><code>from propagon.system import traffic</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py">propagon/system/traffic.py</a></p>
+<p>Traffic models (Propagon System 1.0, module 2).</p>
+<p>Packet arrivals for system-level simulation, from the 3GPP evaluation methodologies:</p>
+<ul><li><a href="#FullBuffer"><code>FullBuffer</code></a> - every user always has data.</li><li><a href="#FTPModel1"><code>FTPModel1</code></a> - TR 36.814 Table A.2.1.3.1-1: users arrive by a Poisson process (<code>rate</code> per cell and second) and download one file of 2 Mbytes (0.5 Mbytes optional).</li><li><a href="#FTPModel2"><code>FTPModel2</code></a> - TR 36.814 Table A.2.1.3.1-2: a fixed number of users, each reading for an exponential time (mean 5 s) after a download ends, then requesting the next 0.5 Mbyte file (closed loop: <a href="#FTPModel2.next_arrival"><code>FTPModel2.next_arrival</code></a>).</li><li><a href="#FTPModel3"><code>FTPModel3</code></a> - TR 36.872 / TR 36.889 tables: FTP model 2 except that the files of each user arrive by a Poisson process with rate <code>rate</code> per user and second (0.5 Mbytes).</li><li><a href="#XRTraffic"><code>XRTraffic</code></a> - TR 38.838 V17.0.0 Clause 5.1.1 single-stream DL video model with the VR / AR (Table 5.3.1-1) and CG (Table 5.4.1-1) parameters: one packet per frame at <code>fps</code> with truncated-Gaussian size (mean R x 1e6 / F / 8 bytes, STD 10.5 %, range 50-150 %, or the optional 3 % / 91-109 %), truncated-Gaussian jitter (STD 2 ms in [-4, 4] ms), a random per-user offset, the dual-eye-buffer option (Table 5.1.1.5-1) and the packet delay budget (10 ms VR/AR, 15 ms CG).</li><li><a href="#PeriodicTraffic"><code>PeriodicTraffic</code></a> - fixed-size periodic packets, for example the XR UL pose/control stream (Table 5.2-1: 100 bytes every 4 ms, PDB 10 ms) or the audio/data stream of multi-stream option 2 (Table 5.1.2.2-1).</li></ul>
+<p><code>model.arrivals(n_ues, duration, seed)</code> returns a <a href="#Packets"><code>Packets</code></a> table sorted by time. Packet sizes are in bits, times and delay budgets in seconds.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Packets"><code>Packets</code></a></td><td>class · Packet arrivals: user index, arrival time (s), size (bits), packet delay budget (s, inf when none), flow index and direction.</td></tr>
+<tr><td><a href="#TrafficModel"><code>TrafficModel</code></a></td><td>class · Base class of the traffic models: arrivals draws the packets of n_ues users over duration seconds.</td></tr>
+<tr><td><a href="#FullBuffer"><code>FullBuffer</code></a></td><td>class · Every user always has data to send (no arrivals).</td></tr>
+<tr><td><a href="#FTPModel1"><code>FTPModel1</code></a></td><td>class · TR 36.814 Table A.2.1.3.1-1: Poisson user arrivals at rate per cell and second, each downloading one file of file_bytes (2 Mbytes; 0.5 optional).</td></tr>
+<tr><td><a href="#FTPModel2"><code>FTPModel2</code></a></td><td>class · TR 36.814 Table A.2.1.3.1-2: K users per cell (all dropped users), files of file_bytes (0.5 Mbytes); after each download a user reads for an exponential time with mean reading_s (5 s) and then requests the next file.</td></tr>
+<tr><td><a href="#FTPModel3"><code>FTPModel3</code></a></td><td>class · TR 36.872 / TR 36.889 FTP model 3: files of file_bytes (0.5 Mbytes) arrive for every user by a Poisson process of rate files per second; the transfer time counts from the arrival in the queue.</td></tr>
+<tr><td><a href="#XRTraffic"><code>XRTraffic</code></a></td><td>class · TR 38.838 single-stream DL XR video (Clause 5.1.1).</td></tr>
+<tr><td><a href="#PeriodicTraffic"><code>PeriodicTraffic</code></a></td><td>class · Fixed-size packets every period_ms with a random offset per user: PeriodicTraffic.pose_ul() (TR 38.838 Table 5.2-1) or PeriodicTraffic.audio(rate_mbps) (Table 5.1.2.2-1).</td></tr>
+<tr><td><a href="#truncated_normal"><code>truncated_normal</code></a></td><td>Gaussian samples truncated to [lo, hi] (rejection sampling).</td></tr>
+<tr><td><a href="#mixed_arrivals"><code>mixed_arrivals</code></a></td><td>Arrivals of several models together. groups: per model an array of user indices (default: every model for every user).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Packets" class="api-h"><span class="k">class</span>Packets</h2>
+<div class="api-sig"><b>Packets</b>(
+    ue: np.ndarray,
+    t: np.ndarray,
+    bits: np.ndarray,
+    pdb: np.ndarray,
+    flow: np.ndarray,
+    names: list = list(),
+    direction: str = 'DL',
+    flow_dir: list | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L55">source</a></p>
+<p>Packet arrivals: user index, arrival time (s), size (bits), packet delay budget (s, <code>inf</code> when none), flow index and direction. <code>names</code> and <code>flow_dir</code> give each flow's name and link direction (<code>"DL"</code> or <code>"UL"</code>); <code>direction</code> is the common direction of all flows, or <code>"mixed"</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Packets.empty"><span class="k">classmethod</span>empty</h3>
+<div class="api-sig"><b>empty</b>(names=None, direction='DL')</div>
+
+<h3 class="api-m" id="Packets.sort">sort</h3>
+<div class="api-sig"><b>sort</b>() -&gt; 'Packets'</div>
+
+<h3 class="api-m" id="Packets.only">only</h3>
+<div class="api-sig"><b>only</b>(direction: str) -&gt; 'Packets'</div>
+<p>The packets of the flows in one link direction (<code>"DL"</code> / <code>"UL"</code>).</p>
+<h3 class="api-m" id="Packets.concat"><span class="k">static</span>concat</h3>
+<div class="api-sig"><b>concat</b>(parts) -&gt; 'Packets'</div>
+
+<h3 class="api-m" id="Packets.offered_bps">offered_bps</h3>
+<div class="api-sig"><b>offered_bps</b>(duration: float, n_ues: int | None = None) -&gt; float</div>
+<p>Mean offered rate (bit/s), per user when <code>n_ues</code> is given.</p>
+<h3 class="api-m" id="Packets.summary">summary</h3>
+<div class="api-sig"><b>summary</b>(duration: float) -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TrafficModel" class="api-h"><span class="k">class</span>TrafficModel</h2>
+<div class="api-sig"><b>TrafficModel</b>(...)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L125">source</a></p>
+<p>Base class of the traffic models: <code>arrivals</code> draws the packets of <code>n_ues</code> users over <code>duration</code> seconds.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TrafficModel.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues: int, duration: float, seed: int | None = 0, rng=None, **kw) -&gt; Packets</div>
+
+<h3 class="api-m" id="TrafficModel.offered_bps_per_ue">offered_bps_per_ue</h3>
+<div class="api-sig"><b>offered_bps_per_ue</b>() -&gt; float</div>
+<p>Mean offered rate per user (bit/s), where it is defined.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FullBuffer" class="api-h"><span class="k">class</span>FullBuffer</h2>
+<div class="api-sig"><b>FullBuffer</b>()</div>
+<p class="api-bases">Bases: <a href="#TrafficModel"><code>TrafficModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L140">source</a></p>
+<p>Every user always has data to send (no arrivals).</p>
+<div class="api-meth">
+<h3 class="api-m" id="FullBuffer.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues, duration, seed=0, rng=None, **kw)</div>
+
+<h3 class="api-m" id="FullBuffer.offered_bps_per_ue">offered_bps_per_ue</h3>
+<div class="api-sig"><b>offered_bps_per_ue</b>()</div>
+<p>Mean offered rate per user (bit/s), where it is defined.</p>
+<p class="api-inh">Description from <a href="#TrafficModel.offered_bps_per_ue"><code>TrafficModel.offered_bps_per_ue</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FTPModel1" class="api-h"><span class="k">class</span>FTPModel1</h2>
+<div class="api-sig"><b>FTPModel1</b>(rate: float = 0.5, file_bytes: float = 2000000.0)</div>
+<p class="api-bases">Bases: <a href="#TrafficModel"><code>TrafficModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L153">source</a></p>
+<p>TR 36.814 Table A.2.1.3.1-1: Poisson user arrivals at <code>rate</code> per cell and second, each downloading one file of <code>file_bytes</code> (2 Mbytes; 0.5 optional). In a fixed drop, an arriving user is one of the dropped users chosen at random (keep the drop large compared with the number of simultaneously active users).</p>
+<div class="api-meth">
+<h3 class="api-m" id="FTPModel1.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues, duration, seed=0, rng=None, n_cells: int = 1, **kw)</div>
+
+<h3 class="api-m" id="FTPModel1.offered_bps_per_cell">offered_bps_per_cell</h3>
+<div class="api-sig"><b>offered_bps_per_cell</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FTPModel2" class="api-h"><span class="k">class</span>FTPModel2</h2>
+<div class="api-sig"><b>FTPModel2</b>(file_bytes: float = 500000.0, reading_s: float = 5.0)</div>
+<p class="api-bases">Bases: <a href="#TrafficModel"><code>TrafficModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L176">source</a></p>
+<p>TR 36.814 Table A.2.1.3.1-2: <code>K</code> users per cell (all dropped users), files of <code>file_bytes</code> (0.5 Mbytes); after each download a user reads for an exponential time with mean <code>reading_s</code> (5 s) and then requests the next file. <code>arrivals</code> gives the first request of every user; the simulator calls <code>next_arrival</code> when a download completes.</p>
+<div class="api-meth">
+<h3 class="api-m" id="FTPModel2.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues, duration, seed=0, rng=None, **kw)</div>
+
+<h3 class="api-m" id="FTPModel2.next_arrival">next_arrival</h3>
+<div class="api-sig"><b>next_arrival</b>(t_done: float, rng) -&gt; float</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FTPModel3" class="api-h"><span class="k">class</span>FTPModel3</h2>
+<div class="api-sig"><b>FTPModel3</b>(rate: float = 1.0, file_bytes: float = 500000.0)</div>
+<p class="api-bases">Bases: <a href="#TrafficModel"><code>TrafficModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L200">source</a></p>
+<p>TR 36.872 / TR 36.889 FTP model 3: files of <code>file_bytes</code> (0.5 Mbytes) arrive for every user by a Poisson process of <code>rate</code> files per second; the transfer time counts from the arrival in the queue.</p>
+<div class="api-meth">
+<h3 class="api-m" id="FTPModel3.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues, duration, seed=0, rng=None, **kw)</div>
+
+<h3 class="api-m" id="FTPModel3.offered_bps_per_ue">offered_bps_per_ue</h3>
+<div class="api-sig"><b>offered_bps_per_ue</b>()</div>
+<p>Mean offered rate per user (bit/s), where it is defined.</p>
+<p class="api-inh">Description from <a href="#TrafficModel.offered_bps_per_ue"><code>TrafficModel.offered_bps_per_ue</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="XRTraffic" class="api-h"><span class="k">class</span>XRTraffic</h2>
+<div class="api-sig"><b>XRTraffic</b>(
+    app: str = 'VR',
+    rate_mbps: float | None = None,
+    fps: float | None = None,
+    pdb_ms: float | None = None,
+    size_model: str = 'baseline',
+    jitter: str | None = 'baseline',
+    dual_eye: bool = False,
+    success_rate: float = 0.99
+)</div>
+<p class="api-bases">Bases: <a href="#TrafficModel"><code>TrafficModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L229">source</a></p>
+<p>TR 38.838 single-stream DL XR video (Clause 5.1.1).</p>
+<p><code>app</code>: <code>"VR"</code>, <code>"AR"</code> or <code>"CG"</code> (sets the default data rate, frame rate and PDB); <code>rate_mbps</code>, <code>fps</code>, <code>pdb_ms</code> override them. <code>size_model</code>: <code>"baseline"</code> (STD 10.5 %, 50-150 % of the mean) or <code>"optional"</code> (3 %, 91-109 %; dual eye: 4 %, 88-112 %). <code>jitter</code>: <code>"baseline"</code> (STD 2 ms in [-4, 4] ms), <code>"optional"</code> ([-5, 5] ms) or <code>None</code>. <code>dual_eye</code>: separate left / right eye packets (twice the frame rate, half the size). <code>success_rate</code>: packet success requirement X (99 %).</p>
+<div class="api-meth">
+<h3 class="api-m" id="XRTraffic.packet_rate"><span class="k">property</span>packet_rate</h3>
+
+<h3 class="api-m" id="XRTraffic.mean_bytes"><span class="k">property</span>mean_bytes</h3>
+<p>M = R x 1e6 / F / 8 (Table 5.1.1.1-1), or / (2F) for dual eye buffer.</p>
+<h3 class="api-m" id="XRTraffic.size_params">size_params</h3>
+<div class="api-sig"><b>size_params</b>()</div>
+
+<h3 class="api-m" id="XRTraffic.jitter_params">jitter_params</h3>
+<div class="api-sig"><b>jitter_params</b>()</div>
+
+<h3 class="api-m" id="XRTraffic.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues, duration, seed=0, rng=None, **kw)</div>
+
+<h3 class="api-m" id="XRTraffic.offered_bps_per_ue">offered_bps_per_ue</h3>
+<div class="api-sig"><b>offered_bps_per_ue</b>()</div>
+<p>Mean offered rate per user (bit/s), where it is defined.</p>
+<p class="api-inh">Description from <a href="#TrafficModel.offered_bps_per_ue"><code>TrafficModel.offered_bps_per_ue</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PeriodicTraffic" class="api-h"><span class="k">class</span>PeriodicTraffic</h2>
+<div class="api-sig"><b>PeriodicTraffic</b>(
+    period_ms: float = 4.0,
+    size_bytes: float = 100.0,
+    pdb_ms: float = 10.0,
+    direction: str = 'UL',
+    name: str = 'periodic'
+)</div>
+<p class="api-bases">Bases: <a href="#TrafficModel"><code>TrafficModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L298">source</a></p>
+<p>Fixed-size packets every <code>period_ms</code> with a random offset per user: <code>PeriodicTraffic.pose_ul()</code> (TR 38.838 Table 5.2-1) or <code>PeriodicTraffic.audio(rate_mbps)</code> (Table 5.1.2.2-1).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PeriodicTraffic.pose_ul"><span class="k">classmethod</span>pose_ul</h3>
+<div class="api-sig"><b>pose_ul</b>()</div>
+
+<h3 class="api-m" id="PeriodicTraffic.audio"><span class="k">classmethod</span>audio</h3>
+<div class="api-sig"><b>audio</b>(rate_mbps: float = 0.756)</div>
+
+<h3 class="api-m" id="PeriodicTraffic.arrivals">arrivals</h3>
+<div class="api-sig"><b>arrivals</b>(n_ues, duration, seed=0, rng=None, **kw)</div>
+
+<h3 class="api-m" id="PeriodicTraffic.offered_bps_per_ue">offered_bps_per_ue</h3>
+<div class="api-sig"><b>offered_bps_per_ue</b>()</div>
+<p>Mean offered rate per user (bit/s), where it is defined.</p>
+<p class="api-inh">Description from <a href="#TrafficModel.offered_bps_per_ue"><code>TrafficModel.offered_bps_per_ue</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="truncated_normal" class="api-h"><span class="k">def</span>truncated_normal</h2>
+<div class="api-sig"><b>truncated_normal</b>(rng, mean, std, lo, hi, size)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L40">source</a></p>
+<p>Gaussian samples truncated to [lo, hi] (rejection sampling).</p>
+</div>
+<div class="api-obj">
+<h2 id="mixed_arrivals" class="api-h"><span class="k">def</span>mixed_arrivals</h2>
+<div class="api-sig"><b>mixed_arrivals</b>(
+    models,
+    n_ues: int,
+    duration: float,
+    seed: int | None = 0,
+    groups=None,
+    **kw
+) -&gt; Packets</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/traffic.py#L332">source</a></p>
+<p>Arrivals of several models together. <code>groups</code>: per model an array of user indices (default: every model for every user).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="MBYTE"><td><code>MBYTE</code></td><td><code>1000000.0 * 8.0</code></td></tr>
+<tr id="XR_APPS"><td><code>XR_APPS</code></td><td><code>{'VR': dict(rate_mbps=(30.0, 45.0), fps=60.0, pdb_ms=10.0), 'AR': dict(rate_mbps=(30.0,...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

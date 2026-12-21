@@ -1,0 +1,40 @@
+<p class="lead-s">Random payloads are encoded exactly as TS 38.212 specifies, sent as QPSK through white Gaussian noise and decoded. Each curve is set against two limits: the finite-length bound (the normal approximation of Polyanskiy, Poor and Verd&uacute;, the best block error rate any code of the same size could reach) and the capacity limit (the SNR below which no code of this rate works, however long).
+      <ul>
+        <li><b>LDPC (data):</b> a transport block of k bits gets its CRC, is split into code blocks, LDPC-encoded with base graph 1 or 2 and rate-matched to k/R bits (Clauses 7.2, 5.2.2, 5.3.2, 5.4.2), then decoded by layered belief propagation and by normalised min-sum.</li>
+        <li><b>Polar, DCI (downlink control):</b> k bits with CRC-24 and RNTI scrambling, interleaved, polar-encoded and rate-matched to the 108 &times; L bits of aggregation level L (Clause 7.3), decoded by successive cancellation and by CRC-aided list decoding.</li>
+        <li><b>Polar, UCI (uplink control):</b> k bits with CRC-6 or CRC-11, parity-check bits and the triangular interleaver (Clause 6.3.1.2).</li>
+        <li><b>Reed-Muller, UCI of 3 to 11 bits:</b> the (32, k) block code of Clause 5.3.3.3, decoded by maximum likelihood.</li>
+      </ul>
+      The second chart shows how each code is built: the LDPC base graph rows in use, the role of every polar bit index against its reliability, or the Reed-Muller basis.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon import link as L
+
+qm, R = L.mcs(15, "qam64")                          # TS 38.214 Table 5.1.3.1-1: 16QAM, 616/1024
+A = L.transport_block_size(qm, R, n_prb=51, n_symb=12, n_dmrs_prb=12)   # TS 38.214 5.1.3.2
+G = 51 * 132 * qm                                   # coded bits that fit the allocation
+f = L.sch_encode(L.random_bits(A, rng=1), R, G, qm, rv=0)   # CRC, segmentation, LDPC, rate matching
+n0 = L.snr_to_n0(9.0)
+llr = L.demodulate(L.awgn(L.modulate(f, "16qam"), n0=n0, rng=2), "16qam", n0)
+res = L.sch_decode(llr, A, R, qm, rv=0)             # res.tb_ok, res.bits; buffer=res.buffer for HARQ
+
+d = L.dci_encode(L.random_bits(40, rng=3), E=216, rnti=0x4601)        # polar, CRC24C + RNTI
+bits, ok = L.dci_decode(L.demodulate(L.awgn(L.modulate(d, "qpsk"), n0=n0, rng=4), "qpsk", n0),
+                  A=40, rnti=0x4601, list_size=8)             # CRC-aided list decoding
+r = L.run_coded(L.Carrier(bandwidth_mhz=20, scs_khz=30), 15, "qam64", [6, 8, 10],
+          n_blocks=100, target_errors=10)    # BLER, throughput per SNR</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>CRC.</strong> <code>crc_attach</code>, <code>crc_check</code>, <code>crc_parity</code> for CRC24A, B, C, CRC16, CRC11 and CRC6 (TS 38.212 Clause 5.1), any length and batch.</li>
+  <li><strong>LDPC.</strong> <code>ldpc_segmentation</code>, <code>ldpc_encode</code> (both base graphs, all 51 lifting sizes), <code>ldpc_decode</code> (layered; exact belief propagation or normalised, offset and plain min-sum; early stopping per block), <code>ldpc_rate_match</code> and <code>ldpc_rate_recover</code> (redundancy versions, limited buffer, filler bits, bit interleaving, soft combining).</li>
+  <li><strong>Polar.</strong> <code>polar_code</code> (mother code length, information, frozen and parity-check bits, interleavers, puncturing, shortening, repetition), <code>polar_encode</code>, <code>polar_rate_match</code>, <code>polar_rate_recover</code>, <code>polar_decode</code> (CRC-aided successive-cancellation list decoding, any list size).</li>
+  <li><strong>Control.</strong> <code>dci_encode</code> and <code>dci_decode</code> (RNTI-scrambled CRC, blind detection), <code>uci_encode</code> and <code>uci_decode</code> (polar for 12 bits and more, repetition, simplex and Reed-Muller codes with maximum-likelihood decoding for 1 to 11 bits).</li>
+  <li><strong>Shared channel.</strong> <code>mcs</code>, <code>mcs_table</code>, <code>transport_block_size</code>, <code>tbs_lbrm</code>, <code>sch_encode</code>, <code>sch_decode</code>; <code>run_coded</code> for a whole coded link over any Propagon channel.</li>
+  <li><strong>Checks.</strong> CRCs equal long division and catalogue values; every lifting size gives codewords; the layered decoder equals a per-check reference; LDPC and DCI block error rates sit within 1.3 to 1.5 dB of the finite-length bound and never beat it; successive-cancellation decoding follows density evolution (Gaussian approximation) for punctured, shortened and repeated polar codes; all 10,170 transport block sizes segment cleanly.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#coding">NR codes against the best possible code</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/02_coding.py"><code>examples/link/02_coding.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.crc/"><code>propagon.link.crc</code></a>, <a href="../api/propagon.link.ldpc/"><code>propagon.link.ldpc</code></a>, <a href="../api/propagon.link.polar/"><code>propagon.link.polar</code></a>, <a href="../api/propagon.link.sch/"><code>propagon.link.sch</code></a>, <a href="../api/propagon.link.control/"><code>propagon.link.control</code></a>, <a href="../api/propagon.link.tables/"><code>propagon.link.tables</code></a></li>
+</ul>

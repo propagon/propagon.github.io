@@ -1,0 +1,84 @@
+<p class="crumb-mod"><code>from propagon.link import interleaving</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py">propagon/link/interleaving.py</a></p>
+<p>Interleavers: random, row-column and the LTE turbo (QPP) interleaver.</p>
+<ul><li><a href="#Interleaver"><code>Interleaver</code></a> - a fixed permutation applied on one axis, with its inverse;</li><li><a href="#random_interleaver"><code>random_interleaver</code></a> - a seeded uniform random permutation (optionally a new one for every block, see <a href="#random_permutations"><code>random_permutations</code></a>);</li><li><a href="#row_column_interleaver"><code>row_column_interleaver</code></a> - write row by row into a table with <code>depth</code> columns, read column by column (the classic block interleaver);</li><li><a href="#qpp_interleaver"><code>qpp_interleaver</code></a> - the quadratic permutation polynomial interleaver of the LTE turbo code, <code>Pi(i) = (f1 i + f2 i^2) mod K</code>, with f1, f2 from 3GPP TS 36.212 V19.3.0 Table 5.1.3-3 (188 block sizes, K = 40 ... 6144).</li></ul>
+<p>A permutation <code>perm</code> maps input to output as <code>out[..., i] = x[..., perm[i]]</code>: the interleaved sequence reads the input at <code>perm</code>.  <a href="#Interleaver.deinterleave"><code>Interleaver.deinterleave</code></a> undoes it exactly, also for LLRs.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Interleaver"><code>Interleaver</code></a></td><td>class · A fixed permutation perm of length n: interleave(x)[..., i] = x[..., perm[i]].</td></tr>
+<tr><td><a href="#random_interleaver"><code>random_interleaver</code></a></td><td>Uniform random permutation of length n from numpy.random.default_rng(seed).</td></tr>
+<tr><td><a href="#random_permutations"><code>random_permutations</code></a></td><td>batch independent random permutations (batch, n): one interleaver per block.</td></tr>
+<tr><td><a href="#interleave_batch"><code>interleave_batch</code></a></td><td>Apply one permutation per block: out[b, i] = x[b, perms[b, i]].</td></tr>
+<tr><td><a href="#deinterleave_batch"><code>deinterleave_batch</code></a></td><td>Inverse of interleave_batch.</td></tr>
+<tr><td><a href="#row_column_interleaver"><code>row_column_interleaver</code></a></td><td>Write n symbols row by row into rows of depth columns, read column by column.</td></tr>
+<tr><td><a href="#qpp_parameters"><code>qpp_parameters</code></a></td><td>(f1, f2) of TS 36.212 Table 5.1.3-3 for turbo block size K.</td></tr>
+<tr><td><a href="#lte_turbo_block_sizes"><code>lte_turbo_block_sizes</code></a></td><td>The 188 turbo block sizes K of TS 36.212 Table 5.1.3-3 (40 ... 6144).</td></tr>
+<tr><td><a href="#qpp_interleaver"><code>qpp_interleaver</code></a></td><td>LTE turbo internal interleaver (TS 36.212 5.1.3.2.3): c'_i = c_Pi(i).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Interleaver" class="api-h"><span class="k">class</span>Interleaver</h2>
+<div class="api-sig"><b>Interleaver</b>(perm: np.ndarray)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L24">source</a></p>
+<p>A fixed permutation <code>perm</code> of length <code>n</code>: <code>interleave(x)[..., i] = x[..., perm[i]]</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Interleaver.n"><span class="k">property</span>n</h3>
+
+<h3 class="api-m" id="Interleaver.inverse"><span class="k">property</span>inverse</h3>
+
+<h3 class="api-m" id="Interleaver.interleave">interleave</h3>
+<div class="api-sig"><b>interleave</b>(x, axis: int = -1)</div>
+
+<h3 class="api-m" id="Interleaver.deinterleave">deinterleave</h3>
+<div class="api-sig"><b>deinterleave</b>(x, axis: int = -1)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="random_interleaver" class="api-h"><span class="k">def</span>random_interleaver</h2>
+<div class="api-sig"><b>random_interleaver</b>(n: int, seed: int = 0) -&gt; Interleaver</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L48">source</a></p>
+<p>Uniform random permutation of length <code>n</code> from <code>numpy.random.default_rng(seed)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="random_permutations" class="api-h"><span class="k">def</span>random_permutations</h2>
+<div class="api-sig"><b>random_permutations</b>(n: int, batch: int, rng=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L53">source</a></p>
+<p><code>batch</code> independent random permutations (batch, n): one interleaver per block.</p>
+</div>
+<div class="api-obj">
+<h2 id="interleave_batch" class="api-h"><span class="k">def</span>interleave_batch</h2>
+<div class="api-sig"><b>interleave_batch</b>(x, perms)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L59">source</a></p>
+<p>Apply one permutation per block: <code>out[b, i] = x[b, perms[b, i]]</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="deinterleave_batch" class="api-h"><span class="k">def</span>deinterleave_batch</h2>
+<div class="api-sig"><b>deinterleave_batch</b>(x, perms)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L64">source</a></p>
+<p>Inverse of <a href="#interleave_batch"><code>interleave_batch</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="row_column_interleaver" class="api-h"><span class="k">def</span>row_column_interleaver</h2>
+<div class="api-sig"><b>row_column_interleaver</b>(n: int, depth: int) -&gt; Interleaver</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L72">source</a></p>
+<p>Write <code>n</code> symbols row by row into rows of <code>depth</code> columns, read column by column.</p>
+<p>The last row may be incomplete; its empty cells are skipped when reading.  Neighbouring inputs end up about <code>ceil(n / depth)</code> apart, which spreads burst errors.</p>
+</div>
+<div class="api-obj">
+<h2 id="qpp_parameters" class="api-h"><span class="k">def</span>qpp_parameters</h2>
+<div class="api-sig"><b>qpp_parameters</b>(K: int) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L87">source</a></p>
+<p>(f1, f2) of TS 36.212 Table 5.1.3-3 for turbo block size <code>K</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="lte_turbo_block_sizes" class="api-h"><span class="k">def</span>lte_turbo_block_sizes</h2>
+<div class="api-sig"><b>lte_turbo_block_sizes</b>() -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L95">source</a></p>
+<p>The 188 turbo block sizes K of TS 36.212 Table 5.1.3-3 (40 ... 6144).</p>
+</div>
+<div class="api-obj">
+<h2 id="qpp_interleaver" class="api-h"><span class="k">def</span>qpp_interleaver</h2>
+<div class="api-sig"><b>qpp_interleaver</b>(K: int) -&gt; Interleaver</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/interleaving.py#L100">source</a></p>
+<p>LTE turbo internal interleaver (TS 36.212 5.1.3.2.3): <code>c'_i = c_Pi(i)</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

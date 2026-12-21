@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.link.ntn · Propagon docs</title>
+<meta name="description" content="Non-terrestrial links (Link 3.0 module 4): satellite PUSCH, pre-compensation and TS 38.108. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">ntn</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/" aria-current="page">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.link</p>
+<h1>propagon.link.ntn</h1>
+<p class="crumb-mod"><code>from propagon.link import ntn</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py">propagon/link/ntn.py</a></p>
+<p>Non-terrestrial links (Link 3.0 module 4): satellite PUSCH, pre-compensation and TS 38.108.</p>
+<p>A satellite link differs from a terrestrial one in three ways that reach the physical layer: the satellite moves at about 7.5 km/s (low Earth orbit), so the Doppler shift is tens of kHz and changes by hundreds of Hz per second; the path is hundreds to thousands of km long, so the round trip takes milliseconds (LEO) to half a second (GEO); and the link budget is tight, so transport blocks are repeated over several slots.  NR handles the first two at the user equipment, which knows its own position (GNSS) and the satellite's (ephemeris) and pre-compensates the Doppler shift and the delay of the service link (TS 38.300 16.14); the satellite access node then sees a residual frequency error and a residual Doppler spread.</p>
+<ul><li><b>TS 38.108 PUSCH requirements</b> (<a href="#pusch_requirements"><code>pusch_requirements</code></a>, <a href="#frc"><code>frc</code></a>, <a href="#ntn_channel"><code>ntn_channel</code></a>, <a href="#run"><code>run</code></a>, <a href="#validate"><code>validate</code></a>): the conducted performance requirements of a satellite access node (SAN) in FR1-NTN, clause 8.2 of TS 38.108 V20.0.0 (extracted by <code>tools/extract_38108_pusch_tables.py</code> into <code>data/ts38108_pusch.json</code>): PUSCH with HARQ (8.2.1, 70 % of the maximum throughput), PUSCH repetition type A over two slots (8.2.4, residual BLER 1 %) and PUSCH with DM-RS bundling over four or eight slots (8.2.5, 70 %), on the NTN-TDLA100-200 and NTN-TDLC5-200 channels of Annex D.  They run on the HARQ simulator of <a href="../../api/propagon.link.conformance/"><code>propagon.link.conformance</code></a>, with slot aggregation and joint estimation over the bundle (<a href="../../api/propagon.link.estimation/#estimate_bundle"><code>estimate_bundle</code></a>).</li><li><b>The service link along a pass</b> (<a href="#service_link"><code>service_link</code></a>): delay, Doppler shift and Doppler rate of a satellite on a circular orbit over a user, from <a href="../../api/propagon.ntn/#satellite_pass"><code>propagon.ntn.satellite_pass</code></a>.</li><li><b>Pre-compensation</b> (<a href="#precompensate"><code>precompensate</code></a>): what the user equipment's GNSS and ephemeris errors, its update interval and its own motion leave of the Doppler shift and the delay.</li><li><b>HARQ over a long round trip</b> (<a href="#harq_round_trip"><code>harq_round_trip</code></a>): the round-trip time, the HARQ processes a continuous transmission needs, and the share of slots a user can fill with 16 or 32 processes (or with HARQ feedback disabled).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NTNRequirement"><code>NTNRequirement</code></a></td><td>class · One row of TS 38.108 Tables 8.2.1.2-1 to -4, 8.2.4.2-1 to -4 or 8.2.5.2-1 to -4.</td></tr>
+<tr><td><a href="#NTNValidation"><code>NTNValidation</code></a></td><td>class · A ValidationResult for a TS 38.108 requirement: throughput_at_requirement holds the residual BLER for the repetition requirements.</td></tr>
+<tr><td><a href="#ServiceLink"><code>ServiceLink</code></a></td><td>class · The service link (user to satellite) along a pass, sampled at times (s, 0 at the closest approach): elevation, distance, its rate and acceleration; the delay, Doppler shift and Doppler rate of an uplink carrier fc …</td></tr>
+<tr><td><a href="#Precompensation"><code>Precompensation</code></a></td><td>class · What the user equipment's Doppler and timing pre-compensation leaves along a pass: residual_cfo_hz (the uplink carrier's offset at the satellite) and residual_timing_s (the error of the timing advance, i.e.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The extracted TS 38.108 tables (requirements, FRCs, delay profiles, channels, N_RB).</td></tr>
+<tr><td><a href="#frc"><code>frc</code></a></td><td>The FR1-NTN PUSCH FRC name of TS 38.108 Annex A (e.g. "G-FR1-NTN-A3-1").</td></tr>
+<tr><td><a href="#frcs"><code>frcs</code></a></td><td>Every FR1-NTN PUSCH FRC with transform precoding disabled (Tables A.3-1, A.3-3, A.3A-1).</td></tr>
+<tr><td><a href="#pusch_requirements"><code>pusch_requirements</code></a></td><td>The FR1-NTN PUSCH requirements of TS 38.108 clauses 8.2.1, 8.2.4 and 8.2.5, optionally only table ("8.2.4.2-1") and rows whose fields equal match (kind="bundling", n_rx=2, channel="NTN-TDLC5-200", mapping="B", …</td></tr>
+<tr><td><a href="#ntn_profile"><code>ntn_profile</code></a></td><td>A TS 38.108 Table D.2.1.1-2 / -3 delay profile as a TDL with its absolute delays; NTN-TDLC5 has a line-of-sight tap (specular part at delay 0, as TR 38.901's TDL-D).</td></tr>
+<tr><td><a href="#ntn_channel"><code>ntn_channel</code></a></td><td>(TDL, maximum Doppler in Hz) of a Table D.2.2-1 combination such as "NTN-TDLC5-200".</td></tr>
+<tr><td><a href="#run"><code>run</code></a></td><td>Throughput and residual BLER of one requirement's PUSCH at snr_db (per RE of the allocation): run_harq with the FRC, the channel, the aggregation factor, the RV sequence and (8.2.5) DM-RS bundling of the requirement.</td></tr>
+<tr><td><a href="#snr_at_bler"><code>snr_at_bler</code></a></td><td>SNR (dB) where the residual BLER first falls to target, interpolated on log BLER (the BLER at the next SNR is floored at a tenth of a block); -inf if already there at the lowest SNR, nan if never.</td></tr>
+<tr><td><a href="#validate"><code>validate</code></a></td><td>Simulate one TS 38.108 requirement and compare with it (kw go to run).</td></tr>
+<tr><td><a href="#visible_time"><code>visible_time</code></a></td><td>Half the time (s) a pass with closest approach at max_elevation_deg stays above min_elevation_deg (spherical Earth, circular orbit, Earth's rotation left out).</td></tr>
+<tr><td><a href="#service_link"><code>service_link</code></a></td><td>The service link along a pass of a satellite on a circular orbit at altitude_m.</td></tr>
+<tr><td><a href="#precompensate"><code>precompensate</code></a></td><td>The user equipment's pre-compensation of the service link (TS 38.300 16.14.2.2).</td></tr>
+<tr><td><a href="#harq_round_trip"><code>harq_round_trip</code></a></td><td>Round trip of a HARQ process and how many slots one user can fill.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NTNRequirement" class="api-h"><span class="k">class</span>NTNRequirement</h2>
+<div class="api-sig"><b>NTNRequirement</b>(
+    table: str,
+    clause: str,
+    kind: str,
+    mapping: str,
+    bandwidth_mhz: int,
+    scs_khz: int,
+    carrier_n_rb: int,
+    n_tx: int,
+    n_rx: int,
+    channel: str,
+    correlation: str,
+    frc: FRC,
+    additional_position: int,
+    snr_db: float,
+    fraction: int | None = None,
+    target_bler: float | None = None,
+    aggregation: int = 1,
+    bundling: bool = False,
+    rv_sequence: tuple = (0, 2, 3, 1)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L109">source</a></p>
+<p>One row of TS 38.108 Tables 8.2.1.2-1 to -4, 8.2.4.2-1 to -4 or 8.2.5.2-1 to -4.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NTNRequirement.label"><span class="k">property</span>label</h3>
+
+<h3 class="api-m" id="NTNRequirement.target"><span class="k">property</span>target</h3>
+
+<h3 class="api-m" id="NTNRequirement.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NTNValidation" class="api-h"><span class="k">class</span>NTNValidation</h2>
+<div class="api-sig"><b>NTNValidation</b>(metric: str = 'throughput')</div>
+<p class="api-bases">Bases: <a href="../../api/propagon.link.conformance/#ValidationResult"><code>ValidationResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L228">source</a></p>
+<p>A <a href="../../api/propagon.link.conformance/#ValidationResult"><code>ValidationResult</code></a> for a TS 38.108 requirement: <code>throughput_at_requirement</code> holds the residual BLER for the repetition requirements.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NTNValidation.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ServiceLink" class="api-h"><span class="k">class</span>ServiceLink</h2>
+<div class="api-sig"><b>ServiceLink</b>(
+    times: np.ndarray,
+    elevation_deg: np.ndarray,
+    distance_m: np.ndarray,
+    range_rate_mps: np.ndarray,
+    range_accel_mps2: np.ndarray,
+    fc: float,
+    altitude_m: float,
+    max_elevation_deg: float = 90.0,
+    heading_deg: float = 0.0,
+    ue_position: tuple = (0.0, 0.0, 1.5),
+    ue_velocity: tuple = (0.0, 0.0, 0.0)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L313">source</a></p>
+<p>The service link (user to satellite) along a pass, sampled at <code>times</code> (s, 0 at the closest approach): elevation, distance, its rate and acceleration; the delay, Doppler shift and Doppler rate of an uplink carrier <code>fc</code> follow from them.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ServiceLink.delay_s"><span class="k">property</span>delay_s</h3>
+<p>One-way propagation delay.</p>
+<h3 class="api-m" id="ServiceLink.rtt_s"><span class="k">property</span>rtt_s</h3>
+<p>Round trip of the service link (what the UE's timing advance covers).</p>
+<h3 class="api-m" id="ServiceLink.doppler_hz"><span class="k">property</span>doppler_hz</h3>
+<p>Shift of the uplink carrier at the satellite, <code>-fc (dr/dt) / c</code>.</p>
+<h3 class="api-m" id="ServiceLink.doppler_rate_hz_s"><span class="k">property</span>doppler_rate_hz_s</h3>
+
+<h3 class="api-m" id="ServiceLink.geometry">geometry</h3>
+<div class="api-sig"><b>geometry</b>(t)</div>
+<p><code>(p, v, q, qd)</code>: satellite position and velocity, user position and velocity at <code>t</code>.</p>
+<h3 class="api-m" id="ServiceLink.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Precompensation" class="api-h"><span class="k">class</span>Precompensation</h2>
+<div class="api-sig"><b>Precompensation</b>(
+    link: ServiceLink,
+    residual_cfo_hz: np.ndarray,
+    residual_timing_s: np.ndarray,
+    applied_hz: np.ndarray,
+    settings: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L423">source</a></p>
+<p>What the user equipment's Doppler and timing pre-compensation leaves along a pass: <code>residual_cfo_hz</code> (the uplink carrier's offset at the satellite) and <code>residual_timing_s</code> (the error of the timing advance, i.e. of the arrival time at the satellite), at the link's <code>times</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Precompensation.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L56">source</a></p>
+<p>The extracted TS 38.108 tables (requirements, FRCs, delay profiles, channels, N_RB).</p>
+</div>
+<div class="api-obj">
+<h2 id="frc" class="api-h"><span class="k">def</span>frc</h2>
+<div class="api-sig"><b>frc</b>(name: str) -&gt; FRC</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L62">source</a></p>
+<p>The FR1-NTN PUSCH FRC <code>name</code> of TS 38.108 Annex A (e.g. <code>"G-FR1-NTN-A3-1"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="frcs" class="api-h"><span class="k">def</span>frcs</h2>
+<div class="api-sig"><b>frcs</b>() -&gt; list[FRC]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L70">source</a></p>
+<p>Every FR1-NTN PUSCH FRC with transform precoding disabled (Tables A.3-1, A.3-3, A.3A-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="pusch_requirements" class="api-h"><span class="k">def</span>pusch_requirements</h2>
+<div class="api-sig"><b>pusch_requirements</b>(table: str | None = None, **match) -&gt; list[NTNRequirement]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L155">source</a></p>
+<p>The FR1-NTN PUSCH requirements of TS 38.108 clauses 8.2.1, 8.2.4 and 8.2.5, optionally only <code>table</code> (<code>"8.2.4.2-1"</code>) and rows whose fields equal <code>match</code> (<code>kind="bundling"</code>, <code>n_rx=2</code>, <code>channel="NTN-TDLC5-200"</code>, <code>mapping="B"</code>, <code>frc="G-FR1-NTN-A3-1"</code> ...).</p>
+</div>
+<div class="api-obj">
+<h2 id="ntn_profile" class="api-h"><span class="k">def</span>ntn_profile</h2>
+<div class="api-sig"><b>ntn_profile</b>(name: str = 'NTN-TDLA100')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L176">source</a></p>
+<p>A TS 38.108 Table D.2.1.1-2 / -3 delay profile as a <a href="../../api/propagon.cdl/#TDL"><code>propagon.cdl.TDL</code></a> with its absolute delays; NTN-TDLC5 has a line-of-sight tap (specular part at delay 0, as TR 38.901's TDL-D).</p>
+</div>
+<div class="api-obj">
+<h2 id="ntn_channel" class="api-h"><span class="k">def</span>ntn_channel</h2>
+<div class="api-sig"><b>ntn_channel</b>(name: str = 'NTN-TDLA100-200')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L188">source</a></p>
+<p><code>(TDL, maximum Doppler in Hz)</code> of a Table D.2.2-1 combination such as <code>"NTN-TDLC5-200"</code>.</p>
+<p>The Rayleigh parts have the classical Doppler spectrum; TS 38.108 does not give the Doppler of NTN-TDLC5's line-of-sight part, which Propagon takes from TR 38.901 7.7.2 (0.7 f_D).</p>
+</div>
+<div class="api-obj">
+<h2 id="run" class="api-h"><span class="k">def</span>run</h2>
+<div class="api-sig"><b>run</b>(req: NTNRequirement, snr_db, n_tb: int = 100, rng=None, **kw) -&gt; ThroughputResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L199">source</a></p>
+<p>Throughput and residual BLER of one requirement's PUSCH at <code>snr_db</code> (per RE of the allocation): <a href="../../api/propagon.link.conformance/#run_harq"><code>run_harq</code></a> with the FRC, the channel, the aggregation factor, the RV sequence and (8.2.5) DM-RS bundling of the requirement.</p>
+</div>
+<div class="api-obj">
+<h2 id="snr_at_bler" class="api-h"><span class="k">def</span>snr_at_bler</h2>
+<div class="api-sig"><b>snr_at_bler</b>(res: ThroughputResult, target: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L212">source</a></p>
+<p>SNR (dB) where the residual BLER first falls to <code>target</code>, interpolated on log BLER (the BLER at the next SNR is floored at a tenth of a block); -inf if already there at the lowest SNR, nan if never.</p>
+</div>
+<div class="api-obj">
+<h2 id="validate" class="api-h"><span class="k">def</span>validate</h2>
+<div class="api-sig"><b>validate</b>(
+    req: NTNRequirement,
+    n_tb: int = 100,
+    snr_db=None,
+    coarse_tb: int | None = None,
+    rng=None,
+    **kw
+) -&gt; NTNValidation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L240">source</a></p>
+<p>Simulate one TS 38.108 requirement and compare with it (<code>kw</code> go to <a href="#run"><code>run</code></a>).</p>
+<p>The search follows <a href="../../api/propagon.link.conformance/#validate"><code>propagon.link.conformance.validate</code></a>: without <code>snr_db</code>, a coarse pass of <code>coarse_tb</code> blocks at 1 dB steps from 7 dB below the requirement up to it, then <code>n_tb</code> blocks at 0.5 dB steps 1.5 dB either side of the crossing (extended while the crossing lies outside), always including the required SNR.  Throughput requirements cross at the required fraction, the repetition requirements where the residual BLER reaches 1 % (so they need many blocks: a few hundred at least).</p>
+</div>
+<div class="api-obj">
+<h2 id="visible_time" class="api-h"><span class="k">def</span>visible_time</h2>
+<div class="api-sig"><b>visible_time</b>(
+    altitude_m: float,
+    max_elevation_deg: float = 90.0,
+    min_elevation_deg: float = 10.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L373">source</a></p>
+<p>Half the time (s) a pass with closest approach at <code>max_elevation_deg</code> stays above <code>min_elevation_deg</code> (spherical Earth, circular orbit, Earth's rotation left out).</p>
+</div>
+<div class="api-obj">
+<h2 id="service_link" class="api-h"><span class="k">def</span>service_link</h2>
+<div class="api-sig"><b>service_link</b>(
+    altitude_m: float = 600000.0,
+    fc: float = 2000000000.0,
+    times=None,
+    max_elevation_deg: float = 90.0,
+    min_elevation_deg: float = 10.0,
+    step_s: float = 1.0,
+    heading_deg: float = 0.0,
+    ue_position=(0.0, 0.0, 1.5),
+    ue_velocity=(0.0, 0.0, 0.0)
+) -&gt; ServiceLink</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L390">source</a></p>
+<p>The service link along a pass of a satellite on a circular orbit at <code>altitude_m</code>.</p>
+<p>The orbit is the one of <a href="../../api/propagon.ntn/#satellite_pass"><code>propagon.ntn.satellite_pass</code></a> (closest approach at <code>max_elevation_deg</code> at t = 0, heading <code>heading_deg</code>), seen by a user at <code>ue_position</code> moving at <code>ue_velocity</code> (m/s, east-north-up).  <code>times</code> default: the part of the pass above <code>min_elevation_deg</code> every <code>step_s</code>.  The Doppler shift is that of an uplink carrier at <code>fc</code>, as the satellite receives it (about +-24 ppm of <code>fc</code> at 600 km and 10 degrees, the range TS 38.101-5 tests pre-compensation over); the Doppler rate and the delay drift follow from the range acceleration and rate, exactly.</p>
+</div>
+<div class="api-obj">
+<h2 id="precompensate" class="api-h"><span class="k">def</span>precompensate</h2>
+<div class="api-sig"><b>precompensate</b>(
+    link: ServiceLink,
+    update_interval_s: float = 0.0,
+    hold: str = 'zero',
+    gnss_error_m: float = 0.0,
+    ephemeris_error_m: float = 0.0,
+    ephemeris_velocity_error_mps: float = 0.0,
+    frequency_error_ppm: float = 0.0,
+    ue_velocity_known: bool = True,
+    rng=None
+) -&gt; Precompensation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L443">source</a></p>
+<p>The user equipment's pre-compensation of the service link (TS 38.300 16.14.2.2).</p>
+<p>The UE computes the Doppler shift and the round trip from its GNSS position and the satellite's ephemeris, shifts its uplink carrier by minus that Doppler and sends the timing advance of that round trip.  Here it does so every <code>update_interval_s</code> (0: at every instant) and holds the values in between (<code>hold="zero"</code>) or extrapolates them with the computed Doppler rate and range rate (<code>"linear"</code>); the residual at each of the link's times is the one just before the next update (the computation is <code>update_interval_s</code> old), the worst case of every interval.  Its position is off by <code>gnss_error_m</code> and the ephemeris by <code>ephemeris_error_m</code> and <code>ephemeris_velocity_error_mps</code> (3-D RMS values; one Gaussian draw per pass from <code>rng</code>, since such errors drift slowly); <code>ue_velocity_known=False</code> leaves the user's own motion out of the computation.  <code>frequency_error_ppm</code> adds the UE's own carrier error (TS 38.101-5 6.4.1 allows +-0.1 ppm against the ideally pre-compensated carrier).</p>
+<p>The residual frequency offset is what the satellite access node sees after the Doppler of the reference point is removed (that common part, the feeder link and the transponder are the network's business, TS 38.300 16.14.2.2); the residual timing is the arrival-time error the timing advance leaves (the cyclic prefix is 4.7 us at 15 kHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="harq_round_trip" class="api-h"><span class="k">def</span>harq_round_trip</h2>
+<div class="api-sig"><b>harq_round_trip</b>(
+    altitude_m: float = 600000.0,
+    elevation_deg: float = 30.0,
+    scs_khz: int = 15,
+    payload: str = 'transparent',
+    feeder_elevation_deg: float = 10.0,
+    processing_slots: int = 8,
+    n_processes=(16, 32)
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L500">source</a></p>
+<p>Round trip of a HARQ process and how many slots one user can fill.</p>
+<p>The round trip is the service link's (user at <code>elevation_deg</code>) and, for a <code>payload</code> <code>"transparent"</code> satellite (the gNB sits behind the gateway), the feeder link's (gateway at <code>feeder_elevation_deg</code>, a Propagon assumption), from the slant ranges of TR 38.811 eq. (6.6-3); <code>"regenerative"</code> (gNB on board) has the service link only.  A HARQ process can only be reused when its feedback is back, so continuous transmission needs <code>ceil(rtt / slot) + processing_slots</code> processes (<code>processing_slots</code>: the terrestrial loop, 8 in Propagon's TS 38.104 runs).  With <code>N</code> processes one user fills <code>min(1, N / needed)</code> of the slots.  NR allows 16 HARQ processes per cell for the uplink, or 32 with the UE capability (TS 38.214 6.1); HARQ mode B (uplink) or disabled HARQ feedback (downlink) lets a process be reused before its round trip (TS 38.300 16.14.2.1), at the cost of the retransmission gain.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SPEED_OF_LIGHT"><td><code>SPEED_OF_LIGHT</code></td><td><code>299792458.0</code></td></tr>
+<tr id="MAX_TRANSMISSIONS"><td><code>MAX_TRANSMISSIONS</code></td><td><code>4</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.nn/"><span>Previous</span>nn</a><a class="next" href="../../api/propagon.link.numerology/"><span>Next</span>numerology</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#NTNRequirement">NTNRequirement</a><a href="#NTNValidation">NTNValidation</a><a href="#ServiceLink">ServiceLink</a><a href="#Precompensation">Precompensation</a><a href="#tables">tables</a><a href="#frc">frc</a><a href="#frcs">frcs</a><a href="#pusch_requirements">pusch_requirements</a><a href="#ntn_profile">ntn_profile</a><a href="#ntn_channel">ntn_channel</a><a href="#run">run</a><a href="#snr_at_bler">snr_at_bler</a><a href="#validate">validate</a><a href="#visible_time">visible_time</a><a href="#service_link">service_link</a><a href="#precompensate">precompensate</a><a href="#harq_round_trip">harq_round_trip</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

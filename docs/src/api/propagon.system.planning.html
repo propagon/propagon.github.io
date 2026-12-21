@@ -1,0 +1,154 @@
+<p class="crumb-mod"><code>from propagon.system import planning</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py">propagon/system/planning.py</a></p>
+<p>Network planning: neighbours, PCIs, frequencies and capacity on a map.</p>
+<p>System 3.2, part 2. The planning tasks an operator runs before and after a network goes on air, on any <a href="{{docs}}api/propagon.system.budget/#LinkBudget"><code>LinkBudget</code></a> (stochastic TR 38.901, measured, or ray-traced with <a href="{{docs}}api/propagon.system.rtnet/#rt_link_budget"><code>rt_link_budget</code></a>):</p>
+<ul><li><a href="#neighbour_relations"><code>neighbour_relations</code></a>: the neighbour list of every cell, as automatic neighbour relations would build it from the users' measurement reports (a cell is a neighbour when it comes within a handover margin of the serving cell for enough users);</li><li><a href="#plan_pci"><code>plan_pci</code></a>: physical cell identities, PCI = 3 N_ID(1) + N_ID(2) with N_ID(1) in 0..335 and N_ID(2) in 0..2 (TS 38.211 Clause 7.4.2.1), free of collisions (two neighbours with one PCI) and confusions (two neighbours of one cell with one PCI), with the sectors of a site sharing N_ID(1) and the PSS index N_ID(2) chosen to minimize mod-3 conflicts between strong neighbours; <a href="#pci_conflicts"><code>pci_conflicts</code></a> counts all three for any plan;</li><li><a href="#plan_frequencies"><code>plan_frequencies</code></a>: one of <code>n</code> channels per cell, chosen to minimize the co-channel interference the users see (greedy start and local search on the interference graph of the link budget), returning a network whose cells carry the new centre frequencies, so that every SINR and simulation of Propagon System uses the plan;</li><li><a href="#capacity_plan"><code>capacity_plan</code></a>: picks base-station sites from a list of candidates (on a real map: every candidate traced once) until a target share of the users gets a target rate, adding at each step the site that serves the most unserved demand.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Neighbours"><code>Neighbours</code></a></td><td>class · counts[i, j]: users served by cell i that see cell j within margin_db of their serving cell; strength[i, j] the share of cell i's users that do; adjacency the symmetric neighbour relation.</td></tr>
+<tr><td><a href="#PCIPlan"><code>PCIPlan</code></a></td><td>class · </td></tr>
+<tr><td><a href="#FrequencyPlan"><code>FrequencyPlan</code></a></td><td>class · </td></tr>
+<tr><td><a href="#CapacityPlan"><code>CapacityPlan</code></a></td><td>class · </td></tr>
+<tr><td><a href="#neighbour_relations"><code>neighbour_relations</code></a></td><td>Neighbour relations from the users' received powers: cell j is a neighbour of cell i when at least min_users and min_share of cell i's users receive cell j within margin_db of cell i (the handover candidates of an A3 …</td></tr>
+<tr><td><a href="#pci_conflicts"><code>pci_conflicts</code></a></td><td>Collisions (neighbours with the same PCI), confusions (pairs of neighbours of one cell with the same PCI), mod-3 conflicts (neighbours with the same PSS index N_ID(2) = PCI mod 3) and their strength-weighted sum (the …</td></tr>
+<tr><td><a href="#plan_pci"><code>plan_pci</code></a></td><td>PCIs for every cell. Each site gets one N_ID(1) group (0..335) by greedy colouring of the site graph that joins sites with neighbouring cells or a common neighbour (distance-2 colouring, so neither collisions nor …</td></tr>
+<tr><td><a href="#plan_frequencies"><code>plan_frequencies</code></a></td><td>One of n_channels adjacent channels (spacing_hz, default the cell bandwidth) per cell.</td></tr>
+<tr><td><a href="#subset_sinr"><code>subset_sinr</code></a></td><td>Serving cell (strongest active) and downlink SINR (dB) of every user when only the cells in active (bool (C,)) transmit, co-channel, each interferer at load (scalar or per cell) of its power.</td></tr>
+<tr><td><a href="#user_rates"><code>user_rates</code></a></td><td>Downlink user rates (bit/s) with only active cells on air. The full-cell rate of a user is the cell bandwidth times the spectral efficiency of the highest MCS whose 10 % BLER threshold its SINR meets (abstraction, …</td></tr>
+<tr><td><a href="#capacity_plan"><code>capacity_plan</code></a></td><td>Greedy site selection on a link budget that holds every candidate site (its cells): starting from start sites, add each step the candidate site that most raises the demand served in the load-coupling model (user_rates, …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Neighbours" class="api-h"><span class="k">class</span>Neighbours</h2>
+<div class="api-sig"><b>Neighbours</b>(
+    counts: np.ndarray,
+    strength: np.ndarray,
+    adjacency: np.ndarray,
+    margin_db: float,
+    lists: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L46">source</a></p>
+<p><code>counts[i, j]</code>: users served by cell i that see cell j within <code>margin_db</code> of their serving cell; <code>strength[i, j]</code> the share of cell i's users that do; <code>adjacency</code> the symmetric neighbour relation.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Neighbours.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PCIPlan" class="api-h"><span class="k">class</span>PCIPlan</h2>
+<div class="api-sig"><b>PCIPlan</b>(
+    pci: np.ndarray,
+    conflicts: dict,
+    random_conflicts: dict | None = None,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L96">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="FrequencyPlan" class="api-h"><span class="k">class</span>FrequencyPlan</h2>
+<div class="api-sig"><b>FrequencyPlan</b>(
+    channel: np.ndarray,
+    network: object,
+    objective: float,
+    history: list = list(),
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L210">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="CapacityPlan" class="api-h"><span class="k">class</span>CapacityPlan</h2>
+<div class="api-sig"><b>CapacityPlan</b>(
+    sites: list,
+    satisfied: list,
+    covered: list,
+    mean_rate_mbps: list,
+    p5_rate_mbps: list,
+    active: np.ndarray,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L401">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="neighbour_relations" class="api-h"><span class="k">def</span>neighbour_relations</h2>
+<div class="api-sig"><b>neighbour_relations</b>(
+    lb: LinkBudget,
+    margin_db: float = 6.0,
+    min_share: float = 0.02,
+    min_users: int = 1,
+    max_neighbours: int | None = 32
+) -&gt; Neighbours</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L62">source</a></p>
+<p>Neighbour relations from the users' received powers: cell j is a neighbour of cell i when at least <code>min_users</code> and <code>min_share</code> of cell i's users receive cell j within <code>margin_db</code> of cell i (the handover candidates of an A3 event). Relations are made symmetric. At most <code>max_neighbours</code> per cell (the strongest).</p>
+</div>
+<div class="api-obj">
+<h2 id="pci_conflicts" class="api-h"><span class="k">def</span>pci_conflicts</h2>
+<div class="api-sig"><b>pci_conflicts</b>(pci, nb: Neighbours, site=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L103">source</a></p>
+<p>Collisions (neighbours with the same PCI), confusions (pairs of neighbours of one cell with the same PCI), mod-3 conflicts (neighbours with the same PSS index N_ID(2) = PCI mod 3) and their strength-weighted sum (the share of users that see both).</p>
+</div>
+<div class="api-obj">
+<h2 id="plan_pci" class="api-h"><span class="k">def</span>plan_pci</h2>
+<div class="api-sig"><b>plan_pci</b>(
+    nb: Neighbours,
+    site,
+    azimuth=None,
+    n_group: int = 336,
+    seed: int | None = 0,
+    iters: int = 2000
+) -&gt; PCIPlan</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L132">source</a></p>
+<p>PCIs for every cell. Each site gets one N_ID(1) group (0..335) by greedy colouring of the site graph that joins sites with neighbouring cells or a common neighbour (distance-2 colouring, so neither collisions nor confusions are possible while groups last); the sectors of a site get the three PSS indices N_ID(2), and a local search over the 3! rotations per site minimizes the strength-weighted mod-3 conflicts with neighbours. <code>site</code>: site index of every cell; <code>azimuth</code>: sector azimuths (sorts the sectors of a site, default cell order). Also scores a random plan.</p>
+</div>
+<div class="api-obj">
+<h2 id="plan_frequencies" class="api-h"><span class="k">def</span>plan_frequencies</h2>
+<div class="api-sig"><b>plan_frequencies</b>(
+    lb: LinkBudget,
+    n_channels: int = 3,
+    spacing_hz: float | None = None,
+    objective: str = 'sum_log',
+    iters: int = 20,
+    seed: int | None = 0,
+    fixed: dict | None = None,
+    anneal_steps: int = 20000
+) -&gt; FrequencyPlan</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L225">source</a></p>
+<p>One of <code>n_channels</code> adjacent channels (<code>spacing_hz</code>, default the cell bandwidth) per cell. Objective <code>"sum_log"</code>: maximize the sum over users of log2(SINR) of the large-scale SINR (proportional fairness), or <code>"interference"</code>: minimize the total interference-to-signal ratio. Greedy start (cells in order of their users' load take the channel with least interference), simulated annealing over single-cell moves (<code>anneal_steps</code>), then rounds of single-cell moves until no move helps (at most <code>iters</code> rounds). <code>fixed</code>: {cell: channel} kept. Returns the channels, the network with the new centre frequencies and the objective after each round.</p>
+</div>
+<div class="api-obj">
+<h2 id="subset_sinr" class="api-h"><span class="k">def</span>subset_sinr</h2>
+<div class="api-sig"><b>subset_sinr</b>(lb: LinkBudget, active, load=1.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L336">source</a></p>
+<p>Serving cell (strongest active) and downlink SINR (dB) of every user when only the cells in <code>active</code> (bool (C,)) transmit, co-channel, each interferer at <code>load</code> (scalar or per cell) of its power.</p>
+</div>
+<div class="api-obj">
+<h2 id="user_rates" class="api-h"><span class="k">def</span>user_rates</h2>
+<div class="api-sig"><b>user_rates</b>(
+    lb: LinkBudget,
+    active,
+    demand_bps=None,
+    sinr_min_db: float = -6.0,
+    overhead: float = 0.25,
+    abstraction=None,
+    n_prb: int = 10,
+    iters: int = 30
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L350">source</a></p>
+<p>Downlink user rates (bit/s) with only <code>active</code> cells on air. The full-cell rate of a user is the cell bandwidth times the spectral efficiency of the highest MCS whose 10 % BLER threshold its SINR meets (<code>abstraction</code>, default MIESM) times 1 - <code>overhead</code>. Without <code>demand_bps</code> the cell's time is shared equally (round robin, full load). With it the load-coupling model of planning tools is solved by fixed-point iteration: a cell's load is the time its users need for their demands, sum d_u / R_u (at most 1), every interferer transmits that share of the time, and the users of a cell with load above 1 get R_u / load_c of their demand's share. Users below <code>sinr_min_db</code> get 0. Returns (rates, serving cell, SINR dB, cell loads).</p>
+</div>
+<div class="api-obj">
+<h2 id="capacity_plan" class="api-h"><span class="k">def</span>capacity_plan</h2>
+<div class="api-sig"><b>capacity_plan</b>(
+    lb: LinkBudget,
+    demand_mbps=5.0,
+    target: float = 0.95,
+    sinr_min_db: float = -6.0,
+    max_sites: int | None = None,
+    start=(),
+    overhead: float = 0.25
+) -&gt; CapacityPlan</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/planning.py#L411">source</a></p>
+<p>Greedy site selection on a link budget that holds every candidate site (its cells): starting from <code>start</code> sites, add each step the candidate site that most raises the demand served in the load-coupling model (<a href="#user_rates"><code>user_rates</code></a>, the sum over users of min(rate, demand) with <code>demand_mbps</code> scalar or per user), until <code>target</code> of the users get their demand, <code>max_sites</code> are chosen or no site serves more. Returns the chosen sites in order and the satisfied share, coverage (SINR above <code>sinr_min_db</code>), mean and 5th percentile rate after each step.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

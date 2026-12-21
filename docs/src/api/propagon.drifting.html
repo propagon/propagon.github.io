@@ -1,0 +1,23 @@
+<p class="crumb-mod"><code>from propagon import drifting</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/drifting.py">propagon/drifting.py</a></p>
+<p>Scatterer geometry for drifting: single- and multi-bounce paths.</p>
+<p>Each NLOS ray leaves the TX in direction <code>uD</code>, arrives at the RX from direction <code>uA</code> (unit vectors pointing from the terminal towards the scatterer) and has total length <code>L</code> at the reference positions.</p>
+<ul><li>Single bounce: one scatterer on the arrival ray (cosine theorem), the departure direction follows from it.</li><li>Multi bounce: a first-bounce scatterer (FBS) on the departure ray at distance <code>b</code> and a last-bounce scatterer (LBS) on the arrival ray at distance <code>a</code>, joined by a segment of length <code>c = L - a - b</code>. Of all (a, b) that keep both the departure and the arrival direction, the one with the shortest <code>c</code> (closest to a single bounce) and both scatterers at least <code>d_min</code> from the arrays is taken. Rays for which no such geometry exists (typically short excess delays) fall back to a single bounce and change their departure direction. This follows the published description of the QuaDRiGa model (Jaeckel et al.); the search is Propagon's own.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#single_bounce"><code>single_bounce</code></a></td><td>Distance from the RX to the scatterer on the arrival ray (eq. 85-style).</td></tr>
+<tr><td><a href="#multi_bounce"><code>multi_bounce</code></a></td><td>Solve the multi-bounce geometry for R rays.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="single_bounce" class="api-h"><span class="k">def</span>single_bounce</h2>
+<div class="api-sig"><b>single_bounce</b>(p_rx, p_tx, uA, L, d_min=1.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/drifting.py#L24">source</a></p>
+<p>Distance from the RX to the scatterer on the arrival ray (eq. 85-style).</p>
+</div>
+<div class="api-obj">
+<h2 id="multi_bounce" class="api-h"><span class="k">def</span>multi_bounce</h2>
+<div class="api-sig"><b>multi_bounce</b>(p_rx, p_tx, uA, uD, L, d_min=1.0, n_grid=96)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/drifting.py#L44">source</a></p>
+<p>Solve the multi-bounce geometry for R rays.</p>
+<p>Returns <code>(a, b, c, single)</code>: LBS distance from the RX, FBS distance from the TX, FBS-LBS length (0 for single-bounce rays) and a mask of rays that fell back to a single bounce (their FBS equals the LBS).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

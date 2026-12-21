@@ -1,0 +1,116 @@
+<p class="crumb-mod"><code>from propagon.system import mec</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py">propagon/system/mec.py</a></p>
+<p>Edge computing: offloading tasks from users to servers at the base stations.</p>
+<p>System 3.2, part 5. A user with a computing task (<code>bits</code> of input, <code>cycles</code> of work) runs it on its own processor or sends it over the uplink to a multi-access edge computing (MEC) server at its cell's site, which runs it and sends back a small result. The models are those of the MEC surveys (Mao, You, Zhang, Huang and Letaief, IEEE Commun. Surveys Tuts. 19(4), 2017):</p>
+<ul><li>local: time cycles / f_local, energy kappa f_local^2 cycles;</li><li>offloaded: uplink time bits / R_ul (energy p_tx bits / R_ul), backhaul delay, queueing and service at the server (cycles / f_server), downlink of the result.</li></ul>
+<p>Here the uplink rates come from the network: <a href="#uplink_rates"><code>uplink_rates</code></a> gives each user's rate from its link budget (its uplink SINR with power control, the MIESM thresholds of the link abstraction, the cell's bandwidth shared by the users that offload). <a href="#plan_offloading"><code>plan_offloading</code></a> lets every user choose local or edge to minimize its mean latency (or energy) given the others' choices, a best-response iteration with the M/M/1 delays of the servers and uplinks. <a href="#simulate_offloading"><code>simulate_offloading</code></a> then runs the tasks one by one (Poisson arrivals, exponential work, first-come first-served queues by the Lindley recursion) and returns per-task latency and energy; with exponential service the server delays match the M/M/1 sojourn time 1 / (mu - lambda), which <a href="#mm1_sojourn"><code>mm1_sojourn</code></a> gives for the check.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Tasks"><code>Tasks</code></a></td><td>class · Task model: Poisson arrivals of rate_hz per user, bits of input (mean), cycles_per_bit of work (exponential), result_bits back; device CPU f_local_hz with kappa (energy kappa f^2 per cycle), transmit power p_tx_w; …</td></tr>
+<tr><td><a href="#OffloadPlan"><code>OffloadPlan</code></a></td><td>class · </td></tr>
+<tr><td><a href="#OffloadResult"><code>OffloadResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#mm1_sojourn"><code>mm1_sojourn</code></a></td><td>Mean time in an M/M/1 queue, 1 / (mu - lambda) (inf when unstable).</td></tr>
+<tr><td><a href="#uplink_rates"><code>uplink_rates</code></a></td><td>Uplink rate (bit/s) of every user to its serving cell if it gets the whole uplink: fractional power control per PRB min(P_max - 10 log10 n_prb, P0 + 10 log10 2^mu + alpha PL) on n_prb PRBs (TS 38.213 Clause 7.1.1 form, …</td></tr>
+<tr><td><a href="#plan_offloading"><code>plan_offloading</code></a></td><td>Best-response offloading: starting with every task local, users in random order switch to the edge (or back) when that lowers their mean latency (objective="latency") or their energy while the mean latency stays within …</td></tr>
+<tr><td><a href="#simulate_offloading"><code>simulate_offloading</code></a></td><td>Task-by-task simulation of an offloading decision offload (bool per user, or "local" / "edge", where "edge" offloads every user whose uplink rate is above zero): Poisson arrivals per user, exponential input size and …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Tasks" class="api-h"><span class="k">class</span>Tasks</h2>
+<div class="api-sig"><b>Tasks</b>(
+    rate_hz: float = 2.0,
+    bits: float = 200000.0,
+    cycles_per_bit: float = 1000.0,
+    result_bits: float = 10000.0,
+    f_local_hz: float = 1000000000.0,
+    kappa: float = 1e-27,
+    p_tx_w: float = 0.2,
+    f_server_hz: float = 20000000000.0,
+    backhaul_ms: float = 2.0,
+    independent_work: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L41">source</a></p>
+<p>Task model: Poisson arrivals of <code>rate_hz</code> per user, <code>bits</code> of input (mean), <code>cycles_per_bit</code> of work (exponential), <code>result_bits</code> back; device CPU <code>f_local_hz</code> with <code>kappa</code> (energy kappa f^2 per cycle), transmit power <code>p_tx_w</code>; server <code>f_server_hz</code> per site and <code>backhaul_ms</code> between the cell and the server. <code>independent_work</code>: the work of a task is exponential with mean bits x cycles_per_bit on its own, instead of proportional to its input size.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Tasks.cycles"><span class="k">property</span>cycles</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="OffloadPlan" class="api-h"><span class="k">class</span>OffloadPlan</h2>
+<div class="api-sig"><b>OffloadPlan</b>(
+    offload: np.ndarray,
+    latency_s: np.ndarray,
+    rounds: int,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L112">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="OffloadResult" class="api-h"><span class="k">class</span>OffloadResult</h2>
+<div class="api-sig"><b>OffloadResult</b>(
+    latency_s: np.ndarray,
+    energy_j: np.ndarray,
+    user: np.ndarray,
+    edge: np.ndarray,
+    server_sojourn_s: np.ndarray,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L184">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="OffloadResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="mm1_sojourn" class="api-h"><span class="k">def</span>mm1_sojourn</h2>
+<div class="api-sig"><b>mm1_sojourn</b>(arrival_hz, service_hz)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L65">source</a></p>
+<p>Mean time in an M/M/1 queue, 1 / (mu - lambda) (inf when unstable).</p>
+</div>
+<div class="api-obj">
+<h2 id="uplink_rates" class="api-h"><span class="k">def</span>uplink_rates</h2>
+<div class="api-sig"><b>uplink_rates</b>(
+    lb: LinkBudget,
+    offloading=None,
+    p_max_dbm: float = 23.0,
+    p0_dbm: float = -90.0,
+    alpha: float = 0.8,
+    ul_share: float = 0.3,
+    overhead: float = 0.25,
+    n_prb: int = 10,
+    interference_margin_db: float = 3.0,
+    abstraction=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L71">source</a></p>
+<p>Uplink rate (bit/s) of every user to its serving cell if it gets the whole uplink: fractional power control per PRB min(P_max - 10 log10 n_prb, P0 + 10 log10 2^mu + alpha PL) on <code>n_prb</code> PRBs (TS 38.213 Clause 7.1.1 form, as in the System uplink), SINR from the coupling with the cell's noise and an <code>interference_margin_db</code> rise, the spectral efficiency of the highest MCS meeting 10 % BLER, times the cell bandwidth, the uplink share <code>ul_share</code> (TDD) and 1 - <code>overhead</code>. With <code>offloading</code> (bool per user) the rate is shared equally among the offloading users of each cell.</p>
+</div>
+<div class="api-obj">
+<h2 id="plan_offloading" class="api-h"><span class="k">def</span>plan_offloading</h2>
+<div class="api-sig"><b>plan_offloading</b>(
+    lb: LinkBudget,
+    tasks: Tasks,
+    objective: str = 'latency',
+    max_rounds: int = 50,
+    deadline_s: float | None = None,
+    seed: int | None = 0,
+    **ul_kw
+) -&gt; OffloadPlan</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L141">source</a></p>
+<p>Best-response offloading: starting with every task local, users in random order switch to the edge (or back) when that lowers their mean latency (<code>objective="latency"</code>) or their energy while the mean latency stays within <code>deadline_s</code> (<code>"energy"</code>), given the others' choices (M/M/1 uplinks shared in the cell and an M/M/1 server per site), until no user wants to switch. Converges because the shared delays only grow with the number of offloading users (a congestion game).</p>
+</div>
+<div class="api-obj">
+<h2 id="simulate_offloading" class="api-h"><span class="k">def</span>simulate_offloading</h2>
+<div class="api-sig"><b>simulate_offloading</b>(
+    lb: LinkBudget,
+    tasks: Tasks,
+    offload,
+    duration_s: float = 60.0,
+    seed: int | None = 0,
+    **ul_kw
+) -&gt; OffloadResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/mec.py#L213">source</a></p>
+<p>Task-by-task simulation of an offloading decision <code>offload</code> (bool per user, or "local" / "edge", where "edge" offloads every user whose uplink rate is above zero): Poisson arrivals per user, exponential input size and work, FCFS queues for every device CPU, every user's share of the uplink and every site's server.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,143 @@
+<p class="crumb-mod"><code>from propagon import arrayant</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/arrayant.py">propagon/arrayant.py</a></p>
+<p>Pattern-based antenna arrays (antenna toolbox).</p>
+<p>A <a href="#PatternArray"><code>PatternArray</code></a> stores the complex far-field patterns <code>F_theta</code> and <code>F_phi</code> of every element on an elevation x azimuth grid, the element positions in metres and a coupling matrix that maps elements to ports. It can be used anywhere an <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> is accepted (<code>Transmitter(array=...)</code>, <code>Receiver(array=...)</code>).</p>
+<p>Angles follow the geographic convention used by most measurement files: azimuth <code>phi</code> in (-180, 180] deg counter-clockwise from the local +x axis (the boresight) and elevation in [-90, 90] deg from the horizon (90 = up). Field components are in the spherical basis (theta-hat, phi-hat) of the local antenna coordinates, with theta the zenith angle (TR 38.901 Sec. 7.1).</p>
+<p>Generators (see <a href="#generate"><code>generate</code></a>) are written from the published definitions: TR 38.901 Sec. 7.3 (element, single- and multi-panel arrays), TR 36.873 Sec. 7.1 (3-D arrays with K = 1 or K = M), TR 36.814 Table A.2.1.1-2 (macro sector antenna), TR 38.811 Sec. 6.4.1 (circular aperture), textbook dipole patterns, and a parametric beam <code>A sqrt(B + (1 - B) cos(e)^C exp(-D phi^2))</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PatternArray"><code>PatternArray</code></a></td><td>class · Array antenna defined by sampled element patterns.</td></tr>
+<tr><td><a href="#generate"><code>generate</code></a></td><td>Build a predefined array: one of GENERATORS (keyword arguments go to the generator).</td></tr>
+<tr><td><a href="#import_pattern"><code>import_pattern</code></a></td><td>Array from measured field patterns, shape (n_el, n_az) or (n_el, n_az, n_elements); grids in radians (default 1 deg, full sphere). Elevation may also be given as zenith angle (0..pi), it is then converted.</td></tr>
+<tr><td><a href="#write_qdant"><code>write_qdant</code></a></td><td>Write arrays to a QDANT XML file (fields as magnitude in dB and phase in degrees; elevation rows from -90 to 90 deg).</td></tr>
+<tr><td><a href="#read_qdant"><code>read_qdant</code></a></td><td>Read a QDANT XML file; returns (arrays, layout) where arrays is a list of PatternArray in file order and layout the layout text (or None). Magnitudes below -300 dB count as zero.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PatternArray" class="api-h"><span class="k">class</span>PatternArray</h2>
+<div class="api-sig"><b>PatternArray</b>(
+    e_theta: np.ndarray,
+    e_phi: np.ndarray,
+    elevation: np.ndarray,
+    azimuth: np.ndarray,
+    positions: np.ndarray | None = None,
+    coupling: np.ndarray | None = None,
+    fc: float | None = None,
+    name: str = 'pattern-array',
+    element_pattern: np.ndarray | None = None,
+    interpolation: str = 'linear'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/arrayant.py#L53">source</a></p>
+<p>Array antenna defined by sampled element patterns.</p>
+<p class="api-sec">Parameters</p>
+<p>e_theta, e_phi: Complex field patterns, shape <code>(K, n_el, n_az)</code>: K distinct patterns (<code>element_pattern</code> maps the elements to them; by default K equals the number of elements). elevation, azimuth: Grid in radians, ascending; elevation within [-pi/2, pi/2], azimuth within [-pi, pi]. The azimuth grid wraps around. positions: Element positions in metres, local coordinates, shape <code>(n_elements, 3)</code>. coupling: Complex element-to-port matrix <code>(n_elements, n_ports)</code>; identity when <code>None</code>. fc: Centre frequency in Hz for which the patterns are defined. interpolation: <code>"linear"</code> (complex bilinear) or <code>"slerp"</code> (amplitude linear, phase along the shortest arc).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PatternArray.n_elements"><span class="k">property</span>n_elements</h3>
+
+<h3 class="api-m" id="PatternArray.n_ports"><span class="k">property</span>n_ports</h3>
+
+<h3 class="api-m" id="PatternArray.n_patterns"><span class="k">property</span>n_patterns</h3>
+
+<h3 class="api-m" id="PatternArray.element_positions">element_positions</h3>
+<div class="api-sig"><b>element_positions</b>() -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="PatternArray.port_weights">port_weights</h3>
+<div class="api-sig"><b>port_weights</b>()</div>
+<p>Element-to-port matrix, or <code>None</code> for the identity.</p>
+<h3 class="api-m" id="PatternArray.with_fc">with_fc</h3>
+<div class="api-sig"><b>with_fc</b>(fc: float) -&gt; 'PatternArray'</div>
+<p>Same array at another frequency. Positions stay in metres; the patterns are kept (as with measured patterns, QuaDRiGa does the same).</p>
+<h3 class="api-m" id="PatternArray.copy">copy</h3>
+<div class="api-sig"><b>copy</b>() -&gt; 'PatternArray'</div>
+
+<h3 class="api-m" id="PatternArray.field_local">field_local</h3>
+<div class="api-sig"><b>field_local</b>(theta, phi)</div>
+<p>Element fields for local zenith <code>theta</code> and azimuth <code>phi</code> (rad); returns <code>(F_theta, F_phi)</code> of shape <code>S + (n_elements,)</code>.</p>
+<h3 class="api-m" id="PatternArray.gain_local">gain_local</h3>
+<div class="api-sig"><b>gain_local</b>(theta, phi)</div>
+
+<h3 class="api-m" id="PatternArray.field_gcs">field_gcs</h3>
+<div class="api-sig"><b>field_gcs</b>(directions, orientation)</div>
+
+<h3 class="api-m" id="PatternArray.positions_gcs">positions_gcs</h3>
+<div class="api-sig"><b>positions_gcs</b>(orientation)</div>
+
+<h3 class="api-m" id="PatternArray.per_element">per_element</h3>
+<div class="api-sig"><b>per_element</b>() -&gt; 'PatternArray'</div>
+<p>Copy with one pattern per element (no shared patterns).</p>
+<h3 class="api-m" id="PatternArray.set_grid">set_grid</h3>
+<div class="api-sig"><b>set_grid</b>(azimuth_deg=None, elevation_deg=None, res_deg: float | None = None)</div>
+<p>Resample the patterns on a new grid (degrees, or a resolution).</p>
+<h3 class="api-m" id="PatternArray.directivity_dbi">directivity_dbi</h3>
+<div class="api-sig"><b>directivity_dbi</b>() -&gt; np.ndarray</div>
+<p>Directivity of every element (dBi): peak power over the mean.</p>
+<h3 class="api-m" id="PatternArray.gain_dbi">gain_dbi</h3>
+<div class="api-sig"><b>gain_dbi</b>() -&gt; np.ndarray</div>
+<p>Peak gain of every element (dBi) as the patterns stand.</p>
+<h3 class="api-m" id="PatternArray.normalize_gain">normalize_gain</h3>
+<div class="api-sig"><b>normalize_gain</b>(gain_dbi=None) -&gt; 'PatternArray'</div>
+<p>Scale each pattern so its radiated power integrates to 4 pi (gain = directivity), or so its peak equals <code>gain_dbi</code>.</p>
+<h3 class="api-m" id="PatternArray.beamwidth">beamwidth</h3>
+<div class="api-sig"><b>beamwidth</b>(element: int = 0)</div>
+<p>Azimuth and elevation half-power beamwidths (deg) through the peak of one element, and the pointing direction (azimuth, elevation, deg).</p>
+<h3 class="api-m" id="PatternArray.append">append</h3>
+<div class="api-sig"><b>append</b>(other: 'PatternArray') -&gt; 'PatternArray'</div>
+<p>Array holding the elements of both (ports stacked, block coupling).</p>
+<h3 class="api-m" id="PatternArray.sub_array">sub_array</h3>
+<div class="api-sig"><b>sub_array</b>(elements) -&gt; 'PatternArray'</div>
+<p>Array with the given elements (ports that feed none of them dropped).</p>
+<h3 class="api-m" id="PatternArray.copy_element">copy_element</h3>
+<div class="api-sig"><b>copy_element</b>(source: int, target) -&gt; 'PatternArray'</div>
+<p>Give <code>target</code> element(s) the pattern of <code>source</code> (positions kept).</p>
+<h3 class="api-m" id="PatternArray.rotate">rotate</h3>
+<div class="api-sig"><b>rotate</b>(
+    x_deg: float = 0.0,
+    y_deg: float = 0.0,
+    z_deg: float = 0.0,
+    usage: str = 'both'
+) -&gt; 'PatternArray'</div>
+<p>Rotate the patterns (and element positions) about the local x, y and z axes, applied in that order (degrees, right-handed).</p>
+<p><code>usage</code>: <code>"both"</code> rotates pattern and polarization, <code>"pattern"</code> moves the radiation pattern but keeps each element's polarization ratio, <code>"polarization"</code> only turns the polarization (x-axis rotation, e.g. a slant), keeping the power pattern.</p>
+<h3 class="api-m" id="PatternArray.combine">combine</h3>
+<div class="api-sig"><b>combine</b>() -&gt; 'PatternArray'</div>
+<p>Virtual pattern of each port: element patterns, positions (phase) and coupling folded into one pattern per port at the array origin.</p>
+<h3 class="api-m" id="PatternArray.write_qdant">write_qdant</h3>
+<div class="api-sig"><b>write_qdant</b>(path, array_id: int = 1)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="generate" class="api-h"><span class="k">def</span>generate</h2>
+<div class="api-sig"><b>generate</b>(kind: str, **kw) -&gt; PatternArray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/arrayant.py#L806">source</a></p>
+<p>Build a predefined array: one of <code>GENERATORS</code> (keyword arguments go to the generator).</p>
+</div>
+<div class="api-obj">
+<h2 id="import_pattern" class="api-h"><span class="k">def</span>import_pattern</h2>
+<div class="api-sig"><b>import_pattern</b>(
+    f_theta,
+    f_phi=None,
+    azimuth=None,
+    elevation=None,
+    fc=None,
+    positions=None,
+    name='imported'
+) -&gt; PatternArray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/arrayant.py#L827">source</a></p>
+<p>Array from measured field patterns, shape <code>(n_el, n_az)</code> or <code>(n_el, n_az, n_elements)</code>; grids in radians (default 1 deg, full sphere). Elevation may also be given as zenith angle (0..pi), it is then converted.</p>
+</div>
+<div class="api-obj">
+<h2 id="write_qdant" class="api-h"><span class="k">def</span>write_qdant</h2>
+<div class="api-sig"><b>write_qdant</b>(path, arrays, layout=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/arrayant.py#L864">source</a></p>
+<p>Write arrays to a QDANT XML file (fields as magnitude in dB and phase in degrees; elevation rows from -90 to 90 deg).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_qdant" class="api-h"><span class="k">def</span>read_qdant</h2>
+<div class="api-sig"><b>read_qdant</b>(path)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/arrayant.py#L907">source</a></p>
+<p>Read a QDANT XML file; returns <code>(arrays, layout)</code> where <code>arrays</code> is a list of <a href="#PatternArray"><code>PatternArray</code></a> in file order and <code>layout</code> the layout text (or <code>None</code>). Magnitudes below -300 dB count as zero.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="GENERATORS"><td><code>GENERATORS</code></td><td><code>{'omni': gen_omni, 'dipole': gen_dipole, 'short-dipole': gen_dipole, 'half-wave-dipole'...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,131 @@
+<p class="crumb-mod"><code>from propagon.scenarios import tr38811</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py">propagon/scenarios/tr38811.py</a></p>
+<p>Non-terrestrial network (NTN) scenarios of 3GPP TR 38.811 V15.4.0 (2020-09).</p>
+<p>A satellite or HAPS (high-altitude platform) serves ground users in a dense urban, urban, suburban or rural environment. Everything that depends on the geometry depends on the elevation angle of the platform seen from the user:</p>
+<ul><li>LOS probability, Table 6.6.1-1</li><li>basic path loss PL_b = FSPL(d) + CL + SF, eqs. (6.6-2)..(6.6-4), with the clutter loss and shadow-fading std of Tables 6.6.2-1..3 (S band or Ka band)</li><li>gaseous absorption on the slant path, eq. (6.6-8)</li><li>scintillation, Sec. 6.6.6 (ionospheric below 6 GHz, tropospheric above)</li><li>building entry loss for indoor users, eq. (6.6-5) (ITU-R P.2109)</li><li>fast-fading parameters, Tables 6.7.2-1a..8b</li></ul>
+<p>Every table value is read from <code>data/tr38811_tables.json</code>, which <code>tools/extract_38811_tables.py</code> extracts from the 3GPP Word file. The tables are given at 10..90 deg elevation; like the spec, the nearest reference elevation is used.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NTN"><code>NTN</code></a></td><td>class · TR 38.811 non-terrestrial scenario.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The TR 38.811 tables (parsed from the 3GPP Word file).</td></tr>
+<tr><td><a href="#elevation_index"><code>elevation_index</code></a></td><td>Index of the nearest reference elevation (10, 20, ..., 90 deg).</td></tr>
+<tr><td><a href="#slant_range"><code>slant_range</code></a></td><td>Distance between a ground terminal and a platform at altitude_m seen at elevation_deg, TR 38.811 eq. (6.6-3).</td></tr>
+<tr><td><a href="#free_space_loss_db"><code>free_space_loss_db</code></a></td><td>FSPL(d, fc) = 32.45 + 20 lg fc[GHz] + 20 lg d[m], eq. (6.6-2).</td></tr>
+<tr><td><a href="#building_entry_loss_db"><code>building_entry_loss_db</code></a></td><td>Building entry loss not exceeded with probability, eq. (6.6-5) (ITU-R P.2109), for traditional or thermally-efficient buildings.</td></tr>
+<tr><td><a href="#scintillation_loss_db"><code>scintillation_loss_db</code></a></td><td>Baseline scintillation loss PL_s of Sec. 6.6.6.</td></tr>
+<tr><td><a href="#faraday_rotation_deg"><code>faraday_rotation_deg</code></a></td><td>Faraday rotation psi = 108 / f^2 degrees, eq. (6.8-2) (f in GHz).</td></tr>
+<tr><td><a href="#satellite_doppler_hz"><code>satellite_doppler_hz</code></a></td><td>Doppler shift from satellite motion, TR 38.811 Sec. 6.9.2: f_d = (v_sat / c) (R / (R + h)) cos(alpha) f_c. speed_mps defaults to the circular-orbit speed at altitude_m.</td></tr>
+<tr><td><a href="#orbital_speed"><code>orbital_speed</code></a></td><td>Speed of a circular orbit at altitude_m (m/s).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NTN" class="api-h"><span class="k">class</span>NTN</h2>
+<div class="api-sig"><b>NTN</b>(
+    environment: str = 'urban',
+    platform: str = 'satellite',
+    band=None,
+    gas: bool = True,
+    scintillation: bool = True,
+    latitude_deg: float = 0.0,
+    humidity_gm3: float = 7.5
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L125">source</a></p>
+<p>TR 38.811 non-terrestrial scenario.</p>
+<p class="api-sec">Parameters</p>
+<p>environment: <code>"dense_urban"</code>, <code>"urban"</code>, <code>"suburban"</code> or <code>"rural"</code>. platform: <code>"satellite"</code> (GEO/LEO: departure spreads are zero, Note 8 of Tables 6.7.2) or <code>"haps"</code> (departure spreads from the tables). band: <code>"S"</code> or <code>"Ka"</code> parameter tables; <code>None</code> picks S below 6 GHz and Ka from 6 GHz. gas: add gaseous absorption on the slant path (eq. 6.6-8). scintillation: add the baseline scintillation loss (Sec. 6.6.6). latitude_deg: user latitude for the ionospheric scintillation rule. humidity_gm3: surface water-vapour density for the absorption.</p>
+<p>Use it with transmitters far above the users (see <a href="{{docs}}api/propagon.ntn/#satellite_position"><code>propagon.ntn.satellite_position</code></a> and <a href="{{docs}}api/propagon.ntn/#satellite_pass"><code>propagon.ntn.satellite_pass</code></a>); the elevation angle is taken from the geometry of each link.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NTN.faraday"><span class="k">property</span>faraday</h3>
+<p>Faraday rotation applies to platforms above the ionosphere (Sec. 6.8.2).</p>
+<h3 class="api-m" id="NTN.elevation"><span class="k">static</span>elevation</h3>
+<div class="api-sig"><b>elevation</b>(d2d, h_ut, h_bs)</div>
+
+<h3 class="api-m" id="NTN.band_for">band_for</h3>
+<div class="api-sig"><b>band_for</b>(fc_ghz) -&gt; str</div>
+
+<h3 class="api-m" id="NTN.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="NTN.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="NTN.entry_loss">entry_loss</h3>
+<div class="api-sig"><b>entry_loss</b>(fc, elevation_deg, rng, thermally_efficient=False)</div>
+<p>Building entry loss for one indoor user (random probability level).</p>
+<h3 class="api-m" id="NTN.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs) -&gt; LinkParams</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L39">source</a></p>
+<p>The TR 38.811 tables (parsed from the 3GPP Word file).</p>
+</div>
+<div class="api-obj">
+<h2 id="elevation_index" class="api-h"><span class="k">def</span>elevation_index</h2>
+<div class="api-sig"><b>elevation_index</b>(elevation_deg)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L46">source</a></p>
+<p>Index of the nearest reference elevation (10, 20, ..., 90 deg).</p>
+</div>
+<div class="api-obj">
+<h2 id="slant_range" class="api-h"><span class="k">def</span>slant_range</h2>
+<div class="api-sig"><b>slant_range</b>(elevation_deg, altitude_m, earth_radius=EARTH_RADIUS)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L52">source</a></p>
+<p>Distance between a ground terminal and a platform at <code>altitude_m</code> seen at <code>elevation_deg</code>, TR 38.811 eq. (6.6-3).</p>
+</div>
+<div class="api-obj">
+<h2 id="free_space_loss_db" class="api-h"><span class="k">def</span>free_space_loss_db</h2>
+<div class="api-sig"><b>free_space_loss_db</b>(d_m, fc_ghz)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L60">source</a></p>
+<p>FSPL(d, fc) = 32.45 + 20 lg fc[GHz] + 20 lg d[m], eq. (6.6-2).</p>
+</div>
+<div class="api-obj">
+<h2 id="building_entry_loss_db" class="api-h"><span class="k">def</span>building_entry_loss_db</h2>
+<div class="api-sig"><b>building_entry_loss_db</b>(
+    fc_ghz,
+    elevation_deg,
+    probability=0.5,
+    thermally_efficient=False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L65">source</a></p>
+<p>Building entry loss not exceeded with <code>probability</code>, eq. (6.6-5) (ITU-R P.2109), for traditional or thermally-efficient buildings.</p>
+</div>
+<div class="api-obj">
+<h2 id="scintillation_loss_db" class="api-h"><span class="k">def</span>scintillation_loss_db</h2>
+<div class="api-sig"><b>scintillation_loss_db</b>(fc_ghz, elevation_deg, latitude_deg=0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L81">source</a></p>
+<p>Baseline scintillation loss PL_s of Sec. 6.6.6.</p>
+<p>Below 6 GHz: ionospheric, A_IS = P_fluc(4 GHz) (f/4)^-1.5 / sqrt(2) with the 99 % level of the P3 curve, P_fluc = 1.1 dB (eq. 6.6-13), for users within +/-20 deg latitude, and 0 dB elsewhere. From 6 GHz: tropospheric, the 99 % level of Table 6.6.6.2.1-1 at the nearest elevation.</p>
+</div>
+<div class="api-obj">
+<h2 id="faraday_rotation_deg" class="api-h"><span class="k">def</span>faraday_rotation_deg</h2>
+<div class="api-sig"><b>faraday_rotation_deg</b>(fc_ghz)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L97">source</a></p>
+<p>Faraday rotation psi = 108 / f^2 degrees, eq. (6.8-2) (f in GHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="satellite_doppler_hz" class="api-h"><span class="k">def</span>satellite_doppler_hz</h2>
+<div class="api-sig"><b>satellite_doppler_hz</b>(
+    fc_hz,
+    elevation_deg,
+    altitude_m,
+    speed_mps=None,
+    earth_radius=EARTH_RADIUS
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L102">source</a></p>
+<p>Doppler shift from satellite motion, TR 38.811 Sec. 6.9.2: f_d = (v_sat / c) (R / (R + h)) cos(alpha) f_c. <code>speed_mps</code> defaults to the circular-orbit speed at <code>altitude_m</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="orbital_speed" class="api-h"><span class="k">def</span>orbital_speed</h2>
+<div class="api-sig"><b>orbital_speed</b>(altitude_m, earth_radius=EARTH_RADIUS)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38811.py#L116">source</a></p>
+<p>Speed of a circular orbit at <code>altitude_m</code> (m/s).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="EARTH_RADIUS"><td><code>EARTH_RADIUS</code></td><td><code>6371000.0</code></td></tr>
+<tr id="ENVIRONMENTS"><td><code>ENVIRONMENTS</code></td><td><code>('dense_urban', 'urban', 'suburban', 'rural')</code></td></tr>
+<tr id="GM_EARTH"><td><code>GM_EARTH</code></td><td><code>398600441800000.0</code></td></tr>
+<tr id="NTN_SCENARIOS"><td><code>NTN_SCENARIOS</code></td><td><code>{'NTN-DenseUrban': _factory('dense_urban'), 'NTN-Urban': _factory('urban'), 'NTN-Suburb...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

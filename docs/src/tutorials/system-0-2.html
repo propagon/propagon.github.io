@@ -1,0 +1,62 @@
+<p class="lead-s">Propagon System, module 2: users and traffic.</p>
+<p>* Reproduces the TR 38.901 Table 7.8-2 full calibration (BS antenna configuration 1, fast fading) for UMa at 6 GHz and prints the gap to the 3GPP company averages for coupling loss and wideband SIR. * Builds fast-fading channels per resource block for a small UMa drop and shows how one user's channel changes over frequency and over 5 ms. * Generates XR (TR 38.838) and FTP model 3 traffic and prints the offered load and packet statistics.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What System 0.2 added</h2>
+<ul><li><code>NetworkChannel</code>: fast-fading MIMO channels per resource block for every user and its <code>n_sites</code> strongest sites (all their sectors), TR 38.901 Sec. 7.5 steps 5-11 from the correlated large-scale parameters of the link budget (one cluster set per user and site, shared by the sectors), polarized BS port and UE element fields, LOS ray with the K factor, Doppler from the user velocity; <code>response(t)</code> (also for an array of times, and at any frequencies with <code>freqs=</code>; rays of one cluster are summed before the delays are applied), <code>wideband_power_db</code>, <code>residual_dbm</code> (cells outside the explicit set as large-scale interference).</li><li><code>PortPattern</code>: BS port patterns precomputed on a 1 degree grid relative to each port's phase centre (one exponential per port and ray instead of per element; within 0.2 % of the element-by-element result); running-product phasors over resource blocks.</li><li><code>calibrate_full</code> and <code>config1_bs_array</code>: TR 38.901 Table 7.8-2 calibration with fast fading (BS config 1, UT (1, 1, 2), RSRP attachment from port 0; <code>keep=True</code> also returns the per-user values and the channel). With about 5 000 users per case: coupling loss within 1.7 dB of the 3GPP average at the median (UMa, UMi, InH at 6, 30 and 70 GHz) and within 1.9 dB at every percentile; wideband SIR within 0.7 dB at the median and 2.2 dB at every percentile.</li><li>Traffic models (<code>propagon.system.traffic</code>): <code>FullBuffer</code>; FTP models 1 and 2 (TR 36.814 Tables A.2.1.3.1-1/-2) and 3 (TR 36.872 / 36.889); <code>XRTraffic</code> (TR 38.838 V17.0.0 Clause 5.1.1 single-stream DL video with the VR / AR / CG parameters of Tables 5.3.1-1 and 5.4.1-1: truncated-Gaussian packet sizes and jitter, per-user offsets, dual-eye buffer, PDB); <code>PeriodicTraffic</code> (XR UL pose/control, Table 5.2-1, and audio/data, Table 5.1.2.2-1); <code>mixed_arrivals</code> (each flow keeps its name and DL / UL direction; <code>Packets.only</code>).</li><li>Tests <code>tests/test_system_traffic_fading.py</code>, example <code>examples/system/02_users_traffic.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon.system import (FTPModel3, Network, NetworkChannel, PeriodicTraffic, XRTraffic,
+                             calibrate_full, link_budget, mixed_arrivals)</code></pre>
+<h2 id="step-2">2. 3GPP full calibration (fast fading, BS config 1)</h2>
+<pre><code class="language-python">r = calibrate_full("UMa", 6e9, n_ue=570, drops=1, n_prb=26, seed=1)
+for name, sign in (("coupling_loss", -1), ("sir", 1)):        # coupling loss is stored as a gain
+    m = r[name]
+    print(f"38.901 UMa 6 GHz {name}: median {sign * m['propagon'][9]:.1f} dB "
+          f"(3GPP {sign * m['ref'][9]:.1f}), largest gap over the percentiles {m['max_error_db']:.1f} dB")</code></pre>
+<pre class="out">38.901 UMa 6 GHz coupling_loss: median 117.2 dB (3GPP 118.0), largest gap over the percentiles 1.0 dB
+38.901 UMa 6 GHz sir: median 4.6 dB (3GPP 4.4), largest gap over the percentiles 1.1 dB</pre>
+<h2 id="step-3">3. Fast-fading channels of a small drop</h2>
+<pre><code class="language-python">net = Network.preset("38.901-UMa", fc=3.5e9)
+ues = net.drop_ues(per_cell=1, seed=2)
+lb = link_budget(net, ues, seed=2)
+ch = NetworkChannel(lb, n_sites=3, ue_antenna=pg.AntennaArray(1, 1, "X", "omni"), scs=30e3, seed=2)
+H0, H5 = ch.response(0.0, users=[0])[0], ch.response(5e-3, users=[0])[0]
+serving = int(np.where(ch.links[0] == lb.serving[0])[0][0])
+g0 = 10 * np.log10((np.abs(H0[serving]) ** 2).sum((-1, -2)))      # per resource block (dB)
+g5 = 10 * np.log10((np.abs(H5[serving]) ** 2).sum((-1, -2)))
+print(f"user 0: {H0.shape[1]} resource blocks, serving-cell gain {g0.min():.1f} to {g0.max():.1f} dB "
+      f"across the band; mean change after 5 ms {np.mean(np.abs(g5 - g0)):.2f} dB "
+      f"at {ues.speed_kmh[0]:.0f} km/h")</code></pre>
+<pre class="out">user 0: 50 resource blocks, serving-cell gain -112.3 to -100.7 dB across the band; mean change after 5 ms 0.70 dB at 3 km/h</pre>
+<h2 id="step-4">4. Traffic</h2>
+<pre><code class="language-python">duration = 1.0
+xr = XRTraffic("VR", rate_mbps=30).arrivals(n_ues=20, duration=duration, seed=3)
+s = xr.summary(duration)
+print(f"XR VR 30 Mbps: {s['packets']} packets from 20 users, mean {s['mean_bytes'] / 1e3:.1f} kB, "
+      f"offered {s['offered_mbps']:.0f} Mbps")
+ftp = FTPModel3(rate=2.0).arrivals(n_ues=20, duration=duration, seed=3)
+print(f"FTP model 3 (2 files/s per user, 0.5 MB): {len(ftp)} files, "
+      f"offered {ftp.offered_bps(duration) / 1e6:.0f} Mbps")
+mix = mixed_arrivals([XRTraffic("AR", rate_mbps=30), PeriodicTraffic.pose_ul()], n_ues=20,
+                     duration=duration, seed=3)
+print("mixed XR AR + UL pose:", {n: int(np.sum(mix.flow == i)) for i, n in enumerate(mix.names)},
+      f"(DL {len(mix.only('DL'))} / UL {len(mix.only('UL'))} packets)")</code></pre>
+<pre class="out">XR VR 30 Mbps: 1179 packets from 20 users, mean 62.3 kB, offered 588 Mbps
+FTP model 3 (2 files/s per user, 0.5 MB): 42 files, offered 168 Mbps
+mixed XR AR + UL pose: {'XR AR 30 Mbps 60 fps': 1179, 'XR pose/control UL': 5000} (DL 1179 / UL 5000 packets)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}system-traffic/">Users and traffic</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#traffic-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/02_users_traffic.py"><code>examples/system/02_users_traffic.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-0-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system.calibration/#calibrate_full"><code>calibrate_full</code></a> <a href="{{docs}}api/propagon.system.network/#Network.preset"><code>Network.preset</code></a> <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> <a href="{{docs}}api/propagon.system.budget/#link_budget"><code>link_budget</code></a> <a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.system.traffic/#XRTraffic"><code>XRTraffic</code></a> <a href="{{docs}}api/propagon.system.traffic/#FTPModel3"><code>FTPModel3</code></a> <a href="{{docs}}api/propagon.system.traffic/#mixed_arrivals"><code>mixed_arrivals</code></a> <a href="{{docs}}api/propagon.system.traffic/#PeriodicTraffic.pose_ul"><code>PeriodicTraffic.pose_ul</code></a> <a href="{{docs}}api/propagon.system.traffic/#PeriodicTraffic"><code>PeriodicTraffic</code></a></p>

@@ -1,0 +1,263 @@
+<p class="crumb-mod"><code>from propagon.link import nn</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py">propagon/link/nn.py</a></p>
+<p>A small neural-network toolkit in NumPy for Propagon Link's learned receivers.</p>
+<p>The networks are fully convolutional over the resource grid: arrays are <code>(batch, subcarriers, symbols, channels)</code>, channels last, in float32.  Every layer has an explicit backward pass, <a href="#Adam"><code>Adam</code></a> updates the parameters, and <a href="#Sequential.to_dict"><code>Sequential.to_dict</code></a> stores a network as plain JSON (weights as base64 text), so the same network trains here and runs in the browser without any dependency beyond NumPy.</p>
+<p>Layers: <a href="#Conv2D"><code>Conv2D</code></a> (any kernel and dilation, "same" zero padding), <a href="#DepthwiseConv2D"><code>DepthwiseConv2D</code></a>, <a href="#SeparableConv2D"><code>SeparableConv2D</code></a>, <a href="#LayerNorm"><code>LayerNorm</code></a> (over the channels of each resource element, or over the whole grid of each example), <a href="#ReLU"><code>ReLU</code></a>, <a href="#Residual"><code>Residual</code></a> (<code>x + block(x)</code>) and <a href="#Sequential"><code>Sequential</code></a>.  <a href="#bce_with_logits"><code>bce_with_logits</code></a> is the binary cross-entropy of bit LLRs (Propagon's sign: a positive LLR favours bit 0), the loss of the receivers.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Param"><code>Param</code></a></td><td>class · A trainable array and its gradient.</td></tr>
+<tr><td><a href="#Layer"><code>Layer</code></a></td><td>class · Base class: forward(x, train) keeps what backward(dy) needs when train.</td></tr>
+<tr><td><a href="#Conv2D"><code>Conv2D</code></a></td><td>class · 2-D convolution over (subcarrier, symbol), "same" zero padding, any odd kernel and dilation.</td></tr>
+<tr><td><a href="#DepthwiseConv2D"><code>DepthwiseConv2D</code></a></td><td>class · One kf x kt filter per channel (dilated, "same" zero padding), no bias.</td></tr>
+<tr><td><a href="#SeparableConv2D"><code>SeparableConv2D</code></a></td><td>class · Depthwise kf x kt convolution, then a 1 x 1 convolution to c_out channels.</td></tr>
+<tr><td><a href="#LayerNorm"><code>LayerNorm</code></a></td><td>class · Layer normalisation with a gain and a bias per channel.</td></tr>
+<tr><td><a href="#ReLU"><code>ReLU</code></a></td><td>class · Rectified linear unit layer, max(x, 0).</td></tr>
+<tr><td><a href="#Sequential"><code>Sequential</code></a></td><td>class · Layers applied in order.</td></tr>
+<tr><td><a href="#Residual"><code>Residual</code></a></td><td>class · x + block(x).</td></tr>
+<tr><td><a href="#Adam"><code>Adam</code></a></td><td>class · Adam (Kingma and Ba) with bias correction and optional clipping of the global gradient norm.</td></tr>
+<tr><td><a href="#build"><code>build</code></a></td><td>A layer (with fresh weights) from its config.</td></tr>
+<tr><td><a href="#replica"><code>replica</code></a></td><td>A copy of layer that shares its weights (same arrays) but keeps its own gradients and caches: several threads can run forward and backward passes at once, one replica each.</td></tr>
+<tr><td><a href="#bce_with_logits"><code>bce_with_logits</code></a></td><td>Mean binary cross-entropy (nats) of LLRs llr (positive favours bit 0) and its gradient.</td></tr>
+<tr><td><a href="#grad_check"><code>grad_check</code></a></td><td>Largest relative error between backward-pass and finite-difference gradients (float64).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Param" class="api-h"><span class="k">class</span>Param</h2>
+<div class="api-sig"><b>Param</b>(value)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L28">source</a></p>
+<p>A trainable array and its gradient.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Param.size"><span class="k">property</span>size</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Layer" class="api-h"><span class="k">class</span>Layer</h2>
+<div class="api-sig"><b>Layer</b>(...)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L57">source</a></p>
+<p>Base class: <code>forward(x, train)</code> keeps what <code>backward(dy)</code> needs when <code>train</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Layer.params">params</h3>
+<div class="api-sig"><b>params</b>() -&gt; list</div>
+
+<h3 class="api-m" id="Layer.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train: bool = False)</div>
+
+<h3 class="api-m" id="Layer.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="Layer.config">config</h3>
+<div class="api-sig"><b>config</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="Layer.__call__">__call__</h3>
+<div class="api-sig"><b>__call__</b>(x, train: bool = False)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Conv2D" class="api-h"><span class="k">class</span>Conv2D</h2>
+<div class="api-sig"><b>Conv2D</b>(
+    c_in: int,
+    c_out: int,
+    kernel=(3, 3),
+    dilation=(1, 1),
+    bias: bool = True,
+    zero: bool = False,
+    rng=None
+)</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L76">source</a></p>
+<p>2-D convolution over (subcarrier, symbol), "same" zero padding, any odd kernel and dilation.</p>
+<p>Weights <code>(kf * kt * c_in, c_out)</code> (He initialisation; <code>zero=True</code> starts at zero, for the last layer of a residual branch), bias <code>(c_out,)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Conv2D.params">params</h3>
+<div class="api-sig"><b>params</b>()</div>
+
+<h3 class="api-m" id="Conv2D.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="Conv2D.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="Conv2D.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DepthwiseConv2D" class="api-h"><span class="k">class</span>DepthwiseConv2D</h2>
+<div class="api-sig"><b>DepthwiseConv2D</b>(channels: int, kernel=(3, 3), dilation=(1, 1), rng=None)</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L147">source</a></p>
+<p>One <code>kf x kt</code> filter per channel (dilated, "same" zero padding), no bias.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DepthwiseConv2D.params">params</h3>
+<div class="api-sig"><b>params</b>()</div>
+
+<h3 class="api-m" id="DepthwiseConv2D.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="DepthwiseConv2D.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="DepthwiseConv2D.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SeparableConv2D" class="api-h"><span class="k">class</span>SeparableConv2D</h2>
+<div class="api-sig"><b>SeparableConv2D</b>(
+    c_in: int,
+    c_out: int,
+    kernel=(3, 3),
+    dilation=(1, 1),
+    zero: bool = False,
+    rng=None
+)</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L198">source</a></p>
+<p>Depthwise <code>kf x kt</code> convolution, then a 1 x 1 convolution to <code>c_out</code> channels.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SeparableConv2D.params">params</h3>
+<div class="api-sig"><b>params</b>()</div>
+
+<h3 class="api-m" id="SeparableConv2D.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="SeparableConv2D.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="SeparableConv2D.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LayerNorm" class="api-h"><span class="k">class</span>LayerNorm</h2>
+<div class="api-sig"><b>LayerNorm</b>(channels: int, over: str = 'channels', eps: float = 1e-05)</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L221">source</a></p>
+<p>Layer normalisation with a gain and a bias per channel.</p>
+<p><code>over="channels"</code> normalises the channels of each resource element; <code>over="grid"</code> normalises each example over its whole grid (subcarriers, symbols and channels).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LayerNorm.params">params</h3>
+<div class="api-sig"><b>params</b>()</div>
+
+<h3 class="api-m" id="LayerNorm.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="LayerNorm.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="LayerNorm.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ReLU" class="api-h"><span class="k">class</span>ReLU</h2>
+<div class="api-sig"><b>ReLU</b>()</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L263">source</a></p>
+<p>Rectified linear unit layer, <code>max(x, 0)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ReLU.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="ReLU.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="ReLU.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Sequential" class="api-h"><span class="k">class</span>Sequential</h2>
+<div class="api-sig"><b>Sequential</b>(layers)</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L280">source</a></p>
+<p>Layers applied in order.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sequential.params">params</h3>
+<div class="api-sig"><b>params</b>()</div>
+
+<h3 class="api-m" id="Sequential.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="Sequential.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="Sequential.n_params"><span class="k">property</span>n_params</h3>
+
+<h3 class="api-m" id="Sequential.zero_grad">zero_grad</h3>
+<div class="api-sig"><b>zero_grad</b>()</div>
+
+<h3 class="api-m" id="Sequential.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+<h3 class="api-m" id="Sequential.to_dict">to_dict</h3>
+<div class="api-sig"><b>to_dict</b>(precision: str = 'float32') -&gt; dict</div>
+<p>The architecture and the weights (base64, little-endian <code>precision</code> "float32" or "float16"), as JSON-ready values.</p>
+<h3 class="api-m" id="Sequential.from_dict"><span class="k">classmethod</span>from_dict</h3>
+<div class="api-sig"><b>from_dict</b>(d: dict) -&gt; Sequential</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Residual" class="api-h"><span class="k">class</span>Residual</h2>
+<div class="api-sig"><b>Residual</b>(block: Layer)</div>
+<p class="api-bases">Bases: <a href="#Layer"><code>Layer</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L337">source</a></p>
+<p><code>x + block(x)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Residual.params">params</h3>
+<div class="api-sig"><b>params</b>()</div>
+
+<h3 class="api-m" id="Residual.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, train=False)</div>
+
+<h3 class="api-m" id="Residual.backward">backward</h3>
+<div class="api-sig"><b>backward</b>(dy)</div>
+
+<h3 class="api-m" id="Residual.config">config</h3>
+<div class="api-sig"><b>config</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Adam" class="api-h"><span class="k">class</span>Adam</h2>
+<div class="api-sig"><b>Adam</b>(
+    params,
+    lr: float = 0.001,
+    betas=(0.9, 0.999),
+    eps: float = 1e-08,
+    clip: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L386">source</a></p>
+<p>Adam (Kingma and Ba) with bias correction and optional clipping of the global gradient norm.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Adam.step">step</h3>
+<div class="api-sig"><b>step</b>(lr: float | None = None) -&gt; float</div>
+<p>Apply one update from the accumulated gradients; returns the gradient norm.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="build" class="api-h"><span class="k">def</span>build</h2>
+<div class="api-sig"><b>build</b>(cfg: dict) -&gt; Layer</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L356">source</a></p>
+<p>A layer (with fresh weights) from its <a href="#Layer.config"><code>Layer.config</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="replica" class="api-h"><span class="k">def</span>replica</h2>
+<div class="api-sig"><b>replica</b>(layer: Layer) -&gt; Layer</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L376">source</a></p>
+<p>A copy of <code>layer</code> that shares its weights (same arrays) but keeps its own gradients and caches: several threads can run forward and backward passes at once, one replica each.</p>
+</div>
+<div class="api-obj">
+<h2 id="bce_with_logits" class="api-h"><span class="k">def</span>bce_with_logits</h2>
+<div class="api-sig"><b>bce_with_logits</b>(llr, bits, weight=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L417">source</a></p>
+<p>Mean binary cross-entropy (nats) of LLRs <code>llr</code> (positive favours bit 0) and its gradient.</p>
+<p><code>bits</code> are 0/1 of the same shape; <code>weight</code> (broadcastable, e.g. a data-RE mask) weights each term, and the mean is over the weighted terms.  Returns <code>(loss, dloss/dllr)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="grad_check" class="api-h"><span class="k">def</span>grad_check</h2>
+<div class="api-sig"><b>grad_check</b>(layer: Layer, x, rng=None, eps: float = 0.001, n: int = 6) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/nn.py#L435">source</a></p>
+<p>Largest relative error between backward-pass and finite-difference gradients (float64).</p>
+<p>Checks the input gradient and <code>n</code> random entries of every parameter for the loss <code>sum(r * layer(x))</code> with a fixed random <code>r</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

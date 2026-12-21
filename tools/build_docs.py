@@ -10,6 +10,14 @@ previous/next links and footer are generated) and docs/index.html, then runs
 tools/build_search.py, which writes the site-wide search index assets/search.json. Links inside docs/src are written as seen from a page one folder deep:
 "../install/" is another docs page, "../../demos/" is the demos page.
 Content can use {{version}} for the current release from nav.json.
+
+Generated sections: a group {"include": "nav-api.json"} in nav.json is replaced by the
+groups in docs/nav-api.json (written by tools/build_api.py; docs/nav-tutorials.json by
+tools/build_tutorials.py). Their pages have slugs with a slash ("api/propagon.raytrace"),
+so they sit two folders deep; their sources use {{docs}} (path to docs/) and {{root}}
+(path to the site root) instead of fixed "../" prefixes. Groups with "collapsed": true
+fold in the sidebar unless the current page is in them.
+After building, tools/check_links.py checks every internal link and anchor of the site.
 """
 import html
 import json
@@ -56,12 +64,24 @@ def footer(base):
 </footer>'''
 
 
+def edit_url(p, name):
+    """Where to change a page: its docs/src file, or for generated pages what they are made from."""
+    e = p.get("edit")
+    if not e:
+        return f"{GH_EDIT}{name}.html"
+    if e.startswith("propagon:"):
+        return "https://github.com/propagon/propagon/blob/main/" + e.split(":", 1)[1]
+    return "https://github.com/propagon/propagon.github.io/blob/main/" + e
+
+
 def strip_tags(s):
     return html.unescape(re.sub(r"<[^>]+>", " ", s))
 
 
 def main():
-    nav = json.loads((DOCS / "nav.json").read_text())
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from build_search import load_nav
+    nav = load_nav()
     version = nav["version"]
     pages = []                       # internal pages in reading order
     for g in nav["groups"]:
@@ -72,9 +92,12 @@ def main():
     slugs = {p["slug"] for p in pages}
     errors = []
 
+    def depth(p):
+        return 0 if not p["slug"] else p["slug"].count("/") + 1
+
     def href(p, here):
         """Link from page `here` to nav entry p."""
-        up = "../" if here["slug"] else ""          # from docs/<slug>/ up to docs/
+        up = "../" * depth(here)                    # from docs/<slug>/ up to docs/
         if "slug" in p:
             return up + (p["slug"] + "/" if p["slug"] else "")
         h = p["href"]
@@ -83,18 +106,33 @@ def main():
     def sidebar(here):
         out = ['<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>']
         for g in nav["groups"]:
-            out.append(f'<div class="dgroup"><p>{g["title"]}</p>')
+            links = []
             for p in g["pages"]:
                 cur = ' aria-current="page"' if p is here else ""
                 ext = ' class="ext"' if "href" in p and p["href"].startswith("http") else ""
-                out.append(f'<a href="{href(p, here)}"{cur}{ext}>{p.get("short", p["title"])}</a>')
-            out.append("</div>")
+                links.append(f'<a href="{href(p, here)}"{cur}{ext}>{p.get("short", p["title"])}</a>')
+            if g.get("collapsed"):
+                op = " open" if any(p is here for p in g["pages"]) else ""
+                out.append(f'<details class="dgroup dfold"{op}><summary>{g["title"]}</summary>')
+                out += links
+                out.append("</details>")
+            else:
+                out.append(f'<div class="dgroup"><p>{g["title"]}</p>')
+                out += links
+                out.append("</div>")
         return "\n".join(out)
 
     def cards(here):
         out = ['<div class="dcards">']
         for g in nav["groups"]:
-            items = "".join(f'<a href="{href(p, here)}">{p.get("short", p["title"])}</a>' for p in g["pages"] if p.get("slug") != "")
+            ps = [p for p in g["pages"] if p.get("slug") != ""]
+            if g.get("collapsed") and len(ps) > 7:
+                more = ps[0]                      # a generated group starts with its index page
+                ps = ps[:6]
+                items = "".join(f'<a href="{href(p, here)}">{p.get("short", p["title"])}</a>' for p in ps)
+                items += f'<a class="more" href="{href(more, here)}">All {len(g["pages"])} pages</a>'
+            else:
+                items = "".join(f'<a href="{href(p, here)}">{p.get("short", p["title"])}</a>' for p in ps)
             out.append(f'<div class="dgcard"><b>{g["title"]}</b>{items}</div>')
         out.append("</div>")
         return "\n".join(out)
@@ -104,20 +142,12 @@ def main():
         slug = p["slug"]
         name = "overview" if slug == "" else slug
         body = (SRC / f"{name}.html").read_text()
-        base = "../" if slug == "" else "../../"
+        d = depth(p)
+        base = "../" * (d + 1)
+        body = body.replace("{{docs}}", "../" * d).replace("{{root}}", base)
         body = body.replace("{{colab-icon}}", COLAB_ICON).replace("{{version}}", version).replace("{{cards}}", cards(p))
-        # check links to other docs pages
-        for m in re.finditer(r'href="([^"#]*)(#[^"]*)?"', body):
-            u = m.group(1)
-            target = None
-            if slug and re.fullmatch(r"\.\./[a-z0-9-]+/", u):
-                target = u[3:-1]
-            elif not slug and re.fullmatch(r"[a-z0-9-]+/", u):
-                target = u[:-1]
-            if target is not None and target not in slugs:
-                errors.append(f"{name}: link to missing page {u}")
-        heads = re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body)
-        toc = "".join(f'<a href="#{hid}">{strip_tags(t).strip()}</a>' for hid, t in heads)
+        heads = re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', body)
+        toc = "".join(f'<a href="#{hid}">{strip_tags(re.sub(r"<span class=.k.>.*?</span>", "", t)).strip()}</a>' for hid, t in heads)
         prev_p = pages[i - 1] if i > 0 else None
         next_p = pages[i + 1] if i + 1 < len(pages) else None
         pager = '<nav class="dpager" aria-label="Previous and next page">'
@@ -128,7 +158,7 @@ def main():
         if p.get("colab"):
             added += (f' <a class="colab" href="{COLAB}{p["colab"]}.ipynb">{COLAB_ICON}Run the tutorial in Colab</a>')
         title = "Propagon documentation" if slug == "" else p["title"]
-        crumb = "" if slug == "" else f'<p class="crumb"><a href="../">Docs</a><span>/</span>{p["group"]}</p>'
+        crumb = "" if slug == "" else f'<p class="crumb"><a href="{"../" * d}">Docs</a><span>/</span>{p["group"]}</p>'
         desc = p.get("desc", "")
         head_extra = ""
         if slug == "":
@@ -160,7 +190,7 @@ def main():
 {head_extra}</head>
 <body>
 {header(base)}
-<main class="page dpage" data-docs-base="{"" if slug == "" else "../"}">
+<main class="page dpage" data-docs-base="{"../" * d}">
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">{html.escape(p.get("short", p["title"]))}</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
@@ -171,7 +201,7 @@ def main():
 {crumb}
 <h1>{html.escape(title)}</h1>{added}
 {body}
-<p class="dedit"><a href="{GH_EDIT}{name}.html">Edit this page on GitHub</a></p>
+<p class="dedit"><a href="{edit_url(p, name)}">{"Edit this page on GitHub" if not p.get("edit") else "Generated page · source on GitHub"}</a></p>
 {pager}
 </article>
 <nav class="dtoc" aria-label="On this page">{"<p>On this page</p>" + toc if toc else ""}</nav>
@@ -184,7 +214,7 @@ def main():
 </html>
 '''
         out = DOCS / "index.html" if slug == "" else DOCS / slug / "index.html"
-        out.parent.mkdir(exist_ok=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(doc)
     if errors:
         print("\n".join(errors))
@@ -192,6 +222,9 @@ def main():
     print(f"built {len(pages)} pages")
     import build_search
     build_search.main()
+    import check_links
+    if check_links.main():
+        sys.exit(1)
 
 
 if __name__ == "__main__":

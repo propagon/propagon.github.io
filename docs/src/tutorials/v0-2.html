@@ -1,0 +1,54 @@
+<p class="lead-s">Indoor factory: the five TR 38.901 InF sub-scenarios, a custom hall and its clutter.</p>
+<p>Runs on the CPU with NumPy in a few seconds.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.2 added</h2>
+<ul><li>New: TR 38.901 indoor factory scenarios <code>InF-SL</code>, <code>InF-DL</code>, <code>InF-SH</code>, <code>InF-DH</code>, <code>InF-HH</code> with configurable hall size and clutter (density, size, height).</li><li>Fix: shadow fading is applied as a power gain, matching the sign convention of the 3GPP LSP correlation tables.</li><li>Fix: the calibration uses one correlated LSP draw per link for both cell selection and the serving link's spreads. InH delay spread now matches the 3GPP average.</li><li><code>los_probability</code> accepts the BS height (needed by InF-SH/DH).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon.scenarios import InF</code></pre>
+<h2 id="step-2">2. LOS probability and path loss of the five sub-scenarios at 28 GHz, BS at 8 m,</h2>
+<p>LOS probability and path loss of the five sub-scenarios at 28 GHz, BS at 8 m, robot at 1.5 m</p>
+<pre><code class="language-python">d2d = np.array([10.0, 40.0, 80.0])
+d3d = np.hypot(d2d, 8.0 - 1.5)
+for sub in ("SL", "DL", "SH", "DH", "HH"):
+    sc = InF(sub)
+    p = sc.los_probability(d2d, 1.5, h_bs=8.0)
+    nlos, _ = sc.pathloss(d2d, d3d, 8.0, 1.5, 28.0, los=False)   # fc in GHz here
+    print(f"InF-{sub}: P(LOS) {np.round(p, 2)}, NLOS path loss {np.round(nlos, 1)} dB at {d2d} m")</code></pre>
+<pre class="out">InF-SL: P(LOS) [0.8  0.41 0.17], NLOS path loss [ 89.4 102.9 110.5] dB at [10. 40. 80.] m
+InF-DL: P(LOS) [0.01 0.   0.  ], NLOS path loss [ 89.4 104.9 115.5] dB at [10. 40. 80.] m
+InF-SH: P(LOS) [0.98 0.93 0.87], NLOS path loss [ 86.1  98.3 105.1] dB at [10. 40. 80.] m
+InF-DH: P(LOS) [0.04 0.   0.  ], NLOS path loss [ 86.1  97.8 104.3] dB at [10. 40. 80.] m
+InF-HH: P(LOS) [1. 1. 1.], NLOS path loss [ 82.5  93.9 100.3] dB at [10. 40. 80.] m</pre>
+<h2 id="step-3">3. A custom hall</h2>
+<p>300 m x 150 m, 10 m high, dense clutter of 3 m objects, 5 m tall.</p>
+<pre><code class="language-python">sim = pg.Simulation(InF("DH", hall=(300, 150, 10), clutter_density=0.5, clutter_size=3, clutter_height=5),
+                    fc=28e9, seed=1)
+tx = pg.Transmitter([0.0, 0.0, 8.0], array=pg.AntennaArray(4, 4, element="3gpp"))
+rng = np.random.default_rng(2)
+links = [sim.large_scale(tx, pg.Receiver(pg.Track.static([x, y, 1.5]))) for x, y in rng.uniform(-60, 60, (50, 2))]
+print(f"\ncustom InF-DH hall, 50 robots: {np.mean([r['los'] for r in links]):.0%} in LOS, "
+      f"median loss {np.median([r['loss_db'][0] for r in links]):.1f} dB, "
+      f"median delay spread {np.median([r['lsp']['DS'] for r in links]) * 1e9:.0f} ns")</code></pre>
+<pre class="out">custom InF-DH hall, 50 robots: 0% in LOS, median loss 101.8 dB, median delay spread 69 ns</pre>
+<h2 id="step-4">4. One robot's channel along a 5 m aisle at 1 m/s</h2>
+<pre><code class="language-python">track = pg.Track.linear(start=[20.0, 10.0, 1.5], heading=0, distance=5, speed=1.0, spacing=0.05)
+ch = sim.run(tx, pg.Receiver(track))
+print("channel:", ch.state, ch.shape, "(snapshots, rx, tx, paths);",
+      f"RMS delay spread {ch.rms_delay_spread() * 1e9:.1f} ns")</code></pre>
+<pre class="out">channel: NLOS (101, 1, 16, 27) (snapshots, rx, tx, paths); RMS delay spread 34.9 ns</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}indoor-factory/">Indoor factory</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/36_indoor_factory.py"><code>examples/36_indoor_factory.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scenarios.tr38901/#InF"><code>InF</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.static"><code>pg.Track.static</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a></p>

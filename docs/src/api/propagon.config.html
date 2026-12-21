@@ -1,0 +1,89 @@
+<p class="crumb-mod"><code>from propagon import config</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/config.py">propagon/config.py</a></p>
+<p>One-file simulation setups and the <code>propagon</code> command line.</p>
+<p>A configuration (TOML, JSON or YAML) describes a whole run: the model, the carrier, the site map, transmitters, receivers and the outputs. The same file reproduces the same results (seeded), so setups can be shared and versioned.</p>
+<p>Example (TOML):</p>
+<pre><code class="language-python">[simulation]
+model = "raytrace"          # "3gpp", "raytrace", "hybrid", "tcsl", "coverage"
+scenario = "UMi"            # 3GPP scenario (3gpp, hybrid, coverage) or "UMi"/"InH" (tcsl)
+fc = 28e9
+bandwidth = 400e6
+seed = 1
+
+[scene]                     # for raytrace, hybrid and coverage
+city_grid = { n_x = 3, n_y = 3, block = 60, street = 20 }
+# geojson = "buildings.geojson"; center = [41.8685, -87.6244]; radius_m = 150
+
+[raytrace]
+max_depth = 2
+diffraction = true
+
+[[transmitters]]
+position = [40, -40, 10]
+
+[receivers]
+positions = [[40, 80, 1.5], [0, -40, 1.5]]
+# grid = { x = [-100, 100, 21], y = [-100, 100, 21], z = 1.5 }
+
+[output]
+dir = "results"
+formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
+<p>Run it with <code>propagon run setup.toml</code> or <a href="#run_config"><code>run_config</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#load_config"><code>load_config</code></a></td><td>Read a setup from a file path (.toml, .json, .yaml/.yml), a TOML/JSON string, or a dict. Returns a validated dict with defaults.</td></tr>
+<tr><td><a href="#validate"><code>validate</code></a></td><td>Check a setup and fill defaults; raises ValueError with the field.</td></tr>
+<tr><td><a href="#to_toml"><code>to_toml</code></a></td><td>Write a setup dict as TOML (tables, arrays of tables, inline tables).</td></tr>
+<tr><td><a href="#save_config"><code>save_config</code></a></td><td>Write a setup dictionary to path as JSON (.json) or TOML (any other extension).</td></tr>
+<tr><td><a href="#run_config"><code>run_config</code></a></td><td>Run a setup (path, string or dict). Returns {"config", "summary", "paths" | "channels" | "coverage", "files"}; with write the outputs listed in [output] go to output.dir (relative to the setup file).</td></tr>
+<tr><td><a href="#write_outputs"><code>write_outputs</code></a></td><td>Write the results of run_config to out_dir in the formats the setup asks for; returns the paths written.</td></tr>
+<tr><td><a href="#main"><code>main</code></a></td><td>The propagon command line (run, example, check, version, dataset); returns the exit code.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="load_config" class="api-h"><span class="k">def</span>load_config</h2>
+<div class="api-sig"><b>load_config</b>(src) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L79">source</a></p>
+<p>Read a setup from a file path (<code>.toml</code>, <code>.json</code>, <code>.yaml</code>/<code>.yml</code>), a TOML/JSON string, or a dict. Returns a validated dict with defaults.</p>
+</div>
+<div class="api-obj">
+<h2 id="validate" class="api-h"><span class="k">def</span>validate</h2>
+<div class="api-sig"><b>validate</b>(cfg: dict) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L112">source</a></p>
+<p>Check a setup and fill defaults; raises <code>ValueError</code> with the field.</p>
+</div>
+<div class="api-obj">
+<h2 id="to_toml" class="api-h"><span class="k">def</span>to_toml</h2>
+<div class="api-sig"><b>to_toml</b>(cfg: dict) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L145">source</a></p>
+<p>Write a setup dict as TOML (tables, arrays of tables, inline tables).</p>
+</div>
+<div class="api-obj">
+<h2 id="save_config" class="api-h"><span class="k">def</span>save_config</h2>
+<div class="api-sig"><b>save_config</b>(cfg: dict, path) -&gt; None</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L171">source</a></p>
+<p>Write a setup dictionary to <code>path</code> as JSON (<code>.json</code>) or TOML (any other extension).</p>
+</div>
+<div class="api-obj">
+<h2 id="run_config" class="api-h"><span class="k">def</span>run_config</h2>
+<div class="api-sig"><b>run_config</b>(src, base_dir=None, write: bool = True) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L210">source</a></p>
+<p>Run a setup (path, string or dict). Returns <code>{"config", "summary", "paths" | "channels" | "coverage", "files"}</code>; with <code>write</code> the outputs listed in <code>[output]</code> go to <code>output.dir</code> (relative to the setup file).</p>
+</div>
+<div class="api-obj">
+<h2 id="write_outputs" class="api-h"><span class="k">def</span>write_outputs</h2>
+<div class="api-sig"><b>write_outputs</b>(res: dict, out_dir) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L274">source</a></p>
+<p>Write the results of <a href="#run_config"><code>run_config</code></a> to <code>out_dir</code> in the formats the setup asks for; returns the paths written.</p>
+</div>
+<div class="api-obj">
+<h2 id="main" class="api-h"><span class="k">def</span>main</h2>
+<div class="api-sig"><b>main</b>(argv=None) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L321">source</a></p>
+<p>The <code>propagon</code> command line (run, example, check, version, dataset); returns the exit code.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="MODELS"><td><code>MODELS</code></td><td><code>('3gpp', 'raytrace', 'hybrid', 'tcsl', 'coverage')</code></td></tr>
+<tr id="FORMATS"><td><code>FORMATS</code></td><td><code>('json', 'csv', 'npz', 'ns3-qd')</code></td></tr>
+<tr id="EXAMPLE"><td><code>EXAMPLE</code></td><td><code>'# Propagon simulation setup\n[simulation]\nmodel = "raytrace" # "3gpp", "raytrace", "h...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

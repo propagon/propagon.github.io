@@ -1,0 +1,48 @@
+<p class="lead-s">A base station with many antennas can only aim its layers at a UE if the UE tells it what the channel looks like. In NR the UE measures the CSI-RS and reports a rank and a precoding matrix indicator (PMI) from a codebook of TS 38.214. <b>Type I</b> picks DFT beams of the panel from a fixed grid and co-phases the two polarisations, in about 10 bits. <b>Type II</b> combines up to four beams with quantised amplitudes and phases in every subband, in about 300 bits, for one or two layers. <b>Enhanced Type II</b> compresses those coefficients across the subbands with a few DFT bases, which reaches four layers for fewer bits. The demo puts a panel of cross-polarised 3GPP antennas at the gNB and 2 or 4 antennas at the UE, draws CDL channels at 3.5 GHz over 24 PRBs at 30 kHz, and lets the UE pick the rank and the PMI with the highest mutual information, as a real UE would.
+      <ul>
+        <li><b>Spectral efficiency</b> of each report at the rank the UE picks, averaged over four channel drops, next to the unquantised SVD precoder per group of 4 PRBs (what the codebooks approximate) and no precoding (layer j on port j). Type II stops at two layers, so it falls behind at high SNR.</li>
+        <li><b>Beam:</b> the radiation pattern of layer 1 on the first PRB, in azimuth, against the departure angles and powers of the CDL clusters.</li>
+        <li><b>Ageing:</b> the rate of a report measured up to 8 ms before the data, as a share of the ideal precoder on the channel at transmission. The faster the UE, the sooner a detailed report goes stale.</li>
+        <li><b>Coded link</b> (choose it under Run): BLER and throughput of 64QAM on the chosen number of layers, precoded with each report measured "CSI delay" slots before the data, with LMMSE channel estimation inside the PRB bundles and MMSE detection. It takes about 25 s.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon import AntennaArray, link as L
+from propagon.cdl import CDL
+
+gnb = AntennaArray(rows=2, cols=4, polarization="X", element="3gpp")   # 16 CSI-RS ports, N1 = 4, N2 = 2
+ue = AntennaArray(rows=1, cols=2, polarization="X")                       # 4 UE antennas
+perm = tuple(L.port_order(gnb).tolist())                                  # CSI-RS port n -> antenna
+car = L.Carrier(scs_khz=30, n_rb=24)
+ch = CDL.from_3gpp("C", delay_spread=300e-9).channel(3.5e9, tx_array=gnb, rx_array=ue, rng=1,
+                                                times=L.channel_times(car, 3))
+H = L.frequency_channel(ch, car, 1)[0][6::12][:, :, list(perm)]          # one sample per PRB
+
+rr = L.select_rank(H, 0.01, L.CSIConfig(codebook="etype2", subband_size=4))
+print(rr.rank, rr.report.bits, rr.report.rate / 24)    # rank, PMI bits, bit/s/Hz
+W = rr.report.per_prb()                                 # (24, 16, rank) precoder of every PRB
+cb = L.type1_codebook(L.panel(16), 2)                   # every Type I precoder for 2 layers
+
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)
+csi = L.CSIConfig(codebook="type1", delay=2, port_order=perm)   # PMI measured 2 slots before
+r = L.run_coded(car, 20, "qam64", [2, 4, 6], pdsch=pdsch, csi=csi, estimator="lmmse",
+          channel_factory=lambda g: CDL.from_3gpp("C", delay_spread=300e-9).channel(
+              3.5e9, tx_array=gnb, rx_array=ue, rng=g, times=L.channel_times(car, 3)))
+print(r.bler, r.pmi_bits)</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Tables.</strong> The panel layouts (N1, N2) and oversampling (O1, O2) of Table 5.2.2.2.1-2, the subband sizes of Table 5.2.1.4-2 and the enhanced Type II parameters and amplitudes of Tables 5.2.2.2.5-1 to -3 are extracted from the 3GPP Word file of TS 38.214 V19.5.0; the codebook formulas, which are equation pictures in that file, were rendered and read, and are written out with their table numbers. A subband size the table does not allow for the band gives a warning.</li>
+  <li><strong>Type I single panel.</strong> <code>type1_precoder</code>, <code>type1_codebook</code>: 2 to 32 ports, 1 to 8 layers, codebook modes 1 and 2 (78,892 precoders over all layouts and ranks). <code>select_type1</code> picks the wideband i1 whose best i2 per subband gives the largest summed mutual information, then i2 per subband. With 2 or 4 layers, i2 only co-phases the polarisations of the same beams, which leaves the mutual information unchanged, so subband reports pay off with 1 or 3 layers.</li>
+  <li><strong>Type II and enhanced Type II.</strong> How a UE gets its indices is not specified. Propagon takes the L strongest orthogonal DFT beams of the wideband covariance, projects the dominant eigenvectors of each subband onto them and quantises as the clauses say (Type II: wideband and subband amplitudes, 8-PSK or QPSK phases; enhanced Type II: M DFT bases across the subbands, the K0 strongest coefficients in a bitmap, reference and differential amplitudes, 16-PSK phases). The precoder is rebuilt from the quantised indices, so the gNB applies exactly what the report says; <code>bits</code> counts the payload.</li>
+  <li><strong>References.</strong> <code>svd_precoder</code> (dominant eigenvectors per PRB group), <code>zf_precoder</code>, <code>rzf_precoder</code>, and <code>rate</code> (mutual information or post-MMSE). <code>select_rank</code> tries every rank the codebook, the ports and the UE antennas allow (Type II: 2; enhanced Type II: 4, or 2 with parameter combinations 7 and 8; Type I: 8).</li>
+  <li><strong>Link.</strong> <code>run_coded(csi=CSIConfig(...))</code>: the UE measures slot 0, the gNB sends <code>delay</code> slots later, data and DM-RS of each PRB carry the reported precoder, and the receiver's channel estimate stays inside each PRB bundle (2 or 4 PRBs, TS 38.214 5.1.2.3). Five to eight layers carry two codewords, each its own transport block.</li>
+  <li><strong>Result.</strong> On CDL-C with 300 ns delay spread, 16 ports and 4 UE antennas at 20 dB, Type I reaches about 95 % of the SVD rate with 9 to 14 bits, enhanced Type II about 98 % with 255 bits, and Type II about 60 %, because it stops at two layers. With two layers of 64QAM, Type I needs 1.5 to 4 dB more SNR than the other reports for 10 % BLER (it depends on the drops).</li>
+  <li><strong>Checks.</strong> 22 tests: the extracted tables, unit power and orthogonal layers of every Type I precoder, entries of five tables against the written-out formulas, the PMI search against brute force, a DFT beam found exactly, Type II and enhanced Type II rebuilding a channel on their grids exactly, codebooks ranked against SVD, rank selection, zero forcing, the coded link with each codebook, two codewords, CSI ageing and PRB bundling.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#pc">Feed back the channel, then precode</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/06_precoding.py"><code>examples/link/06_precoding.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.precoding/"><code>propagon.link.precoding</code></a></li>
+</ul>

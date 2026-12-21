@@ -1,0 +1,119 @@
+<p class="lead-s">Propagon System, module 5: calibration against the 3GPP IMT-2020 campaign.</p>
+<p>Before 3GPP submitted 5G NR to ITU-R, the companies that evaluated it calibrated their system-level simulators on the same configurations (RP-180524; averages in TR 37.910 Annex A). This script rebuilds the ten sub-6 GHz configurations with channel model B (antenna sub-arrays, the Dense Urban beam set, port-0 RSRP attachment) and prints Propagon's coupling gain and DL geometry next to the mean and the range of the companies at the 5th, 50th and 95th percentiles.</p>
+<p>Three drops of 10 users per TRxP per case (the numbers in docs/system.md); about 8 minutes in total.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 6 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What System 1.0 added</h2>
+<ul><li><code>propagon.system.imt2020</code>: the IMT-2020 self-evaluation calibration of 3GPP (RP-180524, TR 37.910 Annex A). <code>calibrate_imt2020(case)</code> rebuilds the ten sub-6 GHz configurations of channel model B (<code>IMT2020_CASES</code>: Indoor Hotspot with 12 or 36 TRxPs, Dense Urban with the analog beam set, Rural A/B/C, mMTC at 500 / 1732 m, URLLC at 4 GHz / 700 MHz) with sub-array BS antennas (<code>bs_array_imt2020</code>, 2D DFT weights of RP-180524 Appendix 1), the UE arrays (<code>ue_array_imt2020</code>), attachment by port-0 RSRP (TR 36.873 eq. 8.1-1) and the coupling gain and DL geometry; <code>IMT2020Calibration</code> with <code>table()</code>, <code>summary()</code>, <code>errors()</code>, <code>within_spread()</code>. Geometry within 1.1 dB of the company average at the median in all ten cases.</li><li><code>propagon/data/calibration_imt2020.json</code>: statistics (mean, median, min, max, std, number of companies) of the company curves for all 25 configurations of the 3GPP workbooks, from <code>tools/extract_imt2020_calibration.py</code>; <code>reference_imt2020</code>, <code>reference_sheets</code>.</li><li><code>RMaLMLC</code> (<code>"RMa-LMLC"</code>): the LMLC NLOS path loss of Report ITU-R M.2412-0 Table A1-5; <code>resolve_scenario</code> finds System-only scenarios.</li><li>M.2412 presets fixed: Indoor Hotspot uses the open-office LOS probability (InH_x of M.2412-0), Rural-C the LMLC path loss; URLLC users are 80 % outdoor at 30 km/h with low-loss buildings and both URLLC configurations use ISD 500 m; mMTC users are at 1.5 m; rural indoor distance at most 10 m; 10 m minimum distance and the electrical tilts of RP-180524 Tables 3 to 5.</li><li><code>site_rays</code>: the clusters and rays of one UE-site link (used by <code>NetworkChannel</code>; same channels as before). <code>PortPattern</code> is about 2.5 times faster for arrays whose elements share one pattern.</li><li>Tests <code>tests/test_system_imt2020.py</code>, example <code>examples/system/05_calibration.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+from propagon.system import IMT2020_CASES, calibrate_imt2020</code></pre>
+<h2 id="step-2">2. The ten IMT-2020 configurations against the 3GPP companies</h2>
+<pre><code class="language-python">rows = []
+for case in IMT2020_CASES:
+    r = calibrate_imt2020(case, drops=3, seed=1)
+    print(r.table())
+    s = r.summary()
+    rows.append((case, s))
+    print()</code></pre>
+<pre class="out">InH-A-12: 360 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5     -75.6      -75.7    -76.8..-74.6  
+coupling_gain    50     -68.6      -68.6    -69.2..-68.2  
+coupling_gain    95     -56.0      -56.6    -58.9..-53.8  
+geometry          5      -3.1       -3.3     -3.7..-2.8   
+geometry         50       2.7        2.3      1.7..3.2    
+geometry         95      15.0       14.8     12.8..16.4   
+
+InH-A-36: 1080 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5     -66.7      -66.9    -68.9..-66.1  
+coupling_gain    50     -60.5      -60.5    -61.2..-60.0  
+coupling_gain    95     -52.1      -52.1    -53.5..-51.6  
+geometry          5      -5.6       -5.6     -6.1..-5.2   
+geometry         50      -1.3       -1.2     -1.6..-0.8   
+geometry         95       5.7        5.5      4.5..6.2    
+
+DenseUrban-A: 1710 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5    -117.0     -116.6   -121.1..-113.2 
+coupling_gain    50     -94.3      -93.3    -94.7..-91.4  
+coupling_gain    95     -74.2      -72.5    -74.9..-70.4  
+geometry          5       1.8        2.3      0.8..3.8    
+geometry         50      14.0       15.0     13.8..16.1   
+geometry         95      30.1       32.3     30.3..35.0   
+
+Rural-A: 1710 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5    -123.2     -123.4   -126.1..-120.5 
+coupling_gain    50     -99.7     -100.8   -103.2..-99.0  
+coupling_gain    95     -77.1      -76.3    -79.6..-73.6  
+geometry          5      -1.4       -1.1     -1.7..-0.6   
+geometry         50       8.4        8.6      7.4..9.6    
+geometry         95      25.2       25.1     23.6..25.6   
+
+Rural-B: 1710 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5    -138.4     -138.4   -142.1..-135.7 
+coupling_gain    50    -116.2     -116.5   -120.3..-115.1 
+coupling_gain    95     -94.0      -92.7    -95.2..-91.2  
+geometry          5      -2.3       -2.2     -4.3..-1.3   
+geometry         50       6.7        7.2      6.3..8.0    
+geometry         95      23.3       24.2     20.7..25.1   
+
+Rural-C: 1710 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5    -130.1     -130.4   -132.8..-128.5 
+coupling_gain    50    -112.4     -112.8   -114.1..-110.9 
+coupling_gain    95     -86.0      -85.5    -87.9..-80.1  
+geometry          5      -4.0       -3.2     -4.0..-2.5   
+geometry         50       3.6        4.4      3.3..5.3    
+geometry         95      21.1       21.8     19.7..22.9   
+
+UMa-mMTC-A: 1710 users, 3 drop(s)
+metric          pct  Propagon  3GPP mean         companies
+coupling_gain     5    -121.5     -120.3   -122.6..-117.3 
+coupling_gain    50    -100.6      -98.6    -99.5..-96.1  
+coupling_gain    95     -70.6      -70.6    -72.9..-69.6  
+geometry          5      -2.5       -2.4     -2.7..-2.2   
+... (29 more lines)</pre>
+<h2 id="step-3">3. The summary table</h2>
+<pre><code class="language-python">print("Summary: Propagon minus the 3GPP company mean (dB); 'in range' = share of the 5..95 % "
+      "percentiles between the lowest and the highest company")
+print(f"{'case':14s} {'CG median':&gt;9s} {'CG in range':&gt;11s} {'geometry median':&gt;15s} {'max |error|':&gt;11s} "
+      f"{'in range':&gt;8s} {'companies at median':&gt;19s}")
+for case, s in rows:
+    cg, g = s["coupling_gain"], s["geometry"]
+    print(f"{case:14s} {cg['median_error_db']:+9.2f} {cg['within_company_range']:11.2f} "
+          f"{g['median_error_db']:+15.2f} {g['max_error_5_95_db']:11.2f} {g['within_company_range']:8.2f} "
+          f"{'+/-' + format(g['company_spread_at_median_db'], '.2f'):&gt;19s}")
+med = np.array([abs(s["geometry"]["median_error_db"]) for _, s in rows])
+print(f"\nGeometry median error over the ten cases: mean {med.mean():.2f} dB, largest {med.max():.2f} dB")</code></pre>
+<pre class="out">Summary: Propagon minus the 3GPP company mean (dB); 'in range' = share of the 5..95 % percentiles between the lowest and the highest company
+case           CG median CG in range geometry median max |error| in range companies at median
+InH-A-12           -0.03        1.00           +0.38        1.21     0.95             +/-0.93
+InH-A-36           +0.09        1.00           -0.07        0.57     1.00             +/-0.41
+DenseUrban-A       -1.00        0.74           -1.06        2.18     0.53             +/-1.25
+Rural-A            +1.02        1.00           -0.16        0.58     1.00             +/-1.17
+Rural-B            +0.33        1.00           -0.53        0.87     0.95             +/-0.90
+Rural-C            +0.39        1.00           -0.78        0.89     0.95             +/-1.07
+UMa-mMTC-A         -1.96        0.32           -0.11        0.74     1.00             +/-0.60
+UMa-mMTC-B         -0.74        1.00           -0.07        0.91     1.00             +/-0.59
+UMa-URLLC-A        +0.42        1.00           -0.24        0.51     1.00             +/-0.95
+UMa-URLLC-B        +0.12        1.00           +0.49        0.60     1.00             +/-1.34
+
+Geometry median error over the ten cases: mean 0.39 dB, largest 1.06 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}system-calibration/">Calibration (IMT-2020)</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#calibration-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/05_calibration.py"><code>examples/system/05_calibration.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system.imt2020/#calibrate_imt2020"><code>calibrate_imt2020</code></a></p>

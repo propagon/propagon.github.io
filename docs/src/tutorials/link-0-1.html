@@ -1,0 +1,63 @@
+<p class="lead-s">Propagon Link, module 1: NR modulation and OFDM on Propagon channels.</p>
+<p>Builds a 100 MHz, 30 kHz NR carrier (273 RB, TS 38.104), maps bits to 256QAM (TS 38.211 Clause 5.1), runs OFDM with WOLA windowing, passes the signal through a TDL-C channel at 120 km/h sample by sample, and compares the uncoded BER with the exact AWGN and Rayleigh curves. Powered by JuliaSpace LLC.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 0.1 added</h2>
+<ul><li><code>Carrier</code>: NR numerologies mu = 0..6 with normal and extended cyclic prefix (TS 38.211 Table 4.2-1, Tables 4.3.2-1/-2), CP lengths of Clause 5.3.1 in T_c units (144 kappa 2^-mu, plus 16 kappa for symbols 0 and 7 2^mu of each subframe; 512 kappa 2^-mu extended), sampled at any FFT size from 128 up; symbol start times, subcarrier frequencies, FFT bins.</li><li><code>n_rb</code> / <code>bandwidth_table</code>: transmission bandwidth configurations of TS 38.104 V20.1.0 Tables 5.3.2-1 (FR1), 5.3.2-2 (FR2-1) and 5.3.2-3 (FR2-2), extracted from the 3GPP Word file by <code>tools/extract_38104_nrb.py</code> into <code>propagon/link/data/nr_bandwidths.json</code>.</li><li><code>modulate</code> / <code>demodulate</code>: pi/2-BPSK, BPSK, QPSK, 16QAM, 64QAM, 256QAM and 1024QAM mapping of TS 38.211 Clause 5.1 and exact (log-sum-exp) or max-log LLRs with per-symbol noise variance; <code>constellation</code>, <code>hard_decision</code>.</li><li><code>ofdm_modulate</code> / <code>ofdm_demodulate</code>: Clause 5.3.1 baseband signal with unitary FFTs, optional WOLA windowing (raised-cosine ramps, cyclic suffix overlapping the next CP), receiver FFT window anywhere inside the CP with the phase ramp removed; <code>psd</code>, <code>papr_ccdf</code>.</li><li><code>frequency_channel</code> / <code>apply_channel_freq</code> (one gain per resource element) and <code>apply_channel_time</code> (sample-by-sample band-limited channel: Doppler ICI and ISI beyond the CP) for any <code>propagon.Channel</code> (3GPP drops, CDL/TDL, ray-traced paths); <code>channel_times</code>, <code>awgn</code>, <code>snr_to_n0</code>, <code>ebno_to_snr</code>.</li><li><code>equalize</code>: ZF and unbiased MMSE per resource element for any number of receive antennas and layers, with the post-equalisation noise variance for the demapper.</li><li><code>ber_awgn</code> (exact Gray-QAM BER from the decision regions), <code>ser_awgn</code>, <code>ber_rayleigh</code>, <code>ber</code>, <code>evm</code>; <code>run_uncoded</code> runs the whole chain and returns BER and EVM versus Es/N0.</li><li>Checks (<code>tests/test_link_ofdm.py</code>): bandwidth tables, every numerology fills 1 ms and 0.5 ms exactly, mappings equal the written-out Clause 5.1 formulas, unit energy and Gray labelling, LLR calibration, simulated AWGN BER equals the exact curve through OFDM, WOLA lowers the out-of-band PSD, time and frequency channels agree for a static channel within the CP, inter-carrier interference equal to (pi eps)^2/3 for a frequency offset and (pi f_D/scs)^2/6 for the classical Doppler spectrum, MRC on a 3GPP UMa channel, ZF/MMSE MIMO.</li><li>Example <code>examples/link/01_modulation_ofdm.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+from propagon import cdl
+from propagon import link as L
+
+c = L.Carrier(bandwidth_mhz=100, scs_khz=30)
+print(c)
+print("CP lengths (samples):", c.describe()["cp_samples"], "| slot:", c.slot_samples(), "samples")</code></pre>
+<pre class="out">Carrier(n_rb=273, scs_khz=30, cp='normal', nfft=4096, fs=122.88 MHz)
+CP lengths (samples): [288, 352] | slot: 61440 samples</pre>
+<h2 id="step-2">2. AWGN</h2>
+<p>Simulated BER equals the exact curve for every NR modulation.</p>
+<pre><code class="language-python">for scheme in ["qpsk", "16qam", "64qam", "256qam", "1024qam"]:
+    r = L.run_uncoded(L.Carrier(n_rb=52, scs_khz=30), scheme, [10, 20, 30], domain="time", rng=1)
+    print(f"{scheme:8s} sim {np.array2string(r.ber, precision=4)}  exact {np.array2string(r.reference['awgn'], precision=4)}")</code></pre>
+<pre class="out">qpsk     sim [0.0003 0.     0.    ]  exact [0.0008 0.     0.    ]
+16qam    sim [0.0571 0.     0.    ]  exact [5.8993e-02 2.9041e-06 0.0000e+00]
+64qam    sim [0.1495 0.0085 0.    ]  exact [1.5255e-01 8.4864e-03 1.5098e-12]
+256qam   sim [2.3277e-01 6.3974e-02 1.5739e-04]  exact [2.3667e-01 6.5423e-02 1.4148e-04]
+1024qam  sim [0.2895 0.1318 0.0166]  exact [0.2909 0.1335 0.0168]</pre>
+<h2 id="step-3">3. Spectrum</h2>
+<p>Windowing pulls in the out-of-band emission.</p>
+<pre><code class="language-python">g = L.modulate(L.random_bits(c.n_sc * 14 * 8, 2), "256qam").reshape(1, c.n_sc, 14, order="F")
+for w in (0, 64):
+    f, p = L.psd(L.ofdm_modulate(g, c, window=w)[0], c.sample_rate, 2048)
+    oob = np.mean(p[np.abs(f) &gt; 0.55 * c.occupied_bandwidth])
+    print(f"window {w:3d} samples: mean out-of-band PSD {oob:6.1f} dB")</code></pre>
+<pre class="out">window   0 samples: mean out-of-band PSD  -35.6 dB
+window  64 samples: mean out-of-band PSD  -85.6 dB</pre>
+<h2 id="step-4">4. A fading, moving channel, sample by sample (Doppler -&gt; inter-carrier interference)</h2>
+<pre><code class="language-python">tdl = cdl.TDL.from_3gpp("C", delay_spread=100e-9)
+small = L.Carrier(n_rb=51, scs_khz=30)
+
+
+def draw(rng, kmh=120.0):
+    return tdl.channel(fc=3.5e9, speed=kmh / 3.6, times=L.channel_times(small, 2, per_sample=2), rng=rng)
+
+
+r = L.run_uncoded(small, "16qam", [10, 20, 30, 40], channel_factory=draw, n_drops=4, n_slots=2,
+                  domain="time", rng=3)
+print("TDL-C 120 km/h, 16QAM BER:", np.array2string(r.ber, precision=4),
+      "| flat Rayleigh:", np.array2string(r.reference["rayleigh_flat"], precision=4))</code></pre>
+<pre class="out">TDL-C 120 km/h, 16QAM BER: [0.1077 0.0149 0.0013 0.0003] | flat Rayleigh: [0.1202 0.0186 0.002  0.0002]</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-ofdm/">Modulation and OFDM</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#ofdm">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/01_modulation_ofdm.py"><code>examples/link/01_modulation_ofdm.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-0-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>L.Carrier</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.sim/#run_uncoded"><code>L.run_uncoded</code></a> <a href="{{docs}}api/propagon.link.modulation/#modulate"><code>L.modulate</code></a> <a href="{{docs}}api/propagon.link.modulation/#random_bits"><code>L.random_bits</code></a> <a href="{{docs}}api/propagon.link.ofdm/#psd"><code>L.psd</code></a> <a href="{{docs}}api/propagon.link.ofdm/#ofdm_modulate"><code>L.ofdm_modulate</code></a> <a href="{{docs}}api/propagon.cdl/#TDL.from_3gpp"><code>cdl.TDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#TDL"><code>cdl.TDL</code></a> <a href="{{docs}}api/propagon.cdl/"><code>cdl</code></a> <a href="{{docs}}api/propagon.link.channel/#channel_times"><code>L.channel_times</code></a></p>

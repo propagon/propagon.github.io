@@ -1,0 +1,66 @@
+<p class="lead-s">Materials and terrain: ITU-R P.2040 walls, layered glass, and a hill in San Francisco.</p>
+<p>Downloads a Copernicus GLO-30 excerpt around Twin Peaks (30 m grid) from AWS Open Data on the first run and caches it in ~/.cache/propagon/dem. Produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 5 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.11 added</h2>
+<ul><li>ITU-R P.2040-4 (09/2025) Table 3 material library: all 38 rows (19 classes, several frequency bands each, 1 MHz to 450 GHz) extracted from the ITU document by <code>tools/extract_p2040_materials.py</code> into <code>data/p2040_materials.json</code>; names <code>itu-concrete</code>, <code>itu-brick</code>, <code>itu-glass</code>, <code>itu-wood</code>, <code>itu-metal</code>, <code>itu-plasterboard</code>, grounds and more (<code>pg.itu_materials()</code>). The band that contains the frequency is used; outside every band the nearest one with a warning. The TR 38.901 Table 7.6.8-1 classes keep their names.</li><li>Slabs and layered walls: <code>pg.slab_coefficients(layers, fc, cos_i)</code> gives TE/TM reflection and transmission of any stack of layers with the characteristic (ABCD) matrix of P.2040 Sec. 2.2.2 (multiple internal reflections, oblique incidence); <code>pg.layered_material(name, layers)</code> defines e.g. double glazing. <code>Material.transmission_loss_db</code> uses it (TE/TM averaged off normal). Default thicknesses for the P.2040 classes (glass 10 mm, plasterboard 12.5 mm, brick and concrete 0.2 m, ...) are Propagon's typical values; P.2040 gives none.</li><li><code>RayTracer(wall_model="slab")</code>: wall reflections from the finite slab (thin glass and boards reflect with the thickness resonance) instead of a half-space.</li><li>New <code>propagon.terrain</code>: <code>fetch_dem(south, west, north, east)</code> reads the Copernicus DEM GLO-30 or GLO-90 for any place on Earth from AWS Open Data (cloud-optimized GeoTIFF, only the blocks needed, cached; built-in GeoTIFF reader, no GDAL); <code>remove_objects_m=</code> strips buildings and trees from the surface model; <code>Terrain</code> (height, profile, mesh, <code>add_to(scene)</code>), <code>read_geotiff</code> for local DEM files. Buildings from <code>from_osm</code>/<code>from_geojson(terrain=)</code> stand on the terrain, <code>Scene.los_map</code> and <code>RayTracer.coverage</code> follow it, and the ray tracer reflects and blocks on the terrain mesh instead of the flat ground.</li><li><code>terrain.bullington_loss_db</code> and <code>terrain_loss_map</code>: terrain diffraction of ITU-R P.526-16 Sec. 4.5.1 (Bullington, eqs. 49-57, effective Earth radius).</li><li>Checks: P.2040 half-space limit equals the Fresnel coefficients; one slab equals the closed-form formula; a lossless slab conserves energy; GeoTIFF reader identical to tifffile on a Copernicus tile; Bullington single edge equals the knife edge.</li><li>Example 21 (materials, double glazing, Twin Peaks terrain in San Francisco).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. The ITU-R P.2040-4 Table 3 library</h2>
+<p>Reflection and transmission vs frequency.</p>
+<pre><code class="language-python">for name in ("itu-concrete", "itu-brick", "itu-glass", "itu-wood"):
+    for fc in (3.5e9, 28e9, 100e9):
+        rte, rtm, tte, ttm = pg.slab_coefficients(name, fc, cos_i=1.0)
+        print(f"{name:14s} {fc / 1e9:5.1f} GHz  |R| {abs(rte):.2f}  T {pg.get_material(name).transmission_loss_db(fc):5.1f} dB")</code></pre>
+<pre class="out">itu-concrete     3.5 GHz  |R| 0.40  T  19.0 dB
+itu-concrete    28.0 GHz  |R| 0.39  T  90.9 dB
+itu-concrete   100.0 GHz  |R| 0.39  T 243.6 dB
+itu-brick        3.5 GHz  |R| 0.34  T   5.8 dB
+itu-brick       28.0 GHz  |R| 0.29  T   7.6 dB
+itu-brick      100.0 GHz  |R| 0.34  T 134.8 dB
+itu-glass        3.5 GHz  |R| 0.71  T   3.2 dB
+itu-glass       28.0 GHz  |R| 0.56  T   4.2 dB
+itu-glass      100.0 GHz  |R| 0.38  T   8.2 dB
+itu-wood         3.5 GHz  |R| 0.26  T   1.2 dB
+itu-wood        28.0 GHz  |R| 0.20  T   8.0 dB
+itu-wood       100.0 GHz  |R| 0.19  T  41.6 dB</pre>
+<h2 id="step-3">3. A double-glazed window</h2>
+<p>4 mm glass, 16 mm air gap, 4 mm glass.</p>
+<pre><code class="language-python">pg.layered_material("double-glazing", [("itu-glass", 0.004), ("itu-vacuum", 0.016), ("itu-glass", 0.004)])
+print("double glazing at 28 GHz:", round(pg.get_material("double-glazing").transmission_loss_db(28e9), 1), "dB")</code></pre>
+<pre class="out">double glazing at 28 GHz: 3.3 dB</pre>
+<h2 id="step-4">4. Terrain</h2>
+<p>Twin Peaks, San Francisco.</p>
+<pre><code class="language-python">terrain = pg.fetch_dem(37.733, -122.474, 37.776, -122.421, origin=(37.7544, -122.4477))   # 4.7 km x 4.7 km
+print("terrain", terrain.z.shape, "relief", round(float(terrain.z.max() - terrain.z.min())), "m")
+
+tx = [0.0, 0.0, 30.0]                                  # a 30 m mast on the hill
+x = np.linspace(-2000, 2000, 21)
+loss = pg.terrain.terrain_loss_map(terrain, tx, x, x, z_rx=1.5, fc=3.5e9)
+print("Bullington diffraction loss, median / 90 %:", np.round(np.percentile(loss, [50, 90]), 1), "dB")</code></pre>
+<pre class="out">terrain (199, 194) relief 268 m
+Bullington diffraction loss, median / 90 %: [17.  44.5] dB</pre>
+<h2 id="step-5">5. Ray tracing over the terrain mesh (the hill replaces the flat ground)</h2>
+<pre><code class="language-python">scene = pg.Scene()
+terrain.add_to(scene, step=2)
+rt = pg.RayTracer(scene, max_depth=1, diffraction=False)
+rx = np.array([[1500.0, 0.0, 1.5], [-1500.0, -1500.0, 1.5]])
+rx[:, 2] += terrain.height(rx[:, 0], rx[:, 1])
+tx_abs = np.array(tx) + [0, 0, terrain.height(0, 0)]
+paths = rt.trace(tx_abs, rx, fc=3.5e9)
+print("LOS over the hill:", paths.los(), "gain", np.round(paths.gain_db(), 1), "dB")</code></pre>
+<pre class="out">LOS over the hill: [ True False] gain [-106.2   -inf] dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}terrain/">Materials and terrain</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/21_materials_terrain.py"><code>examples/21_materials_terrain.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-11.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.materials/#slab_coefficients"><code>pg.slab_coefficients</code></a> <a href="{{docs}}api/propagon.materials/#get_material"><code>pg.get_material</code></a> <a href="{{docs}}api/propagon.materials/#layered_material"><code>pg.layered_material</code></a> <a href="{{docs}}api/propagon.terrain/#fetch_dem"><code>pg.fetch_dem</code></a> <a href="{{docs}}api/propagon.terrain/#terrain_loss_map"><code>pg.terrain.terrain_loss_map</code></a> <a href="{{docs}}api/propagon.terrain/"><code>pg.terrain</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a></p>

@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>ISAC and satellite networks · Propagon docs</title>
+<meta name="description" content="ISAC and satellite networks in Propagon System (System 2.0). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../#thz" data-nav="tech">Technology</a><a href="../../#progress" data-nav="progress">Progress</a><a href="../../#next" data-nav="next">Roadmap</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">ISAC and satellite networks</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../tutorials/">Tutorials</a>
+<a href="../examples/">Examples</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../scenarios/">Scenarios</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/">Scene files and viewer</a>
+<a href="../radar/">Radar targets</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../scenario-files/">Scenario files</a>
+<a href="../dataset-generator/">Dataset generator</a>
+<a href="../dataset-tools/">Dataset tools</a>
+<a href="../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../link/">Overview</a>
+<a href="../link-ofdm/">Modulation and OFDM</a>
+<a href="../link-coding/">Channel coding</a>
+<a href="../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../link-receivers/">Receivers</a>
+<a href="../link-validation/">Validation against TS 38.104</a>
+<a href="../link-precoding/">MIMO precoding</a>
+<a href="../link-beams/">Beam management</a>
+<a href="../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../link-impairments/">Hardware impairments</a>
+<a href="../link-abstraction/">Link-to-system abstraction</a>
+<a href="../link-waveforms/">6G waveforms</a>
+<a href="../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../link-neural/">Neural receivers</a>
+<a href="../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../link-ris/">RIS-assisted links</a>
+<a href="../link-pytorch/">PyTorch engine</a>
+<a href="../link-codes/">More codes</a>
+</details>
+<details class="dgroup dfold" open><summary>Propagon System</summary>
+<a href="../system/">Overview</a>
+<a href="../system-layouts/">Layouts</a>
+<a href="../system-traffic/">Users and traffic</a>
+<a href="../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../system-kpis/">KPIs</a>
+<a href="../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../system-mobility/">Mobility and handover</a>
+<a href="../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../system-duplex/">Duplex and cross-link interference</a>
+<a href="../system-ntn-isac/" aria-current="page">ISAC and satellite networks</a>
+<a href="../system-energy/">Energy and AI-RAN</a>
+<a href="../system-scale/">Scale</a>
+<a href="../system-twin/">Radio digital twin</a>
+<a href="../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../tutorials-releases/">All release tutorials</a>
+<a href="../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../tutorials/link-3-2/">Link 3.2 · More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../api/">API overview</a>
+<a href="../api/genindex/">Index A to Z</a>
+<a href="../api/propagon/">propagon</a>
+<a href="../api/propagon.absorption/">absorption</a>
+<a href="../api/propagon.analysis/">analysis</a>
+<a href="../api/propagon.antenna/">antenna</a>
+<a href="../api/propagon.arrayant/">arrayant</a>
+<a href="../api/propagon.backend/">backend</a>
+<a href="../api/propagon.builder/">builder</a>
+<a href="../api/propagon.calibration/">calibration</a>
+<a href="../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../api/propagon.cdl/">cdl</a>
+<a href="../api/propagon.clusters/">clusters</a>
+<a href="../api/propagon.config/">config</a>
+<a href="../api/propagon.consistency/">consistency</a>
+<a href="../api/propagon.coverage/">coverage</a>
+<a href="../api/propagon.difftrace/">difftrace</a>
+<a href="../api/propagon.drifting/">drifting</a>
+<a href="../api/propagon.environment/">environment</a>
+<a href="../api/propagon.export/">export</a>
+<a href="../api/propagon.geometry/">geometry</a>
+<a href="../api/propagon.hybrid/">hybrid</a>
+<a href="../api/propagon.isac/">isac</a>
+<a href="../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../api/propagon.layout/">layout</a>
+<a href="../api/propagon.materials/">materials</a>
+<a href="../api/propagon.measurement/">measurement</a>
+<a href="../api/propagon.mesh/">mesh</a>
+<a href="../api/propagon.metrics/">metrics</a>
+<a href="../api/propagon.network/">network</a>
+<a href="../api/propagon.ntn/">ntn</a>
+<a href="../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../api/propagon.objects/">objects</a>
+<a href="../api/propagon.orbit/">orbit</a>
+<a href="../api/propagon.params/">params</a>
+<a href="../api/propagon.pathloss/">pathloss</a>
+<a href="../api/propagon.radar/">radar</a>
+<a href="../api/propagon.radiomap/">radiomap</a>
+<a href="../api/propagon.random_fields/">random_fields</a>
+<a href="../api/propagon.raytrace/">raytrace</a>
+<a href="../api/propagon.ris/">ris</a>
+<a href="../api/propagon.rtcore/">rtcore</a>
+<a href="../api/propagon.scattering/">scattering</a>
+<a href="../api/propagon.scenarios/">scenarios</a>
+<a href="../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../api/propagon.scene/">scene</a>
+<a href="../api/propagon.sceneio/">sceneio</a>
+<a href="../api/propagon.simulation/">simulation</a>
+<a href="../api/propagon.sos/">sos</a>
+<a href="../api/propagon.tcsl/">tcsl</a>
+<a href="../api/propagon.terrain/">terrain</a>
+<a href="../api/propagon.viewer/">viewer</a>
+<a href="../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../api/propagon.ai/">propagon.ai</a>
+<a href="../api/propagon.ai.datasets/">datasets</a>
+<a href="../api/propagon.ai.diff/">diff</a>
+<a href="../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../api/propagon.atlas/">propagon.atlas</a>
+<a href="../api/propagon.atlas.city/">city</a>
+<a href="../api/propagon.atlas.dataset/">dataset</a>
+<a href="../api/propagon.atlas.format/">format</a>
+<a href="../api/propagon.atlas.generator/">generator</a>
+<a href="../api/propagon.atlas.library/">library</a>
+<a href="../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../api/propagon.link/">propagon.link</a>
+<a href="../api/propagon.link.abstraction/">abstraction</a>
+<a href="../api/propagon.link.adaptation/">adaptation</a>
+<a href="../api/propagon.link.beams/">beams</a>
+<a href="../api/propagon.link.bp/">bp</a>
+<a href="../api/propagon.link.channel/">channel</a>
+<a href="../api/propagon.link.conformance/">conformance</a>
+<a href="../api/propagon.link.control/">control</a>
+<a href="../api/propagon.link.conv/">conv</a>
+<a href="../api/propagon.link.crc/">crc</a>
+<a href="../api/propagon.link.csirs/">csirs</a>
+<a href="../api/propagon.link.detection/">detection</a>
+<a href="../api/propagon.link.dmrs/">dmrs</a>
+<a href="../api/propagon.link.equalizer/">equalizer</a>
+<a href="../api/propagon.link.estimation/">estimation</a>
+<a href="../api/propagon.link.exitchart/">exitchart</a>
+<a href="../api/propagon.link.impairments/">impairments</a>
+<a href="../api/propagon.link.interleaving/">interleaving</a>
+<a href="../api/propagon.link.ldpc/">ldpc</a>
+<a href="../api/propagon.link.linear/">linear</a>
+<a href="../api/propagon.link.metrics/">metrics</a>
+<a href="../api/propagon.link.modulation/">modulation</a>
+<a href="../api/propagon.link.neural/">neural</a>
+<a href="../api/propagon.link.nn/">nn</a>
+<a href="../api/propagon.link.ntn/">ntn</a>
+<a href="../api/propagon.link.numerology/">numerology</a>
+<a href="../api/propagon.link.ofdm/">ofdm</a>
+<a href="../api/propagon.link.polar/">polar</a>
+<a href="../api/propagon.link.precoding/">precoding</a>
+<a href="../api/propagon.link.ris/">ris</a>
+<a href="../api/propagon.link.sch/">sch</a>
+<a href="../api/propagon.link.sensing/">sensing</a>
+<a href="../api/propagon.link.sequences/">sequences</a>
+<a href="../api/propagon.link.sim/">sim</a>
+<a href="../api/propagon.link.srs/">srs</a>
+<a href="../api/propagon.link.ssb/">ssb</a>
+<a href="../api/propagon.link.tables/">tables</a>
+<a href="../api/propagon.link.turbo/">turbo</a>
+<a href="../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../api/propagon.link.engine.bp/">bp</a>
+<a href="../api/propagon.link.engine.channel/">channel</a>
+<a href="../api/propagon.link.engine.conv/">conv</a>
+<a href="../api/propagon.link.engine.crc/">crc</a>
+<a href="../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../api/propagon.link.engine.linear/">linear</a>
+<a href="../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../api/propagon.link.engine.polar/">polar</a>
+<a href="../api/propagon.link.engine.sch/">sch</a>
+<a href="../api/propagon.link.engine.sim/">sim</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../api/propagon.system/">propagon.system</a>
+<a href="../api/propagon.system.abstraction/">abstraction</a>
+<a href="../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../api/propagon.system.batched/">batched</a>
+<a href="../api/propagon.system.budget/">budget</a>
+<a href="../api/propagon.system.calibration/">calibration</a>
+<a href="../api/propagon.system.carriers/">carriers</a>
+<a href="../api/propagon.system.cellfree/">cellfree</a>
+<a href="../api/propagon.system.duplex/">duplex</a>
+<a href="../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../api/propagon.system.energy/">energy</a>
+<a href="../api/propagon.system.fading/">fading</a>
+<a href="../api/propagon.system.imt2020/">imt2020</a>
+<a href="../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../api/propagon.system.imt2030/">imt2030</a>
+<a href="../api/propagon.system.kpi/">kpi</a>
+<a href="../api/propagon.system.mec/">mec</a>
+<a href="../api/propagon.system.mimo/">mimo</a>
+<a href="../api/propagon.system.mobility/">mobility</a>
+<a href="../api/propagon.system.network/">network</a>
+<a href="../api/propagon.system.ns3/">ns3</a>
+<a href="../api/propagon.system.planning/">planning</a>
+<a href="../api/propagon.system.rtnet/">rtnet</a>
+<a href="../api/propagon.system.run_job/">run_job</a>
+<a href="../api/propagon.system.satellite/">satellite</a>
+<a href="../api/propagon.system.scale/">scale</a>
+<a href="../api/propagon.system.scheduler/">scheduler</a>
+<a href="../api/propagon.system.sensing/">sensing</a>
+<a href="../api/propagon.system.sidelink/">sidelink</a>
+<a href="../api/propagon.system.simulation/">simulation</a>
+<a href="../api/propagon.system.stochastic/">stochastic</a>
+<a href="../api/propagon.system.traffic/">traffic</a>
+<a href="../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../channel/">Channel object</a>
+<a href="../calibration/">Calibration</a>
+<a href="../library/">Library</a>
+<a href="../api-stability/">API stability</a>
+<a href="../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../link/">Propagon Link demos</a>
+<a href="../../system/">Propagon System demos</a>
+<a href="../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Propagon System</p>
+<h1>ISAC and satellite networks</h1> <span class="added">Added in System 2.0</span>
+<p class="lead-s">Every TRP of a macro network transmits a sensing signal and listens to the echoes at the same time (monostatic sensing), as in the use case "UAV detection by gNB monostatic sensing" of the 3GPP study TR 38.765. Five small drones fly in each sector of the centre site at 25 to 300 m and up to 180 km/h. Each TRP forms range-Doppler maps for its 64 receive ports, detects peaks on its receive beams, resolves the elevation ambiguity of the 4 vertical TXRUs and reports objects; with 9 TRPs an object needs two of them. The top view shows what drop 1 found, the range-Doppler map what one TRP saw, and the last chart the full evaluation from the documentation above (100 drops per configuration), which is not run here. With the defaults a run takes about 8 s; with 9 TRPs one drop takes about 17 s.</p>
+<h2 id="example">Example</h2>
+<pre><code>from dataclasses import replace
+from propagon.system import (BASELINE_1, SatelliteConfig, SatelliteSimulation, SensingSimulation,
+                       compare_38765, compare_38821_sls)
+
+# Drone detection by the gNBs' own sensing (TR 38.765, baseline 1, one TRP per target)
+sense = SensingSimulation(BASELINE_1, seed=1)
+res = sense.run(n_drops=20, n_empty=10)          # about 10 s
+print(res.summary())                             # position / velocity errors at 90 %, missed detection, false alarms
+for name, row in compare_38765(res)["metrics"].items():
+    print(name, row)                             # next to the companies' range (case 1-4)
+multi = SensingSimulation(replace(BASELINE_1, trp_selection="multiple"), seed=2).run(n_drops=10)
+
+# One satellite, 19 beams, 10 users per beam, FTP model 3 at 20 % resource utilization
+sat = SatelliteSimulation(SatelliteConfig(case=9, resource_utilization=0.2), seed=1)   # LEO-600, S band, FRF 1
+r = sat.run()                                    # 80,000 slots: about a minute
+print(r.summary())                               # served throughput, per-file throughput, BLER, RU
+print(compare_38821_sls(r))                      # next to TR 38.821 Table 6.1.1.3-1</code></pre>
+<h2 id="details">How it works</h2>
+<p>The last module of System 2.0 puts two new kinds of network into Propagon System: a terrestrial network that senses drones with its own downlink signals (integrated sensing and communication, ISAC), and a satellite that serves a country-sized area with many beams (non-terrestrial networks, NTN). Both rebuild a 3GPP study and compare with what the companies reported there.</p>
+<h2 id="sensing">Drone sensing by a macro network (TR 38.765)</h2>
+<p><code>propagon.system.sensing</code> follows the Rel-20 study on NR sensing, TR 38.765 V20.0.0, use case "UAV detection by gNB monostatic sensing": every TRP of a macro network transmits a sensing signal and listens to the echoes at the same time, and the network fuses what one TRP, the 9 TRPs around the centre site or all 21 TRPs see.</p>
+<p><b>Deployment and targets</b> (Table A-1). UMa-AV, 7 sites with 3 sectors, ISD 500 m, BS height 25 m, 4 GHz, 100 MHz at 30 kHz, antenna configuration A (8 × 8 × 2 elements, 4 × 8 TXRUs per polarization, (0.5, 0.8) wavelength spacing), 52 dBm (baseline 1) or 37 dBm (baseline 2), noise figure 5 dB, optional self-interference −94 + X dBm. Five small UAVs (RCS model 1, mean −12.81 dBsm) per sector of the centre site at 25 to 300 m height and 0 to 180 km/h.</p>
+<p><b>Channels.</b> The TR 38.901 Clause 7.9 target channels of <code>propagon.isac.ISACSimulation</code>, whose TRP-UAV links now use the aerial models of TR 36.777 Annex B.1.3 (<code>propagon.scenarios.tr36777</code>: UMa-AV, UMi-AV, RMa-AV LOS probability, path loss and shadow fading, K = 15 dB above the aerial height). The background is static in the baseline, and the moving-target filter removes it exactly, so it is not generated.</p>
+<p><b>Sensing signal</b> (left to the companies). One symbol per slot on every second subcarrier (7.1 % of the resources), a 40 ms coherent processing interval (CPI), one wide 120 × 90 degree Tx beam (as LGE and InterDigital; one element or one TXRU sub-array are options).</p>
+<p><b>Receiver.</b> Range-Doppler maps per TXRU port (Hann windows, computed in closed form per path; a test checks them against the FFT), detection on 2x oversampled DFT beams at a design false-alarm rate, angles by a Bartlett search. Four vertical TXRUs 1.6 wavelengths apart make the elevation ambiguous; Propagon keeps every candidate inside the sensing area and picks the one whose implied RCS is closest to a small UAV's. A point-target test rejects returns smeared over angle, detections of one TRP are clustered within 20 m, and a multipath gate removes a weaker object just behind a stronger one in the same direction.</p>
+<p><b>Fusion and metrics</b> (Clause 4.1). With several TRPs an object needs two votes within 10 m; position is the SNR-weighted mean, velocity a least-squares fit of the radial velocities. The metrics are the 90 % horizontal, vertical and velocity errors, the missed-detection probability and the two false-alarm probabilities, with the TR's formulas (type 2 per drop with detected objects).</p>
+<p>The companies' results are the R1-2601668 workbook (21 sources, 127 results in <code>data/isac_38765.json</code>, built by <code>tools/extract_38765_results.py</code>); the number of results in every case of Tables 6.3-1 and 6.3-2 matches the TR. <code>examples/system/09_sensing.py</code> runs 100 drops per single-TRP case and 50 per multi-TRP case, plus 60 or 30 drops without targets. In brackets: the smallest and largest company value of the case; bold: outside that range.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Configuration (TR case, company results)</th><th>Horizontal 90 %</th><th>Vertical 90 %</th><th>Velocity 90 %</th><th>Missed</th><th>False alarm 2</th></tr></thead><tbody>
+  <tr><td>Baseline 1, one TRP (1-4, 20)</td><td>2.04 m (0.87 to 11.1)</td><td>0.66 m (0.54 to 7.10)</td><td>0.12 m/s radial (0.12 to 4.63)</td><td>13.5 % (3.7 to 23.1)</td><td>20.3 % (0.2 to 79)</td></tr>
+  <tr><td>Baseline 1, 9 TRPs (1-1, 8)</td><td>0.84 m (0.36 to 2.01)</td><td><b>0.38 m</b> (0.40 to 1.64)</td><td>0.62 m/s (0.35 to 56.3)</td><td><b>0.4 %</b> (1.0 to 4.3)</td><td>0.1 % (0 to 4.7)</td></tr>
+  <tr><td>Baseline 2, one TRP (2-4, 5)</td><td><b>4.64 m</b> (1.00 to 2.71)</td><td>1.61 m (0.65 to 2.48)</td><td><b>0.12 m/s</b> (0.25 to 0.52)</td><td><b>25.2 %</b> (12.6 to 23.0)</td><td>15.2 % (0 to 32.1)</td></tr>
+  <tr><td>Baseline 2, 9 TRPs (2-1, 6)</td><td>2.85 m (0.58 to 4.84)</td><td>1.52 m (0.66 to 3.75)</td><td>0.90 m/s (0.44 to 49.4)</td><td>9.2 % (3.1 to 10.0)</td><td><b>1.0 %</b> (1.1 to 3.9)</td></tr>
+</tbody></table></div>
+<p>No false alarm of type 1 (drops without targets) occurred, as for nearly all companies. 18 of the 24 values lie inside the companies' range. Four of the six outside are better than every company (vertical error and missed detection with 9 TRPs at 52 dBm, radial velocity with one TRP at 37 dBm, false alarms with 9 TRPs at 37 dBm); two are worse: with one TRP at 37 dBm Propagon misses 25 % of the drones (companies 13 to 23 %) and its horizontal error is 4.6 m (at most 2.7 m). The TR's conclusion holds: one TRP per target meets few of the objectives of Table 4.2-1 (5 % missed detection and false alarms, 10 m position and 5 m/s velocity errors at 90 %), several TRPs meet them.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Variant (baseline 1)</th><th>Horizontal 90 %</th><th>Vertical 90 %</th><th>Velocity 90 %</th><th>Missed</th><th>False alarm 2</th></tr></thead><tbody>
+  <tr><td>One TRP, self-interference X = 5 dB</td><td>2.35 m</td><td>0.84 m</td><td>0.10 m/s</td><td>14.8 %</td><td>18.6 %</td></tr>
+  <tr><td>9 TRPs, X = 5 dB</td><td>1.29 m</td><td>0.55 m</td><td>0.53 m/s</td><td>0.9 %</td><td>0.6 %</td></tr>
+  <tr><td>One TRP, 160 ms CPI</td><td>1.67 m</td><td>0.49 m</td><td>0.01 m/s</td><td>10.0 %</td><td>22.9 %</td></tr>
+  <tr><td>All 21 TRPs</td><td>0.85 m</td><td>0.39 m</td><td>0.48 m/s</td><td>0.4 %</td><td>0.4 %</td></tr>
+  <tr><td>One TRP, 102 degree electrical tilt</td><td>1.38 m</td><td>0.46 m</td><td>0.12 m/s</td><td>17.9 %</td><td>30.8 %</td></tr>
+</tbody></table></div>
+<p>What each receiver choice buys (baseline 1, one TRP, 40 drops):</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Receiver</th><th>Missed</th><th>False alarm 2</th><th>Horizontal 90 %</th></tr></thead><tbody>
+  <tr><td>Propagon defaults</td><td>14.3 %</td><td>22.0 %</td><td>2.00 m</td></tr>
+  <tr><td>Elevation alias from the main lobe (CMCC) instead of the implied RCS</td><td>44.0 %</td><td>48.7 %</td><td>1.22 m</td></tr>
+  <tr><td>Tx beam: one element</td><td>17.2 %</td><td>12.4 %</td><td>3.32 m</td></tr>
+  <tr><td>Tx beam: one TXRU sub-array</td><td>29.8 %</td><td>7.6 %</td><td>3.06 m</td></tr>
+  <tr><td>Blackman-Harris instead of Hann windows</td><td>17.0 %</td><td>23.8 %</td><td>2.00 m</td></tr>
+  <tr><td>No point-target test</td><td>14.3 %</td><td>35.7 %</td><td>1.99 m</td></tr>
+  <tr><td>No multipath gate</td><td>13.5 %</td><td>28.5 %</td><td>2.00 m</td></tr>
+  <tr><td>No per-TRP clustering</td><td>13.0 %</td><td>41.6 %</td><td>2.00 m</td></tr>
+</tbody></table></div>
+<p><b>What the physics says.</b> The 2-element vertical sub-arrays (0.8 wavelengths apart) of every TXRU have a two-way null at 38.7 degrees elevation without tilt (24.6 degrees with 102 degree tilt); drones near it are missed by a TXRU-wide Tx beam. A quasi-omni Tx beam fills it, the tilt moves it lower. High drones are seen at steep elevations where the 1.6-wavelength TXRU spacing gives grating lobes of nearly equal gain: choosing the alias with the strongest two-way gain sends them to the wrong height (the 44 % missed detections above); the RCS a candidate implies tells them apart. The moving-target filter that removes the static background also removes drones with a radial speed below about 0.5 m/s; Doppler is unambiguous to ±37.5 m/s (one symbol per slot), so faster drones need the alias enumeration of the velocity fit. Most false objects are ghosts of the 38.901 target channel: the echo that leaves over the LOS path and returns over an NLOS path (about 20 dB weaker, a median 27 m further, in nearly the same direction). The point-target test, the clustering and the multipath gate remove most of them; with several TRPs the vote removes the rest.</p>
+<p><b>Known limits.</b> One wide Tx beam only (several companies swept narrow beams); background clutter and inter-site interference not generated (static clutter cancels exactly; the TR's baselines exclude interference); the target is a point scatterer with RCS model 1; ideal synchronization between TRPs; association within 10 m as most companies.</p>
+
+<h2 id="satellite">One satellite, many beams (TR 38.821)</h2>
+<p><code>propagon.system.satellite</code> is the single-satellite system-level simulation of the Rel-16 NTN study, TR 38.821 V16.2.0 Sec. 6.1.1: one satellite serves 19 beams, surrounded by two (frequency reuse 1) or four (reuse 3, or 2 with polarization reuse) tiers of beams that only interfere. The geometry is the calibration of <code>propagon.ntn_calibration</code> (beam spacing on the UV plane, TR 38.811 Bessel pattern, satellite parameter sets 1 and 2, VSAT and handheld terminals); with every user LOS and no fading, the simulator's drop reproduces it within 0.3 dB (a test).</p>
+<p><b>Users and channel.</b> 10 users per beam, uniform in the beam's cell, attached to the strongest beam. TR 38.811 rural channel: the LOS probability of Table 6.6.1-1 at the user's elevation, shadow fading and NLOS clutter loss, gaseous absorption; fast fading with the TR 38.811 K-factor (LOS) or Rayleigh (NLOS) on sub-bands of the coherence bandwidth. All beams of one satellite reach a user over the same propagation path, so signal and intra-satellite interference share the shadowing and the fading: fading changes only the noise part of the SINR (a test checks it), and a 2-antenna receiver cannot separate the beams. Handhelds combine two receive branches (Sec. 6.1.1.1); a VSAT dish keeps only the direct path in LOS.</p>
+<p><b>Carriers, traffic and scheduling.</b> Per-beam bandwidth by reuse factor as proposed by Nomor Research (R1-1913244 Table 2: S band 30 or 10 MHz at 15 kHz, Ka band 400, 200 or 100 MHz at 120 kHz), N_RB from TS 38.104. FTP model 3 (0.5 Mbyte files) with the arrival rate set for a target resource utilization (RU, the share of a beam's PRB-slots in use; <code>calibrate</code>), one user per beam and slot by proportional fair, retransmissions first.</p>
+<p><b>Round trip.</b> CSI and HARQ feedback arrive one round trip (TR 38.821 Table 4.2-2, transparent payload: 541.46 ms GEO, 25.77 / 41.77 ms LEO-600 / LEO-1200) plus 4 slots late. HARQ uses chase combining, up to 4 transmissions and RTT / T_slot processes (as Huawei) or a fixed number (16 as Nomor). The outer loop of link adaptation sees its decisions one round trip later, with up to one transport block in flight per slot: with the usual 0.5 dB step it swung by more than 10 dB and parked users below the lowest MCS. Its step is therefore scaled by 8 / (round trip in slots).</p>
+<p><b>Interference.</b> <code>"load"</code> (the default: other beams interfere in the slots and on the share of PRBs they use; the wrap tiers transmit with the measured RU) or <code>"full"</code> (every beam always on, as in the calibration).</p>
+<p><b>Which "UE throughput"?</b> TR 38.821 does not define the metric of Tables 6.1.1.3-1/-2, and its values grow with the load (the ~50 % RU values are 2.4 to 3.9 times the 20 % ones), which the usual per-file throughput cannot do. They behave like the bits delivered to each user over the run divided by its length: the median is then the offered load per user, and the spread of Huawei's values matches the Poisson number of files a user gets in about 80,000 slots in both bands (80 s at 15 kHz, 10 s at 120 kHz). Propagon reports this served throughput over 80,000 slots, and also the per-file throughput (UPT, file size over delivery time) of TR 36.814.</p>
+<p><code>examples/system/10_satellite.py</code> runs the eight study cases of Table 6.1.1.3-1 at 20 % and 50 % RU with both interference models (80,000 slots each, about 7 minutes on 4 cores). Served throughput at 5 / 50 / 95 % in Mbit/s, with the RU reached in brackets:</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Study case</th><th>RU</th><th>Huawei (Table 6.1.1.3-1)</th><th>Propagon, load interference</th><th>Propagon, full interference</th></tr></thead><tbody>
+  <tr><td>1 (GEO Ka, FRF 1)</td><td>20 %</td><td>0.96 / 2.70 / 4.93</td><td>2.32 / 5.11 / 7.25 (16 %)</td><td>0.58 / 2.40 / 4.00 (16 %)</td></tr>
+  <tr><td>1 (GEO Ka, FRF 1)</td><td>50 %</td><td>5.34 / 8.53 / 12.0</td><td>4.81 / 7.91 / 10.6 (41 %)</td><td>3.20 / 5.60 / 8.00 (39 %)</td></tr>
+  <tr><td>2 (GEO Ka, FRF 3)</td><td>20 %</td><td>0.48 / 2.05 / 3.90</td><td>0.80 / 2.31 / 4.10 (16 %)</td><td>0.40 / 2.00 / 3.60 (16 %)</td></tr>
+  <tr><td>2 (GEO Ka, FRF 3)</td><td>50 %</td><td>4.03 / 6.61 / 9.99</td><td>2.40 / 4.79 / 6.80 (36 %)</td><td>2.40 / 5.18 / 7.20 (39 %)</td></tr>
+  <tr><td>6 (LEO-600 Ka, FRF 1)</td><td>20 %</td><td>2.04 / 4.08 / 6.43</td><td>3.60 / 6.31 / 8.40 (21 %)</td><td>1.20 / 2.80 / 4.40 (22 %)</td></tr>
+  <tr><td>6 (LEO-600 Ka, FRF 1)</td><td>50 %</td><td>6.91 / 10.0 / 13.7</td><td>6.18 / 9.20 / 11.8 (58 %)</td><td>4.40 / 6.80 / 9.20 (51 %)</td></tr>
+  <tr><td>7 (LEO-600 Ka, FRF 3)</td><td>20 %</td><td>1.02 / 2.78 / 4.70</td><td>1.60 / 3.20 / 5.60 (20 %)</td><td>1.20 / 2.40 / 4.40 (22 %)</td></tr>
+  <tr><td>7 (LEO-600 Ka, FRF 3)</td><td>50 %</td><td>4.76 / 7.75 / 11.2</td><td>4.80 / 7.59 / 10.0 (50 %)</td><td>4.00 / 6.40 / 8.80 (51 %)</td></tr>
+  <tr><td>9 (LEO-600 S, FRF 1)</td><td>20 %</td><td>0.11 / 0.31 / 0.52</td><td>0.22 / 0.45 / 0.73 (23 %)</td><td>0.05 / 0.20 / 0.35 (21 %)</td></tr>
+  <tr><td>9 (LEO-600 S, FRF 1)</td><td>50 %</td><td>0.44 / 0.74 / 1.09</td><td>0.41 / 0.73 / 1.00 (57 %)</td><td>0.25 / 0.45 / 0.74 (54 %)</td></tr>
+  <tr><td>10 (LEO-600 S, FRF 3)</td><td>20 %</td><td>0.03 / 0.15 / 0.34</td><td>0.12 / 0.30 / 0.51 (23 %)</td><td>0.05 / 0.20 / 0.40 (21 %)</td></tr>
+  <tr><td>10 (LEO-600 S, FRF 3)</td><td>50 %</td><td>0.30 / 0.58 / 0.88</td><td>0.40 / 0.75 / 1.05 (53 %)</td><td>0.27 / 0.55 / 0.85 (50 %)</td></tr>
+  <tr><td>14 (LEO-1200 S, FRF 1)</td><td>20 %</td><td>0.11 / 0.30 / 0.52</td><td>0.22 / 0.45 / 0.70 (26 %)</td><td>0.05 / 0.15 / 0.35 (19 %)</td></tr>
+  <tr><td>14 (LEO-1200 S, FRF 1)</td><td>50 %</td><td>0.40 / 0.78 / 1.09</td><td>0.40 / 0.73 / 1.00 (58 %)</td><td>0.25 / 0.48 / 0.74 (53 %)</td></tr>
+  <tr><td>15 (LEO-1200 S, FRF 3)</td><td>20 %</td><td>0.05 / 0.19 / 0.41</td><td>0.10 / 0.30 / 0.50 (21 %)</td><td>0.05 / 0.20 / 0.37 (19 %)</td></tr>
+  <tr><td>15 (LEO-1200 S, FRF 3)</td><td>50 %</td><td>0.31 / 0.60 / 0.90</td><td>0.37 / 0.75 / 1.03 (53 %)</td><td>0.29 / 0.55 / 0.80 (50 %)</td></tr>
+</tbody></table></div>
+<p>With load-following interference 34 of the 48 values lie within a factor of 1.5 of Huawei's, at about 50 % RU all eight medians within 30 % (0.72 to 1.29 times); with every beam always on, 33 of 48. In Huawei's LEO results with reuse 1, a beam delivers the same throughput per used resource (the median over the RU) at both loads, within 5 %. Full interference has this property (−13 to +17 %), at a level 31 to 50 % below Huawei's; load-following interference agrees at 50 % RU but gives 1.45 to 1.9 times Huawei's medians at 20 % RU, where most neighbouring beams are idle. With reuse 3, where the nearest beams on the same frequency are farther away, full interference gives 0.78 to 1.33 times Huawei's medians. Huawei did not document its receiver, fading and interference modelling. One possible reason for its higher level at full load: if every beam reached the user over its own channel, an MMSE-IRC receiver and frequency-selective scheduling could gain there; over the shared satellite channel they cannot. The GEO runs stop short of the RU target (16 % and 36 to 41 %), since their short calibration runs see few round trips of 541 ms, and their first transmissions fail 26 to 34 % of the time with load-following interference: the CSI is 541 ms old, and whether a neighbour beam transmits changes faster than that.</p>
+<p>Nomor's case 14 (Table 6.1.1.3-2: 16 HARQ processes, 16 ms one way, 20 % RU): 0.20 / 0.31 / 0.44 Mbit/s against Propagon 0.25 / 0.50 / 0.80 (load interference) and 0.05 / 0.20 / 0.35 (full interference). Variants of case 9 at 20 % RU (load interference): with every user LOS the spectral efficiency of the used resources rises from 0.66 to 0.78 bit/s/Hz (the 4 % NLOS users, 16 dB clutter loss, take a large share of the slots); without fast fading it is 0.73; 16 HARQ processes against the 30-slot round trip cut the median per-file throughput from 20.1 to 13.9 Mbit/s (a user can fill at most 16 of every 30 slots), while the served throughput stays set by the offered load.</p>
+<p><b>Known limits.</b> One satellite (no inter-satellite interference, no handover between satellites or beams); no HAPS cells; downlink only; one user per beam and slot (wideband allocation); MCS and HARQ from the System link abstraction with chase combining; static users (3 km/h handheld fading, no satellite motion: beams and users are fixed during a run); per-beam bandwidth as proposed by Nomor; no feeder-link impairments other than the delay (as Table 6.1.1.1-7 NOTE 1).</p>
+<p><b>Changes in the channel model.</b> <code>propagon.isac</code>: UAV targets now get the TRP-UAV links of TR 38.901 Table 7.9.3-2, i.e. the TR 36.777 aerial links (before: <code>NotImplementedError</code>); UE-UAV and UAV-UAV links are not modelled. <code>propagon.scenarios.tr36777</code>: UMa-AV, UMi-AV and RMa-AV (TR 36.777 Annex B: LOS probability, path loss and shadow fading for aerial UEs from 1.5 to 300 m, K-factor 15 dB above the aerial height) and <code>aerial_scenario</code>.</p>
+<p>Examples: <code>examples/system/09_sensing.py</code> (<code>--quick</code>, <code>--jobs</code>; writes <code>docs/system-sensing.json</code>, about 10 minutes on 4 cores) and <code>examples/system/10_satellite.py</code> (writes <code>docs/system-satellite.json</code>, about 7 minutes). Tests: <code>tests/test_system_sensing.py</code>, <code>tests/test_system_satellite.py</code>, <code>tests/test_tr36777.py</code>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#sensing-demo">Detect drones with the network's own signals</a></li>
+<li>Live demo in your browser: <a href="../../system/#satellite-demo">Serve a region from one satellite with 19 beams</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/09_sensing.py"><code>examples/system/09_sensing.py</code></a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/10_satellite.py"><code>examples/system/10_satellite.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.sensing/"><code>propagon.system.sensing</code></a>, <a href="../api/propagon.system.satellite/"><code>propagon.system.satellite</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/system-ntn-isac.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../system-duplex/"><span>Previous</span>Duplex and cross-link interference</a><a class="next" href="../system-energy/"><span>Next</span>Energy and AI-RAN</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#details">How it works</a><a href="#sensing">Drone sensing by a macro network (TR 38.765)</a><a href="#satellite">One satellite, many beams (TR 38.821)</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

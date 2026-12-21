@@ -1,0 +1,112 @@
+<p class="crumb-mod"><code>from propagon.link import estimation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py">propagon/link/estimation.py</a></p>
+<p>Channel and noise estimation from the DM-RS (Propagon Link module 4).</p>
+<p>The receiver sees <code>y = H_eff x + n</code> on every resource element, where <code>H_eff</code> is the channel times any precoder, per layer; the DM-RS of layer j carries the known values <code>SlotGrid.dmrs[j]</code> (power scaling, orthogonal cover codes and the Gold sequence included).</p>
+<ol><li><b>Least squares per CDM block.</b>  Ports of one CDM group share resource elements and are separated by the cover codes w_f(k') and w_t(l') (TS 38.211 7.4.1.1.2 / 6.4.1.1.3).  A block holds the REs of one code: the 2 (or 4, enhanced) values of k' of one index n and, for double-symbol DM-RS, both l'.  Assuming the channel constant over a block, <code>h = (A^H A)^-1 A^H y</code> with A the pilot values of the group's layers on the block; with full orthogonal codes this is plain despreading, with error variance n0 / (beta^2 N_block).</li><li><b>Frequency interpolation</b> over the block centres of each DM-RS occasion: <code>"ls"</code> joins the block estimates linearly (held flat beyond the edge blocks); <code>"lmmse"</code> is the Wiener filter <code>W = R_tp (R_pp + D)^-1</code> with the frequency correlation of a delay profile (<code>delay_spread</code> given: exponential; otherwise uniform over the cyclic prefix, the robust choice), windowed per resource block with two blocks of margin on each side.</li><li><b>Time interpolation</b> between DM-RS occasions (linear, held before the first and after the last), or their average.</li></ol>
+<p>The noise variance comes from DM-RS REs of CDM groups without data that no layer uses (they are empty in Propagon Link, which simulates one user), else from the delay-domain taps of the block estimates beyond the cyclic prefix, else from the least-squares residual of blocks with more REs than layers, else from second differences of the block estimates.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ChannelEstimate"><code>ChannelEstimate</code></a></td><td>class · Estimated channel H (n_symbols, n_sc, n_rx, n_layers) (zero outside the allocation).</td></tr>
+<tr><td><a href="#frequency_correlation"><code>frequency_correlation</code></a></td><td>Correlation E[H(f + df) H*(f)] / E|H|^2 of a delay profile starting at delay 0.</td></tr>
+<tr><td><a href="#ls_blocks"><code>ls_blocks</code></a></td><td>Least-squares estimates per CDM block: a list with one entry per layer.</td></tr>
+<tr><td><a href="#estimate_noise"><code>estimate_noise</code></a></td><td>Noise variance per RE from the DM-RS.</td></tr>
+<tr><td><a href="#delay_profile"><code>delay_profile</code></a></td><td>Power delay profile of one layer from its block estimates: (delays (s), powers), powers summing to 1, or None when no tap rises above the noise.</td></tr>
+<tr><td><a href="#estimate_channel"><code>estimate_channel</code></a></td><td>Estimate the channel of every layer on the whole allocation from the received grid.</td></tr>
+<tr><td><a href="#estimate_bundle"><code>estimate_bundle</code></a></td><td>Joint channel estimate over a DM-RS bundling window (TS 38.214 6.1.7).</td></tr>
+<tr><td><a href="#estimate_frequency_offset"><code>estimate_frequency_offset</code></a></td><td>Carrier frequency offset (Hz) from the DM-RS occasions of one or more slots.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ChannelEstimate" class="api-h"><span class="k">class</span>ChannelEstimate</h2>
+<div class="api-sig"><b>ChannelEstimate</b>(
+    H: np.ndarray,
+    n0: float,
+    err_var: np.ndarray,
+    pilots: list = list(),
+    method: str = 'lmmse',
+    occasions: list = list(),
+    frequency_offset: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L36">source</a></p>
+<p>Estimated channel <code>H (n_symbols, n_sc, n_rx, n_layers)</code> (zero outside the allocation).</p>
+<p><code>n0</code> is the noise variance the estimate assumed (given or estimated), <code>err_var</code> the expected error variance of each entry per layer (from the noise only: interpolation error of a fast-changing channel comes on top), <code>pilots</code> the block estimates of every layer for plots: <code>{"k": centres, "l": occasion centres, "h": (n_rx, n_occasions, n_blocks)}</code>. <code>occasions</code> (with <code>estimate_channel(..., occasions=True)</code>) holds, per layer, the frequency-filtered estimate of every DM-RS occasion before time interpolation: <code>{"l": occasion centres, "H": (n_rx, n_occasions, n_sc_alloc), "err": (n_occasions, n_sc_alloc), "k": allocated subcarriers}</code>.  <code>frequency_offset</code> (Hz) is the carrier frequency offset a bundled estimate assumed (<a href="#estimate_bundle"><code>estimate_bundle</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="ChannelEstimate.nmse">nmse</h3>
+<div class="api-sig"><b>nmse</b>(H_true) -&gt; float</div>
+<p>Normalised mean squared error against the true channel over the allocation.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="frequency_correlation" class="api-h"><span class="k">def</span>frequency_correlation</h2>
+<div class="api-sig"><b>frequency_correlation</b>(
+    df_hz,
+    delay_spread: float | None = None,
+    max_delay: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L65">source</a></p>
+<p>Correlation E[H(f + df) H*(f)] / E|H|^2 of a delay profile starting at delay 0.</p>
+<p><code>delay_spread</code> (RMS, s): exponential profile, <code>1 / (1 + j 2 pi df tau)</code>.  Otherwise a uniform profile over <code>max_delay</code> (s): <code>sinc(df T) exp(-j pi df T)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ls_blocks" class="api-h"><span class="k">def</span>ls_blocks</h2>
+<div class="api-sig"><b>ls_blocks</b>(y, sg: SlotGrid)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L108">source</a></p>
+<p>Least-squares estimates per CDM block: a list with one entry per layer.</p>
+<p>Each entry is <code>{"k": block centres (n_blocks,), "l": occasion centres (n_occ,), "h": (n_rx, n_occ, n_blocks), "g": (n_occ, n_blocks) error gain diag((A^H A)^-1)}</code>; the error variance of an estimate is n0 times its gain.  Also returns the residual energy and degrees of freedom of all blocks (for noise estimation).</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_noise" class="api-h"><span class="k">def</span>estimate_noise</h2>
+<div class="api-sig"><b>estimate_noise</b>(y, sg: SlotGrid, blocks=None, prg: int | None = None) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L182">source</a></p>
+<p>Noise variance per RE from the DM-RS.</p>
+<p>In order of preference: the DM-RS REs of CDM groups without data that no layer uses (empty in a single-user simulation); the delay-domain taps of the block estimates beyond 1.25 times the cyclic prefix (Hann-windowed IDFT, needs at least 24 blocks; skipped with PRB bundling <code>prg</code>, whose precoder steps would leak into those taps); the least-squares residual of blocks with more REs than layers (biased upwards by channel variation across a block at high SNR); second differences of the block estimates (within each PRG).</p>
+</div>
+<div class="api-obj">
+<h2 id="delay_profile" class="api-h"><span class="k">def</span>delay_profile</h2>
+<div class="api-sig"><b>delay_profile</b>(block, n0: float, scs: float, max_delay: float, groups=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L267">source</a></p>
+<p>Power delay profile of one layer from its block estimates: <code>(delays (s), powers)</code>, powers summing to 1, or None when no tap rises above the noise.</p>
+<p>Hann-windowed IDFT of the block estimates over frequency, averaged over antennas and occasions, minus the noise per tap; taps from four resolution steps before delay 0 to 1.25 <code>max_delay</code> plus four steps, kept where they exceed the noise by three standard deviations of its average.  With <code>groups</code> (a group index per block, such as the PRG of each block) each group is transformed on its own, zero-padded to a common delay grid, and their profiles averaged: the precoder may change between groups, and within a group the coarse profile it resolves is all the interpolation needs.</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_channel" class="api-h"><span class="k">def</span>estimate_channel</h2>
+<div class="api-sig"><b>estimate_channel</b>(
+    y,
+    sg: SlotGrid,
+    n0: float | None = None,
+    method: str = 'lmmse',
+    time: str = 'linear',
+    delay_spread: float | None = None,
+    max_delay: float | None = None,
+    prg: int | None = None,
+    occasions: bool = False
+) -&gt; ChannelEstimate</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L315">source</a></p>
+<p>Estimate the channel of every layer on the whole allocation from the received grid.</p>
+<p><code>y</code> is <code>(n_rx, n_sc, n_symbols)</code> (after the OFDM receiver), <code>sg</code> the slot as transmitted.  <code>method</code> is <code>"ls"</code> (block least squares + linear interpolation) or <code>"lmmse"</code> (block least squares + frequency Wiener filter); <code>time</code> <code>"linear"</code> or <code>"average"</code> across DM-RS occasions.  <code>n0</code> None: estimated (<a href="#estimate_noise"><code>estimate_noise</code></a>). The LMMSE filter takes the frequency correlation of the delay profile measured from the block estimates themselves (<a href="#delay_profile"><code>delay_profile</code></a>, per layer and slot), or of an exponential profile of RMS <code>delay_spread</code> (s), or of a uniform one over <code>max_delay</code> (s); with none of them and no tap above the noise, uniform over the cyclic prefix.</p>
+<p><code>prg</code> (PRBs) is the PRB bundling of TS 38.214 5.1.2.3: the precoder may change from one precoding resource block group to the next (PRGs of <code>prg</code> PRBs aligned to common RB 0), so the estimate of each PRG uses only its own DM-RS, and the measured delay profile averages the profiles of the PRGs, each from its own blocks.  <code>occasions</code> keeps the estimate of every DM-RS occasion before time interpolation (for <a href="#estimate_bundle"><code>estimate_bundle</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_bundle" class="api-h"><span class="k">def</span>estimate_bundle</h2>
+<div class="api-sig"><b>estimate_bundle</b>(
+    ys,
+    sg: SlotGrid,
+    slots,
+    max_doppler: float,
+    n0: float | None = None,
+    method: str = 'lmmse',
+    delay_spread: float | None = None,
+    frequency_offset=None
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L415">source</a></p>
+<p>Joint channel estimate over a DM-RS bundling window (TS 38.214 6.1.7).</p>
+<p>With DM-RS bundling the UE keeps phase continuity and power consistency over the slots of the time-domain window, so the receiver can filter the DM-RS of all of them together. <code>ys</code> are the received grids <code>(n_rx, n_sc, n_symbols)</code> of the window's slots, all with the slot <code>sg</code>, and <code>slots</code> their slot indices (the slots need not be consecutive).  Each DM-RS occasion is first estimated over frequency as <a href="#estimate_channel"><code>estimate_channel</code></a> does (one noise variance for the window, the mean of the slots' estimates); the occasions of all slots are then combined over time with the Wiener filter of the classical (Jakes) Doppler spectrum, <code>R(dt) = J0(2 pi f_D dt)</code>, for <code>max_doppler</code> f_D (Hz; the receiver is assumed to know it), instead of the linear interpolation within each slot.</p>
+<p><code>frequency_offset</code> (Hz) is a carrier frequency offset that is left on the signal, such as the residual of a satellite UE's Doppler pre-compensation: the channel then rotates by <code>e^{j 2 pi f_o t}</code> and its time correlation becomes <code>J0(2 pi f_D dt) e^{j 2 pi f_o dt}</code>, which the filter uses.  <code>"estimate"</code> measures it from the DM-RS first (<a href="#estimate_frequency_offset"><code>estimate_frequency_offset</code></a>).  Without it a bundle longer than the offset's coherence (a few tens of Hz over 4 to 8 slots) averages channel estimates of different phase and loses more than it gains.</p>
+<p>Returns one <a href="#ChannelEstimate"><code>ChannelEstimate</code></a> per slot; <code>err_var</code> is the filter's error variance under that model (noise and time interpolation), averaged over the data symbols.</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_frequency_offset" class="api-h"><span class="k">def</span>estimate_frequency_offset</h2>
+<div class="api-sig"><b>estimate_frequency_offset</b>(ests, sg: SlotGrid, slots) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/estimation.py#L483">source</a></p>
+<p>Carrier frequency offset (Hz) from the DM-RS occasions of one or more slots.</p>
+<p><code>ests</code> are <a href="#ChannelEstimate"><code>ChannelEstimate</code></a> of the slots with <code>occasions</code> kept (as <a href="#estimate_channel"><code>estimate_channel</code></a> returns with <code>occasions=True</code>) and <code>slots</code> their slot indices. The phase advance between DM-RS occasions within a slot, summed over subcarriers, antennas and slots, gives a coarse estimate (unambiguous to half the inverse of their spacing, about 780 Hz for 15 kHz and DM-RS symbols 2 and 11); the advance from one slot to the next at the same DM-RS symbol, after removing it, refines it (only with two or more slots).  A Doppler spectrum symmetric about zero, such as the classical one of the fading, does not bias it.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

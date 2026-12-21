@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Link 1.2 · Beam management · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for Link 1.2: beam management. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Link 1.2 · Beam management</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+</details>
+<details class="dgroup dfold" open><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/" aria-current="page">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>Tutorials: Propagon Link</p>
+<h1>Link 1.2 · Beam management</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-1-2.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Propagon Link 1.2 (Link 2.0 module 2): beam management.</p>
+<p>1. SS/PBCH block positions of TS 38.213 4.1 and how long one sweep of every block takes. 2. Cell search on one received SS/PBCH block, then detection rates against SNR (AWGN with one antenna, TDL-C 300 ns with two antennas and a frequency offset up to 0.3 subcarriers). 3. Beam management at 28 GHz: an 8 x 8 gNB panel and a 1 x 4 UE over CDL-C (angles moved into the sector per drop). P1 sweeps 16 wide SSB beams (4 x 4 sub-array) with every UE beam, P2 refines with 8 narrow CSI-RS beams, P3 refines the UE beam; against an exhaustive search of 256 narrow beams x 8 UE beams and the digital optimum. The L1-RSRP report of one drop. 4. Hybrid beamforming: spectral efficiency of fully digital SVD, OMP with 4 RF chains, beams picked by a sweep, a sub-connected array, and 2-bit phase shifters (2 streams, 2 x 4 UE). 5. Near-field focusing with a 256-element array at 28 GHz (Rayleigh distance 348 m): far-field beam, focused beam and the polar-domain codebook against distance.</p>
+<p>Run: python examples/link/07_beam_management.py (about 30 s)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 15 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 1.2 added</h2>
+<ul><li><code>ssb</code> module: <code>pss</code>, <code>sss</code>, <code>pbch_dmrs</code> (TS 38.211 V19.5.0 7.4.2, 7.4.1.4), <code>ssb_resources</code> and <code>ssb_grid</code> (Table 7.4.3.1-1, PSS-to-SSS EPRE ratio of TS 38.213 4.1), <code>pbch_scrambling</code> (7.3.3.1); the BCH of TS 38.212 V19.4.0 7.1: <code>mib_encode</code> / <code>mib_decode</code> (BCCH-BCH-Message of TS 38.331 V19.4.0), <code>pbch_payload</code> (timing bits, G(j) interleaver, first scrambling), <code>pbch_encode</code> / <code>pbch_decode</code> / <code>PBCHResult</code> (CRC24C, polar K = 56, E = 864, CA-SCL); <code>ssb_candidates</code> and <code>ssb_times</code> (TS 38.213 V19.5.0 4.1, Cases A to G); <code>ssb_waveform</code>, <code>cell_search</code> / <code>CellSearchResult</code> (PSS timing and fractional offset, SSS, DM-RS block index, PBCH decoding) and <code>run_cell_search</code> / <code>CellSearchStats</code> (detection rates).</li><li><code>beams</code> module: <code>grid_beams</code> / <code>BeamCodebook</code> (sub-array and quantised beams), <code>beam_gain</code>, <code>array_response</code>, <code>channel_freq</code>, <code>beam_channel</code>; <code>measure_rsrp</code> (TS 38.215 V19.4.0), <code>rsrp_code</code> / <code>rsrp_value</code> / <code>diff_rsrp_code</code> / <code>diff_rsrp_value</code> (TS 38.133 V20.1.0 Tables 10.1.6.1-1, -2), <code>l1_rsrp_report</code> / <code>L1RSRPReport</code> (TS 38.214 5.2.1.4.3, TS 38.212 Table 6.3.1.1.2-6); <code>beam_management</code> / <code>BeamManagementResult</code> (P1, P2, P3 of TR 38.802 6.1.6.1 against the exhaustive search and the digital optimum); <code>hybrid_precoding</code> / <code>HybridResult</code> (OMP, swept beams, sub-connected, phase bits), <code>digital_part</code>, <code>svd_beamforming</code>, <code>spectral_efficiency</code>; <code>spherical_response</code>, <code>focus_beam</code>, <code>ula_positions</code>, <code>polar_codebook</code> (Cui and Dai), <code>polar_points</code>.</li><li>Tables extracted from the 3GPP Word files by <code>tools/extract_beam_tables.py</code> into <code>data/beam_management.json</code>.</li><li><code>examples/link/07_beam_management.py</code>: candidate positions, cell search and its detection rates, P1-P3 statistics on CDL-C at 28 GHz, hybrid beamforming, near-field focusing.</li><li>Checks: 19 tests in <code>tests/test_link_beams.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon.link as L
+from propagon import AntennaArray, xlmimo
+from propagon.cdl import CDL, TDL
+from propagon.link import beams as B
+
+rng = np.random.default_rng(1)</code></pre>
+<h2 id="step-2">2. Candidate positions</h2>
+<pre><code class="language-python">print("Candidate SS/PBCH blocks per half frame (TS 38.213 4.1):")
+for case, fc in (("A", 2.0), ("A", 3.5), ("B", 3.5), ("C", 3.5), ("D", 28.0), ("E", 28.0), ("F", 60.0), ("G", 66.0)):
+    t = L.ssb_times(case, fc)
+    scs = L.ssb.ssb_cases()[case]["scs_khz"]
+    print(f"  Case {case} ({scs:3d} kHz) at {fc:4.1f} GHz: L_max = {t.size:2d}, blocks start "
+          f"{t[0] * 1e3:.3f} to {t[-1] * 1e3:.3f} ms")
+t64 = L.ssb_times("D", 28.0)
+print(f"  Case D, 16 SSB beams x 8 UE beams at the 20 ms SSB period: {7 * 20 + t64[15] * 1e3:.1f} ms")</code></pre>
+<pre class="out">Candidate SS/PBCH blocks per half frame (TS 38.213 4.1):
+  Case A ( 15 kHz) at  2.0 GHz: L_max =  4, blocks start 0.143 to 1.572 ms
+  Case A ( 15 kHz) at  3.5 GHz: L_max =  8, blocks start 0.143 to 3.572 ms
+  Case B ( 30 kHz) at  3.5 GHz: L_max =  8, blocks start 0.143 to 1.715 ms
+  Case C ( 30 kHz) at  3.5 GHz: L_max =  8, blocks start 0.072 to 1.786 ms
+  Case D (120 kHz) at 28.0 GHz: L_max = 64, blocks start 0.036 to 4.679 ms
+  Case E (240 kHz) at 28.0 GHz: L_max = 64, blocks start 0.036 to 2.197 ms
+  Case F (480 kHz) at 60.0 GHz: L_max = 64, blocks start 0.005 to 0.989 ms
+  Case G (960 kHz) at 66.0 GHz: L_max = 64, blocks start 0.003 to 0.494 ms
+  Case D, 16 SSB beams x 8 UE beams at the 20 ms SSB period: 140.9 ms</pre>
+<h2 id="step-3">3. Cell search</h2>
+<pre><code class="language-python">mib = L.mib_encode(sfn=517, k_ssb=6, coreset_zero=4, search_space_zero=2)
+bits = L.pbch_encode(mib, 901, 517, 1, l_max=8, i_ssb=5)
+x, car, k0 = L.ssb_waveform(901, scs_khz=30, i_ssb=5, pbch_bits=bits)
+ch = TDL.from_3gpp("C", 300e-9).channel(3.5e9, n_rx=2, n_tx=1, rng=2)
+y = L.apply_channel_time(x[None], ch, car.sample_rate)
+y = np.concatenate([np.zeros((2, 150)), y], axis=1) * np.exp(2j * np.pi * 7e3 * np.arange(y.shape[1] + 150) / car.sample_rate)
+y = L.awgn(y, 0.0, rng=3)
+res = L.cell_search(y, car, k0)
+print(f"\nCell search at 0 dB (TDL-C, 2 rx, 7 kHz offset): cell {res.n_id_cell}, block {res.ssb_index}, "
+      f"offset {res.cfo_hz / 1e3:.1f} kHz, CRC {bool(res.pbch.crc_ok)}, MIB {res.pbch.mib()}")
+snr = (-12, -9, -6, -3, 0, 3)
+a = L.run_cell_search(snr, trials=100, rng=4)
+b = L.run_cell_search(snr, trials=100, channel=TDL.from_3gpp("C", 300e-9), n_rx=2, cfo=0.3, rng=5)
+print("SNR (dB)              " + " ".join(f"{s:6d}" for s in snr))
+for name, st in (("AWGN, 1 rx", a), ("TDL-C 300 ns, 2 rx", b)):
+    print(f"{name:20s}  cell ID " + " ".join(f"{v:6.2f}" for v in st.cell_id))
+    print(f"{'':20s}  all     " + " ".join(f"{v:6.2f}" for v in st.success))</code></pre>
+<pre class="out">Cell search at 0 dB (TDL-C, 2 rx, 7 kHz offset): cell 901, block 5, offset 7.1 kHz, CRC True, MIB {'message_choice': 0, 'sfn_msb': 32, 'scs_common': 1, 'k_ssb': 6, 'dmrs_type_a_position': 0, 'coreset_zero': 4, 'search_space_zero': 2, 'cell_barred': 1, 'intra_freq_reselection': 0, 'spare': 0, 'sfn': 517, 'half_frame': 1}
+SNR (dB)                 -12     -9     -6     -3      0      3
+AWGN, 1 rx            cell ID   0.00   0.07   0.44   0.98   1.00   1.00
+                      all       0.00   0.00   0.44   0.98   1.00   1.00
+TDL-C 300 ns, 2 rx    cell ID   0.02   0.18   0.70   0.93   0.99   1.00
+                      all       0.00   0.12   0.65   0.93   0.99   1.00</pre>
+<h2 id="step-4">4. Beam management</h2>
+<pre><code class="language-python">fc = 28e9
+gnb = AntennaArray(rows=8, cols=8, polarization="V", element="3gpp")
+ue = AntennaArray(rows=1, cols=4, polarization="V")
+ssb = L.grid_beams(gnb, fc, 8, 2, (-60, 60), (90, 120), active=(4, 4), name="SSB")
+narrow = L.grid_beams(gnb, fc, 32, 8, (-60, 60), (80, 130), name="CSI-RS")
+ueb = L.grid_beams(ue, fc, 8, 1, (-90, 90), name="UE")
+g = []
+for d in range(50):
+    m = CDL.from_3gpp("C", 100e-9).scale_angles(mean_aod=float(rng.uniform(-50, 50)), mean_zod=float(rng.uniform(95, 110)),
+                                                 mean_aoa=float(rng.uniform(-60, 60)), mean_zoa=90.0)
+    r = L.beam_management(m.channel(fc, tx_array=gnb, rx_array=ue, rng=rng), ssb, narrow, ueb, snr_db=-10.0, rng=rng)
+    g.append([r.gain_db[k] for k in ("p1", "p2", "p3", "exhaustive", "optimum")])
+g = np.array(g)
+print("\nBeam management, CDL-C 100 ns at 28 GHz, -10 dB per antenna pair, 50 drops (mean gain, dB):")
+for i, k in enumerate(("P1 (16 SSB beams x 8 UE beams)", "P1 + P2 (8 CSI-RS beams)", "P1 + P2 + P3 (8 UE beams)",
+                       "exhaustive (256 x 8 beams)", "digital optimum")):
+    print(f"  {k:34s} {g[:, i].mean():5.1f}   loss to exhaustive {np.mean(g[:, 3] - g[:, i]):4.1f}")
+print(f"  resources: P1 {r.resources['p1']}, P2 {r.resources['p2']}, P3 {r.resources['p3']}, "
+      f"exhaustive {r.resources['exhaustive']}")
+rep = r.report
+print(f"  last drop CRI report: resources {rep.indices.tolist()}, RSRP_{rep.rsrp_code}, "
+      f"DIFFRSRP {rep.diff_codes.tolist()} -&gt; {np.round(rep.rsrp_dbm, 1).tolist()} dBm, {rep.bits} bits")</code></pre>
+<pre class="out">Beam management, CDL-C 100 ns at 28 GHz, -10 dB per antenna pair, 50 drops (mean gain, dB):
+  P1 (16 SSB beams x 8 UE beams)      13.9   loss to exhaustive  5.9
+  P1 + P2 (8 CSI-RS beams)            19.4   loss to exhaustive  0.4
+  P1 + P2 + P3 (8 UE beams)           19.5   loss to exhaustive  0.3
+  exhaustive (256 x 8 beams)          19.8   loss to exhaustive  0.0
+  digital optimum                     21.5   loss to exhaustive -1.7
+  resources: P1 128, P2 8, P3 8, exhaustive 2048
+  last drop CRI report: resources [5, 2, 0, 4], RSRP_54, DIFFRSRP [0, 1, 1] -&gt; [-102.5, -103.5, -105.5, -105.5] dBm, 31 bits</pre>
+<h2 id="step-5">5. Hybrid beamforming</h2>
+<pre><code class="language-python">ue2 = AntennaArray(rows=2, cols=4, polarization="V")
+dt = L.grid_beams(gnb, fc, 32, 8, (-60, 60), (80, 130))
+dr = L.grid_beams(ue2, fc, 16, 4, (-90, 90), (45, 135))
+snr = np.array([-30, -20, -10, 0])
+acc = {}
+for d in range(10):
+    m = CDL.from_3gpp("C", 100e-9).scale_angles(mean_aod=float(rng.uniform(-50, 50)), mean_zod=100.0,
+                                                 mean_aoa=float(rng.uniform(-60, 60)), mean_zoa=90.0)
+    H = B.channel_freq(m.channel(fc, tx_array=gnb, rx_array=ue2, rng=rng), (np.arange(64) - 32) * 360e3)[0]
+    H = H / np.sqrt(np.mean(np.abs(H) ** 2))
+    F, W = L.svd_beamforming(H, 2)
+    acc.setdefault("fully digital (64 x 8 RF chains)", []).append(L.spectral_efficiency(H, F, W, snr))
+    for name, kw in (("OMP, 4 RF chains", {"method": "omp"}), ("OMP, 4 RF, 2-bit phases", {"method": "omp", "phase_bits": 2}),
+                     ("best beams, 2 RF chains", {"method": "beams"}), ("sub-connected, 4 RF", {"method": "subarray"})):
+        h = L.hybrid_precoding(H, 2, 2 if kw["method"] == "beams" else 4, dt, dr, **kw)
+        acc.setdefault(name, []).append(L.spectral_efficiency(H, h.F, h.W, snr))
+print("\nHybrid beamforming, 2 streams, bit/s/Hz at SNR " + " ".join(f"{s:5d}" for s in snr) + " dB")
+for k, v in acc.items():
+    print(f"  {k:34s} " + " ".join(f"{x:5.1f}" for x in np.mean(v, axis=0)))</code></pre>
+<pre class="out">Hybrid beamforming, 2 streams, bit/s/Hz at SNR   -30   -20   -10     0 dB
+  fully digital (64 x 8 RF chains)     0.3   2.0   6.8  13.1
+  OMP, 4 RF chains                     0.2   1.7   6.1  12.4
+  OMP, 4 RF, 2-bit phases              0.2   1.4   5.4  11.6
+  best beams, 2 RF chains              0.2   1.3   5.0  10.8
+  sub-connected, 4 RF                  0.2   1.6   6.0  12.2</pre>
+<h2 id="step-6">6. Near field</h2>
+<pre><code class="language-python">N = 256
+pos = B.ula_positions(N, fc)
+dR = xlmimo.rayleigh_distance(AntennaArray(rows=1, cols=N, fc=fc))
+st, rr = L.polar_codebook(N, fc, rho_min=2.0, oversample=2)
+A = np.conj(L.spherical_response(pos, fc, B.polar_points(st, rr))) / np.sqrt(N)
+far = A[np.isinf(rr)]
+print(f"\nNear field: {N}-element array at 28 GHz, aperture {pos[-1, 1] - pos[0, 1]:.2f} m, Rayleigh distance "
+      f"{dR:.0f} m; polar codebook {st.size} beams ({far.shape[0]} far-field)")
+print("  distance (m)   far-field beam   best DFT beam   best polar beam   (dB vs perfect focus, 20 deg)")
+for dist in (4, 12, 40, 150, 500, 2000):
+    xpt = dist * np.array([np.cos(np.deg2rad(20)), np.sin(np.deg2rad(20)), 0.0])
+    a = L.spherical_response(pos, fc, xpt)
+    ff = np.abs(np.conj(L.spherical_response(pos, fc, xpt / dist * 1e9)) @ a) ** 2 / N ** 2
+    print(f"  {dist:12d}   {10 * np.log10(ff):14.1f}   {10 * np.log10(np.max(np.abs(far @ a) ** 2) / N):13.1f}"
+          f"   {10 * np.log10(np.max(np.abs(A @ a) ** 2) / N):15.1f}")</code></pre>
+<pre class="out">Near field: 256-element array at 28 GHz, aperture 1.37 m, Rayleigh distance 348 m; polar codebook 6108 beams (512 far-field)
+  distance (m)   far-field beam   best DFT beam   best polar beam   (dB vs perfect focus, 20 deg)
+             4            -15.7           -13.7              -1.2
+            12            -10.8            -9.3              -1.5
+            40             -3.8            -3.8              -0.4
+           150             -0.3            -0.3              -0.3
+           500             -0.0            -0.0              -0.0
+          2000             -0.0            -0.0              -0.0</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../link-beams/">Beam management</a></li>
+<li>Try it in your browser: <a href="../../../link/#bm">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/07_beam_management.py"><code>examples/link/07_beam_management.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-1-2.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.link.ssb/#ssb_times"><code>L.ssb_times</code></a> <a href="../../api/propagon.link/"><code>L</code></a> <a href="../../api/propagon.link.ssb/#ssb_cases"><code>L.ssb.ssb_cases</code></a> <a href="../../api/propagon.link.ssb/"><code>L.ssb</code></a> <a href="../../api/propagon.link.ssb/#mib_encode"><code>L.mib_encode</code></a> <a href="../../api/propagon.link.ssb/#pbch_encode"><code>L.pbch_encode</code></a> <a href="../../api/propagon.link.ssb/#ssb_waveform"><code>L.ssb_waveform</code></a> <a href="../../api/propagon.cdl/#TDL.from_3gpp"><code>TDL.from_3gpp</code></a> <a href="../../api/propagon.cdl/#TDL"><code>TDL</code></a> <a href="../../api/propagon.link.channel/#apply_channel_time"><code>L.apply_channel_time</code></a> <a href="../../api/propagon.link.channel/#awgn"><code>L.awgn</code></a> <a href="../../api/propagon.link.ssb/#cell_search"><code>L.cell_search</code></a> <a href="../../api/propagon.link.ssb/#run_cell_search"><code>L.run_cell_search</code></a> <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> <a href="../../api/propagon.link.beams/#grid_beams"><code>L.grid_beams</code></a> <a href="../../api/propagon.cdl/#CDL.from_3gpp"><code>CDL.from_3gpp</code></a> <a href="../../api/propagon.cdl/#CDL"><code>CDL</code></a> <a href="../../api/propagon.link.beams/#beam_management"><code>L.beam_management</code></a> <a href="../../api/propagon.link.beams/#channel_freq"><code>B.channel_freq</code></a> <a href="../../api/propagon.link.beams/"><code>B</code></a> <a href="../../api/propagon.link.beams/#svd_beamforming"><code>L.svd_beamforming</code></a> <a href="../../api/propagon.link.beams/#spectral_efficiency"><code>L.spectral_efficiency</code></a> <a href="../../api/propagon.link.beams/#hybrid_precoding"><code>L.hybrid_precoding</code></a> <a href="../../api/propagon.link.beams/#ula_positions"><code>B.ula_positions</code></a> <a href="../../api/propagon.xlmimo/#rayleigh_distance"><code>xlmimo.rayleigh_distance</code></a> <a href="../../api/propagon.xlmimo/"><code>xlmimo</code></a> <a href="../../api/propagon.link.beams/#polar_codebook"><code>L.polar_codebook</code></a> <a href="../../api/propagon.link.beams/#spherical_response"><code>L.spherical_response</code></a> <a href="../../api/propagon.link.beams/#polar_points"><code>B.polar_points</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/link-1-1/"><span>Previous</span>Link 1.1 · MIMO precoding</a><a class="next" href="../../tutorials/link-1-3/"><span>Next</span>Link 1.3 · Link adaptation and HARQ</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What Link 1.2 added</a><a href="#step-1">Set up</a><a href="#step-2">2. Candidate positions</a><a href="#step-3">3. Cell search</a><a href="#step-4">4. Beam management</a><a href="#step-5">5. Hybrid beamforming</a><a href="#step-6">6. Near field</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

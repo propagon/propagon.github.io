@@ -1,0 +1,40 @@
+<p class="crumb-mod"><code>from propagon.link import detection</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/detection.py">propagon/link/detection.py</a></p>
+<p>Soft MIMO detection and layer mapping (Propagon Link module 4).</p>
+<p>For <code>y = H x + n</code> on each resource element (<code>n_rx</code> antennas, <code>n_layers</code> unit-energy symbols of one constellation, complex noise of variance <code>n0</code> per antenna), <a href="#detect"><code>detect</code></a> returns max-log LLRs <code>ln P(b=0)/P(b=1)</code> of every bit of every layer:</p>
+<ul><li><code>"zf"</code> / <code>"mmse"</code>: linear equalisation, then the per-layer soft demapper with the post-equalisation noise-plus-interference variance (see <a href="{{docs}}api/propagon.link.equalizer/"><code>propagon.link.equalizer</code></a>);</li><li><code>"ml"</code>: exhaustive max-log maximum likelihood over all <code>M^n_layers</code> hypotheses;</li><li><code>"kbest"</code>: breadth-first sphere decoding (K-best) on the QR decomposition of the channel with its columns sorted by increasing norm, keeping the <code>k</code> best partial paths per layer and every extension of them at the last layer.  LLRs come from that final list; a bit value missing from it takes the list's largest metric.  With <code>k &gt;= M^(n_layers - 1)</code> no path is ever dropped and the result equals ML.</li></ul>
+<p><a href="#layer_map"><code>layer_map</code></a> / <a href="#layer_demap"><code>layer_demap</code></a> are the codeword-to-layer mapping of TS 38.211 Table 7.3.1.3-1 for one codeword: <code>x^(j)(i) = d(v i + j)</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#layer_map"><code>layer_map</code></a></td><td>Symbols d of one codeword (last axis) onto n_layers layers: (..., v, M / v).</td></tr>
+<tr><td><a href="#layer_demap"><code>layer_demap</code></a></td><td>Inverse of layer_map: (..., v, M_layer) back to (..., v M_layer).</td></tr>
+<tr><td><a href="#detect"><code>detect</code></a></td><td>LLRs (n_re, n_layers, bits per symbol) of y (n_re, n_rx) with H (n_re, n_rx, n_layers).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="layer_map" class="api-h"><span class="k">def</span>layer_map</h2>
+<div class="api-sig"><b>layer_map</b>(d, n_layers: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/detection.py#L28">source</a></p>
+<p>Symbols <code>d</code> of one codeword (last axis) onto <code>n_layers</code> layers: <code>(..., v, M / v)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="layer_demap" class="api-h"><span class="k">def</span>layer_demap</h2>
+<div class="api-sig"><b>layer_demap</b>(x) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/detection.py#L39">source</a></p>
+<p>Inverse of <a href="#layer_map"><code>layer_map</code></a>: <code>(..., v, M_layer)</code> back to <code>(..., v M_layer)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="detect" class="api-h"><span class="k">def</span>detect</h2>
+<div class="api-sig"><b>detect</b>(
+    y,
+    H,
+    n0,
+    scheme: str,
+    method: str = 'mmse',
+    k: int = 16,
+    demapper: str = 'maxlog',
+    max_hypotheses: int = 1 &lt;&lt; 16
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/detection.py#L148">source</a></p>
+<p>LLRs <code>(n_re, n_layers, bits per symbol)</code> of <code>y (n_re, n_rx)</code> with <code>H (n_re, n_rx, n_layers)</code>.</p>
+<p><code>n0</code> is the noise variance per receive antenna (scalar or per RE).  <code>method</code> is <code>"zf"</code>, <code>"mmse"</code>, <code>"ml"</code> or <code>"kbest"</code> (with <code>k</code> survivors); <code>demapper</code> (<code>"maxlog"</code> or <code>"exact"</code>) applies to the linear detectors.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>

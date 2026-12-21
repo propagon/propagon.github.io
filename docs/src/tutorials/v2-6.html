@@ -1,0 +1,93 @@
+<p class="lead-s">Moving scenes: cars and a bus on the street, a walking user, Doppler of every path, and the channel over time.</p>
+<p>Runs on the CPU with NumPy in under a minute.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 46 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.6 added</h2>
+<ul><li>Scene objects: new <code>propagon.objects</code> with <code>SceneObject</code> and the shapes <code>box</code>, <code>car</code>, <code>van</code>, <code>bus</code>, <code>truck</code>, <code>drone</code> and <code>mesh_object</code>. Each has a <code>position</code>, an <code>orientation</code> (yaw, pitch, roll), a <code>scale</code>, a <code>material</code>, a <code>velocity</code> and an <code>angular_velocity</code>. <code>Scene.add_object</code> places one. Upright boxes and extruded shapes diffract at their corners and roof edges like buildings; tilted shapes and meshes reflect, refract and scatter.</li><li>Scene editing: <code>Scene.remove</code> (objects or buildings, by name, index or object), <code>Scene.edit(add=, remove=)</code> and <code>Scene.set_material</code>. Setting an object's position, orientation, scale or material changes the scene. Ray tracers rebuild their geometry automatically at the next trace (<code>RayTracer.update()</code> does it at once). <code>Scene.version</code> counts the changes.</li><li>Doppler: <code>trace(..., tx_velocity=, rx_velocity=)</code> and <code>trace_many</code> fill <code>Paths.doppler</code> (Hz) from the velocities of the transmitter, the receivers and every moving object a path touches (reflection, diffraction and scattering points; rotation included). The function is <code>propagon.raytrace.path_doppler</code>. With nothing moving, the Doppler is zero and the paths are exactly those of 2.5.</li><li>Time series: <code>RayTracer.trace_series(tx, rx, fc, times, ...)</code> re-traces the moving scene at each time (<code>Scene.step</code> moves the objects; constant turn rates follow circular arcs) and puts the objects back. <code>Paths.to_channel(times=)</code> turns each path by its Doppler shift for snapshots around one trace. Over 3 ms this agrees with re-tracing to 0.07 % (narrowband channel) in the tests.</li><li>Checks: the Doppler of each path equals the change of its re-traced delay to a few mHz (moving and rotating bus, tilted mesh, mixed paths, scattering). Against NVIDIA Sionna RT 2.2.1 (<code>tools/compare_sionna_rt.py export-doppler</code> / <code>sionna-doppler</code> / <code>compare-doppler</code>, <code>docs/doppler-benchmark.json</code>): on the 8 by 8 grid with 24 vehicles, a moving roadside unit and 400 moving receivers at 28 GHz, 522 paths are found by both and 2 only by Sionna. Their Doppler shifts agree to 0.0005 Hz (median), 0.007 Hz at most, out of up to 5.1 kHz, including the 24 paths that reflect off moving vehicles.</li><li>Example 32, <code>tests/test_moving.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import objects as O
+
+scene = pg.city_grid(3, 3, seed=2)                       # 9 concrete blocks, streets along x, y = +-40
+bus = scene.add_object(O.bus(position=(-80, -44, 0), velocity=(12, 0, 0)))         # 43 km/h east
+car = scene.add_object(O.car(position=(60, -37, 0), orientation=(180, 0, 0), velocity=(-15, 0, 0)))
+van = scene.add_object(O.van(position=(-37, -90, 0), orientation=(90, 0, 0), velocity=(0, 10, 0),
+                             angular_velocity=(0, 0, 0.2)))  # turning left
+print(scene.summary())
+
+fc = 28e9
+tx = np.array([-100.0, -32.0, 6.0])                      # roadside unit on a lamp post
+rx = np.array([[20.0, -48.0, 1.5]])                      # pedestrian on the sidewalk
+v_rx = np.array([0.0, 1.4, 0.0])                         # walking north
+rt = pg.RayTracer(scene, max_depth=2, mixed=True)</code></pre>
+<pre class="out">{'n_buildings': 9, 'n_objects': 3, 'n_triangles': 120, 'extent_m': [220.0, 220.0], 'mean_height_m': 22.306871809969703, 'max_height_m': 34.79832073663985, 'materials': ['concrete', 'itu-metal'], 'origin': None}</pre>
+<h2 id="step-2">2. Doppler of every path at t = 0</h2>
+<pre><code class="language-python">p = rt.trace(tx, rx, fc, rx_velocity=v_rx)
+v = p.valid[0]
+print(f"\n{v.sum()} paths at t = 0 (delay ns, gain dB, Doppler Hz, type):")
+names = pg.raytrace.KIND_NAMES
+g = 10 * np.log10(p.path_gain()[0, v])
+for t, gg, fd, k in sorted(zip(p.delay[0, v] * 1e9, g, p.doppler[0, v], p.kind[0, v]))[:12]:
+    print(f"  {t:8.2f}  {gg:7.1f}  {fd:+8.1f}  {names[k]}")</code></pre>
+<pre class="out">62 paths at t = 0 (delay ns, gain dB, Doppler Hz, type):
+    404.10   -103.1     +17.3  LOS
+    404.59   -106.9     +17.2  reflection
+    406.08   -104.5     -21.5  reflection
+    406.08   -104.5     +21.5  reflection
+    406.57   -108.3     -21.5  reflection
+    406.57   -108.3     +21.5  reflection
+    408.28   -164.4      -5.2  diffraction
+    408.28   -151.9     +32.5  diffraction
+    408.48   -106.4     -25.6  reflection
+    408.77   -168.2      -5.2  diffraction
+    408.77   -155.7     +32.5  diffraction
+    411.12   -139.9     +44.3  diffraction</pre>
+<h2 id="step-3">3. The channel over 2 ms from this one trace (each path turns by its Doppler) </h2>
+<pre><code class="language-python">ts = np.linspace(0, 2e-3, 21)
+ch = p.to_channel(times=ts)[0]
+h_doppler = ch.coeff[:, 0, 0].sum(-1)
+# ... against re-tracing the moving scene at every time
+series = rt.trace_series(tx, rx, fc, ts, rx_velocity=v_rx)
+h_traced = np.array([s.to_channel()[0].coeff[0, 0, 0].sum() for s in series])
+err = np.max(np.abs(h_doppler - h_traced) / np.abs(h_traced))
+print(f"\nnarrowband channel over 2 ms: Doppler extrapolation vs re-tracing, max relative error {err:.1e}")</code></pre>
+<pre class="out">narrowband channel over 2 ms: Doppler extrapolation vs re-tracing, max relative error 3.9e-05</pre>
+<h2 id="step-4">4. One second at 10 snapshots</h2>
+<p>The scene really moves (paths appear and vanish)</p>
+<pre><code class="language-python">series = rt.trace_series(tx, rx, fc, np.linspace(0, 1, 11), rx_velocity=v_rx)
+for t, s in zip(np.linspace(0, 1, 11), series):
+    print(f"  t = {t:3.1f} s  paths {int(s.valid.sum()):3d}  gain {s.gain_db()[0]:6.1f} dB  "
+          f"max |Doppler| {np.abs(s.doppler).max(initial=0):6.1f} Hz")
+print("bus back at", bus.position, "after trace_series")</code></pre>
+<pre class="out">  t = 0.0 s  paths  62  gain  -96.9 dB  max |Doppler| 2785.1 Hz
+  t = 0.1 s  paths  62  gain  -96.9 dB  max |Doppler| 2783.4 Hz
+  t = 0.2 s  paths  62  gain  -96.9 dB  max |Doppler| 2781.5 Hz
+  t = 0.3 s  paths  62  gain  -96.9 dB  max |Doppler| 2779.4 Hz
+  t = 0.4 s  paths  61  gain  -96.9 dB  max |Doppler| 2777.0 Hz
+  t = 0.5 s  paths  61  gain  -96.9 dB  max |Doppler| 2774.2 Hz
+  t = 0.6 s  paths  61  gain  -97.0 dB  max |Doppler| 2771.0 Hz
+  t = 0.7 s  paths  61  gain  -97.0 dB  max |Doppler| 2767.4 Hz
+  t = 0.8 s  paths  62  gain  -97.0 dB  max |Doppler| 2763.1 Hz
+  t = 0.9 s  paths  62  gain  -97.0 dB  max |Doppler| 2758.1 Hz
+  t = 1.0 s  paths  62  gain  -97.0 dB  max |Doppler| 2752.3 Hz
+bus back at [-80. -44.   0.] after trace_series</pre>
+<h2 id="step-5">5. Edit the scene</h2>
+<p>Take the bus away and make one block glass.</p>
+<pre><code class="language-python">scene.remove("bus")
+scene.set_material("block 1,0", "itu-glass")
+print(f"\nwithout the bus, block 1,0 of glass: gain {rt.trace(tx, rx, fc).gain_db()[0]:.1f} dB")</code></pre>
+<pre class="out">without the bus, block 1,0 of glass: gain -96.9 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}moving-scenes/">Moving scenes</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/32_moving_scenes.py"><code>examples/32_moving_scenes.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-6.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.objects/#bus"><code>O.bus</code></a> <a href="{{docs}}api/propagon.objects/"><code>O</code></a> <a href="{{docs}}api/propagon.objects/#car"><code>O.car</code></a> <a href="{{docs}}api/propagon.objects/#van"><code>O.van</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.raytrace/"><code>pg.raytrace</code></a></p>

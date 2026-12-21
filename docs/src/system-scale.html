@@ -1,0 +1,32 @@
+<p class="lead-s">A campaign is a grid of simulation jobs. Here they are user drops of a TR 38.901 network, each with the full-buffer rate of every user from the batched link abstraction. Each job's seed comes from the campaign's root seed and the job's own parameters. So the results stay the same when the jobs run in another order, on more processes, or as a job array on a cluster, which this page cannot show but the documentation does. Run the drops in the other order and compare. The last chart is the measured speed-up on 1, 2 and 4 processes from the documentation. A run takes 1 to 5 s.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.system import BatchedAbstraction, Campaign, snapshot_throughput
+
+B = BatchedAbstraction()                         # MIESM abstraction for whole arrays (NumPy, PyTorch or CuPy backend)
+mcs, tbs, eff_db = B.select_mcs(sinr, n_prb=24)  # link adaptation for every row of sinr (users x PRBs)
+th = snapshot_throughput(sinr_prb)               # full-buffer rates of very many users
+
+c = Campaign("propagon.system.energy:nes_run", dict(load=["low", "light"], txru=[64, 32]),
+       replicas=4, root_seed=7, fixed=dict(n_slots=4000), cache="results/")
+res = c.run("process", workers=4)                # the same results with any number of workers
+c.write_slurm("cluster/", partition="compute")   # campaign.json + a SLURM job-array script; later c.collect()</code></pre>
+<h2 id="details">How it works</h2>
+<p>The second module of System 3.0 is about large evaluations: many users, drops and configurations, on a laptop or a cluster, with results that do not depend on how the work was split.</p>
+<p><b>Batched abstraction.</b> <code>BatchedAbstraction</code> evaluates the MIESM effective SINR, the BLER per code block and link adaptation of the System link abstraction for whole arrays of transmissions or users at once, with masks for allocations of different sizes. The curves sit on a uniform SNR grid, so the lookup is index arithmetic and runs unchanged on the Propagon compute backends: NumPy, or PyTorch and CuPy on a GPU. The NumPy path is checked against the one-at-a-time abstraction. The GPU paths are written but were not run here, since the test machine has no GPU. <code>snapshot_throughput</code> turns the per-PRB SINR of every user into full-buffer rates, for coverage and capacity maps of whole cities.</p>
+<p><b>Campaigns.</b> <code>Campaign</code> takes any importable function and a grid of parameters times replicas. Each job's seed is a NumPy <code>SeedSequence</code> of the root seed, spawned with a hash of the job's own parameters and its replica number, so it does not depend on the job's position, the other jobs or the number of workers. Jobs run serially or on local processes. On a cluster, <code>write_slurm</code> writes the campaign as JSON and a SLURM job-array script; each array task runs one job through <code>python -m propagon.system.run_job</code>. Result files are written atomically, so an interrupted campaign resumes where it stopped.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/13_scale.py</code>, 4 cores)</th><th>Result</th></tr></thead><tbody>
+  <tr><td>Batched against one-at-a-time abstraction, 20,000 transmissions</td><td>Effective SINR equal to 2·10<sup>−15</sup>, BLER to 3·10<sup>−14</sup>, the same MCS in all 2,000 link adaptations; 46x faster for the effective SINR, 5x for the BLER, 20x for link adaptation (one core, NumPy)</td></tr>
+  <tr><td>A million users, 24 PRBs each</td><td>Link adaptation, BLER and rate in 5.9 s</td></tr>
+  <tr><td>8 TR 38.864 network runs (two loads, 64 or 32 TxRUs, 2 replicas)</td><td>69.8 s on 1 process, 37.8 s on 2 (1.85x), 28.0 s on 4 (2.5x: four runs share the memory bandwidth, and the last round is half idle); bit-identical results on 1, 2 and 4</td></tr>
+  <tr><td>Resume with half the jobs cached</td><td>Runs only the other half (15.3 s), same results</td></tr>
+  <tr><td>SLURM job array</td><td>Two array tasks run through the command line give the same results as the local runs</td></tr>
+</tbody></table></div>
+<p><b>Known limits.</b> The slot-level simulators still decode one transport block at a time (the abstraction is a small part of their run time; channels and CSI dominate). No Dask or Ray backend. Results must be picklable.</p>
+<p>Example: <code>examples/system/13_scale.py</code> (writes <code>docs/system-scale.json</code>, about 3 minutes). Tests: <code>tests/test_system_scale.py</code>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#scale-demo">Run a reproducible campaign</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/13_scale.py"><code>examples/system/13_scale.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.scale/"><code>propagon.system.scale</code></a></li>
+</ul>

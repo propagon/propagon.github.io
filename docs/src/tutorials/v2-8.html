@@ -1,0 +1,108 @@
+<p class="lead-s">Gradients through the ray tracer: tune two sites for coverage, learn a wall material from measured channels, and learn how the walls scatter.</p>
+<p>Every step re-runs the full ray tracer, so the path set always matches the current geometry; PyTorch gives the gradients. Needs <code>pip install torch</code>. Runs on the CPU in about a minute.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon[torch]</code></pre>
+<p>The code below ran in 69 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>
+</div>
+<h2 id="release">What v2.8 added</h2>
+<ul><li>New <code>propagon.difftrace</code> with <code>DiffTracer(rt, fc)</code>: differentiable ray tracing with PyTorch. Every <code>trace(tx, rx)</code> runs the full ray tracer first, so the set of paths always belongs to the current geometry (unlike the fixed path set of <code>ai.DiffChannel</code>, 2.2). Each path is then rebuilt in PyTorch from its record, for every path kind: line of sight, reflections (half-space or layered slab, roughness), refraction through walls, UTD edge diffraction, diffuse scattering (all three patterns, cross polarization) and all mixed paths.</li><li>The interaction points come from one Newton step on the path length (Fermat's principle) in the local coordinates of their faces and edges. The value does not change, but its derivative is the exact derivative of the stationary points, so gradients include how reflection and diffraction points slide.</li><li>Gradients with respect to: transmitter and receiver positions and velocities; the pose, velocity and turn rate of every scene object; per material <code>eps_r</code>, <code>sigma</code>, <code>thickness</code>, <code>roughness</code>, <code>scattering_coefficient</code>, the pattern exponents <code>alpha_r</code>, <code>alpha_i</code>, <code>lambda_</code>, and <code>xpd</code>; antennas through <code>DiffArray</code> (orientation, element positions, slants, TR 38.901 pattern parameters or any PyTorch pattern) and precoders.</li><li><code>DiffPaths</code>: <code>a</code>, <code>delay</code>, <code>dod</code>, <code>doa</code>, <code>doppler</code>, <code>points</code> as tensors, <code>gain</code>, <code>gain_db</code>, and <code>channel(freqs, tx_array=, rx_array=, ..., times=)</code>, the frequency response with antennas, carrier phase and Doppler, as <code>Paths.to_channel</code>.</li><li><code>diff_radio_map</code>: differentiable radio maps on any <code>MapSurface</code> (path gain, received power, SINR, best beam with an optional soft maximum), equal to <code>radio_map</code> to 1e-14.</li><li><code>Paths</code> records <code>tiles</code>, <code>crossings</code> and <code>scatter_phase</code> (which tile, which walls, which random phase), so every path can be rebuilt exactly.</li><li>Checks: the rebuilt paths equal the ray tracer for every kind (largest relative difference about 1e-11). Gradients agree with finite differences of the ray tracer to about 1e-7 for every parameter above. Against NVIDIA Sionna RT 2.2.1 (<code>tools/compare_sionna_rt.py sionna-gradients</code> / <code>compare-gradients</code>, <code>docs/gradient-benchmark.json</code>; 8 by 8 grid, receivers where both tools find the same paths): derivatives of each receiver's log gain with respect to transmitter and receiver positions and wall permittivity, conductivity and thickness agree to 3e-5 (normalised RMS) with reflections up to three bounces and to 1.4e-4 with refraction, the single precision limit of Sionna. Diffraction gradients are not compared, because the two tools' diffraction values differ (2.5).</li><li>Example 34 (tune two sites from 78 % to 94 % coverage, learn a wall material and the scattering of the walls from measurements), <code>tests/test_difftrace.py</code>.</li><li>Limits: whether a path exists has no gradient (the next trace finds the new set), nor does the choice of scattering tiles or their random phases. Layered walls keep their layers fixed. Paths of the legacy <code>penetration=True</code> model keep their loss fixed.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+import torch
+
+import propagon as pg
+from propagon import radiomap as rm
+from propagon.difftrace import DiffArray, DiffTracer, diff_radio_map
+
+torch.manual_seed(0)
+fc = 3.5e9
+scene = pg.city_grid(3, 3, seed=2)                     # streets along x, y = +-40
+rt = pg.RayTracer(scene, max_depth=2)
+dt = DiffTracer(rt, fc)</code></pre>
+<h2 id="step-2">2. Bearing and downtilt of two sites that maximise street coverage above -85 dBm</h2>
+<pre><code class="language-python">x = np.linspace(-110, 110, 34)
+street = rm.ground(x, x, 1.5, scene)
+panel = DiffArray(pg.AntennaArray(4, 4, element="3gpp"), fc)
+pos = torch.tensor([[0.0, 40.0, 25.0], [-40.0, -40.0, 22.0]])
+ori = torch.tensor([[90.0, 0.0, 0.0], [90.0, 0.0, 0.0]], requires_grad=True)   # start: both face north, no tilt
+opt = torch.optim.Adam([ori], lr=5.0)
+for step in range(30):
+    m = diff_radio_map(dt, pos, street, antennas=panel, orientations=ori)
+    rss = m.rss_dbm(power_dbm=43.0, softmax_temperature=1.0)            # (2, cells)
+    best = 3.0 * torch.logsumexp(rss / 3.0, 0)                          # soft best server
+    cover = torch.sigmoid((best - (-85.0)) / 2.0)[torch.as_tensor(street.valid)]
+    loss = -cover.mean()
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    with torch.no_grad():
+        ori[:, 1].clamp_(-5, 25)
+    if step % 6 == 0 or step == 29:
+        hard = (best.detach()[torch.as_tensor(street.valid)] &gt; -85).double().mean().item()
+        print(f"step {step:2d}: coverage {hard:5.1%}, bearings {ori[:, 0].detach().numpy().round(1)}, "
+              f"downtilts {ori[:, 1].detach().numpy().round(1)}")</code></pre>
+<pre class="out">step  0: coverage 77.8%, bearings [85. 85.], downtilts [5. 5.]
+step  6: coverage 86.2%, bearings [55.6 55.6], downtilts [25.  23.8]
+step 12: coverage 91.6%, bearings [28.4 30.1], downtilts [25.   8.4]
+step 18: coverage 94.1%, bearings [ 7.  12.4], downtilts [25.  -0.2]
+step 24: coverage 94.4%, bearings [-6.8  1. ], downtilts [20.5  2.5]
+step 29: coverage 94.4%, bearings [-13.4  -5.4], downtilts [13.  6.]</pre>
+<h2 id="step-3">3. Learn the permittivity and conductivity of the walls from "measured" channels</h2>
+<pre><code class="language-python">true_eps, true_sigma = 6.5, 0.35
+rng = np.random.default_rng(3)
+rx = np.c_[rng.uniform(-100, 100, 60), rng.choice([-40.0, 40.0], 60) + rng.uniform(-6, 6, 60), np.full(60, 1.5)]
+freqs = torch.linspace(-50e6, 50e6, 32)
+with torch.no_grad():
+    dt.eps_r[0], dt.sigma[0] = true_eps, true_sigma
+    H_meas = dt.trace([0.0, 40.0, 25.0], rx).channel(freqs)
+    dt.eps_r[0], dt.sigma[0] = 4.0, 0.05                  # wrong start
+params = dt.parameters("eps_r", "sigma")
+opt = torch.optim.Adam(params, lr=0.1)
+for step in range(80):
+    H = dt.trace([0.0, 40.0, 25.0], rx).channel(freqs)
+    loss = ((H.abs() - H_meas.abs()) ** 2).sum() / (H_meas.abs() ** 2).sum()
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    with torch.no_grad():
+        dt.eps_r.clamp_(1.0, 20.0), dt.sigma.clamp_(1e-4, 5.0)
+print(f"\nlearned wall material: eps_r {dt.eps_r[0].item():.2f} (true {true_eps}), "
+      f"sigma {dt.sigma[0].item():.3f} S/m (true {true_sigma})")
+for t in params:
+    t.requires_grad_(False)</code></pre>
+<pre class="out">learned wall material: eps_r 6.54 (true 6.5), sigma 0.352 S/m (true 0.35)</pre>
+<h2 id="step-4">4. Learn the diffuse scattering of the walls (coefficient S and the lobe exponent</h2>
+<p>Learn the diffuse scattering of the walls (coefficient S and the lobe exponent of the directive pattern) from received power at 320 points</p>
+<pre><code class="language-python">rt3 = pg.RayTracer(scene, max_depth=1, scattering=True, scattering_pattern="directive", max_tiles=150)
+dt3 = DiffTracer(rt3, fc)
+rx3 = np.c_[rng.uniform(-100, 100, 160), rng.choice([-40.0, 40.0], 160) + rng.uniform(-8, 8, 160), np.full(160, 1.5)]
+rx3 = np.r_[rx3, rx3[:, [1, 0, 2]]]                    # both street directions
+with torch.no_grad():
+    dt3.scattering_coefficient[0], dt3.alpha_r[0] = 0.5, 6.0       # the truth
+    meas = dt3.trace([0.0, 40.0, 25.0], rx3).gain_db()
+    dt3.scattering_coefficient[0], dt3.alpha_r[0] = 0.2, 2.0       # wrong start
+ok = meas &gt; -250
+dt3.parameters("scattering_coefficient", "alpha_r")
+opt = torch.optim.Adam([{"params": [dt3.scattering_coefficient], "lr": 0.05},
+                        {"params": [dt3.alpha_r], "lr": 0.5}])
+for step in range(60):
+    loss = ((dt3.trace([0.0, 40.0, 25.0], rx3).gain_db() - meas)[ok] ** 2).mean()
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    with torch.no_grad():
+        dt3.scattering_coefficient.clamp_(0.01, 0.99), dt3.alpha_r.clamp_(1.0, 20.0)
+print(f"\nlearned scattering: S {dt3.scattering_coefficient[0].item():.3f} (true 0.5), "
+      f"alpha_r {dt3.alpha_r[0].item():.2f} (true 6), RMS error {loss.item() ** 0.5:.3f} dB")</code></pre>
+<pre class="out">learned scattering: S 0.497 (true 0.5), alpha_r 5.90 (true 6), RMS error 0.005 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}gradients/">Gradients</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/34_gradients.py"><code>examples/34_gradients.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-8.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.difftrace/#DiffTracer"><code>DiffTracer</code></a> <a href="{{docs}}api/propagon.radiomap/#ground"><code>rm.ground</code></a> <a href="{{docs}}api/propagon.radiomap/"><code>rm</code></a> <a href="{{docs}}api/propagon.difftrace/#DiffArray"><code>DiffArray</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.difftrace/#diff_radio_map"><code>diff_radio_map</code></a></p>
