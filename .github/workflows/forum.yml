@@ -1,0 +1,34 @@
+# Copies the GitHub Discussions of propagon/propagon into data/forum.json,
+# which the /forum/ page shows. Commits only when something changed.
+name: Sync forum
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/forum.yml", "tools/fetch_forum.py"]
+permissions:
+  contents: write
+concurrency:
+  group: forum-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 tools/fetch_forum.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- data/forum.json; then echo "no change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/forum.json
+          git commit -m "Sync forum from GitHub Discussions"
+          git push
