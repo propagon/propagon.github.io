@@ -289,6 +289,7 @@ def _build_edges(scene: Scene) -> _Edges:
             bis = bis / max(np.linalg.norm(bis), 1e-12)
             rows.append((np.r_[c, base], np.array([0.0, 0.0, 1.0]), top - base, n_w,
                          np.r_[v_prev, 0.0], np.r_[nout, 0.0], np.r_[bis, 0.0], mw, mw, bi))
+    rows += _mesh_edges(scene)
     if not rows:
         z = np.zeros((0, 3))
         return _Edges(z, z, np.zeros(0), np.zeros(0), z, z, z, np.zeros(0, int), np.zeros(0, int), np.zeros(0, int))
@@ -297,6 +298,126 @@ def _build_edges(scene: Scene) -> _Edges:
                   n=np.array(cols[3], float), t0=np.array(cols[4]), n0=np.array(cols[5]),
                   out=np.array(cols[6]), mat0=np.array(cols[7], int), matn=np.array(cols[8], int),
                   building=np.array(cols[9], int))
+
+
+def _mesh_edges(scene: Scene, tol: float = 1e-4) -> list:
+    """Diffracting edges of the static triangle meshes (2.9): edges shared by
+    two triangles that meet at a convex angle, and free edges (screens, n = 2).
+    Face normals follow the triangles' winding (outward for closed meshes, as
+    in Sionna RT); edges on the ground plane are left out."""
+    blocks = [b for b in scene._blocks if b["building"] < 0]
+    if not blocks:
+        return []
+    tris = np.concatenate([b["tris"] for b in blocks])
+    mats = np.concatenate([b["mats"] for b in blocks])
+    q = np.round(tris.reshape(-1, 3) / tol).astype(np.int64)
+    _, vid = np.unique(q, axis=0, return_inverse=True)
+    vid = vid.reshape(-1, 3)
+    V = tris.reshape(-1, 3)
+    nrm = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    ln = np.linalg.norm(nrm, axis=1)
+    good = ln > 1e-12
+    nrm = nrm / np.maximum(ln, 1e-300)[:, None]
+    # directed edges (a -> b) of every triangle
+    T = np.repeat(np.arange(len(tris)), 3)
+    k = np.tile([0, 1, 2], len(tris))
+    a = vid[T, k]
+    b = vid[T, (k + 1) % 3]
+    other = (k + 2) % 3
+    keep = good[T] & (a != b)
+    T, k, a, b, other = T[keep], k[keep], a[keep], b[keep], other[keep]
+    key = np.stack([np.minimum(a, b), np.maximum(a, b)], 1)
+    _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    order = np.argsort(inv, kind="stable")
+    start = np.r_[0, np.cumsum(cnt)]
+    # connected parts: a closed part whose triangles wind inwards (negative volume) is flipped;
+    # an open part keeps the winding and its edges are taken as convex (as Sionna RT does)
+    parent = np.arange(len(tris))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for g in np.nonzero(cnt == 2)[0]:
+        i0, i1 = T[order[start[g]]], T[order[start[g] + 1]]
+        r0, r1 = find(i0), find(i1)
+        if r0 != r1:
+            parent[r1] = r0
+    comp = np.array([find(i) for i in range(len(tris))])
+    open_tri = np.zeros(len(tris), bool)
+    open_tri[T[np.isin(inv, np.nonzero(cnt != 2)[0])]] = True
+    vol = np.einsum("ti,ti->t", tris[:, 0], np.cross(tris[:, 1], tris[:, 2])) / 6.0
+    comp_ids, comp_inv = np.unique(comp, return_inverse=True)
+    comp_vol = np.bincount(comp_inv, weights=vol)
+    comp_open = np.bincount(comp_inv, weights=open_tri.astype(float)) > 0
+    flip = (~comp_open[comp_inv]) & (comp_vol[comp_inv] < 0)
+    nrm[flip] *= -1
+    is_open = comp_open[comp_inv]
+    gz = scene.ground_z if getattr(scene, "ground_plane", True) else None
+    rows = []
+    pos = {}
+    for g in range(len(cnt)):
+        if cnt[g] > 2:
+            continue                                      # non-manifold edge: leave it out
+        idx = order[start[g]:start[g + 1]]
+        t0_, k0 = T[idx[0]], k[idx[0]]
+        p0 = tris[t0_, k0]
+        p1 = tris[t0_, (k0 + 1) % 3]
+        ev = p1 - p0
+        L = float(np.linalg.norm(ev))
+        if L < 1e-6:
+            continue
+        e = ev / L
+        if gz is not None and abs(p0[2] - gz) < 0.05 and abs(p1[2] - gz) < 0.05:
+            continue
+        def inward(ti, ki):
+            w = tris[ti, (ki + 2) % 3] - tris[ti, ki]
+            w = w - (w @ e) * e
+            return w / max(np.linalg.norm(w), 1e-300)
+        ta = inward(t0_, k0)
+        na = nrm[t0_]
+        if cnt[g] == 1:
+            out = -ta
+            rows.append((p0, e, L, 2.0, ta, na, out, int(mats[t0_]), int(mats[t0_]), -1))
+            continue
+        t1_, k1 = T[idx[1]], k[idx[1]]
+        tb = inward(t1_, k1)
+        nb = nrm[t1_]
+        # consistent winding: the shared edge runs in opposite directions in the two faces
+        same_dir = vid[t1_, k1] == vid[t0_, k0]
+        if same_dir:
+            nb = -nb
+        c = float(np.clip(ta @ tb, -1.0, 1.0))
+        alpha = math.acos(c)                               # interior angle between the faces
+        if alpha > np.pi - 1e-3:                           # flat
+            continue
+        if is_open[t0_]:                                    # unknown inside: take the convex side
+            if na @ tb > 0:
+                na = -na
+            if nb @ ta > 0:
+                nb = -nb
+        elif na @ tb >= -1e-9:                              # concave
+            continue
+        bis = -(ta + tb)
+        bis = bis / max(np.linalg.norm(bis), 1e-12)
+        fa = (ta, na, int(mats[t0_]))
+        fb = (tb, nb, int(mats[t1_]))
+        # label the faces as the buildings' prisms do: face 0 is the roof of a roof edge; along the
+        # edge direction e, n0 x t0 points backwards (-e); vertical edges point up
+        if abs(e[2]) > 0.99:
+            if e[2] < 0:
+                p0, e = p0 + L * e, -e
+            f0, fn = (fa, fb) if np.cross(fa[1], fa[0]) @ e < 0 else (fb, fa)
+        else:
+            f0, fn = (fa, fb) if abs(fa[1][2]) >= abs(fb[1][2]) else (fb, fa)
+            e_new = -np.cross(f0[1], f0[0])
+            e_new = e_new / max(np.linalg.norm(e_new), 1e-12)
+            if e_new @ e < 0:
+                p0 = p0 + L * e
+            e = e_new
+        rows.append((p0, e, L, (2 * np.pi - alpha) / np.pi, f0[0], f0[1], bis, f0[2], fn[2], -1))
+    return rows
 
 
 # --------------------------------------------------------------------------- #
@@ -791,7 +912,7 @@ class RayTracer:
         self.max_depth = int(max_depth)
         self.use_los, self.use_reflection = los, reflection and max_depth > 0
         self.use_diffraction, self.use_penetration = diffraction, penetration
-        self.use_ground = ground and getattr(scene, "terrain", None) is None   # terrain replaces the plane
+        self.use_ground = ground and getattr(scene, "ground_plane", True) and getattr(scene, "terrain", None) is None   # terrain replaces the plane
         self.n_rays = int(n_rays)
         self.roughness = roughness
         self.max_edge_distance = float(max_edge_distance)

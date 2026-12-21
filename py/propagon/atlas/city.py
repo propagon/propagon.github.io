@@ -260,13 +260,19 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                   rx_height: float = 1.5, bs_to_bs: bool = True, source: str = "overture", terrain: bool = True,
                   geojson=None, glass_height: float | None = 40.0, tracer: dict | None = None,
                   meta: dict | None = None, out: str | None = None, progress=None, cache_dir=None,
-                  scene=None, max_paths: int | None = 32, threshold_db: float | None = None) -> Scenario:
+                  scene=None, max_paths: int | None = 32, threshold_db: float | None = None,
+                  variants=()) -> Scenario:
     """Map area to finished scenario in one call (see the module notes).
 
     ``tracer`` overrides :data:`LIBRARY_TRACER`. ``meta`` adds fields such as
     ``city``, ``country``, ``continent``, ``environment``. ``out``: write the
     file there. ``scene``: use this scene instead of fetching one.
-    ``max_paths`` (default 32) keeps the strongest paths per link."""
+    ``max_paths`` (default 32) keeps the strongest paths per link.
+    ``variants`` (2.15) adds more receivers and transmitters: ``"drone"``
+    (grids at 30, 60 and 120 m), ``"vehicle"`` (a straight drive through the
+    area with velocities and times), ``"traffic"`` (moving cars and buses along
+    that road, with their Doppler), ``"satellite"`` (LEO satellites at 30, 60 and
+    90 degrees elevation to the street grid)."""
     t0 = time.time()
     attrib = []
     if scene is None:
@@ -282,6 +288,25 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
     if bs_to_bs and len(bs) > 1:
         receivers["bs"] = tx
         pairs.append(("bs", "bs"))
+    from . import special
+    variants = tuple(variants or ())
+    route = None
+    if "vehicle" in variants or "traffic" in variants:
+        route = special.free_route(scene, radius_m)
+        if "vehicle" in variants:
+            receivers["route"] = route
+            pairs.append(("bs", "route"))
+        if "traffic" in variants:
+            special.add_traffic(scene, route)
+            rt = RayTracer(scene, **settings)          # the scene changed
+    if "drone" in variants:
+        for k, g in special.aerial_grids(scene, radius_m, spacing=max(grid_spacing, 10.0)).items():
+            receivers[k] = g
+            pairs.append(("bs", k))
+    transmitters = {"bs": tx}
+    if "satellite" in variants:
+        transmitters["sat"] = special.satellites(lat)
+        pairs.append(("sat", "grid"))
     s, w, n, e = bbox_around(lat, lon, radius_m)
     m = dict(meta or {})
     m.update(origin=[lat, lon], bbox=[s, w, n, e], radius_m=radius_m, attribution=attrib + m.get("attribution", []),
@@ -289,11 +314,11 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                         n_bs=n_bs, bs_method=bs_method, mast=mast, grid_spacing=grid_spacing, rx_height=rx_height,
                         bs_to_bs=bs_to_bs, source=source if geojson is None else "geojson", terrain=terrain,
                         glass_height=glass_height, tracer=settings, max_paths=max_paths,
-                        threshold_db=threshold_db))
+                        threshold_db=threshold_db, variants=list(variants)))
     from .format import trace_scenario
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message=".*extrapolated.*")
-        sc = trace_scenario(name, scene, {"bs": tx}, receivers, carriers, tracer=rt, pairs=pairs, meta=m,
+        sc = trace_scenario(name, scene, transmitters, receivers, carriers, tracer=rt, pairs=pairs, meta=m,
                             progress=progress, max_paths=max_paths, threshold_db=threshold_db)
     sc.tracer = tracer_settings(rt)
     sc.meta["trace_seconds"] = round(time.time() - t0, 1)

@@ -2255,3 +2255,129 @@ def gradients_check(param="tx_z", step=1e-4):
                 gain_db=[round(float(v), 3) if np.isfinite(v) else None for v in g0],
                 ms=round((time.perf_counter() - t0) * 1000), version=pg.__version__,
                 rx=_f(rx[:, 0], 0), ry=_f(rx[:, 1], 0))
+
+
+# --------------------------------------------------------------------------- #
+# 2.9 scene files, 3D viewer and radar targets                                 #
+# --------------------------------------------------------------------------- #
+
+def _sv_city(vehicles=True):
+    sc = pg.city_grid(3, 3, seed=2, material="itu-concrete")          # streets along x, y = +-40
+    if vehicles:
+        sc.add_object(pg.objects.car(name="car", position=(15.0, -38.0, 0.0), velocity=(13.9, 0.0, 0.0)))
+        sc.add_object(pg.objects.bus(name="bus", position=(-40.0, 10.0, 0.0), orientation=(90.0, 0, 0)))
+        sc.add_object(pg.objects.van(name="van", position=(43.0, -10.0, 0.0), orientation=(-90.0, 0, 0)))
+    return sc
+
+
+def _mesh_edge_count(scene):
+    from propagon.raytrace import _build_edges
+    return _build_edges(scene).length
+
+
+def scene_viewer(fmt="xml", fc_ghz=28.0, max_depth=2, radio_map=True, vehicles=True, rx_index=-1):
+    """2.9: write a city with vehicles as a scene file (Mitsuba XML or glTF),
+    read it back, trace it, and return what the 3D viewer draws."""
+    import os
+    import tempfile
+    import time
+    from propagon import radiomap as rm
+    from propagon import sceneio, viewer
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    city = _sv_city(bool(vehicles))
+    d = tempfile.mkdtemp()
+    t0 = time.perf_counter()
+    path = os.path.join(d, "city", "scene.xml") if fmt == "xml" else os.path.join(d, "city." + fmt)
+    out = sceneio.save_scene(city, path, fc=fc) if fmt == "xml" else sceneio.save_scene(city, path)
+    ms_save = round(1e3 * (time.perf_counter() - t0))
+    size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs)
+    t0 = time.perf_counter()
+    back = sceneio.load_scene(out, objects=list(city.objects))
+    ms_load = round(1e3 * (time.perf_counter() - t0))
+    tx = np.array([40.0, 0.0, 25.0])
+    rx = np.array([[40.0, 70.0, 1.5], [-40.0, 40.0, 1.5], [0.0, -40.0, 1.5], [70.0, -40.0, 1.5], [-70.0, 40.0, 1.5]])
+    t0 = time.perf_counter()
+    p = pg.RayTracer(back, max_depth=int(max_depth)).trace(tx, rx, fc)
+    ms_trace = round(1e3 * (time.perf_counter() - t0))
+    ref = pg.RayTracer(city, max_depth=int(max_depth)).trace(tx, rx, fc)
+    same = bool(np.allclose(np.sort(p.delay[p.valid]), np.sort(ref.delay[ref.valid]), atol=1e-12))
+    rmap, ms_map = None, 0
+    if radio_map:
+        t0 = time.perf_counter()
+        surf = rm.ground(np.arange(-110, 111, 5.0), np.arange(-110, 111, 5.0), 1.5, back)
+        rmap = pg.radio_map([tx], surf, fc, scene=back, max_depth=1)
+        ms_map = round(1e3 * (time.perf_counter() - t0))
+    data = viewer.scene_data(back, paths=p, radio_map=rmap, rx_index=None if int(rx_index) < 0 else int(rx_index),
+                             transmitters=[tx], receivers=rx, title="City at %g GHz" % float(fc_ghz))
+    text = ""
+    if fmt == "xml":
+        with open(out) as fh:
+            text = "".join(fh.readlines()[:28])
+    else:
+        import json as _json
+        if fmt == "gltf":
+            with open(out) as fh:
+                g = _json.load(fh)
+        else:
+            import struct
+            with open(out, "rb") as fh:
+                b = fh.read()
+            n = struct.unpack("<I", b[12:16])[0]
+            g = _json.loads(b[20:20 + n])
+        text = _json.dumps({"materials": g.get("materials", [])[:4], "meshes": [m.get("name") for m in g.get("meshes", [])][:12]},
+                           indent=1)
+    tri = back.triangles()[0]
+    return dict(version=pg.__version__, data=data, text=text, fmt=fmt, size_kb=round(size / 1e3, 1),
+                triangles=int(len(tri)), materials=sorted(m.name for m in back.materials),
+                objects=sorted(back.objects), paths=int(p.valid.sum()), same=same,
+                edges=int(len(_mesh_edge_count(back))),
+                ms_save=ms_save, ms_load=ms_load, ms_trace=ms_trace, ms_map=ms_map)
+
+
+def radar_targets(target="car", fc_ghz=77.0, speed_kmh=50.0, max_depth=1):
+    """2.9 radar: the physical-optics RCS pattern of a vehicle, and the echoes a
+    roadside radar receives from it through the city (range, Doppler, power)."""
+    import time
+    from propagon import isac, radar
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    v = float(speed_kmh) / 3.6
+    city = _sv_city(False)
+    pos = (15.0, -38.0, 10.0 if target == "drone" else 0.0)       # the drone flies 10 m up
+    if target == "vehicle-5":
+        obj = None
+    else:
+        make = getattr(pg.objects, target)
+        obj = make(name="target", position=pos, velocity=(v, 0.0, 0.0))
+        city.add_object(obj)
+    t0 = time.perf_counter()
+    az = np.arange(0.0, 360.1, 2.0)
+    if obj is not None:
+        S = radar.monostatic_pattern(obj.world_triangles() - np.array(pos), fc, az, 0.0)
+        vv, hh = radar.rcs_dbsm(S, "VV"), radar.rcs_dbsm(S, "HH")
+    else:
+        # TR 38.901 vehicle, 5 scattering points: monostatic sum of the five sets
+        d = np.stack([np.cos(np.deg2rad(az)), np.sin(np.deg2rad(az)), np.zeros_like(az)], -1)
+        vv = hh = 10 * np.log10(sum(10 ** (isac.rcs_db("vehicle-5", d, d, set_index=j) / 10) for j in range(5)))
+    ms_rcs = round(1e3 * (time.perf_counter() - t0))
+    rt = pg.RayTracer(city, max_depth=int(max_depth))
+    radar_pos = np.array([-40.0, -40.0, 6.0])
+    tgt = "target" if obj is not None else isac.SensingTarget(position=(15.0, -38.0, 0.0), kind="vehicle-5",
+                                                              velocity=(v, 0.0, 0.0))
+    t0 = time.perf_counter()
+    e = radar.radar_echoes(rt, radar_pos, [radar_pos], tgt, fc, min_gain_db=-200.0, max_facets=20000)
+    ms_echo = round(1e3 * (time.perf_counter() - t0))
+    g = e.gain("V", "V")[0]
+    ok = e.valid[0] & (g > 0)
+    order = np.argsort(-np.where(ok, g, 0))
+    top = [dict(range=round(float(e.range_m[0, k] / 2), 2), doppler=round(float(e.doppler[0, k]), 1),
+                power=round(float(10 * np.log10(g[k])), 1)) for k in order[:8] if ok[k]]
+    lam = 3e8 / fc
+    return dict(version=pg.__version__, az=_f(az, 0), vv=_f(vv, 2), hh=_f(hh, 2), ms_rcs=ms_rcs, ms_echo=ms_echo,
+                n_echo=int(ok.sum()), rng=_f(e.range_m[0][ok] / 2, 2), dop=_f(e.doppler[0][ok], 1),
+                pw=_f(10 * np.log10(g[ok]), 1), top=top, near_field=str(e.info.get("near_field")),
+                far_km=round(float(e.info.get("far_field_distance_m", np.nan)) / 1e3, 2),
+                triangles=int(e.info.get("triangles", 0) or 0), points=int(len(e.info.get("scattering_points", []))), v_max_dop=round(2 * v / lam, 1),
+                total_db=round(float(10 * np.log10(g[ok].sum())), 1) if ok.any() else None,
+                peak_rcs=round(float(np.nanmax(vv)), 1), median_rcs=round(float(np.nanmedian(vv)), 1))

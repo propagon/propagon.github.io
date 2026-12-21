@@ -774,7 +774,12 @@ class Scenario:
 
 
 def load(path, verify: bool = True) -> Scenario:
-    """Open a scenario file (arrays are read when first used)."""
+    """Open a scenario file (arrays are read when first used), or a library
+    scenario by name (2.14: downloaded once into the cache, see
+    :func:`propagon.atlas.search`)."""
+    from . import library
+    if library.is_library_name(path):
+        path = library.download(str(path))
     return Scenario.open(path, verify=verify)
 
 

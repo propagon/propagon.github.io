@@ -475,6 +475,39 @@ runner('mv-run', async () => {
   lineChart($('mv-c4'), { xLabel: 'Doppler (Hz)', yLabel: 'Power (dB)', yRange: [top - 70, top + 3], series: [{ name: 'paths', x: r.spec_f, y: r.spec_db, stems: true }] });
 });
 
+let svView = null;
+runner('sv-run', async () => {
+  const fmt = $('sv-f').value;
+  const r = await pgCall('scene_viewer', { fmt, fc_ghz: Number($('sv-g').value), max_depth: Number($('sv-d').value), radio_map: $('sv-m').value === '1', vehicles: $('sv-v').value === '1' });
+  kpi('sv-kpi', [[r.triangles, 'triangles in the file'], [r.size_kb + ' kB', 'scene file'], [r.objects.length ? r.objects.join(', ') : 'none', 'vehicles'],
+    [r.edges, 'diffraction edges found'], [r.paths, 'paths to 5 users'], [r.same ? 'yes' : 'no', 'same delays after the round trip'],
+    [r.ms_save + ' + ' + r.ms_load + ' ms', 'write + read'], [r.ms_trace + ' ms', 'trace'], ['v' + r.version, 'Propagon']]);
+  const box = $('sv-c1');
+  box.innerHTML = '';
+  svView = new PropagonViewer(box, r.data);
+  $('sv-t').textContent = fmt === 'xml' ? 'Start of the Mitsuba XML file (meshes are PLY files beside it)' : 'Materials and mesh names in the glTF file (radio materials in extras)';
+  const pre = $('sv-c2');
+  pre.setAttribute('data-lang', fmt === 'xml' ? 'xml' : 'json');
+  pre.textContent = r.text;
+});
+
+runner('rd-run', async () => {
+  const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
+  kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],
+    [r.total_db === null ? 'none' : r.total_db + ' dB', 'total echo gain'], [r.near_field === 'True' ? 'near field' : 'far field', 'model used'],
+    [r.far_km > 0 ? r.far_km + ' km' : 'n/a', 'far field starts at'], [r.v_max_dop + ' Hz', 'largest possible Doppler'], [r.ms_echo + ' ms', 'echoes'], ['v' + r.version, 'Propagon']]);
+  const same = r.vv.every((v, i) => Math.abs(v - r.hh[i]) < 0.1);
+  const series = [{ name: same ? 'VV and HH (the same here)' : 'VV', x: r.az, y: r.vv }];
+  if (!same) series.push({ name: 'HH', x: r.az, y: r.hh, dash: true, color: '#e76624' });
+  lineChart($('rd-c1'), { xLabel: 'Aspect angle (degrees, 0 = seen from the front)', yLabel: 'RCS (dBsm)', unit: 'dBsm', xRange: [0, 360], directLabels: false, series });
+  const top = Math.max(...r.pw), bins = [[0, 10, '#ffffff'], [10, 20, '#fbb315'], [20, 30, '#338ced'], [30, 999, '#5f6b7a']];
+  const pad = (a, f) => { const lo = Math.min(...a), hi = Math.max(...a), d = Math.max(hi - lo, f); return [lo - 0.1 * d, hi + 0.1 * d]; };
+  lineChart($('rd-c2'), { xLabel: 'Doppler shift (Hz)', yLabel: 'Range (m)', unit: 'm', xRange: pad(r.dop, 50), yRange: pad(r.rng, 2), directLabels: false, series: bins.map(([a, b, c]) => {
+    const i = r.pw.map((p, k) => k).filter(k => top - r.pw[k] >= a && top - r.pw[k] < b);
+    return { name: (b > 100 ? 'more than ' + a : a + ' to ' + b) + ' dB below the strongest (' + i.length + ')', x: i.map(k => r.dop[k]), y: i.map(k => r.rng[k]), scatter: true, color: c };
+  }).filter(s => s.x.length) });
+});
+
 let gdData = null;
 runner('gd-run', async () => {
   if (!gdData) gdData = await (await fetch('../data/gradients-demo.json')).json();
