@@ -1,0 +1,39 @@
+<p>Propagon is open source under the Apache License 2.0. Questions, bug reports, measured parameter tables, antenna patterns and code are all welcome. The full guide is <a href="https://github.com/propagon/propagon/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> in the source repository; the essentials are below.</p>
+
+      <h2 id="questions">Ask a question</h2>
+      <p>The discussion forum is the <a href="https://github.com/propagon/propagon/issues?q=label%3Aquestion">question board</a> on GitHub: every issue with the question label. Search it first, then <a href="https://github.com/propagon/propagon/issues/new?labels=question">ask a new question</a>. A GitHub account is needed to post.</p>
+
+      <h2 id="bugs">Report a bug</h2>
+      <p><a href="https://github.com/propagon/propagon/issues/new?labels=bug">Open a bug report</a> with the Propagon version, your Python version and operating system, and the shortest script that shows the problem. For wrong numbers, name the specification document, version and table or equation, and the value you expected. Known calibration differences are on the <a href="../calibration/">calibration page</a>.</p>
+<pre><code>python -c "import propagon; print(propagon.__version__)"</code></pre>
+
+      <h2 id="setup">Set up a development copy</h2>
+<pre><code>git clone https://github.com/propagon/propagon.git
+cd propagon
+python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -e ".[dev]"
+python -m pytest -q                     # the whole suite
+python -m pytest -q tests/test_antenna.py   # one file while you work</code></pre>
+      <p>CI runs the suite on Linux with Python 3.10 to 3.13 and on macOS and Windows with Python 3.13.</p>
+
+      <h2 id="pull-requests">Open a pull request</h2>
+      <ol>
+        <li>Fork <a href="https://github.com/propagon/propagon">propagon/propagon</a> and branch from <code>main</code>.</li>
+        <li>Keep a pull request to one subject, with tests in <code>tests/</code> for every change in behaviour.</li>
+        <li>Give public functions a docstring with units (Hz, metres, degrees, dB) and the specification section they implement.</li>
+        <li>Add a line to <code>CHANGELOG.md</code>. Say so if the change moves numbers such as path loss, spreads or calibration results.</li>
+        <li>Open the pull request against <code>main</code>. CI must pass before review.</li>
+      </ol>
+
+      <h2 id="rules">Rules for models and data</h2>
+      <ul>
+        <li><b>Specification values come from the official documents.</b> 3GPP and ITU tables are extracted by a script in <code>tools/</code> from the published file and stored in <code>propagon/data/</code>. Never type tables from memory or copy them from another simulator.</li>
+        <li><b>No code from simulators with incompatible licences.</b> QuaDRiGa, for example, is non-commercial: read its papers and documentation, but do not port its source.</li>
+        <li><b>Calibrate.</b> A new scenario ships with a comparison against the 3GPP calibration results or the measurements it is based on, and a test.</li>
+      </ul>
+
+      <h2 id="library">Add a table or antenna</h2>
+      <p>The <a href="../library/">scenario and antenna library</a> lists what ships today. Parameter tables are one JSON or <code>.conf</code> file per propagation state, in the format of the library downloads, with the campaign or paper in the <code>source</code> field. Antenna patterns are QDANT files written with <code>pg.write_qdant</code>, or a generator in <code>propagon/arrayant.py</code>, with the datasheet or paper they come from.</p>
+
+      <h2 id="docs">Improve these docs</h2>
+      <p>The website lives in <a href="https://github.com/propagon/propagon.github.io">propagon/propagon.github.io</a>. Each docs page has an edit link to its source file in <code>docs/src/</code>.</p>
