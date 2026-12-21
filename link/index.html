@@ -38,8 +38,8 @@
   <p class="status-line" data-runtime-status>The Python runtime loads when you press the first Run button.</p>
 
   <section class="demo" id="roadmap">
-    <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions, fourteen modules</h2>
-      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. All three are complete. In Link 2.0, MIMO precoding shipped as Link 1.1, beam management as Link 1.2, link adaptation with HARQ as Link 1.3, hardware impairments as Link 1.4, and the link-to-system abstraction completed it as Link 2.0.0. In Link 3.0, the 6G waveforms shipped as Link 2.1, the sensing waveforms as Link 2.2, the neural receivers as Link 2.3, and RIS and satellite links complete it as Link 3.0.0.</p></div></div>
+    <div class="demo-head"><div><span class="cap">Roadmap</span><h2 style="margin-top:8px">Three versions done, Sionna parity next</h2>
+      <p>Link 1.0 is the NR physical layer, Link 2.0 adds MIMO and adaptation, Link 3.0 the 6G physical layer. All three are complete. In Link 2.0, MIMO precoding shipped as Link 1.1, beam management as Link 1.2, link adaptation with HARQ as Link 1.3, hardware impairments as Link 1.4, and the link-to-system abstraction completed it as Link 2.0.0. In Link 3.0, the 6G waveforms shipped as Link 2.1, the sensing waveforms as Link 2.2, the neural receivers as Link 2.3, and RIS and satellite links complete it as Link 3.0.0. Four more releases, Link 3.1 to 3.4, give Propagon Link everything Sionna PHY has: Link 3.1, the PyTorch engine, is out.</p></div></div>
     <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Version</th><th>Module</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>
@@ -57,6 +57,10 @@
         <tr><td>Link 3.0</td><td>Sensing waveforms</td><td><span class="pill done">Done · Link 2.2</span></td><td>Monostatic radar on the frames of every 6G waveform: point targets or TR 38.901 ISAC channels, matched, periodic and reciprocal range-Doppler processing, static clutter removal with the known frame, ordered-statistic CFAR, maximum-likelihood range, velocity and angle against the Cramér-Rao bound, and the exact data sidelobes of Liu et al.</td><td><a href="#sn" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.0</td><td>Neural receivers</td><td><span class="pill done">Done · Link 2.3</span></td><td>Fully convolutional residual receivers that replace channel estimation, equalisation and demapping for one layer, with a second stage on their own soft decisions; trained in NumPy on random TDL slots (QPSK, 16QAM and 64QAM, two receive antennas), compared with perfect-CSI, LMMSE and LS receivers on the same slots by BMD rate and in the LDPC-coded link</td><td><a href="#nx" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.0</td><td>RIS and NTN links</td><td><span class="pill done">Done · Link 3.0</span></td><td>All 32 PUSCH requirements of a satellite access node (TS 38.108 clause 8.2: HARQ, repetition type A, DM-RS bundling on the NTN-TDL channels) with the 8 reference channels recomputed; DM-RS bundling with frequency-offset estimation; the satellite pass, the UE's Doppler and timing pre-compensation and the HARQ processes a round trip needs. RIS-assisted links over the band: configuration with continuous or b-bit phases, cascaded-channel training (DFT, Hadamard, on/off, tiles), beam sweeps and the surface retrained in the loop for a moving user</td><td><a href="#nt" style="text-decoration:underline">Satellite</a> · <a href="#ri" style="text-decoration:underline">RIS</a></td></tr>
+        <tr><td>Link 3.1</td><td>PyTorch engine</td><td><span class="pill done">Done · Link 3.1</span></td><td>The core link blocks batched on the GPU and differentiable with the NumPy blocks' interface and results: mapping, OFDM, channels with TDL fading drawn on the device, detectors, pilot estimation, CRCs, LDPC (layered and flooding decoders with trainable min-sum factors), the DL-SCH chain, polar SCL; a batched coded-link simulator and a link that trains end to end. Bit-exact with Sionna PHY's LDPC encoder and the same error rates from its decoder</td><td><a href="#pt" style="text-decoration:underline">Demo</a></td></tr>
+        <tr><td>Link 3.2</td><td>More codes</td><td><span class="pill plan">Next</span></td><td>Turbo codes, convolutional codes with Viterbi and BCJR decoding, linear block codes with ordered-statistics decoding, general interleavers, polar belief propagation, EXIT charts and learned (weighted) belief propagation</td><td></td></tr>
+        <tr><td>Link 3.3</td><td>Iterative receivers</td><td><span class="pill plan">Planned</span></td><td>Expectation-propagation and MMSE-PIC detection, iterative detection and decoding, superimposed pilots and time-frequency interpolating channel estimators</td><td></td></tr>
+        <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td><span class="pill plan">Planned</span></td><td>Trainable constellations and autoencoders, raised-cosine and root-raised-cosine pulse shaping, windows and resampling, discrete channels and optical fibre</td><td></td></tr>
       </tbody></table></div>
   </section>
 
@@ -655,10 +659,33 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="ri-tab"></div>
   </section>
 
+  <section class="demo" id="pt">
+    <div class="demo-head"><div><span class="cap">Matching Sionna · PyTorch engine · Link 3.1</span><h2 style="margin-top:8px">The link chain on the GPU, and trainable</h2>
+      <p>Link 3.1 puts the core blocks of Propagon Link on PyTorch tensors (<code>propagon.link.engine</code>): batched over any number of frames, on a GPU, Apple silicon or the CPU, and differentiable, with the same names, arguments and results as the NumPy blocks. Mapping, OFDM, channels, detectors, pilot estimation, CRCs, LDPC and polar codes, the transport block chain and a batched coded-link simulator all run there, and a whole link can be trained end to end. PyTorch does not run in a browser, so this demo shows results computed with the engine (on a 4-thread CPU, no GPU). Choose what to see:
+      <ul>
+        <li><b>Against Sionna:</b> the same channel LLRs decoded by Sionna PHY and by Propagon, block error rates and decoding time.</li>
+        <li><b>Same as NumPy:</b> the largest difference between each engine block and its NumPy block.</li>
+        <li><b>Batched simulator:</b> the NumPy simulator and the engine on the same TDL-C slots, and the engine with channels drawn on the device.</li>
+        <li><b>Training:</b> the min-sum factor of an LDPC decoder and the demapper's LLR scale learned through the whole chain.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Show<select id="pt-what"><option value="sionna" selected>Against Sionna</option><option value="equal">Same as NumPy</option><option value="sim">Batched simulator</option><option value="train">Training</option></select></label>
+      <label data-pt="sionna">Code<select id="pt-sel"><option value="0">k = 500, n = 1000 (base graph 2)</option><option value="1">k = 1000, n = 1500 (base graph 2)</option><option value="2" selected>k = 3840, n = 7680 (base graph 1)</option></select></label>
+      <button class="btn" type="button" id="pt-run">Show</button>
+    </div>
+    <div class="kpis" id="pt-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="pt-t1">Block error rate</h4><div id="pt-c1"></div></div>
+      <div class="card"><h4 id="pt-t2">Decoding time</h4><div id="pt-c2"></div></div>
+    </div>
+    <p class="tick" id="pt-note" style="margin-top:12px"></p>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="pt-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
-      <p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0. Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
+      <p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0, and the next release ships Link 3.1.0 with the PyTorch engine (<code>pip install propagon[torch]</code>). Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
 <pre><code>import propagon as pg
 from propagon import link as L
 
@@ -1119,6 +1146,36 @@ R.run_loop(track, 10, period=5, method="estimate", group=(4, 4),
         <li><strong>What it shows</strong> (32 &times; 32 cells at 28 GHz, the base station 37 m away, a two-antenna user 6.6 m away, the direct path blocked by 30 dB). The surface's gain matches Tang et al.'s far-field formula to 0.01 dB and grows 12 dB per doubling of the side; configured, the link has a path gain of &minus;102.2 dB against &minus;122.4 dB for the blocked direct path. 1-, 2- and 3-bit phases lose 3.87, 0.91 and 0.22 dB (Wu and Zhang: 3.92, 0.91 and 0.22 dB for a large surface). At 10 dB pilot SNR, DFT training over 4 &times; 4 tiles (65 symbols) loses 0.33 dB and switching tiles on one at a time 18.9 dB; at &minus;10 dB fewer, larger tiles win. A sweep over 512 beams loses 3.5 dB, because the grid is coarser than the beams. Coded link (MCS 10): 10 % BLER at 1.0 dB configured ideally and trained over 4 &times; 4 tiles, 4.0 dB after a beam sweep, 21 dB with the surface off. In the loop, with the user walking at 1.5 m/s: configured once, the link loses 17.2 dB; trained every 50 ms over 4 &times; 4 tiles it keeps 3.68 bit/s/Hz after 1.2 % overhead, against 3.94 with ideal knowledge and 2.03 with beam sweeps.</li>
         <li><strong>Limits.</strong> No mutual coupling between cells and no angle-dependent reflection; every cell reflects the whole band with the same coefficient; no control delay; one transmit antenna.</li>
         <li><strong>Speed.</strong> In the browser the coverage map takes about 1 s, the training study about 4.5 s, the coded link about 4 s and the loop about 2 s. 13 tests.</li>
+      </ul>
+      <h3 id="use-pt">The PyTorch engine (Link 3.1)</h3>
+<pre><code>import torch
+from propagon import link as L
+from propagon.link import engine as E                # pip install propagon[torch]
+
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+A = L.transport_block_size(4, 0.5, n_re=4000)
+tb = torch.randint(0, 2, (256, A), device=dev)       # 256 transport blocks at once
+cw = E.sch_encode(tb, 0.5, 16000, 4)                 # the same bits as L.sch_encode
+y = E.awgn(E.modulate(cw, "16qam"), snr_db=7.0)
+res = E.sch_decode(E.demodulate(y, "16qam", 10 ** -0.7), A, 0.5, 4, schedule="flooding")
+
+car = L.Carrier(n_rb=24, scs_khz=30)
+fad = E.TDLChannel("C", 300e-9, max_doppler=50, n_rx=2).to(dev)       # fading drawn on the device
+r = E.run_coded(car, 16, "qam64", [4, 6, 8], n_blocks=2000, fading=fad, device=dev, batch=200)
+
+model = E.CodedLink(L.Carrier(n_rb=6, scs_khz=30), 14, fading=E.TDLChannel("C", 300e-9, 100, n_rx=2),
+                    max_iter=6, algorithm="nms", alpha=1.0, schedule="flooding").to(dev)
+opt = torch.optim.Adam([model.alpha, model.llr_scale], lr=0.02)
+for step in range(150):                              # train the decoder through the whole link
+    loss = model(32, torch.tensor([6.0, 8.0]))["loss"]
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+      <ul>
+        <li><strong>What it is.</strong> <code>propagon.link.engine</code> holds the blocks of Propagon Link as PyTorch functions and <code>torch.nn.Module</code> blocks: batched over any leading axes, on CUDA, Apple MPS or the CPU, and differentiable where the maths allows. Names, arguments and conventions are those of the NumPy blocks (bit order, LLRs <code>ln P(0)/P(1)</code>, grid layouts); functions take NumPy arrays or tensors and return tensors. <code>import propagon.link</code> does not import PyTorch.</li>
+        <li><strong>Blocks.</strong> Mapping and soft demapping (exact, max-log); OFDM with the NR cyclic prefixes and WOLA; AWGN, the channel per resource element or per sample, any Propagon channel as a tensor, and <code>TDLChannel</code>, TR 38.901 TDL fading drawn on the device with the model of <code>TDL.channel</code>; ZF, MMSE, ML and K-best detection; pilot least-squares estimation with linear or LMMSE interpolation; CRCs and scrambling; LDPC encoding, rate matching and decoding; the DL-SCH chain with HARQ buffers; polar encoding and SCL decoding. Other NumPy blocks run on tensors through <code>numpy_block</code> (CPU, no gradient).</li>
+        <li><strong>LDPC schedules.</strong> <code>schedule="layered"</code> is the NumPy decoder on tensors: same LLRs, iterations and early stopping. <code>"flooding"</code> updates every check at once, one check update per distinct row degree, which suits a GPU and is what Sionna's decoder does; it needs more iterations for the same error rate. Both are differentiable in the LLRs and in the min-sum factors <code>alpha</code> and <code>beta</code>.</li>
+        <li><strong>Simulation and training.</strong> <code>run_coded</code> processes every slot and SNR of a batch at once; with a channel factory it uses the NumPy simulator's random streams and returns its result exactly, with <code>fading=</code> it draws everything on the device. <code>CodedLink</code> returns the decoder's LLRs and their cross-entropy, so its LLR scale, the min-sum factors or a neural detector train end to end.</li>
+        <li><strong>Against Sionna PHY 2.2.1.</strong> Constellations of QPSK to 1024QAM identical and their LLRs equal to 4e-16; LDPC codewords after rate matching and interleaving bit-exact for six codes; the same block error rates with the flooding decoder (11 of 12 points equal, one off by one block of 2000), 0.25 dB or more better with the layered one. Decoding 256 blocks of k = 8448 on four CPU threads: Sionna 16.2 s, Propagon 1.1 s (flooding) and 0.84 s (layered). No GPU timing: the test machine has none.</li>
+        <li><strong>Checks.</strong> 23 tests: every ported block against its NumPy block, the batched simulator against the NumPy simulator on TDL-C drops, gradient checks of the demapper, the OFDM round trip and both LDPC schedules, TDL statistics (power, frequency and time correlation, antenna correlation), the estimator, training steps and single precision.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>
