@@ -2824,3 +2824,154 @@ def surface(what="map", n=32, block="30", bits="none", kind="dft", group="4x4", 
         return {"error": f"unknown mode {what}"}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --------------------------------------------------------------------------- Link 3.2: more codes
+def _bpsk(c, ebno_db, rate, rng):
+    """Channel LLRs (ln P0/P1) of BPSK on AWGN at Eb/N0 for code rate ``rate``."""
+    sig2 = 1.0 / (2.0 * rate * 10 ** (ebno_db / 10.0))
+    return 2.0 * ((1.0 - 2.0 * c) + rng.normal(0.0, np.sqrt(sig2), c.shape)) / sig2
+
+
+def _fc_family(k, rate):
+    """The codes compared at about the same k and rate: name -> (encode, decode, true rate)."""
+    from propagon.link import conv, turbo
+    fam = {}
+    n_target = int(round(k / rate))
+    cc = conv.conv_code(rate, 7)
+    fam["conv"] = ("Convolutional K = 7, Viterbi",
+                   lambda u: conv.conv_encode(u, cc, "zero"),
+                   lambda y: conv.viterbi_decode(y, cc, "zero"), k / (cc.n * (k + 6)))
+    tc = turbo.turbo_code(k, rate=rate)
+    fam["turbo"] = ("LTE turbo, 6 iterations",
+                    lambda u: turbo.turbo_encode(u, tc),
+                    lambda y: turbo.turbo_decode(y, tc, 6), tc.rate)
+    n_l = 2 * int(np.ceil(n_target / 2))
+    fam["ldpc"] = ("5G LDPC, 20 iterations",
+                   lambda u: L.sch_encode(u, k / n_l, n_l, 2),
+                   lambda y: L.sch_decode(y, k, k / n_l, 2, max_iter=20).bits, k / n_l)
+    pc = L.polar_code(k + 11, n_target)
+
+    def pol_enc(u):
+        return L.polar_rate_match(L.polar_encode(L.crc_attach(u, "11"), pc), pc)
+
+    def pol_dec(y):
+        cand, met = L.polar_decode(L.polar_rate_recover(y, pc), pc, 8)
+        bits, _ = L.select_path(cand, met, L.crc_check(cand, "11"))
+        return bits[..., :k]
+    fam["polar"] = ("5G polar, CRC-aided list 8", pol_enc, pol_dec, k / n_target)
+    return fam
+
+
+def _fc_compare(k, rate, blocks, rng):
+    fam = _fc_family(k, rate)
+    grid = np.round(np.arange(0.0, 6.01, 0.5), 2)
+    rows = []
+    for key, (name, enc, dec, R) in fam.items():
+        ber, bler, xs, t = [], [], [], 0.0
+        for eb in grid:
+            u = rng.integers(0, 2, (blocks, k)).astype(np.int8)
+            y = _bpsk(enc(u), float(eb), R, rng)
+            t1 = time.time()
+            d = np.asarray(dec(y))
+            t += time.time() - t1
+            err = d != u
+            xs.append(float(eb))
+            ber.append(float(err.mean()))
+            bler.append(float(err.any(axis=1).mean()))
+            if bler[-1] == 0:
+                break
+        rows.append({"id": key, "name": name, "rate": round(R, 4), "ebno": xs, "ber": _sig(ber), "bler": _sig(bler),
+                     "e10": _cross(xs, bler, 0.1), "e1": _cross(xs, bler, 0.01), "ms": int(1000 * t)})
+    return {"rows": rows, "k": k, "rate": rate, "blocks": blocks}
+
+
+def _fc_exit(code, ebno, rng):
+    from propagon.link import exitchart, linear, turbo
+    out = {"code": code, "ebno": ebno}
+    if code.startswith("ldpc"):
+        dv, dc = (3, 6) if code == "ldpc36" else (4, 8)
+        H = linear.regular_ldpc(4002 if dc == 6 else 4000, dv, dc, seed=1)
+        ia, ev, ec = exitchart.ldpc_exit_curves(H, ebno, rate=1 - dv / dc, n_points=101)
+        tv, tc = exitchart.ldpc_exit_trajectory(H, ebno, n_blocks=4, max_iter=40, rate=1 - dv / dc, rng=rng)
+        th = None
+        for e in np.arange(0.2, 3.0, 0.02):
+            a, v, c = exitchart.ldpc_exit_curves(H, float(e), rate=1 - dv / dc, n_points=401)
+            if (v - np.interp(a, c, a))[1:-1].min() > 0:
+                th = round(float(e), 2)
+                break
+        out.update({"ia": _f(ia), "c1": _f(ev), "c2": _f(ec), "l1": "variable nodes", "l2": "check nodes (flipped)",
+                    "tx": _f(tv), "ty": _f(tc), "threshold": th, "name": f"({dv},{dc})-regular LDPC, n = {H.shape[1]}, rate 1/2"})
+    else:
+        tc_ = turbo.turbo_code(2048)
+        ia = np.linspace(0.0, 0.999, 16)
+        ia, ie = exitchart.bcjr_exit_curve(tc_.rsc, ebno, ia, k=5000, rng=rng)
+        e1, e2 = exitchart.turbo_exit_trajectory(tc_, ebno, 10, n_blocks=1, rng=rng)
+        out.update({"ia": _f(ia), "c1": _f(ie), "c2": _f(ie), "l1": "decoder 1", "l2": "decoder 2 (flipped)",
+                    "tx": _f(e1), "ty": _f(e2), "threshold": None, "name": "LTE turbo code (k = 2048, rate 1/3)"})
+    return out
+
+
+def _fc_short(code, blocks, rng):
+    from propagon.link import bp, linear
+    c = linear.bch_code(6, 3) if code == "bch" else linear.golay_code(True)
+    grid = np.round(np.arange(1.0, 7.01, 1.0), 2) if code == "bch" else np.round(np.arange(0.0, 6.01, 1.0), 2)
+    decs = [("bp", "belief propagation, 20 it."), ("osd0", "OSD order 0"), ("osd1", "OSD order 1"), ("osd2", "OSD order 2")]
+    if c.k <= 16:
+        decs.append(("ml", "maximum likelihood"))
+    res = {d: [] for d, _ in decs}
+    tms = dict.fromkeys(res, 0.0)
+    for eb in grid:
+        u = rng.integers(0, 2, (blocks, c.k))
+        x = linear.linear_encode(u, c)
+        y = _bpsk(x, float(eb), c.rate, rng)
+        for d, _ in decs:
+            t1 = time.time()
+            if d == "bp":
+                h = bp.bp_decode(y, c.H, 20).bits
+            elif d == "ml":
+                h = linear.ml_decode(y, c, True)
+            else:
+                h = linear.osd_decode(y, c, int(d[3]), True)
+            tms[d] += time.time() - t1
+            res[d].append(float((h != x).any(axis=1).mean()))
+    return {"name": c.name, "n": c.n, "k": c.k, "d": c.d_min, "ebno": _f(grid, 2),
+            "rows": [{"id": d, "name": nm, "bler": _sig(res[d]), "e1": _cross(grid, res[d], 0.01),
+                      "e10": _cross(grid, res[d], 0.1),
+                      "us": round(1e6 * tms[d] / (blocks * grid.size), 1)} for d, nm in decs]}
+
+
+def _fc_wbp(weights, blocks, rng):
+    from propagon.link import bp, linear
+    c = linear.bch_code(6, 3)
+    w = np.asarray(weights, dtype=np.float64)
+    grid = np.round(np.arange(1.0, 7.01, 1.0), 2)
+    a, b = [], []
+    for eb in grid:
+        x = linear.linear_encode(rng.integers(0, 2, (blocks, c.k)), c)
+        y = _bpsk(x, float(eb), c.rate, rng)
+        a.append(float((bp.bp_decode(y, c.H, w.shape[0]).bits != x).any(axis=1).mean()))
+        b.append(float((bp.bp_decode(y, c.H, w.shape[0], weights=w).bits != x).any(axis=1).mean()))
+    return {"ebno": _f(grid, 2), "bp": _sig(a), "wbp": _sig(b), "iters": int(w.shape[0]), "edges": int(w.shape[1])}
+
+
+def codes(what="compare", k=256, rate=0.5, blocks=60, code="ldpc36", ebno=1.2, short="bch", weights=None, seed=1):
+    """Link 3.2: more codes.  ``what``: ``"compare"`` (convolutional, turbo, LDPC and polar codes at the same
+    k and rate, BER and BLER against Eb/N0), ``"exit"`` (EXIT chart of an LDPC or the turbo code with the real
+    decoder's trajectory), ``"short"`` (BP against ordered-statistics decoding on BCH (63, 45) or the extended
+    Golay code), ``"wbp"`` (weighted BP with weights trained by the PyTorch engine, against plain BP)."""
+    t0 = time.time()
+    rng = np.random.default_rng(int(seed))
+    out = {"version": L.__version__, "what": what}
+    if what == "compare":
+        out.update(_fc_compare(int(k), float(rate), max(10, int(blocks)), rng))
+    elif what == "exit":
+        out.update(_fc_exit(code, float(ebno), rng))
+    elif what == "short":
+        out.update(_fc_short(short, max(20, int(blocks)), rng))
+    elif what == "wbp":
+        out.update(_fc_wbp(weights, max(50, int(blocks)), rng))
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out

@@ -6,7 +6,10 @@
   Table 5.4.1.1-1, repetition / puncturing / shortening, triangular interleaver);
 * :func:`polar_encode` / :func:`polar_rate_match` - encoding with PC bits and rate matching;
 * :func:`polar_rate_recover` / :func:`polar_decode` - soft inverse and successive-cancellation
-  list decoding (SCL, CRC-aided by the caller), vectorised over code blocks and list paths.
+  list decoding (SCL, CRC-aided by the caller), vectorised over code blocks and list paths;
+* :func:`polar_bp_decode` - iterative belief-propagation decoding on the n-stage factor graph
+  (flooding schedule, tanh rule or min-sum, early stop when the hard decisions re-encode to
+  themselves), for NR polar codes or any frozen set (:func:`polar_frozen`, :func:`rm_frozen`).
 
 The SCL decoder works on the LLRs of ``d`` with min-sum (default) or exact f-functions and
 log-likelihood path metrics; subtrees with only frozen bits are handled in one step (their
@@ -302,3 +305,99 @@ def select_path(candidates, metrics, ok):
     pick = np.where(passed, first, 0)
     bits = np.take_along_axis(candidates, pick[..., None, None], axis=-2)[..., 0, :]
     return bits, passed
+
+
+# --------------------------------------------------------------------------- belief propagation
+#: Magnitude of the a-priori LLR of frozen bits in BP decoding.
+LLR_FROZEN = 1000.0
+
+
+def polar_frozen(K: int, N: int) -> np.ndarray:
+    """Frozen set (bool (N,)) of a plain polar code: the N - K least reliable indices of the NR
+    polar sequence (TS 38.212 Table 5.3.1.2-1), no rate matching."""
+    seq = np.array(coding_tables()["polar_sequence"])
+    if N & (N - 1) or not 2 <= N <= 1024 or not 0 <= K <= N:
+        raise ValueError("N must be a power of two up to 1024 and 0 <= K <= N")
+    Q = seq[seq < N]
+    frozen = np.ones(N, bool)
+    frozen[Q[N - K:]] = False
+    return frozen
+
+
+def rm_frozen(r: int, m: int) -> np.ndarray:
+    """Frozen set of the Reed-Muller code RM(r, m) as a polar code: rows of G_N of weight
+    below 2^(m - r) are frozen."""
+    N = 1 << int(m)
+    w = np.array([int(i).bit_count() for i in range(N)])
+    return w < int(m) - int(r)
+
+
+def _bp_f(a, b, exact):
+    if exact:
+        t = np.tanh(0.5 * a) * np.tanh(0.5 * b)
+        return 2.0 * np.arctanh(np.clip(t, -1 + 1e-15, 1 - 1e-15))
+    return np.copysign(np.minimum(np.abs(a), np.abs(b)), a * b)
+
+
+def polar_bp_decode(llr, code, n_iter: int = 20, rule: str = "bp", early_stop: bool = True,
+                    hard_out: bool = True, return_iterations: bool = False):
+    """BP decoding of LLRs of ``d`` (..., N).
+
+    ``code`` is a :class:`PolarCode` (returns ``c`` (..., K) like :func:`polar_decode`; PC bits
+    are treated as information bits) or a bool frozen mask (N,) (returns the unfrozen ``u``
+    bits in index order).  ``rule`` is ``"bp"`` (tanh rule) or ``"ms"`` (min-sum).  Without
+    ``hard_out`` the a-posteriori LLRs of those bits are returned.
+    """
+    exact = {"bp": True, "ms": False}[rule]
+    frozen = code.frozen if isinstance(code, PolarCode) else np.asarray(code, bool)
+    N = frozen.size
+    n = N.bit_length() - 1
+    y = np.asarray(llr, dtype=np.float64)
+    if y.shape[-1] != N:
+        raise ValueError(f"expected N = {N} LLRs, got {y.shape[-1]}")
+    lead = y.shape[:-1]
+    y = np.clip(y.reshape(-1, N), -LLR_FROZEN, LLR_FROZEN)
+    B = y.shape[0]
+    Lm = np.zeros((n + 1, B, N))
+    Rm = np.zeros((n + 1, B, N))
+    Lm[n] = y
+    Rm[0] = np.where(frozen, LLR_FROZEN, 0.0)
+    active = np.ones(B, bool)
+    iters = np.zeros(B, int)
+    shape = lambda h: (B, N // (2 * h), 2, h)
+    for _ in range(int(n_iter)):
+        idx = np.flatnonzero(active)
+        if idx.size == 0:
+            break
+        for j in range(n - 1, -1, -1):               # right to left: L messages
+            h = 1 << j
+            Lr = Lm[j + 1].reshape(shape(h))[idx]
+            Rl = Rm[j].reshape(shape(h))[idx]
+            out = np.empty_like(Lr)
+            out[:, :, 0] = _bp_f(Lr[:, :, 0], Lr[:, :, 1] + Rl[:, :, 1], exact)
+            out[:, :, 1] = _bp_f(Lr[:, :, 0], Rl[:, :, 0], exact) + Lr[:, :, 1]
+            Lm[j, idx] = np.clip(out.reshape(idx.size, N), -LLR_FROZEN, LLR_FROZEN)
+        for j in range(n):                            # left to right: R messages
+            h = 1 << j
+            Lr = Lm[j + 1].reshape(shape(h))[idx]
+            Rl = Rm[j].reshape(shape(h))[idx]
+            out = np.empty_like(Rl)
+            out[:, :, 0] = _bp_f(Rl[:, :, 0], Lr[:, :, 1] + Rl[:, :, 1], exact)
+            out[:, :, 1] = _bp_f(Rl[:, :, 0], Lr[:, :, 0], exact) + Rl[:, :, 1]
+            Rm[j + 1, idx] = np.clip(out.reshape(idx.size, N), -LLR_FROZEN, LLR_FROZEN)
+        iters[idx] += 1
+        if early_stop:
+            uh = ((Lm[0, idx] + Rm[0, idx]) < 0).astype(np.int8)
+            xh = ((Lm[n, idx] + Rm[n, idx]) < 0).astype(np.int8)
+            ok = (_transform(uh) == xh).all(axis=1)
+            active[idx[ok]] = False
+    app = Lm[0] + Rm[0]
+    if isinstance(code, PolarCode):
+        cp = app[:, code.data]
+        out = np.empty_like(cp)
+        out[:, code.interleaver] = cp
+    else:
+        out = app[:, ~frozen]
+    res = (out < 0).astype(np.int8) if hard_out else out
+    res = res.reshape(lead + (res.shape[-1],))
+    return (res, iters.reshape(lead)) if return_iterations else res

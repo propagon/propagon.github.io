@@ -52,7 +52,8 @@ LINK_MODULES = [("ofdm", "docs", "01_modulation_ofdm"), ("coding", "use-coding",
                 ("hw", "use-hw", "09_impairments"), ("ab", "use-ab", "10_abstraction"),
                 ("wf", "use-wf", "11_waveforms"), ("sn", "use-sn", "12_sensing"),
                 ("nx", "use-nx", "13_neural_receiver"), ("nt", "use-nt", "14_ntn"), ("ri", "use-ri", "15_ris"),
-                ("pt", "use-pt", "16_pytorch_engine")]
+                ("pt", "use-pt", "16_pytorch_engine"),
+                ("fc", "use-fc", "17_codes")]
 
 
 def strip(s):

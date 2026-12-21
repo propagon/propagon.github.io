@@ -23,7 +23,9 @@
   this package (``tools/calibrate_awgn.py``);
 * ``impairments.json`` - phase noise models (TR 38.803 V14.5.0, TR 38.808 V17.0.0), PA models
   (TR 38.803 Annex A.1), BS RF requirements and EVM windows (TS 38.104 V20.1.0) and UE RF
-  requirements (TS 38.101-1 V20.1.0) (``tools/extract_impairment_tables.py``).
+  requirements (TS 38.101-1 V20.1.0) (``tools/extract_impairment_tables.py``);
+* ``ts36212_coding.json`` - TS 36.212 V19.3.0: LTE turbo interleaver parameters and the sub-block
+  interleaver column permutations (``tools/extract_36212_tables.py``).
 """
 import json
 import os
@@ -65,3 +67,8 @@ def adaptation_tables() -> dict:
 @cache
 def impairment_tables() -> dict:
     return _load("impairments.json")
+
+
+@cache
+def lte_coding_tables() -> dict:
+    return _load("ts36212_coding.json")

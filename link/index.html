@@ -58,8 +58,8 @@
         <tr><td>Link 3.0</td><td>Neural receivers</td><td><span class="pill done">Done · Link 2.3</span></td><td>Fully convolutional residual receivers that replace channel estimation, equalisation and demapping for one layer, with a second stage on their own soft decisions; trained in NumPy on random TDL slots (QPSK, 16QAM and 64QAM, two receive antennas), compared with perfect-CSI, LMMSE and LS receivers on the same slots by BMD rate and in the LDPC-coded link</td><td><a href="#nx" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.0</td><td>RIS and NTN links</td><td><span class="pill done">Done · Link 3.0</span></td><td>All 32 PUSCH requirements of a satellite access node (TS 38.108 clause 8.2: HARQ, repetition type A, DM-RS bundling on the NTN-TDL channels) with the 8 reference channels recomputed; DM-RS bundling with frequency-offset estimation; the satellite pass, the UE's Doppler and timing pre-compensation and the HARQ processes a round trip needs. RIS-assisted links over the band: configuration with continuous or b-bit phases, cascaded-channel training (DFT, Hadamard, on/off, tiles), beam sweeps and the surface retrained in the loop for a moving user</td><td><a href="#nt" style="text-decoration:underline">Satellite</a> · <a href="#ri" style="text-decoration:underline">RIS</a></td></tr>
         <tr><td>Link 3.1</td><td>PyTorch engine</td><td><span class="pill done">Done · Link 3.1</span></td><td>The core link blocks batched on the GPU and differentiable with the NumPy blocks' interface and results: mapping, OFDM, channels with TDL fading drawn on the device, detectors, pilot estimation, CRCs, LDPC (layered and flooding decoders with trainable min-sum factors), the DL-SCH chain, polar SCL; a batched coded-link simulator and a link that trains end to end. Bit-exact with Sionna PHY's LDPC encoder and the same error rates from its decoder</td><td><a href="#pt" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 3.2</td><td>More codes</td><td><span class="pill plan">Next</span></td><td>Turbo codes, convolutional codes with Viterbi and BCJR decoding, linear block codes with ordered-statistics decoding, general interleavers, polar belief propagation, EXIT charts and learned (weighted) belief propagation</td><td></td></tr>
-        <tr><td>Link 3.3</td><td>Iterative receivers</td><td><span class="pill plan">Planned</span></td><td>Expectation-propagation and MMSE-PIC detection, iterative detection and decoding, superimposed pilots and time-frequency interpolating channel estimators</td><td></td></tr>
+        <tr><td>Link 3.2</td><td>More codes</td><td><span class="pill done">Done · Link 3.2</span></td><td>Convolutional codes (any rate 1/n polynomials, RSC, the LTE tail-biting code) with Viterbi and BCJR decoding; the LTE turbo code with its QPP interleaver and circular-buffer rate matching; BCH, Golay, Reed-Muller, Hamming and regular LDPC codes with ordered-statistics and ML decoding; belief propagation for any parity-check matrix with weights trained in PyTorch; polar belief propagation; EXIT charts. Bit-exact with Sionna PHY's convolutional and turbo encoders and the same decisions from its Viterbi, BCJR, turbo, OSD and BP decoders</td><td><a href="#fc" style="text-decoration:underline">Demo</a></td></tr>
+        <tr><td>Link 3.3</td><td>Iterative receivers</td><td><span class="pill plan">Next</span></td><td>Expectation-propagation and MMSE-PIC detection, iterative detection and decoding, superimposed pilots and time-frequency interpolating channel estimators</td><td></td></tr>
         <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td><span class="pill plan">Planned</span></td><td>Trainable constellations and autoencoders, raised-cosine and root-raised-cosine pulse shaping, windows and resampling, discrete channels and optical fibre</td><td></td></tr>
       </tbody></table></div>
   </section>
@@ -682,10 +682,40 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="pt-tab"></div>
   </section>
 
+  <section class="demo" id="fc">
+    <div class="demo-head"><div><span class="cap">Matching Sionna · More codes · Link 3.2</span><h2 style="margin-top:8px">Turbo, convolutional and short codes</h2>
+      <p>Link 3.2 adds the classic codes beside NR's LDPC and polar codes: convolutional codes with Viterbi and BCJR decoding, the LTE turbo code with its rate matching, BCH, Golay and Reed-Muller codes with ordered-statistics decoding, belief propagation for any parity-check matrix, polar belief propagation, EXIT charts and weighted belief propagation. Everything below runs live in your browser on the real <code>propagon.link</code> code, except the comparison with Sionna and the training of the weights, which need PyTorch. Choose what to see:
+      <ul>
+        <li><b>Codes side by side:</b> a convolutional, a turbo, an LDPC and a polar code with the same number of bits and the same rate, BPSK on AWGN.</li>
+        <li><b>EXIT chart:</b> the transfer curves of an LDPC or the turbo code and the path the real decoder takes between them.</li>
+        <li><b>Short codes:</b> belief propagation against ordered-statistics decoding (OSD) on BCH (63, 45) or the extended Golay code.</li>
+        <li><b>Weighted BP:</b> a BCH decoder whose edge weights were trained with the PyTorch engine, run here against plain BP.</li>
+        <li><b>Against Sionna:</b> the same channel LLRs decoded by Sionna PHY and by Propagon.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Show<select id="fc-what"><option value="compare" selected>Codes side by side</option><option value="exit">EXIT chart</option><option value="short">Short codes</option><option value="wbp">Weighted BP</option><option value="sionna">Against Sionna</option></select></label>
+      <label data-fc="compare">Information bits k<select id="fc-k"><option>128</option><option selected>256</option><option>512</option></select></label>
+      <label data-fc="compare">Rate<select id="fc-rate"><option value="0.5" selected>1/2</option><option value="0.3333333333333333">1/3</option></select></label>
+      <label data-fc="exit">Code<select id="fc-ex"><option value="ldpc36" selected>(3,6)-regular LDPC</option><option value="ldpc48">(4,8)-regular LDPC</option><option value="turbo">LTE turbo code</option></select></label>
+      <label data-fc="exit">Eb/N0 (dB)<input id="fc-eb" type="number" value="1.5" step="0.1" min="-1" max="5"></label>
+      <label data-fc="short">Code<select id="fc-short"><option value="bch" selected>BCH (63, 45)</option><option value="golay">Extended Golay (24, 12)</option></select></label>
+      <label data-fc="compare short wbp">Blocks per point<input id="fc-n" type="number" value="50" min="10" max="2000" step="10"></label>
+      <label data-fc="compare exit short wbp">Seed<input id="fc-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="fc-run">Run</button>
+    </div>
+    <div class="kpis" id="fc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="fc-t1">Block error rate</h4><div id="fc-c1"></div></div>
+      <div class="card"><h4 id="fc-t2">Bit error rate</h4><div id="fc-c2"></div></div>
+    </div>
+    <p class="tick" id="fc-note" style="margin-top:12px"></p>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="fc-tab"></div>
+  </section>
+
   <section class="demo" id="docs">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2></div></div>
     <article class="doc" style="margin-top:24px">
-      <p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0, and the next release ships Link 3.1.0 with the PyTorch engine (<code>pip install propagon[torch]</code>). Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
+      <p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0, and the next release ships Link 3.2.0 with the PyTorch engine (<code>pip install propagon[torch]</code>) and the codes of Link 3.2. Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
 <pre><code>import propagon as pg
 from propagon import link as L
 
@@ -1176,6 +1206,38 @@ for step in range(150):                              # train the decoder through
         <li><strong>Simulation and training.</strong> <code>run_coded</code> processes every slot and SNR of a batch at once; with a channel factory it uses the NumPy simulator's random streams and returns its result exactly, with <code>fading=</code> it draws everything on the device. <code>CodedLink</code> returns the decoder's LLRs and their cross-entropy, so its LLR scale, the min-sum factors or a neural detector train end to end.</li>
         <li><strong>Against Sionna PHY 2.2.1.</strong> Constellations of QPSK to 1024QAM identical and their LLRs equal to 4e-16; LDPC codewords after rate matching and interleaving bit-exact for six codes; the same block error rates with the flooding decoder (11 of 12 points equal, one off by one block of 2000), 0.25 dB or more better with the layered one. Decoding 256 blocks of k = 8448 on four CPU threads: Sionna 16.2 s, Propagon 1.1 s (flooding) and 0.84 s (layered). No GPU timing: the test machine has none.</li>
         <li><strong>Checks.</strong> 23 tests: every ported block against its NumPy block, the batched simulator against the NumPy simulator on TDL-C drops, gradient checks of the demapper, the OFDM round trip and both LDPC schedules, TDL statistics (power, frequency and time correlation, antenna correlation), the estimator, training steps and single precision.</li>
+      </ul>
+      <h3 id="use-fc">More codes (Link 3.2)</h3>
+<pre><code>from propagon import link as L
+from propagon.link import conv, turbo, linear, bp, exitchart
+
+k7 = conv.conv_code(0.5, 7)                          # (171, 133) octal; conv.lte_conv_code() is tail-biting
+c = conv.conv_encode(bits, k7, "zero")              # "none", "zero" or "tail-biting"
+u = conv.viterbi_decode(llr, k7, "zero")            # or conv.bcjr_decode(..., algorithm="map" | "maxlog")
+
+tc = turbo.turbo_code(1024)                          # LTE: QPP interleaver, 12 tail bits; rate 1/3 or 1/2
+c = turbo.turbo_encode(bits, tc)
+e = turbo.turbo_rate_match(turbo.turbo_streams(c, tc), 1500, rv=0)   # LTE circular buffer
+u = turbo.turbo_decode(turbo.turbo_codeword(turbo.turbo_rate_recover(llr_e, tc.k + 4, rv=0)), tc, 8, crc="24A")
+
+bch = linear.bch_code(6, 3)                          # BCH (63, 45); Hamming, Golay, RM, regular LDPC, alist files
+u = linear.osd_decode(llr, bch, order=2)            # ordered-statistics decoding
+r = bp.bp_decode(llr, bch.H, 20, rule="bp")          # BP on any parity-check matrix ("ms", "nms", "oms", weights=)
+u = L.polar_bp_decode(L.polar_rate_recover(llr_e, pc), pc, 50)
+ia, ie_vn, ie_cn = exitchart.ldpc_exit_curves(H, ebno_db=1.2)
+
+import torch; from propagon.link import engine as E  # weighted BP, trained
+dec = E.BPDecoder(bch.H, 10, trainable=True, per_iteration=True)
+loss = E.bp_multiloss(dec(llr_t, keep_history=True).history, bits_t)</code></pre>
+      <ul>
+        <li><strong>Convolutional codes.</strong> Rate 1/n encoders from octal polynomials (maximum free-distance codes for K = 3 to 9 built in), recursive systematic codes, the LTE K = 7 tail-biting code of TS 36.212; no termination, zero termination or tail biting. Viterbi with soft or hard metrics (wrap-around for tail biting) and BCJR with exact log-MAP or max-log-MAP and a-priori input.</li>
+        <li><strong>Turbo codes.</strong> The LTE turbo code: two 8-state RSC codes (13, 15 octal), the QPP interleaver for all 188 block sizes of Table 5.1.3-3 and the 12 tail bits in the order of TS 36.212; other constraint lengths and random interleavers for any size; rate 1/3 or 1/2. Iterative log-MAP or max-log-MAP decoding with extrinsic scaling and CRC early stopping; LTE rate matching with sub-block interleavers, redundancy versions and a limited buffer.</li>
+        <li><strong>Linear codes.</strong> GF(2) tools (systematic forms, G from H and back), Hamming, Golay, BCH (any primitive narrow-sense code of length 2^m - 1), Reed-Muller, repetition, single parity check, Gallager regular LDPC and alist files. OSD of any order and exhaustive ML decoding.</li>
+        <li><strong>Belief propagation.</strong> Flooding BP on the graph of any H with the tanh and phi rules and min-sum, normalised and offset min-sum; weights per edge or per edge and iteration on the variable-to-check messages; EXIT tracking. The PyTorch engine trains the weights (<code>BPDecoder</code>, <code>bp_multiloss</code>), and NumPy runs them. Polar BP on the n-stage graph for NR polar codes or any frozen set (<code>polar_frozen</code>, <code>rm_frozen</code>).</li>
+        <li><strong>EXIT charts.</strong> J-function and its inverse, mutual information of LLRs, Gaussian priors, analytic curves of LDPC codes from their degrees, simulated BCJR curves, and the trajectories of the real BP and turbo decoders.</li>
+        <li><strong>Engine.</strong> Viterbi, BCJR, turbo (trainable extrinsic scale), BP (trainable weights) and polar BP on tensors, equal to the NumPy decoders and differentiable in their LLRs; encoders and OSD run through NumPy.</li>
+        <li><strong>Against Sionna PHY 2.2.1.</strong> Convolutional and LTE turbo codewords bit-exact; Viterbi, BCJR, turbo, OSD and BP decisions identical on the same LLRs (BCJR LLRs equal to 1e-14); EXIT curves within 3e-6; polar BP with the same error rate. Turbo decoding of 32 blocks of 6144 bits on four CPU threads: Sionna 8.3 s, Propagon 4.1 s.</li>
+        <li><strong>Checks.</strong> 40 tests: noiseless round trips and textbook codewords, tail biting, MAP against Viterbi, the turbo waterfall, CRC early stopping and rate-matching round trips, the minimum distance of every code family, OSD against ML, all BP rules, BP on the NR LDPC matrices, polar BP against SC, the (3,6) EXIT threshold, and every engine decoder against NumPy with gradients.</li>
       </ul>
       <p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
     </article>

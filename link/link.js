@@ -1785,3 +1785,145 @@ runner('pt-run', async () => {
   ({ sionna: ptSionna, equal: ptEqual, sim: ptSim, train: ptTrain })[$('pt-what').value](d);
 });
 $('pt-run').click();                                  // precomputed: show the first view at once
+
+// --- Link 3.2: more codes (live in the browser; Sionna comparison and trained weights precomputed) ---------
+let FC = null;
+const fcData = async () => FC || (FC = await (await fetch('codes.json', { cache: 'no-cache' })).json());
+const fcShow = () => { const w = $('fc-what').value;
+  document.querySelectorAll('[data-fc]').forEach(e => e.style.display = e.dataset.fc.split(' ').includes(w) ? '' : 'none');
+  $('fc-run').textContent = w === 'sionna' ? 'Show' : 'Run'; };
+$('fc-what').addEventListener('change', () => {
+  const w = $('fc-what').value;
+  $('fc-n').value = { compare: 50, short: 120, wbp: 400 }[w] || $('fc-n').value;
+  fcShow(); if (w === 'sionna') $('fc-run').click(); });
+$('fc-ex').addEventListener('change', () => { $('fc-eb').value = $('fc-ex').value === 'turbo' ? 0.5 : $('fc-ex').value === 'ldpc48' ? 2.0 : 1.5; });
+fcShow();
+const FC_COL = { conv: '#9b8cff', turbo: '#e76624', ldpc: '#338ced', polar: '#00a888', bp: '#ff6b6b', osd0: '#9aa3ae', osd1: '#fbb315', osd2: '#338ced', ml: '#ffffff' };
+
+function fcCompare(r) {
+  const lo = Math.max(1e-4, 0.5 / r.blocks), cl = v => Math.max(v, lo);
+  const best = r.rows.filter(x => x.e10 != null).reduce((a, x) => (a == null || x.e10 < a.e10 ? x : a), null);
+  kpi('fc-kpi', [...r.rows.map(x => [dB(x.e10), 'at 10 % BLER, ' + x.name.split(',')[0]]), [best ? best.name.split(',')[0] : 'n/a', 'best here'],
+    [r.ms + ' ms', 'run time'], ['Link ' + r.version, 'Propagon Link']]);
+  const rt = r.rate < 0.4 ? '1/3' : '1/2';
+  $('fc-t1').textContent = `Block error rate, k = ${r.k}, rate ${rt}, BPSK on AWGN, ${r.blocks} blocks per point`;
+  lineChart($('fc-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], xRange: [0, 6], series:
+    r.rows.map(x => ({ name: x.name, x: x.ebno.filter((_, j) => x.bler[j] > 0), y: x.bler.filter(v => v > 0).map(cl), color: FC_COL[x.id], markers: true })) });
+  noEnds('fc-c1');
+  const blo = Math.max(1e-6, 0.5 / (r.blocks * r.k));
+  $('fc-t2').textContent = 'Bit error rate';
+  lineChart($('fc-c2'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BER', yLog: true, yRange: [blo, 0.5], xRange: [0, 6], series:
+    r.rows.map(x => ({ name: x.name, x: x.ebno.filter((_, j) => x.ber[j] > 0), y: x.ber.filter(v => v > 0), color: FC_COL[x.id], markers: true })) });
+  noEnds('fc-c2');
+  $('fc-tab').innerHTML = ntTable(['Code', 'True rate', 'Eb/N0 at 10 % BLER', 'Eb/N0 at 1 % BLER', 'Decoding time here'],
+    r.rows.map(x => [x.name, x.rate.toFixed(3), dB(x.e10), dB(x.e1), x.ms + ' ms']));
+  $('fc-note').textContent = 'Every code carries the same k information bits at about the same rate: the K = 7 convolutional code (171, 133 octal, or 171, 145, 133 at rate 1/3) with zero termination and soft Viterbi decoding; the LTE turbo code (QPP interleaver of TS 36.212, punctured to rate 1/2 or at its native 1/3) with 6 log-MAP iterations; the NR LDPC code of the DL-SCH chain with its CRC, 20 BP iterations; the NR polar code with an 11-bit CRC and CA-SCL with 8 paths. The convolutional code has no waterfall; at short lengths the polar code with list decoding leads, and the turbo code gains as k grows. Points stop once a code makes no error.';
+}
+
+function fcExit(r) {
+  const flip = r.c2;
+  kpi('fc-kpi', [[r.name, 'code'], [r.ebno.toFixed(2) + ' dB', 'Eb/N0'], [r.threshold != null ? r.threshold.toFixed(2) + ' dB' : 'n/a', 'threshold from the curves'],
+    [r.ty.length ? r.ty[r.ty.length - 1].toFixed(3) : 'n/a', 'information reached'], [r.ms + ' ms', 'run time']]);
+  $('fc-t1').textContent = 'EXIT chart: extrinsic against a-priori information';
+  const tx = [0], ty = [0];
+  if (r.code === 'turbo') {
+    let a = 0;
+    r.tx.forEach((e1, i) => { tx.push(a); ty.push(e1); a = r.ty[i]; tx.push(a); ty.push(e1); });
+  } else {
+    r.tx.forEach((v, i) => { tx.push(r.ty[i - 1] || 0); ty.push(v); tx.push(r.ty[i]); ty.push(v); });
+  }
+  lineChart($('fc-c1'), { xLabel: r.code === 'turbo' ? 'I_A of decoder 1  ·  I_E of decoder 2' : 'I_A,V  ·  I_E,C', yLabel: r.code === 'turbo' ? 'I_E of decoder 1  ·  I_A of decoder 2' : 'I_E,V  ·  I_A,C',
+    xRange: [0, 1], yRange: [0, 1], series: [
+      { name: r.l1, x: r.ia, y: r.c1, color: '#338ced' },
+      { name: r.l2, x: flip, y: r.ia, color: '#e76624' },
+      { name: 'decoder trajectory', x: tx, y: ty, color: '#ffffff', markers: true }] });
+  noEnds('fc-c1');
+  $('fc-t2').textContent = 'Mutual information per iteration';
+  lineChart($('fc-c2'), { xLabel: 'Iteration', yLabel: 'Mutual information', yRange: [0, 1], series: [
+    { name: r.code === 'turbo' ? 'decoder 1 output' : 'variable-to-check', x: r.tx.map((_, i) => i + 1), y: r.tx, color: '#338ced', markers: true },
+    { name: r.code === 'turbo' ? 'decoder 2 output' : 'check-to-variable', x: r.ty.map((_, i) => i + 1), y: r.ty, color: '#e76624', markers: true }] });
+  noEnds('fc-c2');
+  $('fc-tab').innerHTML = '';
+  $('fc-note').textContent = r.code === 'turbo'
+    ? 'The curve is the constituent BCJR decoder of the LTE turbo code measured with Gaussian a-priori LLRs; the second decoder is the same curve mirrored. Decoding succeeds when a tunnel stays open between them; the white staircase is the real turbo decoder (k = 2048) on one noisy block, each step one half-iteration. The tunnel closes just below 0 dB, the code\'s asymptotic threshold; real blocks of 2048 bits need about half a dB more, so below that the staircase stalls.'
+    : 'The curves are the analytic EXIT functions of the variable and check nodes (J-function, Gaussian approximation) for the code\'s degrees; the white staircase is the real BP decoder on 4 blocks of length 4000, measured from its messages. The threshold is the lowest Eb/N0 at which the tunnel stays open; a finite code needs a little more.';
+}
+
+function fcShort(r) {
+  const lo = Math.max(1e-3, 0.5 / parseInt($('fc-n').value)), cl = v => Math.max(v, lo);
+  kpi('fc-kpi', [[`${r.name}`, `minimum distance ${r.d}`], ...r.rows.map(x => [dB(x.e1), 'at 1 % BLER, ' + x.name]), [r.ms + ' ms', 'run time']]);
+  $('fc-t1').textContent = `Block error rate, ${r.name}, BPSK on AWGN`;
+  lineChart($('fc-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], series:
+    r.rows.map(x => ({ name: x.name, x: r.ebno.filter((_, j) => x.bler[j] > 0), y: x.bler.filter(v => v > 0).map(cl), color: FC_COL[x.id], markers: true, dash: x.id === 'ml' })) });
+  noEnds('fc-c1');
+  $('fc-t2').textContent = 'Cost against gain: Eb/N0 at 10 % BLER and decoding time per block here';
+  const pts = r.rows.filter(x => x.e10 != null);
+  lineChart($('fc-c2'), { xLabel: 'Time per block in this browser (µs)', yLabel: 'Eb/N0 at 10 % BLER (dB)', xLog: true, unit: 'dB', series:
+    pts.map(x => ({ name: x.name, x: [Math.max(x.us, 1)], y: [x.e10], color: FC_COL[x.id], markers: true, scatter: true })) });
+  $('fc-tab').innerHTML = ntTable(['Decoder', 'Eb/N0 at 10 % BLER', 'Eb/N0 at 1 % BLER', 'Time per block'], r.rows.map(x => [x.name, dB(x.e10), dB(x.e1), x.us + ' µs']));
+  $('fc-note').textContent = 'BP struggles on dense, short codes with many short cycles. OSD sorts the bits by reliability, decides the k most reliable independent ones and re-encodes every pattern of up to t flips among them; order 1 already gains several dB, and on the Golay code order 1 to 2 reach the maximum-likelihood result. The cost grows with k^t.';
+}
+
+async function fcWbp(r) {
+  const d = await fcData(), W = d.wbp, lo = Math.max(1e-4, 0.5 / parseInt($('fc-n').value)), cl = v => Math.max(v, lo);
+  const i6 = W.ebno.indexOf(6);
+  kpi('fc-kpi', [[W.bler_bp[i6].toFixed(4) + ' → ' + W.bler_wbp[i6].toFixed(4), `BLER at 6 dB (${W.blocks.toLocaleString()} blocks)`],
+    [W.iters + ' × ' + W.edges, 'weights (iterations × edges)'], [W.steps + ' steps', `trained in ${W.train_s.toFixed(0)} s (PyTorch, CPU)`], [r.ms + ' ms', 'live run here']]);
+  $('fc-t1').textContent = 'BCH (63, 45), 10 iterations: BP and weighted BP';
+  lineChart($('fc-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [Math.min(lo, 1e-4), 1], series: [
+    { name: 'BP, live here', x: r.ebno, y: r.bp.map(cl), color: '#ff6b6b', markers: true },
+    { name: 'weighted BP, live here', x: r.ebno, y: r.wbp.map(cl), color: '#338ced', markers: true },
+    { name: 'BP, 20,000 blocks', x: W.ebno, y: W.bler_bp, color: '#ff6b6b', dash: true },
+    { name: 'weighted BP, 20,000 blocks', x: W.ebno, y: W.bler_wbp, color: '#338ced', dash: true }] });
+  noEnds('fc-c1');
+  $('fc-t2').textContent = 'Training loss (multi-loss BCE, 25-step mean)';
+  lineChart($('fc-c2'), { xLabel: 'Step', yLabel: 'Loss', series: [{ name: 'loss', x: W.loss_step, y: W.loss, color: '#e76624' }] });
+  $('fc-tab').innerHTML = ntTable(['Eb/N0 (dB)', 'BP', 'Weighted BP'], W.ebno.map((e, i) => [e, W.bler_bp[i].toFixed(4), W.bler_wbp[i].toFixed(4)]));
+  $('fc-note').textContent = 'Weighted BP (Nachmani et al. 2016) multiplies every variable-to-check message by a weight of its own, one per edge and iteration. The weights were trained with propagon.link.engine.BPDecoder on all-zero codewords at 1 to 6 dB, with the cross-entropy after every iteration as the loss; the page loads them and runs propagon.link.bp.bp_decode with and without them. The gain appears at high SNR (about 0.5 dB); OSD (see Short codes) is still far better on this code, at a higher cost.';
+}
+
+async function fcSionna() {
+  const S = (await fcData()).sionna;
+  const cv = S.conv, tb = S.turbo['k1024_rate1/3_6it'], sp = S.speed;
+  const cwOk = cv.every(x => x.codeword_bits_differ === 0) && S.turbo.codewords.every(x => x.bits_differ === 0);
+  const tdiff = tb.reduce((a, x) => a + x.map_decisions_differ, 0);
+  const bpd = S.bp.reduce((a, x) => a + x.decisions_differ, 0), osd = S.osd.reduce((a, x) => a + x.codewords_differ, 0);
+  kpi('fc-kpi', [[cwOk ? 'bit-exact' : 'differ', 'convolutional and turbo codewords'], [tdiff, 'turbo decisions that differ (log-MAP)'],
+    [osd, 'OSD codewords that differ'], [bpd, 'BP bits that differ of ' + (S.bp.length * 300 * 63).toLocaleString() + '+'],
+    [sp['turbo_k6144_b32_6it_s'].sionna.toFixed(1) + ' s → ' + sp['turbo_k6144_b32_6it_s'].propagon_numpy.toFixed(1) + ' s', 'turbo, 32 × 6144 bits, Sionna → Propagon'],
+    ['Sionna ' + S.sionna_version, 'PyTorch ' + S.torch]]);
+  $('fc-t1').textContent = 'LTE turbo code, k = 1024, rate 1/3, 6 iterations, 600 blocks per point';
+  const lo = 0.5 / 600, cl = v => Math.max(v, lo), e = tb.map(x => x.ebno_db);
+  lineChart($('fc-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BLER', yLog: true, yRange: [lo, 1], series: [
+    { name: 'Sionna, log-MAP', x: e, y: tb.map(x => cl(x.map_bler[0])), color: '#76b900', markers: true },
+    { name: 'Propagon, log-MAP', x: e, y: tb.map(x => cl(x.map_bler[1])), color: '#338ced', dash: true, markers: true },
+    { name: 'Sionna, max-log-MAP', x: e, y: tb.map(x => cl(x.maxlog_bler[0])), color: '#c8e66a', markers: true },
+    { name: 'Propagon, max-log-MAP', x: e, y: tb.map(x => cl(x.maxlog_bler[1])), color: '#e76624', dash: true, markers: true }] });
+  noEnds('fc-c1');
+  $('fc-t2').textContent = 'Decoding time on a 4-thread CPU (s)';
+  const t = sp['turbo_k6144_b32_6it_s'], b = sp['bp_n1008_b256_20it_s'];
+  lineChart($('fc-c2'), { xLabel: '1: turbo, 32 blocks of 6144 bits, 6 it.   2: BP, 256 blocks of an n = 1008 LDPC code, 20 it.', yLabel: 'Seconds', yLog: true, series: [
+    { name: 'Sionna', x: [1, 2], y: [t.sionna, b.sionna], color: '#76b900', markers: true, scatter: true },
+    { name: 'Propagon NumPy', x: [1, 2], y: [t.propagon_numpy, b.propagon_numpy], color: '#9aa3ae', markers: true, scatter: true },
+    { name: 'Propagon engine', x: [1, 2], y: [t.propagon_engine, b.propagon_engine], color: '#338ced', markers: true, scatter: true }] });
+  const ex = S.exit.reduce((a, x) => Math.max(a, x.vn_max_diff, x.cn_max_diff), 0);
+  const pb = S['polar-bp'];
+  $('fc-tab').innerHTML = ntTable(['Block', 'What was compared', 'Result'], [
+    ['Convolutional codes', cv.length + ' codes (feed-forward and RSC, K = 3 to 8), 200 blocks each', `codewords bit-exact; Viterbi decisions identical; BCJR LLRs within ${ptE(Math.max(...cv.map(x => x.bcjr_maxlog_llr_max_diff)))}`],
+    ['LTE turbo code', 'codewords for k = 40, 512, 1024, 6144; decoding 3,000 blocks', `bit-exact; ${tdiff} log-MAP and ${tb.reduce((a, x) => a + x.maxlog_decisions_differ, 0)} max-log decisions differ`],
+    ['OSD', 'BCH (63, 45) and extended Golay (24, 12), orders 1 to 3', `${osd} codewords differ`],
+    ['BP, any H', '(3,6)-regular LDPC and BCH (63, 45), 4 check rules', `${bpd} bits differ; same BLER`],
+    ['Polar BP', 'k/n = 32/64, 64/128, 256/512', 'same BLER within the statistical error: ' + pb.map(x => `${x.bler[0].toFixed(3)} / ${x.bler[1].toFixed(3)}`).slice(0, 3).join(', ') + ' …'],
+    ['EXIT curves', 'analytic, (3,6) and (4,8) regular LDPC', 'largest difference ' + ptE(ex)]]);
+  $('fc-note').textContent = 'Both libraries decode the same channel LLRs (Sionna\'s sign is the opposite of Propagon\'s). Sionna clips extrinsic and output LLRs to ±20, so LLR values differ where they are large while the decisions do not. The polar BP decoders schedule the factor graph differently, so single decisions near the boundary can differ. Timings are on the CPU of the test machine (no GPU). Source: tools/compare_sionna_codes.py in the simulator repository.';
+}
+
+runner('fc-run', async () => {
+  const w = $('fc-what').value;
+  if (w === 'sionna') return fcSionna();
+  const kw = { what: w, k: parseInt($('fc-k').value), rate: parseFloat($('fc-rate').value), blocks: num('fc-n'), code: $('fc-ex').value,
+    ebno: num('fc-eb'), short: $('fc-short').value, seed: num('fc-seed') };
+  if (w === 'wbp') kw.weights = (await fcData()).wbp.weights;
+  const r = await linkCall('codes', kw);
+  ({ compare: fcCompare, exit: fcExit, short: fcShort, wbp: fcWbp })[w](r);
+});
