@@ -1,0 +1,223 @@
+"""Scenario library (2.14): search the published scenarios and download them by name.
+
+>>> from propagon import atlas
+>>> atlas.search(continent="Africa", environment="urban")
+>>> sc = atlas.load("nairobi-cbd")          # downloads once, then opens from the cache
+
+The index of every library scenario (place, carriers, sizes, SHA-256 checksums,
+summary statistics) ships with Propagon as ``atlas/data/library_*.json``; a
+newer index can be fetched with ``refresh=True``. Downloads go to
+``~/.cache/propagon/atlas`` (or ``PROPAGON_ATLAS_CACHE``), resume where they
+stopped, and are checked against the checksum before use.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import urllib.request
+from importlib import resources
+from pathlib import Path
+
+from .city import sha256_file
+
+ENV_CACHE = "PROPAGON_ATLAS_CACHE"
+ENV_URL = "PROPAGON_ATLAS_URL"            # override the download base (mirrors, tests)
+
+_INDEX = None
+
+
+def cache_dir() -> Path:
+    d = Path(os.environ.get(ENV_CACHE) or Path.home() / ".cache" / "propagon" / "atlas")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _bundled_indexes() -> list[dict]:
+    out = []
+    root = resources.files("propagon.atlas").joinpath("data")
+    for f in sorted(root.iterdir(), key=lambda p: p.name):
+        if f.name.startswith("library_") and f.name.endswith(".json"):
+            out.append(json.loads(f.read_text(encoding="utf-8")))
+    return out
+
+
+def library_index(refresh: bool = False, url: str | None = None) -> dict:
+    """All library scenarios: ``{"libraries": [...], "scenarios": {name: entry}}``.
+    ``refresh=True`` downloads the newest index (from ``url`` or the URL in the
+    bundled index) and caches it."""
+    global _INDEX
+    if _INDEX is not None and not refresh:
+        return _INDEX
+    docs = _bundled_indexes()
+    cached = cache_dir() / "index.json"
+    if refresh:
+        src = url or next((d.get("index_url") for d in reversed(docs) if d.get("index_url")), None)
+        if src is None:
+            raise ValueError("no index URL known; pass url=")
+        with urllib.request.urlopen(src, timeout=60) as r:
+            data = r.read()
+        cached.write_bytes(data)
+    if cached.exists():
+        try:
+            docs.append(json.loads(cached.read_text(encoding="utf-8")))
+        except ValueError:
+            pass
+    merged = {"libraries": [], "scenarios": {}}
+    for d in docs:
+        lib = {k: v for k, v in d.items() if k != "scenarios"}
+        merged["libraries"].append(lib)
+        for name, e in d.get("scenarios", {}).items():
+            e = dict(e, library=d.get("library"), base_url=d.get("base_url"))
+            merged["scenarios"][name] = e
+    _INDEX = merged
+    return merged
+
+
+def _dist_km(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 12742.0 * math.asin(math.sqrt(min(1.0, a)))
+
+
+def search(text: str | None = None, city=None, country=None, continent=None, environment=None, carrier=None,
+           near=None, bbox=None, min_los=None, max_los=None, min_buildings=None, min_users=None,
+           library=None, sort: str = "name") -> list[dict]:
+    """Library scenarios matching every given filter.
+
+    ``text``: words found in the name, city or country; ``carrier``: Hz (or GHz
+    when below 1000) that the scenario holds; ``near=(lat, lon, km)``;
+    ``bbox=(south, west, north, east)``; ``min_los`` / ``max_los``: share of
+    users in line of sight at ``carrier`` (or at any carrier); ``sort``:
+    ``"name"``, ``"distance"`` (with ``near``), ``"size"`` or ``"los"``."""
+    def low(v):
+        return None if v is None else str(v).lower()
+
+    def match(field, want):
+        if want is None:
+            return True
+        if isinstance(want, (list, tuple, set)):
+            return low(field) in {low(w) for w in want}
+        return low(field) == low(want)
+
+    fc = None if carrier is None else (float(carrier) * 1e9 if float(carrier) < 1e3 else float(carrier))
+    out = []
+    for name, e in library_index()["scenarios"].items():
+        if text and not all(w in f"{name} {e.get('city', '')} {e.get('country', '')}".lower()
+                            for w in text.lower().split()):
+            continue
+        if not (match(e.get("city"), city) and match(e.get("country"), country) and match(e.get("continent"), continent)
+                and match(e.get("environment"), environment) and match(e.get("library"), library)):
+            continue
+        if fc is not None and not any(abs(c * 1e9 - fc) < 1e-3 * fc for c in e.get("carriers_ghz", [])):
+            continue
+        lat, lon = e.get("lat"), e.get("lon")
+        d = None
+        if near is not None:
+            d = _dist_km(near[0], near[1], lat, lon)
+            if len(near) > 2 and d > near[2]:
+                continue
+        if bbox is not None and not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
+            continue
+        los = e.get("los_share") or {}
+        if fc is not None:
+            from .format import fc_key
+            lv = los.get(fc_key(fc))
+            lv = [] if lv is None else [lv]
+        else:
+            lv = [v for v in los.values() if v is not None]
+        if min_los is not None and not any(v >= min_los for v in lv):
+            continue
+        if max_los is not None and not any(v <= max_los for v in lv):
+            continue
+        if min_buildings is not None and e.get("n_buildings", 0) < min_buildings:
+            continue
+        if min_users is not None and e.get("rx_sets", {}).get("grid", 0) < min_users:
+            continue
+        r = dict(e, name=name)
+        if d is not None:
+            r["distance_km"] = round(d, 2)
+        out.append(r)
+    key = {"name": lambda r: r["name"], "distance": lambda r: r.get("distance_km", 0.0),
+           "size": lambda r: r.get("bytes", 0), "los": lambda r: -max((v for v in (r.get("los_share") or {}).values()
+                                                                        if v is not None), default=0)}[sort]
+    return sorted(out, key=key)
+
+
+def scenario_url(name: str) -> str:
+    e = library_index()["scenarios"][name]
+    base = os.environ.get(ENV_URL) or e.get("base_url")
+    if not base:
+        raise ValueError(f"{name}: the index gives no download location")
+    return base.rstrip("/") + "/" + e.get("file", name + ".pgs")
+
+
+def download(name: str, force: bool = False, progress=None, chunk: int = 1 << 20) -> str:
+    """Download a library scenario into the cache (resuming a partial file) and
+    check its SHA-256 checksum. Returns the local path."""
+    idx = library_index()["scenarios"]
+    if name not in idx:
+        near = [n for n in idx if name.lower() in n]
+        hint = f"; did you mean {', '.join(near[:5])}?" if near else ""
+        raise KeyError(f"no library scenario {name!r}{hint}")
+    e = idx[name]
+    path = cache_dir() / e.get("file", name + ".pgs")
+    if path.exists() and not force:
+        if not e.get("sha256") or sha256_file(path) == e["sha256"]:
+            return str(path)
+        path.unlink()
+    part = path.with_suffix(path.suffix + ".part")
+    url = scenario_url(name)
+    total = e.get("bytes")
+    for _attempt in range(2):
+        have = part.stat().st_size if part.exists() else 0
+        req = urllib.request.Request(url, headers={"User-Agent": "propagon-atlas"})
+        if have:
+            req.add_header("Range", f"bytes={have}-")
+        with urllib.request.urlopen(req, timeout=120) as r:
+            mode = "ab" if have and r.status == 206 else "wb"
+            done = have if mode == "ab" else 0
+            with open(part, mode) as f:
+                while True:
+                    b = r.read(chunk)
+                    if not b:
+                        break
+                    f.write(b)
+                    done += len(b)
+                    if progress:
+                        progress(done, total)
+        if not e.get("sha256") or sha256_file(part) == e["sha256"]:
+            os.replace(part, path)
+            return str(path)
+        part.unlink()                               # damaged: start over once
+    raise IOError(f"{name}: checksum does not match after download")
+
+
+def is_library_name(name) -> bool:
+    """A bare name (no file of that name, no folder, no ``.pgs``) means a library scenario."""
+    s = os.fspath(name) if isinstance(name, os.PathLike) else str(name)
+    return not os.path.exists(s) and "/" not in s and os.sep not in s and not s.endswith(".pgs")
+
+
+def make_library_index(build_indexes, library: str, base_url: str, out=None, index_url: str | None = None,
+                       doi: str | None = None, title: str = "", license: str = "ODbL-1.0") -> dict:
+    """Join the ``index.json`` files written by :func:`build_cities` into one
+    library index (for ``atlas/data/library_<name>.json`` or the download site)."""
+    from .. import __version__
+    scen = {}
+    for p in build_indexes:
+        d = json.load(open(p))
+        for name, e in d.get("scenarios", {}).items():
+            scen[name] = {k: v for k, v in e.items() if k not in ("materials",)}
+    doc = dict(library=library, title=title, base_url=base_url, index_url=index_url, doi=doi, license=license,
+               attribution=["Buildings: Overture Maps Foundation and OpenStreetMap contributors (ODbL 1.0)",
+                            "Terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and "
+                            "Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA"],
+               built_with=f"propagon {__version__}", n_scenarios=len(scen),
+               total_bytes=int(sum(e.get("bytes", 0) for e in scen.values())),
+               scenarios=dict(sorted(scen.items())))
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=1)
+            f.write("\n")
+    return doc

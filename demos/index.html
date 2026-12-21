@@ -367,6 +367,42 @@
     </div>
   </section>
 
+  <section class="demo" id="atlas">
+    <div class="demo-head"><div><span class="cap">Release · v2.10 to v2.13 · scenario library tools</span><h2 style="margin-top:8px">A traced city in one file, channels for any array</h2>
+      <p>The first four releases of the Propagon scenario library. Downtown San Francisco was traced once by the new city pipeline and stored as a scenario file. This demo downloads that file and makes channels from it here, without tracing again.
+      <ul>
+        <li><b>Scenario file (v2.10):</b> buildings, terrain, materials, base stations, a user grid and every path with all its interactions at two carriers, in one open file with checksums.</li>
+        <li><b>Dataset generator (v2.11):</b> choose the base-station array, its polarization and the OFDM numerology. The channels of every user come from the stored paths, exactly as from a fresh trace, and the same settings always give the same channels.</li>
+        <li><b>Dataset tools (v2.12):</b> keep only some path types or interactions, then sample users evenly, at random, or weighted by received power or line of sight.</li>
+        <li><b>City pipeline (v2.13):</b> the file came from one call: Overture Maps buildings, Copernicus terrain with buildings and trees removed, ITU-R P.2040 materials, masts on roof corners, and ray tracing with reflections, diffraction and diffuse scattering. The 100 cities of the first library are being traced the same way.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Carrier<select id="at-f"><option value="3.5">3.5 GHz</option><option value="28" selected>28 GHz</option></select></label>
+      <label>Map of<select id="at-bs"><option value="best" selected>best base station</option><option value="0">base station 1</option><option value="1">base station 2</option><option value="2">base station 3</option></select></label>
+      <label>Array rows<input id="at-r" type="number" value="4" min="1" max="16" step="1"></label>
+      <label>Array columns<input id="at-c" type="number" value="8" min="1" max="16" step="1"></label>
+      <label>Polarization<select id="at-p"><option value="V" selected>vertical</option><option value="X">cross (&plusmn;45&deg;)</option></select></label>
+      <label>Subcarriers<input id="at-k" type="number" value="64" min="4" max="512" step="4"></label>
+      <label>Spacing (kHz)<select id="at-s"><option value="30">30</option><option value="120" selected>120</option><option value="480">480</option></select></label>
+      <label>Paths kept<select id="at-kind"><option value="all" selected>all</option><option value="no-scat">no diffuse scattering</option><option value="los+refl">LOS and reflections</option><option value="los">LOS only</option></select></label>
+      <label>Max interactions<select id="at-o"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></label>
+      <label>Users to sample<input id="at-u" type="number" value="200" min="1" max="2000" step="10"></label>
+      <label>Sampling<select id="at-w"><option value="uniform" selected>even</option><option value="random">random</option><option value="power">by received power</option><option value="los">line of sight only</option></select></label>
+      <label>Probe user (0: most paths)<input id="at-i" type="number" value="0" min="0" step="1"></label>
+      <button class="btn" type="button" id="at-run">Run</button>
+    </div>
+    <div class="kpis" id="at-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Path gain of the kept paths, base stations and sampled users</h4><div id="at-c1"></div></div>
+      <div class="card"><h4>Paths of the probe user (white: line of sight, gold: reflection, red: diffraction, green: scattering)</h4><div id="at-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Power delay profile of the probe user</h4><div id="at-c3"></div></div>
+      <div class="card"><h4>Channel of the probe user: |H| per antenna port and subcarrier (dB)</h4><div id="at-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and &copy; OpenStreetMap contributors (ODbL). Terrain: Copernicus DEM GLO-30, &copy; DLR e.V. 2010-2014 and &copy; Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Docs: <a href="../docs/scenario-files/" style="text-decoration:underline">scenario files</a>, <a href="../docs/dataset-generator/" style="text-decoration:underline">dataset generator</a>, <a href="../docs/dataset-tools/" style="text-decoration:underline">dataset tools</a>, <a href="../docs/city-pipeline/" style="text-decoration:underline">city pipeline</a>.</p>
+  </section>
+
   <section class="demo" id="scenes3d">
     <div class="demo-head"><div><span class="cap">Release · v2.9 · scene files and 3D viewer</span><h2 style="margin-top:8px">Open any scene, see every path</h2>
       <p>Version 2.9 is the last step of the plan to match NVIDIA Sionna RT on the ray-tracing side. Your browser builds a small city with a car, a van and a bus, writes it to a scene file, reads the file back, ray traces it and opens the result in the new 3D viewer.
@@ -1034,6 +1070,7 @@
 <script src="../assets/viewer.js"></script>
 <script src="../assets/runtime.js"></script>
 <script src="demos.js"></script>
+<script src="atlas-demo.js"></script>
 <script src="../assets/chrome.js"></script>
 </body>
 </html>

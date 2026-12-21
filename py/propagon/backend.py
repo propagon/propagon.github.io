@@ -31,6 +31,19 @@ import numpy as np
 _PRECISIONS = ("double", "single")
 
 
+class _TorchToNumpy(dict):
+    """torch dtype -> NumPy dtype (filled on first use, so torch stays optional)."""
+
+    def __missing__(self, dt):
+        import torch
+        self.update({torch.float32: np.float32, torch.float64: np.float64,
+                     torch.complex64: np.complex64, torch.complex128: np.complex128})
+        return dict.__getitem__(self, dt)
+
+
+_TORCH_NP = _TorchToNumpy()
+
+
 @dataclass
 class Backend:
     name: str = "numpy"
@@ -63,7 +76,9 @@ class Backend:
         dt = self.cdtype if complex_ else self.fdtype
         if self.name == "torch":
             import torch
-            return torch.as_tensor(np.array(a, copy=True), device=self.device).to(dt)
+            # convert on the host first: Apple MPS has no float64, so a float64
+            # tensor cannot even be created there to be cast afterwards
+            return torch.as_tensor(np.array(a, dtype=_TORCH_NP[dt], copy=True), device=self.device)
         if self.name == "cupy":
             import cupy
             with cupy.cuda.Device(int(self.device or 0)):
@@ -88,7 +103,7 @@ class Backend:
     def asphase(self, a):
         if self.name == "torch":
             import torch
-            return torch.as_tensor(np.array(a, copy=True), device=self.device).to(self.phase_dtype)
+            return torch.as_tensor(np.array(a, dtype=_TORCH_NP[self.phase_dtype], copy=True), device=self.device)
         return self.xp.asarray(a, dtype=self.phase_dtype)
 
     def exp_j(self, phase):
