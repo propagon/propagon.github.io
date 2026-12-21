@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Scene files and 3D viewer · Propagon docs</title>
+<meta name="description" content="Read and write Mitsuba XML and glTF scenes, diffraction on any mesh, an interactive 3D view of scenes, paths and radio maps. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../#thz" data-nav="tech">Technology</a><a href="../../#progress" data-nav="progress">Progress</a><a href="../../#next" data-nav="next">Roadmap</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">Scene files and viewer</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../tutorials/">Tutorials</a>
+<a href="../examples/">Examples</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../scenarios/">Scenarios</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/" aria-current="page">Scene files and viewer</a>
+<a href="../radar/">Radar targets</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</div>
+<div class="dgroup"><p>Reference</p>
+<a href="../channel/">Channel object</a>
+<a href="../calibration/">Calibration</a>
+<a href="../library/">Library</a>
+<a href="../api-stability/">API stability</a>
+<a href="../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../link/#docs">Propagon Link</a>
+<a href="../../system/">Propagon System</a>
+<a href="../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Site-specific channels</p>
+<h1>Scene files and 3D viewer</h1> <span class="added">Added in v2.9</span>
+<p>Version 2.9 reads and writes scene files and adds a 3D viewer. <code>pg.load_scene</code> opens Mitsuba XML (the format of NVIDIA Sionna RT scenes and of the Mitsuba add-on for Blender) and glTF 2.0 (<code>.gltf</code> and <code>.glb</code>, which Blender, SketchUp, OSM2World and most 3D tools export). <code>pg.save_scene</code> writes them back. Radio materials travel with the file.</p>
+<pre><code>import propagon as pg
+
+scene = pg.load_scene("munich/munich.xml")                       # Mitsuba XML, as Sionna RT ships it
+print(scene.import_report)                                       # matched materials, skipped shapes, ground
+city = pg.load_scene("district.glb", objects=["car", "bus"])     # these shapes become movable SceneObjects
+
+rt = pg.RayTracer(scene, max_depth=3, diffraction=True)
+paths = rt.trace(tx, rx, 28e9)
+pg.save_scene(scene, "out/scene.xml", fc=28e9)                   # Sionna RT reads this file
+pg.save_scene(scene, "out/scene.glb")                            # materials kept in glTF extras
+
+view = pg.show(scene, paths=paths, radio_map=rmap)               # draws in Jupyter, VS Code or Colab
+view.save("scene.html")                                          # a standalone page you can share</code></pre>
+      <ul>
+        <li><strong>Mitsuba XML.</strong> Shapes in <code>ply</code>, <code>obj</code> and <code>stl</code> files, and the built-in <code>rectangle</code>, <code>cube</code>, <code>disk</code>, <code>sphere</code> and <code>cylinder</code>, with their transforms (translate, rotate, scale, matrix, lookat), <code>&lt;default&gt;</code> variables and <code>&lt;include&gt;</code>.
+          <ul>
+            <li>Materials: <code>itu-radio-material</code> with any thickness (a 10 cm ITU glass becomes <code>"itu-glass 0.1 m"</code>), <code>radio-material</code> with its permittivity, conductivity and thickness, and any other bsdf by its name (concrete, brick, glass, metal, wood, ground and so on).</li>
+            <li>Scattering and cross-polarization coefficients in the file are listed in <code>scene.import_report</code>.</li>
+            <li>Writing gives an XML file with binary PLY meshes beside it, which Sionna RT reads as it is.</li>
+          </ul></li>
+        <li><strong>glTF.</strong> Every node of the scene with its transform. glTF is Y-up, so it is turned to Z-up (<code>z_up=True</code> keeps a file that is already Z-up). Materials are matched by name. Files Propagon writes keep each material's parameters in <code>extras</code>, so they read back exactly.</li>
+        <li><strong>The ground.</strong> With <code>ground="auto"</code>, a flat shape under the whole scene becomes the ground plane. A file without one gets no ground plane (<code>Scene.ground_plane = False</code>), so a free-standing model is not given a floor it does not have. <code>ground="plane"</code> adds one anyway.</li>
+        <li><strong>Moving objects.</strong> <code>objects=[...]</code> turns the shapes you name into <a href="../moving-scenes/">scene objects</a> that can move, turn and carry a velocity for Doppler.</li>
+        <li><strong>Diffraction on any mesh.</strong> The ray tracer now finds the diffracting edges of triangle meshes itself: edges shared by two faces at a convex angle, and the free edges of thin screens. Flat and concave edges and edges on the ground are skipped. Closed parts whose triangles wind inwards are turned the right way first. So an imported city diffracts like Propagon's own buildings.</li>
+      </ul>
+      <h2>3D viewer</h2>
+      <p><code>pg.show(scene, paths=, radio_map=)</code> opens an interactive 3D view: the buildings, the objects, the ground, the paths coloured by kind (line of sight, reflection, diffraction, scattering, through walls) and dimmed with their power, a radio map on any surface, and the transmitters and receivers. Each layer can be switched off. Drag to orbit, right-drag or shift-drag to pan, scroll to zoom, double-click to reset.</p>
+      <ul>
+        <li>It is plain WebGL with no other library, so it works offline and in Jupyter, JupyterLab, VS Code and Colab cells.</li>
+        <li><code>view.save("scene.html")</code> writes a single page that opens in any browser.</li>
+        <li><code>pg.viewer.scene_data(...)</code> returns the data the viewer draws, for your own pages. Options: <code>metric</code>, <code>values</code>, <code>vmin</code>, <code>vmax</code> and <code>dynamic_range_db</code> for the map and the paths, <code>rx_index</code> to show one receiver's paths, <code>max_paths</code>.</li>
+      </ul>
+      <h2>Checked against Sionna RT</h2>
+      <p><code>tools/compare_sionna_rt.py export-scenes</code>, <code>sionna-scenes</code> and <code>compare-scenes</code> trace the same files in both tools (Sionna RT 2.2.1, results in <code>docs/scene-benchmark.json</code>).</p>
+      <ul>
+        <li><strong>Sionna's Munich scene</strong> (38,934 triangles, 300 receivers, two bounces): 231 of Sionna's 232 paths are the same, and the receivers' total gains are 0.03 dB apart (median).</li>
+        <li><strong>Sionna's street canyon with cars</strong> (three bounces): 711 of 716 paths, 0.01 dB apart. Propagon traced it in 0.2 s and Sionna in 3.9 s on the same CPU.</li>
+        <li><strong>A Propagon city written by <code>save_scene</code> and read by Sionna:</strong> all 753 paths, 0.0004 dB apart.</li>
+        <li><strong>With edge diffraction</strong>, where both tools find the edges from the meshes: 97 to 98 % of the paths are the same. Their gains differ by the different lossy-wedge models already seen in <a href="../interaction-physics/">interaction physics</a>.</li>
+      </ul>
+      <p><strong>Limits.</strong> The viewer draws in the browser; it does not render images from Python, and Sionna RT also has a photo-realistic renderer. On large scenes Sionna RT is still faster.</p>
+      <p>Try it: <a href="../../demos/#scenes3d">scene files and 3D viewer demo</a>. Example <code>examples/35_scenes_viewer_radar.py</code> writes a city with vehicles as XML and glTF, reads both back, checks the paths and saves a 3D view.</p>
+      <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/scene-files.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../gradients/"><span>Previous</span>Gradients</a><a class="next" href="../radar/"><span>Next</span>Radar targets</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

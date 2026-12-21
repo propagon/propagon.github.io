@@ -206,6 +206,7 @@ class Scene:
         self.origin = tuple(origin) if origin is not None else None
         self.ground_z = float(ground_z)
         self.ground_material = get_material(ground_material)
+        self.ground_plane = True             # False: no ground plane (e.g. a scene file with its own ground mesh)
         self.buildings: list[Building] = []
         self.materials: list[Material] = []
         self._mat_index: dict[str, int] = {}
@@ -237,10 +238,11 @@ class Scene:
         self._touch()
         return b
 
-    def add_mesh(self, vertices, faces, material="concrete", group_size: int = 64):
+    def add_mesh(self, vertices, faces, material="concrete", group_size: int = 64, name: str = ""):
         """Add a triangle mesh (``vertices`` (V, 3) in local metres, ``faces``
         (F, 3) indices). Triangles are grouped spatially into blocks of
-        ``group_size`` for the bounding-box pre-filter."""
+        ``group_size`` for the bounding-box pre-filter. ``name`` labels the
+        mesh (kept by :func:`propagon.sceneio.save_scene` and the viewer)."""
         v = np.asarray(vertices, dtype=float)
         f = np.asarray(faces, dtype=int)
         tris = v[f]
@@ -261,7 +263,7 @@ class Scene:
         for s in range(0, len(order), group_size):
             sel = order[s:s + group_size]
             self._blocks.append(dict(tris=tris[sel], kinds=np.full(len(sel), 2),
-                                     mats=np.full(len(sel), m), building=-1))
+                                     mats=np.full(len(sel), m), building=-1, name=str(name)))
         self._touch()
 
     # ------------------------------------------------------------------ #
