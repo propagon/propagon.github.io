@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>propagon.link.engine.estimation · Propagon docs</title>
-<meta name="description" content="Pilot-based channel estimation on tensors: least squares at the pilots, then linear or LMMSE interpolation over frequency and linear interpolation over time. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="Pilot-based channel estimation on tensors: least squares at the pilots, then nearest, linear or LMMSE interpolation over frequency and nearest, linear, averaged or LMMSE over time. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -119,6 +119,8 @@
 <a href="../../link-ris/">RIS-assisted links</a>
 <a href="../../link-pytorch/">PyTorch engine</a>
 <a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
 </details>
 <details class="dgroup dfold"><summary>Propagon System</summary>
 <a href="../../system/">Overview</a>
@@ -197,6 +199,8 @@
 <a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
 <a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
 <a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
 </details>
 <details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
 <a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
@@ -298,17 +302,20 @@
 <a href="../../api/propagon.link.bp/">bp</a>
 <a href="../../api/propagon.link.channel/">channel</a>
 <a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
 <a href="../../api/propagon.link.control/">control</a>
 <a href="../../api/propagon.link.conv/">conv</a>
 <a href="../../api/propagon.link.crc/">crc</a>
 <a href="../../api/propagon.link.csirs/">csirs</a>
 <a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
 <a href="../../api/propagon.link.dmrs/">dmrs</a>
 <a href="../../api/propagon.link.equalizer/">equalizer</a>
 <a href="../../api/propagon.link.estimation/">estimation</a>
 <a href="../../api/propagon.link.exitchart/">exitchart</a>
 <a href="../../api/propagon.link.impairments/">impairments</a>
 <a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
 <a href="../../api/propagon.link.ldpc/">ldpc</a>
 <a href="../../api/propagon.link.linear/">linear</a>
 <a href="../../api/propagon.link.metrics/">metrics</a>
@@ -318,8 +325,11 @@
 <a href="../../api/propagon.link.ntn/">ntn</a>
 <a href="../../api/propagon.link.numerology/">numerology</a>
 <a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
 <a href="../../api/propagon.link.polar/">polar</a>
 <a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
 <a href="../../api/propagon.link.ris/">ris</a>
 <a href="../../api/propagon.link.sch/">sch</a>
 <a href="../../api/propagon.link.sensing/">sensing</a>
@@ -337,15 +347,21 @@
 <a href="../../api/propagon.link.engine.channel/">channel</a>
 <a href="../../api/propagon.link.engine.conv/">conv</a>
 <a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
 <a href="../../api/propagon.link.engine.estimation/" aria-current="page">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
 <a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
 <a href="../../api/propagon.link.engine.linear/">linear</a>
 <a href="../../api/propagon.link.engine.mapping/">mapping</a>
 <a href="../../api/propagon.link.engine.mimo/">mimo</a>
 <a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
 <a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
 <a href="../../api/propagon.link.engine.sch/">sch</a>
 <a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
 </details>
 <details class="dgroup dfold"><summary>API · propagon.system</summary>
 <a href="../../api/propagon.system/">propagon.system</a>
@@ -402,41 +418,14 @@
 <p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.link.engine</p>
 <h1>propagon.link.engine.estimation</h1>
 <p class="crumb-mod"><code>from propagon.link.engine import estimation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py">propagon/link/engine/estimation.py</a></p>
-<p>Pilot-based channel estimation on tensors: least squares at the pilots, then linear or LMMSE interpolation over frequency and linear interpolation over time.</p>
-<p>A pilot pattern is a set of (subcarrier, symbol) positions per transmit stream with known symbols, the other streams silent there (as for DM-RS ports in different CDM groups, or any custom 6G pilot grid). <a href="#ls_estimate"><code>ls_estimate</code></a> divides out the pilots; <a href="#interpolate"><code>interpolate</code></a> fills the grid from them with fixed interpolation matrices, so the whole estimator is a few batched matrix products, differentiable in the received grid. <a href="#PilotPattern"><code>PilotPattern</code></a> holds a pattern; NR DM-RS estimation with CDM despreading stays in <a href="../../api/propagon.link.estimation/#estimate_channel"><code>propagon.link.estimate_channel</code></a>.</p>
+<p>Pilot-based channel estimation on tensors: least squares at the pilots, then nearest, linear or LMMSE interpolation over frequency and nearest, linear, averaged or LMMSE over time.</p>
+<p>A pilot pattern is a set of (subcarrier, symbol) positions per transmit stream with known symbols, the other streams silent there (as for DM-RS ports in different CDM groups, or any custom 6G pilot grid). <a href="#ls_estimate"><code>ls_estimate</code></a> divides out the pilots; <a href="#interpolate"><code>interpolate</code></a> fills the grid from them with fixed interpolation matrices, so the whole estimator is a few batched matrix products, differentiable in the received grid. <a href="../../api/propagon.link.pilots/#PilotPattern"><code>PilotPattern</code></a> holds a pattern; NR DM-RS estimation with CDM despreading stays in <a href="../../api/propagon.link.estimation/#estimate_channel"><code>propagon.link.estimate_channel</code></a>.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
-<tr><td><a href="#PilotPattern"><code>PilotPattern</code></a></td><td>class · Pilot positions and symbols per stream: subcarriers[t] (n_k,), symbols[t] (n_s,) and values[t] (n_s, n_k), on a grid of n_sc x n_symbols.</td></tr>
 <tr><td><a href="#LSEstimator"><code>LSEstimator</code></a></td><td>class · Block form: received grid (..., n_rx, n_sc, n_symbols) -&gt; channel estimate.</td></tr>
 <tr><td><a href="#ls_estimate"><code>ls_estimate</code></a></td><td>Least-squares estimates at the pilots: list over streams of (..., n_rx, n_s, n_k).</td></tr>
 <tr><td><a href="#interpolate"><code>interpolate</code></a></td><td>Full-grid estimate (..., n_symbols, n_sc, n_rx, n_streams) from ls_estimate.</td></tr>
 </tbody></table>
-<div class="api-obj">
-<h2 id="PilotPattern" class="api-h"><span class="k">class</span>PilotPattern</h2>
-<div class="api-sig"><b>PilotPattern</b>(n_sc: int, n_symbols: int, subcarriers: list, symbols: list, values: list)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L23">source</a></p>
-<p>Pilot positions and symbols per stream: <code>subcarriers[t]</code> (n_k,), <code>symbols[t]</code> (n_s,) and <code>values[t]</code> (n_s, n_k), on a grid of <code>n_sc</code> x <code>n_symbols</code>.</p>
-<div class="api-meth">
-<h3 class="api-m" id="PilotPattern.n_streams"><span class="k">property</span>n_streams</h3>
-
-<h3 class="api-m" id="PilotPattern.mask">mask</h3>
-<div class="api-sig"><b>mask</b>() -&gt; np.ndarray</div>
-<p>Boolean <code>(n_streams, n_sc, n_symbols)</code>: where each stream sends a pilot.</p>
-<h3 class="api-m" id="PilotPattern.grid">grid</h3>
-<div class="api-sig"><b>grid</b>(dtype=torch.complex128, device=None) -&gt; torch.Tensor</div>
-<p>The pilots on an otherwise empty grid <code>(n_streams, n_sc, n_symbols)</code>.</p>
-<h3 class="api-m" id="PilotPattern.block"><span class="k">classmethod</span>block</h3>
-<div class="api-sig"><b>block</b>(
-    n_sc: int,
-    n_symbols: int,
-    n_streams: int = 1,
-    k_step: int = 2,
-    symbols=(2, 11),
-    rng=None
-) -&gt; 'PilotPattern'</div>
-<p>A comb pattern: every <code>k_step</code>-th subcarrier (stream t offset by t) on <code>symbols</code>, random QPSK values.</p>
-</div>
-</div>
 <div class="api-obj">
 <h2 id="LSEstimator" class="api-h"><span class="k">class</span>LSEstimator</h2>
 <div class="api-sig"><b>LSEstimator</b>(
@@ -444,9 +433,12 @@
     frequency: str = 'linear',
     delay_spread=None,
     scs=None,
-    n0=0.0
+    n0=0.0,
+    time: str = 'linear',
+    freq_cov=None,
+    time_cov=None
 )</div>
-<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L113">source</a></p>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L95">source</a></p>
 <p>Block form: received grid <code>(..., n_rx, n_sc, n_symbols)</code> -&gt; channel estimate.</p>
 <div class="api-meth">
 <h3 class="api-m" id="LSEstimator.forward">forward</h3>
@@ -457,7 +449,7 @@
 <div class="api-obj">
 <h2 id="ls_estimate" class="api-h"><span class="k">def</span>ls_estimate</h2>
 <div class="api-sig"><b>ls_estimate</b>(y, pattern: PilotPattern)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L68">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L21">source</a></p>
 <p>Least-squares estimates at the pilots: list over streams of <code>(..., n_rx, n_s, n_k)</code>.</p>
 </div>
 <div class="api-obj">
@@ -468,18 +460,22 @@
     frequency: str = 'linear',
     delay_spread: float | None = None,
     scs: float | None = None,
-    n0: float = 0.0
+    n0: float = 0.0,
+    time: str = 'linear',
+    freq_cov=None,
+    time_cov=None,
+    edges: str = 'hold'
 ) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L81">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L34">source</a></p>
 <p>Full-grid estimate <code>(..., n_symbols, n_sc, n_rx, n_streams)</code> from <a href="#ls_estimate"><code>ls_estimate</code></a>.</p>
-<p><code>frequency</code> is <code>"linear"</code> (edges held) or <code>"lmmse"</code> (needs <code>delay_spread</code> in s, <code>scs</code> in Hz and the noise variance <code>n0</code>: Wiener filter with the exponential delay profile of <a href="../../api/propagon.link.estimation/#frequency_correlation"><code>propagon.link.estimation.frequency_correlation</code></a>); time is linear between the pilot symbols, held outside them.</p>
+<p><code>frequency</code>: <code>"nearest"</code>, <code>"linear"</code> (edges held) or <code>"lmmse"</code> (Wiener filter with <code>freq_cov</code> (n_sc, n_sc), or the exponential profile of <code>delay_spread</code> in s at <code>scs</code> Hz, and the noise variance <code>n0</code>).  <code>time</code>: <code>"nearest"</code>, <code>"linear"</code>, <code>"average"</code> (mean of the pilot symbols) or <code>"lmmse"</code> (needs <code>time_cov</code>).  <code>edges</code>: linear interpolation holds (<code>"hold"</code>) or extrapolates (<code>"extrapolate"</code>) beyond the pilots.  Fixed matrices, so the estimator is a few batched products, differentiable in the received grid.  With <code>"lmmse"</code> on both axes and equal pilot powers it equals <a href="../../api/propagon.link.pilots/#interpolate"><code>propagon.link.pilots.interpolate</code></a> (<code>method="lmmse"</code>).</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (daee9cb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.engine.crc/"><span>Previous</span>crc</a><a class="next" href="../../api/propagon.link.engine.ldpc/"><span>Next</span>ldpc</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.engine.e2e/"><span>Previous</span>e2e</a><a class="next" href="../../api/propagon.link.engine.iterative/"><span>Next</span>iterative</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#PilotPattern">PilotPattern</a><a href="#LSEstimator">LSEstimator</a><a href="#ls_estimate">ls_estimate</a><a href="#interpolate">interpolate</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#LSEstimator">LSEstimator</a><a href="#ls_estimate">ls_estimate</a><a href="#interpolate">interpolate</a></nav>
 </div>
 </main>
 <footer class="site">

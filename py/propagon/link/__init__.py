@@ -189,17 +189,57 @@ Link 3.2, more codes (the second Link release matching Sionna PHY):
 * in the engine: :func:`engine.bcjr_decode`, :func:`engine.turbo_decode`,
   :func:`engine.bp_decode` with trainable weights (:class:`engine.BPDecoder`) and
   :func:`engine.polar_bp_decode`, differentiable.
+
+Link 3.3, iterative receivers (the third Link release matching Sionna PHY):
+
+* :mod:`~propagon.link.iterative` - expectation propagation (:func:`ep_detect`), soft-input
+  soft-output MMSE with parallel interference cancellation (:func:`mmse_pic_detect`), ML with
+  bit priors (:func:`ml_detect`), conversions between bit priors, symbol logits and soft
+  symbols, and iterative detection and decoding (:func:`idd_receive`) with a non-resetting
+  soft-in soft-out 5G LDPC decoder (:class:`LDPCBlock`);
+* :mod:`~propagon.link.pilots` - pilot patterns for any grid, least squares with error
+  variances, nearest / linear / time-averaged / LMMSE (frequency, time and space)
+  interpolation, TDL, Jakes and spatial covariances, and superimposed pilots with a classical
+  data-aided receiver (:func:`superimposed_receive`);
+* in the engine: the same detectors and IDD on tensors (:class:`engine.IDDReceiver` can
+  learn its feedback scales), the new interpolators in :func:`engine.interpolate`, and
+  superimposed pilots with a learned power map and a neural receiver
+  (:mod:`engine.superimposed`).
+
+Link 3.4, end-to-end learning and other channels (the last Link release matching Sionna PHY):
+
+* :mod:`~propagon.link.pulse` - raised-cosine, root-raised-cosine and sinc pulses,
+  :class:`pulse.Filter` with windows and matched filtering, upsampling, downsampling,
+  empirical PSD and ACLR;
+* :mod:`~propagon.link.discrete` - binary symmetric, Z, erasure and general binary memoryless
+  channels with LLR outputs and their capacities;
+* :mod:`~propagon.link.optical` - the fibre (split-step Fourier: attenuation, dispersion, Kerr
+  nonlinearity, Manakov, Raman amplification), EDFAs, multi-span links, dispersion
+  compensation and digital back-propagation;
+* :mod:`~propagon.link.constellations` - :class:`Constellation` for any points (QAM, PAM, PSK,
+  APSK, custom), mapping, demapping with priors and shaping, AWGN mutual information and BMD
+  rate;
+* in the engine: trainable filters, differentiable discrete channels, the fibre and learned
+  digital back-propagation (:class:`engine.optical.LearnedDBP`), and trainable constellations
+  with geometric shaping, probabilistic shaping and training without a channel model
+  (:mod:`engine.e2e`).
 """
-__version__ = "3.2.0"
+__version__ = "3.4.0"
 
 from . import (  # noqa: F401
                          abstraction,
                          adaptation,
                          bp,
+                         constellations,
                          conv,
+                         discrete,
                          exitchart,
                          interleaving,
+                         iterative,
                          linear,
+                         optical,
+                         pilots,
+                         pulse,
                          turbo,
                          conformance,
                          impairments,
@@ -209,6 +249,22 @@ from . import (  # noqa: F401
                          ris,
                          sensing,
                          waveforms,
+)
+from .iterative import (  # noqa: F401
+                         LDPCBlock,
+                         ep_detect,
+                         idd_receive,
+                         ldpc_block,
+                         ml_detect,
+                         mmse_pic_detect,
+)
+from .constellations import Constellation, awgn_bmd_rate, awgn_information  # noqa: F401
+from .pilots import (  # noqa: F401
+                         PilotPattern,
+                         superimpose,
+                         superimposed_receive,
+                         tdl_frequency_covariance,
+                         time_covariance,
 )
 from .abstraction import (  # noqa: F401
                          ESM_METHODS,

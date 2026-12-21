@@ -1,0 +1,102 @@
+<p class="crumb-mod"><code>from propagon.link.engine import superimposed</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/superimposed.py">propagon/link/engine/superimposed.py</a></p>
+<p>Superimposed pilots with a learned power split and a neural receiver (Link 3.3).</p>
+<p>The pilots ride on top of the data on every resource element, <code>x = sqrt(1 - alpha) x_d + sqrt(alpha) x_p</code>, so that no resource element is spent on pilots alone; <code>alpha</code> (the pilot share of the energy) is a map over the grid that can be learned together with a convolutional receiver that turns the received grid into LLRs (Ait Aoudia and Hoydis, "End-to-end learning for OFDM: from neural receivers to pilotless communication", IEEE TWC 2022).  Training maximises the bit-metric decoding rate (<a href="#bmd_rate"><code>bmd_rate</code></a>).</p>
+<ul><li><a href="#SuperimposedPilots"><code>SuperimposedPilots</code></a> - the transmitter part: fixed QPSK pilots and a trainable <code>alpha</code> map (<code>sigmoid</code> of free logits, or a fixed value).</li><li><a href="#GridReceiver"><code>GridReceiver</code></a> - a residual CNN over the grid; inputs are the received grid of every antenna, the pilots scaled by <code>sqrt(alpha)</code>, and <code>log10 n0</code>; outputs <code>q</code> LLRs per resource element (<code>ln P0/P1</code>).</li><li><a href="#SuperimposedSystem"><code>SuperimposedSystem</code></a> - transmitter, TDL channel (<a href="{{docs}}api/propagon.link.engine.channel/#TDLChannel"><code>TDLChannel</code></a>) and receiver as one module; <a href="#train_superimposed"><code>train_superimposed</code></a> trains it; <a href="#SuperimposedSystem.llr"><code>SuperimposedSystem.llr</code></a> evaluates.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SuperimposedPilots"><code>SuperimposedPilots</code></a></td><td>class · Pilot grid (n_sc, n_symbols) (random QPSK from seed) and the pilot share alpha.</td></tr>
+<tr><td><a href="#GridReceiver"><code>GridReceiver</code></a></td><td>class · Residual CNN: received grid (B, n_rx, n_sc, n_symbols) -&gt; LLRs (B, n_sc, n_symbols, q).</td></tr>
+<tr><td><a href="#SuperimposedSystem"><code>SuperimposedSystem</code></a></td><td>class · Bits -&gt; QAM -&gt; superimposed pilots -&gt; TDL channel + noise -&gt; neural receiver -&gt; LLRs.</td></tr>
+<tr><td><a href="#bmd_rate"><code>bmd_rate</code></a></td><td>Bit-metric decoding rate 1 - mean BCE / ln 2 (bits per bit) of LLRs ln P0/P1.</td></tr>
+<tr><td><a href="#train_superimposed"><code>train_superimposed</code></a></td><td>Adam on -bmd_rate with Eb/N0 drawn uniformly in ebno_db (and speeds from speeds_kmh, a (low, high) range, if given). Returns the history [(step, rate)].</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SuperimposedPilots" class="api-h"><span class="k">class</span>SuperimposedPilots</h2>
+<div class="api-sig"><b>SuperimposedPilots</b>(
+    n_sc: int,
+    n_symbols: int = 14,
+    alpha: float = 0.2,
+    trainable: bool = True,
+    seed: int = 1
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/superimposed.py#L38">source</a></p>
+<p>Pilot grid <code>(n_sc, n_symbols)</code> (random QPSK from <code>seed</code>) and the pilot share <code>alpha</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SuperimposedPilots.alpha"><span class="k">property</span>alpha</h3>
+
+<h3 class="api-m" id="SuperimposedPilots.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(xd)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="GridReceiver" class="api-h"><span class="k">class</span>GridReceiver</h2>
+<div class="api-sig"><b>GridReceiver</b>(
+    n_rx: int,
+    q: int,
+    channels: int = 64,
+    dilations=((1, 1), (2, 1), (4, 2), (8, 2), (1, 1))
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/superimposed.py#L75">source</a></p>
+<p>Residual CNN: received grid <code>(B, n_rx, n_sc, n_symbols)</code> -&gt; LLRs <code>(B, n_sc, n_symbols, q)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="GridReceiver.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, known, n0)</div>
+<p><code>y</code> (B, R, K, S) complex, <code>known</code> = sqrt(alpha) pilots (K, S), <code>n0</code> (B,).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SuperimposedSystem" class="api-h"><span class="k">class</span>SuperimposedSystem</h2>
+<div class="api-sig"><b>SuperimposedSystem</b>(
+    n_rb: int = 6,
+    scs_khz: float = 30.0,
+    n_rx: int = 2,
+    scheme: str = 'qpsk',
+    model: str = 'C',
+    delay_spread: float = 3e-07,
+    speed_kmh: float = 30.0,
+    fc: float = 4000000000.0,
+    alpha: float = 0.2,
+    trainable_alpha: bool = True,
+    channels: int = 64
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/superimposed.py#L96">source</a></p>
+<p>Bits -&gt; QAM -&gt; superimposed pilots -&gt; TDL channel + noise -&gt; neural receiver -&gt; LLRs.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SuperimposedSystem.set_speed">set_speed</h3>
+<div class="api-sig"><b>set_speed</b>(speed_kmh: float)</div>
+
+<h3 class="api-m" id="SuperimposedSystem.sample">sample</h3>
+<div class="api-sig"><b>sample</b>(batch: int, ebno_db, generator=None, rate: float = 1.0)</div>
+<p>Bits <code>(B, K, S, q)</code> and received grid <code>(B, R, K, S)</code> with noise <code>n0</code> (B,).</p>
+<h3 class="api-m" id="SuperimposedSystem.llr">llr</h3>
+<div class="api-sig"><b>llr</b>(y, n0)</div>
+
+<h3 class="api-m" id="SuperimposedSystem.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(batch: int, ebno_db, generator=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="bmd_rate" class="api-h"><span class="k">def</span>bmd_rate</h2>
+<div class="api-sig"><b>bmd_rate</b>(bits, llr) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/superimposed.py#L30">source</a></p>
+<p>Bit-metric decoding rate <code>1 - mean BCE / ln 2</code> (bits per bit) of LLRs <code>ln P0/P1</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="train_superimposed" class="api-h"><span class="k">def</span>train_superimposed</h2>
+<div class="api-sig"><b>train_superimposed</b>(
+    system: SuperimposedSystem,
+    steps: int = 2000,
+    batch: int = 32,
+    ebno_db=(0.0, 12.0),
+    lr: float = 0.001,
+    speeds_kmh=None,
+    seed: int = 0,
+    log_every: int = 100,
+    callback=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/superimposed.py#L142">source</a></p>
+<p>Adam on <code>-bmd_rate</code> with Eb/N0 drawn uniformly in <code>ebno_db</code> (and speeds from <code>speeds_kmh</code>, a (low, high) range, if given). Returns the history <code>[(step, rate)]</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

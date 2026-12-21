@@ -1,0 +1,124 @@
+<p class="crumb-mod"><code>from propagon.link import optical</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py">propagon/link/optical.py</a></p>
+<p>Optical fibre channel (Link 3.4).</p>
+<p>The generalised nonlinear Schroedinger equation for the field <code>E(t, z)</code> in sqrt(W),</p>
+<blockquote><p>dE/dz = -alpha/2 E + j beta_2/2 d^2E/dt^2 - j gamma |E|^2 E (+ noise),</p></blockquote>
+<p>or, with <code>manakov=True</code>, the Manakov equation for two polarisations on axis <code>-2</code> (nonlinearity <code>8/9 gamma ||E||^2</code>), solved with the symmetric split-step Fourier method:</p>
+<ul><li><a href="#SSFM"><code>SSFM</code></a> - attenuation, chromatic dispersion, Kerr nonlinearity, ideal distributed Raman amplification with its noise, fixed or adaptive (nonlinear phase) step widths, and an optional Hamming window at the edges of the time window;</li><li><a href="#EDFA"><code>EDFA</code></a> - lumped erbium-doped fibre amplifier with gain <code>g</code> and noise figure <code>f</code> (amplified spontaneous emission, per polarisation when <code>dual_polarization=True</code>);</li><li><a href="#link"><code>link</code></a> - spans of fibre, each followed by an EDFA that makes up its loss;</li><li><a href="#cd_compensate"><code>cd_compensate</code></a> - linear chromatic-dispersion equaliser, <a href="#dbp"><code>dbp</code></a> - digital back-propagation (the SSFM with the signs of dispersion and nonlinearity reversed);</li><li>unit helpers <a href="#alpha_from_db"><code>alpha_from_db</code></a>, <a href="#beta2_from_dispersion"><code>beta2_from_dispersion</code></a>, <a href="#time_frequency"><code>time_frequency</code></a>.</li></ul>
+<p>Units follow a normalisation: times in <code>t_norm</code> seconds (default 1 ps) and lengths in km, so <code>alpha</code> is in 1/km, <code>beta_2</code> in ps^2/km and <code>gamma</code> in 1/(W km). The discrete Fourier transform convention is <code>X(f) = sum x(t) exp(-j 2 pi f t)</code>.</p>
+<p>Example:</p>
+<pre><code class="language-python">from propagon.link import optical as O
+span = O.SSFM(alpha=0.046, beta_2=-21.67, gamma=1.27, length=80, n_ssfm=200,
+              sample_duration=1.0)               # 80 km of standard single-mode fibre
+amp = O.EDFA(g=np.exp(0.046 * 80), f=10 ** 0.5, dt=1e-12)
+y = O.link(x, [span], [amp], n_spans=10, rng=0)  # 800 km</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SSFM"><code>SSFM</code></a></td><td>class · Split-step Fourier fibre model (see the module docstring for units).</td></tr>
+<tr><td><a href="#EDFA"><code>EDFA</code></a></td><td>class · Erbium-doped fibre amplifier: y = sqrt(g) x + n with ASE noise of power 2 n_sp (g - 1) h f_c / dt (halved per polarisation with dual_polarization), where n_sp = f / 2 * g / (g - 1); g and f linear, dt the sample time in …</td></tr>
+<tr><td><a href="#alpha_from_db"><code>alpha_from_db</code></a></td><td>Field-power attenuation coefficient (1/km) from a loss in dB/km (0.2 dB/km -&gt; 0.046).</td></tr>
+<tr><td><a href="#beta2_from_dispersion"><code>beta2_from_dispersion</code></a></td><td>Group-velocity dispersion beta_2 (ps^2/km) from the dispersion parameter D (ps/(nm km)): beta_2 = -D lambda^2 / (2 pi c) (17 ps/(nm km) at 1550 nm -&gt; -21.7 ps^2/km).</td></tr>
+<tr><td><a href="#time_frequency"><code>time_frequency</code></a></td><td>(t, f): times (k - n // 2) dt and the DFT frequencies in FFT order (1/dt units).</td></tr>
+<tr><td><a href="#link"><code>link</code></a></td><td>n_spans repetitions of every fibre followed by its amplifier (None for none).</td></tr>
+<tr><td><a href="#cd_compensate"><code>cd_compensate</code></a></td><td>Undo the chromatic dispersion of length of fibre with beta_2 (frequency domain).</td></tr>
+<tr><td><a href="#dbp"><code>dbp</code></a></td><td>Digital back-propagation through n_spans spans of fibre (each preceded, going backwards, by undoing an amplifier of power gain gain, default the span loss): the SSFM run with -beta_2, -gamma and gain instead of loss, …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SSFM" class="api-h"><span class="k">class</span>SSFM</h2>
+<div class="api-sig"><b>SSFM</b>(
+    alpha: float = 0.046,
+    beta_2: float = -21.67,
+    f_c: float = 193550000000000.0,
+    gamma: float = 1.27,
+    half_window_length: int = 0,
+    length: float = 80.0,
+    n_ssfm=1,
+    n_sp: float = 1.0,
+    sample_duration: float = 1.0,
+    t_norm: float = 1e-12,
+    amplification: bool = False,
+    attenuation: bool = True,
+    dispersion: bool = True,
+    manakov: bool = False,
+    nonlinearity: bool = True,
+    phase_inc: float = 0.0001
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L68">source</a></p>
+<p>Split-step Fourier fibre model (see the module docstring for units).</p>
+<p><code>n_ssfm</code> steps of width <code>length / n_ssfm</code> (symmetric: half a linear step, then nonlinear-linear pairs, ending with half a linear step), or <code>n_ssfm="adaptive"</code> with steps that keep the peak nonlinear phase rotation below <code>phase_inc</code> rad. <code>amplification=True</code> adds ideal distributed Raman amplification (transparent fibre) with spontaneous emission factor <code>n_sp</code> and its noise. <code>half_window_length</code> &gt; 0 tapers the edges of the time window with a Hamming window in every step.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SSFM.raman_noise_power"><span class="k">property</span>raman_noise_power</h3>
+<p>Noise power (W) over the whole fibre in the simulation bandwidth 1 / (dt t_norm).</p>
+<h3 class="api-m" id="SSFM.__call__">__call__</h3>
+<div class="api-sig"><b>__call__</b>(x, rng=None) -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EDFA" class="api-h"><span class="k">class</span>EDFA</h2>
+<div class="api-sig"><b>EDFA</b>(
+    g: float = 4.0,
+    f: float = 7.0,
+    f_c: float = 193550000000000.0,
+    dt: float = 1e-12,
+    dual_polarization: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L141">source</a></p>
+<p>Erbium-doped fibre amplifier: <code>y = sqrt(g) x + n</code> with ASE noise of power <code>2 n_sp (g - 1) h f_c / dt</code> (halved per polarisation with <code>dual_polarization</code>), where <code>n_sp = f / 2 * g / (g - 1)</code>; <code>g</code> and <code>f</code> linear, <code>dt</code> the sample time in s.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EDFA.n_sp"><span class="k">property</span>n_sp</h3>
+
+<h3 class="api-m" id="EDFA.noise_power"><span class="k">property</span>noise_power</h3>
+
+<h3 class="api-m" id="EDFA.__call__">__call__</h3>
+<div class="api-sig"><b>__call__</b>(x, rng=None) -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="alpha_from_db" class="api-h"><span class="k">def</span>alpha_from_db</h2>
+<div class="api-sig"><b>alpha_from_db</b>(db_per_km: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L43">source</a></p>
+<p>Field-power attenuation coefficient (1/km) from a loss in dB/km (0.2 dB/km -&gt; 0.046).</p>
+</div>
+<div class="api-obj">
+<h2 id="beta2_from_dispersion" class="api-h"><span class="k">def</span>beta2_from_dispersion</h2>
+<div class="api-sig"><b>beta2_from_dispersion</b>(d_ps_nm_km: float, wavelength_m: float = 1.55e-06) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L48">source</a></p>
+<p>Group-velocity dispersion beta_2 (ps^2/km) from the dispersion parameter D (ps/(nm km)): beta_2 = -D lambda^2 / (2 pi c) (17 ps/(nm km) at 1550 nm -&gt; -21.7 ps^2/km).</p>
+</div>
+<div class="api-obj">
+<h2 id="time_frequency" class="api-h"><span class="k">def</span>time_frequency</h2>
+<div class="api-sig"><b>time_frequency</b>(n: int, dt: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L55">source</a></p>
+<p><code>(t, f)</code>: times <code>(k - n // 2) dt</code> and the DFT frequencies in FFT order (1/dt units).</p>
+</div>
+<div class="api-obj">
+<h2 id="link" class="api-h"><span class="k">def</span>link</h2>
+<div class="api-sig"><b>link</b>(x, fibres, amplifiers, n_spans: int = 1, rng=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L166">source</a></p>
+<p><code>n_spans</code> repetitions of every fibre followed by its amplifier (<code>None</code> for none).</p>
+</div>
+<div class="api-obj">
+<h2 id="cd_compensate" class="api-h"><span class="k">def</span>cd_compensate</h2>
+<div class="api-sig"><b>cd_compensate</b>(
+    x,
+    beta_2: float,
+    length: float,
+    sample_duration: float = 1.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L177">source</a></p>
+<p>Undo the chromatic dispersion of <code>length</code> of fibre with <code>beta_2</code> (frequency domain).</p>
+</div>
+<div class="api-obj">
+<h2 id="dbp" class="api-h"><span class="k">def</span>dbp</h2>
+<div class="api-sig"><b>dbp</b>(
+    x,
+    fibre: SSFM,
+    n_spans: int = 1,
+    gain: float | None = None,
+    steps_per_span: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py#L184">source</a></p>
+<p>Digital back-propagation through <code>n_spans</code> spans of <code>fibre</code> (each preceded, going backwards, by undoing an amplifier of power gain <code>gain</code>, default the span loss): the SSFM run with <code>-beta_2</code>, <code>-gamma</code> and gain instead of loss, noise-free.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>

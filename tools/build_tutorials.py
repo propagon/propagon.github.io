@@ -102,6 +102,8 @@ TUTORIALS = [
     ("link-3-0", "link", "3.0", "Satellite and RIS links", ["examples/link/14_ntn.py", "examples/link/15_ris.py"], "link-ntn", "link/#nt"),
     ("link-3-1", "link", "3.1", "The PyTorch engine", ["examples/link/16_pytorch_engine.py"], "link-pytorch", "link/#pt"),
     ("link-3-2", "link", "3.2", "More codes", ["examples/link/17_codes.py"], "link-codes", "link/#fc"),
+    ("link-3-3", "link", "3.3", "Iterative receivers", ["examples/link/18_iterative.py"], "link-iterative", "link/#ir"),
+    ("link-3-4", "link", "3.4", "End-to-end learning and other channels", ["examples/link/19_e2e.py"], "link-e2e", "link/#ee"),
     ("system-0-1", "system", "0.1", "Layouts", ["examples/system/01_layouts.py"], "system-layouts", "system/#layout-demo"),
     ("system-0-2", "system", "0.2", "Users and traffic", ["examples/system/02_users_traffic.py"], "system-traffic", "system/#traffic-demo"),
     ("system-0-3", "system", "0.3", "Scheduling and link adaptation", ["examples/system/03_scheduling.py"], "system-scheduling", "system/#scheduling-demo"),

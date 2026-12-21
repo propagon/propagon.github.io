@@ -59,8 +59,8 @@
         <tr><td>Link 3.0</td><td>RIS and NTN links</td><td><span class="pill done">Done · Link 3.0</span></td><td>All 32 PUSCH requirements of a satellite access node (TS 38.108 clause 8.2: HARQ, repetition type A, DM-RS bundling on the NTN-TDL channels) with the 8 reference channels recomputed; DM-RS bundling with frequency-offset estimation; the satellite pass, the UE's Doppler and timing pre-compensation and the HARQ processes a round trip needs. RIS-assisted links over the band: configuration with continuous or b-bit phases, cascaded-channel training (DFT, Hadamard, on/off, tiles), beam sweeps and the surface retrained in the loop for a moving user</td><td><a href="#nt" style="text-decoration:underline">Satellite</a> · <a href="#ri" style="text-decoration:underline">RIS</a></td></tr>
         <tr><td>Link 3.1</td><td>PyTorch engine</td><td><span class="pill done">Done · Link 3.1</span></td><td>The core link blocks batched on the GPU and differentiable with the NumPy blocks' interface and results: mapping, OFDM, channels with TDL fading drawn on the device, detectors, pilot estimation, CRCs, LDPC (layered and flooding decoders with trainable min-sum factors), the DL-SCH chain, polar SCL; a batched coded-link simulator and a link that trains end to end. Bit-exact with Sionna PHY's LDPC encoder and the same error rates from its decoder</td><td><a href="#pt" style="text-decoration:underline">Demo</a></td></tr>
         <tr><td>Link 3.2</td><td>More codes</td><td><span class="pill done">Done · Link 3.2</span></td><td>Convolutional codes (any rate 1/n polynomials, RSC, the LTE tail-biting code) with Viterbi and BCJR decoding; the LTE turbo code with its QPP interleaver and circular-buffer rate matching; BCH, Golay, Reed-Muller, Hamming and regular LDPC codes with ordered-statistics and ML decoding; belief propagation for any parity-check matrix with weights trained in PyTorch; polar belief propagation; EXIT charts. Bit-exact with Sionna PHY's convolutional and turbo encoders and the same decisions from its Viterbi, BCJR, turbo, OSD and BP decoders</td><td><a href="#fc" style="text-decoration:underline">Demo</a></td></tr>
-        <tr><td>Link 3.3</td><td>Iterative receivers</td><td><span class="pill plan">Next</span></td><td>Expectation-propagation and MMSE-PIC detection, iterative detection and decoding, superimposed pilots and time-frequency interpolating channel estimators</td><td></td></tr>
-        <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td><span class="pill plan">Planned</span></td><td>Trainable constellations and autoencoders, raised-cosine and root-raised-cosine pulse shaping, windows and resampling, discrete channels and optical fibre</td><td></td></tr>
+        <tr><td>Link 3.3</td><td>Iterative receivers</td><td><span class="pill done">Done · Link 3.3</span></td><td>Expectation-propagation and soft-input soft-output MMSE-PIC detection, ML with priors, iterative detection and decoding with a non-resetting 5G LDPC decoder, pilot interpolation for any grid (nearest, linear, time-averaged, LMMSE over frequency, time and antennas), superimposed pilots with a classical receiver and, in PyTorch, a learned power map with a neural receiver. The same LLRs as Sionna PHY's EP, MMSE-PIC and ML detectors and the same estimates from its interpolators</td><td><a href="#ir" style="text-decoration:underline">Demo</a></td></tr>
+        <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td><span class="pill done">Done · Link 3.4</span></td><td>Constellations of any shape (QAM, PAM, PSK, APSK, custom) with demapping under priors and shaping, trained in PyTorch by geometric shaping, probabilistic shaping or without a channel model; raised-cosine, root-raised-cosine and sinc pulses with windows, matched filtering, resampling, PSD and ACLR, trainable taps; binary symmetric, Z, erasure and memoryless channels with LLRs and capacities, differentiable; the optical fibre by the split-step Fourier method (dispersion, Kerr nonlinearity, Manakov, Raman), EDFAs, dispersion compensation and digital back-propagation, learned with few steps per span</td><td><a href="#ee" style="text-decoration:underline">Demo</a></td></tr>
       </tbody></table></div>
   </section>
 
@@ -712,7 +712,71 @@
     <div class="status" style="overflow-x:auto;margin-top:16px" id="fc-tab"></div>
   </section>
 
-  <section class="demo" id="docs" data-redirects="{&quot;use-coding&quot;: &quot;../docs/link-coding/&quot;, &quot;use-rs&quot;: &quot;../docs/link-reference-signals/&quot;, &quot;use-rx&quot;: &quot;../docs/link-receivers/&quot;, &quot;use-val&quot;: &quot;../docs/link-validation/&quot;, &quot;use-pc&quot;: &quot;../docs/link-precoding/&quot;, &quot;use-bm&quot;: &quot;../docs/link-beams/&quot;, &quot;use-la&quot;: &quot;../docs/link-adaptation/&quot;, &quot;use-hw&quot;: &quot;../docs/link-impairments/&quot;, &quot;use-ab&quot;: &quot;../docs/link-abstraction/&quot;, &quot;use-wf&quot;: &quot;../docs/link-waveforms/&quot;, &quot;use-sn&quot;: &quot;../docs/link-sensing/&quot;, &quot;use-nx&quot;: &quot;../docs/link-neural/&quot;, &quot;use-nt&quot;: &quot;../docs/link-ntn/&quot;, &quot;use-ri&quot;: &quot;../docs/link-ris/&quot;, &quot;use-pt&quot;: &quot;../docs/link-pytorch/&quot;, &quot;use-fc&quot;: &quot;../docs/link-codes/&quot;}">
+  <section class="demo" id="ir">
+    <div class="demo-head"><div><span class="cap">Matching Sionna · Iterative receivers · Link 3.3</span><h2 style="margin-top:8px">EP, MMSE-PIC, IDD and better pilots</h2>
+      <p>Link 3.3 adds the receivers that pass soft information back and forth: expectation propagation (EP) and soft-input soft-output MMSE with parallel interference cancellation (MMSE-PIC) for MIMO detection, iterative detection and decoding (IDD) with a 5G LDPC decoder that keeps its state between passes, channel interpolation from any pilot grid (nearest, linear, time-averaged, LMMSE over frequency, time and antennas) and superimposed pilots that ride on top of the data. The first four views run live in your browser on the real <code>propagon.link</code> code; the trained superimposed pilots and the comparison with Sionna were computed with PyTorch. Choose what to see:
+      <ul>
+        <li><b>MIMO detectors:</b> 4 streams of 16-QAM into 4 or 8 antennas, uncoded bit error rate of LMMSE, MMSE-PIC, EP and K-best.</li>
+        <li><b>IDD:</b> 4 users, rate 1/2 LDPC, block error rate of one-shot LMMSE and EP against 2 and 3 detector-decoder passes.</li>
+        <li><b>Pilot interpolation:</b> estimation error of each interpolator on a TDL-C channel at the speed you pick, and where the errors sit on the grid.</li>
+        <li><b>Superimposed pilots:</b> pilots added to every data symbol against two pilot symbols per slot, with classical receivers, as achievable rate.</li>
+        <li><b>Learned superimposed pilots:</b> a pilot power map and a neural receiver trained together with the PyTorch engine.</li>
+        <li><b>Against Sionna:</b> the same inputs through Sionna PHY and Propagon.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Show<select id="ir-what"><option value="detect" selected>MIMO detectors</option><option value="idd">IDD</option><option value="interp">Pilot interpolation</option><option value="sip">Superimposed pilots</option><option value="neural">Learned superimposed pilots</option><option value="sionna">Against Sionna</option></select></label>
+      <label data-ir="detect idd">Receive antennas<select id="ir-ant"><option value="4" selected>4</option><option value="8">8</option><option value="16">16</option></select></label>
+      <label data-ir="interp sip">Speed (km/h)<input id="ir-v" type="number" value="30" min="0" max="500" step="10"></label>
+      <label data-ir="sip">Pilot share of the energy<input id="ir-a" type="number" value="0.15" min="0.02" max="0.6" step="0.01"></label>
+      <label data-ir="detect">Vectors per point<input id="ir-n" type="number" value="2000" min="200" max="20000" step="200"></label>
+      <label data-ir="idd">Slots per point<input id="ir-b" type="number" value="8" min="4" max="200" step="4"></label>
+      <label data-ir="detect idd interp sip">Seed<input id="ir-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="ir-run">Run</button>
+    </div>
+    <div class="kpis" id="ir-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ir-t1">Bit error rate</h4><div id="ir-c1"></div></div>
+      <div class="card"><h4 id="ir-t2">Run time</h4><div id="ir-c2"></div></div>
+    </div>
+    <p class="tick" id="ir-note" style="margin-top:12px"></p>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="ir-tab"></div>
+  </section>
+
+  <section class="demo" id="ee">
+    <div class="demo-head"><div><span class="cap">Matching Sionna · End-to-end learning and other channels · Link 3.4</span><h2 style="margin-top:8px">Learned constellations, pulses, fibre</h2>
+      <p>Link 3.4 completes the match with Sionna PHY: pulse shaping with raised-cosine and root-raised-cosine filters, windows and resampling, the binary channels used in coding theory, the optical fibre with its amplifiers, and constellations of any shape, trained end to end with the PyTorch engine. The first four views run live in your browser on the real <code>propagon.link</code> code; the trained results and the comparison with Sionna were computed with PyTorch. Choose what to see:
+      <ul>
+        <li><b>Pulse shaping:</b> the eye after the transmit (and matched) filter, the spectrum with and without a window, the leakage and the residual ISI.</li>
+        <li><b>Binary channels:</b> a rate-1/2 5G LDPC code over the binary symmetric, Z and erasure channels against the capacity limit.</li>
+        <li><b>Fibre:</b> 16-QAM at 32 GBd over spans of 80 km with amplifiers: dispersion compensation against digital back-propagation, over launch power.</li>
+        <li><b>Constellations:</b> mutual information and the bit-metric decoding rate of PSK, QAM and APSK on noise.</li>
+        <li><b>Learned constellations:</b> geometric shaping, probabilistic shaping, and a transmitter trained without a channel model.</li>
+        <li><b>Learned fibre receiver:</b> digital back-propagation with one or two steps per span whose parameters were trained.</li>
+        <li><b>Against Sionna:</b> the same inputs through Sionna PHY and Propagon.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Show<select id="ee-what"><option value="pulse" selected>Pulse shaping</option><option value="discrete">Binary channels</option><option value="fibre">Fibre</option><option value="const">Constellations</option><option value="learned">Learned constellations</option><option value="dbp">Learned fibre receiver</option><option value="sionna">Against Sionna</option></select></label>
+      <label data-ee="pulse">Pulse<select id="ee-kind"><option value="rrc" selected>Root raised cosine</option><option value="rc">Raised cosine</option><option value="sinc">Sinc</option></select></label>
+      <label data-ee="pulse">Roll-off<input id="ee-beta" type="number" value="0.22" min="0" max="1" step="0.01"></label>
+      <label data-ee="pulse">Span (symbols)<input id="ee-span" type="number" value="8" min="2" max="64" step="2"></label>
+      <label data-ee="pulse">Samples per symbol<input id="ee-sps" type="number" value="8" min="2" max="16" step="1"></label>
+      <label data-ee="pulse">Window<select id="ee-win"><option value="none" selected>None</option><option value="hann">Hann</option><option value="hamming">Hamming</option><option value="blackman">Blackman</option></select></label>
+      <label data-ee="discrete">Code blocks per point<input id="ee-blocks" type="number" value="24" min="8" max="400" step="8"></label>
+      <label data-ee="fibre">Spans of 80 km<input id="ee-spans" type="number" value="10" min="1" max="40" step="1"></label>
+      <label data-ee="fibre">Back-propagation steps per span<input id="ee-steps" type="number" value="8" min="1" max="40" step="1"></label>
+      <label data-ee="discrete fibre">Seed<input id="ee-seed" type="number" value="1" min="0" step="1"></label>
+      <button class="btn" type="button" id="ee-run">Run</button>
+    </div>
+    <div class="kpis" id="ee-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="ee-t1">Eye diagram</h4><div id="ee-c1"></div></div>
+      <div class="card"><h4 id="ee-t2">Spectrum</h4><div id="ee-c2"></div></div>
+    </div>
+    <p class="tick" id="ee-note" style="margin-top:12px"></p>
+    <div class="status" style="overflow-x:auto;margin-top:16px" id="ee-tab"></div>
+  </section>
+
+  <section class="demo" id="docs" data-redirects="{&quot;use-coding&quot;: &quot;../docs/link-coding/&quot;, &quot;use-rs&quot;: &quot;../docs/link-reference-signals/&quot;, &quot;use-rx&quot;: &quot;../docs/link-receivers/&quot;, &quot;use-val&quot;: &quot;../docs/link-validation/&quot;, &quot;use-pc&quot;: &quot;../docs/link-precoding/&quot;, &quot;use-bm&quot;: &quot;../docs/link-beams/&quot;, &quot;use-la&quot;: &quot;../docs/link-adaptation/&quot;, &quot;use-hw&quot;: &quot;../docs/link-impairments/&quot;, &quot;use-ab&quot;: &quot;../docs/link-abstraction/&quot;, &quot;use-wf&quot;: &quot;../docs/link-waveforms/&quot;, &quot;use-sn&quot;: &quot;../docs/link-sensing/&quot;, &quot;use-nx&quot;: &quot;../docs/link-neural/&quot;, &quot;use-nt&quot;: &quot;../docs/link-ntn/&quot;, &quot;use-ri&quot;: &quot;../docs/link-ris/&quot;, &quot;use-pt&quot;: &quot;../docs/link-pytorch/&quot;, &quot;use-fc&quot;: &quot;../docs/link-codes/&quot;, &quot;use-ir&quot;: &quot;../docs/link-iterative/&quot;, &quot;use-ee&quot;: &quot;../docs/link-e2e/&quot;}">
     <div class="demo-head"><div><span class="cap">Docs</span><h2 style="margin-top:8px">Using Propagon Link</h2>
       <p>The guide to every module, with code, now lives in the <a href="../docs/link/" style="text-decoration:underline">Propagon docs</a>, next to the channel model and the <a href="../docs/api/propagon.link/" style="text-decoration:underline">API reference</a>.</p></div></div>
     <div class="dl-cards">
@@ -733,6 +797,8 @@
       <a class="dl-card" href="../docs/link-ris/"><span>Link 3.0</span>RIS-assisted links</a>
       <a class="dl-card" href="../docs/link-pytorch/"><span>Link 3.1</span>PyTorch engine</a>
       <a class="dl-card" href="../docs/link-codes/"><span>Link 3.2</span>More codes</a>
+      <a class="dl-card" href="../docs/link-iterative/"><span>Link 3.3</span>Iterative receivers</a>
+      <a class="dl-card" href="../docs/link-e2e/"><span>Link 3.4</span>End-to-end learning and other channels</a>
     </div>
   </section>
 </div>
