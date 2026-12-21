@@ -1295,3 +1295,144 @@ def ns3_export(per_cell=10, shadowing=True, realizations=10, seed=1):
                cdf=_f(np.percentile(p, np.arange(0, 101, 2)), 2))
     out["ms"] = round((time.time() - t0) * 1e3)
     return _finite(out)
+
+
+# --------------------------------------------------------------------------- #
+# System 3.1: ray-traced networks and the batched (GPU) loop
+# --------------------------------------------------------------------------- #
+
+def _rt_city(blocks, sites, seed):
+    """A Manhattan grid and tri-sector sites on its street crossings."""
+    import propagon as pg
+    from propagon.antenna import AntennaArray
+    from propagon.coverage import Site
+    n = 4 if int(blocks) <= 4 else 6
+    sc = pg.city_grid(n, n, seed=int(seed))
+    pitch = 80.0                                                  # 60 m blocks, 20 m streets
+    cross = (np.arange(n - 1) - (n - 2) / 2) * pitch               # street centre lines
+    if int(sites) == 1:
+        xy = [(cross[len(cross) // 2], cross[len(cross) // 2])]
+    else:
+        lo, hi = cross[0] if n == 4 else cross[1], cross[-1] if n == 4 else cross[-2]
+        xy = [(lo, lo), (hi, lo), ((lo + hi) / 2, hi)]
+    ant = AntennaArray(2, 2, "X", "3gpp")
+    S = []
+    for k, (x, y) in enumerate(xy):
+        S += Site.tri_sector((float(x), float(y), 30.0), 40.0, ant, downtilt_deg=10, name=f"site{k + 1}")
+    return sc, S, [tuple(map(float, p)) for p in xy]
+
+
+def rt_network(blocks=4, sites=3, users=30, power="equal", slots=150, seed=1):
+    """A ray-traced city network through the System loop: users on the
+    streets, every site traced to every user, the batched downlink loop on
+    the traced channels, and the same sites with the stochastic TR 38.901 UMi
+    channel for comparison; plus the network's SINR map."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    import propagon as pg
+    from propagon.radiomap import MapSurface
+    from propagon.system.batched import BatchedSimulation
+    from propagon.system.rtnet import RTNetworkChannel, network_map, rt_link_budget, rt_users
+    users = int(max(6, min(int(users), 60)))
+    slots = int(max(50, min(int(slots), 300)))
+    sc, S, xy = _rt_city(blocks, sites, seed)
+    net = ps.Network.from_sites(S, fc=3.5e9, bandwidth=20e6, scenario="UMi")
+    ues = rt_users(sc, n=users, seed=int(seed) + 7, min_distance_to=[(x, y, 0) for x, y in xy], min_distance=15)
+    rt = pg.RayTracer(sc, max_depth=2, diffraction=True)
+    t1 = time.time()
+    lb = rt_link_budget(net, ues, tracer=rt, seed=int(seed))
+    t_trace = time.time() - t1
+    nl = min(6, net.n_cells)
+    ch = RTNetworkChannel(lb, n_sites=min(3, len(xy)))
+    t1 = time.time()
+    r = BatchedSimulation([lb], channels=[ch], n_slots=slots, power_control=power, record=True,
+                          sim_kw=dict(n_links=nl)).run()
+    t_sim = time.time() - t1
+    s_rt = r.results()[0].summary()
+    lb38 = ps.link_budget(net, ues, seed=int(seed))
+    s38r = ps.SystemSimulation(lb38, n_slots=slots, n_links=nl, seed=int(seed)).run()
+    s38 = s38r.summary()
+    # SINR map on a coarse grid
+    half = 4 * 80 / 2 if int(blocks) <= 4 else 6 * 80 / 2
+    step = 16.0
+    xs = np.arange(-half + step / 2, half, step)
+    X, Y = np.meshgrid(xs, xs)
+    P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, 1.5)]
+    surf = MapSurface(P, np.tile([0.0, 0.0, 1.0], (len(P), 1)), np.full(len(P), step * step), sc.inside(P) < 0,
+                      kind="grid", shape=X.shape, u=xs, v=xs)
+    nm = network_map(net, surf, tracer=rt)
+    tp_rt = r.delivered_bits[0] / (slots * r.slot_s) / 1e6
+    tp_38 = s38r.throughput_bps() / 1e6
+    tr = r.trace
+    busiest = int(np.argmax(np.bincount(lb.serving, minlength=net.n_cells)))
+    g = tr["grid"][:, 0, busiest]                                          # (T, K)
+    own = np.unique(g[g >= 0])
+    gi = np.full(g.shape, np.nan)
+    for i, u in enumerate(own):
+        gi[g == u] = i
+    eff = tr["eff_db"][:, 0]
+    mcs = tr["mcs"][:, 0]
+    ok = np.isfinite(eff) & (mcs >= 0)
+    sub = np.flatnonzero(ok.ravel())[:: max(1, int(ok.sum() // 600))]
+    out = dict(version=propagon.__version__, system_version=ps.__version__, n_cells=net.n_cells, users=users,
+               slots=slots, power=power, trace_s=round(t_trace, 2), sim_s=round(t_sim, 2),
+               rt=dict(cell=s_rt["cell_throughput_mbps"], p5=s_rt["user_throughput_mbps"]["p5"],
+                       mean=s_rt["user_throughput_mbps"]["mean"], bler=s_rt["initial_bler"], mcs=s_rt["mean_mcs"]),
+               umi=dict(cell=s38["cell_throughput_mbps"], p5=s38["user_throughput_mbps"]["p5"],
+                        mean=s38["user_throughput_mbps"]["mean"], bler=s38["initial_bler"], mcs=s38["mean_mcs"]),
+               los=round(float(lb.los[np.arange(users), lb.serving].mean()), 3),
+               cdf_rt=dict(zip(("x", "y"), _cdf(tp_rt, 40))), cdf_umi=dict(zip(("x", "y"), _cdf(tp_38, 40))),
+               map=dict(x=_f(xs, 1), y=_f(xs, 1), z=[_f(row, 1) for row in nm.grid(nm.sinr_db)],
+                        summary={k: v for k, v in nm.summary().items() if k != "cells_serving"}),
+               buildings=[[_f(np.r_[b.footprint[:, 0], b.footprint[0, 0]], 1),
+                           _f(np.r_[b.footprint[:, 1], b.footprint[0, 1]], 1)] for b in sc.buildings],
+               users_xy=dict(x=_f(ues.position[:, 0], 1), y=_f(ues.position[:, 1], 1),
+                             cell=[int(c) for c in lb.serving]),
+               sites=dict(x=[p[0] for p in xy], y=[p[1] for p in xy]),
+               la=dict(x=_f(eff.ravel()[sub], 2), y=[int(v) for v in mcs.ravel()[sub]]),
+               grid=dict(z=[[None if not np.isfinite(v) else int(v) for v in row] for row in gi.T],
+                         cell=busiest, n_users=int(len(own))))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
+def batched_check(drops=2, ues_per_cell=2, slots=60, seed=1):
+    """The batched loop against the reference loop on the same drops of a
+    21-cell urban micro network: per-drop statistics, per-user throughput of
+    both, and the time each takes."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon.system.batched import BatchedSimulation
+    drops = int(max(1, min(int(drops), 4)))
+    per = int(max(1, min(int(ues_per_cell), 4)))
+    slots = int(max(20, min(int(slots), 200)))
+    net = ps.Network.hexagonal(isd=200.0, n_rings=1, sectors=3, h_bs=10.0, scenario="UMi", fc=3.5e9,
+                               bandwidth=20e6, power_dbm=44.0)
+    lbs = [ps.link_budget(net, net.drop_ues(per_cell=per, seed=int(seed) + d), seed=int(seed) + d)
+           for d in range(drops)]
+    t1 = time.time()
+    bs = BatchedSimulation(lbs, n_slots=slots)
+    r = bs.run()
+    t_b = time.time() - t1
+    ref, t_ref = [], 0.0
+    for d, lb in enumerate(lbs):
+        t1 = time.time()
+        ref.append(ps.SystemSimulation(lb, n_slots=slots, seed=bs.sims[d].seed).run())
+        t_ref += time.time() - t1
+    rows = []
+    for d in range(drops):
+        a, c = r.results()[d].summary(), ref[d].summary()
+        rows.append(dict(drop=d + 1, cell_b=a["cell_throughput_mbps"], cell_r=c["cell_throughput_mbps"],
+                         p5_b=a["user_throughput_mbps"]["p5"], p5_r=c["user_throughput_mbps"]["p5"],
+                         bler_b=a["initial_bler"], bler_r=c["initial_bler"],
+                         corr=round(float(np.corrcoef(r.delivered_bits[d], ref[d].delivered_bits)[0, 1]), 4)))
+    dur = slots * r.slot_s
+    xb = np.concatenate([r.delivered_bits[d] for d in range(drops)]) / dur / 1e6
+    xr = np.concatenate([x.delivered_bits for x in ref]) / dur / 1e6
+    out = dict(version=propagon.__version__, system_version=ps.__version__, drops=drops,
+               users=int(r.delivered_bits.shape[1]), cells=net.n_cells, slots=slots, rows=rows,
+               t_batched=round(t_b, 2), t_loop=round(r.timing["loop_s"], 2), t_setup=round(r.timing["setup_s"], 2),
+               t_reference=round(t_ref, 2), scatter=dict(x=_f(xr, 2), y=_f(xb, 2)),
+               cdf_b=dict(zip(("x", "y"), _cdf(xb, 40))), cdf_r=dict(zip(("x", "y"), _cdf(xr, 40))))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)

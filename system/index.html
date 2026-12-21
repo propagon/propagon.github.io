@@ -32,7 +32,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">New product · Propagon System <span id="sys-ver">2.0</span></span>
+  <span class="cap">New product · Propagon System <span id="sys-ver">3.1</span></span>
   <h1 style="margin-top:12px">Propagon System</h1>
   <p class="lead">The open-source system-level simulator built on Propagon channels: networks of many cells and users, with the layouts, SINR, throughput and KPIs that 3GPP and ITU-R evaluations use. It has its own version line and ships inside the <code>propagon</code> package as <code>propagon.system</code>. Like everything on this site, the demos below run the real Python package in your browser.</p>
 
@@ -56,6 +56,13 @@
       <tr><td><a href="#ntn-isac" style="text-decoration:underline">NTN and ISAC networks</a></td><td><span class="pill done">Done · System 2.0</span></td><td>Drone detection by gNB monostatic sensing across a macro network, with one, 9 or 21 TRPs fusing their reports: the Rel-20 sensing study TR 38.765 rebuilt against every company's result (21 sources), 18 of 24 values inside their range. One satellite serving 19 beams with the round trip in channel reports and HARQ: the TR 38.821 system-level evaluation against Huawei and Nomor, 34 of 48 values within a factor of 1.5. HAPS cells are not included.</td></tr>
     </tbody></table></div>
   <p style="color:var(--mute);margin-top:12px">System 2.0 is complete; it shipped module by module as System 1.1 to 2.0.</p>
+  <h2 style="margin-top:56px" id="status31">System 3.1 · GPU and ray-traced networks</h2>
+  <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+    <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#gpu-rt" style="text-decoration:underline">GPU and ray-traced networks</a></td><td><span class="pill done">Done · System 3.1</span></td><td>The whole downlink slot loop (scheduling, HARQ, link adaptation, the link abstraction) batched over many drops in NumPy or PyTorch on a CPU or GPU, matching the one-drop reference loop to 0.3 % in cell throughput and up to 7 times faster on a CPU. Networks driven by Propagon's ray tracer: ray-traced link budgets, channels and SINR maps, mobile users with re-tracing as they move, proportional-fair power control and site placement by gradients through the ray tracer. Checked against NVIDIA Sionna SYS on the same scene and the same SINR traces. Phase 1 of the roadmap.</td></tr>
+    </tbody></table></div>
+
   <h2 style="margin-top:56px" id="status3">System 3.0 · 6G network digital twin</h2>
   <div class="status" style="overflow-x:auto;margin-top:16px"><table>
     <thead><tr><th>Module</th><th>Status</th><th>What it covers</th></tr></thead>
@@ -636,6 +643,37 @@ cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))</code></pre>
       <p><b>ns-3.</b> <code>export_network</code> writes a network's cells, users and radio configuration as a plain-text scenario, and <code>write_program</code> the program for ns-3.49 with 5G-LENA v5.3 that builds the same network on ns-3's own TR 38.901 channel, attaches the users, runs full-buffer downlink traffic and writes every user's SINR and throughput. On a 21-sector urban macro network at 3.5 GHz with 210 users per run, ns-3 and Propagon agree within 1 dB from the 5th to the 75th percentile of the downlink SINR, with and without shadow fading. Above it ns-3 is 3 to 6 dB higher, because it draws the LOS state and shadow fading of every sector on its own, where TR 38.901 and Propagon draw them per site. On the way, Propagon found an ns-3 bug: the TR 38.901 path loss model draws a new shadow fading value on a link's second evaluation, so 5G-LENA's initial access chose cells by shadow fading that the rest of the run never sees, and the 5th percentile SINR came out at −19.6 dB instead of −1.4 dB. The exported program works around it.</p>
       <p><b>Known limits.</b> 8-port UEs and more than 16 layers did not fit in the 15 GB of the build machine. The IMT-2020 method stands in for the unpublished IMT-2030 guideline. The ns-3 export covers one panel per cell, single-panel UEs, one carrier and downlink full buffer, and ns-3's throughput is reported but not compared.</p>
       <p>Examples: <code>examples/system/15_imt2030.py</code> (about 25 minutes, 10 GB) and <code>examples/system/16_ns3.py</code> (with an ns-3 build, about 20 minutes). Tests: <code>tests/test_system_imt2030.py</code>.</p>
+      <h2 id="gpu-rt">GPU and ray-traced networks (System 3.1)</h2>
+<pre><code>import propagon as pg
+from propagon.system import (BatchedSimulation, RTNetworkChannel, rt_link_budget, rt_users,
+                             rt_trajectory, network_map, optimize_sites)
+
+# many drops at once, NumPy or PyTorch (CPU or GPU)
+r = BatchedSimulation(lbs, n_slots=400, backend="torch", device="cuda", power_control="fair").run()
+
+# a network on ray-traced channels
+scene = pg.city_grid(6, 6, seed=3)
+ues = rt_users(scene, n=90, seed=1)
+lb = rt_link_budget(net, ues, scene=scene)                # coupling and paths from the ray tracer
+r = BatchedSimulation([lb], channels=[RTNetworkChannel(lb)], n_slots=400).run()
+
+traj = rt_trajectory(net, start, velocity=v, n_slots=2000, scene=scene, retrace_every=20)
+r = BatchedSimulation.from_trajectory(traj).run()          # moving users, re-traced as they move
+nm = network_map(net, surface, scene=scene)                # SINR, best server and rate maps
+opt = optimize_sites(pg.DiffTracer(scene, fc=3.5e9), sites, users, fc=3.5e9)   # gradients through the ray tracer</code></pre>
+      <p>System 3.1 closes the system-level part of the roadmap's first phase, matching what NVIDIA Sionna SYS does: a system loop that runs batched on a GPU, and network studies that run straight on ray-traced paths.</p>
+      <p><b>The batched loop.</b> <code>BatchedSimulation</code> runs the downlink slot loop of System 1.0 for many drops at once, as arrays: proportional fair, round robin or max-rate scheduling on resource block groups, delayed CSI, eigen-beamforming and MMSE-IRC receivers, HARQ with chase combining and retransmissions first, outer-loop link adaptation and the MIESM link abstraction. The same code runs on NumPy or PyTorch, in double or single precision, on a CPU or a GPU. On two urban macro drops (57 cells, 285 users, 200 slots) it matches the one-drop reference loop within 0.3 % in cell throughput (37.65 against 37.55 and 35.98 against 36.05 Mbit/s), with the same BLER (0.117) and a per-user correlation of 0.9999. PyTorch in double precision gives exactly the NumPy result. On the 4-core CPU of the build machine (there is no GPU there, so no GPU timings are given), the reference loop takes 46 ms per slot and drop; the batched loop takes 14 ms for one drop on NumPy and 50 ms for eight drops (2,280 users) on PyTorch, 46,000 user-slots per second, 7 times the reference.</p>
+      <p><b>Ray-traced networks.</b> <code>rt_link_budget</code> traces every site to every user with Propagon's ray tracer and turns the paths into the link budget the rest of Propagon System uses: coupling with the real antenna patterns of each sector and user, path loss, LOS state and attachment. <code>RTNetworkChannel</code> builds each link's MIMO channel from the same paths, ray by ray, with their delays and Doppler shifts, so scheduling, beamforming and interference all see the traced channel. <code>rt_trajectory</code> moves users along streets, re-traces every few slots and rotates the phases by each path's Doppler in between. <code>network_map</code> gives SINR, best-server and rate maps on any radio-map surface of Propagon 2.7. Power control can be equal per resource block or proportional fair (<code>fair_power_allocation</code>, differentiable in PyTorch). <code>optimize_sites</code> moves base stations to raise a proportional-fair utility, with gradients through the ray tracer of Propagon 2.8.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/17_gpu_rt.py</code>)</th><th>Result</th></tr></thead><tbody>
+        <tr><td>Ray-traced city, 6 x 6 blocks, 9 cells, 90 users, 400 slots</td><td>54.4 Mbit/s per cell, 5 % user 1.96 Mbit/s, 59 % of users in LOS; the stochastic TR 38.901 UMi channel on the same sites and users gives 48.6 and 1.57</td></tr>
+        <tr><td>Proportional-fair power control on the same network</td><td>5 % user 1.93 to 2.28 Mbit/s for 4 % less cell throughput (54.6 to 52.5)</td></tr>
+        <tr><td>SINR map, 8 m grid, 1,060 street points</td><td>coverage 100 %, median SINR 5.6 dB, 5 % −1.1 dB</td></tr>
+        <tr><td>Three users at 54 km/h for 1 s, re-traced every 10 ms</td><td>BLER 0.09, 0.09 and 0.00 with link adaptation tracking the moving channel</td></tr>
+        <tr><td>Site placement, 3 sites, 4 x 4 blocks, 8 gradient steps (6.6 s)</td><td>mean user rate 0.90 to 2.88 Mbit/s, 5 % user 0.07 to 0.49 Mbit/s</td></tr>
+      </tbody></table></div>
+      <p><b>Against Sionna SYS.</b> <code>tools/compare_sionna_sys.py</code> runs Sionna 2.2.1 next to Propagon on the same 8 x 8 block city (studied from source, no code shared). On 160 points along four streets the ray-traced gains agree to 0.0015 dB in the median and 0.18 dB at most, and both tools find paths at the same 87 points. The BLER thresholds of the two link abstractions differ by 0.5 dB in the median for Propagon's MIESM and 0.1 dB for Propagon Link's calibrated abstraction (Sionna has no tables below MCS 3). Given the same ray-traced SINR traces, the two outer-loop link adaptations reach 4.10 and 4.03 bit/s/Hz at 31 dB and 2.03 and 1.96 at 12 dB; at −4.9 dB Propagon keeps 0.2 bit/s/Hz with MCS 0 to 2, where Sionna's lowest table (MCS 3) fails 99 % of the time. Sionna's slot for 1,140 users (scheduler, link adaptation and its abstraction per resource element) takes 135 ms on the same CPU; Propagon's whole slot, channel synthesis and MMSE-IRC included, takes 39 ms on PyTorch.</p>
+      <p><b>Known limits.</b> The batched loop is downlink full buffer only (uplink and traffic models stay in the reference loop). No GPU timings, because the build machine has none. <code>from_trajectory</code> keeps each user's serving cell fixed for the run. The site utility jumps when paths appear or disappear, so the optimizer uses a line search and stops at a local optimum.</p>
+      <p>Example: <code>examples/system/17_gpu_rt.py</code> (about 3 minutes, writes <code>docs/system-gpu-rt.json</code>). Comparison: <code>tools/compare_sionna_sys.py</code> (needs Sionna). Tests: <code>tests/test_system_gpu_rt.py</code>.</p>
     </article>
   </div>
 
@@ -1009,6 +1047,46 @@ cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))</code></pre>
     <div class="controls" style="margin-top:12px"><button class="btn" type="button" id="n3-dl1" disabled>Download scenario.txt</button><button class="btn" type="button" id="n3-dl2" disabled>Download propagon-network.cc</button></div>
     <pre id="n3-file" style="max-height:220px;overflow:auto;margin-top:12px"></pre>
     <p style="color:var(--mute);margin-top:12px" id="n3-src"></p>
+  </section>
+  <section class="demo" id="rtnet-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.1 · Ray-traced networks</span><h2 style="margin-top:8px">Run a network on ray-traced channels</h2>
+      <p>Propagon builds a Manhattan city, puts three-sector sites on street crossings and users on the streets, traces every site to every user and runs the System downlink loop on the traced MIMO channels: scheduling, HARQ and link adaptation all see the ray-traced paths. The same sites and users with the stochastic TR 38.901 urban micro channel are shown for comparison, together with the network's SINR map. A run takes about 10 to 30 s.</p></div></div>
+    <div class="controls">
+      <label>City<select id="rn-blocks"><option value="4" selected>4 x 4 blocks</option><option value="6">6 x 6 blocks</option></select></label>
+      <label>Sites<select id="rn-sites"><option value="1">1 (3 cells)</option><option value="3" selected>3 (9 cells)</option></select></label>
+      <label>Users<input id="rn-n" type="number" value="30" min="6" max="60" step="6"></label>
+      <label>Power<select id="rn-pw"><option value="equal" selected>Equal per RB</option><option value="fair">Proportional fair</option></select></label>
+      <label>Slots<select id="rn-slots"><option value="100">100</option><option value="150" selected>150</option><option value="300">300</option></select></label>
+      <label>Seed<input id="rn-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="rn-run">Run</button>
+    </div>
+    <div class="kpis" id="rn-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="rn-t1">Ray-traced SINR map</h4><div id="rn-c1"></div></div>
+      <div class="card"><h4>User throughput: ray-traced and stochastic channels</h4><div id="rn-c2"></div></div>
+      <div class="card"><h4>Link adaptation on the traced channels</h4><div id="rn-c3"></div></div>
+      <div class="card"><h4 id="rn-t4">Scheduling grid of the busiest cell</h4><div id="rn-c4"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="rn-src"></p>
+  </section>
+
+  <section class="demo" id="batched-demo" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">System 3.1 · Batched loop</span><h2 style="margin-top:8px">Run many drops at once</h2>
+      <p>The batched loop runs every drop of a study in one set of arrays, which is what lets it use a GPU. Here it runs on NumPy in your browser next to the one-drop reference loop on the same drops of a 21-cell urban micro network, with the same random seeds: the results should agree user by user. A run takes about 5 to 20 s.</p></div></div>
+    <div class="controls">
+      <label>Drops<select id="bt-drops"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></label>
+      <label>Users per cell<select id="bt-n"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></label>
+      <label>Slots<select id="bt-slots"><option value="60" selected>60</option><option value="120">120</option><option value="200">200</option></select></label>
+      <label>Seed<input id="bt-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="bt-run">Run</button>
+    </div>
+    <div class="kpis" id="bt-kpi"></div>
+    <div style="overflow-x:auto;margin-top:12px"><table id="bt-tab"></table></div>
+    <div class="grid2">
+      <div class="card"><h4>Per-user throughput, batched against reference</h4><div id="bt-c1"></div></div>
+      <div class="card"><h4>User throughput distribution</h4><div id="bt-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="bt-src"></p>
   </section>
 </div>
 </main>

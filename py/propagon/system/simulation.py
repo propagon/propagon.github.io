@@ -434,7 +434,7 @@ class SystemSimulation:
         self.serving, strength, self.pl_db = self._attach(ch, lb)
         links = np.zeros((U, L), int)
         for u in range(U):
-            cand = np.array([c for c in ch.links[u] if c != self.serving[u]])
+            cand = np.array([c for c in ch.links[u] if c != self.serving[u]], int)
             cand = cand[np.argsort(-strength[u, cand])][:L - 1]
             links[u] = np.r_[self.serving[u], cand]
         self.links = links

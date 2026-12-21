@@ -155,6 +155,22 @@ rate, area traffic capacity, peak rates, sensing and energy
 and its users to the ns-3 5G-LENA module (:func:`export_network`, with the
 C++ program from :func:`write_program`), reads ns-3's per-user results back
 (:func:`read_results`) and compares them with Propagon (:func:`compare`).
+
+System 3.1 (GPU and ray-traced networks; roadmap Phase 1, matching Sionna
+SYS): :mod:`propagon.system.rtnet` drives the System simulators with
+Propagon's ray tracer instead of the stochastic channel: users in a scene
+(:func:`rt_users`), a link budget from traced paths with every cell's antenna
+on every path (:func:`rt_link_budget`), per-path MIMO channels with delays,
+polarization and Doppler (:class:`RTNetworkChannel`, a drop-in for
+:class:`NetworkChannel`), moving users re-traced along their tracks
+(:func:`rt_trajectory`) and network SINR and rate maps (:func:`network_map`).
+:mod:`propagon.system.batched` runs the downlink slot loop for many networks
+at once on NumPy or PyTorch, CPU or GPU (:class:`BatchedSimulation`, the same
+statistics as :class:`SystemSimulation`), with alpha-fair downlink power
+control (:func:`fair_power_allocation`), differentiable expected goodput and
+network utilities (:func:`expected_goodput`, :func:`network_utility`,
+:func:`coverage_utility`) and base-station placement by gradient ascent
+through the ray tracer (:func:`optimize_sites`).
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
@@ -220,4 +236,11 @@ from .scale import BatchedAbstraction, Campaign, job_seed, snapshot_throughput  
 from . import twin  # noqa: F401
 from .twin import RadioTwin, RSSData, SurfaceModel, fetch_powder, load_powder  # noqa: F401
 
-__version__ = "3.0.0"
+from . import rtnet  # noqa: F401
+from .rtnet import (NetworkMap, RTNetworkChannel, RTTrajectory, network_map, rt_link_budget,  # noqa: F401
+                    rt_trajectory, rt_users, sample_frequencies)
+from . import batched  # noqa: F401
+from .batched import (BatchedResult, BatchedSimulation, SiteOptimization, coverage_utility,  # noqa: F401
+                      expected_goodput, fair_power_allocation, network_utility, optimize_sites)
+
+__version__ = "3.1.0"

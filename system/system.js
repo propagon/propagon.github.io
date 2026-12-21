@@ -865,3 +865,42 @@ runner('n3-run', async () => {
     `ns-3 draws its own LOS states and fading, so the comparison is between distributions, not user by user. Run: ./ns3 run "propagon-network --scenario=scenario.txt --output=results.txt" ` +
     `in ns-3.49 with 5G-LENA v5.3. Propagon ${r.version}, Propagon System ${r.system_version}.`;
 });
+
+// System 3.1: ray-traced networks and the batched loop
+runner('rn-run', async () => {
+  const r = await sysCall('rt_network', { blocks: num('rn-blocks'), sites: num('rn-sites'), users: num('rn-n'),
+    power: $('rn-pw').value, slots: num('rn-slots'), seed: num('rn-seed') });
+  const M = r.map.summary;
+  kpi('rn-kpi', [[r.n_cells, 'cells'], [r.users, 'users on the streets'], [(100 * r.los).toFixed(0) + ' %', 'users in LOS of their cell'],
+    [r.rt.cell + ' / ' + r.umi.cell + ' Mbps', 'cell throughput: ray-traced / UMi'], [r.rt.p5 + ' / ' + r.umi.p5 + ' Mbps', '5 % user: ray-traced / UMi'],
+    [M.sinr_db_median.toFixed(1) + ' dB', 'median map SINR'], [r.trace_s + ' s', 'ray tracing'], [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const polys = r.buildings;
+  heatmap($('rn-c1'), { z: r.map.z, x: r.map.x, y: r.map.y, xLabel: 'x (m)', yLabel: 'y (m)', unit: 'dB', polys,
+    points: { x: r.sites.x, y: r.sites.y, name: 'Sites' } });
+  $('rn-t1').textContent = `Ray-traced downlink SINR at 1.5 m, all ${r.n_cells} cells transmitting (outline: buildings)`;
+  lineChart($('rn-c2'), { xLabel: 'User throughput (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false, series: [
+    { name: 'Ray-traced channels', x: r.cdf_rt.x, y: r.cdf_rt.y },
+    { name: 'TR 38.901 UMi, same sites and users', x: r.cdf_umi.x, y: r.cdf_umi.y, dash: true, color: '#e76624' }] });
+  lineChart($('rn-c3'), { xLabel: 'Effective SINR (dB)', yLabel: 'MCS', directLabels: false, series: [
+    { name: 'MCS chosen by outer-loop link adaptation', x: r.la.x, y: r.la.y, scatter: true }] });
+  heatmap($('rn-c4'), { z: r.grid.z, x: r.grid.z[0].map((_, i) => i), y: r.grid.z.map((_, i) => i), xLabel: 'Slot', yLabel: 'Resource block group', unit: '' });
+  $('rn-t4').textContent = `Scheduling grid of the busiest cell (${r.grid.n_users} users, colour: user)`;
+  $('rn-src').textContent = `Ray tracing: two reflections and edge diffraction at 3.5 GHz, 2x2 cross-polarized sector arrays with 10° downtilt, ` +
+    `${r.slots} slots, ${r.power === 'fair' ? 'proportional-fair power control' : 'equal power per resource block'}. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
+
+runner('bt-run', async () => {
+  const r = await sysCall('batched_check', { drops: num('bt-drops'), ues_per_cell: num('bt-n'), slots: num('bt-slots'), seed: num('bt-seed') });
+  const mc = r.rows.reduce((a, q) => Math.min(a, q.corr), 1);
+  kpi('bt-kpi', [[r.drops + ' x ' + r.cells, 'drops x cells'], [r.users, 'users per drop'], [mc.toFixed(4), 'lowest per-user correlation'],
+    [r.t_batched + ' s', 'batched loop, all drops'], [r.t_reference + ' s', 'reference loop, one drop at a time']]);
+  $('bt-tab').innerHTML = '<thead><tr><th>Drop</th><th>Cell throughput, batched / reference (Mbit/s)</th><th>5 % user (Mbit/s)</th><th>Initial BLER</th><th>Per-user correlation</th></tr></thead><tbody>' +
+    r.rows.map(q => `<tr><td>${q.drop}</td><td>${q.cell_b} / ${q.cell_r}</td><td>${q.p5_b} / ${q.p5_r}</td><td>${q.bler_b} / ${q.bler_r}</td><td>${q.corr}</td></tr>`).join('') + '</tbody>';
+  const hi = Math.max(...r.scatter.x, ...r.scatter.y);
+  lineChart($('bt-c1'), { xLabel: 'Reference loop (Mbit/s)', yLabel: 'Batched loop (Mbit/s)', unit: 'Mbit/s', directLabels: false, series: [
+    { name: 'Users', x: r.scatter.x, y: r.scatter.y, scatter: true },
+    { name: 'Equal', x: [0, hi], y: [0, hi], dash: true, color: '#9aa3ae' }] });
+  lineChart($('bt-c2'), { xLabel: 'User throughput (Mbit/s)', yLabel: 'CDF', unit: 'Mbit/s', yRange: [0, 1], directLabels: false, series: [
+    { name: 'Batched', x: r.cdf_b.x, y: r.cdf_b.y }, { name: 'Reference', x: r.cdf_r.x, y: r.cdf_r.y, dash: true, color: '#e76624' }] });
+  $('bt-src').textContent = `21-cell urban micro (200 m, 3.5 GHz, 20 MHz), ${r.slots} slots, proportional fair, NumPy in your browser. Propagon ${r.version}, Propagon System ${r.system_version}.`;
+});
