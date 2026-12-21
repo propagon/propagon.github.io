@@ -2975,3 +2975,311 @@ def codes(what="compare", k=256, rate=0.5, blocks=60, code="ldpc36", ebno=1.2, s
         return {"error": f"unknown mode {what}"}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+# --- Link 3.3: iterative receivers -------------------------------------------------------------
+def _ir_mimo(n, R, U, scheme, n0, rng):
+    from propagon.link import iterative as IT
+    pts, lab = IT.points(scheme)
+    idx = rng.integers(0, len(pts), (n, U))
+    H = (rng.standard_normal((n, R, U)) + 1j * rng.standard_normal((n, R, U))) / np.sqrt(2)
+    y = np.einsum("nru,nu->nr", H, pts[idx]) + np.sqrt(n0 / 2) * (rng.standard_normal((n, R)) + 1j * rng.standard_normal((n, R)))
+    return y, H, lab[idx]
+
+
+def _ir_detect(R, n, rng):
+    U, sch = 4, "16qam"
+    grid = np.arange(0.0, 24.01, 2.4) if R == 4 else np.arange(0.0, 16.01, 2.0)
+    dets = [("lmmse", "LMMSE"), ("pic", "MMSE-PIC, 3 self-iterations"), ("ep", "EP, 10 iterations"),
+            ("kbest", "K-best, 16 paths"), ("kbest64", "K-best, 64 paths")]
+    ber = {d: [] for d, _ in dets}
+    tms = dict.fromkeys(ber, 0.0)
+    for s in grid:
+        n0 = 10 ** (-s / 10)
+        y, H, bits = _ir_mimo(n, R, U, sch, n0, rng)
+        for d, _ in dets:
+            t1 = time.time()
+            if d == "lmmse":
+                llr = L.detect(y, H, n0, sch, "mmse")
+            elif d == "pic":
+                llr = L.mmse_pic_detect(y, H, n0, sch, n_iter=3)
+            elif d == "ep":
+                llr = L.ep_detect(y, H, n0, sch)
+            else:
+                llr = L.detect(y, H, n0, sch, "kbest", k=16 if d == "kbest" else 64)
+            tms[d] += time.time() - t1
+            ber[d].append(float(np.mean((llr < 0) != bits[:len(llr)])))
+    return {"snr": _f(grid, 2), "R": R, "U": U, "n": n,
+            "rows": [{"id": d, "name": nm, "ber": _sig(ber[d]), "e3": _cross(grid, ber[d], 1e-2 if R == 4 else 1e-3),
+                      "us": round(1e6 * tms[d] / (n * grid.size), 1)} for d, nm in dets]}
+
+
+def _ir_idd(R, blocks, rng):
+    from propagon.link import iterative as IT
+    U, sch, q, n_re = 4, "16qam", 4, 288
+    code = L.ldpc_block(n_re * q // 2, n_re * q, q)
+    grid = {4: np.arange(1.0, 7.01, 1.5), 8: np.arange(-5.0, -0.99, 1.0), 16: np.arange(-9.0, -4.99, 1.0)}[R]
+    recs = [("lmmse", "LMMSE", dict(n_idd=1)), ("ep", "EP", dict(n_idd=1, first="ep")),
+            ("idd2", "IDD, 2 passes", dict(n_idd=2)), ("idd3", "IDD, 3 passes", dict(n_idd=3))]
+    res = {r: [] for r, _, _ in recs}
+    tms = dict.fromkeys(res, 0.0)
+    for eb in grid:
+        n0 = 1.0 / (10 ** (eb / 10) * q * 0.5)
+        bits, x = IT.transmit_blocks(code, sch, blocks, U, rng)
+        H = IT.rayleigh_mimo(blocks, n_re, R, U, rng)
+        y = np.einsum("bnru,bnu->bnr", H, x) + np.sqrt(n0 / 2) * (rng.standard_normal((blocks, n_re, R)) + 1j * rng.standard_normal((blocks, n_re, R)))
+        for r, _, kw in recs:
+            t1 = time.time()
+            bh, _ = L.idd_receive(y, H, n0, sch, code, n_bp=12, **kw)
+            tms[r] += time.time() - t1
+            res[r].append(float(np.any(bh != bits, -1).mean()))
+    return {"ebno": _f(grid, 2), "R": R, "U": U, "k": code.k, "n": code.e, "blocks": blocks,
+            "rows": [{"id": r, "name": nm, "bler": _sig(res[r]), "e10": _cross(grid, res[r], 0.1),
+                      "ms": int(1000 * tms[r] / grid.size)} for r, nm, _ in recs]}
+
+
+def _ir_interp(speed, rng):
+    from propagon.link import pilots as P
+    from propagon.link.neural import tdl_grid
+    K, S, R, B = 48, 14, 4, 6
+    pp = P.PilotPattern.block(K, S, 1, 2, (2, 11), rng=0)
+    Ts = 1 / 30e3 * (1 + 144 / 2048)
+    fd = speed / 3.6 * 3.5e9 / 299792458.0
+    Rf = P.tdl_frequency_covariance("C", 300e-9, 30e3, K)
+    Rt = P.time_covariance(fd, Ts, S)
+    Rs = P.spatial_covariance(R, spread_deg=10.0)
+    w, V = np.linalg.eigh(Rs)
+    A = V @ np.diag(np.sqrt(np.maximum(w, 0))) @ V.conj().T
+    Htr = np.stack([tdl_grid("C", 300e-9, max(speed, 0.01) / 3.6, 3.5e9, np.arange(S) * Ts, np.arange(K) * 30e3, R, rng=rng)
+                    for _ in range(B)])
+    Htr = np.einsum("...r,sr->...s", Htr, A)
+    grid = np.arange(-5.0, 25.01, 5.0)
+    meth = [("nearest", "nearest neighbour"), ("linear", "linear"), ("avg", "linear, time-averaged"),
+            ("lmmse", "LMMSE (frequency, time)"), ("lmmse_s", "LMMSE (space-frequency, time)")]
+    res = {m: [] for m, _ in meth}
+    pick = None
+    Hg = np.transpose(Htr, (0, 3, 2, 1))
+    for s in grid:
+        n0 = 10 ** (-s / 10)
+        y = Hg * pp.pilot_grid()[0] + np.sqrt(n0 / 2) * (rng.standard_normal(Hg.shape) + 1j * rng.standard_normal(Hg.shape))
+        hl, el = P.ls_estimate(y, pp, n0)
+        est = {"nearest": P.interpolate(hl, pp, "nearest"),
+               "linear": P.interpolate(hl, pp, "linear", edges="extrapolate"),
+               "avg": P.interpolate(hl, pp, "linear", time_avg=True, edges="extrapolate"),
+               "lmmse": P.interpolate(hl, pp, "lmmse", el, freq_cov=Rf, time_cov=Rt),
+               "lmmse_s": P.interpolate(hl, pp, "lmmse", el, freq_cov=Rf, time_cov=Rt, space_cov=Rs)}
+        for m, _ in meth:
+            e = np.sum(np.abs(est[m][..., 0] - Htr) ** 2) / np.sum(np.abs(Htr) ** 2)
+            res[m].append(10 * np.log10(e))
+        if s == 10.0:
+            pick = {"true": 20 * np.log10(np.abs(Htr[0, :, :, 0]) + 1e-9),
+                    "lin": 20 * np.log10(np.abs(est["linear"][0, :, :, 0, 0] - Htr[0, :, :, 0]) + 1e-9),
+                    "lmmse": 20 * np.log10(np.abs(est["lmmse_s"][0, :, :, 0, 0] - Htr[0, :, :, 0]) + 1e-9)}
+    return {"snr": _f(grid, 2), "speed": speed, "fd": round(fd, 1), "K": K, "S": S, "R": R,
+            "rows": [{"id": m, "name": nm, "nmse": _f(res[m], 2)} for m, nm in meth],
+            "maps": {k: [[round(float(v), 1) for v in row] for row in m.T] for k, m in pick.items()},
+            "pilots": {"sc": [int(v) for v in pp.subcarriers[0]], "sym": [int(v) for v in pp.symbols[0]]}}
+
+
+def _ir_sip(speed, rng, alpha):
+    from propagon.link import iterative as IT, pilots as P
+    from propagon.link.modulation import modulate
+    from propagon.link.neural import tdl_grid
+    K, S, R, B, q = 72, 14, 2, 16, 2
+    Ts = 1 / 30e3 * (1 + 144 / 2048)
+    fd = max(speed, 0.01) / 3.6 * 4e9 / 299792458.0
+    Rf = P.tdl_frequency_covariance("C", 300e-9, 30e3, K)
+    Rt = P.time_covariance(fd, Ts, S)
+    xp = P.qpsk_pilots(K, S, rng=1)
+    pp = P.PilotPattern(K, S, [np.arange(K)], [np.array([2, 11])], [xp[:, [2, 11]].T])
+    dm = pp.data_mask()
+    pts = IT.points("qpsk")[0]
+    grid = np.arange(0.0, 20.01, 2.5)
+
+    def bmd(b, l):
+        l = np.clip(l, -50, 50)
+        return float(1 - (np.logaddexp(0, -l) * (1 - b) + np.logaddexp(0, l) * b).mean() / np.log(2))
+
+    rows = {k: {"rate": [], "ber": []} for k in ("perfect", "pilots", "sip1", "sip3")}
+    for s in grid:
+        n0 = 10 ** (-s / 10)
+        Hs = np.stack([np.transpose(tdl_grid("C", 300e-9, max(speed, 0.01) / 3.6, 4e9, np.arange(S) * Ts, np.arange(K) * 30e3, R,
+                                             rng=rng), (2, 1, 0)) for _ in range(B)])
+        w = np.sqrt(n0 / 2) * (rng.standard_normal(Hs.shape) + 1j * rng.standard_normal(Hs.shape))
+        bits = rng.integers(0, 2, (B, K, S, q))
+        xd = modulate(bits.reshape(-1), "qpsk").reshape(B, K, S)
+        x = xd.copy()
+        x[:, ~dm] = xp[~dm]
+        y = Hs * x[:, None] + w
+        hl, el = P.ls_estimate(y, pp, n0)
+        for key, Hh in (("pilots", np.transpose(P.interpolate(hl, pp, "lmmse", el, freq_cov=Rf, time_cov=Rt)[..., 0], (0, 3, 2, 1))),
+                        ("perfect", Hs)):
+            hn = np.sum(np.abs(Hh) ** 2, 1)
+            z = np.sum(np.conj(Hh) * y, 1) / hn
+            llr = IT.logits_to_llr(-np.abs(z[..., None] - pts) ** 2 / (n0 / hn)[..., None], "qpsk", "exact")
+            rows[key]["rate"].append(round(q * bmd(bits[:, dm], llr[:, dm]) * dm.mean(), 4))
+            rows[key]["ber"].append(float(np.mean(((llr < 0) != bits)[:, dm])))
+        ys = Hs * P.superimpose(xd, xp, alpha)[:, None] + w
+        for key, it in (("sip1", 1), ("sip3", 3)):
+            llr, _ = P.superimposed_receive(ys, xp, alpha, n0, "qpsk", Rf, Rt, n_iter=it)
+            rows[key]["rate"].append(round(q * bmd(bits, llr), 4))
+            rows[key]["ber"].append(float(np.mean((llr < 0) != bits)))
+    names = {"perfect": "pilot symbols, perfect channel", "pilots": "pilot symbols, LMMSE estimate",
+             "sip1": "superimposed, 1 round", "sip3": "superimposed, 3 data-aided rounds"}
+    return {"snr": _f(grid, 2), "speed": speed, "alpha": alpha, "blocks": B,
+            "rows": [{"id": k, "name": names[k], "rate": v["rate"], "ber": _sig(v["ber"])} for k, v in rows.items()]}
+
+
+def iterative(what="detect", antennas=8, n=2000, blocks=12, speed=30.0, alpha=0.15, seed=1):
+    """Link 3.3: iterative receivers.  ``what``: ``"detect"`` (uncoded 4-stream MIMO, 16-QAM: LMMSE,
+    MMSE-PIC, EP, K-best), ``"idd"`` (coded, 4 users: LMMSE, EP and IDD), ``"interp"`` (pilot
+    interpolation on TDL-C), ``"sip"`` (superimposed pilots against pilot symbols)."""
+    t0 = time.time()
+    rng = np.random.default_rng(int(seed))
+    out = {"version": L.__version__, "what": what}
+    if what == "detect":
+        out.update(_ir_detect(int(antennas), max(200, int(n)), rng))
+    elif what == "idd":
+        out.update(_ir_idd(int(antennas), max(4, int(blocks)), rng))
+    elif what == "interp":
+        out.update(_ir_interp(float(speed), rng))
+    elif what == "sip":
+        out.update(_ir_sip(float(speed), rng, float(alpha)))
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out
+
+
+# --- Link 3.4: end-to-end learning and other channels (demo #ee) -------------------------------
+
+def _ee_pulse(kind, span, sps, beta, window):
+    from propagon.link import pulse as P
+    w = None if window == "none" else window
+    mk = {"rc": lambda: P.Filter.rc(span, sps, beta, w), "rrc": lambda: P.Filter.rrc(span, sps, beta, w),
+          "sinc": lambda: P.Filter.sinc(span, sps, w)}[kind]
+    f = mk()
+    plain = {"rc": lambda: P.Filter.rc(span, sps, beta), "rrc": lambda: P.Filter.rrc(span, sps, beta),
+             "sinc": lambda: P.Filter.sinc(span, sps)}[kind]()
+    fr, H = f.response(2048)
+    _, H0 = plain.response(2048)
+    db = lambda h: 20 * np.log10(np.maximum(np.abs(h) / np.abs(h).max(), 1e-8))
+    keep = fr >= 0
+    # eye diagram of 16-QAM's real part after the filter (and the matched filter for RRC)
+    rng = np.random.default_rng(0)
+    lev = np.array([-3, -1, 1, 3]) / np.sqrt(5)
+    s = lev[rng.integers(0, 4, 400)]
+    x = P.convolve(P.upsample(s, sps), f.coefficients, "full")
+    if kind == "rrc":
+        x = P.convolve(x, f.coefficients[::-1], "full")
+        d = f.length - 1
+    else:
+        d = f.length // 2
+    g = np.sum(f.coefficients ** 2) if kind == "rrc" else np.max(np.abs(f.coefficients))
+    x = x / g
+    eye = []
+    for k in range(20, 120):
+        a = d + k * sps - sps
+        seg = x[a:a + 2 * sps + 1]
+        if seg.size == 2 * sps + 1:
+            eye.append(_f(seg, 3))
+    stop = lambda hh: float(10 * np.log10(np.sum(np.abs(hh[np.abs(fr) > 1]) ** 2) / np.sum(np.abs(hh) ** 2)))
+    return {"t": _f(f.sampling_times, 3), "h": _f(f.coefficients / np.abs(f.coefficients).max(), 4),
+            "f": _f(fr[keep], 3), "H": _f(db(H[keep]), 2), "H0": _f(db(H0[keep]), 2),
+            "eye_t": _f((np.arange(2 * sps + 1) - sps) / sps, 3), "eye": eye, "length": f.length,
+            "aclr_db": round(10 * np.log10(f.aclr()), 2), "aclr0_db": round(10 * np.log10(plain.aclr()), 2),
+            "stop_db": round(stop(H), 1), "stop0_db": round(stop(H0), 1),
+            "isi_db": round(10 * np.log10(max(f.isi(), 1e-30)), 1) if kind == "rrc" else None,
+            "isi0_db": round(10 * np.log10(max(plain.isi(), 1e-30)), 1) if kind == "rrc" else None}
+
+
+def _ee_discrete(blocks, rng):
+    from propagon.link import discrete as D
+    code = L.ldpc_block(576, 1152, 1)
+    chans = {"bsc": (D.bsc, np.linspace(0.05, 0.12, 8)), "z": (D.z_channel, np.linspace(0.1, 0.3, 8)),
+             "bec": (D.bec, np.linspace(0.3, 0.5, 8))}
+    out = {}
+    for name, (ch, ps) in chans.items():
+        bl = []
+        for p in ps:
+            b = rng.integers(0, 2, (blocks, code.k))
+            llr = ch(code.encode(b), p, rng, llr=True)
+            _, info, _ = code.decode(np.clip(llr, -30, 30), 20)
+            bl.append(float(np.mean(np.any((info < 0) != b, -1))))
+        # the largest p a rate-1/2 code could carry (capacity = 1/2)
+        grid = np.linspace(0, 0.6, 601)
+        cap = {"bsc": D.bsc_capacity(grid), "z": np.array([D.z_capacity(g) for g in grid]), "bec": D.bec_capacity(grid)}[name]
+        out[name] = {"p": _f(ps, 3), "bler": _sig(bl), "p10": _cross(ps[::-1], bl[::-1], 0.1), "limit": round(float(grid[np.argmax(cap < 0.5)]), 3)}
+    g = np.linspace(0, 0.5, 51)
+    out["cap"] = {"p": _f(g, 2), "bsc": _f(D.bsc_capacity(g)), "bec": _f(D.bec_capacity(g)), "z": _f(D.z_capacity(g))}
+    out["k"], out["n"], out["blocks"] = code.k, code.e, blocks
+    return out
+
+
+def _ee_fibre(spans, dbm_list, steps, rng):
+    from propagon.link import optical as O, pulse as P
+    from propagon.link.constellations import Constellation
+    Rs, sps = 32e9, 2
+    dtn = 1 / (Rs * sps) / 1e-12
+    pul = P.Filter.rrc(32, sps, 0.1)
+    fib = O.SSFM(alpha=0.046, beta_2=-21.67, gamma=1.27, length=80, n_ssfm=20, sample_duration=dtn)
+    amp = O.EDFA(g=np.exp(0.046 * 80), f=10 ** 0.5, dt=1 / (Rs * sps))
+    c = Constellation.qam(4)
+
+    def rx(y, s, p):
+        z = pul(y, "same", conjugate=True)[..., ::sps] / np.sqrt(p)
+        a = np.sum(np.conj(s) * z) / np.sum(np.abs(s) ** 2)
+        z = z / a
+        return z, float(10 * np.log10(np.mean(np.abs(s) ** 2) / np.mean(np.abs(z - s) ** 2)))
+
+    res = {"cd": [], "dbp1": [], "dbpk": []}
+    scat = {}
+    for dbm in dbm_list:
+        p = 1e-3 * 10 ** (dbm / 10)
+        s = c.points[rng.integers(0, 16, (2, 1024))]
+        x = pul(P.upsample(s, sps), "same")
+        x = x * np.sqrt(p / np.mean(np.abs(x) ** 2))
+        y = O.link(x, [fib], [amp], spans, rng)
+        zc, a = rx(O.cd_compensate(y, -21.67, 80 * spans, dtn), s, p)
+        z1, b = rx(O.dbp(y, fib, spans, steps_per_span=1), s, p)
+        zk, k = rx(O.dbp(y, fib, spans, steps_per_span=steps), s, p)
+        res["cd"].append(round(a, 2))
+        res["dbp1"].append(round(b, 2))
+        res["dbpk"].append(round(k, 2))
+        scat[str(dbm)] = {m: {"x": _f(z[0, :500].real, 3), "y": _f(z[0, :500].imag, 3)} for m, z in (("cd", zc), ("dbpk", zk))}
+    return {"dbm": _f(dbm_list, 1), "snr": res, "scatter": scat, "spans": spans, "steps": steps}
+
+
+def _ee_const(rng):
+    from propagon.link.constellations import Constellation, awgn_bmd_rate, awgn_information
+    cs = {"8psk": ("8-PSK", Constellation.psk(3)), "16qam": ("16-QAM", Constellation.qam(4)),
+          "16apsk": ("16-APSK (4+12)", Constellation.apsk()), "64qam": ("64-QAM", Constellation.qam(6))}
+    snr = np.arange(0.0, 24.01, 2.0)
+    rows = []
+    for k, (nm, c) in cs.items():
+        rows.append({"id": k, "name": nm, "mi": _f(awgn_information(c, snr, order=12)), "bmd": _f(awgn_bmd_rate(c, snr, order=12)),
+                     "x": _f(c.points.real, 4), "y": _f(c.points.imag, 4),
+                     "labels": ["".join(map(str, r)) for r in c.labels]})
+    return {"snr": _f(snr, 1), "cap": _f(np.log2(1 + 10 ** (snr / 10))), "rows": rows}
+
+
+def e2e(what="pulse", kind="rrc", span=8, sps=8, beta=0.22, window="none", blocks=24, spans=10, steps=8, seed=1):
+    """Link 3.4.  ``what``: ``"pulse"`` (a pulse, its spectrum, ACLR and eye), ``"discrete"`` (5G
+    LDPC over BSC / Z / BEC with the capacity limits), ``"fibre"`` (16-QAM over spans of fibre:
+    dispersion compensation against digital back-propagation), ``"const"`` (constellations on
+    AWGN: mutual information and BMD rate)."""
+    t0 = time.time()
+    rng = np.random.default_rng(int(seed))
+    out = {"version": L.__version__, "what": what}
+    if what == "pulse":
+        out.update(_ee_pulse(kind, int(span), int(sps), float(beta), window))
+    elif what == "discrete":
+        out.update(_ee_discrete(max(8, int(blocks)), rng))
+    elif what == "fibre":
+        out.update(_ee_fibre(max(1, int(spans)), [-4.0, -2.0, 0.0, 2.0, 4.0, 6.0], max(1, int(steps)), rng))
+    elif what == "const":
+        out.update(_ee_const(rng))
+    else:
+        return {"error": f"unknown mode {what}"}
+    out["ms"] = int(1000 * (time.time() - t0))
+    return out
