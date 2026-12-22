@@ -27,6 +27,7 @@ from .drive import DriveTest
 from .internet import Internet
 from .ip import ICMP, TCP, UDP, ip_address, ip_text
 from .outside import Outside
+from .pdcp import MAX_SDU
 
 __all__ = ["Emulation", "FlowCount", "PacketFilter", "Port"]
 
@@ -188,7 +189,7 @@ class Emulation:
         self.pace = Pacer(WallClock(spin=3e-4) if clock is None else clock, tolerance, limit)
         self.release = Lateness(tolerance)
         self.counts = {(u, d): FlowCount() for u in range(radio.n_users) for d in ("DL", "UL")}
-        self.strange = 0                                              # packets that are not IPv4 or have no target
+        self.strange = 0                                              # not IPv4, too long for the radio, or no target
         self.log: list | None = [] if capture else None
         self.result = self.error = None
         self._stop, self._thread, self._ran = threading.Event(), None, False
@@ -235,8 +236,13 @@ class Emulation:
         """When a packet that is here now has entered."""
         return max(self.pace.clock.now(), self.net.now, self.net.driver.now)
 
+    @staticmethod
+    def _fits(packet: bytes) -> bool:
+        """Is it an IPv4 packet that the radio network can carry?"""
+        return 20 <= len(packet) < MAX_SDU and packet[0] >> 4 == 4     # SDAP adds one byte
+
     def _from_phone(self, u: int, packet: bytes):
-        if len(packet) < 20 or packet[0] >> 4 != 4:
+        if not self._fits(packet):
             self.strange += 1
             return
         t = self._time()
@@ -244,7 +250,7 @@ class Emulation:
         self._enter(u, "UL", packet, t)
 
     def _from_server(self, packet: bytes):
-        u = int.from_bytes(packet[16:20], "big") - PHONES if len(packet) >= 20 and packet[0] >> 4 == 4 else -1
+        u = int.from_bytes(packet[16:20], "big") - PHONES if self._fits(packet) else -1
         if not 0 <= u < len(self.down):
             self.strange += 1
             return

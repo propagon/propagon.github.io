@@ -135,6 +135,7 @@ radio = ProtocolBench(..., ric=RemoteRic(("127.0.0.1", 36421)))
 with Emulation(radio, ...):
     ...</code></pre>
 <p>They travel over TCP, with the length in front of each message, or with <code>transport="sctp"</code> as the standard wants it (ETSI TS 104 038).</p>
+<p>Neither end stops when the other one sends something that makes no sense: it answers with an error message, and <code>RicServer.strange</code> counts them. A base station that connects again replaces its old connection.</p>
 <h2 id="time">Keeping time</h2>
 <p>The radio has a slot every half millisecond, and the simulation of each one has to be ready before the next. If the computer falls behind, it works without pauses until it has caught up. If it is more than 0.1 s late, the simulated time stands still for a moment. The result stays right as a simulation, but the programs notice a pause; <code>e.pace.slips</code> lists them, and <code>e.release</code> tells how late packets came out.</p>
 <p>What counts is the data rate, not the bandwidth: an idle slot takes 5 microseconds to compute.</p>

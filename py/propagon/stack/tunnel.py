@@ -40,6 +40,9 @@ class _FdPort(Port):
                 packet = os.read(self.fd, 65536)
             except BlockingIOError:
                 return
+            except OSError:                                           # the device is gone
+                self.sockets = []
+                return
             if packet[0] >> 4 == 4:                                   # IPv6 finds no network here
                 self.send(packet)
 

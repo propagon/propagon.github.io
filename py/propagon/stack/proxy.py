@@ -34,6 +34,14 @@ __all__ = ["Proxy"]
 _FULL = 1 << 18                                                       # bytes that may wait at one place
 
 
+def _host(name: str | None) -> str:
+    """``name`` if a computer can have it (RFC 1035 Section 2.3.4), else a
+    ValueError."""
+    if name and name.isascii() and len(name) < 254 and all(0 < len(x) < 64 for x in name.removesuffix(".").split(".")):
+        return name
+    raise ValueError("not the name of a computer")
+
+
 class _Pipe:
     """What waits for a socket of this computer that takes no more now."""
 
@@ -244,7 +252,11 @@ class _PhonePort(_ProxyPort):
             sock.send(answer(7 if command != 1 else 8))
             raise ValueError("not supported")
         body = said[n + 4:n + 4 + size]
-        name = ip_text(int.from_bytes(body, "big")) if kind == 1 else body[1:].decode("ascii")
+        try:
+            name = ip_text(int.from_bytes(body, "big")) if kind == 1 else _host(body[1:].decode("ascii"))
+        except ValueError:
+            sock.send(answer(4))                                      # cannot be reached
+            raise
         return name, int.from_bytes(said[end - 2:end], "big"), answer(0), answer(5), said[end:]
 
     def _http(self, said: bytes) -> tuple | None:
@@ -258,14 +270,17 @@ class _PhonePort(_ProxyPort):
         bad = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         if method == "CONNECT":
             u = urlsplit("//" + target)
-            return u.hostname, u.port or 443, b"HTTP/1.1 200 Connection established\r\n\r\n", bad, rest
+            return _host(u.hostname), u.port or 443, b"HTTP/1.1 200 Connection established\r\n\r\n", bad, rest
         u = urlsplit(target)
-        if u.scheme != "http" or not u.hostname:
+        if u.scheme != "http":
             raise ValueError("not a request for a proxy")
         path = (u.path or "/") + ("?" + u.query if u.query else "")
-        keep = [x for x in lines if x.split(":")[0].lower() not in ("connection", "proxy-connection")]
+        fields = [(x.partition(":")[0].strip().lower(), x) for x in lines]
+        ours = {"connection", *(o.strip().lower() for k, x in fields if k == "connection"       # RFC 9110 Section 7.6.1
+                                for o in x.partition(":")[2].split(","))}
+        keep = [x for k, x in fields if k not in ours and not k.startswith("proxy-")]
         new = "\r\n".join([f"{method} {path} {version}", *keep, "Connection: close", "", ""])
-        return u.hostname, u.port or 80, b"", bad, new.encode("latin-1") + rest
+        return _host(u.hostname), u.port or 80, b"", bad, new.encode("latin-1") + rest
 
     # -- over the simulated network ------------------------------------------------------
     def _look_up(self, name: str, then):
@@ -390,7 +405,7 @@ class _ServerPort(_ProxyPort):
         def find():
             try:
                 return self.proxy.resolve(name)
-            except OSError:
+            except (OSError, UnicodeError):
                 return "0.0.0.0"                                      # there is none
         self._later(find, lambda a: self.resolver.send_udp(53, address, port, dns_answer(query, ip_address(a))))
 

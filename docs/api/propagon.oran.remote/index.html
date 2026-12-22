@@ -415,7 +415,7 @@
     models=(KpmModel, ControlModel),
     timeout: float = 5.0
 )</div>
-<p class="api-bases">Bases: <a href="../../api/propagon.stack.emulate/#Port"><code>Port</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py#L138">source</a></p>
+<p class="api-bases">Bases: <a href="../../api/propagon.stack.emulate/#Port"><code>Port</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py#L144">source</a></p>
 <p>The way to a controller in another program, for the <code>ric</code> of a <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="../../api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> in an <a href="../../api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a>.</p>
 <p><code>address</code>: (name, port) of the controller; <code>transport</code>: <code>"tcp"</code> or <code>"sctp"</code>; <code>models</code>: the service models of the base stations; <code>timeout</code>: for the connection (s). A base station whose connection is lost goes on alone. <code>nodes</code>: identity -&gt; <a href="../../api/propagon.oran.e2node/#E2Node"><code>E2Node</code></a>; <code>messages</code>: number of messages to and from the controller.</p>
 <div class="api-meth">
@@ -446,10 +446,24 @@
     hold: float = 2.0,
     timeout: float = 5.0
 )</div>
-<p class="api-bases">Bases: <a href="../../api/propagon.oran.ric/#Ric"><code>Ric</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py#L231">source</a></p>
+<p class="api-bases">Bases: <a href="../../api/propagon.oran.ric/#Ric"><code>Ric</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py#L237">source</a></p>
 <p>A near-RT RIC as a program of its own, for base stations that connect over the network. It works in real time.</p>
-<p><code>xapps</code>, <code>policies</code>, <code>hold</code> and <code>timeout</code> as for <a href="../../api/propagon.oran.ric/#Ric"><code>Ric</code></a>; <code>address</code>: (address, port) on which it listens (port 0: any free one, see <code>address</code> afterwards); <code>transport</code>: <code>"tcp"</code> or <code>"sctp"</code>. There is no password: keep the default address, which only this computer reaches, unless you trust the network.</p>
+<p><code>xapps</code>, <code>policies</code>, <code>hold</code> and <code>timeout</code> as for <a href="../../api/propagon.oran.ric/#Ric"><code>Ric</code></a>; <code>address</code>: (address, port) on which it listens (port 0: any free one, see <code>address</code> afterwards); <code>transport</code>: <code>"tcp"</code> or <code>"sctp"</code>. There is no password: keep the default address, which only this computer reaches, unless you trust the network. <code>strange</code>: number of messages that made no sense; the base station is told so.</p>
 <div class="api-meth">
+<h3 class="api-m" id="RicServer.disconnect">disconnect</h3>
+<div class="api-sig"><b>disconnect</b>(node: int | None = None)</div>
+<p>Close the connection to a base station, or to all.</p>
+<h3 class="api-m" id="RicServer.subscribe">subscribe</h3>
+<div class="api-sig"><b>subscribe</b>(
+    xapp,
+    node: int,
+    oid: str,
+    trigger: bytes,
+    actions: list,
+    read,
+    call
+) -&gt; Subscription</div>
+<p>As <a href="../../api/propagon.oran.ric/#Ric.subscribe"><code>Ric.subscribe</code></a>, but a base station that has no such function, perhaps one of another maker, just refuses.</p>
 <h3 class="api-m" id="RicServer.serve">serve</h3>
 <div class="api-sig"><b>serve</b>(seconds: float = math.inf)</div>
 <p>Work for <code>seconds</code>, or until <code>stop</code>.</p>
@@ -458,7 +472,7 @@
 <p>End it soon; may be called from any thread.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (d59caf1) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (01f9957) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.oran.capture/"><span>Previous</span>capture</a><span></span></nav>

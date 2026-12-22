@@ -29,11 +29,12 @@ from ..stack.emulate import Port
 from ..stack.internet import EventClock
 from ..stack.rrc import NrCell
 from .capture import PORT, PPID
+from .common import Unreadable
 from .control import ControlModel
 from .e2node import nodes_of
 from .kpm import KpmModel
-from .messages import e2ap_decode
-from .ric import Ric
+from .messages import e2ap_decode, e2ap_encode
+from .ric import Ric, Subscription
 
 __all__ = ["RemoteRic", "RicServer"]
 
@@ -53,6 +54,11 @@ def _socket(transport: str) -> socket.socket:
         return socket.socket(socket.AF_INET, socket.SOCK_STREAM, _SCTP)
     except OSError as e:
         raise OSError(e.errno, "this system has no SCTP; use transport='tcp' at both ends") from None
+
+
+def _error(cause: str) -> bytes:
+    """An Error Indication of E2AP."""
+    return e2ap_encode("ErrorIndication", {"Cause": {"protocol": cause}})
 
 
 class _Line:
@@ -92,7 +98,7 @@ class _Line:
     @property
     def waits(self) -> bool:
         """Has the other end not taken everything yet?"""
-        return bool(self._out)
+        return self.open and bool(self._out)
 
     def readable(self):
         end = True
@@ -225,7 +231,7 @@ class _Station:
         """That is up to the base station."""
 
     def disconnect(self):
-        self.line.close()
+        """:meth:`RicServer.disconnect` closes the connection."""
 
 
 class RicServer(Ric):
@@ -236,7 +242,8 @@ class RicServer(Ric):
     ``address``: (address, port) on which it listens (port 0: any free one,
     see ``address`` afterwards); ``transport``: ``"tcp"`` or ``"sctp"``. There is
     no password: keep the default address, which only this computer
-    reaches, unless you trust the network."""
+    reaches, unless you trust the network. ``strange``: number of messages
+    that made no sense; the base station is told so."""
 
     def __init__(self, xapps=(), address: tuple = ("127.0.0.1", PORT), policies=(), transport: str = "tcp",
                  hold: float = 2.0, timeout: float = 5.0):
@@ -249,6 +256,7 @@ class RicServer(Ric):
         s.setblocking(False)
         self.address = s.getsockname()
         self._socks: dict = {}                                        # socket -> _Line
+        self.strange = 0
         self._stop, self._thread, self.error = threading.Event(), None, None
 
     # -- connections ------------------------------------------------------------------
@@ -268,11 +276,22 @@ class RicServer(Ric):
             try:
                 m = e2ap_decode(message)
             except ValueError:
+                self.strange += 1
+                if who:                                               # a base station: not to anybody else
+                    line.send(_error("transfer-syntax-error"))
                 return
             if m.name == "E2setupRequest":
-                k = int(m["GlobalE2node-ID"]["gNB"]["global-gNB-ID"]["gnb-id"]["gnb-ID"], 2)
-                if k in self._lines:                                  # it comes again: the old connection is dead
-                    self.disconnect(k)
+                node = m["GlobalE2node-ID"].get("gNB", {}).get("global-gNB-ID", {}).get("gnb-id", {})
+                if "gnb-ID" not in node:                              # not a base station of 5G
+                    line.send(e2ap_encode("E2setupFailure", {"TransactionID": m["TransactionID"],
+                                                             "Cause": {"misc": "unspecified"}}))
+                    return
+                k = int(node["gnb-ID"], 2)
+                for x in {k, *(x.station for x in who)} & set(self._lines):       # it starts again
+                    if self._ends[x].line is line:
+                        super(RicServer, self).disconnect(x)
+                    else:                                             # and its old connection is dead
+                        self.disconnect(x)
                 who[:] = [_Station(k, line)]
                 self._ends[k], self._lines[k] = who[0], object()
             if who:
@@ -280,6 +299,27 @@ class RicServer(Ric):
         if self.transport == "tcp":
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self._socks[s] = line = _Line(s, self.transport, take)
+
+    def disconnect(self, node: int | None = None):
+        """Close the connection to a base station, or to all."""
+        lines = [self._ends[k].line for k in ([node] if node is not None else self._lines)]
+        super().disconnect(node)
+        for x in lines:
+            x.close()
+
+    def subscribe(self, xapp, node: int, oid: str, trigger: bytes, actions: list, read, call) -> Subscription:
+        """As :meth:`Ric.subscribe`, but a base station that has no such
+        function, perhaps one of another maker, just refuses."""
+        if oid in self.nodes[node].functions:
+            return super().subscribe(xapp, node, oid, trigger, actions, read, call)
+        return Subscription(self, node, 0, (), (), read, [(xapp, call)], "refused", f"no function {oid}")
+
+    def _receive(self, node: int, data: bytes):
+        try:
+            super()._receive(node, data)
+        except Unreadable:                                            # not an error in an xApp
+            self.strange += 1
+            self._ends[node].receive(_error("semantic-error"))
 
     # -- the loop ------------------------------------------------------------------------
     def serve(self, seconds: float = math.inf):
@@ -304,9 +344,11 @@ class RicServer(Ric):
                         self._accept()
                     elif s in self._socks:
                         self._socks[s].readable()
-                for x in list(self._socks.values()):
+                for s, x in list(self._socks.items()):
                     if x.waits:
                         x.flush()
+                    if not x.open:
+                        self._socks.pop(s, None)
         finally:
             for x in list(self._socks.values()):
                 x.close()
