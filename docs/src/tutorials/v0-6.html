@@ -1,0 +1,36 @@
+<p class="lead-s">A 2.7 m uniform linear array at 28 GHz: near field and visibility regions.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.6 added</h2>
+<ul><li><code>spherical_waves=True</code> now also uses exact distances from every TX element to the first-bounce scatterer of each ray (before: plane waves at the TX for scattered rays), so large BS arrays are modelled correctly in the near field.</li><li>New: <code>propagon.Visibility(fraction, corr_length, transition)</code> for spatial non-stationarity: every cluster is seen by a smooth, contiguous part of the TX array. Opt-in via <code>Simulation(..., visibility=...)</code>; parameters are user inputs.</li><li>New: <code>rayleigh_distance(array_or_ris, fc)</code> and <code>xlmimo.array_power_profile</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon.xlmimo import array_power_profile</code></pre>
+<h2 id="step-2">2. A 512-element array at 28 GHz</h2>
+<p>Near field, visibility regions and the power across the array.</p>
+<pre><code class="language-python">fc = 28e9
+arr = pg.AntennaArray(1, 512, "V", "omni", fc=fc)
+print(f"Rayleigh distance {pg.rayleigh_distance(arr):.0f} m")
+bs = pg.Transmitter([0, 0, 10], arr)
+ue = pg.Receiver(pg.Track.static([40, 25, 1.5]), pg.AntennaArray(1, 1, "V", "omni"))
+sim = pg.Simulation("UMi", fc=fc, seed=3, spherical_waves=True,
+                    visibility=pg.Visibility(fraction=0.5, corr_length=0.4))
+ch = sim.run(bs, ue)
+p = 10 * np.log10(array_power_profile(ch))
+print(f"{ch.state}: power across the array ranges {p.min():.1f} to {p.max():.1f} dB")</code></pre>
+<pre class="out">Rayleigh distance 1398 m
+NLOS: power across the array ranges -119.1 to -107.8 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}near-field/">Near field and XL-MIMO</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/06_xlmimo.py"><code>examples/06_xlmimo.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-6.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.xlmimo/#rayleigh_distance"><code>pg.rayleigh_distance</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.static"><code>pg.Track.static</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.xlmimo/#Visibility"><code>pg.Visibility</code></a> <a href="{{docs}}api/propagon.xlmimo/#array_power_profile"><code>array_power_profile</code></a></p>

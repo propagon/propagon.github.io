@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>System 1.3 · Duplex and cross-link interference · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for System 1.3: duplex and cross-link interference. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">System 1.3 · Duplex and cross-link interference</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../images-and-fast-maps/">Images and fast maps</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold" open><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/" aria-current="page">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../sionna-parity/">Sionna parity</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>Tutorials: Propagon System</p>
+<h1>System 1.3 · Duplex and cross-link interference</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-3.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Propagon System 2.0, module 3: subband full duplex (SBFD) against legacy TDD.</p>
+<p>Rebuilds the system-level evaluation of 3GPP TR 38.858 (Study on evolution of NR duplex operation), SBFD deployment case 1 in urban macro at 4 GHz: 21 cells with wrap-around, 20 clustered UEs per cell that each have downlink and uplink FTP model 3 traffic (0.5 / 0.125 Mbyte packets), 100 MHz at 30 kHz, SU-MIMO with rank adaptation, the cross-link interference of Annex A.2 (gNB self-interference, co-site and inter-site gNB-gNB CLI, UE-UE CLI). Legacy TDD {DDDSU} and the same packets on SBFD Alt 2 {XXXXU} and Alt 4 {XXXXX}, at the three loads of Table A.6-1 (legacy TDD Type-2 RU below 10 %, 20-40 %, at least 50 %), and every gain next to the range of the companies' results in the Annex B.2 workbook (packet option 2). A second part runs dynamic TDD {DFFFU} at the medium load with the flexible slots decided by every cell alone, by the cells of each site together or by the whole network (TR 38.858 clause 8.3.2 coordination), against legacy TDD.</p>
+<p>python examples/system/08_duplex.py # both parts (~45 min on 4 cores) python examples/system/08_duplex.py --part sbfd # 9 SBFD runs of 8 s simulated time python examples/system/08_duplex.py --part dynamic # 4 dynamic TDD runs of 2 s (~3 minutes) python examples/system/08_duplex.py --quick # fewer users and slots (~5 minutes) python examples/system/08_duplex.py --jobs 2 # number of parallel processes (default 4)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 3 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The outputs below come from <code>python examples/system/08_duplex.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
+</div>
+<h2 id="release">What System 1.3 added</h2>
+<ul><li><code>propagon.system.duplex</code>: the deployments and node-to-node links of the 3GPP study on NR duplex evolution, TR 38.858 V18.2.0: <code>network_38858</code> and <code>drop_38858</code> (urban macro and indoor office of Table A.1.1-1 and Table C.2-1; <code>cluster_drop</code> with the UE clustering of Table A.1.2-1 NOTE 1, <code>uniform_drop</code>), <code>gnb_gnb_links</code> (Table A.3-2) and <code>ue_ue_links</code> (Table A.3-3 with the TR 38.802 penetration losses and the NOTE 1-3 changes), and <code>calibrate_38858</code>, the coupling-loss calibration of Annex C next to every company's CDF (<code>reference_38858</code>, from R1-2304212 in <code>data/duplex_38858.json</code>, built by <code>tools/extract_38858_calibration.py</code>). All gNB-UE and UE-UE percentiles from 5 to 95 % and 18 of 19 (urban macro) and 19 of 19 (indoor) gNB-gNB percentiles lie inside the company range.</li><li><code>propagon.system.duplex_sim</code>: <code>DuplexSimulation</code>, downlink and uplink in one slot loop with cross-link interference. <code>FrameConfig</code> for legacy TDD, the SBFD alternatives of Table A.7-1 (<code>FrameConfig.sbfd(alt)</code> with subband configuration #1, resource ratios exactly as in the table) and dynamic TDD (<code>FrameConfig.dynamic</code>, flexible slots decided from the queues by every cell, every site or the whole network: <code>flex_group</code>); <code>CLIConfig</code> with gNB self-interference, co-site and inter-site gNB-gNB CLI, UE-UE CLI with the TS 38.101-1 in-band emission (<code>ibe_db</code>) and in-channel selectivity, and optionally the piecewise noise figure (A-14) with receiver blocking; SU-MIMO with rank adaptation in both directions (up to 4 DL and 2 UL layers, UEs with 4 receive and 2 transmit ports); HARQ-ACK, scheduling-request and grant timing that follows the frame; one uplink interference estimate per kind of uplink slot (U, X, F), since cross-link interference differs between them; the Annex A.4 metrics (<code>DuplexResult</code>, <code>upt_metrics</code>: Average-, Median- and Tail-UPT, packet latency, Type-1 and Type-2 resource utilization, unfinished packets) and <code>ftp3_traffic</code>.</li><li>The companies' SBFD results of the Annex B.2 workbook (390 urban macro and 295 indoor office results of 20 companies each) in <code>data/duplex_38858_sbfd.json</code> (<code>tools/extract_38858_results.py</code>), read by <code>reference_sbfd</code> and <code>sbfd_range</code>; <code>sbfd_scenario</code>, <code>SBFD_LOADS</code> and <code>compare_sbfd</code> rebuild the evaluation. Urban macro, three loads: 66 of the 72 values (throughput gains, latency changes and legacy TDD throughput) lie inside the companies' range, all 36 of Alt 2 among them (mean uplink user throughput +109 to +134 %, downlink -11 to -43 %); the six outside are the downlink gains of Alt 4 at the low and medium load (+2 to +10 % against at most +0.5 to +4.9 % for the companies).</li><li>Dynamic TDD at the medium load (<code>examples/system/08_duplex.py --part dynamic</code>): decided by every cell alone, the uplink slot share rises from 20 to 43 %, but inter-site cross-link interference (-68 dBm per PRB) leaves the uplink user throughput where legacy TDD has it (37.5 against 39.1 Mbit/s) while the downlink loses 26 %; decided for the whole network, without cross-link interference, the uplink reaches 113.8 Mbit/s and its packet latency falls from 124 to 42 ms.</li><li><code>Network.hexagonal(rotation=...)</code> turns the site lattice (30 degrees gives the clover-leaf layout of TR 38.858 Figure A.1.1-2, where every sector points at a neighbouring site); <code>Network.cell_polygon</code> and <code>Network.lattice_rotation</code>. The default layout is unchanged.</li><li>Example <code>examples/system/08_duplex.py</code> (writes <code>docs/system-duplex.json</code>); tests <code>tests/test_system_duplex.py</code> and <code>tests/test_system_duplex_sim.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import multiprocessing as mp
+import os
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")           # one BLAS thread per process
+
+import numpy as np                                             # noqa: E402
+
+from propagon.system import duplex_sim as DS                   # noqa: E402</code></pre>
+<h2 id="step-2">2. Settings</h2>
+<p>--quick runs a shorter version.</p>
+<pre><code class="language-python">quick = "--quick" in sys.argv
+jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
+part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "all"
+if part not in ("all", "sbfd", "dynamic"):
+    sys.exit("--part must be sbfd, dynamic or all")
+CASE = "UMa-FR1"
+PER_CELL = 10 if quick else None                               # None: TR 38.858 baseline, 20 per cell
+SLOTS = 3000 if quick else 16000                               # 1.5 s / 8 s of 0.5 ms slots
+FRAMES = {"TDD": lambda: DS.FrameConfig.tdd(), "Alt 2": lambda: DS.FrameConfig.sbfd(2),
+          "Alt 4": lambda: DS.FrameConfig.sbfd(4)}
+LOADS = DS.SBFD_LOADS[CASE]
+out = Path(__file__).resolve().parents[2] / "docs" / "system-duplex.json"
+
+
+def run(args):
+    load, frame = args
+    t0 = time.time()
+    sc = DS.sbfd_scenario(CASE, per_cell=PER_CELL, seed=1)
+    rate_dl, rate_ul = LOADS[load]
+    if PER_CELL:                                               # the same offered traffic per cell
+        rate_dl, rate_ul = rate_dl * 20 / PER_CELL, rate_ul * 20 / PER_CELL
+    pk = DS.ftp3_traffic(len(sc["lb"].ues), SLOTS * 0.5e-3, rate_dl, rate_ul, seed=2)
+    r = DS.DuplexSimulation(frame=FRAMES[frame](), traffic=pk, n_slots=SLOTS, seed=3, **sc).run()
+    return load, frame, r, round(time.time() - t0, 1)</code></pre>
+<h2 id="step-3">3. Dynamic TDD cases</h2>
+<pre><code class="language-python">DYN_PER_CELL = 5 if quick else 10
+DYN_SLOTS = 1000 if quick else 4000                            # 0.5 s / 2 s
+DYN_CASES = {"TDD DDDSU": (lambda: DS.FrameConfig.tdd(), "cell"),
+             "dynamic, every cell": (lambda: DS.FrameConfig.dynamic("DFFFU"), "cell"),
+             "dynamic, per site": (lambda: DS.FrameConfig.dynamic("DFFFU"), "site"),
+             "dynamic, whole network": (lambda: DS.FrameConfig.dynamic("DFFFU"), "network")}
+
+
+def run_dynamic(name):
+    t0 = time.time()
+    sc = DS.sbfd_scenario(CASE, per_cell=DYN_PER_CELL, seed=1)
+    rate_dl, rate_ul = (x * 20 / DYN_PER_CELL for x in LOADS["medium"])
+    pk = DS.ftp3_traffic(len(sc["lb"].ues), DYN_SLOTS * 0.5e-3, rate_dl, rate_ul, seed=2)
+    frame, group = DYN_CASES[name]
+    r = DS.DuplexSimulation(frame=frame(), traffic=pk, n_slots=DYN_SLOTS, seed=3, flex_group=group, **sc).run()
+    o = brief(r, round(time.time() - t0, 1))
+    o["ul_slot_share"] = round(float(np.mean(r.kinds == "U")), 4)
+    return name, o
+
+
+def dynamic_part():
+    with mp.Pool(min(jobs, len(DYN_CASES))) as pool:
+        res = dict(pool.map(run_dynamic, list(DYN_CASES)))
+    print(f"\n== Dynamic TDD at the medium load ({DYN_PER_CELL} users per cell, {DYN_SLOTS} slots) ==")
+    for name, o in res.items():
+        c = o["cli_dbm_per_prb"]
+        print(f"  {name:24s} UL slots {100 * o['ul_slot_share']:4.1f} %  DL UPT {o['DL']['upt_mbps']['mean']:6.1f}  "
+              f"UL UPT {o['UL']['upt_mbps']['mean']:6.1f} Mbit/s  latency DL {o['DL']['latency_ms']['mean']:6.1f} "
+              f"UL {o['UL']['latency_ms']['mean']:6.1f} ms  CLI inter-site {c['inter_site']} co-site {c['co_site']} "
+              f"UE-UE {c['ue_ue']} dBm/PRB")
+    return dict(per_cell=DYN_PER_CELL, slots=DYN_SLOTS, load="medium", runs=res)
+
+
+def brief(r, seconds):
+    s = r.summary()
+    o = dict(seconds=seconds)
+    for d in ("DL", "UL"):
+        x = s[d]
+        o[d] = dict(packets=x["packets"], unfinished=x["unfinished_rate"], upt_mbps=x["average_upt_mbps"],
+                    latency_ms=x["latency_ms"], ru_type1=x["ru_type1"], ru_type2=x["ru_type2"],
+                    initial_bler=x["initial_bler"])
+    o["cli_dbm_per_prb"] = {k[:-4]: (None if v is None else round(v, 2)) for k, v in r.cli.items()
+                            if k.endswith("_dbm")}
+    return o
+
+
+def sbfd_part():
+    tasks = [(load, f) for load in ("high", "medium", "low") for f in FRAMES]
+    results = {}
+    with mp.Pool(min(jobs, len(tasks))) as pool:
+        for load, frame, r, sec in pool.imap_unordered(run, tasks):
+            results[(load, frame)] = r
+            s = r.summary()
+            print(f"{load:6s} {frame:5s} {sec:6.0f} s  DL UPT {s['DL']['average_upt_mbps']['mean']:7.1f} Mbit/s "
+                  f"RU {s['DL']['ru_type2']:.3f} | UL UPT {s['UL']['average_upt_mbps']['mean']:6.1f} Mbit/s "
+                  f"RU {s['UL']['ru_type2']:.3f}", flush=True)
+            results[(load, frame, "s")] = sec
+    report = dict(source=("3GPP TR 38.858 V18.2.0 Annex A (methodology), Annex B.2 workbook "
+                          "SBFD-Case1-v095_Samsung2_MTK2.xlsx (company results, urban macro FR1, packet option 2)"),
+                  case=CASE, quick=quick, per_cell=PER_CELL or 20, slots=SLOTS,
+                  rates={k: dict(dl=v[0], ul=v[1]) for k, v in LOADS.items()}, runs={}, comparison={})
+    total = within = 0
+    print("\n== SBFD gains over legacy TDD against the companies (TR 38.858 Annex B.2, UMa FR1) ==")
+    for load in ("low", "medium", "high"):
+        tdd = results[(load, "TDD")]
+        report["runs"][load] = {f: brief(results[(load, f)], results[(load, f, "s")]) for f in FRAMES}
+        for alt in (2, 4):
+            rows = DS.compare_sbfd(tdd, results[(load, f"Alt {alt}")], CASE, alt, load, packet=2)
+            report["comparison"][f"{load} Alt {alt}"] = rows
+            print(f"-- {load} load, Alt {alt} --")
+            for x in rows:
+                if x["n"] == 0:
+                    continue
+                total += 1
+                within += x["within"]
+                pct = x["metric"].endswith(("gain", "change"))
+                f = (lambda v: f"{100 * v:+7.1f} %") if pct else (lambda v: f"{v:7.1f}  ")
+                print(f"  {x['metric']:20s} {x['stat']:4s} {f(x['value'])}   companies {f(x['min'])} .. "
+                      f"{f(x['max'])} (median {f(x['median'])}, {x['n']:2d}) {'in range' if x['within'] else 'OUT'}")
+    report["within"] = dict(n=total, inside=within)
+    print(f"\n{within} of {total} values inside the companies' range")
+    return report
+
+
+if __name__ == "__main__":
+    t_all = time.time()
+    # one part alone keeps the other part's results of an earlier full run
+    report = json.loads(out.read_text()) if part != "all" and not quick and out.exists() else {}
+    if part in ("all", "sbfd"):
+        report.update(sbfd_part())
+    if part in ("all", "dynamic"):
+        report["dynamic"] = dynamic_part()
+    print(f"{time.time() - t_all:.0f} s in all")
+    if not quick:
+        out.write_text(json.dumps(report, indent=1, default=float))
+        print("wrote", out)</code></pre>
+<pre class="out">medium TDD       38 s  DL UPT   507.3 Mbit/s RU 0.287 | UL UPT   41.0 Mbit/s RU 0.277
+high   TDD       88 s  DL UPT   397.6 Mbit/s RU 0.613 | UL UPT   37.7 Mbit/s RU 0.542
+medium Alt 2     68 s  DL UPT   411.4 Mbit/s RU 0.388 | UL UPT   82.8 Mbit/s RU 0.168
+low    TDD       15 s  DL UPT   640.4 Mbit/s RU 0.074 | UL UPT   43.8 Mbit/s RU 0.125
+low    Alt 2     26 s  DL UPT   552.3 Mbit/s RU 0.096 | UL UPT   94.0 Mbit/s RU 0.055
+medium Alt 4     69 s  DL UPT   528.3 Mbit/s RU 0.321 | UL UPT   56.5 Mbit/s RU 0.242
+low    Alt 4     24 s  DL UPT   678.9 Mbit/s RU 0.078 | UL UPT   70.4 Mbit/s RU 0.071
+high   Alt 4    173 s  DL UPT   381.7 Mbit/s RU 0.684 | UL UPT   47.5 Mbit/s RU 0.547
+high   Alt 2    176 s  DL UPT   273.3 Mbit/s RU 0.785 | UL UPT   76.0 Mbit/s RU 0.423
+
+== SBFD gains over legacy TDD against the companies (TR 38.858 Annex B.2, UMa FR1) ==
+-- low load, Alt 2 --
+  DL UPT gain          mean   -13.8 %   companies   -43.7 % ..    -1.7 % (median   -27.9 %, 36) in range
+  DL UPT gain          p5     -28.7 %   companies   -83.5 % ..    +0.0 % (median   -33.2 %, 34) in range
+  DL UPT gain          p50    -18.1 %   companies   -48.3 % ..    -1.7 % (median   -27.8 %, 36) in range
+  DL UPT gain          p95    -15.4 %   companies   -41.2 % ..    +4.2 % (median   -21.4 %, 36) in range
+  UL UPT gain          mean  +114.4 %   companies   -27.2 % ..  +147.7 % (median   +62.4 %, 36) in range
+  UL UPT gain          p5    +202.1 %   companies  -100.0 % ..  +533.8 % (median   +74.4 %, 28) in range
+  UL UPT gain          p50   +154.4 %   companies   -36.2 % ..  +382.9 % (median   +63.0 %, 36) in range
+  UL UPT gain          p95    +71.9 %   companies   -17.1 % ..  +130.7 % (median   +55.5 %, 36) in range
+  DL latency change    mean   +24.8 %   companies    +1.8 % ..  +478.1 % (median   +59.1 %, 34) in range
+  UL latency change    mean   -59.2 %   companies   -81.9 % ..   +33.5 % (median   -41.2 %, 34) in range
+  DL legacy TDD UPT    mean   640.4     companies   240.5   ..  1035.0   (median   458.2  , 36) in range
+  UL legacy TDD UPT    mean    43.8     companies    13.7   ..   115.4   (median    31.7  , 36) in range
+-- low load, Alt 4 --
+  DL UPT gain          mean    +6.0 %   companies   -38.5 % ..    +3.9 % (median   -16.9 %, 34) OUT
+  DL UPT gain          p5     -16.4 %   companies   -94.1 % ..    +5.2 % (median   -32.5 %, 32) in range
+  DL UPT gain          p50     +6.1 %   companies   -47.2 % ..    +2.8 % (median   -13.4 %, 34) OUT
+  DL UPT gain          p95     +2.9 %   companies   -22.4 % ..    +4.8 % (median    -1.9 %, 34) in range
+  UL UPT gain          mean   +60.5 %   companies   -68.2 % ..  +102.4 % (median   +19.6 %, 34) in range
+  UL UPT gain          p5    +180.1 %   companies  -100.0 % ..  +437.1 % (median   +55.0 %, 26) in range
+  UL UPT gain          p50   +140.1 %   companies   -81.0 % ..  +411.8 % (median   +21.0 %, 34) in range
+  UL UPT gain          p95    +15.2 %   companies   -54.3 % ..   +81.7 % (median    +1.8 %, 34) in range
+  DL latency change    mean    +4.0 %   companies    -1.4 % ..  +551.3 % (median   +54.9 %, 34) in range
+  UL latency change    mean   -51.7 %   companies   -78.3 % ..  +159.9 % (median   -28.9 %, 34) in range
+  DL legacy TDD UPT    mean   640.4     companies   240.5   ..   746.8   (median   458.2  , 34) in range
+  UL legacy TDD UPT    mean    43.8     companies    13.7   ..   114.9   (median    25.3  , 34) in range
+-- medium load, Alt 2 --
+  DL UPT gain          mean   -18.9 %   companies   -60.1 % ..    -5.2 % (median   -36.7 %, 36) in range
+  DL UPT gain          p5     -33.6 %   companies  -100.0 % ..    -4.5 % (median   -64.4 %, 36) in range
+  DL UPT gain          p50    -19.6 %   companies   -69.6 % ..    -5.0 % (median   -41.7 %, 36) in range
+  DL UPT gain          p95    -12.6 %   companies   -46.9 % ..    -4.8 % (median   -27.2 %, 36) in range
+  UL UPT gain          mean  +101.9 %   companies   -46.7 % ..  +138.9 % (median   +47.7 %, 36) in range
+  UL UPT gain          p5    +128.8 %   companies  -100.0 % ..  +526.9 % (median   +52.2 %, 28) in range
+  UL UPT gain          p50   +113.3 %   companies   -76.4 % ..  +364.4 % (median   +62.7 %, 36) in range
+  UL UPT gain          p95    +83.9 %   companies   -40.4 % ..  +126.2 % (median   +46.5 %, 36) in range
+  DL latency change    mean   +60.9 %   companies    +3.8 % ..  +516.5 % (median  +122.6 %, 34) in range
+  UL latency change    mean   -43.2 %   companies   -83.2 % ..   +22.8 % (median   -34.9 %, 34) in range
+  DL legacy TDD UPT    mean   507.3     companies   141.1   ..   901.5   (median   358.8  , 36) in range
+  UL legacy TDD UPT    mean    41.0     companies    13.2   ..   111.5   (median    28.4  , 36) in range
+-- medium load, Alt 4 --
+  DL UPT gain          mean    +4.1 %   companies   -66.1 % ..    +1.8 % (median   -30.0 %, 34) OUT
+  DL UPT gain          p5     -19.0 %   companies  -100.0 % ..    -4.5 % (median   -80.3 %, 34) in range
+  DL UPT gain          p50     +4.7 %   companies   -78.6 % ..    +0.5 % (median   -30.5 %, 34) OUT
+  DL UPT gain          p95    +11.1 %   companies   -34.1 % ..    +4.9 % (median    -6.1 %, 34) OUT
+  UL UPT gain          mean   +37.6 %   companies   -97.0 % ..   +93.5 % (median   -10.0 %, 34) in range
+  UL UPT gain          p5     +38.1 %   companies  -100.0 % ..  +492.7 % (median   -66.7 %, 26) in range
+  UL UPT gain          p50    +58.0 %   companies   -99.6 % ..  +524.2 % (median   -11.8 %, 34) in range
+  UL UPT gain          p95    +15.8 %   companies   -93.9 % ..  +101.9 % (median   -18.0 %, 34) in range
+  DL latency change    mean   +20.9 %   companies    +1.0 % .. +1179.0 % (median  +115.1 %, 34) in range
+... (38 more lines)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../system-duplex/">Duplex and cross-link interference</a></li>
+<li>Try it in your browser: <a href="../../../system/#duplex-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/08_duplex.py"><code>examples/system/08_duplex.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-3.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.system.duplex_sim/#FrameConfig.tdd"><code>DS.FrameConfig.tdd</code></a> <a href="../../api/propagon.system.duplex_sim/#FrameConfig"><code>DS.FrameConfig</code></a> <a href="../../api/propagon.system.duplex_sim/"><code>DS</code></a> <a href="../../api/propagon.system.duplex_sim/#FrameConfig.sbfd"><code>DS.FrameConfig.sbfd</code></a> <a href="../../api/propagon.system.duplex_sim/#sbfd_scenario"><code>DS.sbfd_scenario</code></a> <a href="../../api/propagon.system.duplex_sim/#ftp3_traffic"><code>DS.ftp3_traffic</code></a> <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DS.DuplexSimulation</code></a> <a href="../../api/propagon.system.duplex_sim/#FrameConfig.dynamic"><code>DS.FrameConfig.dynamic</code></a> <a href="../../api/propagon.system.duplex_sim/#compare_sbfd"><code>DS.compare_sbfd</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/system-1-2/"><span>Previous</span>System 1.2 · Multi-user MIMO and cell-free</a><a class="next" href="../../tutorials/system-2-0/"><span>Next</span>System 2.0 · ISAC and satellite networks</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What System 1.3 added</a><a href="#step-1">Set up</a><a href="#step-2">2. Settings</a><a href="#step-3">3. Dynamic TDD cases</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

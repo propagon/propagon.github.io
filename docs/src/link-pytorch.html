@@ -1,0 +1,45 @@
+<p class="lead-s">Link 3.1 puts the core blocks of Propagon Link on PyTorch tensors (<code>propagon.link.engine</code>): batched over any number of frames, on a GPU, Apple silicon or the CPU, and differentiable, with the same names, arguments and results as the NumPy blocks. Mapping, OFDM, channels, detectors, pilot estimation, CRCs, LDPC and polar codes, the transport block chain and a batched coded-link simulator all run there, and a whole link can be trained end to end. PyTorch does not run in a browser, so this demo shows results computed with the engine (on a 4-thread CPU, no GPU). Choose what to see:
+      <ul>
+        <li><b>Against Sionna:</b> the same channel LLRs decoded by Sionna PHY and by Propagon, block error rates and decoding time.</li>
+        <li><b>Same as NumPy:</b> the largest difference between each engine block and its NumPy block.</li>
+        <li><b>Batched simulator:</b> the NumPy simulator and the engine on the same TDL-C slots, and the engine with channels drawn on the device.</li>
+        <li><b>Training:</b> the min-sum factor of an LDPC decoder and the demapper's LLR scale learned through the whole chain.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import torch
+from propagon import link as L
+from propagon.link import engine as E                # pip install propagon[torch]
+
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+A = L.transport_block_size(4, 0.5, n_re=4000)
+tb = torch.randint(0, 2, (256, A), device=dev)       # 256 transport blocks at once
+cw = E.sch_encode(tb, 0.5, 16000, 4)                 # the same bits as L.sch_encode
+y = E.awgn(E.modulate(cw, "16qam"), snr_db=7.0)
+res = E.sch_decode(E.demodulate(y, "16qam", 10 ** -0.7), A, 0.5, 4, schedule="flooding")
+
+car = L.Carrier(n_rb=24, scs_khz=30)
+fad = E.TDLChannel("C", 300e-9, max_doppler=50, n_rx=2).to(dev)       # fading drawn on the device
+r = E.run_coded(car, 16, "qam64", [4, 6, 8], n_blocks=2000, fading=fad, device=dev, batch=200)
+
+model = E.CodedLink(L.Carrier(n_rb=6, scs_khz=30), 14, fading=E.TDLChannel("C", 300e-9, 100, n_rx=2),
+              max_iter=6, algorithm="nms", alpha=1.0, schedule="flooding").to(dev)
+opt = torch.optim.Adam([model.alpha, model.llr_scale], lr=0.02)
+for step in range(150):                              # train the decoder through the whole link
+    loss = model(32, torch.tensor([6.0, 8.0]))["loss"]
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>What it is.</strong> <code>propagon.link.engine</code> holds the blocks of Propagon Link as PyTorch functions and <code>torch.nn.Module</code> blocks: batched over any leading axes, on CUDA, Apple MPS or the CPU, and differentiable where the maths allows. Names, arguments and conventions are those of the NumPy blocks (bit order, LLRs <code>ln P(0)/P(1)</code>, grid layouts); functions take NumPy arrays or tensors and return tensors. <code>import propagon.link</code> does not import PyTorch.</li>
+  <li><strong>Blocks.</strong> Mapping and soft demapping (exact, max-log); OFDM with the NR cyclic prefixes and WOLA; AWGN, the channel per resource element or per sample, any Propagon channel as a tensor, and <code>TDLChannel</code>, TR 38.901 TDL fading drawn on the device with the model of <code>TDL.channel</code>; ZF, MMSE, ML and K-best detection; pilot least-squares estimation with linear or LMMSE interpolation; CRCs and scrambling; LDPC encoding, rate matching and decoding; the DL-SCH chain with HARQ buffers; polar encoding and SCL decoding. Other NumPy blocks run on tensors through <code>numpy_block</code> (CPU, no gradient).</li>
+  <li><strong>LDPC schedules.</strong> <code>schedule="layered"</code> is the NumPy decoder on tensors: same LLRs, iterations and early stopping. <code>"flooding"</code> updates every check at once, one check update per distinct row degree, which suits a GPU and is what Sionna's decoder does; it needs more iterations for the same error rate. Both are differentiable in the LLRs and in the min-sum factors <code>alpha</code> and <code>beta</code>.</li>
+  <li><strong>Simulation and training.</strong> <code>run_coded</code> processes every slot and SNR of a batch at once; with a channel factory it uses the NumPy simulator's random streams and returns its result exactly, with <code>fading=</code> it draws everything on the device. <code>CodedLink</code> returns the decoder's LLRs and their cross-entropy, so its LLR scale, the min-sum factors or a neural detector train end to end.</li>
+  <li><strong>Against Sionna PHY 2.2.1.</strong> Constellations of QPSK to 1024QAM identical and their LLRs equal to 4e-16; LDPC codewords after rate matching and interleaving bit-exact for six codes; the same block error rates with the flooding decoder (11 of 12 points equal, one off by one block of 2000), 0.25 dB or more better with the layered one. Decoding 256 blocks of k = 8448 on four CPU threads: Sionna 16.2 s, Propagon 1.1 s (flooding) and 0.84 s (layered). No GPU timing: the test machine has none.</li>
+  <li><strong>Checks.</strong> 23 tests: every ported block against its NumPy block, the batched simulator against the NumPy simulator on TDL-C drops, gradient checks of the demapper, the OFDM round trip and both LDPC schedules, TDL statistics (power, frequency and time correlation, antenna correlation), the estimator, training steps and single precision.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#pt">The link chain on the GPU, and trainable</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/16_pytorch_engine.py"><code>examples/link/16_pytorch_engine.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.engine/"><code>propagon.link.engine</code></a></li>
+</ul>

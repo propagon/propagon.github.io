@@ -1,0 +1,65 @@
+<p class="crumb-mod"><code>from propagon import calibration</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/calibration.py">propagon/calibration.py</a></p>
+<p>TR 38.901 Sec. 7.8.1 calibration: coupling loss, geometry and spreads.</p>
+<p><code>run_calibration</code> drops users in the 3GPP calibration layouts (19 sites x 3 sectors with wrap-around for UMa/UMi, 12 ceiling sites for InH), computes the coupling loss from path loss, shadowing, O2I loss and the BS antenna gain in the LOS direction, selects the serving sector, and generates the serving link's clusters to obtain delay and angle spreads.</p>
+<p>Reference curves (5 to 95 percentiles) are the averages reported by the 3GPP companies in the 38.901 calibration campaigns:</p>
+<ul><li><code>release=18</code>: the original campaign (R1-165974/R1-165975/R1-1700990), bundled in <code>propagon/data/calibration_38901.json</code>;</li><li><code>release=19</code>: the Rel-19 7-24 GHz campaign (R1-2506406: UMa/UMi at 6 and 7 GHz with the updated tables, SMa at 7 GHz), bundled in <code>propagon/data/calibration_38901_r19.json</code> (built by <code>tools/extract_r19_calibration.py</code>).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CalibrationResult"><code>CalibrationResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#reference"><code>reference</code></a></td><td>3GPP reference percentiles (5..95) or None if not available.</td></tr>
+<tr><td><a href="#run_calibration"><code>run_calibration</code></a></td><td>Run one calibration case.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CalibrationResult" class="api-h"><span class="k">class</span>CalibrationResult</h2>
+<div class="api-sig"><b>CalibrationResult</b>(
+    scenario: str,
+    fc: float,
+    coupling_loss: np.ndarray,
+    geometry: np.ndarray,
+    ds: np.ndarray,
+    asd: np.ndarray,
+    asa: np.ndarray,
+    zsd: np.ndarray,
+    zsa: np.ndarray,
+    los_fraction: float,
+    release: int = 19
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/calibration.py#L40">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CalibrationResult.percentiles">percentiles</h3>
+<div class="api-sig"><b>percentiles</b>(metric: str)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="reference" class="api-h"><span class="k">def</span>reference</h2>
+<div class="api-sig"><b>reference</b>(scenario: str, fc_ghz: float, metric: str, release: int = 18)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/calibration.py#L57">source</a></p>
+<p>3GPP reference percentiles (5..95) or <code>None</code> if not available.</p>
+<p><code>release=19</code> reads the Rel-19 campaign (cases <code>UMa</code>/<code>UMi</code> at 6 and 7 GHz, <code>SMa</code> and <code>SMa-1732</code> at 7 GHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="run_calibration" class="api-h"><span class="k">def</span>run_calibration</h2>
+<div class="api-sig"><b>run_calibration</b>(
+    scenario: str = 'UMa',
+    fc: float = 6000000000.0,
+    n_ue: int = 2000,
+    seed: int = 0,
+    antenna_weighting: bool = False,
+    release: int = 19,
+    scenario_object=None
+) -&gt; CalibrationResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/calibration.py#L72">source</a></p>
+<p>Run one calibration case.</p>
+<p><code>scenario</code> is <code>"UMa"</code>, <code>"UMi"</code>, <code>"InH"</code>, <code>"SMa"</code> (ISD 1299 m) or <code>"SMa-1732"</code> (ISD 1732 m); <code>release</code> picks the 38.901 tables (18 for the original campaign, 19 for the Rel-19 one, Tables 7.8-1A/7.8-2A).</p>
+<p>With <code>antenna_weighting</code> the spreads are computed from ray powers weighted by the serving BS beam pattern; by default they are computed from the propagation channel alone, which is what the 3GPP reference curves correspond to.</p>
+<p><code>scenario_object</code> runs the same layout with another scenario model, for example a <a href="{{docs}}api/propagon.scenarios.generic/#GenericScenario"><code>GenericScenario</code></a> built from parameter tables, to check it against the built-in one.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="DATA"><td><code>DATA</code></td><td><code>Path(__file__).parent / 'data' / 'calibration_38901.json'</code></td></tr>
+<tr id="DATA_R19"><td><code>DATA_R19</code></td><td><code>Path(__file__).parent / 'data' / 'calibration_38901_r19.json'</code></td></tr>
+<tr id="PERCENTILES"><td><code>PERCENTILES</code></td><td><code>np.arange(5, 100, 5)</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

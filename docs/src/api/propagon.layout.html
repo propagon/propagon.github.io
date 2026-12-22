@@ -1,0 +1,225 @@
+<p class="crumb-mod"><code>from propagon import layout</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/layout.py">propagon/layout.py</a></p>
+<p>Transmitters, receivers, tracks and network layouts.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Track"><code>Track</code></a></td><td>class · Positions (and optional orientations) of a terminal over time.</td></tr>
+<tr><td><a href="#Transmitter"><code>Transmitter</code></a></td><td>class · A base station sector, or any transmitting node.</td></tr>
+<tr><td><a href="#Receiver"><code>Receiver</code></a></td><td>class · A user terminal on a Track (or at a fixed position).</td></tr>
+<tr><td><a href="#hex_sites"><code>hex_sites</code></a></td><td>Site (x, y) positions of a hexagonal grid; 2 rings give 19 sites.</td></tr>
+<tr><td><a href="#wraparound_offsets"><code>wraparound_offsets</code></a></td><td>Translation vectors of the 6 mirror clusters of a 19-site layout (plus 0).</td></tr>
+<tr><td><a href="#drop_in_hexagon"><code>drop_in_hexagon</code></a></td><td>Uniform points inside the hexagonal cell (circumradius isd/sqrt(3)) of a site at 0.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Track" class="api-h"><span class="k">class</span>Track</h2>
+<div class="api-sig"><b>Track</b>(
+    positions: np.ndarray,
+    times: np.ndarray | None = None,
+    orientations: np.ndarray | None = None,
+    segments: list | None = None,
+    closed: bool = False,
+    name: str = 'track',
+    par: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L12">source</a></p>
+<p>Positions (and optional orientations) of a terminal over time.</p>
+<p><code>positions</code> has shape <code>(T, 3)</code> in metres, <code>times</code> shape <code>(T,)</code> in seconds and <code>orientations</code> shape <code>(T, 3)</code> with bearing, downtilt and slant in degrees.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Track.n_snapshots"><span class="k">property</span>n_snapshots</h3>
+
+<h3 class="api-m" id="Track.distances"><span class="k">property</span>distances</h3>
+<p>Distance of each snapshot from the start of the track [m].</p>
+<h3 class="api-m" id="Track.length"><span class="k">property</span>length</h3>
+<p>Track length [m].</p>
+<h3 class="api-m" id="Track.add_segment">add_segment</h3>
+<div class="api-sig"><b>add_segment</b>(at, scenario=None, state: str | None = None) -&gt; 'Track'</div>
+<p>Start a new segment at snapshot index <code>at</code> (int) or at the snapshot closest to position <code>at</code> (x, y, z). <code>scenario</code> switches the scenario (name or object) from there on; <code>state</code> forces <code>"LOS"</code>/<code>"NLOS"</code>. Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.segment_index"><span class="k">property</span>segment_index</h3>
+
+<h3 class="api-m" id="Track.split_segments">split_segments</h3>
+<div class="api-sig"><b>split_segments</b>(
+    min_length: float = 10.0,
+    max_length: float = 40.0,
+    mean_length: float = 20.0,
+    std_length: float = 10.0,
+    rng=None
+) -&gt; 'Track'</div>
+<p>Split every segment into sub-segments with normally distributed lengths (clipped to [min_length, max_length]) that keep the segment's scenario and state. Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.set_scenario">set_scenario</h3>
+<div class="api-sig"><b>set_scenario</b>(
+    scenarios,
+    probabilities=None,
+    min_length: float = 10.0,
+    mean_length: float = 30.0,
+    std_length: float = 15.0,
+    rng=None
+) -&gt; 'Track'</div>
+<p>Random sequence of scenarios along the track: segment lengths are normal (at least <code>min_length</code>) and each segment draws a scenario (name, or <code>(name, state)</code>) with the given probabilities, never the same twice in a row when there is a choice. Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.correct_overlap">correct_overlap</h3>
+<div class="api-sig"><b>correct_overlap</b>(overlap: float = 0.5) -&gt; 'Track'</div>
+<p>Move each segment start back by half the cross-fade length (<code>overlap</code> x segment length) so that the transition between two segments is centred on the nominal start (QuaDRiGa <code>correct_overlap</code>). Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.get_subtrack">get_subtrack</h3>
+<div class="api-sig"><b>get_subtrack</b>(k: int) -&gt; 'Track'</div>
+<p>Track of segment <code>k</code> (positions up to the next segment start).</p>
+<h3 class="api-m" id="Track.set_speed">set_speed</h3>
+<div class="api-sig"><b>set_speed</b>(speed: float) -&gt; 'Track'</div>
+<p>Constant speed [m/s]: times = distance / speed. Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.set_movement_profile">set_movement_profile</h3>
+<div class="api-sig"><b>set_movement_profile</b>(times, distances) -&gt; 'Track'</div>
+<p>Variable speed (and stops): <code>times</code>/<code>distances</code> give the distance travelled along the track at given times (monotonic). Snapshot times are interpolated from it (a snapshot at a stop gets the time the stop ends). Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.at_times">at_times</h3>
+<div class="api-sig"><b>at_times</b>(times) -&gt; 'Track'</div>
+<p>Positions and orientations at the given times (linear interpolation, angles on the shortest arc); with a movement profile, stops repeat the position.</p>
+<h3 class="api-m" id="Track.at_distances">at_distances</h3>
+<div class="api-sig"><b>at_distances</b>(distances, times=None) -&gt; 'Track'</div>
+<p>Positions and orientations at distances along the track.</p>
+<h3 class="api-m" id="Track.calc_orientation">calc_orientation</h3>
+<div class="api-sig"><b>calc_orientation</b>(roll: float = 0.0, pitch: float = 0.0, yaw: float = 0.0) -&gt; 'Track'</div>
+<p>Point the terminal along the direction of travel (bearing from the horizontal direction, downtilt from the slope) plus fixed offsets in degrees. Returns <code>self</code>.</p>
+<h3 class="api-m" id="Track.copy">copy</h3>
+<div class="api-sig"><b>copy</b>() -&gt; 'Track'</div>
+
+<h3 class="api-m" id="Track.checksum">checksum</h3>
+<div class="api-sig"><b>checksum</b>() -&gt; int</div>
+
+<h3 class="api-m" id="Track.resample">resample</h3>
+<div class="api-sig"><b>resample</b>(samples_per_meter: float) -&gt; 'Track'</div>
+<p>Equally spaced positions along the track at <code>samples_per_meter</code> (e.g. <a href="{{docs}}api/propagon.simulation/#Simulation.samples_per_meter"><code>Simulation.samples_per_meter</code></a>). Times and orientations are interpolated linearly (angles unwrapped).</p>
+<h3 class="api-m" id="Track.static"><span class="k">classmethod</span>static</h3>
+<div class="api-sig"><b>static</b>(position, orientation=(0.0, 0.0, 0.0))</div>
+
+<h3 class="api-m" id="Track.linear"><span class="k">classmethod</span>linear</h3>
+<div class="api-sig"><b>linear</b>(
+    start,
+    heading: float = 0.0,
+    distance: float = 10.0,
+    speed: float = 1.0,
+    n_snapshots: int | None = None,
+    spacing: float | None = None,
+    face_heading: bool = True
+)</div>
+<p>Straight-line track.</p>
+<p class="api-sec">Parameters</p>
+<p>start: start position (x, y, z) in metres. heading: direction of travel, degrees counter-clockwise from +x. distance: track length in metres. speed: speed in m/s (sets <code>times</code>). n_snapshots / spacing: number of samples, or sample spacing in metres. face_heading: point the terminal's array boresight along the heading.</p>
+<h3 class="api-m" id="Track.from_waypoints"><span class="k">classmethod</span>from_waypoints</h3>
+<div class="api-sig"><b>from_waypoints</b>(
+    waypoints,
+    speed: float = 1.0,
+    spacing: float = 0.1,
+    face_heading: bool = True
+)</div>
+<p>Piecewise-linear track through <code>waypoints</code> sampled every <code>spacing</code> metres.</p>
+<h3 class="api-m" id="Track.circular"><span class="k">classmethod</span>circular</h3>
+<div class="api-sig"><b>circular</b>(
+    radius: float = 10.0,
+    center=(0.0, 0.0, 1.5),
+    start_angle: float = 0.0,
+    arc: float = 360.0,
+    spacing: float = 0.1,
+    speed: float = 1.0,
+    face_heading: bool = True,
+    clockwise: bool = False
+)</div>
+<p>Circle (or arc) of <code>radius</code> metres around <code>center</code>, starting at <code>start_angle</code> deg; a full circle is a closed track.</p>
+<h3 class="api-m" id="Track.street"><span class="k">classmethod</span>street</h3>
+<div class="api-sig"><b>street</b>(
+    start=(0.0, 0.0, 1.5),
+    length: float = 500.0,
+    street_length=(50.0, 300.0),
+    turn_probability: float = 0.6,
+    curve_radius: float = 10.0,
+    heading: float = 0.0,
+    spacing: float = 0.1,
+    speed: float = 10.0,
+    rng=None
+)</div>
+<p>Drive through a street grid: straight streets with lengths uniform in <code>street_length</code>, then a 90 deg turn left or right (probability <code>turn_probability</code>, otherwise straight on through the crossing) on an arc of <code>curve_radius</code> metres, until <code>length</code> metres.</p>
+<h3 class="api-m" id="Track.random_walk"><span class="k">classmethod</span>random_walk</h3>
+<div class="api-sig"><b>random_walk</b>(
+    start=(0.0, 0.0, 1.5),
+    duration: float = 60.0,
+    speed=1.4,
+    leg_time: float = 10.0,
+    max_turn: float = 180.0,
+    area=None,
+    spacing: float = 0.1,
+    rng=None
+)</div>
+<p>Random walk (random direction) mobility: the user walks in legs of <code>leg_time</code> seconds; each leg turns by an angle drawn uniformly from <code>[-max_turn, max_turn]</code> degrees (180 = a new uniform direction every leg, the classic random walk; small values give a smoother, correlated walk) and, if <code>speed</code> is a pair <code>(v_min, v_max)</code>, a speed drawn uniformly from it. <code>area = ((x_min, x_max), (y_min, y_max))</code> keeps the user inside a rectangle by reflecting off its edges. The height stays at <code>start[2]</code>. Positions are spaced <code>spacing</code> metres along the path, and times follow from the speed of each leg.</p>
+<h3 class="api-m" id="Track.random_waypoint"><span class="k">classmethod</span>random_waypoint</h3>
+<div class="api-sig"><b>random_waypoint</b>(
+    area=((-100.0, 100.0), (-100.0, 100.0)),
+    n_waypoints: int = 5,
+    speed=(0.5, 1.5),
+    pause: float = 0.0,
+    start=None,
+    height: float = 1.5,
+    spacing: float = 0.1,
+    rng=None
+)</div>
+<p>Random waypoint mobility: the user walks in straight lines to <code>n_waypoints</code> points drawn uniformly in <code>area = ((x_min, x_max), (y_min, y_max))</code>, at a speed drawn per leg from <code>speed</code> (a number or <code>(v_min, v_max)</code>), and waits <code>pause</code> seconds at each waypoint (the position repeats during the pause). <code>start</code> defaults to a random point.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Transmitter" class="api-h"><span class="k">class</span>Transmitter</h2>
+<div class="api-sig"><b>Transmitter</b>(
+    position: np.ndarray | None = None,
+    array: AntennaArray = AntennaArray.omni(),
+    orientation: tuple = (0.0, 0.0, 0.0),
+    name: str = 'tx',
+    track: Track | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L446">source</a></p>
+<p>A base station sector, or any transmitting node.</p>
+<p>Give <code>track</code> instead of a fixed <code>position</code> for a moving transmitter (dual mobility, e.g. vehicle-to-vehicle). A moving transmitter's track must have one snapshot per receiver snapshot.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Transmitter.moving"><span class="k">property</span>moving</h3>
+
+<h3 class="api-m" id="Transmitter.positions">positions</h3>
+<div class="api-sig"><b>positions</b>(n: int) -&gt; np.ndarray</div>
+<p>Positions for <code>n</code> snapshots, shape <code>(n, 3)</code>.</p>
+<h3 class="api-m" id="Transmitter.orientations">orientations</h3>
+<div class="api-sig"><b>orientations</b>(n: int) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="Transmitter.key"><span class="k">property</span>key</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Receiver" class="api-h"><span class="k">class</span>Receiver</h2>
+<div class="api-sig"><b>Receiver</b>(
+    track: Track | None = None,
+    array: AntennaArray = AntennaArray.omni(),
+    indoor: bool = False,
+    high_loss: bool = False,
+    d2d_in: float | None = None,
+    o2i_model: str | None = None,
+    building: str | None = None,
+    in_car: str | None = None,
+    element_loss_db: np.ndarray | None = None,
+    name: str = 'rx',
+    position: np.ndarray | None = None,
+    orientation: tuple = (0.0, 0.0, 0.0)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L491">source</a></p>
+<p>A user terminal on a <a href="#Track"><code>Track</code></a> (or at a fixed position).</p>
+<p><code>indoor</code> marks outdoor-to-indoor users; <code>d2d_in</code> is the indoor distance (drawn per TR 38.901 when <code>None</code>) and <code>high_loss</code> selects the high-loss building model. <code>o2i_model</code> (<code>"low"</code>, <code>"high"</code> or <code>"low-A"</code>) overrides <code>high_loss</code>. <code>building</code> (<code>"residential"</code> or <code>"commercial"</code>) sets the SMa indoor-distance range (10 m or 25 m). <code>element_loss_db</code> (one value per antenna element) applies a fixed per-element power loss, e.g. hand-grip attenuation from <a href="{{docs}}api/propagon.xlmimo/#grip_attenuation_db"><code>propagon.xlmimo.grip_attenuation_db</code></a> (TR 38.901 Sec. 7.6.14.2). <code>in_car</code> adds the O2I car penetration loss of Sec. 7.4.3.2 to an outdoor user: <code>"standard"</code> (N(9, 5^2) dB) or <code>"metallized"</code> windows (N(20, 5^2)).</p>
+</div>
+<div class="api-obj">
+<h2 id="hex_sites" class="api-h"><span class="k">def</span>hex_sites</h2>
+<div class="api-sig"><b>hex_sites</b>(n_rings: int = 2, isd: float = 500.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L536">source</a></p>
+<p>Site (x, y) positions of a hexagonal grid; 2 rings give 19 sites.</p>
+</div>
+<div class="api-obj">
+<h2 id="wraparound_offsets" class="api-h"><span class="k">def</span>wraparound_offsets</h2>
+<div class="api-sig"><b>wraparound_offsets</b>(isd: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L551">source</a></p>
+<p>Translation vectors of the 6 mirror clusters of a 19-site layout (plus 0).</p>
+</div>
+<div class="api-obj">
+<h2 id="drop_in_hexagon" class="api-h"><span class="k">def</span>drop_in_hexagon</h2>
+<div class="api-sig"><b>drop_in_hexagon</b>(n: int, isd: float, rng: np.random.Generator, min_dist: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L564">source</a></p>
+<p>Uniform points inside the hexagonal cell (circumradius isd/sqrt(3)) of a site at 0.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

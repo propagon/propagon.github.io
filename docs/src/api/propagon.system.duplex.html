@@ -1,0 +1,227 @@
+<p class="crumb-mod"><code>from propagon.system import duplex</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py">propagon/system/duplex.py</a></p>
+<p>Duplex evolution: deployments, node-to-node links and the 3GPP calibration of subband full duplex (SBFD) and dynamic TDD (System 2.0, module 3).</p>
+<p>In legacy TDD every cell of a network transmits in the same slots and receives in the same slots, so base stations only interfere with users and users only with base stations. Subband non-overlapping full duplex (SBFD, 3GPP Rel-18/19) lets a base station receive an uplink subband in the middle of the carrier while it transmits in the two downlink subbands around it, and dynamic TDD lets neighbouring cells pick different slot directions. Both add cross-link interference (CLI): base station to base station (the downlink of one cell leaks into the uplink of another, through the carrier's adjacent subbands, the other sectors of the site and the cell's own transmitter) and user to user. The 3GPP study is TR 38.858 V18.2.0 (Study on evolution of NR duplex operation); its evaluation methodology is Annex A and its calibration Annex C, with the results of 23 companies in R1-2304212.</p>
+<p>This module builds the TR 38.858 deployments and the large-scale links that CLI needs, and compares them with the companies:</p>
+<ul><li><a href="#cluster_drop"><code>cluster_drop</code></a>: the UE clustering distribution of Table A.1.2-1 NOTE 1 (X clusters of radius R' per macro cell, fully inside the cell, at least D_macro-to-cluster from the site and D_inter-cluster apart; 80 % of the users indoor in the clusters, one building per cluster, the rest in cars in the rest of the cell).</li><li><a href="#gnb_gnb_links"><code>gnb_gnb_links</code></a>: every pair of cells of different sites, TR 38.858 Table A.3-2 (UMa with h_UT = 25 m, LOS probability 0.75 up to one ISD, the h_UT range of C(d_2D, h_UT) extended to 25 m; InH TRP to TRP with h_UT = 3 m); both ends' port patterns in the LOS direction.</li><li><a href="#ue_ue_links"><code>ue_ue_links</code></a>: every pair of users within a distance, Table A.3-3 (UMi street canyon with h_BS = 1.5 m extended down to 1 m, LOS by NOTE 4, penetration by TR 38.802 Table A.2.1-12 with the NOTE 1-3 changes: users of one cluster share a building, d_2D-in ~ U(0, min(25 m, d_2D / 2)), 80 % low-loss and 20 % high-loss buildings per user, car loss N(9, 5^2)).</li><li><a href="#calibrate_38858"><code>calibrate_38858</code></a>: the three calibration metrics of Annex C, Table C.1-1, with only large-scale fading (formula (A-16)): the coupling loss of every user to its serving cell (port-0 RSRP attachment), of every pair of gNBs of different sites and of every pair of users within 50 m, with the CDFs of the companies (<a href="#reference_38858"><code>reference_38858</code></a>, bundled in <code>data/duplex_38858.json</code> by <code>tools/extract_38858_calibration.py</code>).</li></ul>
+<p>Coupling loss (A-16) averages |alpha'_{0,u,p}|^2 over the transmit ports p and the receive ports u, with the polarization matrix diag(1, -1) of a LOS ray: with +/-45 degree base station ports and 0/90 degree user ports the average is half the port power gain (-3.01 dB) for all three link types. Coupling losses are reported as gains (negative dB), as in the 3GPP sheets.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#GnbLinks"><code>GnbLinks</code></a></td><td>class · Coupling of every ordered pair of cells (cl_db (C, C), a gain in dB, NaN for cells of the same site): path loss, LOS state and shadow fading per site pair (reciprocal), plus both port gains in the LOS direction and the …</td></tr>
+<tr><td><a href="#UeLinks"><code>UeLinks</code></a></td><td>class · Coupling of pairs of users (i &lt; j) within max_d2d: cl_db (gain, dB), pl_db, los, sf_db, pen_db (penetration), d2d, same_building.</td></tr>
+<tr><td><a href="#DuplexCalibration"><code>DuplexCalibration</code></a></td><td>class · Result of calibrate_38858: samples of the three coupling metrics (gains in dB) pooled over the drops, and the company statistics.</td></tr>
+<tr><td><a href="#reference_38858"><code>reference_38858</code></a></td><td>Company statistics of the R1-2304212 calibration for case ("UMa-FR1", "InH-FR1", "DenseUrban-FR2", "InH-FR2"), metric ("gnb_ue", "inter_gnb", "inter_ue") and fading ("L": large-scale only, the calibration baseline; …</td></tr>
+<tr><td><a href="#reference_sbfd"><code>reference_sbfd</code></a></td><td>Every company's semi-static SBFD result of TR 38.858 V18.2.0 Annex B.2 (SBFD deployment case 1, the workbook attached to the report) for case ("UMa-FR1" or "InH-FR1"), filtered by the comparison alternative alt (1-4, …</td></tr>
+<tr><td><a href="#sbfd_range"><code>sbfd_range</code></a></td><td>Spread of the companies' value ("gain", "tdd" or "sbfd") of metric / stat over the results that reference_sbfd selects with filters: min, median, max, n (results), companies and the sorted values.</td></tr>
+<tr><td><a href="#network_38858"><code>network_38858</code></a></td><td>The layout of case (TR 38.858 Table A.1.1-1, Table C.2-1): 7 sites x 3 sectors with wrap-around (Urban Macro) or 12 ceiling TRPs on a 120 m x 50 m floor (Indoor office); every cell carries the port-0 pattern of its …</td></tr>
+<tr><td><a href="#cluster_drop"><code>cluster_drop</code></a></td><td>UE clustering distribution of TR 38.858 Table A.1.2-1 NOTE 1 in every 3-sector macro cell (cells: indices, default all): clusters cluster centres uniform in the cell's geographical area (the third of the site hexagon it …</td></tr>
+<tr><td><a href="#uniform_drop"><code>uniform_drop</code></a></td><td>Users uniform over the area (net.ue_rule), every pair at least min_ue apart (redrawn until they are); used for the Indoor office.</td></tr>
+<tr><td><a href="#drop_38858"><code>drop_38858</code></a></td><td>The user distribution of case (clustering or uniform).</td></tr>
+<tr><td><a href="#gnb_gnb_links"><code>gnb_gnb_links</code></a></td><td>Large-scale coupling between the cells of different sites (TR 38.858 Table A.3-2 and NOTE 2 / NOTE 3).</td></tr>
+<tr><td><a href="#ue_ue_links"><code>ue_ue_links</code></a></td><td>Large-scale coupling between the users within max_d2d of each other (with wrap-around), TR 38.858 Table A.3-3 (Option 2, the baseline).</td></tr>
+<tr><td><a href="#calibrate_38858"><code>calibrate_38858</code></a></td><td>The coupling-loss calibration of TR 38.858 Annex C for case ("UMa-FR1" or "InH-FR1"): per drop, the coupling of every user to its serving cell (attachment by port-0 RSRP, i.e.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="GnbLinks" class="api-h"><span class="k">class</span>GnbLinks</h2>
+<div class="api-sig"><b>GnbLinks</b>(
+    cl_db: np.ndarray,
+    pl_db: np.ndarray,
+    los: np.ndarray,
+    sf_db: np.ndarray,
+    d2d: np.ndarray,
+    gain_tx_db: np.ndarray,
+    gain_rx_db: np.ndarray,
+    co_site: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L410">source</a></p>
+<p>Coupling of every ordered pair of cells (<code>cl_db</code> (C, C), a gain in dB, NaN for cells of the same site): path loss, LOS state and shadow fading per site pair (reciprocal), plus both port gains in the LOS direction and the polarization average. <code>d2d</code> (C, C) with wrap-around.</p>
+<div class="api-meth">
+<h3 class="api-m" id="GnbLinks.pairs">pairs</h3>
+<div class="api-sig"><b>pairs</b>() -&gt; np.ndarray</div>
+<p>Coupling (dB) of every ordered pair of cells of different sites.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UeLinks" class="api-h"><span class="k">class</span>UeLinks</h2>
+<div class="api-sig"><b>UeLinks</b>(
+    i: np.ndarray,
+    j: np.ndarray,
+    d2d: np.ndarray,
+    cl_db: np.ndarray,
+    pl_db: np.ndarray,
+    los: np.ndarray,
+    sf_db: np.ndarray,
+    pen_db: np.ndarray,
+    same_building: np.ndarray,
+    max_d2d: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L516">source</a></p>
+<p>Coupling of pairs of users (<code>i</code> &lt; <code>j</code>) within <code>max_d2d</code>: <code>cl_db</code> (gain, dB), <code>pl_db</code>, <code>los</code>, <code>sf_db</code>, <code>pen_db</code> (penetration), <code>d2d</code>, <code>same_building</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="UeLinks.matrix">matrix</h3>
+<div class="api-sig"><b>matrix</b>(n: int, fill: float = -np.inf) -&gt; np.ndarray</div>
+<p>(n, n) symmetric coupling matrix (dB), <code>fill</code> where no pair.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DuplexCalibration" class="api-h"><span class="k">class</span>DuplexCalibration</h2>
+<div class="api-sig"><b>DuplexCalibration</b>(case: str, samples: dict, n_drops: int, info: dict = dict())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L618">source</a></p>
+<p>Result of <a href="#calibrate_38858"><code>calibrate_38858</code></a>: samples of the three coupling metrics (gains in dB) pooled over the drops, and the company statistics.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DuplexCalibration.percentiles">percentiles</h3>
+<div class="api-sig"><b>percentiles</b>(metric: str = 'gnb_ue', q=PERCENTILES) -&gt; np.ndarray</div>
+
+<h3 class="api-m" id="DuplexCalibration.reference">reference</h3>
+<div class="api-sig"><b>reference</b>(metric: str = 'gnb_ue') -&gt; dict</div>
+
+<h3 class="api-m" id="DuplexCalibration.errors">errors</h3>
+<div class="api-sig"><b>errors</b>(metric: str = 'gnb_ue', q=COMPARED) -&gt; np.ndarray</div>
+<p>Propagon minus the company mean at the percentiles <code>q</code> (dB).</p>
+<h3 class="api-m" id="DuplexCalibration.within_spread">within_spread</h3>
+<div class="api-sig"><b>within_spread</b>(metric: str = 'gnb_ue', q=COMPARED) -&gt; float</div>
+<p>Share of the percentiles <code>q</code> between the lowest and the highest company.</p>
+<h3 class="api-m" id="DuplexCalibration.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="DuplexCalibration.table">table</h3>
+<div class="api-sig"><b>table</b>(q=(5, 50, 95)) -&gt; str</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="reference_38858" class="api-h"><span class="k">def</span>reference_38858</h2>
+<div class="api-sig"><b>reference_38858</b>(
+    case: str = 'UMa-FR1',
+    metric: str = 'gnb_ue',
+    fading: str = 'L'
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L113">source</a></p>
+<p>Company statistics of the R1-2304212 calibration for <code>case</code> (<code>"UMa-FR1"</code>, <code>"InH-FR1"</code>, <code>"DenseUrban-FR2"</code>, <code>"InH-FR2"</code>), <code>metric</code> (<code>"gnb_ue"</code>, <code>"inter_gnb"</code>, <code>"inter_ue"</code>) and <code>fading</code> (<code>"L"</code>: large-scale only, the calibration baseline; <code>"L+S"</code>): arrays over the percentiles 0..100 of the company <code>mean</code>, <code>median</code>, <code>min</code>, <code>max</code>, <code>std</code>, the count <code>n</code> and the <code>companies</code>. Coupling loss as a gain (negative dB).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_sbfd" class="api-h"><span class="k">def</span>reference_sbfd</h2>
+<div class="api-sig"><b>reference_sbfd</b>(
+    case: str = 'UMa-FR1',
+    alt=None,
+    load=None,
+    packet=None,
+    traffic=None,
+    scheme=None
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L147">source</a></p>
+<p>Every company's semi-static SBFD result of TR 38.858 V18.2.0 Annex B.2 (SBFD deployment case 1, the workbook attached to the report) for <code>case</code> (<code>"UMa-FR1"</code> or <code>"InH-FR1"</code>), filtered by the comparison alternative <code>alt</code> (1-4, Table A.7-1), <code>load</code> (<code>"low"</code>, <code>"medium"</code>, <code>"high"</code>), <code>packet</code> (FTP packet option: 1 = 4 / 1 Kbytes, 2 = 0.5 / 0.125 Mbytes, DL / UL), <code>traffic</code> (1: each UE has one direction, 2: both) and <code>scheme</code> (start of the transmission scheme, e.g. <code>"SU-MIMO"</code>); None keeps all. Each result is a dict with <code>company</code>, <code>alt</code>, <code>load</code>, <code>packet</code>, <code>traffic</code>, <code>assumptions</code> (text of the main options), <code>ratios</code> and <code>ru</code> (Type-2 resource utilization) of <code>tdd_dl</code>, <code>tdd_ul</code>, <code>sbfd_dl</code>, <code>sbfd_ul</code>, and <code>gain</code> (SBFD over legacy TDD, fraction; latency gains are negative when SBFD is faster), <code>tdd</code> and <code>sbfd</code> (Mbit/s, ms), each <code>{metric: {stat: value}}</code> over <code>SBFD_METRICS</code> and the stats mean, p5, p50, p95.</p>
+</div>
+<div class="api-obj">
+<h2 id="sbfd_range" class="api-h"><span class="k">def</span>sbfd_range</h2>
+<div class="api-sig"><b>sbfd_range</b>(
+    case: str = 'UMa-FR1',
+    metric: str = 'ul_upt',
+    stat: str = 'mean',
+    value: str = 'gain',
+    **filters
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L187">source</a></p>
+<p>Spread of the companies' <code>value</code> (<code>"gain"</code>, <code>"tdd"</code> or <code>"sbfd"</code>) of <code>metric</code> / <code>stat</code> over the results that <a href="#reference_sbfd"><code>reference_sbfd</code></a> selects with <code>filters</code>: <code>min</code>, <code>median</code>, <code>max</code>, <code>n</code> (results), <code>companies</code> and the sorted <code>values</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="network_38858" class="api-h"><span class="k">def</span>network_38858</h2>
+<div class="api-sig"><b>network_38858</b>(case='UMa-FR1') -&gt; Network</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L220">source</a></p>
+<p>The layout of <code>case</code> (TR 38.858 Table A.1.1-1, Table C.2-1): 7 sites x 3 sectors with wrap-around (Urban Macro) or 12 ceiling TRPs on a 120 m x 50 m floor (Indoor office); every cell carries the port-0 pattern of its array (the large-scale link budget and the coupling losses use it).</p>
+</div>
+<div class="api-obj">
+<h2 id="cluster_drop" class="api-h"><span class="k">def</span>cluster_drop</h2>
+<div class="api-sig"><b>cluster_drop</b>(
+    net: Network,
+    per_cell: int = 20,
+    clusters: int = 2,
+    radius: float = 25.0,
+    d_macro: float = 60.0,
+    d_inter: float = 50.0,
+    share: float = 0.8,
+    min_bs: float = 35.0,
+    min_ue: float = 1.0,
+    high_loss: float = 0.2,
+    rng=None,
+    seed: int | None = 0,
+    cells=None
+) -&gt; UEs</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L283">source</a></p>
+<p>UE clustering distribution of TR 38.858 Table A.1.2-1 NOTE 1 in every 3-sector macro cell (<code>cells</code>: indices, default all): <code>clusters</code> cluster centres uniform in the cell's geographical area (the third of the site hexagon it looks into), each disc of <code>radius</code> entirely inside the area, centres at least <code>d_macro</code> from the site and <code>d_inter</code> apart; <code>share</code> of the <code>per_cell</code> users uniform in the discs (equal numbers per cluster, indoor, 3 km/h, one building per cluster), the others uniform in the rest of the area at least <code>min_bs</code> from every site (outdoor in cars, 30 km/h); every pair of users at least <code>min_ue</code> apart; all at 1.5 m. <code>UEs.cluster</code> is the cluster (building) index, -1 outside the clusters; <code>high_loss</code> of the indoor users are behind high-loss walls (one draw per user).</p>
+</div>
+<div class="api-obj">
+<h2 id="uniform_drop" class="api-h"><span class="k">def</span>uniform_drop</h2>
+<div class="api-sig"><b>uniform_drop</b>(
+    net: Network,
+    per_cell: int = 10,
+    min_ue: float = 1.0,
+    rng=None,
+    seed: int | None = 0
+) -&gt; UEs</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L374">source</a></p>
+<p>Users uniform over the area (<code>net.ue_rule</code>), every pair at least <code>min_ue</code> apart (redrawn until they are); used for the Indoor office.</p>
+</div>
+<div class="api-obj">
+<h2 id="drop_38858" class="api-h"><span class="k">def</span>drop_38858</h2>
+<div class="api-sig"><b>drop_38858</b>(
+    net: Network,
+    case='UMa-FR1',
+    rng=None,
+    seed: int | None = 0,
+    per_cell=None
+) -&gt; UEs</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L393">source</a></p>
+<p>The user distribution of <code>case</code> (clustering or uniform).</p>
+</div>
+<div class="api-obj">
+<h2 id="gnb_gnb_links" class="api-h"><span class="k">def</span>gnb_gnb_links</h2>
+<div class="api-sig"><b>gnb_gnb_links</b>(
+    net: Network,
+    rng=None,
+    seed: int | None = 0,
+    scenario: str = 'UMa',
+    h_rx: float | None = None,
+    p_los_isd: float | None = 0.75,
+    release: int = 18,
+    shadowing: bool = True
+) -&gt; GnbLinks</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L457">source</a></p>
+<p>Large-scale coupling between the cells of different sites (TR 38.858 Table A.3-2 and NOTE 2 / NOTE 3). One draw of the LOS state, the effective environment height and the shadow fading per site pair (the same for the pair's sectors and both directions); the receiving gNB is the "UE" of the path-loss model at height <code>h_rx</code> (default its own height). <code>p_los_isd</code>: LOS probability for sites up to one ISD apart (Urban Macro: 0.75; None: the scenario's formula everywhere).</p>
+</div>
+<div class="api-obj">
+<h2 id="ue_ue_links" class="api-h"><span class="k">def</span>ue_ue_links</h2>
+<div class="api-sig"><b>ue_ue_links</b>(
+    net: Network,
+    ues: UEs,
+    rng=None,
+    seed: int | None = 0,
+    max_d2d: float = 50.0,
+    scenario: str = 'UMi',
+    h: float = 1.5,
+    release: int = 18,
+    same_building=None,
+    shadowing: bool = True,
+    building_distance: float = 50.0
+) -&gt; UeLinks</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L545">source</a></p>
+<p>Large-scale coupling between the users within <code>max_d2d</code> of each other (with wrap-around), TR 38.858 Table A.3-3 (Option 2, the baseline). <code>scenario</code>: UMi street canyon (Urban Macro) or the indoor office (all users in one building) with h_BS = h_UT = <code>h</code>, the path loss extended down to 1 m. <code>same_building</code> (U, U) overrides who shares a building: by default users of one cluster (<code>ues.cluster</code> &gt;= 0) in a clustered drop, or indoor users within <code>building_distance</code> of each other in a uniform drop (NOTE 1). LOS (NOTE 4, 5): outdoor-outdoor with d_2D; indoor-outdoor with d_2D - d_2D-in; indoor users of different buildings always NLOS; users of one building with d_2D. Penetration (TR 38.802 Table A.2.1-12 with NOTE 2, 3): each indoor user of a link behind the outer wall of its own building adds PL_tw + 0.5 d_2D-in + N(0, sigma_P^2) of its building type, d_2D-in ~ U(0, min(25, d_2D / 2)); every user in a car adds N(9, 5^2); users on the same floor of one building add nothing.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_38858" class="api-h"><span class="k">def</span>calibrate_38858</h2>
+<div class="api-sig"><b>calibrate_38858</b>(
+    case: str = 'UMa-FR1',
+    drops: int = 4,
+    seed: int = 0,
+    release: int = 18,
+    max_d2d: float = 50.0
+) -&gt; DuplexCalibration</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex.py#L672">source</a></p>
+<p>The coupling-loss calibration of TR 38.858 Annex C for <code>case</code> (<code>"UMa-FR1"</code> or <code>"InH-FR1"</code>): per drop, the coupling of every user to its serving cell (attachment by port-0 RSRP, i.e. the largest coupling), of every ordered pair of cells of different sites and of every pair of users within <code>max_d2d</code> (50 m), all with large-scale fading only and the port patterns in the LOS direction (formula (A-16) averaged over the ports). Pooled over <code>drops</code> drops.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="POL_AVG_DB"><td><code>POL_AVG_DB</code></td><td><code>10 * math.log10(0.5)</code></td></tr>
+<tr id="CAL_CASES"><td><code>CAL_CASES</code></td><td><code>{'UMa-FR1': dict(env='UMa', name='UMa-FR1', fc=4000000000.0, bandwidth=100000000.0, pow...</code></td></tr>
+<tr id="SBFD_METRICS"><td><code>SBFD_METRICS</code></td><td><code>('dl_upt', 'ul_upt', 'dl_latency', 'ul_latency')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

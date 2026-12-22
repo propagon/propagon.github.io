@@ -1,0 +1,135 @@
+<p class="crumb-mod"><code>from propagon.system import cellfree</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/cellfree.py">propagon/system/cellfree.py</a></p>
+<p>User-centric cell-free massive MIMO (Propagon System 1.2, System 2.0 module 2).</p>
+<p>Many distributed access points (APs) with a few antennas each serve every user jointly with the APs that are closest to it. The model, the estimators, the clustering and the spectral-efficiency expressions follow Demir, Bjornson and Sanguinetti, "Foundations of User-Centric Cell-Free Massive MIMO", Foundations and Trends in Signal Processing 14 (2021), arXiv 2108.02541 (equation numbers below are the book's), and Bjornson and Sanguinetti, "Making Cell-Free Massive MIMO Competitive With MMSE Processing and Centralized Implementation", IEEE Trans. Wireless Commun. 19 (2020), arXiv 1903.10611:</p>
+<pre><code class="language-python">from propagon.system import cellfree_network, CellFreeEvaluation
+net = cellfree_network(n_ap=100, n_ant=4, n_ue=40, seed=1)          # the book's running example
+ev = CellFreeEvaluation(net, n_real=100, seed=2)
+ev.uplink("P-MMSE").mean(), ev.uplink("MR", distributed=True).mean()
+ev.downlink("P-MMSE"), ev.closed_form_mr("ul")</code></pre>
+<ul><li><b>Network.</b> L APs with N-antenna half-wavelength ULAs and K single-antenna UEs in a square with wrap-around. Correlated Rayleigh fading h_kl ~ CN(0, R_kl). Two ways to obtain R_kl: <code>model="local-scattering"</code>, the running example of the book (Section 5.3, Table 5.4): channel gain -30.5 - 36.7 log10(d / 1 m) dB (eq. 5.42, the 3GPP Urban Micro model, APs 10 m above the UEs) with 4 dB shadowing correlated over UEs as 2^(-distance / 9 m) (eq. 5.43) and the Gaussian local scattering model (eqs. 2.18-2.19) with angular standard deviations of 15 degrees; or <code>model="38.901"</code>: Propagon's TR 38.901 Urban Micro link budget (LOS probability, path loss, shadowing, all spatially consistent) with R_kl = beta_kl sum_r P_r a(r) a(r)^H / sum_r P_r over the 38.901 rays of the link (the LOS ray included with a random phase, so the channel stays zero-mean with the 38.901 second moments).</li><li><b>Pilots and clusters.</b> tau_p mutually orthogonal pilots; Algorithm 4.1: the first tau_p UEs get pilots 1..tau_p, every further UE the pilot with the least pilot interference sum_i beta at its master AP (its strongest); then every AP serves, on every pilot, the UE with the largest beta among those that use it (and every UE at least by its master AP).</li><li><b>Estimation.</b> MMSE (Corollary 4.1): h_hat = sqrt(eta tau_p) R Psi^-1 y, Psi = sum_(i on the pilot) eta_i tau_p R_i + sigma^2 I, error covariance C = R - eta tau_p R Psi^-1 R.</li><li><b>Uplink.</b> Centralized (Theorem 5.1): MMSE (5.11), P-MMSE (5.16), P-RZF (5.18) or MR combining over the serving APs; distributed (Theorem 5.4): local L-MMSE (5.29), LP-MMSE or MR combining and large-scale fading decoding weights, optimal (5.30, <code>lsfd="opt"</code>), n-opt (5.41, the scalable choice of the book's figures) or none (5.40); cellular: every UE served by the strongest AP of its cluster (5.47) alone with L-MMSE (Corollary 5.8). tau_u = tau_c - tau_p data samples, full power p (eq. 5.54).</li><li><b>Downlink.</b> Centralized (Theorem 6.1): the normalized combining vectors as precoders (uplink-downlink duality) with the fractional power allocation (7.43) (upsilon = -0.5, kappa = 0.5); distributed (Corollary 6.3) with the local precoders and (7.47) (upsilon = 0.5).</li><li><b>Checks.</b> For MR the expectations have closed forms (Corollaries 5.6 and 6.4): <a href="#CellFreeEvaluation.closed_form_mr"><code>CellFreeEvaluation.closed_form_mr</code></a> returns them and the Monte Carlo estimates converge to them.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CellFreeNetwork"><code>CellFreeNetwork</code></a></td><td>class · A cell-free deployment: AP and UE positions (m), the channel statistics R (K, L, N, N) normalized by the receiver noise power (so beta = tr(R) / N is the channel gain over noise), the pilot of every UE, the serving APs …</td></tr>
+<tr><td><a href="#CellFreeEvaluation"><code>CellFreeEvaluation</code></a></td><td>class · Monte Carlo evaluation of a CellFreeNetwork over n_real channel realizations: true channels H (n, K, L, N), MMSE estimates Hhat and the error covariances C (K, L, N, N).</td></tr>
+<tr><td><a href="#local_scattering_R"><code>local_scattering_R</code></a></td><td>Spatial correlation (trace N) of a half-wavelength ULA along the y axis under the Gaussian local scattering model (book eqs.</td></tr>
+<tr><td><a href="#assign_pilots_and_clusters"><code>assign_pilots_and_clusters</code></a></td><td>Algorithm 4.1 of the book for the channel gains gain (K, L): returns (pilot (K,), serve (K, L) bool, master (K,)).</td></tr>
+<tr><td><a href="#cellfree_network"><code>cellfree_network</code></a></td><td>A cell-free network in a side x side m square with wrap-around (see the module docstring).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CellFreeNetwork" class="api-h"><span class="k">class</span>CellFreeNetwork</h2>
+<div class="api-sig"><b>CellFreeNetwork</b>(
+    ap_xy: np.ndarray,
+    ue_xy: np.ndarray,
+    R: np.ndarray,
+    pilot: np.ndarray,
+    serve: np.ndarray,
+    master: np.ndarray,
+    tau_p: int = 10,
+    tau_c: int = 200,
+    p_ul: float = 100.0,
+    rho_max: float = 200.0,
+    noise_dbm: float = -94.0,
+    model: str = 'local-scattering',
+    side: float = 1000.0,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/cellfree.py#L132">source</a></p>
+<p>A cell-free deployment: AP and UE positions (m), the channel statistics <code>R</code> (K, L, N, N) normalized by the receiver noise power (so beta = tr(R) / N is the channel gain over noise), the pilot of every UE, the serving APs <code>serve</code> (K, L) (D_kl = I if True), the master AP of every UE and the powers (mW): <code>p_ul</code> per UE, <code>rho_max</code> per AP.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellFreeNetwork.K"><span class="k">property</span>K</h3>
+
+<h3 class="api-m" id="CellFreeNetwork.L"><span class="k">property</span>L</h3>
+
+<h3 class="api-m" id="CellFreeNetwork.N"><span class="k">property</span>N</h3>
+
+<h3 class="api-m" id="CellFreeNetwork.gain"><span class="k">property</span>gain</h3>
+<p>(K, L) channel gain over noise beta_kl (linear).</p>
+<h3 class="api-m" id="CellFreeNetwork.cellular">cellular</h3>
+<div class="api-sig"><b>cellular</b>() -&gt; 'CellFreeNetwork'</div>
+<p>The same network as a small-cell (cellular) network: every UE is served by its master AP alone.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CellFreeEvaluation" class="api-h"><span class="k">class</span>CellFreeEvaluation</h2>
+<div class="api-sig"><b>CellFreeEvaluation</b>(net: CellFreeNetwork, n_real: int = 100, seed: int | None = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/cellfree.py#L309">source</a></p>
+<p>Monte Carlo evaluation of a <a href="#CellFreeNetwork"><code>CellFreeNetwork</code></a> over <code>n_real</code> channel realizations: true channels <code>H</code> (n, K, L, N), MMSE estimates <code>Hhat</code> and the error covariances <code>C</code> (K, L, N, N). Methods return the spectral efficiency (bit/s/Hz) of every UE.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellFreeEvaluation.prelog"><span class="k">property</span>prelog</h3>
+
+<h3 class="api-m" id="CellFreeEvaluation.nmse">nmse</h3>
+<div class="api-sig"><b>nmse</b>() -&gt; np.ndarray</div>
+<p>(K, L) normalized MSE tr(C_kl) / tr(R_kl) of the estimates.</p>
+<h3 class="api-m" id="CellFreeEvaluation.uplink">uplink</h3>
+<div class="api-sig"><b>uplink</b>(
+    scheme: str = 'P-MMSE',
+    distributed: bool = False,
+    lsfd: str = 'opt'
+) -&gt; np.ndarray</div>
+<p>(K,) uplink SE. Centralized (Theorem 5.1) with <code>scheme</code> in MMSE / P-MMSE / P-RZF / MR, or <code>distributed=True</code> (Theorem 5.4) with L-MMSE / LP-MMSE / MR and the large-scale fading decoding weights <code>lsfd</code>: <code>"opt"</code> (5.30), <code>"n-opt"</code> (5.41, scalable) or <code>"none"</code> (5.40).</p>
+<h3 class="api-m" id="CellFreeEvaluation.cellular_uplink">cellular_uplink</h3>
+<div class="api-sig"><b>cellular_uplink</b>(ap: np.ndarray | None = None) -&gt; np.ndarray</div>
+<p>(K,) uplink SE of the small-cell network on the same APs (Corollary 5.8 with L-MMSE combining, (5.46)): UE k is served by AP <code>ap[k]</code> alone, by default its master AP, the strongest one (5.47).</p>
+<h3 class="api-m" id="CellFreeEvaluation.downlink">downlink</h3>
+<div class="api-sig"><b>downlink</b>(
+    scheme: str = 'P-MMSE',
+    distributed: bool = False,
+    power: str = 'fpa',
+    upsilon: float | None = None,
+    kappa: float = 0.5
+) -&gt; np.ndarray</div>
+<p>(K,) downlink SE. Centralized (Theorem 6.1): precoders = the normalized centralized combining vectors of <code>scheme</code>; <code>power</code> <code>"fpa"</code> ((7.43), upsilon -0.5, kappa 0.5) or <code>"equal"</code> (rho_max / tau_p per UE, which meets every AP's budget). Distributed (Corollary 6.3): local precoders of <code>scheme</code> (L-MMSE / LP-MMSE / MR) with (7.47) (upsilon 0.5) or equal power per AP.</p>
+<h3 class="api-m" id="CellFreeEvaluation.prelog_dl"><span class="k">property</span>prelog_dl</h3>
+<p>tau_d / tau_c with all non-pilot samples in the downlink.</p>
+<h3 class="api-m" id="CellFreeEvaluation.closed_form_mr">closed_form_mr</h3>
+<div class="api-sig"><b>closed_form_mr</b>(
+    link: str = 'ul',
+    power: str = 'fpa',
+    upsilon: float | None = None
+) -&gt; np.ndarray</div>
+<p>(K,) SE of distributed MR in closed form: uplink with the optimal LSFD weights (Corollary 5.6 in Theorem 5.4) or downlink with the powers of <code>downlink</code> (Corollary 6.4 in Corollary 6.3).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="local_scattering_R" class="api-h"><span class="k">def</span>local_scattering_R</h2>
+<div class="api-sig"><b>local_scattering_R</b>(
+    n_ant: int,
+    azimuth,
+    elevation=0.0,
+    asd_az: float = math.radians(15),
+    asd_el: float = math.radians(15),
+    n_quad: int = 41
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/cellfree.py#L81">source</a></p>
+<p>Spatial correlation (trace N) of a half-wavelength ULA along the y axis under the Gaussian local scattering model (book eqs. 2.18-2.19): [R]_(m, l) = E{exp(j pi (m - l) sin(phi) cos(theta))} with phi ~ N(azimuth, asd_az^2), theta ~ N(elevation, asd_el^2) (radians). <code>azimuth</code> and <code>elevation</code> may be arrays (broadcast together): the result is then (..., N, N).</p>
+<p>The integrand oscillates faster for larger arrays and spreads, at up to w = pi (N - 1) max(asd) radians per standard deviation. Up to w = 15 (16 antennas at 15 degrees) the double integral uses Gauss-Hermite quadrature with max(<code>n_quad</code>, w^2 / 2 + 10) nodes per angle (exact to about 1e-9); above, where that would need thousands of nodes, a quasi-Monte Carlo lattice of max(16384, 4 w^2) angle pairs (about 0.005 absolute accuracy for 100 antennas).</p>
+</div>
+<div class="api-obj">
+<h2 id="assign_pilots_and_clusters" class="api-h"><span class="k">def</span>assign_pilots_and_clusters</h2>
+<div class="api-sig"><b>assign_pilots_and_clusters</b>(gain: np.ndarray, tau_p: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/cellfree.py#L181">source</a></p>
+<p>Algorithm 4.1 of the book for the channel gains <code>gain</code> (K, L): returns (pilot (K,), serve (K, L) bool, master (K,)). Every UE is also served by its master AP (the book's clustering serves it there unless a stronger UE on the same pilot has the same master).</p>
+</div>
+<div class="api-obj">
+<h2 id="cellfree_network" class="api-h"><span class="k">def</span>cellfree_network</h2>
+<div class="api-sig"><b>cellfree_network</b>(
+    n_ap: int = 100,
+    n_ant: int = 4,
+    n_ue: int = 40,
+    side: float = 1000.0,
+    tau_p: int = 10,
+    tau_c: int = 200,
+    model: str = 'local-scattering',
+    asd_deg: float = 15.0,
+    p_ul_mw: float = 100.0,
+    rho_max_mw: float = 200.0,
+    noise_dbm: float = -94.0,
+    ap_layout: str = 'random',
+    fc: float = 2000000000.0,
+    seed: int | None = 0,
+    release: int = 19
+) -&gt; CellFreeNetwork</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/cellfree.py#L210">source</a></p>
+<p>A cell-free network in a <code>side</code> x <code>side</code> m square with wrap-around (see the module docstring). <code>model</code>: <code>"local-scattering"</code> (the book's running example) or <code>"38.901"</code> (Propagon's TR 38.901 UMi link budget and rays at <code>fc</code>; outdoor UEs at 1.5 m, APs at 10 m). <code>ap_layout</code>: <code>"random"</code> (uniform) or <code>"grid"</code> (square grid; needs a square <code>n_ap</code>). The defaults are the book's Table 5.4 with L = 100 and N = 4.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,156 @@
+<p class="lead-s">Propagon System 2.0, module 1: mobility.</p>
+<p>Part 1 rebuilds the 3GPP HetNet mobility calibration of TR 36.839 (LTE, 2 GHz):</p>
+<p>* hotspot (clause 5.3): one pico cell at half the inter-site distance on the boresight of a macro cell, users bouncing inside a 200 m circle around it at 3, 30, 60 and 120 km/h, five handover parameter sets (Table 5.3.2.1); * large area (clause 5.4.5): 57 macro cells with 57 picos at the site borders (and a macro-only network), straight lines with wrap-around at 30 km/h.</p>
+<p>Propagon's handover failure, ping-pong, time-of-stay and radio-link-failure statistics are printed next to the 3GPP company average and range (13 companies for the hotspot, 16 for the large area; workbooks R2-116122 and R2-121706). The full run writes docs/system-mobility.json.</p>
+<p>Part 2 moves users through an NR network at 3.5 GHz (TR 38.901 UMa) with SSB beam sweeping: cell quality from beam measurements, serving-beam switching, beam failure detection and recovery, and the resulting radio link failures.</p>
+<p>python examples/system/06_mobility.py # everything (~15 minutes) python examples/system/06_mobility.py --quick # a smaller run (~1 minute) python examples/system/06_mobility.py --part nr # only part 2 (updates the report)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 25 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The outputs below come from <code>python examples/system/06_mobility.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
+</div>
+<h2 id="release">What System 1.1 added</h2>
+<ul><li><code>propagon.system.mobility</code>: users moving through a network with handover, radio link failure and NR beam management. <code>MobilitySimulation(net, handover, mobility, propagation, ...)</code> runs one or more <code>Handover</code> configurations (event A3 or A5, time-to-trigger, L1 and layer-3 filtering of TS 38.331 clause 5.5.3.2 with the weight scaled to the input period, RSRP errors, preparation and execution) on the same channels, with <code>RadioLinkMonitoring</code> (Qout / Qin, N310 / N311 / T310), the handover states and failure definitions of TR 36.839 clause 5.2.1, ping-pong and time-of-stay statistics (<code>MobilityResult</code>). Trajectories <code>Hotspot</code>, <code>WrapAround</code>, <code>Path</code>; large scale <code>HetNet36814</code> (TR 36.814 model 1 with spatially consistent shadowing maps) or <code>NetworkPropagation</code> (any network through <code>link_budget</code> with spatial consistency); fast fading <code>TapFading</code> (tapped delay lines with Jakes processes per tap and antenna, band-averaged gains).</li><li><code>Beams</code>: NR SSB beams per cell (array factor over an azimuth spread), cell quality from the L1-filtered beams (TS 38.331 clause 5.5.3.3, <code>consolidate_beams</code>), L1-RSRP reports and serving-beam switching, beam failure detection and recovery (TS 38.213 clause 6, TS 38.321 clause 5.17, TS 38.133 Tables 8.5.2.2-1 and 9.5.4.1-1) and radio link failure after a random access problem; <code>MobilityResult.beam_switch_per_ue_s</code>, <code>beam_failure_per_ue_s</code>, <code>bfr_success_rate</code>, <code>rlf_reasons</code>.</li><li><code>calibrate_36839(case)</code> and <code>Calibration36839</code>: the TR 36.839 HetNet mobility calibration (hotspot: 5 parameter sets x 4 speeds; large area with 57 picos and macro only) against every company result of the RAN2 workbooks R2-116122 and R2-121706 (<code>propagon/data/mobility_36839.json</code> from <code>tools/extract_36839_calibration.py</code>; <code>reference_36839</code>, <code>network_36839</code>, <code>Handover.set_36839</code>). 117 of 120 hotspot values and all 35 defined large-area values lie within the company range.</li><li>Tests <code>tests/test_system_mobility.py</code>, example <code>examples/system/06_mobility.py</code> (report <code>docs/system-mobility.json</code>).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import sys
+from pathlib import Path
+
+from propagon.cdl import TDL
+from propagon.system import Network
+from propagon.system.mobility import (Beams, Handover, MobilitySimulation, NetworkPropagation, TapFading,
+                                      calibrate_36839)</code></pre>
+<h2 id="step-2">2. Settings</h2>
+<p>--quick runs a shorter version.</p>
+<pre><code class="language-python">quick = "--quick" in sys.argv
+part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "all"
+out = Path(__file__).resolve().parents[2] / "docs" / "system-mobility.json"
+if quick:
+    hot = dict(n_ues=12, duration={3: 120.0, 30: 60.0, 60: 60.0, 120: 60.0}, speeds=(30, 120))
+    large = dict(n_ues=12, duration=60.0)
+else:
+    hot = dict(n_ues=40, duration={3: 300.0, 30: 120.0, 60: 120.0, 120: 120.0})
+    large = dict(n_ues=60, duration=120.0)</code></pre>
+<h2 id="step-3">3. The report written to docs/system-mobility.json</h2>
+<pre><code class="language-python">report = {"source": "TR 36.839 V11.1.0; RAN2 workbooks R2-116122 (hotspot) and R2-121706 (large area)",
+          "settings": {"hotspot": {k: v for k, v in hot.items()}, "large_area": large, "seed": 1}}
+if part == "nr" and out.exists():
+    report = json.loads(out.read_text())
+for case, kw in (("hotspot", hot), ("large-area", large), ("macro-only", large)) if part != "nr" else ():
+    cal = calibrate_36839(case, seed=1, **kw)
+    print(f"== {case} ==")
+    print(cal.table())
+    print(f"within the company range: {100 * cal.within_range():.0f} % of {sum(r['n'] &gt; 0 for r in cal.rows)} values")
+    for m in ("HOF rate overall %", "ping-pong rate %", "HOF rate %", "HO/UE/s", "short ToS rate %", "RLF/UE/s"):
+        w = cal.within_range(m)
+        if w == w:
+            print(f"  {m:&lt;20s} {100 * w:5.0f} %")
+    print()
+    report[case] = {"within_range": cal.within_range(), "rows": cal.rows}</code></pre>
+<pre class="out">== hotspot ==
+metric                config            Propagon   3GPP avg        min        max
+HOF rate overall %    Set 1, 30 km/h          50      37.23      7.652      56.73
+HOF rate state 2 %    Set 1, 30 km/h          50      36.36      7.652      56.56
+HOF rate state 3 %    Set 1, 30 km/h           0      0.868          0      5.863
+ping-pong rate %      Set 1, 30 km/h           0       0.96          0      7.529
+RLF/UE/s state 1      Set 1, 30 km/h           0    0.00028          0   0.002548
+RLF/UE/s state 2      Set 1, 30 km/h           0    0.00093          0   0.006583
+HOF rate overall %    Set 2, 30 km/h       29.79      19.33     0.7418      45.33
+HOF rate state 2 %    Set 2, 30 km/h       29.79      19.15     0.7418      44.37
+HOF rate state 3 %    Set 2, 30 km/h           0      0.188          0     0.9649
+ping-pong rate %      Set 2, 30 km/h           0       3.37          0      13.95
+RLF/UE/s state 1      Set 2, 30 km/h           0    0.00037          0   0.002036
+RLF/UE/s state 2      Set 2, 30 km/h           0    0.00017          0   0.001119
+HOF rate overall %    Set 3, 30 km/h       3.175      8.859          0      29.05
+HOF rate state 2 %    Set 3, 30 km/h       3.175      8.393          0         27
+HOF rate state 3 %    Set 3, 30 km/h           0      0.466          0       2.05
+ping-pong rate %      Set 3, 30 km/h       6.557      10.35          0      21.89
+RLF/UE/s state 1      Set 3, 30 km/h           0    5.3e-05          0  0.0005591
+RLF/UE/s state 2      Set 3, 30 km/h           0    7.6e-05          0  0.0007917
+HOF rate overall %    Set 4, 30 km/h       1.075      3.453          0      14.25
+HOF rate state 2 %    Set 4, 30 km/h       1.075      2.935          0      11.77
+HOF rate state 3 %    Set 4, 30 km/h           0      0.519          0      2.483
+ping-pong rate %      Set 4, 30 km/h       28.26      20.52          0      40.62
+RLF/UE/s state 1      Set 4, 30 km/h           0    4.7e-05          0  0.0005192
+RLF/UE/s state 2      Set 4, 30 km/h           0    1.9e-05          0  0.0002083
+HOF rate overall %    Set 5, 30 km/h      0.6061       1.72      0.011      6.533
+HOF rate state 2 %    Set 5, 30 km/h      0.6061       0.87          0      3.627
+HOF rate state 3 %    Set 5, 30 km/h           0      0.851          0      3.717
+ping-pong rate %      Set 5, 30 km/h       64.33      64.49      48.85      81.24
+RLF/UE/s state 1      Set 5, 30 km/h           0    2.8e-05          0  0.0003029
+RLF/UE/s state 2      Set 5, 30 km/h           0      2e-05          0  0.0002238
+HOF rate overall %    Set 1, 120 km/h      66.24      64.26      32.24      86.03
+HOF rate state 2 %    Set 1, 120 km/h      64.33      57.16      21.75      85.17
+HOF rate state 3 %    Set 1, 120 km/h      1.911        7.2          0       53.2
+ping-pong rate %      Set 1, 120 km/h      1.887      3.369          0      15.94
+RLF/UE/s state 1      Set 1, 120 km/h          0    0.00064          0   0.003387
+RLF/UE/s state 2      Set 1, 120 km/h          0     0.0059          0    0.04171
+HOF rate overall %    Set 2, 120 km/h      63.33       49.2      4.136      74.14
+HOF rate state 2 %    Set 2, 120 km/h      62.78      48.13      4.136      74.14
+HOF rate state 3 %    Set 2, 120 km/h     0.5556      1.115          0      3.361
+ping-pong rate %      Set 2, 120 km/h      6.061      9.911      2.886      18.31
+RLF/UE/s state 1      Set 2, 120 km/h          0    0.00085          0    0.00297
+RLF/UE/s state 2      Set 2, 120 km/h          0     0.0015          0    0.00575
+HOF rate overall %    Set 3, 120 km/h      37.67      30.71    0.08259      53.02
+HOF rate state 2 %    Set 3, 120 km/h      37.67      29.12    0.06195       48.6
+HOF rate state 3 %    Set 3, 120 km/h          0       1.61          0      5.481
+ping-pong rate %      Set 3, 120 km/h      9.701       16.8      9.469      28.17
+RLF/UE/s state 1      Set 3, 120 km/h          0    0.00014          0     0.0014
+RLF/UE/s state 2      Set 3, 120 km/h          0     0.0001          0    0.00075
+HOF rate overall %    Set 4, 120 km/h       14.1       16.5          0      35.13
+HOF rate state 2 %    Set 4, 120 km/h      12.82      13.75          0         30
+HOF rate state 3 %    Set 4, 120 km/h      1.282      2.764          0      10.52
+ping-pong rate %      Set 4, 120 km/h      13.93      24.72      14.96      43.74
+RLF/UE/s state 1      Set 4, 120 km/h          0     0.0001          0     0.0011
+RLF/UE/s state 2      Set 4, 120 km/h          0    7.1e-05          0    0.00075
+HOF rate overall %    Set 5, 120 km/h      4.401      8.219    0.04311      19.91
+HOF rate state 2 %    Set 5, 120 km/h        2.2      4.863          0      12.52
+HOF rate state 3 %    Set 5, 120 km/h        2.2       3.37          0        8.1
+ping-pong rate %      Set 5, 120 km/h      37.85      45.65      28.34      65.22
+... (59 more lines)</pre>
+<h2 id="step-4">4. Part 2</h2>
+<p>NR with SSB beams on a TR 38.901 UMa network at 3.5 GHz.</p>
+<pre><code class="language-python">net = Network.preset("38.901-UMa", fc=3.5e9)
+prop = NetworkPropagation(net, seed=1)
+fading = TapFading(TDL.from_3gpp("C", delay_spread=300e-9), n_rx=2, subcarrier_spacing=30e3, bands=(240, 612))
+ho = Handover(a3_offset_db=3.0, ttt=0.16, filter_k=4, rsrp_period=0.02, name="NR, A3 3 dB / 160 ms")
+print("== NR, 38.901 UMa 3.5 GHz, 60 km/h: cell-level signals, then 8 SSB beams per cell ==")
+print(f"{'configuration':&gt;26s} {'beam switches/UE/s':&gt;18s} {'beam failures/UE/s':&gt;18s} {'recovered %':&gt;11s} "
+      f"{'RLF/UE/s':&gt;9s} {'by RA':&gt;5s} {'HOF %':&gt;6s} {'ping-pong %':&gt;11s}")
+nr = []
+for hyst in (None, 1.0, 3.0, 6.0):
+    sim = MobilitySimulation(net, ho, propagation=prop, speed_kmh=60, duration=30 if quick else 60,
+                             n_ues=8 if quick else 30, fading=fading, subcarrier_spacing=30e3,
+                             beams=None if hyst is None else Beams(switch_hysteresis_db=hyst), seed=1)
+    r = sim.run()
+    s = r.summary()
+    nr.append(dict(beams=hyst is not None, hysteresis_db=hyst, **{k: v for k, v in s.items() if k != "types"}))
+    label = "no beams (cell level)" if hyst is None else f"beams, hysteresis {hyst:.0f} dB"
+    bs = s.get("beam_switch_per_ue_s", 0.0)
+    bf = s.get("beam_failure_per_ue_s", 0.0)
+    rec = s.get("bfr_success_rate", float("nan"))
+    ra = r.rlf_reasons()["ra"]
+    print(f"{label:&gt;26s} {bs:18.2f} {bf:18.3f} {rec:11.0f} {s['rlf_per_ue_s']:9.4f} {ra:5d} {s['hof_rate']:6.1f} "
+          f"{s['pingpong_rate']:11.1f}")
+report["nr_beams"] = nr
+
+if not quick:
+    out.write_text(json.dumps(report, indent=1, default=float))
+    print(f"\nwrote {out}")</code></pre>
+<pre class="out">== NR, 38.901 UMa 3.5 GHz, 60 km/h: cell-level signals, then 8 SSB beams per cell ==
+             configuration beam switches/UE/s beam failures/UE/s recovered %  RLF/UE/s by RA  HOF % ping-pong %
+     no beams (cell level)               0.00              0.000         nan    0.0333     0   51.8         3.7
+    beams, hysteresis 1 dB               2.42              0.092          64    0.0292     7   20.8         9.5
+    beams, hysteresis 3 dB               0.86              0.096          61    0.0292     7   20.8         9.5
+    beams, hysteresis 6 dB               0.25              0.087          62    0.0292     7   20.8         9.5</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}system-mobility/">Mobility and handover</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#mobility-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/06_mobility.py"><code>examples/system/06_mobility.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-1-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system.mobility/#calibrate_36839"><code>calibrate_36839</code></a> <a href="{{docs}}api/propagon.system.network/#Network.preset"><code>Network.preset</code></a> <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> <a href="{{docs}}api/propagon.system.mobility/#NetworkPropagation"><code>NetworkPropagation</code></a> <a href="{{docs}}api/propagon.system.mobility/#TapFading"><code>TapFading</code></a> <a href="{{docs}}api/propagon.cdl/#TDL.from_3gpp"><code>TDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#TDL"><code>TDL</code></a> <a href="{{docs}}api/propagon.system.mobility/#Handover"><code>Handover</code></a> <a href="{{docs}}api/propagon.system.mobility/#MobilitySimulation"><code>MobilitySimulation</code></a> <a href="{{docs}}api/propagon.system.mobility/#Beams"><code>Beams</code></a></p>

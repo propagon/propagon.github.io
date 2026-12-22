@@ -1,0 +1,167 @@
+<p class="crumb-mod"><code>from propagon import tcsl</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py">propagon/tcsl.py</a></p>
+<p>Measurement-based statistical channel model with time clusters and spatial lobes (TCSL), 0.5-150 GHz.</p>
+<p>The temporal and spatial structure of the channel is drawn separately, as in the published measurement-based models of the 2015-2025 literature:</p>
+<ul><li><b>time clusters</b> - groups of multipath components that arrive close in time, possibly from different directions;</li><li><b>spatial lobes</b> - main directions of departure and arrival, possibly carrying energy over hundreds of nanoseconds.</li></ul>
+<p>Every subpath belongs to one time cluster and is assigned at random to one departure lobe and one arrival lobe. Omnidirectional power comes from a close-in (CI, 1 m free-space reference) path-loss model.</p>
+<p>Sources (parameters are read from the papers' tables and kept, with the citation, in <code>data/tcsl_params.json</code>):</p>
+<ul><li>outdoor urban microcell (UMi) step procedure and parameters at 28 and 73 GHz: Samimi and Rappaport, arXiv:1510.03081 (Steps 1-12, Tables I-II);</li><li>indoor office (InH) procedure and parameters at 28 and 140 GHz: Ju, Xing, Kanhere and Rappaport, arXiv:2103.17127 (Tables IV-V);</li><li>omnidirectional CI path loss at 6.75, 16.95, 28, 73 and 142 GHz for UMi (arXiv:2410.17539 Table III) and InH (arXiv:2405.01358 Table III).</li></ul>
+<p>Frequency handling (Propagon's choices, documented in <code>docs/model.md</code>): path-loss exponent and shadow-fading deviation are interpolated linearly in log-frequency between the measured bands and held constant outside 6.75-142 GHz (with an <a href="#ExtrapolationWarning"><code>ExtrapolationWarning</code></a> below 6.75 GHz or above 150 GHz). Temporal and spatial parameters come from the nearest measured band in log-frequency (UMi: 28 or 73 GHz; InH: 28 or 140 GHz). Atmospheric absorption (ITU-R P.676, <a href="{{docs}}api/propagon.absorption/"><code>propagon.absorption</code></a>) is added when <code>atmosphere=True</code>.</p>
+<p>Propagon extensions, not in the papers: lobe azimuths are referenced to the LOS bearing of the link, the LOS subpath is put on the exact LOS direction (<code>align_los</code>), and the result is a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> object so that antenna arrays, MIMO channels, blockage and coverage tools apply.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ExtrapolationWarning"><code>ExtrapolationWarning</code></a></td><td>class · Frequency outside the measured range of the parameter tables.</td></tr>
+<tr><td><a href="#TCSLParams"><code>TCSLParams</code></a></td><td>class · One parameter set (see data/tcsl_params.json for the names). Build from parameter_set and change fields to use your own fits.</td></tr>
+<tr><td><a href="#TCSLChannel"><code>TCSLChannel</code></a></td><td>class · One TCSL realisation (subpath level; delays in seconds, angles in degrees; elevation is measured from the horizon).</td></tr>
+<tr><td><a href="#TCSLModel"><code>TCSLModel</code></a></td><td>class · Measurement-based TCSL channel generator.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The parameter tables with their sources (_sources).</td></tr>
+<tr><td><a href="#ci_path_loss"><code>ci_path_loss</code></a></td><td>Omnidirectional close-in path loss (dB), 1 m free-space reference: PL = 20 log10(4 pi / lambda) + 10 n log10(d) + X_sigma.</td></tr>
+<tr><td><a href="#delay_scale"><code>delay_scale</code></a></td><td>Propagon frequency adaptation: ratio of the measured mean omnidirectional RMS delay spread at fc (log-frequency interpolation of the measured 6.75-142 GHz values, held outside) to the one at the band of the temporal …</td></tr>
+<tr><td><a href="#parameter_set"><code>parameter_set</code></a></td><td>Temporal and spatial parameters of the nearest measured band.</td></tr>
+<tr><td><a href="#ds_calibration_factor"><code>ds_calibration_factor</code></a></td><td>Propagon calibration: delay multiplier that makes the median omnidirectional RMS delay spread of the parameter set equal to the median the parameter paper reports for its own simulator (see tools/fit_tcsl_ds.py; 1.0 …</td></tr>
+<tr><td><a href="#horn_gain"><code>horn_gain</code></a></td><td>Linear gain of a horn with a Gaussian main lobe and a floor 20 dB below the boresight gain (eq. (38)-(39), arXiv:1510.03081).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ExtrapolationWarning" class="api-h"><span class="k">class</span>ExtrapolationWarning</h2>
+<div class="api-sig"><b>ExtrapolationWarning</b>(...)</div>
+<p class="api-bases">Bases: <code>UserWarning</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L54">source</a></p>
+<p>Frequency outside the measured range of the parameter tables.</p>
+</div>
+<div class="api-obj">
+<h2 id="TCSLParams" class="api-h"><span class="k">class</span>TCSLParams</h2>
+<div class="api-sig"><b>TCSLParams</b>(p: dict)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L165">source</a></p>
+<p>One parameter set (see <code>data/tcsl_params.json</code> for the names). Build from <a href="#parameter_set"><code>parameter_set</code></a> and change fields to use your own fits.</p>
+</div>
+<div class="api-obj">
+<h2 id="TCSLChannel" class="api-h"><span class="k">class</span>TCSLChannel</h2>
+<div class="api-sig"><b>TCSLChannel</b>(
+    fc: float,
+    distance: float,
+    los: bool,
+    pl_db: float,
+    delay: np.ndarray,
+    power: np.ndarray,
+    phase: np.ndarray,
+    cluster: np.ndarray,
+    lobe_aod: np.ndarray,
+    lobe_aoa: np.ndarray,
+    aod: np.ndarray,
+    eod: np.ndarray,
+    aoa: np.ndarray,
+    eoa: np.ndarray,
+    params: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L179">source</a></p>
+<p>One TCSL realisation (subpath level; delays in seconds, angles in degrees; elevation is measured from the horizon).</p>
+<div class="api-meth">
+<h3 class="api-m" id="TCSLChannel.n_clusters"><span class="k">property</span>n_clusters</h3>
+
+<h3 class="api-m" id="TCSLChannel.n_lobes"><span class="k">property</span>n_lobes</h3>
+
+<h3 class="api-m" id="TCSLChannel.omni_pdp">omni_pdp</h3>
+<div class="api-sig"><b>omni_pdp</b>()</div>
+<p><code>(excess delay [s], power [linear])</code> sorted by delay.</p>
+<h3 class="api-m" id="TCSLChannel.delay_spread">delay_spread</h3>
+<div class="api-sig"><b>delay_spread</b>(power=None)</div>
+
+<h3 class="api-m" id="TCSLChannel.angular_spread">angular_spread</h3>
+<div class="api-sig"><b>angular_spread</b>(which='aoa')</div>
+<p>3GPP circular RMS spread (TR 38.901 Annex A) in degrees.</p>
+<h3 class="api-m" id="TCSLChannel.directional">directional</h3>
+<div class="api-sig"><b>directional</b>(
+    tx_hpbw=(10.0, 10.0),
+    rx_hpbw=(10.0, 10.0),
+    tx_point=(0.0, 0.0),
+    rx_point=(0.0, 0.0),
+    efficiency=0.7
+)</div>
+<p>Subpath powers seen by horn antennas (Gaussian main lobe, eq. (38)- (39) of arXiv:1510.03081) pointed at <code>(azimuth, elevation)</code> with half-power beamwidths <code>(azimuth, elevation)</code> in degrees. Returns the weighted power per subpath (linear), including the antenna gains.</p>
+<h3 class="api-m" id="TCSLChannel.directional_delay_spread">directional_delay_spread</h3>
+<div class="api-sig"><b>directional_delay_spread</b>(rx_hpbw=(10.0, 10.0), threshold_db=None)</div>
+<p>Directional RMS delay spreads with the RX horn pointed at each subpath (omnidirectional TX), as in the papers' validation.</p>
+<h3 class="api-m" id="TCSLChannel.pas">pas</h3>
+<div class="api-sig"><b>pas</b>(which='aoa', step=1.0)</div>
+<p>Azimuth power spectrum (omnidirectional, <code>step</code>-degree bins).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TCSLModel" class="api-h"><span class="k">class</span>TCSLModel</h2>
+<div class="api-sig"><b>TCSLModel</b>(
+    scenario: str = 'UMi',
+    bandwidth: float = 400000000.0,
+    atmosphere: bool = False,
+    params: dict | None = None,
+    apply_threshold: bool = True,
+    align_los: bool = True,
+    delay_scaling: str = 'measured',
+    ds_calibration: bool = True,
+    seed=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L264">source</a></p>
+<p>Measurement-based TCSL channel generator.</p>
+<p><code>scenario</code>: <code>"UMi"</code> (outdoor street, 28/73 GHz temporal-spatial sets) or <code>"InH"</code> (indoor office, 28/140 GHz sets). <code>bandwidth</code>: RF bandwidth in Hz; sets the outdoor intra-cluster delay resolution (the papers use 400 MHz; Propagon accepts up to 1 GHz). <code>atmosphere</code>: add P.676 gaseous absorption. <code>params</code>: dict overriding fields of the parameter set. <code>apply_threshold</code>: drop subpaths below the measurement dynamic range (path loss above <code>max_pl_db</code>), as the papers do for validation. <code>delay_scaling</code>: <code>"measured"</code> (default) scales all delays with <a href="#delay_scale"><code>delay_scale</code></a> so that the delay spread follows the measured 6.75-142 GHz trend between and away from the parameter bands; <code>"none"</code> reproduces the published parameter sets exactly. <code>ds_calibration</code> (default <code>True</code>) also multiplies all delays by <a href="#ds_calibration_factor"><code>ds_calibration_factor</code></a>, so the median omnidirectional delay spread of each set equals the median that its paper reports; <code>False</code> keeps the published procedure unscaled.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TCSLModel.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d, h_ut=1.5)</div>
+
+<h3 class="api-m" id="TCSLModel.params">params</h3>
+<div class="api-sig"><b>params</b>(fc, los)</div>
+
+<h3 class="api-m" id="TCSLModel.generate">generate</h3>
+<div class="api-sig"><b>generate</b>(
+    d: float,
+    fc: float,
+    los: bool | None = None,
+    h_ut: float = 1.5,
+    rng=None
+) -&gt; TCSLChannel</div>
+<p>One channel for a TX-RX separation <code>d</code> (metres) at <code>fc</code> (Hz). <code>los=None</code> draws the state from the TR 38.901 LOS probability of the scenario.</p>
+<h3 class="api-m" id="TCSLModel.paths">paths</h3>
+<div class="api-sig"><b>paths</b>(tx, rx, fc: float, los=None, xpr_db: float | None = None, rng=None, h_ut=None)</div>
+<p>Channels from <code>tx</code> (3,) to each <code>rx</code> (N, 3) as a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> object (kind 6 = statistical), ready for <a href="{{docs}}api/propagon.raytrace/#Paths.to_channel"><code>to_channel</code></a>, blockage and coverage tools. <code>xpr_db</code>: cross-polarization ratio of each subpath (<code>None</code>: co-polarized only). <code>los</code>: bool, array per RX or <code>None</code> (drawn).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L66">source</a></p>
+<p>The parameter tables with their sources (<code>_sources</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="ci_path_loss" class="api-h"><span class="k">def</span>ci_path_loss</h2>
+<div class="api-sig"><b>ci_path_loss</b>(d, fc, scenario='UMi', los=True, shadow=True, rng=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L79">source</a></p>
+<p>Omnidirectional close-in path loss (dB), 1 m free-space reference: <code>PL = 20 log10(4 pi / lambda) + 10 n log10(d) + X_sigma</code>.</p>
+<p><code>n</code> and <code>sigma</code> are interpolated in log-frequency from the measured bands (6.75-142 GHz). Returns <code>(pl_db, n, sigma)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="delay_scale" class="api-h"><span class="k">def</span>delay_scale</h2>
+<div class="api-sig"><b>delay_scale</b>(scenario: str, fc: float, los: bool) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L103">source</a></p>
+<p>Propagon frequency adaptation: ratio of the measured mean omnidirectional RMS delay spread at <code>fc</code> (log-frequency interpolation of the measured 6.75-142 GHz values, held outside) to the one at the band of the temporal parameter set. Multiplying all delays by it keeps cluster and subpath powers and scales the delay spread to the measured trend.</p>
+</div>
+<div class="api-obj">
+<h2 id="parameter_set" class="api-h"><span class="k">def</span>parameter_set</h2>
+<div class="api-sig"><b>parameter_set</b>(scenario: str, fc: float, los: bool) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L119">source</a></p>
+<p>Temporal and spatial parameters of the nearest measured band.</p>
+<p>InH below 28 GHz: the subpath angular-offset deviations (lobe RMS angular spreads) come from the 6.75 / 16.95 GHz measurements (arXiv:2409.03013 Table I), interpolated in log-frequency up to the 28 GHz set and held below 6.75 GHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="ds_calibration_factor" class="api-h"><span class="k">def</span>ds_calibration_factor</h2>
+<div class="api-sig"><b>ds_calibration_factor</b>(scenario: str, fc: float, los: bool) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L154">source</a></p>
+<p>Propagon calibration: delay multiplier that makes the median omnidirectional RMS delay spread of the parameter set equal to the median the parameter paper reports for its own simulator (see <code>tools/fit_tcsl_ds.py</code>; 1.0 where no factor is stored).</p>
+</div>
+<div class="api-obj">
+<h2 id="horn_gain" class="api-h"><span class="k">def</span>horn_gain</h2>
+<div class="api-sig"><b>horn_gain</b>(daz, del_, hpbw_az, hpbw_el, efficiency=0.7)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tcsl.py#L253">source</a></p>
+<p>Linear gain of a horn with a Gaussian main lobe and a floor 20 dB below the boresight gain (eq. (38)-(39), arXiv:1510.03081).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C"><td><code>C</code></td><td><code>299792458.0</code></td></tr>
+<tr id="KIND_STATISTICAL"><td><code>KIND_STATISTICAL</code></td><td><code>6</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

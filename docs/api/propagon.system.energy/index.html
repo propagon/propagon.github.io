@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.system.energy · Propagon docs</title>
+<meta name="description" content="Network energy: the base station power model of 3GPP TR 38.864 and the energy saving techniques of the Rel-18 study (System 3.0, module 1, shipped as System 2.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">energy</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../images-and-fast-maps/">Images and fast maps</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/" aria-current="page">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../sionna-parity/">Sionna parity</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.system</p>
+<h1>propagon.system.energy</h1>
+<p class="crumb-mod"><code>from propagon.system import energy</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py">propagon/system/energy.py</a></p>
+<p>Network energy: the base station power model of 3GPP TR 38.864 and the energy saving techniques of the Rel-18 study (System 3.0, module 1, shipped as System 2.1).</p>
+<ul><li><a href="#PowerModel"><code>PowerModel</code></a>: the BS energy consumption model of TR 38.864 V18.1.0 clause 5.1, with the values of Tables 5.1-1 (reference configurations Set 1: FR1 TDD 100 MHz 64 TxRU 55 dBm, Set 2: FR1 FDD 20 MHz 32 TxRU 49 dBm, Set 3: FR2 TDD 100 MHz 2 TxRU 33 dBm), 5.1-3 (relative power of deep sleep, light sleep, micro sleep, active DL and active UL for BS Categories 1 and 2), 5.1-4 (total transition time) and 5.1-5 (additional transition energy), read from <code>propagon/data/nes_38864.json</code>. Active DL power scales with the fraction of active TxRUs <code>sa</code>, the occupied bandwidth <code>sf</code> and the PSD per TxRU <code>sp</code> (baseline formula with A = 0.4 and one or two PA efficiency values, or the optional formula), active UL power with <code>sa</code>.</li><li><a href="#CommonSignals"><code>CommonSignals</code></a>: what a cell sends and listens to without traffic: SS/PBCH blocks at the candidate positions of TS 38.213 clause 4.1 (Case C for 30 kHz, Case D for 120 kHz; TR 38.864 Annex B: 20 ms period, up to 8 (FR1) or 64 (FR2) blocks of 4 symbols on 20 RBs), optionally SIB1, periodic CSI-RS / TRS and random-access occasions.</li><li><a href="#energy"><code>energy</code></a> turns the PRBs a <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a> used in every slot (its <code>activity</code>) into symbol-level power: downlink symbols at their occupied bandwidth (data plus common signals), uplink symbols with PUSCH or PUCCH (HARQ-ACK of the downlink data), and every idle stretch in the cheapest sleep state it is long enough for (micro sleep at once, light or deep sleep when the stretch covers the total transition time, paying the additional transition energy), as TR 38.864 clause 5.2 asks (power per symbol, summed per slot; a non-sleep state between two sleeps). <a href="#EnergyReport"><code>EnergyReport</code></a> holds energy, mean power, time and energy per state per cell; <a href="#saving"><code>saving</code></a> is the BS energy saving gain of clause 5.2 (reduction against a baseline over the same time).</li><li>Techniques: adaptation of SSB number and periodicity (A-1), cell DTX / DRX (A-4, <a href="#cell_dtx"><code>cell_dtx</code></a> gives the <code>cell_active</code> pattern of <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>), adaptation of spatial elements (C-1, <a href="#txru_subset"><code>txru_subset</code></a> gives <code>tx_ports</code>) and of the transmit power (D-1, <code>dl_power_offset_db</code>).</li><li><a href="#nes_scenario"><code>nes_scenario</code></a>: the TR 38.864 Annex B system-level setup (Table B-1, Set 1: urban macro, 7 sites x 3 sectors with wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, DDDSU with S = 10D:2G:2U, 64 TxRU (8, 8, 2, 1, 1, 4, 8), 55 dBm, 80 % indoor users with low-loss walls, 4 Rx UEs); <code>NES_LOADS</code> the FTP model 3 rates for its load scenarios (Table A-1); <a href="#compare_38864"><code>compare_38864</code></a> puts Propagon's gains next to the company results the report tabulates (<a href="#reference_38864"><code>reference_38864</code></a>).</li></ul>
+<p>The sleep states are chosen with knowledge of the whole timeline (the evaluation practice of post-processing the activity of a system-level run): traffic that arrives in a sleep is still served at once. UE C-DRX and UE power are not modelled.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PowerModel"><code>PowerModel</code></a></td><td>class · BS power consumption model of TR 38.864 clause 5.1 for one cell (one carrier, one TRP).</td></tr>
+<tr><td><a href="#CommonSignals"><code>CommonSignals</code></a></td><td>class · Cell-specific signals that need the cell awake with or without traffic.</td></tr>
+<tr><td><a href="#EnergyReport"><code>EnergyReport</code></a></td><td>class · Energy of every cell over a run: energy (C,) in relative power x ms, mean_power (C,), time_ms and energy_by_state (C, 5) in the order of STATES, duration_ms, model (summary) and signals.</td></tr>
+<tr><td><a href="#NESEvaluation"><code>NESEvaluation</code></a></td><td>class · Runs of evaluate_38864, keyed (load, txru, offset_db).</td></tr>
+<tr><td><a href="#ssb_symbols"><code>ssb_symbols</code></a></td><td>First symbols (from the start of the half frame) of the n_ssb first candidate SS/PBCH blocks, TS 38.213 V19.5.0 clause 4.1: Case C (30 kHz) {2, 8} + 14 n, n = 0..3 (unpaired spectrum from 1.88 GHz or paired above 3 GHz, …</td></tr>
+<tr><td><a href="#energy"><code>energy</code></a></td><td>Symbol-level energy of every cell from a DuplexResult's activity and kinds (or pass the result itself as activity).</td></tr>
+<tr><td><a href="#saving"><code>saving</code></a></td><td>BS energy saving gain (fraction) of scheme over base (same duration; TR 38.864 clause 5.2).</td></tr>
+<tr><td><a href="#load_ru"><code>load_ru</code></a></td><td>Mean downlink resource utilization (Type 1: used PRBs over all PRBs of all slots) of a DuplexResult, the load L of TR 38.864 Table A-1 (UE-specific PDSCH share).</td></tr>
+<tr><td><a href="#cell_dtx"><code>cell_dtx</code></a></td><td>cell_active pattern for DuplexSimulation: every cell schedules only in the first on_ms of each cycle_ms (cell DTX / DRX, technique A-4); offset_ms: one value or one per cell.</td></tr>
+<tr><td><a href="#txru_subset"><code>txru_subset</code></a></td><td>Port indices of the TxRUs kept when a (Mp, Np) grid of TxRUs per polarization (port index (k Np + n) Mp + m, as bs_array_imt2020) is cut to the keep = (rows, columns) in its upper left corner, both polarizations …</td></tr>
+<tr><td><a href="#nes_scenario"><code>nes_scenario</code></a></td><td>Users, link budget and fast-fading channels of the TR 38.864 Annex B Set 1 deployment (NES_CASE): a dict of keyword arguments for DuplexSimulation (lb, channel, ue_antenna, p0_dbm, alpha, frame DDDSU with S = 10D:2G:2U).</td></tr>
+<tr><td><a href="#reference_38864"><code>reference_38864</code></a></td><td>The company results of TR 38.864 that Propagon compares with: the tables of nes_38864.json (raw rows) and the cases (one row per comparable result, with the configuration read from the row).</td></tr>
+<tr><td><a href="#compare_38864"><code>compare_38864</code></a></td><td>Propagon's energy saving gains next to the company results. values: {case id: gain (fraction) or dict(gain, upt_loss)} for ids of reference_38864()["cases"] (case_values); returns one row per case with the company …</td></tr>
+<tr><td><a href="#nes_run"><code>nes_run</code></a></td><td>One downlink FTP model 3 run of nes_scenario at load (a key of NES_LOADS, or "zero") with txru of the 64 TxRUs switched on (txru_subset of the (4, 8) grid: 48 = (4, 6), 32 = (4, 4), 16 = (2, 4), 8 = (2, 2) per …</td></tr>
+<tr><td><a href="#evaluate_38864"><code>evaluate_38864</code></a></td><td>All system-level runs the TR 38.864 comparison needs: the baseline (64 TxRUs, full power) at every load, and the spatial (txru) and power (offsets) adaptations at the loads of the low, light and medium scenarios; …</td></tr>
+<tr><td><a href="#case_values"><code>case_values</code></a></td><td>Propagon's ES gain and UPT loss for every comparable company result (reference_38864 cases): {case id: dict(gain, upt_loss, load, ru)}; cases whose load Propagon did not run are left out.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PowerModel" class="api-h"><span class="k">class</span>PowerModel</h2>
+<div class="api-sig"><b>PowerModel</b>(
+    category: int = 1,
+    ref_set: int = 1,
+    static: str = 'baseline',
+    A: float = 0.4,
+    eta: str = 'one',
+    formula: str = 'baseline',
+    deepest: str = 'deep_sleep'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L83">source</a></p>
+<p>BS power consumption model of TR 38.864 clause 5.1 for one cell (one carrier, one TRP).</p>
+<p><code>category</code>: BS Category 1 or 2 (Table 5.1-3); <code>ref_set</code>: reference configuration 1, 2 or 3 (Table 5.1-1); <code>static</code>: <code>"baseline"</code> (P_static = P3, the micro sleep power) or <code>"optional"</code> (1.5 P3); <code>A</code>: share of the antenna part in the dynamic DL power (baseline 0.4, optional 0.1 or 0.7); <code>eta</code>: <code>"one"</code> (PA efficiency factor 1) or <code>"two"</code> (0.76 when sf * sp &lt; 0.5); <code>formula</code>: <code>"baseline"</code> (P_DL = P_static + sa [A (P4 - P_static) + sf sp / eta (1 - A)(P4 - P_static)], P_UL = P_static + sa (P5 - P_static)) or <code>"optional"</code> (P_DL = P4 (0.4 + 0.6 sf sp eta)(0.4 + 0.6 sa), P_UL = P5 (0.8 + 0.2 sf)(0.4 + 0.6 sa)). <code>deepest</code>: the deepest sleep state the BS may enter (<code>"deep_sleep"</code>, <code>"light_sleep"</code> or <code>"micro_sleep"</code>, as some companies assume). Powers are relative (deep sleep = 1), energies in relative power times milliseconds.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PowerModel.p_dl">p_dl</h3>
+<div class="api-sig"><b>p_dl</b>(sf=1.0, sa=1.0, sp=1.0)</div>
+<p>Active DL power (relative) at occupied-bandwidth share <code>sf</code>, active-TxRU share <code>sa</code> and PSD-per-TxRU ratio <code>sp</code> (arrays broadcast).</p>
+<h3 class="api-m" id="PowerModel.p_ul">p_ul</h3>
+<div class="api-sig"><b>p_ul</b>(sa=1.0, sf=1.0)</div>
+<p>Active UL power (relative) with active-RxRU share <code>sa</code>.</p>
+<h3 class="api-m" id="PowerModel.idle">idle</h3>
+<div class="api-sig"><b>idle</b>(gap_ms)</div>
+<p>Energy (relative power x ms) and state index (2 micro, 3 light, 4 deep, as in <code>STATES</code>) of idle stretches of <code>gap_ms</code>: the cheapest state the stretch is long enough for (total transition time T), paying the additional transition energy E; during the transition the sleep power is consumed (Table 5.1-2).</p>
+<h3 class="api-m" id="PowerModel.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CommonSignals" class="api-h"><span class="k">class</span>CommonSignals</h2>
+<div class="api-sig"><b>CommonSignals</b>(
+    ssb_period_ms: float = 20.0,
+    n_ssb: int = 8,
+    ssb_symbols: int = 4,
+    ssb_rb: int = 20,
+    sib1: tuple | None = None,
+    csi_rs: tuple | None = None,
+    rach: tuple | None = None,
+    offset_ms: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L194">source</a></p>
+<p>Cell-specific signals that need the cell awake with or without traffic.</p>
+<p><code>ssb_period_ms</code> (20 ms in TR 38.864 Annex B), <code>n_ssb</code> blocks of <code>ssb_symbols</code> symbols on <code>ssb_rb</code> RBs at the TS 38.213 positions (<a href="#ssb_symbols"><code>ssb_symbols</code></a>) in the first half frame of each period; <code>sib1</code>: None or <code>(period_ms, n_rb, n_symbols)</code>, sent in the slot after the last SSB slot of every SIB1 period (PDCCH and PDSCH from symbol 0); <code>csi_rs</code>: None or <code>(period_ms, n_symbols)</code>, full-band CSI-RS / TRS in the last symbols of the first slot of each period; <code>rach</code>: None or <code>(period_ms, n_symbols)</code>: random-access occasions the gNB listens to in the last symbols of the first uplink slot of each period; <code>offset_ms</code>: shift of all of them (all cells aligned by default).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CommonSignals.masks">masks</h3>
+<div class="api-sig"><b>masks</b>(
+    n_slots: int,
+    slot_ms: float,
+    n_prb: int,
+    scs: float,
+    fc: float,
+    kinds_col
+) -&gt; tuple</div>
+<p>(n_slots, 14) arrays: share of the PRBs taken by downlink common signals per symbol, and the symbols in which the gNB listens.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EnergyReport" class="api-h"><span class="k">class</span>EnergyReport</h2>
+<div class="api-sig"><b>EnergyReport</b>(
+    energy: np.ndarray,
+    mean_power: np.ndarray,
+    time_ms: np.ndarray,
+    energy_by_state: np.ndarray,
+    duration_ms: float,
+    model: dict = dict(),
+    signals: dict = dict(),
+    trace: dict | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L259">source</a></p>
+<p>Energy of every cell over a run: <code>energy</code> (C,) in relative power x ms, <code>mean_power</code> (C,), <code>time_ms</code> and <code>energy_by_state</code> (C, 5) in the order of <code>STATES</code>, <code>duration_ms</code>, <code>model</code> (<a href="#PowerModel.summary"><code>PowerModel.summary</code></a>) and <code>signals</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EnergyReport.total"><span class="k">property</span>total</h3>
+
+<h3 class="api-m" id="EnergyReport.shares">shares</h3>
+<div class="api-sig"><b>shares</b>() -&gt; dict</div>
+<p>Network-wide share of time and of energy per state.</p>
+<h3 class="api-m" id="EnergyReport.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NESEvaluation" class="api-h"><span class="k">class</span>NESEvaluation</h2>
+<div class="api-sig"><b>NESEvaluation</b>(runs: dict, n_slots: int, seed: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L601">source</a></p>
+<p>Runs of <a href="#evaluate_38864"><code>evaluate_38864</code></a>, keyed <code>(load, txru, offset_db)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NESEvaluation.run">run</h3>
+<div class="api-sig"><b>run</b>(load, txru=64, offset_db=0.0) -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ssb_symbols" class="api-h"><span class="k">def</span>ssb_symbols</h2>
+<div class="api-sig"><b>ssb_symbols</b>(
+    scs: float,
+    fc: float = 4000000000.0,
+    n_ssb: int = 8,
+    unpaired: bool = True
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L172">source</a></p>
+<p>First symbols (from the start of the half frame) of the <code>n_ssb</code> first candidate SS/PBCH blocks, TS 38.213 V19.5.0 clause 4.1: Case C (30 kHz) {2, 8} + 14 n, n = 0..3 (unpaired spectrum from 1.88 GHz or paired above 3 GHz, else n = 0, 1); Case A (15 kHz) {2, 8} + 14 n; Case D (120 kHz) {4, 8, 16, 20} + 28 n, n = 0-3, 5-8, 10-13, 15-18.</p>
+</div>
+<div class="api-obj">
+<h2 id="energy" class="api-h"><span class="k">def</span>energy</h2>
+<div class="api-sig"><b>energy</b>(
+    activity: dict,
+    kinds,
+    model: PowerModel | None = None,
+    signals: CommonSignals | None = None,
+    fc: float = 4000000000.0,
+    scs: float | None = None,
+    sa: float | None = None,
+    sp: float | None = None,
+    pucch_symbols: int = 2,
+    ul_listen: str = 'scheduled',
+    cells=None,
+    trace: int | None = None
+) -&gt; EnergyReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L301">source</a></p>
+<p>Symbol-level energy of every cell from a <a href="../../api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a>'s <code>activity</code> and <code>kinds</code> (or pass the result itself as <code>activity</code>).</p>
+<p>Downlink: in a D slot all 14 symbols, in an S slot its downlink symbols, carry the PRBs the cell used (sf = used share of the carrier); common signals add their RBs; a symbol with sf = 0 is idle. Uplink: a U slot with PUSCH is received in all 14 symbols; otherwise its last <code>pucch_symbols</code> are received when downlink data went out since the previous U slot (HARQ-ACK), plus random-access occasions; <code>ul_listen="always"</code> receives every U slot and the uplink symbols of every S slot. <code>sa</code>: share of active TxRUs (default: ports kept / ports of the run's array); <code>sp</code>: PSD ratio per TxRU (default: from the run's power offset and port power rule). Idle stretches (also across slots) go to the cheapest sleep state (<a href="#PowerModel.idle"><code>PowerModel.idle</code></a>). <code>trace</code>: a cell index whose per-symbol power and state go to <code>EnergyReport.trace</code> (<code>power</code>, <code>state</code> index of <code>STATES</code>, <code>symbol_ms</code>; transition energies are not spread over the symbols).</p>
+</div>
+<div class="api-obj">
+<h2 id="saving" class="api-h"><span class="k">def</span>saving</h2>
+<div class="api-sig"><b>saving</b>(scheme: EnergyReport, base: EnergyReport) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L408">source</a></p>
+<p>BS energy saving gain (fraction) of <code>scheme</code> over <code>base</code> (same duration; TR 38.864 clause 5.2).</p>
+</div>
+<div class="api-obj">
+<h2 id="load_ru" class="api-h"><span class="k">def</span>load_ru</h2>
+<div class="api-sig"><b>load_ru</b>(result) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L414">source</a></p>
+<p>Mean downlink resource utilization (Type 1: used PRBs over all PRBs of all slots) of a <a href="../../api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a>, the load L of TR 38.864 Table A-1 (UE-specific PDSCH share).</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_dtx" class="api-h"><span class="k">def</span>cell_dtx</h2>
+<div class="api-sig"><b>cell_dtx</b>(
+    n_cells: int,
+    cycle_ms: float,
+    on_ms: float,
+    slot_ms: float = 0.5,
+    offset_ms=0.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L425">source</a></p>
+<p><code>cell_active</code> pattern for <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>: every cell schedules only in the first <code>on_ms</code> of each <code>cycle_ms</code> (cell DTX / DRX, technique A-4); <code>offset_ms</code>: one value or one per cell.</p>
+</div>
+<div class="api-obj">
+<h2 id="txru_subset" class="api-h"><span class="k">def</span>txru_subset</h2>
+<div class="api-sig"><b>txru_subset</b>(txru=(4, 8), keep=(4, 4), pol: int = 2) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L439">source</a></p>
+<p>Port indices of the TxRUs kept when a (Mp, Np) grid of TxRUs per polarization (port index (k Np + n) Mp + m, as <a href="../../api/propagon.system.imt2020/#bs_array_imt2020"><code>bs_array_imt2020</code></a>) is cut to the <code>keep</code> = (rows, columns) in its upper left corner, both polarizations (technique C-1: 64 to 32 TxRUs is (4, 8) -&gt; (4, 4)).</p>
+</div>
+<div class="api-obj">
+<h2 id="nes_scenario" class="api-h"><span class="k">def</span>nes_scenario</h2>
+<div class="api-sig"><b>nes_scenario</b>(per_cell: int = 10, seed: int | None = 1, n_sites: int = 3) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L474">source</a></p>
+<p>Users, link budget and fast-fading channels of the TR 38.864 Annex B Set 1 deployment (<code>NES_CASE</code>): a dict of keyword arguments for <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a> (<code>lb</code>, <code>channel</code>, <code>ue_antenna</code>, <code>p0_dbm</code>, <code>alpha</code>, <code>frame</code> DDDSU with S = 10D:2G:2U).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_38864" class="api-h"><span class="k">def</span>reference_38864</h2>
+<div class="api-sig"><b>reference_38864</b>(table: str | None = None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L499">source</a></p>
+<p>The company results of TR 38.864 that Propagon compares with: the tables of <code>nes_38864.json</code> (raw rows) and the <code>cases</code> (one row per comparable result, with the configuration read from the row).</p>
+</div>
+<div class="api-obj">
+<h2 id="compare_38864" class="api-h"><span class="k">def</span>compare_38864</h2>
+<div class="api-sig"><b>compare_38864</b>(values: dict, technique: str | None = None) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L517">source</a></p>
+<p>Propagon's energy saving gains next to the company results. <code>values</code>: {case id: gain (fraction) or dict(gain, upt_loss)} for ids of <code>reference_38864()["cases"]</code> (<a href="#case_values"><code>case_values</code></a>); returns one row per case with the company value, the spread of all companies' results for the same technique, parameter, load scenario and category (<code>min</code> / <code>max</code>, <code>n</code>), the difference and the UPT losses. Many results have no other company to compare with (<code>n</code> = 1), so <code>close</code> also marks a value within 2 points or 25 % of the company's own result.</p>
+</div>
+<div class="api-obj">
+<h2 id="nes_run" class="api-h"><span class="k">def</span>nes_run</h2>
+<div class="api-sig"><b>nes_run</b>(
+    load: str = 'low',
+    txru: int = 64,
+    offset_db: float = 0.0,
+    n_slots: int = 4000,
+    seed: int = 1,
+    per_cell: int = 10,
+    cell_active=None,
+    rate: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L551">source</a></p>
+<p>One downlink FTP model 3 run of <a href="#nes_scenario"><code>nes_scenario</code></a> at <code>load</code> (a key of <code>NES_LOADS</code>, or <code>"zero"</code>) with <code>txru</code> of the 64 TxRUs switched on (<a href="#txru_subset"><code>txru_subset</code></a> of the (4, 8) grid: 48 = (4, 6), 32 = (4, 4), 16 = (2, 4), 8 = (2, 2) per polarization, power per TxRU unchanged), a downlink power change <code>offset_db</code> and an optional cell DTX pattern; the same users, channels and packets for every variant of a seed. Returns a dict with the <code>activity</code> and <code>kinds</code> for <a href="#energy"><code>energy</code></a>, the resource utilization <code>ru</code>, the mean / 5 % / 50 % Average-UPT (bit/s) and the mean packet latency (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="evaluate_38864" class="api-h"><span class="k">def</span>evaluate_38864</h2>
+<div class="api-sig"><b>evaluate_38864</b>(
+    n_slots: int = 4000,
+    seed: int = 1,
+    loads=('very_low', 'low', 'light', 'medium'),
+    txru=(48, 32, 16, 8),
+    offsets=(-1.25, -3.0, -6.0, -9.0, -12.0, -18.0),
+    processes: int = 1
+) -&gt; NESEvaluation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L639">source</a></p>
+<p>All system-level runs the TR 38.864 comparison needs: the baseline (64 TxRUs, full power) at every load, and the spatial (<code>txru</code>) and power (<code>offsets</code>) adaptations at the loads of the low, light and medium scenarios; <code>processes</code> &gt; 1 runs them in parallel.</p>
+</div>
+<div class="api-obj">
+<h2 id="case_values" class="api-h"><span class="k">def</span>case_values</h2>
+<div class="api-sig"><b>case_values</b>(ev: NESEvaluation, technique: str | None = None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py#L662">source</a></p>
+<p>Propagon's ES gain and UPT loss for every comparable company result (<a href="#reference_38864"><code>reference_38864</code></a> cases): {case id: dict(gain, upt_loss, load, ru)}; cases whose load Propagon did not run are left out.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="STATES"><td><code>STATES</code></td><td><code>('active_dl', 'active_ul', 'micro_sleep', 'light_sleep', 'deep_sleep')</code></td></tr>
+<tr id="NES_CASE"><td><code>NES_CASE</code></td><td><code>dict(env='UMa', name='NES-Set1', fc=4000000000.0, bandwidth=100000000.0, power_dbm=55.0...</code></td></tr>
+<tr id="NES_LOADS"><td><code>NES_LOADS</code></td><td><code>{'very_low': 0.46, 'low': 1.55, 'light': 4.3, 'medium': 7.2}</code></td></tr>
+<tr id="NES_RU"><td><code>NES_RU</code></td><td><code>{'very_low': 0.02, 'low': 0.075, 'light': 0.24, 'medium': 0.42}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/energy.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system.duplex_sim/"><span>Previous</span>duplex_sim</a><a class="next" href="../../api/propagon.system.fading/"><span>Next</span>fading</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#PowerModel">PowerModel</a><a href="#CommonSignals">CommonSignals</a><a href="#EnergyReport">EnergyReport</a><a href="#NESEvaluation">NESEvaluation</a><a href="#ssb_symbols">ssb_symbols</a><a href="#energy">energy</a><a href="#saving">saving</a><a href="#load_ru">load_ru</a><a href="#cell_dtx">cell_dtx</a><a href="#txru_subset">txru_subset</a><a href="#nes_scenario">nes_scenario</a><a href="#reference_38864">reference_38864</a><a href="#compare_38864">compare_38864</a><a href="#nes_run">nes_run</a><a href="#evaluate_38864">evaluate_38864</a><a href="#case_values">case_values</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

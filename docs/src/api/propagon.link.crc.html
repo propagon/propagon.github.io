@@ -1,0 +1,39 @@
+<p class="crumb-mod"><code>from propagon.link import crc</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/crc.py">propagon/link/crc.py</a></p>
+<p>Cyclic redundancy checks of NR, 3GPP TS 38.212 Clause 5.1.</p>
+<p>The parity bits <code>p_0 .. p_(L-1)</code> of <code>a_0 .. a_(A-1)</code> make <code>a_0 D^(A+L-1) + ... + a_(A-1) D^L + p_0 D^(L-1) + ... + p_(L-1)</code> divisible by the generator polynomial (systematic code, register starting at zero), and the CRC-attached block is <code>b = [a, p]</code>.  The CRC is linear, so this module computes it as a product with the matrix of the remainders of <code>D^k</code> modulo the generator, a block of 4096 bits at a time: whole batches of blocks of any length go through in a few matrix products.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#crc_length"><code>crc_length</code></a></td><td>Number of parity bits L of a CRC ('24A', 'CRC16', ...).</td></tr>
+<tr><td><a href="#crc_parity"><code>crc_parity</code></a></td><td>CRC parity bits p of the last axis of bits (any leading batch shape).</td></tr>
+<tr><td><a href="#crc_attach"><code>crc_attach</code></a></td><td>b = [a, p]: the block with its CRC appended (TS 38.212 Clause 5.1).</td></tr>
+<tr><td><a href="#crc_check"><code>crc_check</code></a></td><td>True where a CRC-attached block [a, p] (last axis) has a zero remainder.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="crc_length" class="api-h"><span class="k">def</span>crc_length</h2>
+<div class="api-sig"><b>crc_length</b>(poly) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/crc.py#L34">source</a></p>
+<p>Number of parity bits L of a CRC ('24A', 'CRC16', ...).</p>
+</div>
+<div class="api-obj">
+<h2 id="crc_parity" class="api-h"><span class="k">def</span>crc_parity</h2>
+<div class="api-sig"><b>crc_parity</b>(bits, poly) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/crc.py#L68">source</a></p>
+<p>CRC parity bits <code>p</code> of the last axis of <code>bits</code> (any leading batch shape).</p>
+</div>
+<div class="api-obj">
+<h2 id="crc_attach" class="api-h"><span class="k">def</span>crc_attach</h2>
+<div class="api-sig"><b>crc_attach</b>(bits, poly) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/crc.py#L89">source</a></p>
+<p><code>b = [a, p]</code>: the block with its CRC appended (TS 38.212 Clause 5.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="crc_check" class="api-h"><span class="k">def</span>crc_check</h2>
+<div class="api-sig"><b>crc_check</b>(bits, poly) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/crc.py#L95">source</a></p>
+<p>True where a CRC-attached block <code>[a, p]</code> (last axis) has a zero remainder.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="POLYNOMIALS"><td><code>POLYNOMIALS</code></td><td><code>{'24A': (24, 23, 18, 17, 14, 11, 10, 7, 6, 5, 4, 3, 1, 0), '24B': (24, 23, 6, 5, 1, 0),...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

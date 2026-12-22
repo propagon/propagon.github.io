@@ -1,0 +1,105 @@
+<p class="crumb-mod"><code>from propagon.system import kpi</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/kpi.py">propagon/system/kpi.py</a></p>
+<p>System-level KPIs (Propagon System module 4).</p>
+<p><a href="#kpis"><code>kpis</code></a> turns one or more <a href="{{docs}}api/propagon.system.simulation/#SimulationResult"><code>SimulationResult</code></a> objects (drops of one network and one link direction) into a <a href="#KPIReport"><code>KPIReport</code></a> with the metrics of the 3GPP and ITU-R evaluation methodologies:</p>
+<ul><li>Full buffer, TR 36.814 V9.2.0 Annex A.2.1.4: mean, median and 5 % worst user throughput and their CDF.</li><li>Report ITU-R M.2410-0 Sec. 4.3 to 4.6 with the procedures of Report ITU-R M.2412-0 Sec. 7.1.1, 7.1.2, 7.2.3 and 7.2.4: average spectral efficiency SE_avg = sum_i R_i(T) / (T W M), summed over the drops (eq. 5); the 5th percentile of the normalized user throughput r_i = R_i(T_i) / (T_i W), with T_i the user's active session time (eq. 4); the user experienced data rate W SE_user (eq. 3) and the area traffic capacity rho W SE_avg (eq. 6).</li><li>Non-full-buffer traffic, TR 36.814 Annex A.2.1.3.2 and A.2.1.3.3: user (perceived) throughput of every file = file size / time from its arrival in the transmit buffer until its last bit is delivered; served cell throughput; normalized and harmonic-mean normalized cell throughput (NCT, HM-NCT) against full-buffer runs; resource utilization (used PRBs over available PRBs). A dropped file has zero throughput and its data is not counted as served. Users whose MAC error rate (transport blocks still lost after the last HARQ transmission) exceeds 3 % are counted.</li><li>XR, TR 38.838 V17.0.0 Clauses 5.1.1.3, 5.1.1.4 and 7.2: the delay of a packet runs from its arrival at the gNB to its successful delivery, and a packet later than its delay budget (PDB) is a failure; a UE is satisfied when more than X % of its packets (99 % by default, Table 5.1.1.4-1) arrive within the PDB; <a href="#xr_capacity"><code>xr_capacity</code></a> gives the largest number of UEs per cell with at least Y % (90 %) of the UEs satisfied (Clause 7.2.2).</li></ul>
+<p>Propagon's choices where the sources leave room: packets whose delay budget would end after the simulated time are not judged; files still in transfer at the end of a run count in the served throughput with the bits already delivered but have no per-file throughput or delay (so a run should be long compared with the transfer times); the active session time of a user with bursty traffic is the union of its packets' intervals from arrival to delivery (or to the drop, or to the end of the run).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#KPIReport"><code>KPIReport</code></a></td><td>class · KPIs of one or more drops (see the module docstring for the definitions). Per-user arrays pool the users of all drops.</td></tr>
+<tr><td><a href="#harmonic_mean_cell_throughput"><code>harmonic_mean_cell_throughput</code></a></td><td>Harmonic mean of the full-buffer cell throughput (bit/s, TR 36.814 Annex A.2.1.3.2): the average number of full-buffer users per cell over the mean of 1 / user throughput, without the trim share of worst and best users.</td></tr>
+<tr><td><a href="#kpis"><code>kpis</code></a></td><td>KPIs of one SimulationResult or a list of them (drops of the same network and link direction).</td></tr>
+<tr><td><a href="#xr_capacity"><code>xr_capacity</code></a></td><td>XR system capacity (TR 38.838 Clause 7.2.2): the largest number of UEs per cell with at least y of the UEs satisfied, interpolated linearly between the evaluated loads.</td></tr>
+<tr><td><a href="#run_drops"><code>run_drops</code></a></td><td>Simulate n_drops independent user drops of network with SystemSimulation (sim_kw are its arguments) and return the results, ready for kpis.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="KPIReport" class="api-h"><span class="k">class</span>KPIReport</h2>
+<div class="api-sig"><b>KPIReport</b>(
+    direction: str,
+    drops: int,
+    n_users: int,
+    n_cells: int,
+    bandwidth_hz: float,
+    duration_s: float,
+    full_buffer: bool,
+    user_throughput_bps: np.ndarray,
+    normalized_throughput: np.ndarray,
+    served_cell_throughput_bps: float,
+    se_avg: float,
+    resource_utilization: float,
+    initial_bler: float,
+    mac_error_rate: float,
+    user_mac_error: np.ndarray,
+    sinr_db: np.ndarray,
+    upt_bps: np.ndarray | None = None,
+    upt_user_bps: np.ndarray | None = None,
+    files: dict | None = None,
+    delay_s: np.ndarray | None = None,
+    xr_success: np.ndarray | None = None,
+    xr_x: float = 0.99,
+    nct: float | None = None,
+    hm_nct: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/kpi.py#L104">source</a></p>
+<p>KPIs of one or more drops (see the module docstring for the definitions). Per-user arrays pool the users of all drops.</p>
+<div class="api-meth">
+<h3 class="api-m" id="KPIReport.se_user_p5"><span class="k">property</span>se_user_p5</h3>
+<p>5th percentile user spectral efficiency (bit/s/Hz), M.2410-0 eq. 4.</p>
+<h3 class="api-m" id="KPIReport.user_experienced_rate_bps"><span class="k">property</span>user_experienced_rate_bps</h3>
+<p>User experienced data rate W x SE_user (M.2410-0 eq. 3).</p>
+<h3 class="api-m" id="KPIReport.area_traffic_capacity">area_traffic_capacity</h3>
+<div class="api-sig"><b>area_traffic_capacity</b>(trxp_per_m2: float) -&gt; float</div>
+<p>C_area = rho W SE_avg (bit/s/m^2, M.2410-0 eq. 6) for a TRxP density <code>trxp_per_m2</code>.</p>
+<h3 class="api-m" id="KPIReport.satisfied_ues"><span class="k">property</span>satisfied_ues</h3>
+<p>Share of XR UEs with more than <code>xr_x</code> of their packets within the PDB (TR 38.838 Clause 7.2.1).</p>
+<h3 class="api-m" id="KPIReport.users_mac_error_above_3pct"><span class="k">property</span>users_mac_error_above_3pct</h3>
+
+<h3 class="api-m" id="KPIReport.cdf">cdf</h3>
+<div class="api-sig"><b>cdf</b>(which: str = 'user_throughput', n: int = 100)</div>
+<p>(x, y) of an empirical CDF: <code>"user_throughput"</code> (bit/s), <code>"normalized_throughput"</code> (bit/s/Hz), <code>"sinr"</code> (dB), <code>"upt"</code> (bit/s), <code>"delay"</code> (s; failed packets keep the CDF below 1) or <code>"xr_success"</code>.</p>
+<h3 class="api-m" id="KPIReport.compare_imt2020">compare_imt2020</h3>
+<div class="api-sig"><b>compare_imt2020</b>(environment: str = 'DenseUrban-eMBB') -&gt; dict</div>
+<p>This run's spectral efficiencies (and user experienced data rate where defined) next to the IMT-2020 minimum requirements of Report ITU-R M.2410-0 for <code>environment</code> (<code>"InH-eMBB"</code>, <code>"DenseUrban-eMBB"</code>, <code>"Rural-eMBB"</code>). The requirements assume the test environment of M.2412-0 (for example its antenna configurations), so they apply only to runs set up that way.</p>
+<h3 class="api-m" id="KPIReport.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="KPIReport.table">table</h3>
+<div class="api-sig"><b>table</b>() -&gt; str</div>
+<p>The main KPIs as aligned text.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="harmonic_mean_cell_throughput" class="api-h"><span class="k">def</span>harmonic_mean_cell_throughput</h2>
+<div class="api-sig"><b>harmonic_mean_cell_throughput</b>(full_buffer, trim: float = 0.02) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/kpi.py#L259">source</a></p>
+<p>Harmonic mean of the full-buffer cell throughput (bit/s, TR 36.814 Annex A.2.1.3.2): the average number of full-buffer users per cell over the mean of 1 / user throughput, without the <code>trim</code> share of worst and best users. <code>full_buffer</code>: a <a href="#KPIReport"><code>KPIReport</code></a> or simulation results.</p>
+</div>
+<div class="api-obj">
+<h2 id="kpis" class="api-h"><span class="k">def</span>kpis</h2>
+<div class="api-sig"><b>kpis</b>(results, full_buffer=None, xr_x: float = 0.99) -&gt; KPIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/kpi.py#L274">source</a></p>
+<p>KPIs of one <a href="{{docs}}api/propagon.system.simulation/#SimulationResult"><code>SimulationResult</code></a> or a list of them (drops of the same network and link direction). <code>full_buffer</code>: full-buffer results (or their <a href="#KPIReport"><code>KPIReport</code></a>) of the same network for NCT and HM-NCT; <code>xr_x</code>: packet success rate for a satisfied XR UE (TR 38.838 Table 5.1.1.4-1: 0.99 baseline, 0.95 or 0.9999 optional).</p>
+</div>
+<div class="api-obj">
+<h2 id="xr_capacity" class="api-h"><span class="k">def</span>xr_capacity</h2>
+<div class="api-sig"><b>xr_capacity</b>(ues_per_cell, satisfied, y: float = 0.9) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/kpi.py#L395">source</a></p>
+<p>XR system capacity (TR 38.838 Clause 7.2.2): the largest number of UEs per cell with at least <code>y</code> of the UEs satisfied, interpolated linearly between the evaluated loads. <code>ues_per_cell</code> and <code>satisfied</code> (shares) are the evaluated points. NaN if no load meets <code>y</code>; the largest load if all do (the capacity is then at least that).</p>
+</div>
+<div class="api-obj">
+<h2 id="run_drops" class="api-h"><span class="k">def</span>run_drops</h2>
+<div class="api-sig"><b>run_drops</b>(
+    network,
+    n_drops: int = 3,
+    per_cell: int = 10,
+    seed: int = 0,
+    budget_kw: dict | None = None,
+    **sim_kw
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/kpi.py#L447">source</a></p>
+<p>Simulate <code>n_drops</code> independent user drops of <code>network</code> with <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> (<code>sim_kw</code> are its arguments) and return the results, ready for <a href="#kpis"><code>kpis</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="IMT2020"><td><code>IMT2020</code></td><td><code>{'InH-eMBB': dict(se_user_p5=dict(DL=0.3, UL=0.21), se_avg=dict(DL=9.0, UL=6.75), area_...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

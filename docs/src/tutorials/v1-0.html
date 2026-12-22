@@ -1,0 +1,53 @@
+<p class="lead-s">GPU backends: the same frequency response on NumPy and, if installed, PyTorch/CuPy.</p>
+<p>Run with: python examples/10_gpu.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.0 added</h2>
+<ul><li>New <code>propagon.backend</code>: <code>set_backend("numpy" | "torch" | "cupy", device=, precision=)</code>, <code>use_backend()</code> context manager, <code>get_backend()</code>, <code>available_backends()</code>. The frequency-domain stages (<code>Channel.frequency_response</code>, <code>Channel.impulse_response</code>, <code>ISACChannel.frequency_response</code> and <code>range_doppler</code>) run on the selected backend; <code>as_numpy=False</code> keeps results on the device.</li><li>The frequency-response contraction is now a chunked batched matrix product: about 6x faster on NumPy (CPU) than the previous <code>einsum</code>, with bounded memory (<code>max_elements</code>).</li><li><code>batch_frequency_response(channels, ...)</code> computes many links in one call.</li><li>Single precision (<code>precision="single"</code>) forms phases in double precision, keeping the result within 1e-6 of double precision.</li><li>Packaging for PyPI: SPDX license metadata, extras <code>torch</code>, <code>cupy</code>, <code>test</code>, <code>dev</code>, <code>py.typed</code>, project URLs; GitHub Actions for tests (Linux, macOS, Windows, Python 3.10-3.13, PyTorch backend, build check) and trusted publishing on release.</li><li>Public API declared stable under semantic versioning (see README).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import time
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. One link with a 64-port base station</h2>
+<pre><code class="language-python">sim = pg.Simulation("UMa", fc=3.5e9, seed=1)
+bs = pg.Transmitter([0, 0, 25], pg.AntennaArray(4, 8, "X", "3gpp"))           # 64 ports
+ue = pg.Receiver(pg.Track.linear([80, 40, 1.5], heading=0.0, distance=2.0, speed=3, spacing=0.1),
+                 pg.AntennaArray(1, 2, "X", "omni"))                          # 4 ports
+ch = sim.run(bs, ue)
+print("coefficients (time, rx, tx, path):", ch.coeff.shape)
+print("available backends:", pg.available_backends())</code></pre>
+<pre class="out">coefficients (time, rx, tx, path): (21, 4, 64, 24)
+available backends: {'numpy': ['cpu'], 'torch': ['cpu']}</pre>
+<h2 id="step-3">3. The same frequency response on every backend this machine has</h2>
+<pre><code class="language-python">ref = None
+for name, devices in pg.available_backends().items():
+    for dev in devices[:2]:
+        for prec in ("double", "single"):
+            with pg.use_backend(name, device=None if name == "numpy" else dev, precision=prec) as be:
+                ch.frequency_response(100e6, 64)                                # warm-up
+                t = time.perf_counter()
+                H = ch.frequency_response(400e6, 3300)                          # 400 MHz, 3300 SC
+                be.synchronize()
+                dt = time.perf_counter() - t
+            ref = H if ref is None else ref
+            err = np.max(np.abs(H - ref)) / np.max(np.abs(ref))
+            print(f"{name:6s} {be.device or 'cpu':7s} {be.precision:6s} {H.shape} "
+                  f"{dt * 1e3:7.1f} ms   max rel. diff {err:.1e}")</code></pre>
+<pre class="out">numpy  cpu     double (21, 3300, 4, 64)   107.2 ms   max rel. diff 0.0e+00
+numpy  cpu     single (21, 3300, 4, 64)    87.6 ms   max rel. diff 2.7e-07
+torch  cpu     double (21, 3300, 4, 64)    66.6 ms   max rel. diff 0.0e+00
+torch  cpu     single (21, 3300, 4, 64)    53.0 ms   max rel. diff 2.7e-07</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}gpu/">GPU backends</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/10_gpu.py"><code>examples/10_gpu.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.backend/#available_backends"><code>pg.available_backends</code></a> <a href="{{docs}}api/propagon.backend/#use_backend"><code>pg.use_backend</code></a></p>

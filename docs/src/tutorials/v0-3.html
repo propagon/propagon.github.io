@@ -1,0 +1,43 @@
+<p class="lead-s">Long drive with segments, several carriers and a moving transmitter.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 1 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.3 added</h2>
+<ul><li>New: segments for long tracks. <code>Simulation.run</code> splits tracks longer than 1.5 x <code>segment_length</code> (default 20 m) into overlapping segments with their own LOS state, LSPs and clusters, and cross-fades neighbours with a sin^2/cos^2 power ramp. <code>Channel.segments</code> lists each segment's range, state, LSPs and crossfade power weight. <code>segment_length=None</code> turns it off.</li><li>New: <code>Simulation.run_multifrequency(tx, rx, frequencies)</code> gives channels at several carriers with shared LOS state, random fields and random draws.</li><li>New: dual mobility. <code>Transmitter(track=...)</code> moves the transmitter; rays get a first-bounce scatterer at the TX, and the LOS path follows both ends.</li><li><code>Simulation.large_scale</code> accepts a snapshot subset (<code>idx</code>).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+
+bs = pg.Transmitter([0, 0, 10], pg.AntennaArray(1, 1, "V", "omni"))
+track = pg.Track.linear([30, -150, 1.5], heading=90, distance=300, speed=10, spacing=0.5)
+ue = pg.Receiver(track, pg.AntennaArray(1, 1, "V", "omni"))
+sim = pg.Simulation("UMi", fc=3.5e9, seed=1)</code></pre>
+<h2 id="step-2">2. A 300 m drive is split into overlapping 20 m segments</h2>
+<pre><code class="language-python">ch = sim.run(bs, ue)
+print(f"{len(ch.segments)} segments:", " ".join(s["state"] for s in ch.segments))</code></pre>
+<pre class="out">15 segments: NLOS NLOS NLOS NLOS NLOS LOS LOS LOS LOS LOS NLOS NLOS NLOS NLOS NLOS</pre>
+<h2 id="step-3">3. The same drive at three carriers, with shared scatterers</h2>
+<pre><code class="language-python">for c in sim.run_multifrequency(bs, ue, [3.5e9, 28e9, 70e9]):
+    print(f"{c.fc / 1e9:5.1f} GHz  mean loss {np.mean(c.loss_db):6.1f} dB")</code></pre>
+<pre class="out">  3.5 GHz  mean loss   96.4 dB
+ 28.0 GHz  mean loss  115.2 dB
+ 70.0 GHz  mean loss  123.5 dB</pre>
+<h2 id="step-4">4. Vehicle-to-vehicle</h2>
+<p>Both ends move.</p>
+<pre><code class="language-python">tx_track = pg.Track.linear([0, 0, 1.5], heading=0, distance=20, speed=20, spacing=0.05)
+rx_track = pg.Track.linear([100, 5, 1.5], heading=180, distance=20, speed=20, spacing=0.05)
+v2v = sim.run(pg.Transmitter(track=tx_track), pg.Receiver(rx_track))
+print("V2V state:", v2v.state, " snapshots:", v2v.n_snapshots)</code></pre>
+<pre class="out">V2V state: LOS  snapshots: 401</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}segments/">Long tracks</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/03_long_drive.py"><code>examples/03_long_drive.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a></p>

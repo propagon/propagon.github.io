@@ -1,0 +1,74 @@
+<p class="crumb-mod"><code>from propagon.link.engine import mapping</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py">propagon/link/engine/mapping.py</a></p>
+<p>Modulation mapper and soft demapper on tensors (TS 38.211 Clause 5.1).</p>
+<p>Same schemes, bit order and LLR sign as <a href="{{docs}}api/propagon.link.modulation/"><code>propagon.link.modulation</code></a> (<code>LLR = ln P(b=0|y) / P(b=1|y)</code>), batched over any leading axes and differentiable with respect to the received symbols and the noise variance.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Mapper"><code>Mapper</code></a></td><td>class · Block form of modulate.</td></tr>
+<tr><td><a href="#Demapper"><code>Demapper</code></a></td><td>class · Block form of demodulate; llr_scale (optional, trainable) multiplies the LLRs.</td></tr>
+<tr><td><a href="#constellation"><code>constellation</code></a></td><td>All points in bit-label order and their labels, as tensors: (points (M,), labels (M, q)).</td></tr>
+<tr><td><a href="#modulate"><code>modulate</code></a></td><td>Bits (..., n q) (0/1) to symbols (..., n); any leading batch shape.</td></tr>
+<tr><td><a href="#demodulate"><code>demodulate</code></a></td><td>Soft demapper: LLRs (..., n q) of symbols (..., n) (exact or max-log).</td></tr>
+<tr><td><a href="#hard_decision"><code>hard_decision</code></a></td><td>Nearest-point bit decisions (int8).</td></tr>
+<tr><td><a href="#random_bits"><code>random_bits</code></a></td><td>Uniform random bits (float, 0/1) of shape drawn on device.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Mapper" class="api-h"><span class="k">class</span>Mapper</h2>
+<div class="api-sig"><b>Mapper</b>(scheme: str)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L109">source</a></p>
+<p>Block form of <a href="#modulate"><code>modulate</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Mapper.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(bits)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Demapper" class="api-h"><span class="k">class</span>Demapper</h2>
+<div class="api-sig"><b>Demapper</b>(scheme: str, method: str = 'exact', trainable_scale: bool = False)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L121">source</a></p>
+<p>Block form of <a href="#demodulate"><code>demodulate</code></a>; <code>llr_scale</code> (optional, trainable) multiplies the LLRs.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Demapper.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, noise_var)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="constellation" class="api-h"><span class="k">def</span>constellation</h2>
+<div class="api-sig"><b>constellation</b>(scheme: str, dtype=torch.complex128, device=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L35">source</a></p>
+<p>All points in bit-label order and their labels, as tensors: <code>(points (M,), labels (M, q))</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="modulate" class="api-h"><span class="k">def</span>modulate</h2>
+<div class="api-sig"><b>modulate</b>(bits, scheme: str, dtype=None) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L42">source</a></p>
+<p>Bits <code>(..., n q)</code> (0/1) to symbols <code>(..., n)</code>; any leading batch shape.</p>
+<p>pi/2-BPSK rotates symbol i of the last axis by <code>j^(i mod 2)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="demodulate" class="api-h"><span class="k">def</span>demodulate</h2>
+<div class="api-sig"><b>demodulate</b>(
+    symbols,
+    scheme: str,
+    noise_var=0.01,
+    method: str = 'exact',
+    start_index: int = 0
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L72">source</a></p>
+<p>Soft demapper: LLRs <code>(..., n q)</code> of symbols <code>(..., n)</code> (exact or max-log).</p>
+<p><code>noise_var</code> is the complex noise variance per symbol, broadcastable to <code>symbols</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="hard_decision" class="api-h"><span class="k">def</span>hard_decision</h2>
+<div class="api-sig"><b>hard_decision</b>(symbols, scheme: str, start_index: int = 0) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L98">source</a></p>
+<p>Nearest-point bit decisions (int8).</p>
+</div>
+<div class="api-obj">
+<h2 id="random_bits" class="api-h"><span class="k">def</span>random_bits</h2>
+<div class="api-sig"><b>random_bits</b>(shape, generator=None, device=None) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/mapping.py#L103">source</a></p>
+<p>Uniform random bits (float, 0/1) of <code>shape</code> drawn on <code>device</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

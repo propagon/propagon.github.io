@@ -1,0 +1,46 @@
+<p class="crumb-mod"><code>from propagon import hybrid</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hybrid.py">propagon/hybrid.py</a></p>
+<p>Map-based hybrid channel model, TR 38.901 Clause 8 (2.0, module 5).</p>
+<p>The ray tracer gives the deterministic paths of each link (Clause 8.4 Step 3). This module adds the stochastic part of Steps 4-12: large-scale parameters of the scenario table (Table 7.5-6), random clusters whose delays, powers and angles are drawn around the deterministic ones, intra-cluster rays for every cluster, cross-polarization ratios and random phases. The result is again a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> object (one entry per ray), so coverage maps, <code>to_channel</code> and every antenna array work unchanged.</p>
+<blockquote><p>rt = pg.RayTracer(scene, max_depth=2, diffraction=True) paths = rt.trace(tx, rx, fc=28e9) hyb = pg.HybridModel("UMi").apply(paths)     # rays of deterministic + random clusters hyb.gain_db(), hyb.delay_spread(), hyb.to_channel(tx_array=bs)</p></blockquote>
+<p>Choices this module makes where Clause 8 leaves room (all documented):</p>
+<ul><li>One frequency bin (<code>K_B = 1</code>), Steps 9-10 with the Table 7.5-3 offsets.</li><li>The LOS path keeps its ray-traced polarization matrix and phase (<code>M = 1</code>).</li><li>Ray polarization matrices are normalised to the cluster power (<code>|a_tt|^2 + |a_pt|^2 = P/M</code> for a theta-polarised transmitter), so the ray-traced power of a deterministic cluster is kept.</li><li><code>no_path="3gpp"</code> (not part of Clause 8, which sets the channel to zero when the ray tracer finds no path) fills such links with a TR 38.901 Clause 7.5 NLOS channel: path loss and shadow fading of the scenario and its clusters.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#HybridModel"><code>HybridModel</code></a></td><td>class · Stochastic completion of ray-traced paths (TR 38.901 Clause 8.4).</td></tr>
+<tr><td><a href="#hybrid_paths"><code>hybrid_paths</code></a></td><td>Shortcut for HybridModel(scenario, **kw).apply(paths).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="HybridModel" class="api-h"><span class="k">class</span>HybridModel</h2>
+<div class="api-sig"><b>HybridModel</b>(
+    scenario='UMi',
+    n_random: int | None = None,
+    p0: float = 0.2,
+    threshold_db: float = 25.0,
+    no_path: str = 'zero',
+    o2i: bool = False,
+    tx_pol: str = 'V',
+    seed: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hybrid.py#L63">source</a></p>
+<p>Stochastic completion of ray-traced paths (TR 38.901 Clause 8.4).</p>
+<p><code>scenario</code>: name or object of the 3GPP scenario whose Table 7.5-6 parameters drive the random part (<code>"UMi"</code>, <code>"UMa"</code>, <code>"InH"</code>, ...). <code>n_random</code>: <code>L'_RC</code>, random clusters drawn before removal (default: the table's cluster count). <code>p0</code>: probability of the minimum inter-arrival gap (Step 5, default 0.2). <code>threshold_db</code>: weak-path and weak-cluster removal (25 dB). <code>no_path</code>: <code>"zero"</code> (Clause 8) or <code>"3gpp"</code> (Clause 7.5 NLOS channel for links without a deterministic path). <code>o2i</code>: indoor receivers (ZOA centre 90 degrees).</p>
+<div class="api-meth">
+<h3 class="api-m" id="HybridModel.link">link</h3>
+<div class="api-sig"><b>link</b>(paths: Paths, i: int, rng: np.random.Generator) -&gt; dict</div>
+<p>Rays of receiver <code>i</code>: dict of arrays <code>a (R, 2, 2)</code>, <code>delay</code>, <code>dod</code>, <code>doa</code>, <code>kind</code>, <code>cluster</code>, <code>deterministic</code> and <code>info</code>.</p>
+<h3 class="api-m" id="HybridModel.apply">apply</h3>
+<div class="api-sig"><b>apply</b>(paths: Paths) -&gt; Paths</div>
+<p>Hybrid rays for every receiver of <code>paths</code> as a new <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> (<code>kind</code> 5 marks rays of random clusters; <code>info['cluster']</code>, <code>info['deterministic']</code> and <code>info['links']</code> describe them).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="hybrid_paths" class="api-h"><span class="k">def</span>hybrid_paths</h2>
+<div class="api-sig"><b>hybrid_paths</b>(paths: Paths, scenario='UMi', **kw) -&gt; Paths</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hybrid.py#L316">source</a></p>
+<p>Shortcut for <code>HybridModel(scenario, **kw).apply(paths)</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="KIND_RANDOM"><td><code>KIND_RANDOM</code></td><td><code>5</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

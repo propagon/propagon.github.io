@@ -1,0 +1,461 @@
+<p class="crumb-mod"><code>from propagon.link import adaptation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py">propagon/link/adaptation.py</a></p>
+<p>Link adaptation and HARQ: Link 2.0 module 3 (Link 1.3).</p>
+<ul><li>CQI tables, sub-band differential CQI and the CSI reference resource of 3GPP TS 38.214 V19.5.0 (5.2.2.1, 5.2.2.5); redundancy versions (Table 5.1.2.1-2), PDSCH processing time N1 (Tables 5.3-1, 5.3-2), DCI 1_1 HARQ fields (TS 38.212 V19.4.0 7.3.1.2.2) and the K1 values of DCI 1_0 (TS 38.213 V19.5.0 9.2.3), extracted by <code>tools/extract_adaptation_tables.py</code>.</li><li>Mutual information of the NR constellations with bit-interleaved coded modulation (BICM), and the effective SINR of a set of SINRs by mutual-information mapping (MIESM).</li><li>AWGN reference curves: the block error rate of every MCS and CQI entry on the CSI reference resource, simulated with this package (<code>awgn_bler</code>, <code>calibrate_awgn</code>) and shipped as <code>data/link_awgn.json</code> by <code>tools/calibrate_awgn.py</code>.</li><li>CSI feedback (RI, PMI and wideband / sub-band CQI), MCS selection with an outer loop, HARQ with chase combining or incremental redundancy, and a closed-loop link over a moving channel (<a href="#run_adaptive"><code>run_adaptive</code></a>).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ReferenceResource"><code>ReferenceResource</code></a></td><td>class · The CSI reference resource of TS 38.214 5.2.2.5: the UE assumes the first control_symbols OFDM symbols carry control, 12 symbols carry PDSCH and DM-RS, and the DM-RS symbols carry no PDSCH; no CSI-RS or SSB REs, …</td></tr>
+<tr><td><a href="#CSIFeedback"><code>CSIFeedback</code></a></td><td>class · One CSI report: rank (RI), precoder (PMI), wideband and sub-band CQI.</td></tr>
+<tr><td><a href="#OuterLoop"><code>OuterLoop</code></a></td><td>class · Outer-loop link adaptation (OLLA): a back-off offset_db the gNB subtracts from the SNR it reads from the CQI.</td></tr>
+<tr><td><a href="#HARQConfig"><code>HARQConfig</code></a></td><td>class · Downlink HARQ of a closed loop.</td></tr>
+<tr><td><a href="#AdaptiveResult"><code>AdaptiveResult</code></a></td><td>class · Closed-loop link with CSI feedback, link adaptation and HARQ (run_adaptive).</td></tr>
+<tr><td><a href="#adaptation_tables"><code>adaptation_tables</code></a></td><td>The extracted tables (data/link_adaptation.json).</td></tr>
+<tr><td><a href="#cqi_table"><code>cqi_table</code></a></td><td>Rows (index, Qm, rate, efficiency) of a CQI table (TS 38.214 Tables 5.2.2.1-2 to -5; table is the cqi-Table value 'table1' .. 'table4'); index 0 ("out of range") has None entries.</td></tr>
+<tr><td><a href="#cqi_bler_target"><code>cqi_bler_target</code></a></td><td>Transport block error probability a CQI of table guarantees (TS 38.214 5.2.2.1): 0.1, or 0.00001 for 'table3'.</td></tr>
+<tr><td><a href="#subband_cqi_code"><code>subband_cqi_code</code></a></td><td>2-bit sub-band differential CQI (TS 38.214 Table 5.2.2.1-1) for offset = sub-band CQI index - wideband CQI index: 0 -&gt; 0, 1 -&gt; 1, &gt;= 2 -&gt; 2, &lt;= -1 -&gt; 3.</td></tr>
+<tr><td><a href="#subband_cqi_offset"><code>subband_cqi_offset</code></a></td><td>Offset level the gNB reads from a 2-bit sub-band differential CQI (the bounded levels "&gt;= 2" and "&lt;= -1" read as 2 and -1).</td></tr>
+<tr><td><a href="#reference_resource"><code>reference_resource</code></a></td><td>The CSI reference resource for a CQI over n_prb PRBs: dmrs-AdditionalPosition 'pos2' (the default when it is absent) gives 3 DM-RS symbols with single-symbol DM-RS.</td></tr>
+<tr><td><a href="#effective_code_rate"><code>effective_code_rate</code></a></td><td>Information bits including the TB CRC and the code-block CRCs, over the coded bits (rate, the target code rate, picks the LDPC base graph and so the segmentation).</td></tr>
+<tr><td><a href="#cqi_tbs"><code>cqi_tbs</code></a></td><td>Transport block size a CQI index stands for on the reference resource ref.</td></tr>
+<tr><td><a href="#bicm_mi"><code>bicm_mi</code></a></td><td>Mutual information per coded bit (0 to 1) of the NR constellation with qm bits per symbol (1 = pi/2-BPSK, 2 = QPSK, ..., 10 = 1024QAM) at Es/N0 snr_db, with Gray labelling as TS 38.211 5.1 maps it and exact bit LLRs …</td></tr>
+<tr><td><a href="#bicm_mi_inverse"><code>bicm_mi_inverse</code></a></td><td>Es/N0 (dB) at which the BICM mutual information per bit equals mi.</td></tr>
+<tr><td><a href="#effective_sinr"><code>effective_sinr</code></a></td><td>MIESM effective SINR (dB) of the per-resource-element SINRs sinr_db: the AWGN SNR with the same mean mutual information per bit, beta * I^-1(mean I(sinr / beta)).</td></tr>
+<tr><td><a href="#post_mmse_sinr"><code>post_mmse_sinr</code></a></td><td>SINR of each layer after linear MMSE detection, 1 / [(I + W^H H^H H W / n0)^-1]_ll - 1, for channels H (..., n_rx, n_tx) and precoders W (..., n_tx, layers) (linear).</td></tr>
+<tr><td><a href="#awgn_bler"><code>awgn_bler</code></a></td><td>Block error rate of one transport block per slot on the AWGN channel.</td></tr>
+<tr><td><a href="#crossing"><code>crossing</code></a></td><td>SNR where a decreasing BLER curve crosses target (log-linear interpolation; NaN when it does not cross).  Points with BLER 0 count as 1e-4 of a block.</td></tr>
+<tr><td><a href="#calibrate_awgn"><code>calibrate_awgn</code></a></td><td>AWGN curve of one (modulation, code rate) around its target BLER, and the SNR there.</td></tr>
+<tr><td><a href="#awgn_reference"><code>awgn_reference</code></a></td><td>The shipped AWGN curves (data/link_awgn.json, made by tools/calibrate_awgn.py).</td></tr>
+<tr><td><a href="#bler_normal"><code>bler_normal</code></a></td><td>Transport block error probability on AWGN by the normal approximation of BICM.</td></tr>
+<tr><td><a href="#normal_threshold"><code>normal_threshold</code></a></td><td>SNR (dB) where bler_normal crosses target (0.1 dB grid, then 0.005 dB).</td></tr>
+<tr><td><a href="#awgn_threshold"><code>awgn_threshold</code></a></td><td>Es/N0 (dB) at which modulation qm and code rate rate reach block error rate target on AWGN over the CSI reference resource (the shipped curves of awgn_reference, which hold every MCS and CQI entry of TS 38.214).</td></tr>
+<tr><td><a href="#cqi_thresholds"><code>cqi_thresholds</code></a></td><td>AWGN SNR (dB) at which each CQI index of table reaches its block error target (cqi_bler_target, or target); index 0 is -inf.</td></tr>
+<tr><td><a href="#mcs_thresholds"><code>mcs_thresholds</code></a></td><td>{MCS index: AWGN SNR (dB) at block error rate target} of the usable entries of a PDSCH MCS table (TS 38.214 Tables 5.1.3.1-1 to -4).</td></tr>
+<tr><td><a href="#select_cqi"><code>select_cqi</code></a></td><td>Highest CQI index whose transport block the SINRs sinr_db (all REs and layers of the codeword) would carry at the table's error target: the MIESM effective SINR with the CQI's modulation must reach that CQI's AWGN …</td></tr>
+<tr><td><a href="#csi_feedback"><code>csi_feedback</code></a></td><td>The CSI report of a UE that measures H (n_prb, n_rx, P) (one sample per PRB, ports in CSI-RS order) at noise n0.</td></tr>
+<tr><td><a href="#cqi_snr"><code>cqi_snr</code></a></td><td>The SNR (dB) the gNB reads from a CQI: the middle of the interval between its AWGN threshold and the next CQI's (CQI 15 and 0 extend the first and last steps by half).</td></tr>
+<tr><td><a href="#select_mcs"><code>select_mcs</code></a></td><td>MCS for a new transport block from a reported CQI: the highest index of mcs_table (default the table that goes with the CQI table: qam64, qam256, qam64LowSE, qam1024) whose AWGN threshold at the error target is at most …</td></tr>
+<tr><td><a href="#rv_sequence"><code>rv_sequence</code></a></td><td>Redundancy versions of the transmission occasions n = 0, 1, 2, 3 when the first has start (TS 38.214 Table 5.1.2.1-2): 0 -&gt; (0, 2, 3, 1).</td></tr>
+<tr><td><a href="#pdsch_processing_symbols"><code>pdsch_processing_symbols</code></a></td><td>N1 (OFDM symbols) of TS 38.214 Table 5.3-1 (capability 1) or 5.3-2 (capability 2). dmrs_pos0: dmrs-AdditionalPosition = pos0 for both mapping types (first column).</td></tr>
+<tr><td><a href="#min_k1"><code>min_k1</code></a></td><td>Smallest PDSCH-to-HARQ-ACK slot offset K1 the UE can meet (TS 38.214 5.3): the PUCCH starting at symbol pucch_symbol of slot n + K1 must begin at least T_proc,1 = (N1 + d1,1) symbols after the PDSCH's last symbol …</td></tr>
+<tr><td><a href="#sinr_mcs"><code>sinr_mcs</code></a></td><td>Highest MCS of mcs_table whose AWGN threshold at target the MIESM effective SINR of sinr_db (with that MCS's modulation) reaches; -1 if none does.</td></tr>
+<tr><td><a href="#run_adaptive"><code>run_adaptive</code></a></td><td>Simulate a closed downlink loop slot by slot: CSI reports, MCS and rank selection, HARQ.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ReferenceResource" class="api-h"><span class="k">class</span>ReferenceResource</h2>
+<div class="api-sig"><b>ReferenceResource</b>(
+    n_prb: int,
+    dmrs_symbols: int = 3,
+    layers: int = 1,
+    control_symbols: int = 2,
+    symbols: int = 12
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L73">source</a></p>
+<p>The CSI reference resource of TS 38.214 5.2.2.5: the UE assumes the first <code>control_symbols</code> OFDM symbols carry control, 12 symbols carry PDSCH and DM-RS, and the DM-RS symbols carry no PDSCH; no CSI-RS or SSB REs, redundancy version 0, PRB bundling of 2 PRBs.  <code>dmrs_symbols</code> = front-loaded symbols (maxLength) + additional positions.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ReferenceResource.n_re"><span class="k">property</span>n_re</h3>
+<p>PDSCH REs per layer: 12 subcarriers x (12 - DM-RS symbols) per PRB.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CSIFeedback" class="api-h"><span class="k">class</span>CSIFeedback</h2>
+<div class="api-sig"><b>CSIFeedback</b>(
+    rank: int,
+    pmi: object,
+    cqi: int,
+    table: str,
+    sinr_db: np.ndarray,
+    effective_sinr_db: float,
+    rates: dict,
+    subbands: list = list(),
+    subband_cqi: list = list(),
+    subband_codes: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L433">source</a></p>
+<p>One CSI report: rank (RI), precoder (PMI), wideband and sub-band CQI.</p>
+<p><code>sinr_db (n_prb, rank)</code> are the post-MMSE SINRs the UE expects with the reported PMI, <code>rates</code> the spectral efficiency (CQI efficiency x layers) of every rank it tried, <code>subband_codes</code> the 2-bit differential sub-band CQI values (Table 5.2.2.1-1).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CSIFeedback.efficiency"><span class="k">property</span>efficiency</h3>
+<p>Bits per resource element of the report: CQI efficiency x rank.</p>
+<h3 class="api-m" id="CSIFeedback.precoder">precoder</h3>
+<div class="api-sig"><b>precoder</b>() -&gt; np.ndarray</div>
+<p><code>(n_prb, P, rank)</code> precoder of the PMI, in CSI-RS port order.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="OuterLoop" class="api-h"><span class="k">class</span>OuterLoop</h2>
+<div class="api-sig"><b>OuterLoop</b>(
+    target: float = 0.1,
+    step_db: float = 0.5,
+    offset_db: float = 0.0,
+    limits: tuple = (-10.0, 10.0),
+    enabled: bool = True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L547">source</a></p>
+<p>Outer-loop link adaptation (OLLA): a back-off <code>offset_db</code> the gNB subtracts from the SNR it reads from the CQI.  A NACK of a first transmission raises it by <code>step_db</code>, an ACK lowers it by <code>step_db * target / (1 - target)</code>, so the first-transmission block error rate settles at <code>target</code>.  <code>enabled=False</code> keeps the offset fixed.</p>
+<div class="api-meth">
+<h3 class="api-m" id="OuterLoop.update">update</h3>
+<div class="api-sig"><b>update</b>(ack: bool) -&gt; float</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="HARQConfig" class="api-h"><span class="k">class</span>HARQConfig</h2>
+<div class="api-sig"><b>HARQConfig</b>(
+    processes: int = 16,
+    max_transmissions: int = 4,
+    combining: str = 'ir',
+    k1: int | None = None,
+    gnb_delay: int = 2,
+    capability: int = 1,
+    pucch_symbol: int = 12
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L608">source</a></p>
+<p>Downlink HARQ of a closed loop.</p>
+<p><code>processes</code> HARQ processes (the 4-bit field of DCI 1_1 addresses 16, 32 with the -Ext size), at most <code>max_transmissions</code> per transport block, <code>combining</code> <code>"ir"</code> (incremental redundancy: rv 0, 2, 3, 1 of Table 5.1.2.1-2) or <code>"chase"</code> (rv 0 every time, soft bits added).  <code>k1</code>: PDSCH-to-HARQ-ACK slots (None: <a href="#min_k1"><code>min_k1</code></a> for the UE <code>capability</code>, the PUCCH at <code>pucch_symbol</code>).  <code>gnb_delay</code>: slots the gNB needs from receiving a HARQ-ACK or CSI report to scheduling with it (a Propagon assumption; the specifications leave it to the implementation).</p>
+<div class="api-meth">
+<h3 class="api-m" id="HARQConfig.rv">rv</h3>
+<div class="api-sig"><b>rv</b>(n: int) -&gt; int</div>
+<p>Redundancy version of transmission <code>n</code> (0 = first).</p>
+<h3 class="api-m" id="HARQConfig.k1_slots">k1_slots</h3>
+<div class="api-sig"><b>k1_slots</b>(mu: int, dmrs_pos0: bool = False, pdsch_end: int = 13) -&gt; int</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="AdaptiveResult" class="api-h"><span class="k">class</span>AdaptiveResult</h2>
+<div class="api-sig"><b>AdaptiveResult</b>(
+    snr_db: float,
+    n_slots: int,
+    slot_ms: float,
+    n_prb: int,
+    throughput_mbps: float,
+    spectral_efficiency: float,
+    bler_first: float,
+    residual_bler: float,
+    retransmission_share: float,
+    idle_share: float,
+    mean_mcs: float,
+    mean_rank: float,
+    n_tb: int,
+    trace: dict,
+    reports: list,
+    settings: dict,
+    seconds: float,
+    genie_mbps: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L684">source</a></p>
+<p>Closed-loop link with CSI feedback, link adaptation and HARQ (<a href="#run_adaptive"><code>run_adaptive</code></a>).</p>
+<p><code>trace</code> holds one entry per data slot: <code>mcs</code> (-1 idle), <code>qm</code>, <code>layers</code>, <code>tbs</code>, <code>new</code> (first transmission), <code>tx</code> (transmission number, 0 idle), <code>rv</code>, <code>process</code>, <code>ack</code>, <code>cqi</code> / <code>ri</code> / <code>report_age</code> of the CSI report in use, <code>offset_db</code> (outer loop), <code>sinr_db</code> (MIESM effective SINR of the transmission with its modulation, from the true channel), <code>delivered</code> (bits decoded in the slot) and, with <code>genie</code>, <code>genie_mcs</code> / <code>genie_tbs</code> (the MCS and TBS perfect CSI of that slot would pick). <code>reports</code> lists the CSI reports (slot measured, slot usable, RI, CQI, PMI bits, effective SINR, sub-band CQI).</p>
+<div class="api-meth">
+<h3 class="api-m" id="AdaptiveResult.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="adaptation_tables" class="api-h"><span class="k">def</span>adaptation_tables</h2>
+<div class="api-sig"><b>adaptation_tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L38">source</a></p>
+<p>The extracted tables (<code>data/link_adaptation.json</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_table" class="api-h"><span class="k">def</span>cqi_table</h2>
+<div class="api-sig"><b>cqi_table</b>(table: str = 'table1') -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L44">source</a></p>
+<p>Rows <code>(index, Qm, rate, efficiency)</code> of a CQI table (TS 38.214 Tables 5.2.2.1-2 to -5; <code>table</code> is the cqi-Table value 'table1' .. 'table4'); index 0 ("out of range") has <code>None</code> entries.  <code>rate</code> is the code rate as a fraction (x1024 in the table).</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_bler_target" class="api-h"><span class="k">def</span>cqi_bler_target</h2>
+<div class="api-sig"><b>cqi_bler_target</b>(table: str = 'table1') -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L53">source</a></p>
+<p>Transport block error probability a CQI of <code>table</code> guarantees (TS 38.214 5.2.2.1): 0.1, or 0.00001 for 'table3'.</p>
+</div>
+<div class="api-obj">
+<h2 id="subband_cqi_code" class="api-h"><span class="k">def</span>subband_cqi_code</h2>
+<div class="api-sig"><b>subband_cqi_code</b>(offset: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L59">source</a></p>
+<p>2-bit sub-band differential CQI (TS 38.214 Table 5.2.2.1-1) for <code>offset</code> = sub-band CQI index - wideband CQI index: 0 -&gt; 0, 1 -&gt; 1, &gt;= 2 -&gt; 2, &lt;= -1 -&gt; 3.</p>
+</div>
+<div class="api-obj">
+<h2 id="subband_cqi_offset" class="api-h"><span class="k">def</span>subband_cqi_offset</h2>
+<div class="api-sig"><b>subband_cqi_offset</b>(code: int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L66">source</a></p>
+<p>Offset level the gNB reads from a 2-bit sub-band differential CQI (the bounded levels "&gt;= 2" and "&lt;= -1" read as 2 and -1).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_resource" class="api-h"><span class="k">def</span>reference_resource</h2>
+<div class="api-sig"><b>reference_resource</b>(
+    n_prb: int,
+    max_length: int = 1,
+    additional_position: int = 2,
+    layers: int = 1
+) -&gt; ReferenceResource</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L91">source</a></p>
+<p>The CSI reference resource for a CQI over <code>n_prb</code> PRBs: dmrs-AdditionalPosition 'pos2' (the default when it is absent) gives 3 DM-RS symbols with single-symbol DM-RS.</p>
+</div>
+<div class="api-obj">
+<h2 id="effective_code_rate" class="api-h"><span class="k">def</span>effective_code_rate</h2>
+<div class="api-sig"><b>effective_code_rate</b>(tbs: int, G: int, rate=Fraction(1, 2)) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L100">source</a></p>
+<p>Information bits including the TB CRC and the code-block CRCs, over the coded bits (<code>rate</code>, the target code rate, picks the LDPC base graph and so the segmentation).</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_tbs" class="api-h"><span class="k">def</span>cqi_tbs</h2>
+<div class="api-sig"><b>cqi_tbs</b>(
+    cqi: int,
+    table: str = 'table1',
+    ref: ReferenceResource | None = None,
+    mcs_table: str | None = None
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L110">source</a></p>
+<p>Transport block size a CQI index stands for on the reference resource <code>ref</code>.</p>
+<p>TS 38.214 5.2.2.1: the modulation of the CQI and the TBS whose effective code rate is the closest to the CQI's code rate (the smaller TBS on a tie), among the TBS the reference resource can carry.  With <code>mcs_table</code> the candidates are the TBS of that MCS table's entries with the same modulation (what can be signalled); by default any TBS the TBS determination of 5.1.3.2 gives for code rates near the CQI's.</p>
+</div>
+<div class="api-obj">
+<h2 id="bicm_mi" class="api-h"><span class="k">def</span>bicm_mi</h2>
+<div class="api-sig"><b>bicm_mi</b>(snr_db, qm: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L196">source</a></p>
+<p>Mutual information per coded bit (0 to 1) of the NR constellation with <code>qm</code> bits per symbol (1 = pi/2-BPSK, 2 = QPSK, ..., 10 = 1024QAM) at Es/N0 <code>snr_db</code>, with Gray labelling as TS 38.211 5.1 maps it and exact bit LLRs (BICM).</p>
+</div>
+<div class="api-obj">
+<h2 id="bicm_mi_inverse" class="api-h"><span class="k">def</span>bicm_mi_inverse</h2>
+<div class="api-sig"><b>bicm_mi_inverse</b>(mi, qm: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L204">source</a></p>
+<p>Es/N0 (dB) at which the BICM mutual information per bit equals <code>mi</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="effective_sinr" class="api-h"><span class="k">def</span>effective_sinr</h2>
+<div class="api-sig"><b>effective_sinr</b>(sinr_db, qm: int, beta: float = 1.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L211">source</a></p>
+<p>MIESM effective SINR (dB) of the per-resource-element SINRs <code>sinr_db</code>: the AWGN SNR with the same mean mutual information per bit, <code>beta * I^-1(mean I(sinr / beta))</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="post_mmse_sinr" class="api-h"><span class="k">def</span>post_mmse_sinr</h2>
+<div class="api-sig"><b>post_mmse_sinr</b>(H, W, n0: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L219">source</a></p>
+<p>SINR of each layer after linear MMSE detection, <code>1 / [(I + W^H H^H H W / n0)^-1]_ll - 1</code>, for channels <code>H (..., n_rx, n_tx)</code> and precoders <code>W (..., n_tx, layers)</code> (linear).</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn_bler" class="api-h"><span class="k">def</span>awgn_bler</h2>
+<div class="api-sig"><b>awgn_bler</b>(
+    qm: int,
+    rate,
+    snr_db,
+    ref: ReferenceResource | None = None,
+    tbs: int | None = None,
+    n_tb: int = 200,
+    target_errors: int | None = 100,
+    batch: int = 32,
+    rng=None,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    demapper: str = 'maxlog'
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L232">source</a></p>
+<p>Block error rate of one transport block per slot on the AWGN channel.</p>
+<p>The TB (<code>tbs</code>, default the TBS determination of TS 38.214 5.1.3.2 for <code>rate</code>) is LDPC-coded with redundancy version 0 onto the <code>ref.n_re</code> REs of each layer of the reference resource (TS 38.212 7.2), modulated (TS 38.211 5.1), sent through AWGN at Es/N0 <code>snr_db</code>, demapped (<code>demapper</code>) and decoded (<code>algorithm</code>, <code>max_iter</code>).  Every SNR sees the same blocks and the same noise draw, scaled.  An SNR stops after <code>target_errors</code> block errors.  Returns <code>{"snr_db", "bler", "blocks", "tbs", "G", "C"}</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="crossing" class="api-h"><span class="k">def</span>crossing</h2>
+<div class="api-sig"><b>crossing</b>(snr_db, bler, target: float = 0.1) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L280">source</a></p>
+<p>SNR where a decreasing BLER curve crosses <code>target</code> (log-linear interpolation; NaN when it does not cross).  Points with BLER 0 count as 1e-4 of a block.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_awgn" class="api-h"><span class="k">def</span>calibrate_awgn</h2>
+<div class="api-sig"><b>calibrate_awgn</b>(
+    qm: int,
+    rate,
+    ref: ReferenceResource | None = None,
+    target: float = 0.1,
+    step_db: float = 0.1,
+    points: int = 13,
+    n_tb: int = 400,
+    target_errors: int = 100,
+    rng=None,
+    **kw
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L292">source</a></p>
+<p>AWGN curve of one (modulation, code rate) around its <code>target</code> BLER, and the SNR there.</p>
+<p>A coarse pass (0.5 dB steps, at most 40 blocks per SNR) from the SNR where the BICM mutual information per bit equals the code rate finds the waterfall; then <code>points</code> SNRs <code>step_db</code> apart around it get up to <code>n_tb</code> blocks each (<code>target_errors</code> errors end a point).  Returns the curve of <a href="#awgn_bler"><code>awgn_bler</code></a> with <code>threshold_db</code> (the crossing).</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn_reference" class="api-h"><span class="k">def</span>awgn_reference</h2>
+<div class="api-sig"><b>awgn_reference</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L326">source</a></p>
+<p>The shipped AWGN curves (<code>data/link_awgn.json</code>, made by <code>tools/calibrate_awgn.py</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="bler_normal" class="api-h"><span class="k">def</span>bler_normal</h2>
+<div class="api-sig"><b>bler_normal</b>(
+    qm: int,
+    rate,
+    snr_db,
+    ref: ReferenceResource | None = None,
+    tbs: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L336">source</a></p>
+<p>Transport block error probability on AWGN by the normal approximation of BICM.</p>
+<p>Each of the C code blocks of K' information bits (with CRC) sends E = G / C coded bits over the BICM bit channel of mutual information I and information-density variance V per bit (<a href="#bicm_mi"><code>bicm_mi</code></a>): <code>P_cb = Q((E I - K' + log2(E) / 2) / sqrt(E V))</code> and the TB fails when any block does, <code>1 - (1 - P_cb)^C</code>.  It ignores the decoder's loss, so it sits about a decibel left of the simulated curves; its slope sets the offsets between error targets.</p>
+</div>
+<div class="api-obj">
+<h2 id="normal_threshold" class="api-h"><span class="k">def</span>normal_threshold</h2>
+<div class="api-sig"><b>normal_threshold</b>(
+    qm: int,
+    rate,
+    target: float = 0.1,
+    ref: ReferenceResource | None = None
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L360">source</a></p>
+<p>SNR (dB) where <a href="#bler_normal"><code>bler_normal</code></a> crosses <code>target</code> (0.1 dB grid, then 0.005 dB).</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn_threshold" class="api-h"><span class="k">def</span>awgn_threshold</h2>
+<div class="api-sig"><b>awgn_threshold</b>(qm: int, rate, target: float = 0.1) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L369">source</a></p>
+<p>Es/N0 (dB) at which modulation <code>qm</code> and code rate <code>rate</code> reach block error rate <code>target</code> on AWGN over the CSI reference resource (the shipped curves of <a href="#awgn_reference"><code>awgn_reference</code></a>, which hold every MCS and CQI entry of TS 38.214).</p>
+<p>A rate between the simulated ones takes the gap to the BICM limit (<code>threshold - mi_db</code>) interpolated over the rate.  A target other than the curves' 0.1 adds the offset the normal approximation gives between the two targets (<a href="#normal_threshold"><code>normal_threshold</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_thresholds" class="api-h"><span class="k">def</span>cqi_thresholds</h2>
+<div class="api-sig"><b>cqi_thresholds</b>(table: str = 'table1', target: float | None = None) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L397">source</a></p>
+<p>AWGN SNR (dB) at which each CQI index of <code>table</code> reaches its block error target (<a href="#cqi_bler_target"><code>cqi_bler_target</code></a>, or <code>target</code>); index 0 is -inf.</p>
+</div>
+<div class="api-obj">
+<h2 id="mcs_thresholds" class="api-h"><span class="k">def</span>mcs_thresholds</h2>
+<div class="api-sig"><b>mcs_thresholds</b>(mcs_table: str = 'qam64', target: float = 0.1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L405">source</a></p>
+<p><code>{MCS index: AWGN SNR (dB) at block error rate target}</code> of the usable entries of a PDSCH MCS table (TS 38.214 Tables 5.1.3.1-1 to -4).</p>
+</div>
+<div class="api-obj">
+<h2 id="select_cqi" class="api-h"><span class="k">def</span>select_cqi</h2>
+<div class="api-sig"><b>select_cqi</b>(
+    sinr_db,
+    table: str = 'table1',
+    beta: float = 1.0,
+    target: float | None = None
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L416">source</a></p>
+<p>Highest CQI index whose transport block the SINRs <code>sinr_db</code> (all REs and layers of the codeword) would carry at the table's error target: the MIESM effective SINR with the CQI's modulation must reach that CQI's AWGN threshold.  0 ("out of range") if none does.</p>
+</div>
+<div class="api-obj">
+<h2 id="csi_feedback" class="api-h"><span class="k">def</span>csi_feedback</h2>
+<div class="api-sig"><b>csi_feedback</b>(
+    H,
+    n0: float,
+    cfg=None,
+    table: str = 'table1',
+    max_rank: int | None = None,
+    start: int = 0,
+    subband_size: int | None = None,
+    beta: float = 1.0,
+    rank_metric: str = 'cqi',
+    rank: int | None = None
+) -&gt; CSIFeedback</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L463">source</a></p>
+<p>The CSI report of a UE that measures <code>H (n_prb, n_rx, P)</code> (one sample per PRB, ports in CSI-RS order) at noise <code>n0</code>.</p>
+<p>For each rank up to <code>max_rank</code> (and the codebook's, ports', receive antennas' and one codeword's limit of 4) the UE picks the PMI of <code>cfg</code> (<a href="{{docs}}api/propagon.link.precoding/#csi_report"><code>csi_report</code></a>), computes the post-MMSE SINR of each layer and PRB with it and the highest CQI of <code>table</code> those SINRs carry (<a href="#select_cqi"><code>select_cqi</code></a>).  The rank with the most bits per RE (CQI efficiency x rank; <code>rank_metric="capacity"</code>: the PMI's summed rate) wins, the lower one on a tie. <code>rank</code> fixes the rank (a rank restriction).  <code>subband_size</code> (or <code>cfg.subband_size</code>) adds a CQI per subband and its 2-bit offset to the wideband CQI (TS 38.214 5.2.2.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_snr" class="api-h"><span class="k">def</span>cqi_snr</h2>
+<div class="api-sig"><b>cqi_snr</b>(cqi: int, table: str = 'table1', target: float | None = None) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L521">source</a></p>
+<p>The SNR (dB) the gNB reads from a CQI: the middle of the interval between its AWGN threshold and the next CQI's (CQI 15 and 0 extend the first and last steps by half).</p>
+</div>
+<div class="api-obj">
+<h2 id="select_mcs" class="api-h"><span class="k">def</span>select_mcs</h2>
+<div class="api-sig"><b>select_mcs</b>(
+    cqi: int,
+    table: str = 'table1',
+    mcs_table: str | None = None,
+    offset_db: float = 0.0,
+    target: float | None = None
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L533">source</a></p>
+<p>MCS for a new transport block from a reported CQI: the highest index of <code>mcs_table</code> (default the table that goes with the CQI table: qam64, qam256, qam64LowSE, qam1024) whose AWGN threshold at the error target is at most <a href="#cqi_snr"><code>cqi_snr</code></a> minus the outer-loop <code>offset_db</code>; MCS 0 if none is.</p>
+</div>
+<div class="api-obj">
+<h2 id="rv_sequence" class="api-h"><span class="k">def</span>rv_sequence</h2>
+<div class="api-sig"><b>rv_sequence</b>(start: int = 0) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L569">source</a></p>
+<p>Redundancy versions of the transmission occasions n = 0, 1, 2, 3 when the first has <code>start</code> (TS 38.214 Table 5.1.2.1-2): 0 -&gt; (0, 2, 3, 1).</p>
+</div>
+<div class="api-obj">
+<h2 id="pdsch_processing_symbols" class="api-h"><span class="k">def</span>pdsch_processing_symbols</h2>
+<div class="api-sig"><b>pdsch_processing_symbols</b>(
+    mu: int,
+    capability: int = 1,
+    dmrs_pos0: bool = False,
+    l1_12: bool = False
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L575">source</a></p>
+<p>N1 (OFDM symbols) of TS 38.214 Table 5.3-1 (capability 1) or 5.3-2 (capability 2). <code>dmrs_pos0</code>: dmrs-AdditionalPosition = pos0 for both mapping types (first column).</p>
+</div>
+<div class="api-obj">
+<h2 id="min_k1" class="api-h"><span class="k">def</span>min_k1</h2>
+<div class="api-sig"><b>min_k1</b>(
+    mu: int,
+    capability: int = 1,
+    dmrs_pos0: bool = False,
+    pdsch_end: int = 13,
+    pucch_symbol: int = 12,
+    mapping: str = 'A'
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L591">source</a></p>
+<p>Smallest PDSCH-to-HARQ-ACK slot offset K1 the UE can meet (TS 38.214 5.3): the PUCCH starting at symbol <code>pucch_symbol</code> of slot n + K1 must begin at least T_proc,1 = (N1 + d1,1) symbols after the PDSCH's last symbol <code>pdsch_end</code> (0..13) in slot n (d1,1 = 7 - i for a mapping type A PDSCH ending on the i-th symbol, counted from 1, with i &lt; 7; d2 = 0; no timing advance).</p>
+</div>
+<div class="api-obj">
+<h2 id="sinr_mcs" class="api-h"><span class="k">def</span>sinr_mcs</h2>
+<div class="api-sig"><b>sinr_mcs</b>(
+    sinr_db,
+    mcs_table: str = 'qam64',
+    target: float = 0.1,
+    beta: float = 1.0
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L650">source</a></p>
+<p>Highest MCS of <code>mcs_table</code> whose AWGN threshold at <code>target</code> the MIESM effective SINR of <code>sinr_db</code> (with that MCS's modulation) reaches; -1 if none does.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_adaptive" class="api-h"><span class="k">def</span>run_adaptive</h2>
+<div class="api-sig"><b>run_adaptive</b>(
+    carrier,
+    channel=None,
+    snr_db: float = 10.0,
+    n_slots: int = 200,
+    pdsch=None,
+    csi=None,
+    cqi_table: str = 'table1',
+    mcs_table: str | None = None,
+    csi_period: int = 10,
+    csi_delay: int | None = None,
+    harq: HARQConfig | None = None,
+    olla=None,
+    estimator: str = 'perfect',
+    detector: str = 'mmse',
+    max_rank: int = 4,
+    rank_metric: str = 'cqi',
+    subband_size: int | None = None,
+    fixed_mcs: int | None = None,
+    fixed_rank: int | None = None,
+    genie: bool = False,
+    normalize: bool = True,
+    beta: float = 1.0,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    cell_id: int = 0,
+    delay_spread: float | None = None,
+    rng=None
+) -&gt; AdaptiveResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/adaptation.py#L726">source</a></p>
+<p>Simulate a closed downlink loop slot by slot: CSI reports, MCS and rank selection, HARQ.</p>
+<p><code>channel</code> (coefficients <code>(T, n_rx, n_tx, P)</code> with snapshot <code>times</code>; None: AWGN with one antenna each) runs on a clock that starts at the first CSI measurement and must cover <code>csi_delay + n_slots</code> slots.  It is normalised once over the whole run to mean gain 1 per antenna pair, so <code>snr_db</code> is the mean Es/N0 per receive antenna with total transmit power 1.</p>
+<ul><li>CSI: every <code>csi_period</code> slots (a CSI-ReportPeriodicityAndOffset value of TS 38.331) the UE measures the channel at the first symbol of the slot (one sample per PRB; with <code>csi.measurement_noise</code> the noise of a one-shot estimate at the link SNR) and reports RI, PMI (<code>csi</code>, a <a href="{{docs}}api/propagon.link.precoding/#CSIConfig"><code>CSIConfig</code></a>) and CQI of <code>cqi_table</code> (<a href="#csi_feedback"><code>csi_feedback</code></a>; <code>fixed_rank</code> restricts the rank).  The gNB can use a report <code>csi_delay</code> slots after the measurement (default: n_CSI_ref = 4 x 2^mu slots of TS 38.214 5.2.2.5 plus <code>harq.gnb_delay</code>).  Data starts when the first report arrives.</li><li>Scheduling, one UE: a pending retransmission goes first (oldest first), with the MCS, TBS and layers of its first transmission and the next redundancy version, precoded with the latest PMI of that rank.  Otherwise a free HARQ process sends a new transport block with the latest RI and PMI and the MCS of <a href="#select_mcs"><code>select_mcs</code></a> for the latest CQI minus the outer-loop offset (<code>olla</code>: an <a href="#OuterLoop"><code>OuterLoop</code></a>, None for one at the CQI table's error target, False for none), or <code>fixed_mcs</code> (no outer loop then).  With every process waiting for feedback the slot stays empty.</li><li>Each transmission goes through the full chain of <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>run_coded</code></a> (<code>pdsch</code> allocation, default the CSI reference resource: symbols 2-13, three DM-RS symbols; DL-SCH, scrambling, layer mapping, precoding, channel, noise, <code>estimator</code>, <code>detector</code>, LDPC decoding with the process's soft buffer: <code>harq.combining</code>).  The HARQ-ACK goes back <code>k1</code> slots later and the gNB acts on it <code>gnb_delay</code> slots after that (the outer loop learns from first transmissions only).</li></ul>
+<p>Slot n draws its transport block, noise and CSI noise from its own random streams, so runs with the same <code>rng</code> and different settings see the same channel and noise.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CQI_TABLES"><td><code>CQI_TABLES</code></td><td><code>('table1', 'table2', 'table3', 'table4')</code></td></tr>
+<tr id="MCS_FOR_CQI"><td><code>MCS_FOR_CQI</code></td><td><code>{'table1': 'qam64', 'table2': 'qam256', 'table3': 'qam64LowSE', 'table4': 'qam1024'}</code></td></tr>
+<tr id="SCHEME"><td><code>SCHEME</code></td><td><code>{1: 'pi/2-bpsk', 2: 'qpsk', 4: '16qam', 6: '64qam', 8: '256qam', 10: '1024qam'}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

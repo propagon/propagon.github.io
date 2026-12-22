@@ -1,0 +1,40 @@
+<p class="lead-s">A neural receiver replaces channel estimation, equalisation and demapping with one network that looks at the whole slot at once and returns the bit LLRs. Propagon Link's receivers are fully convolutional residual networks over subcarriers and symbols, in the line of Aït Aoudia and Hoydis (IEEE TWC 2022) and DeepRx (Honkala et al., IEEE TWC 2021), with a second stage that uses the first stage's own data decisions as extra pilots. They were trained on 3GPP TDL-B and TDL-C channels at 4 GHz with 30 kHz subcarriers, 0 to 500 km/h, one layer on two receive antennas, and they run here in your browser with NumPy. Every comparison below uses the same slots for every receiver. Choose what to run:
+      <ul>
+        <li><b>Against speed or SNR:</b> the BMD rate, the bits per coded bit a decoder can reach with each receiver's LLRs, for perfect channel knowledge, LMMSE and LS estimation with MMSE detection, and the neural receiver.</li>
+        <li><b>Inside one slot:</b> the rate of every OFDM symbol, and on one slot of every resource element, next to what the DM-RS cannot see of the channel: where the DM-RS stops describing a fast channel, and what the network does about it.</li>
+        <li><b>Coded link:</b> the block error rate of an LDPC-coded MCS on 6 PRBs.</li>
+        <li><b>How it learned:</b> the training history of the receiver and its validation table on TDL-A, a channel model it never saw.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon import link as L
+from propagon.link import neural as N
+
+rx = N.load_receiver("16qam")                    # QPSK, 16QAM, 64QAM: one layer, two antennas
+llr = rx.llr(y, sg)                              # (n_data_re, 1, Qm), the order of L.detect
+res = L.run_coded(c, 13, "qam64", [8, 10, 12], pdsch=pdsch, channel_factory=drop,
+            receiver=rx, rng=4)            # the coded link, same slots as estimator=...
+r = N.evaluate_receivers(rx, pdsch=pdsch, model="A", speed=120 / 3.6, snr_db=15)
+r["neural"]["bmd_rate"], r["lmmse"]["per_symbol"]   # BMD rate overall and per OFDM symbol
+
+new = N.NeuralReceiver(n_rx=2, scheme="64qam", channels=32, stages=2)
+hist = N.train_receiver(new, steps=4000, batch=32, workers=4)   # NumPy, four threads
+new.save("my_receiver.json", precision="float16")</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>What it is for.</strong> A neural receiver takes the received slot of one layer and returns the LLRs of its coded bits: one network replaces channel estimation, equalisation and demapping, sees the whole slot at once, and so can learn the statistics of the channel and follow it between the DM-RS symbols.</li>
+  <li><strong>The network.</strong> Fully convolutional over subcarriers and symbols, in the line of Aït Aoudia and Hoydis (IEEE Trans. Wireless Commun. 2022, arXiv:2009.05261) and DeepRx (Honkala, Korpi and Huttunen, IEEE Trans. Wireless Commun. 2021): a 3 × 3 input convolution to 32 feature maps, four pre-activation residual blocks (layer norm over the grid, ReLU, a dilated 3 × 3 convolution, twice; the dilations reach 31 subcarriers and 13 symbols on either side, the whole slot) and a 1 × 1 output convolution to the Q<sub>m</sub> LLRs. A receiver trained on 6 PRBs runs on any allocation.</li>
+  <li><strong>Inputs.</strong> Per resource element, scaled so the channel estimate has unit power: the received samples of each antenna, the classical LMMSE estimate from the DM-RS, the matched-filter outputs conj(h)·y, |h|², the MMSE estimate of the symbol, the noise variance estimated from the DM-RS, where the DM-RS and the data are, and the DM-RS values. The classical estimate is a starting point the network can correct: where it holds the network matches the classical receiver, where it does not (fast channels, a single DM-RS symbol) the network learns what is missing.</li>
+  <li><strong>Two stages.</strong> A second network of the same shape also gets what the first decided: the soft data symbol E[x] of every data resource element from its LLRs, its variance, the soft bits and the data-aided channel observations conj(E[x])·y. The data symbols then work as extra pilots. Each stage is trained on its own cross-entropy.</li>
+  <li><strong>Training.</strong> Adam on the binary cross-entropy of the coded bits, whose complement is the BMD rate, the rate a decoder of bit-interleaved coded modulation can reach with the LLRs. Every slot is a new TR 38.901 TDL drop with a random model, delay spread, speed and SNR. The networks are NumPy (<code>propagon.link.nn</code>, every backward pass checked against finite differences), so the same receiver trains on a CPU and runs in your browser; four threads train 3.7 times faster than one. The shipped receivers: 4000 steps of 32 slots (128,000 TDL-B and TDL-C drops, 30 to 300 ns, 0 to 500 km/h, one or two DM-RS symbols, 6 PRBs at 30 kHz and 4 GHz), 35 to 40 minutes each on four cores, about 164,000 weights and 443 kB each as float16.</li>
+  <li><strong>What it shows</strong> (16QAM, two receive antennas, TDL-A 100 ns, a model it never saw). BMD rate at 15 dB with one DM-RS symbol, perfect CSI 0.99: 30 km/h 0.972 against LMMSE's 0.957, 120 km/h 0.890 against 0.682, 250 km/h 0.678 against 0.302, 500 km/h 0.475 against 0.068. With two DM-RS symbols the two are equal up to 120 km/h, and at 500 km/h 0.708 against 0.506. On a static channel at 5 dB the neural receiver stays 0.009 below LMMSE. Most of the gain is the first stage's; the second adds up to 0.02 at 250 to 500 km/h. The QPSK and 64QAM receivers show the same pattern in their validation tables (at 120 km/h with one DM-RS symbol, QPSK at 8 dB 0.897 against 0.827, 64QAM at 20 dB 0.764 against 0.461); with two DM-RS symbols on a slow channel the 64QAM receiver stays 0.01 below LMMSE.</li>
+  <li><strong>Coded link</strong> on 24 PRBs, four times the training allocation (MCS 13, 16QAM, rate 0.48). At 30 km/h with one DM-RS symbol LMMSE reaches 10 % BLER at 3.9 dB and the neural receiver at 4.0 dB. At 120 km/h with one DM-RS symbol LMMSE stalls at a BLER of 0.33 at 9 dB, while the neural receiver reaches 10 % at 7.2 dB (perfect CSI below 4 dB); with two DM-RS symbols both reach it at 3.7 dB. At 500 km/h with two DM-RS symbols LMMSE never gets below a BLER of 0.27 (MCS 10), the neural receiver reaches 10 % at 7.3 dB. LMMSE's LLRs grow over-confident on fast channels, because its error variance covers the noise, not how far the channel has moved since the DM-RS (at 15 dB with one DM-RS symbol its best scaling is 0.12 at 120 km/h); the neural receiver's are calibrated by its training (best scaling 0.9 to 1.5).</li>
+  <li><strong>Limits.</strong> One layer (multi-user MIMO needs another structure, such as the graph network of Cammerer et al., Globecom 2023); one modulation per receiver; trained at 30 kHz on TDL channels with uncorrelated antennas and the channel per resource element (no inter-carrier interference in training), 14-symbol slots with DM-RS type A on symbol 2. Three DM-RS symbols or another numerology run, but outside what it learned. Training is on the CPU.</li>
+  <li><strong>Speed.</strong> In the browser one 6-PRB slot takes about 0.11 s through both stages. 17 tests.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#nx">A receiver that learned the channel</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/13_neural_receiver.py"><code>examples/link/13_neural_receiver.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.neural/"><code>propagon.link.neural</code></a>, <a href="../api/propagon.link.nn/"><code>propagon.link.nn</code></a></li>
+</ul>

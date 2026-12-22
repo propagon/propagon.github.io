@@ -465,6 +465,7 @@ def _slant(g, zeta_deg):
 
 
 def gen_omni(res_deg=1.0, fc=None):
+    """Isotropic, vertically polarized element: unit gain in every direction (a PatternArray with one element)."""
     return _from_fields(lambda t, p: (np.ones_like(t), np.zeros_like(t)), res_deg, fc=fc, name="omni")
 
 

@@ -1,0 +1,58 @@
+<p class="lead-s">At millimetre wave a gNB must point a narrow beam at the UE before it can send data, and the UE must find the cell first. The UE finds an SS/PBCH block (SSB): the PSS gives the timing and N<sub>ID</sub><sup>(2)</sup>, the SSS gives N<sub>ID</sub><sup>(1)</sup> and so the cell ID, the PBCH DM-RS gives the block index, and the polar-coded PBCH carries the MIB (TS 38.211 7.4.2 and 7.4.3, TS 38.212 7.1, TS 38.213 4.1). Then the beams are found in three steps (TR 38.802 6.1.6.1). In <b>P1</b> the gNB sweeps wide beams, one per SSB, while the UE tries its own beams, and the strongest pair is kept. In <b>P2</b> the gNB tries a few narrow beams around it on CSI-RS, and the UE reports the best four as L1-RSRP (TS 38.214 5.2.1.4). In <b>P3</b> the gNB repeats the chosen beam while the UE refines its own. Choose what to run:
+      <ul>
+        <li><b>Beam sweep:</b> an 8 × 8 panel of 3GPP antennas at 28 GHz sends 16 SSB beams from its central 4 × 4 elements and has 128 narrow beams; the UE has 4 antennas and 8 beams. On CDL drops in random directions, the gain after P1, P2 and P3 is compared with an exhaustive search over every narrow beam pair and with the digital optimum (the strongest eigenmode). The table shows the L1-RSRP report with its 7-bit and 4-bit codes (TS 38.133 10.1.6.1).</li>
+        <li><b>Cell search:</b> complete initial access on one SSB with noise, a random timing, a carrier offset up to the chosen share of the subcarrier spacing and a TDL channel: PSS, SSS, PBCH DM-RS, then PBCH decoding with its CRC and the MIB. Success rates over many trials, and one received block step by step.</li>
+        <li><b>Hybrid beamforming:</b> a few RF chains drive all antennas through phase shifters. Orthogonal matching pursuit (OMP, El Ayach et al., arXiv:1305.2460), the best non-overlapping beams of a sweep, and a sub-connected array where each RF chain drives its own block, against the fully digital SVD precoder; then phase shifters with 1 to 6 bits.</li>
+        <li><b>Near field:</b> a long line array focuses on a point instead of a direction when the UE is closer than the Rayleigh distance 2D²/λ. A far-field DFT codebook loses gain there; a polar codebook that also samples the distance (Cui and Dai, arXiv:2108.07581) does not.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon import AntennaArray, link as L
+from propagon.cdl import CDL, TDL
+
+# SS/PBCH block, BCH and cell search
+mib = L.mib_encode(sfn=517, k_ssb=6, coreset_zero=4, search_space_zero=2)
+bits = L.pbch_encode(mib, 901, 517, half_frame=1, l_max=8, i_ssb=5)    # 864 coded bits
+x, car, k0 = L.ssb_waveform(901, scs_khz=30, i_ssb=5, pbch_bits=bits)   # one slot, 20 RB
+res = L.cell_search(L.awgn(x, 0.0, rng=1), car, k0)
+print(res.n_id_cell, res.ssb_index, res.cfo_hz, res.pbch.mib())
+st = L.run_cell_search((-9, -6, -3, 0), trials=100, channel=TDL.from_3gpp("C", 300e-9), n_rx=2)
+print(L.ssb_candidates("D", 28.0), L.ssb_times("D", 28.0))          # 64 blocks, Case D
+
+# P1 / P2 / P3 at 28 GHz
+fc = 28e9
+gnb = AntennaArray(rows=8, cols=8, element="3gpp")
+ue = AntennaArray(rows=1, cols=4)
+ssb = L.grid_beams(gnb, fc, 8, 2, (-60, 60), (90, 120), active=(4, 4))   # 16 wide beams
+narrow = L.grid_beams(gnb, fc, 32, 8, (-60, 60), (80, 130))             # 256 narrow beams
+ueb = L.grid_beams(ue, fc, 8, 1, (-90, 90))
+ch = CDL.from_3gpp("C", 100e-9).scale_angles(mean_aod=20.0, mean_zod=100.0, mean_aoa=-30.0,
+                                       mean_zoa=90.0).channel(fc, tx_array=gnb, rx_array=ue, rng=2)
+r = L.beam_management(ch, ssb, narrow, ueb, snr_db=-10.0, rng=3)
+print(r.gain_db, r.resources, r.report.indices, r.report.rsrp_dbm)
+
+# hybrid precoding and near-field focusing
+H = L.beams.channel_freq(ch, np.arange(-16, 16) * 360e3)[0]
+h = L.hybrid_precoding(H, n_streams=1, n_rf=2, tx=narrow, rx=ueb, method="omp", phase_bits=2)
+print(L.spectral_efficiency(H, h.F, h.W, [-20, 0]))
+sin_t, dist = L.polar_codebook(256, fc, rho_min=2.0)</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>SS/PBCH block.</strong> PSS and SSS (TS 38.211 7.4.2; cell ID = 3 N<sub>ID</sub><sup>(1)</sup> + N<sub>ID</sub><sup>(2)</sup>), the PBCH DM-RS (7.4.1.4.1, whose sequence carries the 2 or 3 LSBs of the block index), PBCH scrambling (7.3.3.1) and the resource grid of Table 7.4.3.1-1, extracted from the 3GPP Word file of TS 38.211 V19.5.0 (its DM-RS rows are equation pictures and are written out). <code>ssb_grid</code> and <code>ssb_waveform</code> build one block with a PSS boost of 0 or 3 dB (TS 38.213 4.1).</li>
+  <li><strong>BCH.</strong> <code>mib_encode</code> writes the BCCH-BCH-Message of TS 38.331 V19.4.0 (a 1-bit CHOICE and the MIB fields, 24 bits, widths read from the ASN.1 in the Word file). <code>pbch_encode</code> follows TS 38.212 V19.4.0 7.1: the 8 timing bits (SFN LSBs, half frame, block-index MSBs or the k<sub>SSB</sub> MSB), the interleaver G(j) of Table 7.1.1-1 (extracted), the first scrambling with M = A − 3 to A − 6, CRC24C and a polar code with K = 56, E = 864. <code>pbch_decode</code> runs CRC-aided list decoding and undoes it all.</li>
+  <li><strong>Candidate positions.</strong> <code>ssb_candidates(case, fc_ghz, shared_spectrum, paired)</code> gives the first symbols of Cases A to G with the rules of TS 38.213 V19.5.0 Clause 4.1 (read from the clause text), and <code>ssb_times</code> their start times: L<sub>max</sub> = 4 or 8 below 7.125 GHz (10 or 20 with shared spectrum) and 64 in FR2.</li>
+  <li><strong>Cell search.</strong> <code>cell_search</code>: PSS correlation in two halves (robust to a carrier offset) gives the timing, N<sub>ID</sub><sup>(2)</sup> and a coarse offset; the SSS is correlated with the PSS channel and the winner refines the offset; the DM-RS gives the block index; the PBCH is equalised with a smoothed DM-RS estimate and decoded. <code>run_cell_search</code> gives the success rates: with one antenna in AWGN all steps succeed 98 % of the time at −3 dB per resource element; on TDL-C 300 ns with two antennas and offsets up to 0.3 subcarriers, 93 % at −3 dB and 99 % at 0 dB. Offsets up to half a subcarrier (a UE searches whole subcarriers on a raster first); one block per attempt, without combining bursts.</li>
+  <li><strong>Beams.</strong> <code>grid_beams</code> makes beams uniform in sin(azimuth) and cos(zenith), from the whole panel or a centred sub-array for wide SSB beams, with optional phase quantisation; <code>beam_gain</code> gives the pattern in dBi with the element pattern; <code>beam_channel</code> turns a Propagon channel into the channel of every beam pair.</li>
+  <li><strong>L1-RSRP.</strong> <code>measure_rsrp</code> estimates RSRP as TS 38.215 V19.4.0 5.1.1 and 5.1.2 define it, from least-squares estimates per resource block with the noise bias removed. <code>l1_rsrp_report</code> reports up to four beams as TS 38.214 5.2.1.4.3 says: the strongest as a 7-bit RSRP (−140 to −44 dBm in 1 dB steps) and the others as 4-bit differences in 2 dB steps, from TS 38.133 V20.1.0 Tables 10.1.6.1-1 and -2 (extracted, and checked against the 1 dB and 2 dB rules), with ⌈log<sub>2</sub> K⌉ bits per CRI or SSBRI (TS 38.212 Table 6.3.1.1.2-6).</li>
+  <li><strong>P1, P2, P3.</strong> <code>beam_management</code> runs the procedures of TR 38.802 V14.2.0 6.1.6.1 on one channel and returns the gain after each step, of the exhaustive search over all narrow beam pairs and of the digital optimum, with the resources each step uses and the report. 8 × 8 gNB, 1 × 4 UE, CDL-C 100 ns at 28 GHz, −10 dB per antenna pair, 50 drops: P1 13.9 dB, P2 19.4 dB, P3 19.5 dB, exhaustive search 19.8 dB with 2,048 instead of 144 measurements, optimum 21.5 dB. A sweep of 16 SSB beams with 8 UE beams takes 8 SSB bursts, 141 ms at the 20 ms period.</li>
+  <li><strong>Hybrid beamforming.</strong> <code>hybrid_precoding</code> with one analog matrix for the whole band: <code>"omp"</code> picks analog beams by simultaneous orthogonal matching pursuit to fit the SVD precoders of all subcarriers (El Ayach et al., arXiv:1305.2460, wideband form); <code>"beams"</code> takes the strongest non-overlapping beam pairs of a sweep, as NR does; <code>"subarray"</code> gives each RF chain its own block with phase-only weights. The digital part is the SVD of the effective channel, whitened for the analog combiner. 2 streams, 2 × 4 UE, 0 dB: fully digital 13.1 bit/s/Hz, OMP with 4 RF chains 12.4, with 2-bit phase shifters 11.6, sub-connected 12.2, two swept beam pairs 10.8.</li>
+  <li><strong>Near field.</strong> <code>spherical_response</code> uses the exact distance to every element, <code>focus_beam</code> focuses on a point, and <code>polar_codebook</code> samples sin θ uniformly and the distance in rings (Cui and Dai, arXiv:2108.07581; <code>oversample</code> refines the angle grid). A 256-element array at 28 GHz is 1.37 m long with a Rayleigh distance of 348 m: a far-field beam toward a user at 20° loses 15.7 dB at 4 m, 10.8 dB at 12 m and 3.8 dB at 40 m against perfect focusing, and the best beam of a 2× oversampled polar codebook (6,108 beams) at most 1.5 dB.</li>
+  <li><strong>Checks.</strong> 19 tests: PSS and SSS against the formulas written out again, the resource grid, the MIB fields, the payload interleaver, BCH round trips for L<sub>max</sub> 4, 8 and 64, the candidate positions of every case, cell search with timing, offset, block index and MIB, success rates, beam directions and widths, the RSRP bias and report codes, P1 to P3 against the exhaustive search, hybrid precoding against SVD, near-field focusing and the polar codebook.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#bm">Find the cell, then the beam</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/07_beam_management.py"><code>examples/link/07_beam_management.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.ssb/"><code>propagon.link.ssb</code></a>, <a href="../api/propagon.link.beams/"><code>propagon.link.beams</code></a></li>
+</ul>

@@ -1,0 +1,49 @@
+<p class="lead-s">Link 3.2 adds the classic codes beside NR's LDPC and polar codes: convolutional codes with Viterbi and BCJR decoding, the LTE turbo code with its rate matching, BCH, Golay and Reed-Muller codes with ordered-statistics decoding, belief propagation for any parity-check matrix, polar belief propagation, EXIT charts and weighted belief propagation. Everything below runs live in your browser on the real <code>propagon.link</code> code, except the comparison with Sionna and the training of the weights, which need PyTorch. Choose what to see:
+      <ul>
+        <li><b>Codes side by side:</b> a convolutional, a turbo, an LDPC and a polar code with the same number of bits and the same rate, BPSK on AWGN.</li>
+        <li><b>EXIT chart:</b> the transfer curves of an LDPC or the turbo code and the path the real decoder takes between them.</li>
+        <li><b>Short codes:</b> belief propagation against ordered-statistics decoding (OSD) on BCH (63, 45) or the extended Golay code.</li>
+        <li><b>Weighted BP:</b> a BCH decoder whose edge weights were trained with the PyTorch engine, run here against plain BP.</li>
+        <li><b>Against Sionna:</b> the same channel LLRs decoded by Sionna PHY and by Propagon.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon import link as L
+from propagon.link import conv, turbo, linear, bp, exitchart
+
+k7 = conv.conv_code(0.5, 7)                          # (171, 133) octal; conv.lte_conv_code() is tail-biting
+c = conv.conv_encode(bits, k7, "zero")              # "none", "zero" or "tail-biting"
+u = conv.viterbi_decode(llr, k7, "zero")            # or conv.bcjr_decode(..., algorithm="map" | "maxlog")
+
+tc = turbo.turbo_code(1024)                          # LTE: QPP interleaver, 12 tail bits; rate 1/3 or 1/2
+c = turbo.turbo_encode(bits, tc)
+e = turbo.turbo_rate_match(turbo.turbo_streams(c, tc), 1500, rv=0)   # LTE circular buffer
+u = turbo.turbo_decode(turbo.turbo_codeword(turbo.turbo_rate_recover(llr_e, tc.k + 4, rv=0)), tc, 8, crc="24A")
+
+bch = linear.bch_code(6, 3)                          # BCH (63, 45); Hamming, Golay, RM, regular LDPC, alist files
+u = linear.osd_decode(llr, bch, order=2)            # ordered-statistics decoding
+r = bp.bp_decode(llr, bch.H, 20, rule="bp")          # BP on any parity-check matrix ("ms", "nms", "oms", weights=)
+u = L.polar_bp_decode(L.polar_rate_recover(llr_e, pc), pc, 50)
+ia, ie_vn, ie_cn = exitchart.ldpc_exit_curves(H, ebno_db=1.2)
+
+import torch; from propagon.link import engine as E  # weighted BP, trained
+dec = E.BPDecoder(bch.H, 10, trainable=True, per_iteration=True)
+loss = E.bp_multiloss(dec(llr_t, keep_history=True).history, bits_t)</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Convolutional codes.</strong> Rate 1/n encoders from octal polynomials (maximum free-distance codes for K = 3 to 9 built in), recursive systematic codes, the LTE K = 7 tail-biting code of TS 36.212; no termination, zero termination or tail biting. Viterbi with soft or hard metrics (wrap-around for tail biting) and BCJR with exact log-MAP or max-log-MAP and a-priori input.</li>
+  <li><strong>Turbo codes.</strong> The LTE turbo code: two 8-state RSC codes (13, 15 octal), the QPP interleaver for all 188 block sizes of Table 5.1.3-3 and the 12 tail bits in the order of TS 36.212; other constraint lengths and random interleavers for any size; rate 1/3 or 1/2. Iterative log-MAP or max-log-MAP decoding with extrinsic scaling and CRC early stopping; LTE rate matching with sub-block interleavers, redundancy versions and a limited buffer.</li>
+  <li><strong>Linear codes.</strong> GF(2) tools (systematic forms, G from H and back), Hamming, Golay, BCH (any primitive narrow-sense code of length 2^m - 1), Reed-Muller, repetition, single parity check, Gallager regular LDPC and alist files. OSD of any order and exhaustive ML decoding.</li>
+  <li><strong>Belief propagation.</strong> Flooding BP on the graph of any H with the tanh and phi rules and min-sum, normalised and offset min-sum; weights per edge or per edge and iteration on the variable-to-check messages; EXIT tracking. The PyTorch engine trains the weights (<code>BPDecoder</code>, <code>bp_multiloss</code>), and NumPy runs them. Polar BP on the n-stage graph for NR polar codes or any frozen set (<code>polar_frozen</code>, <code>rm_frozen</code>).</li>
+  <li><strong>EXIT charts.</strong> J-function and its inverse, mutual information of LLRs, Gaussian priors, analytic curves of LDPC codes from their degrees, simulated BCJR curves, and the trajectories of the real BP and turbo decoders.</li>
+  <li><strong>Engine.</strong> Viterbi, BCJR, turbo (trainable extrinsic scale), BP (trainable weights) and polar BP on tensors, equal to the NumPy decoders and differentiable in their LLRs; encoders and OSD run through NumPy.</li>
+  <li><strong>Against Sionna PHY 2.2.1.</strong> Convolutional and LTE turbo codewords bit-exact; Viterbi, BCJR, turbo, OSD and BP decisions identical on the same LLRs (BCJR LLRs equal to 1e-14); EXIT curves within 3e-6; polar BP with the same error rate. Turbo decoding of 32 blocks of 6144 bits on four CPU threads: Sionna 8.3 s, Propagon 4.1 s.</li>
+  <li><strong>Checks.</strong> 40 tests: noiseless round trips and textbook codewords, tail biting, MAP against Viterbi, the turbo waterfall, CRC early stopping and rate-matching round trips, the minimum distance of every code family, OSD against ML, all BP rules, BP on the NR LDPC matrices, polar BP against SC, the (3,6) EXIT threshold, and every engine decoder against NumPy with gradients.</li>
+</ul>
+<p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#fc">Turbo, convolutional and short codes</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/17_codes.py"><code>examples/link/17_codes.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.conv/"><code>propagon.link.conv</code></a>, <a href="../api/propagon.link.turbo/"><code>propagon.link.turbo</code></a>, <a href="../api/propagon.link.linear/"><code>propagon.link.linear</code></a>, <a href="../api/propagon.link.bp/"><code>propagon.link.bp</code></a>, <a href="../api/propagon.link.exitchart/"><code>propagon.link.exitchart</code></a>, <a href="../api/propagon.link.interleaving/"><code>propagon.link.interleaving</code></a></li>
+</ul>

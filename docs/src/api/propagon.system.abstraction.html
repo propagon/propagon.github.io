@@ -1,0 +1,179 @@
+<p class="crumb-mod"><code>from propagon.system import abstraction</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py">propagon/system/abstraction.py</a></p>
+<p>Link-to-system abstraction for Propagon System.</p>
+<p>The system simulator asks the link level four things: which MCS a link can use, how many bits it carries (TBS), the effective SINR of a transmission over many resource elements, and the probability that the transport block fails (BLER). <a href="#LinkAbstraction"><code>LinkAbstraction</code></a> is that interface. Two implementations come with Propagon System:</p>
+<ul><li><a href="#MIESMAbstraction"><code>MIESMAbstraction</code></a> (default): mutual-information effective SINR mapping with the exact BICM mutual information of the NR QAM constellations (TS 38.211 Clause 5.1 Gray mapping), and a BLER from the finite-blocklength normal approximation per LDPC code block plus a fixed implementation loss. It is a placeholder for decoder curves: it has the right dependence on modulation, code rate and block length, but its absolute thresholds are a model, not a simulated LDPC decoder.</li><li><a href="#TableAbstraction"><code>TableAbstraction</code></a>: BLER-versus-SINR curves per MCS given as tables, for example from Propagon Link's link-level simulations, with the same MIESM mapping.</li></ul>
+<p>MCS tables, transport block sizes, RBG sizes and CQI tables follow TS 38.214 V19.5.0 (tables extracted from the specification by <code>tools/extract_38214_system_tables.py</code> into <code>data/nr_38214_tables.json</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MCS"><code>MCS</code></a></td><td>class · One row of an MCS index table: index, modulation order Q_m, target code rate R (R x 1024 / 1024) and spectral efficiency (bit/symbol).</td></tr>
+<tr><td><a href="#LinkAbstraction"><code>LinkAbstraction</code></a></td><td>class · Interface between Propagon System and the link level.</td></tr>
+<tr><td><a href="#MIESMAbstraction"><code>MIESMAbstraction</code></a></td><td>class · Default placeholder abstraction: MIESM effective SINR with the BICM mutual information of the NR constellations, and a BLER from the finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, IEEE Trans.</td></tr>
+<tr><td><a href="#TableAbstraction"><code>TableAbstraction</code></a></td><td>class · BLER-versus-SINR tables per MCS (for example from Propagon Link).</td></tr>
+<tr><td><a href="#nr_tables"><code>nr_tables</code></a></td><td>The TS 38.214 V19.5.0 tables (MCS, TBS, RBG size, CQI) as a dict.</td></tr>
+<tr><td><a href="#mcs_table"><code>mcs_table</code></a></td><td>MCS index table 1 (up to 64QAM), 2 (256QAM) or 3 (low spectral efficiency) of TS 38.214 Clause 5.1.3.1 (rows without 'reserved').</td></tr>
+<tr><td><a href="#cqi_table"><code>cqi_table</code></a></td><td>4-bit CQI table 1, 2 or 3 (TS 38.214 Tables 5.2.2.1-2..4): rows of (CQI index, Q_m, R x 1024, efficiency); index 0 is 'out of range'.</td></tr>
+<tr><td><a href="#rbg_size"><code>rbg_size</code></a></td><td>Nominal RBG size P for a bandwidth part of bwp_prb PRBs (TS 38.214 Table 5.1.2.2.1-1, configuration 1, 2 or 3).</td></tr>
+<tr><td><a href="#tbs"><code>tbs</code></a></td><td>Transport block size (bits) per TS 38.214 Clause 5.1.3.2.</td></tr>
+<tr><td><a href="#code_blocks"><code>code_blocks</code></a></td><td>Code-block segmentation of a transport block (TS 38.212 V19.4.0: CRC length Clause 7.2.1, LDPC base graph Clause 7.2.2, segmentation Clause 5.2.2): returns (number of code blocks C, information bits per code block …</td></tr>
+<tr><td><a href="#bicm_capacity"><code>bicm_capacity</code></a></td><td>BICM mutual information per coded bit (0..1) of Q_m-QAM at linear SINR.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MCS" class="api-h"><span class="k">class</span>MCS</h2>
+<div class="api-sig"><b>MCS</b>(index: int, qm: int, rate: float, se: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L47">source</a></p>
+<p>One row of an MCS index table: index, modulation order Q_m, target code rate R (R x 1024 / 1024) and spectral efficiency (bit/symbol).</p>
+<div class="api-meth">
+<h3 class="api-m" id="MCS.rate_x1024"><span class="k">property</span>rate_x1024</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LinkAbstraction" class="api-h"><span class="k">class</span>LinkAbstraction</h2>
+<div class="api-sig"><b>LinkAbstraction</b>(...)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L224">source</a></p>
+<p>Interface between Propagon System and the link level.</p>
+<p>A subclass provides <a href="{{docs}}api/propagon.link.adaptation/#effective_sinr"><code>effective_sinr</code></a> and <a href="{{docs}}api/propagon.link.metrics/#bler"><code>bler</code></a>; MCS choice and transport block sizes follow from them. Propagon Link can supply its own subclass (for example tabulated decoder curves from link-level simulations) and every scheduler and simulation in Propagon System uses it unchanged.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LinkAbstraction.mcs"><span class="k">property</span>mcs</h3>
+
+<h3 class="api-m" id="LinkAbstraction.n_re">n_re</h3>
+<div class="api-sig"><b>n_re</b>(n_prb: int) -&gt; int</div>
+<p>Data resource elements in <code>n_prb</code> PRBs of one slot.</p>
+<h3 class="api-m" id="LinkAbstraction.tbs">tbs</h3>
+<div class="api-sig"><b>tbs</b>(mcs_index: int, n_prb: int, layers: int = 1) -&gt; int</div>
+
+<h3 class="api-m" id="LinkAbstraction.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr, qm: int) -&gt; float</div>
+<p>One AWGN-equivalent SINR (linear) for the per-RE (or per-PRB) SINRs <code>sinr</code> (linear) of a transmission with modulation order Q_m.</p>
+<h3 class="api-m" id="LinkAbstraction.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(sinr_eff, mcs_index: int, tbs_bits: int, n_re: int)</div>
+<p>Transport block error probability at the effective SINR(s) <code>sinr_eff</code> (linear) for MCS <code>mcs_index</code>, <code>tbs_bits</code> and <code>n_re</code> data REs of all layers together (REs per layer times the number of layers, as the simulators pass it).</p>
+<h3 class="api-m" id="LinkAbstraction.thresholds_db">thresholds_db</h3>
+<div class="api-sig"><b>thresholds_db</b>(n_prb: int, target_bler: float = 0.1, layers: int = 1) -&gt; np.ndarray</div>
+<p>AWGN SINR (dB) at which each MCS of the table reaches <code>target_bler</code> over <code>n_prb</code> PRBs (cached). The generic version bisects <a href="{{docs}}api/propagon.link.metrics/#bler"><code>bler</code></a>; implementations may solve it directly.</p>
+<h3 class="api-m" id="LinkAbstraction.tbs_list">tbs_list</h3>
+<div class="api-sig"><b>tbs_list</b>(n_prb: int, layers: int = 1) -&gt; np.ndarray</div>
+<p>TBS of every MCS of the table for <code>n_prb</code> PRBs (cached).</p>
+<h3 class="api-m" id="LinkAbstraction.select_mcs">select_mcs</h3>
+<div class="api-sig"><b>select_mcs</b>(
+    sinr,
+    n_prb: int,
+    target_bler: float = 0.1,
+    offset_db: float = 0.0,
+    layers: int = 1,
+    max_bits: float | None = None
+)</div>
+<p>Link adaptation: the highest MCS whose AWGN threshold for <code>target_bler</code> lies below the effective SINR of the per-sample SINRs <code>sinr</code> (linear, the CSI estimate) plus <code>offset_db</code> (the outer-loop correction), for <code>n_prb</code> PRBs. With <code>max_bits</code> the lowest MCS that meets the target and whose TBS covers <code>max_bits</code> is used when it is lower. Returns (MCS index, TBS in bits, effective SINR in dB for that MCS's modulation, including the offset); MCS 0 when none meets the target.</p>
+<h3 class="api-m" id="LinkAbstraction.threshold_db">threshold_db</h3>
+<div class="api-sig"><b>threshold_db</b>(mcs_index: int, n_prb: int = 10, target_bler: float = 0.1) -&gt; float</div>
+<p>AWGN SINR (dB) at which MCS <code>mcs_index</code> reaches <code>target_bler</code> over <code>n_prb</code> PRBs.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MIESMAbstraction" class="api-h"><span class="k">class</span>MIESMAbstraction</h2>
+<div class="api-sig"><b>MIESMAbstraction</b>(
+    table: int = 1,
+    impl_loss_db: float = 1.0,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0
+)</div>
+<p class="api-bases">Bases: <a href="#LinkAbstraction"><code>LinkAbstraction</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L327">source</a></p>
+<p>Default placeholder abstraction: MIESM effective SINR with the BICM mutual information of the NR constellations, and a BLER from the finite-blocklength normal approximation (Polyanskiy, Poor and Verdu, IEEE Trans. IT 2010) per LDPC code block,</p>
+<blockquote><p>BLER_cb = Q((n C - k + log2(n) / 2) / sqrt(n V)), BLER_TB = 1 - (1 - BLER_cb)^C,</p></blockquote>
+<p>with n coded bits and k information bits per code block, C and V the BICM capacity and dispersion per coded bit at the effective SINR minus <code>impl_loss_db</code> (the gap of a practical decoder to the bound). <code>table</code>: MCS table; <code>n_symb</code>, <code>n_dmrs_prb</code>, <code>n_oh_prb</code>: slot format for the TBS.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MIESMAbstraction.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr, qm)</div>
+<p>One AWGN-equivalent SINR (linear) for the per-RE (or per-PRB) SINRs <code>sinr</code> (linear) of a transmission with modulation order Q_m.</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.effective_sinr"><code>LinkAbstraction.effective_sinr</code></a>.</p>
+<h3 class="api-m" id="MIESMAbstraction.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(sinr_eff, mcs_index, tbs_bits, n_re)</div>
+<p>Transport block error probability at the effective SINR(s) <code>sinr_eff</code> (linear) for MCS <code>mcs_index</code>, <code>tbs_bits</code> and <code>n_re</code> data REs of all layers together (REs per layer times the number of layers, as the simulators pass it).</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.bler"><code>LinkAbstraction.bler</code></a>.</p>
+<h3 class="api-m" id="MIESMAbstraction.thresholds_db">thresholds_db</h3>
+<div class="api-sig"><b>thresholds_db</b>(n_prb, target_bler=0.1, layers=1)</div>
+<p>Solved directly: the SINR where n C - z sqrt(n V) = k - log2(n)/2 with z = Q^-1 of the code-block error that gives <code>target_bler</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TableAbstraction" class="api-h"><span class="k">class</span>TableAbstraction</h2>
+<div class="api-sig"><b>TableAbstraction</b>(
+    curves: dict = None,
+    table: int = 1,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0
+)</div>
+<p class="api-bases">Bases: <a href="#LinkAbstraction"><code>LinkAbstraction</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L390">source</a></p>
+<p>BLER-versus-SINR tables per MCS (for example from Propagon Link).</p>
+<p><code>curves</code>: <code>{mcs index: (sinr_db array, bler array)}</code> for AWGN at a reference allocation; the effective SINR is the MIESM value; the BLER is interpolated in log domain (1 below the first point, the last value beyond the last point).</p>
+<div class="api-meth">
+<h3 class="api-m" id="TableAbstraction.effective_sinr">effective_sinr</h3>
+<div class="api-sig"><b>effective_sinr</b>(sinr, qm)</div>
+<p>One AWGN-equivalent SINR (linear) for the per-RE (or per-PRB) SINRs <code>sinr</code> (linear) of a transmission with modulation order Q_m.</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.effective_sinr"><code>LinkAbstraction.effective_sinr</code></a>.</p>
+<h3 class="api-m" id="TableAbstraction.bler">bler</h3>
+<div class="api-sig"><b>bler</b>(sinr_eff, mcs_index, tbs_bits, n_re)</div>
+<p>Transport block error probability at the effective SINR(s) <code>sinr_eff</code> (linear) for MCS <code>mcs_index</code>, <code>tbs_bits</code> and <code>n_re</code> data REs of all layers together (REs per layer times the number of layers, as the simulators pass it).</p>
+<p class="api-inh">Description from <a href="#LinkAbstraction.bler"><code>LinkAbstraction.bler</code></a>.</p>
+<h3 class="api-m" id="TableAbstraction.thresholds_db">thresholds_db</h3>
+<div class="api-sig"><b>thresholds_db</b>(n_prb, target_bler=0.1, layers=1)</div>
+<p>Where each MCS curve crosses <code>target_bler</code> (the curves are for one reference allocation, so <code>n_prb</code> does not change them).</p>
+<h3 class="api-m" id="TableAbstraction.from_abstraction"><span class="k">classmethod</span>from_abstraction</h3>
+<div class="api-sig"><b>from_abstraction</b>(other: LinkAbstraction, n_prb: int = 10, sinr_db=None)</div>
+<p>Tabulate another abstraction's AWGN curves at an allocation of <code>n_prb</code> PRBs (useful to compare with or to stand in for link-level tables).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="nr_tables" class="api-h"><span class="k">def</span>nr_tables</h2>
+<div class="api-sig"><b>nr_tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L40">source</a></p>
+<p>The TS 38.214 V19.5.0 tables (MCS, TBS, RBG size, CQI) as a dict.</p>
+</div>
+<div class="api-obj">
+<h2 id="mcs_table" class="api-h"><span class="k">def</span>mcs_table</h2>
+<div class="api-sig"><b>mcs_table</b>(table: int = 1) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L61">source</a></p>
+<p>MCS index table 1 (up to 64QAM), 2 (256QAM) or 3 (low spectral efficiency) of TS 38.214 Clause 5.1.3.1 (rows without 'reserved').</p>
+</div>
+<div class="api-obj">
+<h2 id="cqi_table" class="api-h"><span class="k">def</span>cqi_table</h2>
+<div class="api-sig"><b>cqi_table</b>(table: int = 1) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L68">source</a></p>
+<p>4-bit CQI table 1, 2 or 3 (TS 38.214 Tables 5.2.2.1-2..4): rows of (CQI index, Q_m, R x 1024, efficiency); index 0 is 'out of range'.</p>
+</div>
+<div class="api-obj">
+<h2 id="rbg_size" class="api-h"><span class="k">def</span>rbg_size</h2>
+<div class="api-sig"><b>rbg_size</b>(bwp_prb: int, config: int = 1) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L74">source</a></p>
+<p>Nominal RBG size P for a bandwidth part of <code>bwp_prb</code> PRBs (TS 38.214 Table 5.1.2.2.1-1, configuration 1, 2 or 3).</p>
+</div>
+<div class="api-obj">
+<h2 id="tbs" class="api-h"><span class="k">def</span>tbs</h2>
+<div class="api-sig"><b>tbs</b>(
+    qm: int,
+    rate: float,
+    n_prb: int,
+    n_symb: int = 12,
+    n_dmrs_prb: int = 12,
+    n_oh_prb: int = 0,
+    layers: int = 1
+) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L83">source</a></p>
+<p>Transport block size (bits) per TS 38.214 Clause 5.1.3.2.</p>
+<p><code>rate</code>: target code rate R (not x 1024); <code>n_symb</code>: PDSCH symbols in the slot; <code>n_dmrs_prb</code>: DM-RS REs per PRB including CDM groups without data; <code>n_oh_prb</code>: xOverhead (0, 6, 12 or 18).</p>
+</div>
+<div class="api-obj">
+<h2 id="code_blocks" class="api-h"><span class="k">def</span>code_blocks</h2>
+<div class="api-sig"><b>code_blocks</b>(tbs_bits: int, rate: float) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L115">source</a></p>
+<p>Code-block segmentation of a transport block (TS 38.212 V19.4.0: CRC length Clause 7.2.1, LDPC base graph Clause 7.2.2, segmentation Clause 5.2.2): returns (number of code blocks C, information bits per code block including the CRCs).</p>
+</div>
+<div class="api-obj">
+<h2 id="bicm_capacity" class="api-h"><span class="k">def</span>bicm_capacity</h2>
+<div class="api-sig"><b>bicm_capacity</b>(sinr, qm: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/abstraction.py#L184">source</a></p>
+<p>BICM mutual information per coded bit (0..1) of Q_m-QAM at linear SINR.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

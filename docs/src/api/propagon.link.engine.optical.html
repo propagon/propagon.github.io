@@ -1,0 +1,87 @@
+<p class="crumb-mod"><code>from propagon.link.engine import optical</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/optical.py">propagon/link/engine/optical.py</a></p>
+<p>Optical fibre channel on tensors (Link 3.4).</p>
+<p><a href="#SSFM"><code>SSFM</code></a> and <a href="#EDFA"><code>EDFA</code></a> as <a href="{{docs}}api/propagon.link.optical/"><code>propagon.link.optical</code></a> (equal in double precision), differentiable with respect to the signal and every fibre parameter, plus <a href="#LearnedDBP"><code>LearnedDBP</code></a>: digital back-propagation with few steps per span whose step widths, nonlinear coefficients and per-step dispersion phase corrections are trained on data (learned DBP in the spirit of Haeger and Pfister, 2018), and <a href="#cd_compensate"><code>cd_compensate</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SSFM"><code>SSFM</code></a></td><td>class · Split-step Fourier fibre (same arguments and units as SSFM); trainable=True makes alpha, beta_2 and gamma parameters.</td></tr>
+<tr><td><a href="#EDFA"><code>EDFA</code></a></td><td>class · Lumped amplifier (as EDFA).</td></tr>
+<tr><td><a href="#LearnedDBP"><code>LearnedDBP</code></a></td><td>class · Back-propagation through n_spans spans with steps steps per span, each step a linear (dispersion) step and a nonlinear phase step.</td></tr>
+<tr><td><a href="#cd_compensate"><code>cd_compensate</code></a></td><td></td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SSFM" class="api-h"><span class="k">class</span>SSFM</h2>
+<div class="api-sig"><b>SSFM</b>(
+    alpha=0.046,
+    beta_2=-21.67,
+    f_c=193550000000000.0,
+    gamma=1.27,
+    half_window_length=0,
+    length=80.0,
+    n_ssfm=1,
+    n_sp=1.0,
+    sample_duration=1.0,
+    t_norm=1e-12,
+    amplification=False,
+    attenuation=True,
+    dispersion=True,
+    manakov=False,
+    nonlinearity=True,
+    phase_inc=0.0001,
+    trainable=False
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/optical.py#L37">source</a></p>
+<p>Split-step Fourier fibre (same arguments and units as <a href="{{docs}}api/propagon.link.optical/#SSFM"><code>propagon.link.optical.SSFM</code></a>); <code>trainable=True</code> makes alpha, beta_2 and gamma parameters.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SSFM.raman_noise_power"><span class="k">property</span>raman_noise_power</h3>
+
+<h3 class="api-m" id="SSFM.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, generator=None) -&gt; torch.Tensor</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EDFA" class="api-h"><span class="k">class</span>EDFA</h2>
+<div class="api-sig"><b>EDFA</b>(g=4.0, f=7.0, f_c=193550000000000.0, dt=1e-12, dual_polarization=False)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/optical.py#L103">source</a></p>
+<p>Lumped amplifier (as <a href="{{docs}}api/propagon.link.optical/#EDFA"><code>propagon.link.optical.EDFA</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="EDFA.noise_power"><span class="k">property</span>noise_power</h3>
+
+<h3 class="api-m" id="EDFA.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, generator=None) -&gt; torch.Tensor</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LearnedDBP" class="api-h"><span class="k">class</span>LearnedDBP</h2>
+<div class="api-sig"><b>LearnedDBP</b>(
+    beta_2,
+    gamma,
+    alpha,
+    length,
+    n_spans,
+    steps=1,
+    sample_duration=1.0,
+    n_basis=8,
+    trainable=True
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/optical.py#L129">source</a></p>
+<p>Back-propagation through <code>n_spans</code> spans with <code>steps</code> steps per span, each step a linear (dispersion) step and a nonlinear phase step. Starts from ordinary DBP (equal step widths, the fibre's beta_2 and gamma) and learns per step: the dispersion length, a phase correction per frequency bin (smooth, <code>n_basis</code> cosine terms) and the nonlinear coefficient. The loss is typically the mean squared error to the sent signal.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LearnedDBP.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y) -&gt; torch.Tensor</div>
+<p><code>y</code>: the received field after the last amplifier, normalised back to the launch power (each amplifier exactly made up its span's loss).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="cd_compensate" class="api-h"><span class="k">def</span>cd_compensate</h2>
+<div class="api-sig"><b>cd_compensate</b>(
+    x,
+    beta_2: float,
+    length: float,
+    sample_duration: float = 1.0
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/optical.py#L122">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

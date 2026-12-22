@@ -1,0 +1,18 @@
+<p class="crumb-mod"><code>from propagon.link import equalizer</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/equalizer.py">propagon/link/equalizer.py</a></p>
+<p>Linear per-resource-element equalisers (zero forcing and MMSE).</p>
+<p>Module 4 of Propagon Link adds channel estimation and non-linear detectors; this module gives the linear detectors that every link needs, for known (perfect) or estimated channels.</p>
+<p>For <code>y = H x + n</code> with unit-energy symbols and noise variance <code>n0</code> per receive antenna:</p>
+<ul><li>ZF: <code>x_hat = (H^H H)^-1 H^H y</code>, post-equalisation noise variance <code>n0 [(H^H H)^-1]_ii</code>;</li><li>MMSE: <code>G = (H^H H + n0 I)^-1 H^H</code>, <code>mu_i = [G H]_ii</code>, unbiased output <code>x_i = [G y]_i / mu_i</code> with noise-plus-interference variance <code>(1 - mu_i) / mu_i</code>.</li></ul>
+<p>The returned variance feeds the soft demapper directly.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#equalize"><code>equalize</code></a></td><td>Equalise a received grid.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="equalize" class="api-h"><span class="k">def</span>equalize</h2>
+<div class="api-sig"><b>equalize</b>(y, H, n0: float, method: str = 'mmse')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/equalizer.py#L19">source</a></p>
+<p>Equalise a received grid.</p>
+<p><code>y</code> is <code>(n_rx, n_sc, n_symbols)</code>, <code>H</code> <code>(n_symbols, n_sc, n_rx, n_layers)</code> (as from <a href="{{docs}}api/propagon.link.channel/#frequency_channel"><code>propagon.link.channel.frequency_channel</code></a>, possibly times a precoder). Returns <code>(x_hat (n_layers, n_sc, n_symbols), noise_var (same shape))</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

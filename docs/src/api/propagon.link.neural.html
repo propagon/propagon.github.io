@@ -1,0 +1,197 @@
+<p class="crumb-mod"><code>from propagon.link import neural</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py">propagon/link/neural.py</a></p>
+<p>Neural receivers: a fully convolutional network turns the received slot into bit LLRs.</p>
+<p>The receiver follows the design of Aït Aoudia and Hoydis, "End-to-end learning for OFDM: from neural receivers to pilotless communication" (IEEE Trans. Wireless Commun. 21(2), 2022, arXiv:2009.05261) and of DeepRx (Honkala, Korpi and Huttunen, IEEE Trans. Wireless Commun. 20(6), 2021): a residual network of dilated convolutions over (subcarrier, symbol) sees the whole slot of one PDSCH / PUSCH layer at once and replaces channel estimation, equalisation and demapping.  Its inputs per resource element are the received samples of every antenna, the classical channel estimate from the DM-RS (LMMSE with the measured delay profile, or LS), matched-filter outputs, the noise variance estimated from the DM-RS and where the DM-RS and the data are; its outputs are the LLRs of the <code>Qm</code> bits of the data symbol (positive favours bit 0).  An optional second stage adds what the first one decided (soft data symbols and data-aided channel observations), so the data symbols act as extra pilots.  Training minimises the binary cross-entropy of the coded bits on random slots of 3GPP TDL channels (random model, delay spread, speed and SNR), so the receiver learns the channel statistics and how the channel changes over the slot.  The network is plain NumPy (<a href="{{docs}}api/propagon.link.nn/"><code>propagon.link.nn</code></a>), so it trains here and runs in the browser.</p>
+<p><a href="#train_receiver"><code>train_receiver</code></a> trains a <a href="#NeuralReceiver"><code>NeuralReceiver</code></a>; <a href="#NeuralReceiver.llr"><code>NeuralReceiver.llr</code></a> gives the LLRs of a received slot in the order <a href="{{docs}}api/propagon.link.detection/#detect"><code>propagon.link.detect</code></a> does, and <code>run_coded(..., receiver=rx)</code> simulates the coded link with it (common random numbers with the classical receivers, as always).  <a href="#bmd_rate"><code>bmd_rate</code></a> scores LLRs without decoding and <a href="#evaluate_receivers"><code>evaluate_receivers</code></a> compares receivers on the same slots.  <a href="#load_receiver"><code>load_receiver</code></a> loads the receivers trained for Propagon Link (<code>tools/train_neural_receiver.py</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NeuralReceiver"><code>NeuralReceiver</code></a></td><td>class · A neural receiver for one layer on n_rx antennas with modulation scheme.</td></tr>
+<tr><td><a href="#TrainingResult"><code>TrainingResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#load_receiver"><code>load_receiver</code></a></td><td>A receiver trained for Propagon Link: scheme "qpsk", "16qam" or "64qam".</td></tr>
+<tr><td><a href="#tdl_grid"><code>tdl_grid</code></a></td><td>A TR 38.901 TDL channel on a grid, (n_times, n_freqs, n_rx) (one transmit antenna).</td></tr>
+<tr><td><a href="#training_batch"><code>training_batch</code></a></td><td>n random slots: features, bits and the data mask, for training or validation.</td></tr>
+<tr><td><a href="#bmd_rate"><code>bmd_rate</code></a></td><td>Bit-metric decoding rate 1 - BCE / ln 2 (bits per coded bit) of LLRs against the bits.</td></tr>
+<tr><td><a href="#classical_llr"><code>classical_llr</code></a></td><td>LLRs (n_data_re, 1, Qm) of the classical receiver of run_coded for one slot.</td></tr>
+<tr><td><a href="#evaluate_receivers"><code>evaluate_receivers</code></a></td><td>Uncoded comparison of the neural receiver with classical ones on n slots of one condition.</td></tr>
+<tr><td><a href="#train_receiver"><code>train_receiver</code></a></td><td>Train rx with Adam on random slots (training_batch); returns the history.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NeuralReceiver" class="api-h"><span class="k">class</span>NeuralReceiver</h2>
+<div class="api-sig"><b>NeuralReceiver</b>(
+    n_rx: int = 2,
+    scheme: str = '16qam',
+    channels: int = 32,
+    dilations=((1, 1), (2, 2), (4, 2), (8, 1)),
+    kernel=(3, 3),
+    norm: str = 'grid',
+    separable: bool = False,
+    stages: int = 1,
+    estimator: str = 'lmmse',
+    rng=0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L54">source</a></p>
+<p>A neural receiver for one layer on <code>n_rx</code> antennas with modulation <code>scheme</code>.</p>
+<p>The network: a 3 x 3 input convolution to <code>channels</code> feature maps, <code>len(dilations)</code> pre-activation residual blocks (layer norm, ReLU, <code>kernel</code> convolution with dilation (subcarriers, symbols), ReLU, the same convolution again; <code>separable</code> uses depthwise separable convolutions, as Aït Aoudia and Hoydis do) and, after a last layer norm and ReLU, a 1 x 1 output convolution to <code>Qm</code> LLRs.  The default dilations reach 31 subcarriers and 13 symbols on either side, the whole slot.  <code>norm</code> is the layer normalisation (<a href="{{docs}}api/propagon.link.nn/#LayerNorm"><code>LayerNorm</code></a>).</p>
+<p><code>estimator</code> (<code>"lmmse"</code> or <code>"ls"</code>) is the classical channel estimate among the inputs (<code>features</code>).</p>
+<p><code>stages=2</code> adds a second network of the same shape that gets, besides the inputs of the first, what the first one decided: per resource element the soft data symbol <code>E[x]</code> from its LLRs (the DM-RS value on DM-RS REs), its variance, the soft bits and the data-aided channel observations <code>conj(E[x]) y</code> per antenna.  The data symbols then act as extra pilots, which is what a fast-changing channel needs when the DM-RS is sparse. Each stage is trained on its own cross-entropy (no gradient flows between them).</p>
+<div class="api-meth">
+<h3 class="api-m" id="NeuralReceiver.networks"><span class="k">property</span>networks</h3>
+
+<h3 class="api-m" id="NeuralReceiver.features">features</h3>
+<div class="api-sig"><b>features</b>(y, sg, n0: float | None = None, H_ls=None)</div>
+<p>Input planes <code>(n_sc_alloc, n_symbols, 6 n_rx + 9)</code> of one received slot.</p>
+<p><code>y</code> is <code>(n_rx, n_sc, n_symbols)</code> of the carrier, <code>sg</code> the slot grid; <code>n0</code> the noise variance (None: estimated from the DM-RS, as the classical estimators do).  All values are scaled so that the channel estimate <code>h</code> (from the DM-RS by <a href="{{docs}}api/propagon.link.estimation/#estimate_channel"><code>estimate_channel</code></a> with the receiver's <code>estimator</code>) has unit mean power.  The planes: real and imaginary parts of <code>y</code> per antenna, of <code>h</code> per antenna and of the matched-filter outputs <code>conj(h) y</code> per antenna; <code>|h|^2</code> summed over the antennas; the real and imaginary parts of the MMSE estimate of the data symbol from <code>h</code>; log10 of the noise variance and of <code>|h|^2 / n0</code>; the DM-RS REs and the data REs.</p>
+<h3 class="api-m" id="NeuralReceiver.soft_features">soft_features</h3>
+<div class="api-sig"><b>soft_features</b>(features, llr1)</div>
+<p>Inputs the second stage adds: <code>conj(E[x]) y</code> per antenna, <code>E[x]</code>, <code>Var[x]</code> and the soft bits <code>tanh(llr / 2)</code>, from the first stage's LLRs <code>llr1</code>.</p>
+<h3 class="api-m" id="NeuralReceiver.logits">logits</h3>
+<div class="api-sig"><b>logits</b>(features, stage: int | None = None)</div>
+<p>LLRs <code>(..., Qm)</code> for features <code>(batch, K, T, n_in)</code> or <code>(K, T, n_in)</code> (<code>stage</code> 1: the first stage's, default: the last stage's).</p>
+<h3 class="api-m" id="NeuralReceiver.llr">llr</h3>
+<div class="api-sig"><b>llr</b>(y, sg, n0: float | None = None) -&gt; np.ndarray</div>
+<p>LLRs <code>(n_data_re, 1, Qm)</code> of a received slot, in the data order of <code>sg.extract</code>.</p>
+<h3 class="api-m" id="NeuralReceiver.n_params"><span class="k">property</span>n_params</h3>
+
+<h3 class="api-m" id="NeuralReceiver.to_dict">to_dict</h3>
+<div class="api-sig"><b>to_dict</b>(precision: str = 'float32') -&gt; dict</div>
+
+<h3 class="api-m" id="NeuralReceiver.from_dict"><span class="k">classmethod</span>from_dict</h3>
+<div class="api-sig"><b>from_dict</b>(d: dict) -&gt; NeuralReceiver</div>
+
+<h3 class="api-m" id="NeuralReceiver.save">save</h3>
+<div class="api-sig"><b>save</b>(path, precision: str = 'float32') -&gt; None</div>
+<p>Write the receiver as JSON (weights as base64 <code>precision</code> floats).</p>
+<h3 class="api-m" id="NeuralReceiver.load"><span class="k">classmethod</span>load</h3>
+<div class="api-sig"><b>load</b>(path) -&gt; NeuralReceiver</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TrainingResult" class="api-h"><span class="k">class</span>TrainingResult</h2>
+<div class="api-sig"><b>TrainingResult</b>(
+    steps: np.ndarray,
+    loss: np.ndarray,
+    bmd_rate: np.ndarray,
+    lr: np.ndarray,
+    seconds: float,
+    validation: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L468">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_receiver" class="api-h"><span class="k">def</span>load_receiver</h2>
+<div class="api-sig"><b>load_receiver</b>(scheme: str = '16qam') -&gt; NeuralReceiver</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L257">source</a></p>
+<p>A receiver trained for Propagon Link: <code>scheme</code> "qpsk", "16qam" or "64qam".</p>
+<p>One layer on two receive antennas, two stages with LMMSE estimates among the inputs, trained by <code>tools/train_neural_receiver.py</code> on 6 PRBs at 30 kHz and 4 GHz, TDL-B and TDL-C at 30 to 300 ns and 0 to 500 km/h, with one or two DM-RS symbols.  <code>info</code> holds the training settings, history and a validation table on TDL-A.</p>
+</div>
+<div class="api-obj">
+<h2 id="tdl_grid" class="api-h"><span class="k">def</span>tdl_grid</h2>
+<div class="api-sig"><b>tdl_grid</b>(
+    model: str,
+    delay_spread: float,
+    speed: float,
+    fc: float,
+    times,
+    freqs,
+    n_rx: int = 1,
+    rng=None,
+    n_sinusoids: int = 32
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L284">source</a></p>
+<p>A TR 38.901 TDL channel on a grid, <code>(n_times, n_freqs, n_rx)</code> (one transmit antenna).</p>
+<p>The same model as <a href="{{docs}}api/propagon.cdl/#TDL.channel"><code>propagon.cdl.TDL.channel</code></a> (Jakes sum of <code>n_sinusoids</code> sinusoids per tap and antenna, the specular part of a Ricean tap at 0.7 f_D), evaluated directly on the resource grid: fast enough to draw training slots by the thousand.</p>
+</div>
+<div class="api-obj">
+<h2 id="training_batch" class="api-h"><span class="k">def</span>training_batch</h2>
+<div class="api-sig"><b>training_batch</b>(
+    rx: NeuralReceiver,
+    carrier: Carrier,
+    pdsch,
+    n: int,
+    rng=None,
+    models=('B', 'C'),
+    delay_spread=(3e-08, 3e-07),
+    speed=(0.0, 500 / 3.6),
+    fc: float = 4000000000.0,
+    snr_db=(-2.0, 22.0),
+    classical: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L315">source</a></p>
+<p><code>n</code> random slots: features, bits and the data mask, for training or validation.</p>
+<p>Each slot draws a TDL model from <code>models</code>, an RMS delay spread (log-uniform in <code>delay_spread</code>, s), a speed (uniform in <code>speed</code>, m/s at <code>fc</code>) and an SNR (uniform in <code>snr_db</code>), random data bits and noise; the channel is normalised to unit mean power over the slot (as <code>run_coded</code> does).  Returns a dict with <code>features (n, K, T, n_in)</code>, <code>bits (n, K, T, Qm)</code>, <code>mask (K, T)</code> (data REs), <code>snr_db (n,)</code> and, with <code>classical</code>, the received slots and true channels for classical receivers (<code>y</code>, <code>H</code>, <code>n0</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="bmd_rate" class="api-h"><span class="k">def</span>bmd_rate</h2>
+<div class="api-sig"><b>bmd_rate</b>(llr, bits, weight=None, scale: str | float = 1.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L362">source</a></p>
+<p>Bit-metric decoding rate <code>1 - BCE / ln 2</code> (bits per coded bit) of LLRs against the bits.</p>
+<p>It is the rate a decoder of bit-interleaved coded modulation can reach with these LLRs (Aït Aoudia and Hoydis use it as the training objective); 1 is perfect, 0 knows nothing, and badly over-confident LLRs score below 0.  <code>scale</code> multiplies the LLRs first; <code>"best"</code> takes the scale that maximises the rate (the generalised mutual information of mismatched decoding), which gives receivers with miscalibrated LLRs their best score.</p>
+</div>
+<div class="api-obj">
+<h2 id="classical_llr" class="api-h"><span class="k">def</span>classical_llr</h2>
+<div class="api-sig"><b>classical_llr</b>(
+    y,
+    sg,
+    scheme: str,
+    estimator: str = 'lmmse',
+    detector: str = 'mmse',
+    H=None,
+    n0: float | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L378">source</a></p>
+<p>LLRs <code>(n_data_re, 1, Qm)</code> of the classical receiver of <code>run_coded</code> for one slot.</p>
+<p><code>estimator</code> <code>"perfect"</code> (needs the true <code>H</code> and <code>n0</code>), <code>"ls"</code> or <code>"lmmse"</code>; <code>detector</code> as <a href="{{docs}}api/propagon.link.detection/#detect"><code>propagon.link.detect</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="evaluate_receivers" class="api-h"><span class="k">def</span>evaluate_receivers</h2>
+<div class="api-sig"><b>evaluate_receivers</b>(
+    rx: NeuralReceiver,
+    carrier: Carrier | None = None,
+    pdsch=None,
+    n: int = 32,
+    model: str = 'A',
+    delay_spread: float = 1e-07,
+    speed: float = 120 / 3.6,
+    fc: float = 4000000000.0,
+    snr_db: float = 10.0,
+    receivers=('perfect', 'lmmse', 'ls', 'neural'),
+    detector: str = 'mmse',
+    scale: str | float = 'best',
+    rng=0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L395">source</a></p>
+<p>Uncoded comparison of the neural receiver with classical ones on <code>n</code> slots of one condition.</p>
+<p>Every receiver sees the same slots (TDL-<code>model</code> at <code>delay_spread</code>, <code>speed</code> m/s, <code>snr_db</code>).  Returns <code>{name: {"bmd_rate", "per_symbol", "ber"}}</code>: the BMD rate over all data bits (<a href="#bmd_rate"><code>bmd_rate</code></a> with <code>scale</code>; <code>"best"</code> scores every receiver at its best LLR scaling), the BMD rate of each OFDM symbol (NaN without data) and the raw bit error rate.  Classical receivers use the exact demapper (<code>detector</code> after <code>"perfect"</code>, <code>"lmmse"</code> or <code>"ls"</code> estimation, as in <code>run_coded</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="train_receiver" class="api-h"><span class="k">def</span>train_receiver</h2>
+<div class="api-sig"><b>train_receiver</b>(
+    rx: NeuralReceiver,
+    carrier: Carrier | None = None,
+    pdsch=None,
+    steps: int = 2000,
+    batch: int = 32,
+    lr: float = 0.002,
+    rng=0,
+    models=('B', 'C'),
+    delay_spread=(3e-08, 3e-07),
+    speed=(0.0, 500 / 3.6),
+    fc: float = 4000000000.0,
+    snr_db=(-2.0, 22.0),
+    dmrs_additional=(0, 1),
+    log_every: int = 50,
+    warmup: int = 100,
+    clip: float | None = 5.0,
+    workers: int = 1,
+    callback=None
+) -&gt; TrainingResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/neural.py#L484">source</a></p>
+<p>Train <code>rx</code> with Adam on random slots (<a href="#training_batch"><code>training_batch</code></a>); returns the history.</p>
+<p><code>carrier</code> (default 6 PRBs at 30 kHz) and <code>pdsch</code> (default port 0, DM-RS type A with <code>dmrs_additional</code> additional positions, one drawn for each batch) set the slot; the receiver is fully convolutional, so it then runs on any allocation size.  The learning rate warms up over <code>warmup</code> steps and follows a cosine down to 5 % of <code>lr</code>. With two stages the loss recorded is the second stage's. <code>workers</code> threads each draw and process a share of every batch (with <code>OPENBLAS_NUM_THREADS=1</code>, four workers train about 3.5 times faster on four cores). Every share draws from its own stream (<code>rng</code>, step, worker), so a run is reproducible for a given number of workers.  <code>callback(step, record)</code> is called at every record (<code>log_every</code> steps).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="PRETRAINED"><td><code>PRETRAINED</code></td><td><code>('qpsk', '16qam', '64qam')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

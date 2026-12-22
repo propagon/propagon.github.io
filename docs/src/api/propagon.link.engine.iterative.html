@@ -1,0 +1,159 @@
+<p class="crumb-mod"><code>from propagon.link.engine import iterative</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py">propagon/link/engine/iterative.py</a></p>
+<p>Iterative MIMO receivers on tensors (Link 3.3): EP, MMSE-PIC, ML with priors and IDD.</p>
+<p>The same algorithms and conventions as <a href="{{docs}}api/propagon.link.iterative/"><code>propagon.link.iterative</code></a> (LLRs <code>ln P0/P1</code>, shapes <code>(n, n_streams, q)</code>), batched over any leading axes and differentiable.  The IDD receiver (<a href="#IDDReceiver"><code>IDDReceiver</code></a>) can learn, per IDD iteration, a scale of the decoder's feedback LLRs and of the forwarded decoder state, in the spirit of deep-unfolded IDD (Wiesmayr, Dick, Hoydis and Studer, Asilomar 2022).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#EPDetector"><code>EPDetector</code></a></td><td>class · </td></tr>
+<tr><td><a href="#MMSEPICDetector"><code>MMSEPICDetector</code></a></td><td>class · </td></tr>
+<tr><td><a href="#IDDReceiver"><code>IDDReceiver</code></a></td><td>class · IDD with an optional trainable feedback scale and decoder-state scale per iteration.</td></tr>
+<tr><td><a href="#symbol_logits"><code>symbol_logits</code></a></td><td>Bit priors (..., q) to symbol logits (..., M).</td></tr>
+<tr><td><a href="#soft_symbols"><code>soft_symbols</code></a></td><td>Mean and variance of the symbol under logits (..., M).</td></tr>
+<tr><td><a href="#logits_to_llr"><code>logits_to_llr</code></a></td><td>Symbol logits (..., M) to bit LLRs (..., q).</td></tr>
+<tr><td><a href="#ml_detect"><code>ml_detect</code></a></td><td>ML LLRs with bit priors (extrinsic); see ml_detect.</td></tr>
+<tr><td><a href="#ep_detect"><code>ep_detect</code></a></td><td>Expectation propagation; see ep_detect.</td></tr>
+<tr><td><a href="#mmse_pic_detect"><code>mmse_pic_detect</code></a></td><td>SISO MMSE-PIC (extrinsic LLRs); see mmse_pic_detect.</td></tr>
+<tr><td><a href="#ldpc_siso"><code>ldpc_siso</code></a></td><td>Soft-in soft-out decoding of rate-matched LLRs (..., e) of an LDPCBlock; returns (llr_out (..., e), info (..., k), state) like decode.</td></tr>
+<tr><td><a href="#idd_receive"><code>idd_receive</code></a></td><td>IDD on tensors; see idd_receive.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="EPDetector" class="api-h"><span class="k">class</span>EPDetector</h2>
+<div class="api-sig"><b>EPDetector</b>(scheme: str, n_iter: int = 10, beta: float = 0.9, method: str = 'maxlog')</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L291">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EPDetector.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, H, n0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MMSEPICDetector" class="api-h"><span class="k">class</span>MMSEPICDetector</h2>
+<div class="api-sig"><b>MMSEPICDetector</b>(scheme: str, n_iter: int = 1, method: str = 'maxlog')</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L300">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MMSEPICDetector.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, H, n0, prior=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="IDDReceiver" class="api-h"><span class="k">class</span>IDDReceiver</h2>
+<div class="api-sig"><b>IDDReceiver</b>(
+    scheme: str,
+    code,
+    n_idd: int = 3,
+    n_bp: int = 12,
+    feedback: str = 'aposteriori',
+    algorithm: str = 'bp',
+    trainable: bool = False
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L309">source</a></p>
+<p>IDD with an optional trainable feedback scale and decoder-state scale per iteration.</p>
+<div class="api-meth">
+<h3 class="api-m" id="IDDReceiver.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y, H, n0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="symbol_logits" class="api-h"><span class="k">def</span>symbol_logits</h2>
+<div class="api-sig"><b>symbol_logits</b>(prior, scheme: str) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L30">source</a></p>
+<p>Bit priors <code>(..., q)</code> to symbol logits <code>(..., M)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="soft_symbols" class="api-h"><span class="k">def</span>soft_symbols</h2>
+<div class="api-sig"><b>soft_symbols</b>(logits, scheme: str)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L39">source</a></p>
+<p>Mean and variance of the symbol under <code>logits (..., M)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="logits_to_llr" class="api-h"><span class="k">def</span>logits_to_llr</h2>
+<div class="api-sig"><b>logits_to_llr</b>(logits, scheme: str, method: str = 'maxlog') -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L49">source</a></p>
+<p>Symbol logits <code>(..., M)</code> to bit LLRs <code>(..., q)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ml_detect" class="api-h"><span class="k">def</span>ml_detect</h2>
+<div class="api-sig"><b>ml_detect</b>(
+    y,
+    H,
+    n0,
+    scheme: str,
+    prior=None,
+    method: str = 'maxlog',
+    max_hypotheses: int = 1 &lt;&lt; 16
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L77">source</a></p>
+<p>ML LLRs with bit priors (extrinsic); see <a href="{{docs}}api/propagon.link.iterative/#ml_detect"><code>propagon.link.iterative.ml_detect</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ep_detect" class="api-h"><span class="k">def</span>ep_detect</h2>
+<div class="api-sig"><b>ep_detect</b>(
+    y,
+    H,
+    n0,
+    scheme: str,
+    n_iter: int = 10,
+    beta: float = 0.9,
+    method: str = 'maxlog',
+    return_symbols: bool = False,
+    prior_var: float | None = None,
+    eps: float = 1e-12
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L104">source</a></p>
+<p>Expectation propagation; see <a href="{{docs}}api/propagon.link.iterative/#ep_detect"><code>propagon.link.iterative.ep_detect</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="mmse_pic_detect" class="api-h"><span class="k">def</span>mmse_pic_detect</h2>
+<div class="api-sig"><b>mmse_pic_detect</b>(
+    y,
+    H,
+    n0,
+    scheme: str,
+    prior=None,
+    n_iter: int = 1,
+    method: str = 'maxlog',
+    return_symbols: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L146">source</a></p>
+<p>SISO MMSE-PIC (extrinsic LLRs); see <a href="{{docs}}api/propagon.link.iterative/#mmse_pic_detect"><code>propagon.link.iterative.mmse_pic_detect</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_siso" class="api-h"><span class="k">def</span>ldpc_siso</h2>
+<div class="api-sig"><b>ldpc_siso</b>(
+    llr,
+    code,
+    n_iter: int = 12,
+    state=None,
+    algorithm: str = 'bp',
+    alpha=0.75,
+    beta=0.5
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L213">source</a></p>
+<p>Soft-in soft-out decoding of rate-matched LLRs <code>(..., e)</code> of an <a href="{{docs}}api/propagon.link.iterative/#LDPCBlock"><code>propagon.link.iterative.LDPCBlock</code></a>; returns <code>(llr_out (..., e), info (..., k), state)</code> like <a href="{{docs}}api/propagon.link.iterative/#LDPCBlock.decode"><code>LDPCBlock.decode</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="idd_receive" class="api-h"><span class="k">def</span>idd_receive</h2>
+<div class="api-sig"><b>idd_receive</b>(
+    y,
+    H,
+    n0,
+    scheme: str,
+    code,
+    n_idd: int = 3,
+    n_bp: int = 12,
+    feedback: str = 'aposteriori',
+    reset: bool = False,
+    algorithm: str = 'bp',
+    first: str = 'lmmse',
+    method: str = 'maxlog',
+    prior_scale=None,
+    state_scale=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/iterative.py#L248">source</a></p>
+<p>IDD on tensors; see <a href="{{docs}}api/propagon.link.iterative/#idd_receive"><code>propagon.link.iterative.idd_receive</code></a>.</p>
+<p><code>prior_scale</code> / <code>state_scale</code>: optional per-iteration multipliers (length <code>n_idd - 1</code>) of the feedback LLRs and of the forwarded decoder state (trainable).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

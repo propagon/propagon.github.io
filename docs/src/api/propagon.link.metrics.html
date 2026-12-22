@@ -1,0 +1,65 @@
+<p class="crumb-mod"><code>from propagon.link import metrics</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py">propagon/link/metrics.py</a></p>
+<p>Link metrics and exact uncoded error rates.</p>
+<p><a href="#ber_awgn"><code>ber_awgn</code></a> is the exact bit error rate of the TS 38.211 Gray mappings with nearest-point decisions in AWGN, computed from first principles: each axis is a Gray-coded PAM, and for every transmitted level and bit the probability of landing in a decision region with the other bit value is a difference of Gaussian tail probabilities. <a href="#ber_rayleigh"><code>ber_rayleigh</code></a> averages it over flat Rayleigh fading (unit mean power) by numerical integration.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ber"><code>ber</code></a></td><td>Bit error rate between two bit arrays of the same size (0 for empty arrays).</td></tr>
+<tr><td><a href="#evm"><code>evm</code></a></td><td>RMS error vector magnitude relative to the RMS reference power.</td></tr>
+<tr><td><a href="#ber_awgn"><code>ber_awgn</code></a></td><td>Exact uncoded BER versus Es/N0 (dB) with unit-energy symbols.</td></tr>
+<tr><td><a href="#ser_awgn"><code>ser_awgn</code></a></td><td>Exact symbol error rate of square QAM (and BPSK) in AWGN.</td></tr>
+<tr><td><a href="#ber_rayleigh"><code>ber_rayleigh</code></a></td><td>Uncoded BER in flat Rayleigh fading with perfect CSI (mean Es/N0 = snr_db).</td></tr>
+<tr><td><a href="#bler"><code>bler</code></a></td><td>Block error rate: share of blocks (last axis) with at least one wrong bit.</td></tr>
+<tr><td><a href="#bi_awgn_capacity"><code>bi_awgn_capacity</code></a></td><td>Capacity (bits per channel use) of BPSK with uniform inputs in AWGN at Es/N0 = snr_db.</td></tr>
+<tr><td><a href="#bler_normal_approx"><code>bler_normal_approx</code></a></td><td>Normal approximation of the best block error rate of any (n, k) code with BPSK in AWGN.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ber" class="api-h"><span class="k">def</span>ber</h2>
+<div class="api-sig"><b>ber</b>(bits_tx, bits_rx) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L35">source</a></p>
+<p>Bit error rate between two bit arrays of the same size (0 for empty arrays).</p>
+</div>
+<div class="api-obj">
+<h2 id="evm" class="api-h"><span class="k">def</span>evm</h2>
+<div class="api-sig"><b>evm</b>(x_ref, x_hat, percent: bool = True) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L41">source</a></p>
+<p>RMS error vector magnitude relative to the RMS reference power.</p>
+</div>
+<div class="api-obj">
+<h2 id="ber_awgn" class="api-h"><span class="k">def</span>ber_awgn</h2>
+<div class="api-sig"><b>ber_awgn</b>(scheme: str, snr_db) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L62">source</a></p>
+<p>Exact uncoded BER versus Es/N0 (dB) with unit-energy symbols.</p>
+</div>
+<div class="api-obj">
+<h2 id="ser_awgn" class="api-h"><span class="k">def</span>ser_awgn</h2>
+<div class="api-sig"><b>ser_awgn</b>(scheme: str, snr_db) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L74">source</a></p>
+<p>Exact symbol error rate of square QAM (and BPSK) in AWGN.</p>
+</div>
+<div class="api-obj">
+<h2 id="ber_rayleigh" class="api-h"><span class="k">def</span>ber_rayleigh</h2>
+<div class="api-sig"><b>ber_rayleigh</b>(scheme: str, snr_db, n: int = 800) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L87">source</a></p>
+<p>Uncoded BER in flat Rayleigh fading with perfect CSI (mean Es/N0 = <code>snr_db</code>).</p>
+<p>Integrates the AWGN BER over the exponential SNR distribution on a logarithmic grid.</p>
+</div>
+<div class="api-obj">
+<h2 id="bler" class="api-h"><span class="k">def</span>bler</h2>
+<div class="api-sig"><b>bler</b>(bits_tx, bits_rx) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L105">source</a></p>
+<p>Block error rate: share of blocks (last axis) with at least one wrong bit.</p>
+</div>
+<div class="api-obj">
+<h2 id="bi_awgn_capacity" class="api-h"><span class="k">def</span>bi_awgn_capacity</h2>
+<div class="api-sig"><b>bi_awgn_capacity</b>(snr_db) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L123">source</a></p>
+<p>Capacity (bits per channel use) of BPSK with uniform inputs in AWGN at Es/N0 = snr_db.</p>
+</div>
+<div class="api-obj">
+<h2 id="bler_normal_approx" class="api-h"><span class="k">def</span>bler_normal_approx</h2>
+<div class="api-sig"><b>bler_normal_approx</b>(k: int, n: int, snr_db) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/metrics.py#L129">source</a></p>
+<p>Normal approximation of the best block error rate of any <code>(n, k)</code> code with BPSK in AWGN.</p>
+<p><code>P_e = Q((n C - k + log2(n) / 2) / sqrt(n V))</code> with the capacity <code>C</code> and dispersion <code>V</code> of the binary-input AWGN channel at Es/N0 = <code>snr_db</code> (Polyanskiy, Poor and Verdu, IEEE Trans. Inf. Theory 56(5), 2010).  A reference for coded BLER curves: practical codes of a few hundred to a few thousand bits sit within about 0.5 to 1.5 dB of it.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

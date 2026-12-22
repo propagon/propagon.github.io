@@ -1,0 +1,74 @@
+<p class="crumb-mod"><code>from propagon import viewer</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/viewer.py">propagon/viewer.py</a></p>
+<p>Interactive 3D view of a scene, its ray-traced paths and radio maps.</p>
+<pre><code class="language-python">&gt;&gt;&gt; import propagon as pg
+&gt;&gt;&gt; scene = pg.city_grid(4, 4)
+&gt;&gt;&gt; rt = pg.RayTracer(scene, max_depth=2)
+&gt;&gt;&gt; paths = rt.trace([0, 0, 25], [[60, 35, 1.5], [-70, -40, 1.5]], 3.5e9)
+&gt;&gt;&gt; v = pg.show(scene, paths=paths)        # in Jupyter or Colab the view appears in the cell
+&gt;&gt;&gt; v.save("city.html")                    # or a standalone page to open in any browser</code></pre>
+<p>The view is a single HTML page with a small WebGL viewer (no other library, no internet needed): drag to orbit, right-drag or shift-drag to pan, wheel or pinch to zoom, double-click to reset; checkboxes switch layers on and off. Paths are coloured by what they do (line of sight, reflection, diffraction, scattering, through walls) and dimmed with their power; radio maps are drawn on their own surface (street level, facades, roofs, any mesh) with a colour bar.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Viewer"><code>Viewer</code></a></td><td>class · A rendered view: html (a standalone page), save, and it shows itself in Jupyter, JupyterLab, VS Code and Colab.</td></tr>
+<tr><td><a href="#viewer_js"><code>viewer_js</code></a></td><td>The viewer's JavaScript source (window.PropagonViewer).</td></tr>
+<tr><td><a href="#scene_data"><code>scene_data</code></a></td><td>Everything the viewer draws, as a JSON-ready dict (used by show and by the web demos).</td></tr>
+<tr><td><a href="#show"><code>show</code></a></td><td>3D view of a scene with optional paths and radio map (arguments as in scene_data). Returns a Viewer; with filename the page is also saved.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Viewer" class="api-h"><span class="k">class</span>Viewer</h2>
+<div class="api-sig"><b>Viewer</b>(data: dict, width: int = 900, height: int = 560)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/viewer.py#L199">source</a></p>
+<p>A rendered view: <code>html</code> (a standalone page), <code>save</code>, and it shows itself in Jupyter, JupyterLab, VS Code and Colab.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Viewer.html"><span class="k">property</span>html</h3>
+
+<h3 class="api-m" id="Viewer.save">save</h3>
+<div class="api-sig"><b>save</b>(filename) -&gt; str</div>
+<p>Write the standalone HTML page; returns the file name.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="viewer_js" class="api-h"><span class="k">def</span>viewer_js</h2>
+<div class="api-sig"><b>viewer_js</b>() -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/viewer.py#L37">source</a></p>
+<p>The viewer's JavaScript source (<code>window.PropagonViewer</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="scene_data" class="api-h"><span class="k">def</span>scene_data</h2>
+<div class="api-sig"><b>scene_data</b>(
+    scene=None,
+    paths=None,
+    radio_map=None,
+    metric: str = 'rss',
+    values=None,
+    vmin=None,
+    vmax=None,
+    label=None,
+    rx_index=None,
+    max_paths: int = 3000,
+    dynamic_range_db: float = 40.0,
+    transmitters=None,
+    receivers=None,
+    title: str | None = None,
+    ground_size='auto',
+    mesh_alpha: float = 1.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/viewer.py#L132">source</a></p>
+<p>Everything the viewer draws, as a JSON-ready dict (used by <a href="#show"><code>show</code></a> and by the web demos).</p>
+<p><code>paths</code>: a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a>; the <code>max_paths</code> strongest paths of the receivers in <code>rx_index</code> (default all) are drawn. <code>radio_map</code>: a <a href="{{docs}}api/propagon.radiomap/#RadioMap"><code>RadioMap</code></a> drawn with <code>radio_map.metric(metric)</code> (strongest site), or any per-point <code>values</code> on a <a href="{{docs}}api/propagon.radiomap/#MapSurface"><code>MapSurface</code></a>; <code>vmin</code>/<code>vmax</code> fix the colour range (default the 2nd to 98th percentile). <code>transmitters</code> and <code>receivers</code>: extra <code>(K, 3)</code> markers (paths add their own).</p>
+</div>
+<div class="api-obj">
+<h2 id="show" class="api-h"><span class="k">def</span>show</h2>
+<div class="api-sig"><b>show</b>(
+    scene=None,
+    paths=None,
+    radio_map=None,
+    filename: str | None = None,
+    width: int = 900,
+    height: int = 560,
+    **kw
+) -&gt; Viewer</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/viewer.py#L224">source</a></p>
+<p>3D view of a scene with optional paths and radio map (arguments as in <a href="#scene_data"><code>scene_data</code></a>). Returns a <a href="#Viewer"><code>Viewer</code></a>; with <code>filename</code> the page is also saved.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

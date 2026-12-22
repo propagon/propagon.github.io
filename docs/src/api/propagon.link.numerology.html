@@ -1,0 +1,101 @@
+<p class="crumb-mod"><code>from propagon.link import numerology</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/numerology.py">propagon/link/numerology.py</a></p>
+<p>NR numerologies, frame structure and carriers (3GPP TS 38.211 Clause 4, TS 38.104 Clause 5.3).</p>
+<p>Time is counted in the NR basic unit <code>T_c = 1 / (480 kHz * 4096)</code>; <code>kappa = T_s / T_c = 64</code> (TS 38.211 Clause 4.1). Cyclic prefix lengths follow Clause 5.3.1:</p>
+<ul><li>useful symbol <code>N_u = 2048 kappa 2^-mu</code>;</li><li>normal CP <code>N_CP = 144 kappa 2^-mu</code>, plus <code>16 kappa</code> for symbols <code>l = 0</code> and <code>l = 7 2^mu</code> of every subframe (so each half subframe lasts exactly 0.5 ms);</li><li>extended CP <code>N_CP = 512 kappa 2^-mu</code> (only mu = 2).</li></ul>
+<p>A <a href="#Carrier"><code>Carrier</code></a> samples this structure with an FFT of <code>nfft</code> points, giving the sample rate <code>nfft * subcarrier spacing</code> and integer CP lengths for every FFT size from 128 up.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Carrier"><code>Carrier</code></a></td><td>class · An NR carrier: numerology, size and the sampled OFDM symbol structure.</td></tr>
+<tr><td><a href="#mu_from_scs"><code>mu_from_scs</code></a></td><td>NR numerology mu for a subcarrier spacing of 15 * 2^mu kHz (TS 38.211 Table 4.2-1).</td></tr>
+<tr><td><a href="#n_rb"><code>n_rb</code></a></td><td>Transmission bandwidth configuration N_RB (TS 38.104 Tables 5.3.2-1/-2/-3).</td></tr>
+<tr><td><a href="#bandwidth_table"><code>bandwidth_table</code></a></td><td>{scs_khz: {bandwidth_mhz: N_RB}} from TS 38.104 for fr.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Carrier" class="api-h"><span class="k">class</span>Carrier</h2>
+<div class="api-sig"><b>Carrier</b>(
+    n_rb: int | None = None,
+    scs_khz: float = 30.0,
+    cp: str = 'normal',
+    bandwidth_mhz: float | None = None,
+    nfft: int | None = None,
+    fr: str | None = None,
+    n_start: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/numerology.py#L75">source</a></p>
+<p>An NR carrier: numerology, size and the sampled OFDM symbol structure.</p>
+<p>Give either <code>n_rb</code> or <code>bandwidth_mhz</code> (looked up in TS 38.104). <code>nfft</code> defaults to the smallest power of two with at least <code>n_sc / 0.85</code> points (4096 for 273 RB). <code>n_start</code> is N_grid^start, the common resource block where the carrier's grid begins (TS 38.211 4.4.2); reference-signal sequences count from common resource block 0.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Carrier.scs"><span class="k">property</span>scs</h3>
+<p>Subcarrier spacing in Hz.</p>
+<h3 class="api-m" id="Carrier.n_sc"><span class="k">property</span>n_sc</h3>
+
+<h3 class="api-m" id="Carrier.symbols_per_slot"><span class="k">property</span>symbols_per_slot</h3>
+
+<h3 class="api-m" id="Carrier.slots_per_subframe"><span class="k">property</span>slots_per_subframe</h3>
+
+<h3 class="api-m" id="Carrier.slots_per_frame"><span class="k">property</span>slots_per_frame</h3>
+
+<h3 class="api-m" id="Carrier.symbols_per_subframe"><span class="k">property</span>symbols_per_subframe</h3>
+
+<h3 class="api-m" id="Carrier.sample_rate"><span class="k">property</span>sample_rate</h3>
+
+<h3 class="api-m" id="Carrier.occupied_bandwidth"><span class="k">property</span>occupied_bandwidth</h3>
+
+<h3 class="api-m" id="Carrier.cp_tc">cp_tc</h3>
+<div class="api-sig"><b>cp_tc</b>(l_sf: int) -&gt; int</div>
+<p>CP length in units of T_c for symbol <code>l_sf</code> of a subframe (TS 38.211 Clause 5.3.1).</p>
+<h3 class="api-m" id="Carrier.nu_tc"><span class="k">property</span>nu_tc</h3>
+
+<h3 class="api-m" id="Carrier.cp_samples">cp_samples</h3>
+<div class="api-sig"><b>cp_samples</b>(l_sf: int) -&gt; int</div>
+<p>CP length in samples at this carrier's sample rate.</p>
+<h3 class="api-m" id="Carrier.cp_lengths">cp_lengths</h3>
+<div class="api-sig"><b>cp_lengths</b>(n_slots: int = 1, first_slot: int = 0) -&gt; np.ndarray</div>
+<p>CP lengths in samples of all symbols in <code>n_slots</code> slots starting at slot <code>first_slot</code> of a subframe-aligned slot count.</p>
+<h3 class="api-m" id="Carrier.symbol_starts">symbol_starts</h3>
+<div class="api-sig"><b>symbol_starts</b>(n_slots: int = 1, first_slot: int = 0) -&gt; np.ndarray</div>
+<p>Sample index where each symbol (its CP) starts.</p>
+<h3 class="api-m" id="Carrier.symbol_times">symbol_times</h3>
+<div class="api-sig"><b>symbol_times</b>(n_slots: int = 1, first_slot: int = 0, where: str = 'centre') -&gt; np.ndarray</div>
+<p>Time (s) of each symbol relative to the start of the first slot: <code>"start"</code> (CP start), <code>"useful"</code> (end of CP) or <code>"centre"</code> (middle of the useful part).</p>
+<h3 class="api-m" id="Carrier.slot_samples">slot_samples</h3>
+<div class="api-sig"><b>slot_samples</b>(n_slots: int = 1, first_slot: int = 0) -&gt; int</div>
+
+<h3 class="api-m" id="Carrier.subcarrier_frequencies">subcarrier_frequencies</h3>
+<div class="api-sig"><b>subcarrier_frequencies</b>() -&gt; np.ndarray</div>
+<p>Baseband frequency (Hz) of each subcarrier k = 0..n_sc-1: (k - n_sc/2) * scs, as in the OFDM baseband signal of TS 38.211 Clause 5.3.1 (k0 = 0).</p>
+<h3 class="api-m" id="Carrier.fft_bins">fft_bins</h3>
+<div class="api-sig"><b>fft_bins</b>() -&gt; np.ndarray</div>
+<p>FFT bin of each subcarrier.</p>
+<h3 class="api-m" id="Carrier.describe">describe</h3>
+<div class="api-sig"><b>describe</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="mu_from_scs" class="api-h"><span class="k">def</span>mu_from_scs</h2>
+<div class="api-sig"><b>mu_from_scs</b>(scs_khz: float) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/numerology.py#L43">source</a></p>
+<p>NR numerology mu for a subcarrier spacing of 15 * 2^mu kHz (TS 38.211 Table 4.2-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="n_rb" class="api-h"><span class="k">def</span>n_rb</h2>
+<div class="api-sig"><b>n_rb</b>(bandwidth_mhz: float, scs_khz: float, fr: str | None = None) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/numerology.py#L51">source</a></p>
+<p>Transmission bandwidth configuration N_RB (TS 38.104 Tables 5.3.2-1/-2/-3).</p>
+<p><code>fr</code> is <code>"FR1"</code>, <code>"FR2-1"</code> or <code>"FR2-2"</code>; by default the first table that has the combination is used (FR1, then FR2-1, then FR2-2).</p>
+</div>
+<div class="api-obj">
+<h2 id="bandwidth_table" class="api-h"><span class="k">def</span>bandwidth_table</h2>
+<div class="api-sig"><b>bandwidth_table</b>(fr: str = 'FR1') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/numerology.py#L68">source</a></p>
+<p><code>{scs_khz: {bandwidth_mhz: N_RB}}</code> from TS 38.104 for <code>fr</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="T_C"><td><code>T_C</code></td><td><code>1.0 / (480000.0 * 4096)</code></td></tr>
+<tr id="KAPPA"><td><code>KAPPA</code></td><td><code>64</code></td></tr>
+<tr id="N_SC_RB"><td><code>N_SC_RB</code></td><td><code>12</code></td></tr>
+<tr id="NUMEROLOGIES"><td><code>NUMEROLOGIES</code></td><td><code>{0: (15, ('normal',)), 1: (30, ('normal',)), 2: (60, ('normal', 'extended')), 3: (120, ...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

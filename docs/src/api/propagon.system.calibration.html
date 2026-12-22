@@ -1,0 +1,58 @@
+<p class="crumb-mod"><code>from propagon.system import calibration</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/calibration.py">propagon/system/calibration.py</a></p>
+<p>System-level checks against published calibration results.</p>
+<p><a href="#calibrate_layout"><code>calibrate_layout</code></a> runs a TR 38.901 Table 7.8-1 layout preset through <a href="{{docs}}api/propagon.system.budget/#link_budget"><code>link_budget</code></a> and compares the coupling loss and geometry CDFs (5 to 95 percentiles) with the averages of the 3GPP companies in the original 38.901 calibration campaign (R1-165974 / R1-165975 / R1-1700990, bundled with Propagon as <code>data/calibration_38901.json</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#reference_cdf"><code>reference_cdf</code></a></td><td>3GPP average percentiles (5..95) of "coupling_loss" (dB, as a gain, i.e. negative) or "geometry" (dB); None if not published.</td></tr>
+<tr><td><a href="#calibrate_layout"><code>calibrate_layout</code></a></td><td>Coupling loss and geometry of Network.preset("38.901-&lt;scenario&gt;") over drops independent drops, with the 3GPP references.</td></tr>
+<tr><td><a href="#config1_bs_array"><code>config1_bs_array</code></a></td><td>TR 38.901 Table 7.8-2 BS antenna config 1: (M, N, P, Mg, Ng) = (4, 4, 2, 1, 2), dH = dV = 0.5 wavelength, panel spacing 2.5 wavelengths, +/-45 degree elements; the 16 elements of each polarization and panel feed one …</td></tr>
+<tr><td><a href="#calibrate_full"><code>calibrate_full</code></a></td><td>Coupling loss and wideband SIR with fast fading (TR 38.901 Table 7.8-2, BS config 1, UT (1, 1, 2) isotropic, orientation (U[0, 360], 90, 0)) compared with the 3GPP company averages.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="reference_cdf" class="api-h"><span class="k">def</span>reference_cdf</h2>
+<div class="api-sig"><b>reference_cdf</b>(scenario: str, fc_ghz: float, metric: str)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/calibration.py#L21">source</a></p>
+<p>3GPP average percentiles (5..95) of <code>"coupling_loss"</code> (dB, as a gain, i.e. negative) or <code>"geometry"</code> (dB); <code>None</code> if not published.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_layout" class="api-h"><span class="k">def</span>calibrate_layout</h2>
+<div class="api-sig"><b>calibrate_layout</b>(
+    scenario: str = 'UMa',
+    fc: float = 6000000000.0,
+    drops: int = 4,
+    ues_per_cell: int = 10,
+    seed: int = 0,
+    release: int = 18
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/calibration.py#L27">source</a></p>
+<p>Coupling loss and geometry of <code>Network.preset("38.901-&lt;scenario&gt;")</code> over <code>drops</code> independent drops, with the 3GPP references.</p>
+<p>Association follows the calibration ("based on path loss considering the LOS angle"), so it uses the coupling loss. <code>release=18</code> uses the UMa / UMi tables the campaign was run with.</p>
+</div>
+<div class="api-obj">
+<h2 id="config1_bs_array" class="api-h"><span class="k">def</span>config1_bs_array</h2>
+<div class="api-sig"><b>config1_bs_array</b>(fc: float, tilt_zenith_deg: float = 102.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/calibration.py#L62">source</a></p>
+<p>TR 38.901 Table 7.8-2 BS antenna config 1: (M, N, P, Mg, Ng) = (4, 4, 2, 1, 2), dH = dV = 0.5 wavelength, panel spacing 2.5 wavelengths, +/-45 degree elements; the 16 elements of each polarization and panel feed one port (4 ports: panel 1 +45, panel 1 -45, panel 2 +45, panel 2 -45) with a vertical DFT weight for the electrical tilt and no panning.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_full" class="api-h"><span class="k">def</span>calibrate_full</h2>
+<div class="api-sig"><b>calibrate_full</b>(
+    scenario: str = 'UMa',
+    fc: float = 6000000000.0,
+    n_ue: int = 300,
+    n_sites: int = 7,
+    seed: int = 0,
+    release: int = 18,
+    drops: int = 1,
+    n_prb: int | None = None,
+    keep: bool = False
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/calibration.py#L84">source</a></p>
+<p>Coupling loss and wideband SIR with fast fading (TR 38.901 Table 7.8-2, BS config 1, UT (1, 1, 2) isotropic, orientation (U[0, 360], 90, 0)) compared with the 3GPP company averages.</p>
+<p>Coupling loss is the serving cell's wideband channel gain of port 0 per UT element (the mean over the two elements, like RSRP, which is defined per receiver branch); the SIR is the serving power over the interference, both summed over ports and UT elements, without noise. Serving cell: largest port-0 wideband power (RSRP from port 0). Explicit fading for the <code>n_sites</code> strongest sites of every user; the remaining cells add their large-scale power. <code>drops</code> independent drops of <code>n_ue</code> users are pooled. <code>keep</code>: also return the per-user values (<code>values</code>), the serving cells (<code>serving</code>) and the last drop's <a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a> (<code>channel</code>).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="PERCENTILES"><td><code>PERCENTILES</code></td><td><code>np.arange(5, 100, 5)</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

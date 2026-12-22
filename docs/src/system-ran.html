@@ -1,0 +1,48 @@
+<p class="lead-s">Sites dropped at random as a Poisson process: Propagon's closed-form downlink coverage against Monte Carlo drops, next to a hexagonal grid with the same number of sites per km². A run takes about 2 to 5 s.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.system import stochastic, planning, carriers, sidelink, mec
+
+net = stochastic.poisson_network(density_per_km2=4.6, side_m=2500, sectors=3, seed=1)   # a Network like any other
+p = stochastic.ppp_coverage(T_db, density_per_km2=5, alpha=4, shadow_db=8)              # closed form
+
+nb = planning.neighbour_relations(lb)
+pci = planning.plan_pci(nb, net.site_of_cell, azimuths)
+fp = planning.plan_frequencies(lb, n_channels=3)
+cp = planning.capacity_plan(lb, demand_mbps=2.0, target=0.95)
+
+ca = carriers.carrier_aggregation(net, ues, [dict(fc=3.5e9), dict(fc=2.1e9)], ca_share=0.5)
+dc = carriers.dual_connectivity(macro, small_cells, ues)
+r = sidelink.simulate_sidelink(sidelink.SidelinkConfig(scheme="sensing"))
+res = mec.simulate_offloading(lb, mec.Tasks(), mec.plan_offloading(lb, mec.Tasks()).offload)</code></pre>
+<h2 id="details">How it works</h2>
+<p>System 3.2 is the system-level part of the roadmap's third phase: the network tools that a planner, a researcher in stochastic geometry or a V2X engineer reaches for after the core simulator.</p>
+<p><b>Poisson networks.</b> <code>poisson_network</code> drops sites as a Poisson point process (or a hard-core process with a minimum distance) on a wrapped square and returns an ordinary network, so drops, scheduling and KPIs all run on it. The closed forms of the Poisson downlink with Rayleigh fading and nearest-site association (Andrews, Baccelli and Ganti 2011) give the coverage with and without noise, with log-normal shadowing, and for several tiers (Dhillon et al. 2012), plus the mean rate and the mean interference-to-signal ratio. Monte Carlo checks them, and the hexagonal lattice of the same density shows what regular planning buys.</p>
+<p><b>Planning.</b> Neighbour relations come from what the users measure. PCIs follow the NR structure, 3 N_ID(1) + N_ID(2) (TS 38.211): one group per site by graph colouring, then one of three values per sector to keep mod-3 clashes away from neighbours. Frequency plans are searched by simulated annealing on the sum of log2 SINR over users. Capacity planning adds candidate sites one at a time, with interference that scales with each cell's load, until the demand is served or no site helps.</p>
+<p><b>Carriers.</b> Carrier aggregation runs every carrier in one batched loop: the primary carrier picks the serving cell, users without CA stay on it, and the scheduler can be joint (one proportional-fair metric across carriers) or one per carrier. Dual connectivity runs a macro master node and small-cell secondary nodes with their own schedulers, against the better single layer per user; the split bearer gives the best share of a file for each leg.</p>
+<p><b>Sidelink.</b> NR V2X Mode 2 broadcast on the TR 37.885 highway (3 + 3 lanes, 140 km/h) with its V2V channel, blockage by other vehicles and correlated shadowing, sensing-based resource selection as TS 38.214 clause 8.1.4 describes it or random selection, and reselection as in TS 38.321. The packet reception ratio is given against distance, with the losses split into half duplex, collisions and low SINR.</p>
+<p><b>Edge computing.</b> Users generate Poisson tasks that they can compute locally or send up to the server of their site; <code>plan_offloading</code> decides by best response, and <code>simulate_offloading</code> runs the uplink and the server queues task by task.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Check (<code>examples/system/18_planning_ran.py</code>)</th><th>Result</th></tr></thead><tbody>
+  <tr><td>Poisson coverage, closed form against 40,000 Monte Carlo drops</td><td>largest gap 0.009 (path-loss exponent 3), 0.002 (4), 0.003 (5), 0.005 with noise, 0.004 with 8 dB shadowing, 0.003 for two tiers</td></tr>
+  <tr><td>Mean rate and interference, exponent 4</td><td>2.15 bit/s/Hz (1.49 nats, as published); mean interference-to-signal ratio 1.00 (theory 1), 0.43 for the hexagonal lattice: regular sites gain 3.6 dB</td></tr>
+  <tr><td>Poisson against hexagonal urban macro, same site density</td><td>median geometry 5.8 against 8.2 dB, cell throughput 38.6 against 41.9 Mbit/s</td></tr>
+  <tr><td>PCIs, 57-cell urban macro</td><td>no collisions or confusions; mod-3 clash weight 1.67 against 7.2 for a random plan</td></tr>
+  <tr><td>Frequency plan, 3 channels</td><td>sum of log2 SINR 3,724, against 3,699 for the sector pattern and 1,461 for reuse 1</td></tr>
+  <tr><td>Capacity plan, ray-traced 6 x 6 city, 25 candidate sites, 300 users</td><td>4 sites for 0.5 Mbit/s and 6 for 1 Mbit/s per user, all users satisfied; 14 sites serve 94 % of a 2 Mbit/s demand</td></tr>
+  <tr><td>Carrier aggregation, 3.5 + 2.1 GHz, 57-cell urban micro, 342 users</td><td>mean user throughput 5.85 to 12.68 Mbit/s, 5 % user 0.68 to 2.02; with one scheduler per carrier 11.73 and 1.65; with half the users CA-capable the others get 8.98 (joint) against 6.08 Mbit/s</td></tr>
+  <tr><td>Dual connectivity, 2.1 GHz macro + 3.5 GHz small cells</td><td>5 % user 3.52 against 2.92 Mbit/s for the better single layer (means 14.4 and 14.8); split bearer 2.3 times faster at the median</td></tr>
+  <tr><td>Sidelink, packet reception at 300 to 320 m</td><td>sensing 0.950, inside the range of the TR 38.885 company results for this case (0.847 to 0.997); random 0.732, below the one company result for random selection (0.871); random selection within 0.015 of its closed form</td></tr>
+  <tr><td>Edge computing, 105 users</td><td>mean latency 333 ms local, 108 ms all offloaded, 105 ms best response (87 % offloaded); server queues within 6 % of M/M/1 up to a load of 0.64</td></tr>
+</tbody></table></div>
+<p><b>Known limits.</b> The closed forms assume Rayleigh fading and nearest-site association. Carrier aggregation has no cross-carrier scheduling delay or power sharing between carriers; dual connectivity has no flow control between the nodes. The sidelink covers Mode 2 broadcast on the highway (no urban grid, unicast feedback or Mode 1). Each site has one first-come first-served server.</p>
+<p>Example: <code>examples/system/18_planning_ran.py</code> (about 5 minutes, writes <code>docs/system-ran.json</code>). Tests: <code>tests/test_system_ran.py</code>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#ppp-demo">Check stochastic geometry</a></li>
+<li>Live demo in your browser: <a href="../../system/#plan-demo">Plan PCIs and frequencies</a></li>
+<li>Live demo in your browser: <a href="../../system/#carrier-demo">Aggregate carriers or connect twice</a></li>
+<li>Live demo in your browser: <a href="../../system/#v2x-demo">Broadcast between vehicles</a></li>
+<li>Live demo in your browser: <a href="../../system/#mec-demo">Offload tasks to the edge</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/18_planning_ran.py"><code>examples/system/18_planning_ran.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.planning/"><code>propagon.system.planning</code></a>, <a href="../api/propagon.system.carriers/"><code>propagon.system.carriers</code></a>, <a href="../api/propagon.system.sidelink/"><code>propagon.system.sidelink</code></a>, <a href="../api/propagon.system.mec/"><code>propagon.system.mec</code></a></li>
+</ul>

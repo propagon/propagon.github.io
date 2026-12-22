@@ -1,0 +1,111 @@
+<p class="crumb-mod"><code>from propagon import network</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/network.py">propagon/network.py</a></p>
+<p>Network layouts: many transmitters and receivers, pairing, power maps and KML import/export.</p>
+<p>A <a href="#Layout"><code>Layout</code></a> collects transmitters, receivers (with their tracks and segments), the scenario of every link, which links to simulate, and an optional WGS84 reference coordinate for geographic import and export. Channels come from <a href="#Layout.get_channels"><code>Layout.get_channels</code></a>, which runs one <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a> per scenario with shared settings.</p>
+<p>KML files follow the conventions of the QuaDRiGa layout format (placemarks named <code>tx_&lt;name&gt;</code>, <code>rx_&lt;name&gt;</code> and <code>seg_&lt;scenario&gt;[:&lt;scenario&gt;...]</code>, simulation settings in <code>ExtendedData</code>) so layouts can be drawn and checked in Google Earth.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Layout"><code>Layout</code></a></td><td>class · Transmitters, receivers and the scenario of every link.</td></tr>
+<tr><td><a href="#geodetic_to_enu"><code>geodetic_to_enu</code></a></td><td>WGS84 latitude/longitude (deg) and height (m) to local east/north/up metres around ref = (lat0, lon0, h0).</td></tr>
+<tr><td><a href="#enu_to_geodetic"><code>enu_to_geodetic</code></a></td><td>Inverse of geodetic_to_enu (iterative, mm accuracy).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Layout" class="api-h"><span class="k">class</span>Layout</h2>
+<div class="api-sig"><b>Layout</b>(
+    tx: list = list(),
+    rx: list = list(),
+    scenario: object = 'UMa',
+    fc: float = 3500000000.0,
+    pairing: np.ndarray | None = None,
+    reference: tuple = (52.5163, 13.3777, 0.0),
+    name: str = 'Layout',
+    update_rate: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L72">source</a></p>
+<p>Transmitters, receivers and the scenario of every link.</p>
+<p><code>scenario</code> is one name for all links, a list with one name per receiver, or a matrix <code>[n_rx][n_tx]</code>. <code>pairing</code> (<code>n_rx x n_tx</code> booleans) marks the links to simulate (all by default). <code>reference</code> is the WGS84 <code>(lat, lon, height)</code> of the local origin, used for KML files.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Layout.n_tx"><span class="k">property</span>n_tx</h3>
+
+<h3 class="api-m" id="Layout.n_rx"><span class="k">property</span>n_rx</h3>
+
+<h3 class="api-m" id="Layout.n_links"><span class="k">property</span>n_links</h3>
+
+<h3 class="api-m" id="Layout.link_scenario">link_scenario</h3>
+<div class="api-sig"><b>link_scenario</b>(i: int, j: int)</div>
+
+<h3 class="api-m" id="Layout.copy">copy</h3>
+<div class="api-sig"><b>copy</b>() -&gt; 'Layout'</div>
+
+<h3 class="api-m" id="Layout.generate"><span class="k">classmethod</span>generate</h3>
+<div class="api-sig"><b>generate</b>(
+    kind: str = 'hexagonal',
+    n_sites: int = 7,
+    isd: float = 500.0,
+    height: float = 25.0,
+    sectors: int = 3,
+    array: AntennaArray | None = None,
+    downtilt: float = 0.0,
+    fc: float = 3500000000.0,
+    rng=None,
+    area=None,
+    **kw
+) -&gt; 'Layout'</div>
+<p>Transmitter layouts.</p>
+<p><code>"hexagonal"</code>/<code>"regular"</code>: hexagonal grid of <code>n_sites</code> sites (1, 7, 19, 37...) with <code>sectors</code> sectors (1, 3 or 6; <code>"regular6"</code> = 6) at bearings 30 + k 360/sectors deg; <code>"indoor"</code>: the 12 ceiling sites of the TR 38.901 indoor-office layout (120 m x 50 m, 20 m spacing), one downward-facing sector each; <code>"random"</code>: <code>n_sites</code> sites uniform in <code>area = (x0, x1, y0, y1)</code>.</p>
+<h3 class="api-m" id="Layout.randomize_rx">randomize_rx</h3>
+<div class="api-sig"><b>randomize_rx</b>(
+    n: int,
+    radius: float | None = None,
+    center=(0.0, 0.0),
+    height=(1.5, 1.5),
+    track_length: float = 0.0,
+    spacing: float = 0.1,
+    indoor_fraction: float = 0.0,
+    min_distance: float = 10.0,
+    array: AntennaArray | None = None,
+    rng=None
+) -&gt; 'Layout'</div>
+<p>Drop <code>n</code> receivers uniformly in a disc of <code>radius</code> (default: the transmitter extent plus 20 %), heights uniform in <code>height</code>, at least <code>min_distance</code> from every transmitter; with <code>track_length</code> each gets a straight track with a random heading. Pairing is reset to all links. Returns <code>self</code>.</p>
+<h3 class="api-m" id="Layout.set_pairing">set_pairing</h3>
+<div class="api-sig"><b>set_pairing</b>(
+    method: str = 'all',
+    threshold_db: float = 10.0,
+    sim=None,
+    max_links: int | None = None
+) -&gt; 'Layout'</div>
+<p><code>"all"</code> links, or <code>"power"</code>: per receiver keep the transmitters whose quick received power (path loss and antenna gain, see <code>power_map</code>) is within <code>threshold_db</code> of the strongest (and at most <code>max_links</code>). Returns <code>self</code>.</p>
+<h3 class="api-m" id="Layout.power_map">power_map</h3>
+<div class="api-sig"><b>power_map</b>(
+    x,
+    y,
+    z: float = 1.5,
+    kind: str = 'quick',
+    tx_power_dbm: float = 0.0,
+    sim_kw: dict | None = None,
+    scenario=None
+)</div>
+<p>Received power [dBm] over a grid for every transmitter, shape <code>(n_tx, len(y), len(x))</code>. <code>kind</code>: <code>"quick"</code> (path loss and the transmit antenna gain towards the point), <code>"sf"</code> (plus spatially consistent shadow fading), <code>"detailed"</code> (full channel, all paths and both antenna patterns).</p>
+<h3 class="api-m" id="Layout.get_channels">get_channels</h3>
+<div class="api-sig"><b>get_channels</b>(progress: bool = False, **sim_kw) -&gt; dict</div>
+<p>Channels of all paired links: <code>{(rx_name, tx_name): Channel}</code>. Keyword arguments go to <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a>.</p>
+<h3 class="api-m" id="Layout.to_kml">to_kml</h3>
+<div class="api-sig"><b>to_kml</b>(path, antennas: bool = False)</div>
+<p>Write the layout as KML (placemarks for transmitters, receiver tracks and segment starts).</p>
+<h3 class="api-m" id="Layout.from_kml"><span class="k">classmethod</span>from_kml</h3>
+<div class="api-sig"><b>from_kml</b>(path, spacing: float = 0.1, reference=None) -&gt; 'Layout'</div>
+<p>Read a KML layout: <code>tx_</code>/<code>rx_</code> placemarks (points or line strings) and <code>seg_</code> placemarks attached to the closest receiver position. Scenario names ending in <code>_LOS</code>/<code>_NLOS</code> force the state.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="geodetic_to_enu" class="api-h"><span class="k">def</span>geodetic_to_enu</h2>
+<div class="api-sig"><b>geodetic_to_enu</b>(lat, lon, h, ref)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L46">source</a></p>
+<p>WGS84 latitude/longitude (deg) and height (m) to local east/north/up metres around <code>ref = (lat0, lon0, h0)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="enu_to_geodetic" class="api-h"><span class="k">def</span>enu_to_geodetic</h2>
+<div class="api-sig"><b>enu_to_geodetic</b>(xyz, ref)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L54">source</a></p>
+<p>Inverse of <a href="#geodetic_to_enu"><code>geodetic_to_enu</code></a> (iterative, mm accuracy).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

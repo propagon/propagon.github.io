@@ -1,0 +1,124 @@
+<p class="crumb-mod"><code>from propagon import ntn</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py">propagon/ntn.py</a></p>
+<p>Non-terrestrial networks (3GPP TR 38.811): satellites and HAPS.</p>
+<ul><li><a href="{{docs}}api/propagon.scenarios.tr38811/#NTN"><code>NTN</code></a> scenarios (dense urban, urban, suburban, rural; satellite or HAPS) for the system-level model, built on the 38.901 procedure with the 38.811 tables (see <a href="{{docs}}api/propagon.scenarios.tr38811/"><code>propagon.scenarios.tr38811</code></a>).</li><li><a href="#satellite_antenna"><code>satellite_antenna</code></a>: the circular-aperture reflector pattern of Sec. 6.4.1, <code>G = 4 |J1(ka sin t) / (ka sin t)|^2</code>.</li><li><a href="#satellite_position"><code>satellite_position</code></a> places a platform at a given elevation, azimuth and altitude above a user; <a href="#satellite_pass"><code>satellite_pass</code></a> returns the track of a circular orbit seen from a user, so Doppler and delay drift come from the geometry (Sec. 6.8.1).</li><li><a href="#ntn_tdl"><code>ntn_tdl</code></a> and <a href="#ntn_cdl"><code>ntn_cdl</code></a>: the link-level NTN-TDL-A..D and NTN-CDL-A..D models of Sec. 6.9, with delay, K-factor and elevation scaling and the satellite Doppler shift.</li></ul>
+<p>Not modelled: the ITU-R P.681 two-state flat-fading model (Sec. 6.7.1), whose parameters are not part of TR 38.811, rain and cloud attenuation (Sec. 6.6.5; the baseline is clear sky) and the Earth's rotation.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#bessel_j1"><code>bessel_j1</code></a></td><td>Bessel function J1 from its integral form (numpy only, |x| &lt; ~150).</td></tr>
+<tr><td><a href="#satellite_gain"><code>satellite_gain</code></a></td><td>Normalised gain 4 |J1(ka sin t) / (ka sin t)|^2 of Sec. 6.4.1 (1 at boresight). radius_wavelengths is a / lambda, so ka = 2 pi a / lambda.</td></tr>
+<tr><td><a href="#satellite_antenna"><code>satellite_antenna</code></a></td><td>Single reflector antenna with the Bessel pattern of TR 38.811 Sec. 6.4.1.</td></tr>
+<tr><td><a href="#satellite_position"><code>satellite_position</code></a></td><td>Position of a platform seen from ue_position at elevation_deg and azimuth_deg (counter-clockwise from +x), at the slant range of eq. (6.6-3) for altitude_m. Local east-north-up frame of the user.</td></tr>
+<tr><td><a href="#satellite_transmitter"><code>satellite_transmitter</code></a></td><td>A static platform pointing its boresight at beam_center (default: the user). array defaults to satellite_antenna.</td></tr>
+<tr><td><a href="#satellite_pass"><code>satellite_pass</code></a></td><td>Track of a satellite on a circular orbit passing a user.</td></tr>
+<tr><td><a href="#elevation_of"><code>elevation_of</code></a></td><td>Elevation angle(s) in degrees of platform position(s) seen from the user.</td></tr>
+<tr><td><a href="#ntn_tdl"><code>ntn_tdl</code></a></td><td>NTN-TDL-A..D of TR 38.811 Sec. 6.9.2 with time-varying fading.</td></tr>
+<tr><td><a href="#ntn_cdl"><code>ntn_cdl</code></a></td><td>NTN-CDL-A..D clusters of TR 38.811 Sec. 6.9.1.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="bessel_j1" class="api-h"><span class="k">def</span>bessel_j1</h2>
+<div class="api-sig"><b>bessel_j1</b>(x)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L50">source</a></p>
+<p>Bessel function J1 from its integral form (numpy only, |x| &lt; ~150).</p>
+</div>
+<div class="api-obj">
+<h2 id="satellite_gain" class="api-h"><span class="k">def</span>satellite_gain</h2>
+<div class="api-sig"><b>satellite_gain</b>(off_boresight_deg, radius_wavelengths=10.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L58">source</a></p>
+<p>Normalised gain 4 |J1(ka sin t) / (ka sin t)|^2 of Sec. 6.4.1 (1 at boresight). <code>radius_wavelengths</code> is a / lambda, so ka = 2 pi a / lambda.</p>
+</div>
+<div class="api-obj">
+<h2 id="satellite_antenna" class="api-h"><span class="k">def</span>satellite_antenna</h2>
+<div class="api-sig"><b>satellite_antenna</b>(
+    radius_wavelengths: float = 10.0,
+    peak_gain_dbi: float | None = None,
+    polarization: str = 'V'
+) -&gt; AntennaArray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L69">source</a></p>
+<p>Single reflector antenna with the Bessel pattern of TR 38.811 Sec. 6.4.1.</p>
+<p>Boresight is the local +x axis. <code>peak_gain_dbi</code> scales the normalised pattern; <code>None</code> uses the aperture directivity (ka)^2 of a uniformly illuminated circular aperture.</p>
+</div>
+<div class="api-obj">
+<h2 id="satellite_position" class="api-h"><span class="k">def</span>satellite_position</h2>
+<div class="api-sig"><b>satellite_position</b>(
+    elevation_deg,
+    azimuth_deg=0.0,
+    altitude_m=600000.0,
+    ue_position=(0, 0, 1.5)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L99">source</a></p>
+<p>Position of a platform seen from <code>ue_position</code> at <code>elevation_deg</code> and <code>azimuth_deg</code> (counter-clockwise from +x), at the slant range of eq. (6.6-3) for <code>altitude_m</code>. Local east-north-up frame of the user.</p>
+</div>
+<div class="api-obj">
+<h2 id="satellite_transmitter" class="api-h"><span class="k">def</span>satellite_transmitter</h2>
+<div class="api-sig"><b>satellite_transmitter</b>(
+    elevation_deg,
+    azimuth_deg=0.0,
+    altitude_m=600000.0,
+    ue_position=(0, 0, 1.5),
+    array=None,
+    beam_center=None,
+    name='sat'
+) -&gt; Transmitter</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L109">source</a></p>
+<p>A static platform pointing its boresight at <code>beam_center</code> (default: the user). <code>array</code> defaults to <a href="#satellite_antenna"><code>satellite_antenna</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="satellite_pass" class="api-h"><span class="k">def</span>satellite_pass</h2>
+<div class="api-sig"><b>satellite_pass</b>(
+    altitude_m,
+    times,
+    max_elevation_deg=90.0,
+    heading_deg=0.0,
+    ue_position=(0, 0, 1.5),
+    beam_center=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L121">source</a></p>
+<p>Track of a satellite on a circular orbit passing a user.</p>
+<p>The satellite is at its closest approach (<code>max_elevation_deg</code>) at <code>t = 0</code> and moves towards azimuth <code>heading_deg</code>. The orbit is computed around a spherical Earth (radius 6371 km) and returned in the user's local east-north-up frame, with orientations that point the antenna boresight at <code>beam_center</code> (default: the user), i.e. an Earth-fixed beam. Use it as <code>Transmitter(track=...)</code> with a receiver track of the same length.</p>
+</div>
+<div class="api-obj">
+<h2 id="elevation_of" class="api-h"><span class="k">def</span>elevation_of</h2>
+<div class="api-sig"><b>elevation_of</b>(tx_positions, ue_position=(0, 0, 1.5))</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L151">source</a></p>
+<p>Elevation angle(s) in degrees of platform position(s) seen from the user.</p>
+</div>
+<div class="api-obj">
+<h2 id="ntn_tdl" class="api-h"><span class="k">def</span>ntn_tdl</h2>
+<div class="api-sig"><b>ntn_tdl</b>(
+    model: str,
+    delay_spread: float,
+    fc: float = 2000000000.0,
+    times=None,
+    ue_speed: float = 0.0,
+    elevation_deg: float = REFERENCE_ELEVATION,
+    altitude_m: float | None = 600000.0,
+    satellite_speed: float | None = None,
+    k_factor_db: float | None = None,
+    n_sinusoids: int = 32,
+    rng=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L191">source</a></p>
+<p>NTN-TDL-A..D of TR 38.811 Sec. 6.9.2 with time-varying fading.</p>
+<p>Delays are scaled to <code>delay_spread</code> (seconds, Sec. 7.7.3 of 38.901), the K-factor of models C/D can be changed (38.901 Sec. 7.7.6). Rayleigh taps have a classical (Jakes) Doppler spectrum with f_D = ue_speed / lambda (sum of <code>n_sinusoids</code> sinusoids); the LOS tap adds a specular component at 0.7 f_D. Every tap is shifted by the satellite Doppler (v_sat/c) (R/(R+h)) cos(elevation) fc; <code>altitude_m=None</code> drops it (e.g. GEO or HAPS).</p>
+<p>Returns <code>dict(delays, powers, coeff, times, doppler_sat, fading)</code> with <code>coeff</code> of shape <code>(T, n_taps)</code>; mean tap powers sum to one.</p>
+</div>
+<div class="api-obj">
+<h2 id="ntn_cdl" class="api-h"><span class="k">def</span>ntn_cdl</h2>
+<div class="api-sig"><b>ntn_cdl</b>(
+    model: str,
+    delay_spread: float,
+    elevation_deg: float = REFERENCE_ELEVATION,
+    zsa_deg: float | None = None,
+    mean_zoa_deg: float | None = None,
+    k_factor_db: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ntn.py#L240">source</a></p>
+<p>NTN-CDL-A..D clusters of TR 38.811 Sec. 6.9.1.</p>
+<p>Delays are scaled to <code>delay_spread</code> seconds and the K-factor of models C/D can be set. ZOD = 90 + elevation (eq. 6.9-1). ZOA follows eq. (6.9-2): theta = ZSA_desired/ZSA_model (theta_model - mu_model) + mu_desired - d_alpha with d_alpha = elevation - 50 deg; <code>zsa_deg</code> and <code>mean_zoa_deg</code> default to the model's own values. ZSA_model and mu_model are the power-weighted rms spread and mean of the cluster ZOAs.</p>
+<p>Returns cluster arrays (<code>delays</code> [s], <code>powers</code> (linear, sum 1), <code>aod</code>, <code>aoa</code>, <code>zod</code>, <code>zoa</code> [deg], <code>los</code> mask) and the per-cluster spreads <code>c_asa</code>, <code>c_zsa</code> and <code>xpr_db</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="REFERENCE_ELEVATION"><td><code>REFERENCE_ELEVATION</code></td><td><code>50.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

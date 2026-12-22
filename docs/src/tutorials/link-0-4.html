@@ -1,0 +1,73 @@
+<p class="lead-s">Propagon Link module 4: channel estimation from the DM-RS and MIMO detection.</p>
+<p>1. How well the DM-RS estimates a TDL-C channel: least squares (LS) per CDM block with linear interpolation against LMMSE with the delay profile measured from the pilots. 2. Soft MIMO detectors on a 2x2 i.i.d. Rayleigh channel: ZF, MMSE, K-best and ML. 3. A coded 2-layer 16QAM link over TDL-C: perfect channel knowledge against LS and LMMSE estimates, with MMSE and K-best detection.</p>
+<p>Run: python examples/link/04_receivers.py (about 40 s)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What Link 0.4 added</h2>
+<ul><li>Channel estimation from the DM-RS (<code>estimate_channel</code>, <code>ChannelEstimate</code>): least squares per CDM block (despreading of the cover codes of TS 38.211 7.4.1.1.2 / 6.4.1.1.3 for every DM-RS configuration), linear or LMMSE interpolation over frequency with the delay profile measured from the pilots (<code>delay_profile</code>) or a given exponential / uniform one (<code>frequency_correlation</code>), linear or averaged over DM-RS occasions; <code>ls_blocks</code>.</li><li>Noise estimation (<code>estimate_noise</code>): empty DM-RS REs, delay-domain taps beyond the cyclic prefix, block residuals.</li><li>Soft MIMO detection (<code>detect</code>): ZF, MMSE, K-best sphere decoding and max-log ML, LLRs per layer and bit; <code>layer_map</code> / <code>layer_demap</code> (TS 38.211 Table 7.3.1.3-1).</li><li><code>run_coded</code>: one codeword on up to 4 layers (<code>pdsch</code> ports), <code>precoder</code>, <code>estimator</code> ("perfect", "ls", "lmmse"), <code>detector</code>, <code>k_best</code>, <code>delay_spread</code>, <code>time_interpolation</code>; results carry <code>layers</code>, <code>nmse</code> and <code>n0_ratio</code>. <code>run_estimation</code> / <code>EstimationResult</code> for estimation accuracy. <code>SlotGrid.extract_channel</code>.</li><li><code>run_coded</code> uses common random numbers: slot n draws its transport block, channel drop and noise from its own stream (seeded from <code>rng</code> and n), with the same noise draw scaled to each SNR, so runs that differ only in estimator, detector, batch size, <code>target_errors</code> or the other SNR points see the same slots. Results for a given <code>rng</code> differ from Link 0.3.</li><li>Checks: 26 tests (exact port separation for 8 DM-RS configurations, LS error theory, LMMSE gain, noise estimates, delay profile, ML against brute force, K-best against ML, detector ranking, coded BLER with estimated channels and 2 layers, common random numbers).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon.link as L
+from propagon import cdl
+from propagon.link import channel as C
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)
+tdl = cdl.TDL.from_3gpp("C", delay_spread=300e-9)
+
+
+def drop(rng, n_tx=1, n_rx=2, speed_kmh=30):
+    return tdl.channel(fc=3.5e9, speed=speed_kmh / 3.6, times=C.channel_times(c), n_rx=n_rx, n_tx=n_tx, rng=rng)</code></pre>
+<h2 id="step-2">2. Channel-estimation accuracy (NMSE of the estimated channel over the allocation)</h2>
+<pre><code class="language-python">pdsch = L.SharedChannel(ports=(0,), start_symbol=2)
+r = L.run_estimation(c, pdsch, [0, 10, 20, 30], channel_factory=drop, n_drops=8, rng=1)
+print("SNR (dB)        ", r.snr_db.tolist())
+for m in ("ls", "lmmse"):
+    print(f"NMSE {m:5s} (dB)  ", np.round(10 * np.log10(r.nmse[m]), 1).tolist(),
+          " predicted", np.round(10 * np.log10(r.predicted[m]), 1).tolist())
+print("estimated / true noise variance", np.round(r.n0_ratio, 2).tolist())</code></pre>
+<pre class="out">SNR (dB)         [0.0, 10.0, 20.0, 30.0]
+NMSE ls    (dB)   [-8.7, -18.4, -25.7, -28.0]  predicted [-8.8, -18.9, -28.9, -38.9]
+NMSE lmmse (dB)   [-13.4, -21.7, -29.8, -34.9]  predicted [-15.0, -22.4, -31.4, -40.9]
+estimated / true noise variance [1.01, 0.99, 0.98, 0.99]</pre>
+<h2 id="step-3">3. Detectors</h2>
+<p>Uncoded bit error rate, 2 layers of 16QAM, 2 receive antennas.</p>
+<pre><code class="language-python">rng = np.random.default_rng(2)
+pts, lab = L.constellation("16qam")
+pts, lab = np.asarray(pts), np.asarray(lab).reshape(16, 4)
+n = 20000
+H = (rng.standard_normal((n, 2, 2)) + 1j * rng.standard_normal((n, 2, 2))) / np.sqrt(2)
+for snr in (10, 15, 20):
+    n0 = 10 ** (-snr / 10) * 2                     # Es/N0 per receive antenna, two layers of unit power
+    xi = rng.integers(16, size=(n, 2))
+    y = np.einsum("nru,nu-&gt;nr", H, pts[xi]) + np.sqrt(n0 / 2) * (rng.standard_normal((n, 2)) + 1j * rng.standard_normal((n, 2)))
+    ber = {m: np.mean((L.detect(y, H, n0, "16qam", m, k=8) &lt; 0) != lab[xi]) for m in ("zf", "mmse", "kbest", "ml")}
+    print(f"2x2 16QAM at {snr} dB, BER:", {m: f"{v:.4f}" for m, v in ber.items()})</code></pre>
+<pre class="out">2x2 16QAM at 10 dB, BER: {'zf': '0.1772', 'mmse': '0.1538', 'kbest': '0.1499', 'ml': '0.1488'}
+2x2 16QAM at 15 dB, BER: {'zf': '0.0888', 'mmse': '0.0769', 'kbest': '0.0595', 'ml': '0.0588'}
+2x2 16QAM at 20 dB, BER: {'zf': '0.0354', 'mmse': '0.0308', 'kbest': '0.0138', 'ml': '0.0133'}</pre>
+<h2 id="step-4">4. Coded 2-layer link</h2>
+<p>BLER with perfect and estimated channels.</p>
+<pre><code class="language-python">pdsch2 = L.SharedChannel(ports=(0, 1), start_symbol=2)
+for est, det in (("perfect", "mmse"), ("ls", "mmse"), ("lmmse", "mmse"), ("lmmse", "kbest")):
+    res = L.run_coded(c, 11, "qam64", [6, 7, 8, 9], channel_factory=lambda g: drop(g, n_tx=2),
+                      n_blocks=30, pdsch=pdsch2, rng=3, estimator=est, detector=det, target_errors=15)
+    print(f"2 layers, MCS 11, {est:7s} + {det:5s}: BLER {np.round(res.bler, 2).tolist()}, "
+          f"TBS {res.tbs}, {res.throughput_mbps.max():.1f} Mbit/s at best")</code></pre>
+<pre class="out">2 layers, MCS 11, perfect + mmse : BLER [0.95, 0.5, 0.1, 0.07], TBS 17928, 33.5 Mbit/s at best
+2 layers, MCS 11, ls      + mmse : BLER [1.0, 0.9, 0.67, 0.2], TBS 17928, 28.7 Mbit/s at best
+2 layers, MCS 11, lmmse   + mmse : BLER [0.95, 0.8, 0.3, 0.1], TBS 17928, 32.3 Mbit/s at best
+2 layers, MCS 11, lmmse   + kbest: BLER [1.0, 0.8, 0.33, 0.1], TBS 17928, 32.3 Mbit/s at best</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-receivers/">Receivers</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#rx">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/04_receivers.py"><code>examples/link/04_receivers.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-0-4.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>L.Carrier</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.cdl/#TDL.from_3gpp"><code>cdl.TDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#TDL"><code>cdl.TDL</code></a> <a href="{{docs}}api/propagon.cdl/"><code>cdl</code></a> <a href="{{docs}}api/propagon.link.channel/#channel_times"><code>C.channel_times</code></a> <a href="{{docs}}api/propagon.link.channel/"><code>C</code></a> <a href="{{docs}}api/propagon.link.dmrs/#SharedChannel"><code>L.SharedChannel</code></a> <a href="{{docs}}api/propagon.link.sim/#run_estimation"><code>L.run_estimation</code></a> <a href="{{docs}}api/propagon.link.modulation/#constellation"><code>L.constellation</code></a> <a href="{{docs}}api/propagon.link.detection/#detect"><code>L.detect</code></a> <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>L.run_coded</code></a></p>

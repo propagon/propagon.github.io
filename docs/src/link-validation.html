@@ -1,0 +1,35 @@
+<p class="lead-s">TS 38.104 sets the performance a 5G base station receiver must reach. For each fixed reference channel (FRC) of its Annex A, sent over a fading channel of Annex G, the uplink (PUSCH) throughput with HARQ must reach 70 % of its maximum (30 % in four tables) at the SNR the table gives. 3GPP agreed those SNRs from many companies' simulations with an implementation margin on top, so a complete and correct receiver chain should get there at a lower SNR. A missing step or an error anywhere in the chain shows up as a missed requirement. Propagon Link runs the whole chain: transport block size, CRCs, LDPC coding and rate matching with incremental redundancy over up to four transmissions, scrambling, DM-RS, layers, the fading channel, LMMSE channel estimation, MMSE detection and decoding.
+      <ul>
+        <li><b>Report:</b> every row of seven requirement tables, simulated with <span id="va-ntb">150</span> transport blocks per SNR: 1 to 4 layers, 2, 4 and 8 receive antennas, the three channels, QPSK to 256QAM, 15 and 30 kHz, mapping types A and B. Each point is one requirement. Points below the diagonal need less SNR in Propagon than the requirement allows. Hover for details, click to pick it for a live run.</li>
+        <li><b>Live run:</b> one requirement simulated here, from 6 dB below the required SNR up to it in 1 dB steps, with the report's curve dashed. With 20 blocks, one layer takes 5 to 45 s (the 30 % rows take longest, as most blocks need all four transmissions) and four layers a minute or more.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon import link as L
+from propagon.link import conformance as V
+
+r = L.pusch_requirements("8.2.1.2-1", n_tx=1, n_rx=2)[0]   # a row of TS 38.104 Table 8.2.1.2-1
+print(r.label, r.snr_db)          # 1Tx 2Rx TDLB100-400, QPSK 193/1024, type A, 5 MHz 15 kHz  -2.3
+print(V.check_frc(r.frc))         # (TS 38.104, Propagon) for TBS, CRCs, code blocks, bits per slot
+v = L.validate(r, n_tb=150, rng=1)                          # HARQ throughput around the requirement
+print(v.simulated_snr_db, v.margin_db, v.passed)
+
+car, pusch = V.pusch_slot(r)                                # the test setup of Table 8.2.1.1-1
+t = L.run_harq(car, pusch, r.frc.qm, r.frc.rate, [-8, -7, -6], channel="TDLB100-400",
+         n_rx=2, estimator="perfect", n_tb=100, rng=1)   # any receiver, any SNRs</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Tables.</strong> <code>pusch_requirements</code> reads all 348 rows of TS 38.104 Tables 8.2.1.2-1 to -20 and <code>frc</code> the 101 FR1 PUSCH fixed reference channels of Annex A (transform precoding disabled), extracted from the 3GPP Word file. <code>check_frc</code> recomputes an FRC with Propagon Link: all 101 match (the only difference is the bits per slot of G-FR1-A4-15, whose note mutes half a symbol).</li>
+  <li><strong>Test setup.</strong> <code>pusch_slot</code> follows Table 8.2.1.1-1: 14 symbols (2 for the type B FRCs of Table A.3B-1), DM-RS type 1 single symbol with the FRC's additional position, two CDM groups without data, one transmit antenna per layer, the whole bandwidth.</li>
+  <li><strong>HARQ.</strong> <code>run_harq</code>: incremental redundancy with redundancy versions 0, 2, 3, 1 and at most four transmissions; each transport block has its own fading realisation and its retransmissions go 8 slots apart (the spec leaves the round trip open). Throughput is transport blocks decoded per transmission.</li>
+  <li><strong>Channels and SNR.</strong> <code>conformance_channel</code>: TDLA30-10, TDLB100-400 and TDLC300-100 of Annex G with a classical Doppler spectrum and uncorrelated antennas. The SNR is per receive antenna with unit average channel gain.</li>
+  <li><strong>Search.</strong> <code>validate</code> runs a coarse pass, then all transport blocks at 0.5 dB steps around the crossing and at the required SNR, on the same blocks and noise, and reports the SNR where the throughput reaches the required fraction, the margin and whether the requirement is met.</li>
+  <li><strong>Result.</strong> With LMMSE channel estimation and MMSE detection, Propagon Link meets all 94 requirements of Tables 8.2.1.2-1, -4, -8 and -15 to -18 with 1.7 to 4.2 dB margin (median 3.3 dB), 150 transport blocks per SNR. The report is <a href="https://github.com/propagon/propagon/blob/main/docs/link-validation.json" style="text-decoration:underline">docs/link-validation.json</a>, made by <code>examples/link/05_validation.py --full</code>; the other tables repeat these cases at larger bandwidths.</li>
+  <li><strong>Spec quirks.</strong> Table 8.2.1.2-20 (15 kHz) names 30 kHz FRCs in six rows, which are flagged and not run; five FRC names appear in two Annex A tables with different layers (pass <code>table=</code>); Table A.9-1 writes its code rate as 682/1024 and its title 682.5/1024 (the same TBS).</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#val">Checked against the 3GPP requirements</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/05_validation.py"><code>examples/link/05_validation.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.conformance/"><code>propagon.link.conformance</code></a>, <a href="../api/propagon.link.sim/"><code>propagon.link.sim</code></a></li>
+</ul>

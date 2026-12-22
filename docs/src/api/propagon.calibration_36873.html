@@ -1,0 +1,58 @@
+<p class="crumb-mod"><code>from propagon import calibration_36873</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/calibration_36873.py">propagon/calibration_36873.py</a></p>
+<p>TR 36.873 Sec. 8.2 calibration of the 3D-UMa / 3D-UMi models.</p>
+<ul><li>Phase 1 (Table 8.2-1, no fast fading): coupling loss and geometry of the serving cell from path loss, shadowing, O2I loss and the BS antenna gain in the LOS direction, and the CDF of the LOS zenith angle of departure of the serving cell. Antennas <code>"K1M1"</code> (one 3GPP element per sector) or <code>"K10M10"</code> (10 vertical elements on one port, 102 deg electrical tilt).</li><li>Phase 2 (Table 8.2-2, with fast fading, 2 GHz, 10 MHz = 50 PRBs): users attach by wideband RSRP of BS port 0, with the fast-fading channel of the strongest sites; metrics are the wideband SINR (interference from all 57 sectors, no noise), ZSD and ZSA of the serving link (omni antennas, circular angle spread), the largest and smallest eigenvalue of H H^H per PRB at t = 0 (path loss and shadowing removed, antenna gains kept) and their ratio, and the coupling loss. BS antennas <code>"K1M2"</code> (2 x 2 vertically polarized elements, 0.5 lambda, no tilt; 2-element ULA at the UE, 0.5 lambda) or <code>"K10M10"</code> (two +/-45 deg columns of 10 elements, 102 deg tilt, 4 ports; co-located 0/90 deg pair at the UE).</li></ul>
+<p>Reference curves (5..95 %) are the company mean (phase 1) or median (phase 2) curves of R1-143469, bundled in <code>data/calibration_36873.json</code> (<code>tools/extract_36873_calibration.py</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Calibration36873Result"><code>Calibration36873Result</code></a></td><td>class · </td></tr>
+<tr><td><a href="#reference"><code>reference</code></a></td><td>Reference percentiles (5..95) or None.</td></tr>
+<tr><td><a href="#run_calibration_36873"><code>run_calibration_36873</code></a></td><td>Run one TR 36.873 calibration case (see module docstring).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Calibration36873Result" class="api-h"><span class="k">class</span>Calibration36873Result</h2>
+<div class="api-sig"><b>Calibration36873Result</b>(
+    scenario: str,
+    phase: int,
+    antenna: str,
+    metrics: dict = dict(),
+    los_fraction: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/calibration_36873.py#L52">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Calibration36873Result.percentiles">percentiles</h3>
+<div class="api-sig"><b>percentiles</b>(metric)</div>
+
+<h3 class="api-m" id="Calibration36873Result.compare">compare</h3>
+<div class="api-sig"><b>compare</b>() -&gt; dict</div>
+<p>Median absolute deviation from the reference per metric.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="reference" class="api-h"><span class="k">def</span>reference</h2>
+<div class="api-sig"><b>reference</b>(phase: int, scenario: str, antenna: str, metric: str)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/calibration_36873.py#L44">source</a></p>
+<p>Reference percentiles (5..95) or <code>None</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_calibration_36873" class="api-h"><span class="k">def</span>run_calibration_36873</h2>
+<div class="api-sig"><b>run_calibration_36873</b>(
+    scenario: str = '3D-UMa',
+    phase: int = 1,
+    antenna: str | None = None,
+    n_ue: int = 1000,
+    seed: int = 0,
+    fc: float = 2000000000.0,
+    n_sites_ff: int = 4
+) -&gt; Calibration36873Result</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/calibration_36873.py#L138">source</a></p>
+<p>Run one TR 36.873 calibration case (see module docstring).</p>
+<p><code>n_sites_ff</code> is the number of strongest sites (by phase-1 coupling loss) whose sectors get a fast-fading channel in phase 2; the other sectors enter the SINR with their LOS-direction coupling loss.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="DATA"><td><code>DATA</code></td><td><code>Path(__file__).parent / 'data' / 'calibration_36873.json'</code></td></tr>
+<tr id="PERCENTILES"><td><code>PERCENTILES</code></td><td><code>np.arange(5, 100, 5)</code></td></tr>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

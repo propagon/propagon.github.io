@@ -1,0 +1,71 @@
+<p class="lead-s">The same network runs twice on the same fading channels: once with single-user MIMO (one user per resource block group, up to 4 layers) and once with multi-user MIMO, where the scheduler adds users to every resource block group while the proportional-fair metric grows, each with up to 2 layers, up to 12 layers in all and no more than the base station has ports. The base station learns the channels from the users' sounding reference signals (TDD reciprocity) and precodes with regularized zero-forcing. The last chart is the full IMT-2020 evaluation from the documentation above, which takes minutes per case and is not run here. A run takes about 5 s with the defaults and about 20 s with 32 ports and 6 users per cell.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.antenna import AntennaArray
+from propagon.system import (CellFreeEvaluation, MUMIMOSimulation, Network, NetworkChannel, cellfree_network,
+                       evaluate_se, link_budget)
+
+# Multi-user MIMO with 16 ports: SRS reciprocity, RZF, up to 12 layers per cell
+bs = AntennaArray(2, 8, "X", "3gpp", v_spacing=0.8, h_spacing=0.5, electrical_tilt=102.0)
+net = Network.hexagonal(isd=200, n_rings=1, wrap_around=True, fc=3.5e9, power_dbm=44, antenna=bs,
+                  bandwidth=20e6)
+ues = net.drop_ues(per_cell=4, seed=1)
+lb = link_budget(net, ues, seed=1)
+ue = AntennaArray(1, 2, "VH", "omni", h_spacing=0.5)
+ch = NetworkChannel(lb, n_sites=3, ue_antenna=ue, seed=1, cache=True)     # shared by both runs
+mu = MUMIMOSimulation(lb, channel=ch, ue_antenna=ue, n_slots=20, seed=1).run()
+su = MUMIMOSimulation(lb, channel=ch, ue_antenna=ue, n_slots=20, seed=1, max_users=1).run()
+mu.summary()["cell_throughput_mbps"], su.summary()["cell_throughput_mbps"]    # 124.8 and 70.6
+
+# The IMT-2020 spectral efficiency evaluation of TR 37.910 (Indoor Hotspot, 32 TXRUs)
+res = evaluate_se("InH-A-12-32T", n_slots=300, warmup=100, seed=1)          # about 30 s
+print(res.table())          # Propagon, 3GPP mean and the range of the companies
+
+# User-centric cell-free massive MIMO: the running example of the reference book
+net = cellfree_network(n_ap=100, n_ant=4, n_ue=40, tau_p=10, ap_layout="grid", seed=1)
+ev = CellFreeEvaluation(net, n_real=100, seed=2)
+ev.uplink("P-MMSE"), ev.uplink("LP-MMSE", distributed=True, lsfd="n-opt"), ev.cellular_uplink()</code></pre>
+<h2 id="details">How it works</h2>
+<p><code>MUMIMOSimulation</code> extends the slot-by-slot simulation of module 3 to downlink multi-user MIMO with reciprocity channel knowledge, the transmission scheme of the 3GPP IMT-2020 self-evaluation of massive MIMO (TR 37.910 clause 5.4). It runs on the same fading channels as a single-user run, so the two compare on identical channels.</p>
+<p><b>Frame and channel knowledge.</b> A TDD pattern such as DDDSU, with HARQ feedback in the uplink slot and the retransmission in the next downlink slot. Every 5 slots each user sounds its antennas, and the base station estimates every user antenna's channel with the error of a DFT-based SRS estimator: noise plus the SRS of other users on the same resources, over the SRS power per resource element after open-loop power control (TS 38.213 clause 7.3.1) and the processing gain of a delay window as long as the cyclic prefix. The estimate ages with the channel until the next sounding. Interference plus noise per resource block group comes from CSI-IM measurements.</p>
+<p><b>Precoding and scheduling.</b> On every resource block group (4 PRBs) the base station stacks the dominant eigenmodes of the co-scheduled users' estimated channels and precodes with regularized zero-forcing. A greedy proportional-fair scheduler adds users, 2 layers each, while the sum of their metrics grows (up to 12 layers), compares the result with the best single user at up to 4 layers and keeps the better. One transport block per user over its layers takes its MCS from the predicted SINRs and the outer loop. The UE receives with MMSE-IRC, seeing its own layers, the co-scheduled users' layers and the precoded layers of the strongest other cells.</p>
+<p><b>IMT-2020 spectral efficiency.</b> Before 3GPP submitted 5G NR to ITU-R, the companies of its self-evaluation simulated the downlink average spectral efficiency (bit/s/Hz per TRxP) and the 5th percentile user spectral efficiency of the eMBB test environments. TR 37.910 prints their means; the workbooks of its Annex B.4.1 hold every company's result, assumptions and overhead, which Propagon bundles. <code>evaluate_se(case)</code> rebuilds each TDD configuration (channel model B, 20 MHz at 30 kHz with 51 PRBs, DDDSU): the layouts and propagation of the IMT-2020 calibration of module 5, base-station arrays of vertical sub-arrays with the companies' electronic tilt, 4-antenna users (2 in Rural A), up to 12 multi-user layers (8 with 8 TXRUs), and the overhead counted as in the companies' sheets (DM-RS, CSI-RS, CSI-IM, TRS, SSB, two PDCCH symbols and half the guard period). TR 37.910 does not say how the companies modelled the sounding of other cells, and it matters, so Propagon runs three cases: noise-limited sounding, the SRS of the cells of other sites on the same resources (co-sited cells on other combs or cyclic shifts), and the SRS of every other cell (full pilot contamination). One drop of 10 users per TRxP, 300 slots after 100 warm-up slots, seed 1 (<code>examples/system/07_mimo.py</code>). Average spectral efficiency (bit/s/Hz/TRxP):</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Case (companies)</th><th>Companies: mean (range)</th><th>Noise-limited SRS</th><th>SRS of other sites</th><th>SRS of every other cell</th></tr></thead><tbody>
+  <tr><td>Indoor Hotspot, 32 TXRUs (4)</td><td>11.66 (10.72 to 13.02)</td><td>12.36</td><td>11.12</td><td>11.12</td></tr>
+  <tr><td>Dense Urban, 32 TXRUs (4)</td><td>13.07 (12.65 to 13.45)</td><td>12.86</td><td>10.63 *</td><td>10.23 *</td></tr>
+  <tr><td>Dense Urban, 64 TXRUs (2)</td><td>16.23 (15.84 to 16.62)</td><td>16.69 *</td><td>14.71 *</td><td>14.45 *</td></tr>
+  <tr><td>Rural A, 700 MHz, 8 TXRUs (4)</td><td>6.47 (5.07 to 7.75)</td><td>7.32</td><td>7.06</td><td>6.67</td></tr>
+  <tr><td>Rural B, 4 GHz, 32 TXRUs (4)</td><td>14.30 (13.19 to 15.23)</td><td>14.43</td><td>13.74</td><td>13.64</td></tr>
+  <tr><td>Rural C (LMLC), 8 TXRUs (4)</td><td>7.66 (6.21 to 8.49)</td><td>6.99</td><td>6.38</td><td>6.25</td></tr>
+</tbody></table></div>
+<p>5th percentile user spectral efficiency (bit/s/Hz):</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Case (companies)</th><th>Companies: mean (range)</th><th>Noise-limited SRS</th><th>SRS of other sites</th><th>SRS of every other cell</th></tr></thead><tbody>
+  <tr><td>Indoor Hotspot, 32 TXRUs (4)</td><td>0.408 (0.356 to 0.481)</td><td>0.444</td><td>0.370</td><td>0.370</td></tr>
+  <tr><td>Dense Urban, 32 TXRUs (4)</td><td>0.452 (0.392 to 0.486)</td><td>0.400</td><td>0.304 *</td><td>0.296 *</td></tr>
+  <tr><td>Dense Urban, 64 TXRUs (2)</td><td>0.522 (0.484 to 0.559)</td><td>0.599 *</td><td>0.496</td><td>0.481 *</td></tr>
+  <tr><td>Rural A, 700 MHz, 8 TXRUs (4)</td><td>0.180 (0.147 to 0.196)</td><td>0.167</td><td>0.148</td><td>0.139 *</td></tr>
+  <tr><td>Rural B, 4 GHz, 32 TXRUs (4)</td><td>0.443 (0.377 to 0.481)</td><td>0.414</td><td>0.391</td><td>0.383</td></tr>
+  <tr><td>Rural C (LMLC), 8 TXRUs (4)</td><td>0.260 (0.181 to 0.353)</td><td>0.170 *</td><td>0.120 *</td><td>0.116 *</td></tr>
+</tbody></table></div>
+<p>Values outside the company range carry an asterisk. With noise-limited sounding 9 of the 12 values lie inside the range of the companies, with the SRS of other sites 8, and with the SRS of every other cell 6 (in the Indoor Hotspot every TRxP is its own site, so the last two cases are the same). Dense Urban is the most sensitive: the SRS of other cells raises the median estimation error from −18 to −5 dB and puts the average spectral efficiency 16 to 19 % below the lowest company with 32 TXRUs, while with noise-limited sounding both values are inside the range with 32 TXRUs and at most 7 % above the higher of the two companies with 64 TXRUs. The companies' Dense Urban results fit nearly interference-free sounding best. The Rural C 5 % value is below the lowest company in all three cases: at an inter-site distance of 6 km the cell-edge users' SRS is power-limited, and Propagon has every user sound all 51 PRBs, where narrower sounding bands for edge users (not modelled) would raise their power per resource element. Every value meets the ITU-R M.2410 requirements except the Rural C 5 % value with interfering SRS (0.1196 and 0.116 against 0.12). A 5 % value from one drop rests on 6 to 28 users.</p>
+<p><b>User-centric cell-free massive MIMO.</b> Many distributed access points (APs) with a few antennas each serve every user jointly with the APs closest to it, following O. T. Demir, E. Björnson and L. Sanguinetti, <i>Foundations of User-Centric Cell-Free Massive MIMO</i> (2021). <code>cellfree_network</code> places the APs and single-antenna users in a square with wrap-around, with the spatial correlation of the book's running example (Gaussian local scattering with 15° spreads) or of Propagon's TR 38.901 Urban Micro channel. Pilots and serving clusters follow the book's Algorithm 4.1: each AP serves, on every pilot, the user with the strongest channel. <code>CellFreeEvaluation</code> computes the spectral efficiency with MMSE channel estimates: centralized (MMSE, P-MMSE, P-RZF or MR combining over all serving APs) or distributed (local combining at each AP, with optimal, n-opt or no large-scale fading decoding), small cells (one AP per user), and the downlink by uplink-downlink duality with the book's power allocations. For MR the expectations have closed forms, which the Monte Carlo estimates approach. The book's running example (1 km × 1 km, 40 users, 10 pilots, APs on a grid, 30 setups of 200 channel realizations), spectral efficiency per user (bit/s/Hz):</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Scheme</th><th>100 APs × 4 antennas: mean</th><th>90 % likely</th><th>400 APs × 1 antenna: mean</th><th>90 % likely</th></tr></thead><tbody>
+  <tr><td>Uplink, centralized, P-MMSE</td><td>8.21</td><td>6.39</td><td>8.72</td><td>7.27</td></tr>
+  <tr><td>Uplink, centralized, MR</td><td>4.14</td><td>1.30</td><td>4.72</td><td>2.02</td></tr>
+  <tr><td>Uplink, distributed, LP-MMSE, n-opt LSFD</td><td>5.94</td><td>3.99</td><td>4.95</td><td>3.36</td></tr>
+  <tr><td>Uplink, distributed, LP-MMSE, opt LSFD</td><td>5.94</td><td>4.00</td><td>4.95</td><td>3.36</td></tr>
+  <tr><td>Uplink, distributed, MR, opt LSFD</td><td>2.57</td><td>2.06</td><td>3.06</td><td>2.51</td></tr>
+  <tr><td>Uplink, small cells (L-MMSE at one AP)</td><td>5.89</td><td>3.21</td><td>4.89</td><td>1.71</td></tr>
+  <tr><td>Downlink, centralized, P-MMSE</td><td>7.16</td><td>6.41</td><td>7.88</td><td>7.16</td></tr>
+  <tr><td>Downlink, distributed, LP-MMSE</td><td>5.34</td><td>3.57</td><td>3.96</td><td>2.69</td></tr>
+  <tr><td>Downlink, distributed, MR</td><td>1.96</td><td>1.41</td><td>2.02</td><td>1.45</td></tr>
+</tbody></table></div>
+<p>The 90 % likely uplink spectral efficiency of the distributed operation (LP-MMSE with n-opt decoding) is 24 % above the small cells with 100 APs of 4 antennas (the book: around 24 %) and 96 % above with 400 single-antenna APs (the book: around 86 %), with nearly the same median, as the book finds. Going from 400 single-antenna APs to 100 with 4 antennas lowers the centralized spectral efficiency and raises the distributed and small-cell spectral efficiency, also as in the book.</p>
+<p><b>Known limits.</b> In the multi-user MIMO simulation the UE knows its channels and interference (no DM-RS channel estimation at the UE); there is no CSI-RS beam management and no codebook (Type I or II) feedback, so no FDD multi-user MIMO yet; downlink only, one codeword (at most 4 layers per user), and every user sounds every period on the full band. The cell-free model evaluates the ergodic spectral efficiency of a snapshot (no slot-by-slot scheduler yet), with single-antenna users, full uplink power and no fronthaul limits.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#mimo-demo">Pair users on a massive MIMO array</a></li>
+<li>Live demo in your browser: <a href="../../system/#cellfree-demo">Serve every user from many access points</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/07_mimo.py"><code>examples/system/07_mimo.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.mimo/"><code>propagon.system.mimo</code></a>, <a href="../api/propagon.system.cellfree/"><code>propagon.system.cellfree</code></a>, <a href="../api/propagon.system.imt2020_se/"><code>propagon.system.imt2020_se</code></a></li>
+</ul>

@@ -1,0 +1,105 @@
+<p class="crumb-mod"><code>from propagon.link import discrete</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py">propagon/link/discrete.py</a></p>
+<p>Discrete binary channels (Link 3.4).</p>
+<p>Bits <code>x</code> in <code>{0, 1}</code> (or bipolar <code>{-1, +1}</code> with <code>bipolar=True</code>, where <code>-1</code> stands for bit 0) through memoryless binary channels:</p>
+<ul><li><a href="#bmc"><code>bmc</code></a> - the binary memoryless channel: a 0 flips with probability <code>p0</code>, a 1 with <code>p1</code> (both may be arrays broadcast to <code>x</code>, for a different channel per bit position);</li><li><a href="#bsc"><code>bsc</code></a> - binary symmetric (<code>p0 = p1 = p</code>), <a href="#z_channel"><code>z_channel</code></a> - only ones flip (<code>p0 = 0</code>), <a href="#bec"><code>bec</code></a> - binary erasure (output <code>-1</code> marks an erasure, <code>0</code> with bipolar inputs);</li><li><code>llr=True</code> returns LLRs ln P(x=0 | y) / P(x=1 | y) for equally likely inputs instead of the channel output, clipped to <code>+-llr_max</code>;</li><li><a href="#bmc_information"><code>bmc_information</code></a> and <a href="#bmc_capacity"><code>bmc_capacity</code></a> - mutual information for a given input distribution and the capacity (optimised input), with closed forms <a href="#bsc_capacity"><code>bsc_capacity</code></a>, <a href="#bec_capacity"><code>bec_capacity</code></a> and <a href="#z_capacity"><code>z_capacity</code></a>.</li></ul>
+<p>Example:</p>
+<pre><code class="language-python">from propagon.link import discrete
+y = discrete.bsc(bits, 0.05, rng)                  # flipped bits
+llr = discrete.bsc(bits, 0.05, rng, llr=True)       # +-2.94
+print(discrete.bsc_capacity(0.05), discrete.z_capacity(0.3))</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#bmc"><code>bmc</code></a></td><td>Binary memoryless channel: a 0 flips with probability p0, a 1 with p1.</td></tr>
+<tr><td><a href="#bsc"><code>bsc</code></a></td><td>Binary symmetric channel with crossover probability p.</td></tr>
+<tr><td><a href="#z_channel"><code>z_channel</code></a></td><td>Z-channel: a 1 becomes a 0 with probability p, a 0 is always received correctly.</td></tr>
+<tr><td><a href="#bec"><code>bec</code></a></td><td>Binary erasure channel: each bit is erased with probability p; the output is x or -1 (0 with bipolar inputs) for an erasure; LLRs +-llr_max or 0 for an erasure.</td></tr>
+<tr><td><a href="#bmc_information"><code>bmc_information</code></a></td><td>Mutual information (bits) of the binary memoryless channel with P(x = 1) = q1.</td></tr>
+<tr><td><a href="#bmc_capacity"><code>bmc_capacity</code></a></td><td>(capacity, q1): the capacity (bits) of the binary memoryless channel and the probability of a 1 that achieves it (golden-section search on a concave function).</td></tr>
+<tr><td><a href="#bsc_capacity"><code>bsc_capacity</code></a></td><td>1 - h2(p) bits.</td></tr>
+<tr><td><a href="#bec_capacity"><code>bec_capacity</code></a></td><td>1 - p bits.</td></tr>
+<tr><td><a href="#z_capacity"><code>z_capacity</code></a></td><td>log2(1 + (1 - p) p^(p / (1 - p))) bits.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="bmc" class="api-h"><span class="k">def</span>bmc</h2>
+<div class="api-sig"><b>bmc</b>(
+    x,
+    p0,
+    p1,
+    rng=None,
+    llr: bool = False,
+    bipolar: bool = False,
+    llr_max: float = LLR_MAX
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L59">source</a></p>
+<p>Binary memoryless channel: a 0 flips with probability <code>p0</code>, a 1 with <code>p1</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="bsc" class="api-h"><span class="k">def</span>bsc</h2>
+<div class="api-sig"><b>bsc</b>(
+    x,
+    p,
+    rng=None,
+    llr: bool = False,
+    bipolar: bool = False,
+    llr_max: float = LLR_MAX
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L73">source</a></p>
+<p>Binary symmetric channel with crossover probability <code>p</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="z_channel" class="api-h"><span class="k">def</span>z_channel</h2>
+<div class="api-sig"><b>z_channel</b>(
+    x,
+    p,
+    rng=None,
+    llr: bool = False,
+    bipolar: bool = False,
+    llr_max: float = LLR_MAX
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L78">source</a></p>
+<p>Z-channel: a 1 becomes a 0 with probability <code>p</code>, a 0 is always received correctly.</p>
+</div>
+<div class="api-obj">
+<h2 id="bec" class="api-h"><span class="k">def</span>bec</h2>
+<div class="api-sig"><b>bec</b>(
+    x,
+    p,
+    rng=None,
+    llr: bool = False,
+    bipolar: bool = False,
+    llr_max: float = LLR_MAX
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L83">source</a></p>
+<p>Binary erasure channel: each bit is erased with probability <code>p</code>; the output is <code>x</code> or <code>-1</code> (<code>0</code> with bipolar inputs) for an erasure; LLRs <code>+-llr_max</code> or 0 for an erasure.</p>
+</div>
+<div class="api-obj">
+<h2 id="bmc_information" class="api-h"><span class="k">def</span>bmc_information</h2>
+<div class="api-sig"><b>bmc_information</b>(p0, p1, q1=0.5) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L105">source</a></p>
+<p>Mutual information (bits) of the binary memoryless channel with P(x = 1) = <code>q1</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="bmc_capacity" class="api-h"><span class="k">def</span>bmc_capacity</h2>
+<div class="api-sig"><b>bmc_capacity</b>(p0, p1, grid: int = 4001)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L112">source</a></p>
+<p><code>(capacity, q1)</code>: the capacity (bits) of the binary memoryless channel and the probability of a 1 that achieves it (golden-section search on a concave function).</p>
+</div>
+<div class="api-obj">
+<h2 id="bsc_capacity" class="api-h"><span class="k">def</span>bsc_capacity</h2>
+<div class="api-sig"><b>bsc_capacity</b>(p) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L133">source</a></p>
+<p>1 - h2(p) bits.</p>
+</div>
+<div class="api-obj">
+<h2 id="bec_capacity" class="api-h"><span class="k">def</span>bec_capacity</h2>
+<div class="api-sig"><b>bec_capacity</b>(p) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L138">source</a></p>
+<p>1 - p bits.</p>
+</div>
+<div class="api-obj">
+<h2 id="z_capacity" class="api-h"><span class="k">def</span>z_capacity</h2>
+<div class="api-sig"><b>z_capacity</b>(p) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/discrete.py#L143">source</a></p>
+<p>log2(1 + (1 - p) p^(p / (1 - p))) bits.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

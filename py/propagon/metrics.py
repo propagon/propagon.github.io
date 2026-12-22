@@ -5,6 +5,7 @@ import numpy as np
 
 
 def rms_delay_spread(delays, powers, axis=-1):
+    """RMS delay spread of a power delay profile along ``axis`` (same unit as ``delays``)."""
     p = np.asarray(powers, dtype=float)
     t = np.asarray(delays, dtype=float)
     p = p / p.sum(axis=axis, keepdims=True)

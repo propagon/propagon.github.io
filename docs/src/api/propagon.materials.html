@@ -1,0 +1,90 @@
+<p class="crumb-mod"><code>from propagon import materials</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/materials.py">propagon/materials.py</a></p>
+<p>Electromagnetic material properties for site-specific scenes.</p>
+<p>Two libraries are built in, both with the real relative permittivity <code>a * f^b</code> and the conductivity <code>c * f^d</code> S/m (<code>f</code> in GHz) and the complex relative permittivity <code>eps_r - j sigma / (2 pi f eps0)</code>:</p>
+<ul><li>TR 38.901 V19.5.0 Table 7.6.8-1 (eqs. 7.6-40 to 7.6-42): <code>"concrete"</code>, <code>"brick"</code>, <code>"plasterboard"</code>, <code>"wood"</code>, <code>"floorboard"</code>, <code>"metal"</code> and three grounds.</li><li>ITU-R P.2040-4 (09/2025) Table 3, with several frequency bands per class up to 450 GHz: names with the prefix <code>"itu-"</code>, e.g. <code>"itu-glass"</code>, <code>"itu-ceiling-board"</code>, <code>"itu-chipboard"</code>, <code>"itu-plywood"</code>, <code>"itu-marble"</code>, <code>"itu-vinyl-tile"</code>, <code>"itu-carpet-tile"</code>, <code>"itu-asphalt-concrete"</code>, <code>"itu-clear-acrylic"</code> (see <a href="#itu_materials"><code>itu_materials</code></a>). At a given frequency the band whose range contains it is used; where ranges overlap, the one centred closest (in log frequency) wins; outside every range the closest band is extrapolated with a warning (P.2040 notes that the ranges are indicative, except for the grounds).</li></ul>
+<p>Walls of finite thickness and multilayer structures (e.g. double glazing): <a href="#slab_coefficients"><code>slab_coefficients</code></a> gives TE/TM reflection and transmission coefficients of any stack of layers at any angle (ITU-R P.2040 Sec. 2.2.2 and the ABCD formulation of its Attachment 1), and <code>Material.layers</code> describes a stack.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Material"><code>Material</code></a></td><td>class · A material class: eps_r = a f^b, sigma = c f^d (f in GHz).</td></tr>
+<tr><td><a href="#itu_materials"><code>itu_materials</code></a></td><td>The ITU-R P.2040-4 Table 3 classes (name -&gt; Material).</td></tr>
+<tr><td><a href="#slab_coefficients"><code>slab_coefficients</code></a></td><td>Reflection and transmission of a stack of homogeneous layers in free space.</td></tr>
+<tr><td><a href="#layered_material"><code>layered_material</code></a></td><td>A wall made of layers, e.g. double glazing layered_material("double-glazing", [("itu-glass", 0.006), ("vacuum", 0.012), ("itu-glass", 0.006)]). Half-space uses (diffraction, ground) take the first layer's properties.</td></tr>
+<tr><td><a href="#get_material"><code>get_material</code></a></td><td>Look up a material by name (case-insensitive, spaces or underscores allowed) or pass a Material through.</td></tr>
+<tr><td><a href="#register_material"><code>register_material</code></a></td><td>Add a user-defined material class (e.g. from measurements).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Material" class="api-h"><span class="k">class</span>Material</h2>
+<div class="api-sig"><b>Material</b>(
+    name: str,
+    a: float,
+    b: float,
+    c: float,
+    d: float,
+    f_range_ghz: tuple = (0.001, 1000.0),
+    thickness: float = 0.2,
+    permeability: float = 1.0,
+    bands: tuple = (),
+    layers: tuple = (),
+    source: str = '',
+    absorber: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L37">source</a></p>
+<p>A material class: <code>eps_r = a f^b</code>, <code>sigma = c f^d</code> (f in GHz).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Material.relative_permittivity">relative_permittivity</h3>
+<div class="api-sig"><b>relative_permittivity</b>(fc: float) -&gt; float</div>
+
+<h3 class="api-m" id="Material.conductivity">conductivity</h3>
+<div class="api-sig"><b>conductivity</b>(fc: float) -&gt; float</div>
+
+<h3 class="api-m" id="Material.permittivity">permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(fc: float, warn: bool = True) -&gt; complex</div>
+<p>Complex relative permittivity at <code>fc</code> [Hz].</p>
+<h3 class="api-m" id="Material.transmission_loss_db">transmission_loss_db</h3>
+<div class="api-sig"><b>transmission_loss_db</b>(
+    fc: float,
+    thickness: float | None = None,
+    incidence_deg: float = 0.0
+) -&gt; float</div>
+<p>Loss (dB) of a plane wave passing a homogeneous slab of this material (or its <code>layers</code>), multiple internal reflections included (ITU-R P.2040 Sec. 2.2.2 / 3.4). At oblique <code>incidence_deg</code> the TE and TM powers are averaged.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="itu_materials" class="api-h"><span class="k">def</span>itu_materials</h2>
+<div class="api-sig"><b>itu_materials</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L161">source</a></p>
+<p>The ITU-R P.2040-4 Table 3 classes (name -&gt; <a href="#Material"><code>Material</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="slab_coefficients" class="api-h"><span class="k">def</span>slab_coefficients</h2>
+<div class="api-sig"><b>slab_coefficients</b>(layers, fc: float, cos_i)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L173">source</a></p>
+<p>Reflection and transmission of a stack of homogeneous layers in free space.</p>
+<p><code>layers</code> is a <a href="#Material"><code>Material</code></a> (one slab of <code>Material.thickness</code>, or its <code>layers</code>) or a list of <code>(material or complex permittivity, thickness m)</code>. <code>cos_i</code> is the cosine of the incidence angle (array). Returns <code>(R_TE, R_TM, T_TE, T_TM)</code> with the Fresnel sign convention of ITU-R P.2040 eq. (31)-(32) (half-space limits equal <a href="{{docs}}api/propagon.ai.diff/#fresnel"><code>fresnel</code></a> there), computed with the characteristic (ABCD) matrices of the layers (P.2040 Sec. 2.2.2 and Attachment 1; transmission referenced to the two faces of the stack).</p>
+</div>
+<div class="api-obj">
+<h2 id="layered_material" class="api-h"><span class="k">def</span>layered_material</h2>
+<div class="api-sig"><b>layered_material</b>(name: str, layers, register: bool = True) -&gt; Material</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L214">source</a></p>
+<p>A wall made of layers, e.g. double glazing <code>layered_material("double-glazing", [("itu-glass", 0.006), ("vacuum", 0.012), ("itu-glass", 0.006)])</code>. Half-space uses (diffraction, ground) take the first layer's properties.</p>
+</div>
+<div class="api-obj">
+<h2 id="get_material" class="api-h"><span class="k">def</span>get_material</h2>
+<div class="api-sig"><b>get_material</b>(m) -&gt; Material</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L228">source</a></p>
+<p>Look up a material by name (case-insensitive, spaces or underscores allowed) or pass a <a href="#Material"><code>Material</code></a> through.</p>
+</div>
+<div class="api-obj">
+<h2 id="register_material" class="api-h"><span class="k">def</span>register_material</h2>
+<div class="api-sig"><b>register_material</b>(material: Material)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L239">source</a></p>
+<p>Add a user-defined material class (e.g. from measurements).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="EPS0"><td><code>EPS0</code></td><td><code>8.854187817e-12</code></td></tr>
+<tr id="MATERIALS"><td><code>MATERIALS</code></td><td><code>{m.name: m for m in (Material('vacuum', 1.0, 0.0, 0.0, 0.0, (0.001, 1000.0)), Material(...</code></td></tr>
+<tr id="ITU_THICKNESS"><td><code>ITU_THICKNESS</code></td><td><code>{'itu-glass': 0.01, 'itu-clear-acrylic': 0.01, 'itu-plasterboard': 0.0125, 'itu-ceiling...</code></td></tr>
+<tr id="ITU_MATERIALS"><td><code>ITU_MATERIALS</code></td><td><code>_load_itu()</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

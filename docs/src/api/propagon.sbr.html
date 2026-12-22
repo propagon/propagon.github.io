@@ -1,0 +1,36 @@
+<p class="crumb-mod"><code>from propagon import sbr</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/sbr.py">propagon/sbr.py</a></p>
+<p>Shoot-and-bounce radio maps (2.13.1).</p>
+<p><a href="{{docs}}api/propagon.radiomap/#radio_map"><code>propagon.radiomap.radio_map</code></a> traces exact paths from every transmitter to every map point (the image method), which gives noise-free values but costs one trace per point. <code>radio_map(..., method="sbr")</code> instead shoots <code>samples</code> rays from each transmitter, follows them through reflections and wall crossings and adds the power of every ray that crosses the map surface into the cell it crosses: a Monte Carlo estimate of the mean path gain over each cell, as in NVIDIA Sionna RT's <code>RadioMapSolver</code>. The run time no longer grows with the number of cells.</p>
+<p class="api-sec">Estimator</p>
+<p>Rays leave the transmitter on a Fibonacci sphere (<code>samples</code> directions, each carrying the solid angle <code>4 pi / samples</code>). A ray carries its field vector, starting from the transmit pattern (precoder included) in its direction, and changes it at every reflection (TE and TM Fresnel or slab coefficients, the roughness and scattering losses of the ray tracer) and wall crossing (thin-slab transmission). A ray that crosses a cell of area <code>A</code> at angle <code>theta</code> to the cell normal adds</p>
+<blockquote><p>lambda^2 / (4 pi) * |E|^2 / (samples * |cos theta| * A)</p></blockquote>
+<p>to the cell's path gain: the power density of the ray tube averaged over the cell, times the effective area of an isotropic antenna. Paths that diffract or scatter diffusely are not shot (use the exact <code>method="paths"</code> for those).</p>
+<p class="api-sec">Speed</p>
+<p>With <a href="https://numba.pydata.org">numba</a> installed (<code>pip install propagon[fast]</code>) the rays run in a compiled kernel on all CPU cores; without it the same algorithm runs as NumPy array code on the ray tracer's BVH (slower, but it works everywhere, also in the browser).</p>
+<p>Surfaces: planar grids (<a href="{{docs}}api/propagon.radiomap/#plane"><code>plane</code></a>, flat <a href="{{docs}}api/propagon.radiomap/#ground"><code>ground</code></a>) and triangle meshes (<a href="{{docs}}api/propagon.radiomap/#mesh"><code>mesh</code></a>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#sbr_gains"><code>sbr_gains</code></a></td><td>Mean path gain (B, M) of one site on surface by shoot and bounce (see the module notes). engine: "numba", "numpy" or "auto" (numba when installed).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="sbr_gains" class="api-h"><span class="k">def</span>sbr_gains</h2>
+<div class="api-sig"><b>sbr_gains</b>(
+    tracer,
+    site,
+    surface,
+    fc,
+    precoders=None,
+    rx_antenna=None,
+    samples: int = 2000000,
+    engine: str = 'auto'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sbr.py#L526">source</a></p>
+<p>Mean path gain <code>(B, M)</code> of one site on <code>surface</code> by shoot and bounce (see the module notes). <code>engine</code>: <code>"numba"</code>, <code>"numpy"</code> or <code>"auto"</code> (numba when installed).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="GOLDEN"><td><code>GOLDEN</code></td><td><code>math.pi * (3.0 - math.sqrt(5.0))</code></td></tr>
+<tr id="N_COS"><td><code>N_COS</code></td><td><code>2049</code></td></tr>
+<tr id="D_ANG"><td><code>D_ANG</code></td><td><code>1.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

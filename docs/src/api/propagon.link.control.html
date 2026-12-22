@@ -1,0 +1,76 @@
+<p class="crumb-mod"><code>from propagon.link import control</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py">propagon/link/control.py</a></p>
+<p>Channel coding of control information: DCI and UCI, 3GPP TS 38.212 Clauses 5.3.3, 6.3.1, 7.3.</p>
+<ul><li><a href="#dci_encode"><code>dci_encode</code></a> / <a href="#dci_decode"><code>dci_decode</code></a> - DCI: zero padding to 12 bits, CRC24C over 24 ones and the payload, RNTI scrambling of the last 16 CRC bits, polar code with input interleaving (n_max = 9), rate matching without coded-bit interleaving (Clauses 7.3.1 to 7.3.4);</li><li><a href="#uci_encode"><code>uci_encode</code></a> / <a href="#uci_decode"><code>uci_decode</code></a> - UCI on PUCCH: for 12 to 1706 bits CRC6 or CRC11, segmentation into two blocks for long payloads, polar code with PC bits for 18 to 25 bit blocks, triangular interleaver (Clauses 6.3.1.2 to 6.3.1.5); for 1 to 11 bits the repetition, simplex and (32, K) Reed-Muller block codes of Clause 5.3.3 with their "x"/"y" placeholders.</li></ul>
+<p>Decoding uses CRC-aided SCL for polar codes and maximum likelihood for the small block codes.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#dci_code"><code>dci_code</code></a></td><td>The polar code of a DCI payload of A bits sent in E bits.</td></tr>
+<tr><td><a href="#dci_encode"><code>dci_encode</code></a></td><td>DCI payload a (..., A) -&gt; E rate-matched coded bits (Clause 7.3).</td></tr>
+<tr><td><a href="#dci_decode"><code>dci_decode</code></a></td><td>CA-SCL decoding of a DCI: LLRs (..., E) -&gt; (bits (..., A), crc_ok (...)).</td></tr>
+<tr><td><a href="#uci_layout"><code>uci_layout</code></a></td><td>Segmentation, CRC and polar parameters of a UCI payload of A &gt;= 12 bits (6.3.1.2-4).</td></tr>
+<tr><td><a href="#small_block_pattern"><code>small_block_pattern</code></a></td><td>Codeword-bit pattern of 1 to 11 bit UCI (Tables 5.3.3.1-1, 5.3.3.2-1, Clause 5.3.3.3).</td></tr>
+<tr><td><a href="#resolve_placeholders"><code>resolve_placeholders</code></a></td><td>Scrambling of TS 38.211 6.3.2.5.1 / 6.3.2.6.1 applied to coded bits with placeholders.</td></tr>
+<tr><td><a href="#uci_encode"><code>uci_encode</code></a></td><td>UCI payload a (..., A) -&gt; E coded bits for PUCCH (Clause 6.3.1).</td></tr>
+<tr><td><a href="#uci_decode"><code>uci_decode</code></a></td><td>Decode UCI LLRs (..., E) -&gt; (bits (..., A), crc_ok (...)).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="dci_code" class="api-h"><span class="k">def</span>dci_code</h2>
+<div class="api-sig"><b>dci_code</b>(A: int, E: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L39">source</a></p>
+<p>The polar code of a DCI payload of <code>A</code> bits sent in <code>E</code> bits.</p>
+</div>
+<div class="api-obj">
+<h2 id="dci_encode" class="api-h"><span class="k">def</span>dci_encode</h2>
+<div class="api-sig"><b>dci_encode</b>(bits, E: int, rnti: int = 0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L44">source</a></p>
+<p>DCI payload <code>a</code> (..., A) -&gt; <code>E</code> rate-matched coded bits (Clause 7.3).</p>
+</div>
+<div class="api-obj">
+<h2 id="dci_decode" class="api-h"><span class="k">def</span>dci_decode</h2>
+<div class="api-sig"><b>dci_decode</b>(llr, A: int, rnti: int = 0, list_size: int = 8, exact: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L58">source</a></p>
+<p>CA-SCL decoding of a DCI: LLRs (..., E) -&gt; <code>(bits (..., A), crc_ok (...))</code>.</p>
+<p>The CRC check includes the RNTI, so a DCI for another RNTI fails it (blind detection).</p>
+</div>
+<div class="api-obj">
+<h2 id="uci_layout" class="api-h"><span class="k">def</span>uci_layout</h2>
+<div class="api-sig"><b>uci_layout</b>(A: int, E: int) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L78">source</a></p>
+<p>Segmentation, CRC and polar parameters of a UCI payload of <code>A &gt;= 12</code> bits (6.3.1.2-4).</p>
+</div>
+<div class="api-obj">
+<h2 id="small_block_pattern" class="api-h"><span class="k">def</span>small_block_pattern</h2>
+<div class="api-sig"><b>small_block_pattern</b>(A: int, Qm: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L119">source</a></p>
+<p>Codeword-bit pattern of 1 to 11 bit UCI (Tables 5.3.3.1-1, 5.3.3.2-1, Clause 5.3.3.3).</p>
+<p>Returns <code>(pattern, codebook)</code>: <code>pattern</code> lists for each coded bit <code>d_i</code> the index of the codeword bit it carries, or <code>X</code> / <code>Y</code> for the placeholders; <code>codebook</code> (2^A x n) holds the codeword bits of every message (message bit 0 is the MSB of the row index).</p>
+</div>
+<div class="api-obj">
+<h2 id="resolve_placeholders" class="api-h"><span class="k">def</span>resolve_placeholders</h2>
+<div class="api-sig"><b>resolve_placeholders</b>(f, pattern_codes, scrambling=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L148">source</a></p>
+<p>Scrambling of TS 38.211 6.3.2.5.1 / 6.3.2.6.1 applied to coded bits with placeholders.</p>
+<p><code>x</code> becomes 1, <code>y</code> repeats the previous scrambled bit, other bits are added to the scrambling sequence (zeros when <code>scrambling</code> is None).</p>
+</div>
+<div class="api-obj">
+<h2 id="uci_encode" class="api-h"><span class="k">def</span>uci_encode</h2>
+<div class="api-sig"><b>uci_encode</b>(bits, E: int, Qm: int = 2, scrambling=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L165">source</a></p>
+<p>UCI payload <code>a</code> (..., A) -&gt; <code>E</code> coded bits for PUCCH (Clause 6.3.1).</p>
+<p>Payloads of 12 bits or more use polar codes; 1 to 11 bits use the small block codes, whose placeholders are resolved with <code>scrambling</code> (zeros by default; for polar-coded UCI the scrambling of TS 38.211 is applied outside).</p>
+</div>
+<div class="api-obj">
+<h2 id="uci_decode" class="api-h"><span class="k">def</span>uci_decode</h2>
+<div class="api-sig"><b>uci_decode</b>(
+    llr,
+    A: int,
+    Qm: int = 2,
+    scrambling=None,
+    list_size: int = 8,
+    exact: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/control.py#L185">source</a></p>
+<p>Decode UCI LLRs (..., E) -&gt; <code>(bits (..., A), crc_ok (...))</code>.</p>
+<p>Small block codes are decoded by maximum likelihood (they have no CRC: <code>crc_ok</code> is True).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

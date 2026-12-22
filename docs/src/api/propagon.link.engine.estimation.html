@@ -1,0 +1,54 @@
+<p class="crumb-mod"><code>from propagon.link.engine import estimation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py">propagon/link/engine/estimation.py</a></p>
+<p>Pilot-based channel estimation on tensors: least squares at the pilots, then nearest, linear or LMMSE interpolation over frequency and nearest, linear, averaged or LMMSE over time.</p>
+<p>A pilot pattern is a set of (subcarrier, symbol) positions per transmit stream with known symbols, the other streams silent there (as for DM-RS ports in different CDM groups, or any custom 6G pilot grid). <a href="#ls_estimate"><code>ls_estimate</code></a> divides out the pilots; <a href="#interpolate"><code>interpolate</code></a> fills the grid from them with fixed interpolation matrices, so the whole estimator is a few batched matrix products, differentiable in the received grid. <a href="{{docs}}api/propagon.link.pilots/#PilotPattern"><code>PilotPattern</code></a> holds a pattern; NR DM-RS estimation with CDM despreading stays in <a href="{{docs}}api/propagon.link.estimation/#estimate_channel"><code>propagon.link.estimate_channel</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LSEstimator"><code>LSEstimator</code></a></td><td>class · Block form: received grid (..., n_rx, n_sc, n_symbols) -&gt; channel estimate.</td></tr>
+<tr><td><a href="#ls_estimate"><code>ls_estimate</code></a></td><td>Least-squares estimates at the pilots: list over streams of (..., n_rx, n_s, n_k).</td></tr>
+<tr><td><a href="#interpolate"><code>interpolate</code></a></td><td>Full-grid estimate (..., n_symbols, n_sc, n_rx, n_streams) from ls_estimate.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LSEstimator" class="api-h"><span class="k">class</span>LSEstimator</h2>
+<div class="api-sig"><b>LSEstimator</b>(
+    pattern: PilotPattern,
+    frequency: str = 'linear',
+    delay_spread=None,
+    scs=None,
+    n0=0.0,
+    time: str = 'linear',
+    freq_cov=None,
+    time_cov=None
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L95">source</a></p>
+<p>Block form: received grid <code>(..., n_rx, n_sc, n_symbols)</code> -&gt; channel estimate.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LSEstimator.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(y)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ls_estimate" class="api-h"><span class="k">def</span>ls_estimate</h2>
+<div class="api-sig"><b>ls_estimate</b>(y, pattern: PilotPattern)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L21">source</a></p>
+<p>Least-squares estimates at the pilots: list over streams of <code>(..., n_rx, n_s, n_k)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="interpolate" class="api-h"><span class="k">def</span>interpolate</h2>
+<div class="api-sig"><b>interpolate</b>(
+    h_ls,
+    pattern: PilotPattern,
+    frequency: str = 'linear',
+    delay_spread: float | None = None,
+    scs: float | None = None,
+    n0: float = 0.0,
+    time: str = 'linear',
+    freq_cov=None,
+    time_cov=None,
+    edges: str = 'hold'
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/estimation.py#L34">source</a></p>
+<p>Full-grid estimate <code>(..., n_symbols, n_sc, n_rx, n_streams)</code> from <a href="#ls_estimate"><code>ls_estimate</code></a>.</p>
+<p><code>frequency</code>: <code>"nearest"</code>, <code>"linear"</code> (edges held) or <code>"lmmse"</code> (Wiener filter with <code>freq_cov</code> (n_sc, n_sc), or the exponential profile of <code>delay_spread</code> in s at <code>scs</code> Hz, and the noise variance <code>n0</code>).  <code>time</code>: <code>"nearest"</code>, <code>"linear"</code>, <code>"average"</code> (mean of the pilot symbols) or <code>"lmmse"</code> (needs <code>time_cov</code>).  <code>edges</code>: linear interpolation holds (<code>"hold"</code>) or extrapolates (<code>"extrapolate"</code>) beyond the pilots.  Fixed matrices, so the estimator is a few batched products, differentiable in the received grid.  With <code>"lmmse"</code> on both axes and equal pilot powers it equals <a href="{{docs}}api/propagon.link.pilots/#interpolate"><code>propagon.link.pilots.interpolate</code></a> (<code>method="lmmse"</code>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

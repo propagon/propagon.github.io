@@ -78,12 +78,21 @@ class Scenario:
     cluster_range: dict = {}  # Table 7.6.15-1 (number-of-clusters variability)
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
+        """LOS probability for outdoor 2D distances ``d2d_out`` (m) and UT heights ``h_ut`` (m)
+        (TR 38.901 Table 7.4.2-1); some scenarios also use the BS height ``h_bs``."""
         raise NotImplementedError
 
     def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None):
+        """Path loss and shadow-fading standard deviation, both in dB (TR 38.901 Table 7.4.1-1).
+
+        ``d2d`` and ``d3d`` are the 2D and 3D distances (m), ``h_bs`` and ``h_ut`` the
+        antenna heights (m), ``fc`` the carrier in GHz and ``los`` the LOS state (True or
+        False). Returns ``(pl_db, sigma_sf_db)``."""
         raise NotImplementedError
 
     def params(self, state, fc, d2d, h_ut, h_bs) -> LinkParams:
+        """The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state
+        ``"LOS"``, ``"NLOS"`` or ``"O2I"`` and the carrier ``fc`` in GHz."""
         raise NotImplementedError
 
     def __repr__(self):
@@ -604,7 +613,7 @@ class InF(Scenario):
         k = -self.d_clutter / np.log(1 - self.r)
         hb = self.h_bs_default if h_bs is None else h_bs
         if self.variant in ("SH", "DH") and np.all(np.asarray(hb) > self.h_c):
-            k = k * (self.h_c - np.asarray(h_ut, dtype=float)) / (hb - np.asarray(h_ut, dtype=float))
+            k = k * (hb - np.asarray(h_ut, dtype=float)) / (self.h_c - np.asarray(h_ut, dtype=float))   # Table 7.4.2-1
         # a "BS" below the clutter (e.g. the UE end of a UE-UE link, TR 38.858)
         # takes the low-BS (SL/DL) form, the high-BS one being undefined there
         return np.exp(-d / k)

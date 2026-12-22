@@ -1,0 +1,60 @@
+<p class="lead-s">Calibrating a digital twin with measurements on the Chicago block.</p>
+<p>Synthetic "measurements" come from a twin whose glass and concrete differ from the library values and whose logged receiver positions carry GPS errors. The calibration first corrects the positions (PDP alignment), then fits the materials (path gain at all locations).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 79 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
+</div>
+<h2 id="release">What v1.14 added</h2>
+<ul><li>New <code>propagon.measurement</code>: <code>Measurement</code> (logged TX/RX positions, omnidirectional PDP as multipath components, path gain), <code>measurement_from_paths</code> (synthetic measurements with power noise and position errors), <code>pdp_loss</code> (delay alignment by strongest peak or cross-correlation, then peak matching with early paths weighted more, a peak-count term and a PDP-shape term).</li><li><code>calibrate_location(tracer, meas, which="rx"|"tx"|"both", d_max=)</code>: corrects GPS position errors by aligning simulated and measured PDPs with a coarse grid, a fine grid and a bounded Powell search, alternating TX and RX (after Ying et al. 2025, multi-stage location optimisation through PDP alignment).</li><li><code>calibrate_materials(tracer, measurements, materials, fit="eps"|"sigma"|"both")</code>: scales the permittivity and/or conductivity fits of scene materials (all frequency bands) to minimise the path-gain RMSE (optionally plus the PDP loss) over all measurements; bounded Powell in log space.</li><li><code>measurement.powell</code>: bounded Powell conjugate-direction search with golden-section line searches (no SciPy needed).</li><li>Checks (<code>tests/test_measurement.py</code>): PDP loss zero for identical and time-shifted PDPs; Powell finds a quadratic's minimum and stops on the boundary; a 3.6 m receiver position error is corrected to below 0.3 m; a 2.5x concrete permittivity is recovered within 5 %.</li><li>Example 24 (GPS errors and concrete permittivity on the Chicago block: errors of 1.7-4.5 m corrected to 0-0.7 m, permittivity scale 1.75 for a true 1.8).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg
+from propagon.measurement import _scaled</code></pre>
+<h2 id="step-2">2. A digital twin of the Chicago block</h2>
+<pre><code class="language-python">data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
+
+
+def twin():
+    return pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)</code></pre>
+<h2 id="step-3">3. Measurements from a twin with a different concrete (standing in for a real drive test)</h2>
+<pre><code class="language-python">truth = twin()
+for k, m in enumerate(truth.materials):
+    if m.name == "concrete":
+        truth.materials[k] = _scaled(m, 1.8, 1.0)                 # the real walls
+rng = np.random.default_rng(4)
+tx = np.array([12.0, -20.0, 10.0])
+rx = np.array([[40.0, 60.0, 1.5], [60.0, 40.0, 1.5], [40.0, -60.0, 1.5]])
+P = pg.RayTracer(truth, max_depth=2, diffraction=True, n_rays=3000).trace(tx, rx, 6.75e9)
+gps = rx + np.c_[rng.normal(0, 2.5, (len(rx), 2)), np.zeros(len(rx))]
+meas = [pg.measurement_from_paths(P, i, noise_db=0.0, rx=gps[i], rng=rng) for i in range(len(rx))]</code></pre>
+<h2 id="step-4">4. Fit the material to the measurements</h2>
+<pre><code class="language-python">scene = twin()
+rt = pg.RayTracer(scene, max_depth=2, diffraction=True, n_rays=3000)
+for i, m in enumerate(meas):
+    # time-synchronised sounder: absolute delays are kept (align="none")
+    r = pg.calibrate_location(rt, m, "rx", d_max=6.0, coarse=1.5, loss_kw=dict(align="none"))
+    print(f"RX {i}: GPS error {np.linalg.norm(gps[i] - rx[i]):.1f} m -&gt; {np.linalg.norm(r.rx - rx[i]):.1f} m, "
+          f"PDP loss {r.loss_before:.2f} -&gt; {r.loss_after:.2f} ({r.n_traces} traces)")
+    m.rx = r.rx
+res = pg.calibrate_materials(rt, meas, ["concrete"], fit="eps")
+print("concrete permittivity scale:", round(res.scales["concrete"][0], 2), "(true 1.8)")
+print(f"path-gain RMSE {res.rmse_before:.2f} -&gt; {res.rmse_after:.2f} dB")</code></pre>
+<pre class="out">RX 0: GPS error 1.7 m -&gt; 0.2 m, PDP loss 0.27 -&gt; 0.00 (364 traces)
+RX 1: GPS error 4.5 m -&gt; 0.7 m, PDP loss 0.53 -&gt; 0.00 (258 traces)
+RX 2: GPS error 4.1 m -&gt; 0.0 m, PDP loss 0.69 -&gt; 0.01 (352 traces)
+concrete permittivity scale: 1.75 (true 1.8)
+path-gain RMSE 0.15 -&gt; 0.05 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}measurement-calibration/">Measurement calibration</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/24_measurement_calibration.py"><code>examples/24_measurement_calibration.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-14.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#from_geojson"><code>pg.from_geojson</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.measurement/#measurement_from_paths"><code>pg.measurement_from_paths</code></a> <a href="{{docs}}api/propagon.measurement/#calibrate_location"><code>pg.calibrate_location</code></a> <a href="{{docs}}api/propagon.measurement/#calibrate_materials"><code>pg.calibrate_materials</code></a></p>

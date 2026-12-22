@@ -1,0 +1,168 @@
+<p class="lead-s">Iterative receivers: EP, MMSE-PIC, IDD, pilot interpolation, superimposed pilots.</p>
+<p>1. Uncoded 4 x 8 MIMO with 16-QAM: bit error rate of LMMSE, expectation propagation (EP), K-best and ML; 2. MMSE-PIC: how much a prior on the bits helps, and self-iterations; 3. iterative detection and decoding (IDD): 4 users, 16 receive antennas, 16-QAM, rate 1/2 5G LDPC, block error rate of LMMSE, EP and IDD with 2 and 3 detector passes; 4. pilot interpolation on a TDL-C channel: nearest, linear, time-averaged and LMMSE, with and without the antennas (space-frequency LMMSE); 5. superimposed pilots against two pilot symbols, classical receivers, same data rate; 6. (needs PyTorch, <code>--train</code>) a short training run of superimposed pilots with a learned power map and a neural receiver.</p>
+<p>python examples/link/18_iterative.py # two to three minutes on a laptop CPU</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon[torch]</code></pre>
+<p>The code below ran in 3 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>
+</div>
+<h2 id="release">What Link 3.3 added</h2>
+<ul><li><code>iterative</code>: <code>ep_detect</code> (expectation propagation on the real-valued model, damped, QAM, <code>prior_var</code>), <code>mmse_pic_detect</code> (soft-input soft-output MMSE with parallel interference cancellation, Sherman-Morrison filters, extrinsic output, self-iterations), <code>ml_detect</code> with bit priors, <code>symbol_logits</code>, <code>soft_symbols</code>, <code>logits_to_llr</code>; <code>LDPCBlock</code> / <code>ldpc_block</code> (one rate-matched 5G LDPC code block with a layered soft-in soft-out decoder that returns its check messages) and <code>idd_receive</code> (LMMSE or EP first, then MMSE-PIC with a-posteriori or extrinsic feedback, non-resetting decoder by default).</li><li><code>pilots</code>: <code>PilotPattern</code> for any grid (moved from the engine), <code>ls_estimate</code>, <code>interpolate</code> (nearest, linear with held or extrapolated edges, time averaging, LMMSE: frequency, joint space-frequency and time Wiener filters with the unbias rescale between passes), TDL, Jakes, exponential and spatial covariances, <code>superimpose</code> and the classical <code>superimposed_receive</code>.</li><li>Engine: <code>ep_detect</code>, <code>mmse_pic_detect</code>, <code>ml_detect</code>, <code>ldpc_siso</code>, <code>idd_receive</code>, <code>EPDetector</code>, <code>MMSEPICDetector</code>, <code>IDDReceiver</code> (trainable feedback and state scales); <code>interpolate</code> / <code>LSEstimator</code> gain LMMSE frequency and time interpolation; <code>engine.superimposed</code> (trainable superimposed-pilot power map, CNN receiver, training loop, <code>tools/train_superimposed.py</code> -&gt; <code>docs/link-superimposed.json</code>). Equal to NumPy.</li><li>Checked against Sionna 2.2.1 (<code>tools/compare_sionna_iterative.py</code>, <code>docs/link-iterative-compare.json</code>): EP LLRs within 2e-6 (relative), MMSE-PIC within 5e-12, ML with priors within 3e-14, nearest/linear/time-averaged interpolation within 2e-15, TDL and time covariances within 4e-16, LMMSE channel estimation error identical; IDD with the same gain per pass (lower error rates with Propagon's layered decoder); EP and MMSE-PIC 1.5x faster in the engine.</li><li>Fix: K-best detection (NumPy and engine) gave a zero LLR to bits that every surviving path agreed on, so their hard decisions were random (error floor about 5e-3 with 16 paths); a missing counter-hypothesis now gets an LLR of at least 20.</li><li>Example <code>examples/link/18_iterative.py</code>; tests <code>tests/test_link_iterative.py</code>, <code>tests/test_link_iterative_engine.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import sys
+import time
+
+import numpy as np
+
+import propagon.link as L
+from propagon.link import iterative as IT, pilots as P
+from propagon.link.modulation import modulate
+from propagon.link.neural import tdl_grid</code></pre>
+<h2 id="step-2">2. Step 1</h2>
+<pre><code class="language-python">rng = np.random.default_rng(3)
+
+
+def mimo(n, R, U, scheme, n0):
+    pts, lab = IT.points(scheme)
+    idx = rng.integers(0, len(pts), (n, U))
+    H = (rng.standard_normal((n, R, U)) + 1j * rng.standard_normal((n, R, U))) / np.sqrt(2)
+    y = np.einsum("nru,nu-&gt;nr", H, pts[idx]) + np.sqrt(n0 / 2) * (rng.standard_normal((n, R)) + 1j * rng.standard_normal((n, R)))
+    return y, H, lab[idx]</code></pre>
+<h2 id="step-3">3. Uncoded 4 x 8 MIMO, 16-QAM, 20,000 vectors</h2>
+<pre><code class="language-python">print("1. Uncoded 4 x 8 MIMO, 16-QAM, 20,000 vectors")
+for snr in (10.0, 14.0):
+    n0 = 10 ** (-snr / 10)
+    y, H, bits = mimo(20000, 8, 4, "16qam", n0)
+    ber = lambda llr: np.mean((llr &lt; 0) != bits)
+    row = {"LMMSE": L.detect(y, H, n0, "16qam", "mmse"), "EP": L.ep_detect(y, H, n0, "16qam"),
+           "K-best 32": L.detect(y, H, n0, "16qam", "kbest", k=32)}
+    row["ML"] = L.detect(y[:4000], H[:4000], n0, "16qam", "ml")
+    print(f"   SNR {snr:4.1f} dB: " + ", ".join(f"{k} {np.mean((v &lt; 0) != bits[:len(v)]):.2e}" for k, v in row.items()))</code></pre>
+<pre class="out">1. Uncoded 4 x 8 MIMO, 16-QAM, 20,000 vectors
+   SNR 10.0 dB: LMMSE 3.62e-03, EP 6.56e-04, K-best 32 5.69e-04, ML 5.00e-04
+   SNR 14.0 dB: LMMSE 2.03e-04, EP 3.13e-06, K-best 32 3.13e-06, ML 1.56e-05</pre>
+<h2 id="step-4">4. MMSE-PIC, 4 x 4, 16-QAM at 12 dB</h2>
+<pre><code class="language-python">print("2. MMSE-PIC, 4 x 4, 16-QAM at 12 dB")
+n0 = 10 ** (-1.2)
+y, H, bits = mimo(20000, 4, 4, "16qam", n0)
+ber = lambda llr: np.mean((llr &lt; 0) != bits)
+print(f"   no prior (= LMMSE) {ber(L.mmse_pic_detect(y, H, n0, '16qam')):.2e}, "
+      f"3 self-iterations {ber(L.mmse_pic_detect(y, H, n0, '16qam', n_iter=3)):.2e}")
+for strength in (1.0, 2.0, 4.0):
+    prior = (1 - 2 * bits) * strength + rng.normal(0, np.sqrt(2 * strength), bits.shape)
+    print(f"   prior LLRs of mean {strength:.0f}: {ber(L.mmse_pic_detect(y, H, n0, '16qam', prior)):.2e}")</code></pre>
+<pre class="out">2. MMSE-PIC, 4 x 4, 16-QAM at 12 dB
+   no prior (= LMMSE) 6.21e-02, 3 self-iterations 3.57e-02
+   prior LLRs of mean 1: 5.30e-02
+   prior LLRs of mean 2: 4.34e-02
+   prior LLRs of mean 4: 2.67e-02</pre>
+<h2 id="step-5">5. IDD, 4 users x 16 antennas, 16-QAM, k = 1152, n = 2304, 192 blocks per point</h2>
+<pre><code class="language-python">print("3. IDD, 4 users x 16 antennas, 16-QAM, k = 1152, n = 2304, 192 blocks per point")
+code = L.ldpc_block(1152, 2304, 4)
+for eb in (-7.0, -6.0, -5.0):
+    n0 = 1 / (10 ** (eb / 10) * 4 * 0.5)
+    errs = {}
+    t0 = time.time()
+    for _ in range(3):
+        bits, x = IT.transmit_blocks(code, "16qam", 64, 4, rng)
+        H = IT.rayleigh_mimo(64, 576, 16, 4, rng)
+        y = np.einsum("bnru,bnu-&gt;bnr", H, x) + np.sqrt(n0 / 2) * (rng.standard_normal((64, 576, 16)) + 1j * rng.standard_normal((64, 576, 16)))
+        for name, kw in (("LMMSE", dict(n_idd=1)), ("EP", dict(n_idd=1, first="ep")), ("IDD 2", dict(n_idd=2)),
+                         ("IDD 3", dict(n_idd=3))):
+            bh, _ = L.idd_receive(y, H, n0, "16qam", code, **kw)
+            errs[name] = errs.get(name, 0) + int(np.any(bh != bits, -1).sum())
+    print(f"   Eb/N0 {eb:4.1f} dB: " + ", ".join(f"{k} {v / 768:.3f}" for k, v in errs.items()) + f"  ({time.time() - t0:.0f} s)")</code></pre>
+<pre class="out">3. IDD, 4 users x 16 antennas, 16-QAM, k = 1152, n = 2304, 192 blocks per point
+   Eb/N0 -7.0 dB: LMMSE 0.176, EP 0.155, IDD 2 0.053, IDD 3 0.036  (35 s)
+   Eb/N0 -6.0 dB: LMMSE 0.051, EP 0.047, IDD 2 0.010, IDD 3 0.009  (38 s)
+   Eb/N0 -5.0 dB: LMMSE 0.012, EP 0.009, IDD 2 0.001, IDD 3 0.001  (35 s)</pre>
+<h2 id="step-6">6. Pilot interpolation, TDL-C 300 ns, 30 km/h at 3.5 GHz, 4 PRB, 2 pilot symbols, 4 antennas</h2>
+<pre><code class="language-python">print("4. Pilot interpolation, TDL-C 300 ns, 30 km/h at 3.5 GHz, 4 PRB, 2 pilot symbols, 4 antennas")
+K, S, R = 48, 14, 4
+pp = P.PilotPattern.block(K, S, 1, 2, (2, 11), rng=0)
+Ts = 1 / 30e3 * (1 + 144 / 2048)
+fd = 30 / 3.6 * 3.5e9 / 299792458.0
+Rf = P.tdl_frequency_covariance("C", 300e-9, 30e3, K)
+Rt = P.time_covariance(fd, Ts, S)
+Rs = P.spatial_covariance(R, spread_deg=10.0)
+w, V = np.linalg.eigh(Rs)
+A = V @ np.diag(np.sqrt(np.maximum(w, 0))) @ V.conj().T
+Htr = np.stack([tdl_grid("C", 300e-9, 30 / 3.6, 3.5e9, np.arange(S) * Ts, np.arange(K) * 30e3, R, rng=rng) for _ in range(32)])
+Htr = np.einsum("...r,sr-&gt;...s", Htr, A)                                 # antennas with correlation Rs
+for snr in (0.0, 10.0, 20.0):
+    n0 = 10 ** (-snr / 10)
+    Hg = np.transpose(Htr, (0, 3, 2, 1))
+    y = Hg * pp.pilot_grid()[0] + np.sqrt(n0 / 2) * (rng.standard_normal(Hg.shape) + 1j * rng.standard_normal(Hg.shape))
+    hl, el = P.ls_estimate(y, pp, n0)
+    nmse = lambda h: 10 * np.log10(np.sum(np.abs(h[..., 0] - Htr) ** 2) / np.sum(np.abs(Htr) ** 2))
+    out = {"nearest": P.interpolate(hl, pp, "nearest"), "linear": P.interpolate(hl, pp, "linear", edges="extrapolate"),
+           "time average": P.interpolate(hl, pp, "linear", time_avg=True, edges="extrapolate"),
+           "LMMSE": P.interpolate(hl, pp, "lmmse", el, freq_cov=Rf, time_cov=Rt),
+           "LMMSE + space": P.interpolate(hl, pp, "lmmse", el, freq_cov=Rf, time_cov=Rt, space_cov=Rs)}
+    print(f"   SNR {snr:4.1f} dB, NMSE dB: " + ", ".join(f"{k} {nmse(v):.1f}" for k, v in out.items()))</code></pre>
+<pre class="out">4. Pilot interpolation, TDL-C 300 ns, 30 km/h at 3.5 GHz, 4 PRB, 2 pilot symbols, 4 antennas
+   SNR  0.0 dB, NMSE dB: nearest 0.2, linear -1.3, time average -3.8, LMMSE -11.6, LMMSE + space -12.9
+   SNR 10.0 dB, NMSE dB: nearest -9.7, linear -11.3, time average -13.4, LMMSE -18.9, LMMSE + space -20.0
+   SNR 20.0 dB, NMSE dB: nearest -18.4, linear -21.3, time average -20.6, LMMSE -26.8, LMMSE + space -27.6</pre>
+<h2 id="step-7">7. Superimposed pilots vs 2 pilot symbols, QPSK, TDL-C 300 ns, 120 km/h, 2</h2>
+<p>Superimposed pilots vs 2 pilot symbols, QPSK, TDL-C 300 ns, 120 km/h, 2 antennas, same bits per slot</p>
+<pre><code class="language-python">print("5. Superimposed pilots vs 2 pilot symbols, QPSK, TDL-C 300 ns, 120 km/h, 2 antennas, same bits per slot")
+K, S, R = 72, 14, 2
+Ts = 1 / 30e3 * (1 + 144 / 2048)
+fd = 120 / 3.6 * 4e9 / 299792458.0
+Rf = P.tdl_frequency_covariance("C", 300e-9, 30e3, K)
+Rt = P.time_covariance(fd, Ts, S)
+xp = P.qpsk_pilots(K, S, rng=1)
+pp = P.PilotPattern(K, S, [np.arange(K)], [np.array([2, 11])], [xp[:, [2, 11]].T])
+dm = pp.data_mask()
+for snr in (5.0, 10.0, 15.0):
+    n0 = 10 ** (-snr / 10)
+    Hs = np.stack([np.transpose(tdl_grid("C", 300e-9, 120 / 3.6, 4e9, np.arange(S) * Ts, np.arange(K) * 30e3, R, rng=rng),
+                                (2, 1, 0)) for _ in range(32)])                     # (B, R, K, S)
+    w = np.sqrt(n0 / 2) * (rng.standard_normal(Hs.shape) + 1j * rng.standard_normal(Hs.shape))
+    # pilot symbols: 12 data symbols per subcarrier
+    bits = rng.integers(0, 2, (32, K, S, 2))
+    x = modulate(bits.reshape(-1), "qpsk").reshape(32, K, S)
+    x[:, ~dm] = xp[~dm]
+    y = Hs * x[:, None] + w
+    hl, el = P.ls_estimate(y, pp, n0)
+    Hh = np.transpose(P.interpolate(hl, pp, "lmmse", el, freq_cov=Rf, time_cov=Rt)[..., 0], (0, 3, 2, 1))
+    hn = np.sum(np.abs(Hh) ** 2, 1)
+    z = np.sum(np.conj(Hh) * y, 1) / hn
+    llr = IT.logits_to_llr(-np.abs(z[..., None] - IT.points("qpsk")[0]) ** 2 / (n0 / hn)[..., None], "qpsk")
+    ber_p = np.mean(((llr &lt; 0) != bits)[:, dm])
+    # superimposed: every symbol carries data, the same 12/14 of the energy goes to data
+    a = 2 / 14
+    xs = P.superimpose(modulate(bits.reshape(-1), "qpsk").reshape(32, K, S), xp, a)
+    ys = Hs * xs[:, None] + w
+    res = []
+    for it in (1, 3):
+        ls, _ = P.superimposed_receive(ys, xp, a, n0, "qpsk", Rf, Rt, n_iter=it)
+        res.append(np.mean((ls &lt; 0) != bits))
+    print(f"   SNR {snr:4.1f} dB: pilot symbols (12 data symbols) BER {ber_p:.2e}; superimposed (14 data symbols) "
+          f"BER {res[0]:.2e}, 3 rounds {res[1]:.2e}")</code></pre>
+<pre class="out">5. Superimposed pilots vs 2 pilot symbols, QPSK, TDL-C 300 ns, 120 km/h, 2 antennas, same bits per slot
+   SNR  5.0 dB: pilot symbols (12 data symbols) BER 3.89e-02; superimposed (14 data symbols) BER 6.80e-02, 3 rounds 6.34e-02
+   SNR 10.0 dB: pilot symbols (12 data symbols) BER 5.53e-03; superimposed (14 data symbols) BER 1.70e-02, 3 rounds 8.37e-03
+   SNR 15.0 dB: pilot symbols (12 data symbols) BER 1.16e-03; superimposed (14 data symbols) BER 9.22e-03, 3 rounds 2.08e-03</pre>
+<h2 id="step-8">8. Settings</h2>
+<pre><code class="language-python">if "--train" in sys.argv:
+    print("6. Superimposed pilots + neural receiver, 300 training steps (PyTorch)")
+    import torch
+    from propagon.link.engine.superimposed import SuperimposedSystem, train_superimposed
+    torch.set_num_threads(4)
+    s = SuperimposedSystem(n_rb=6, channels=32)
+    hist = train_superimposed(s, steps=300, batch=16, speeds_kmh=(0, 150), log_every=50)
+    print("   BMD rate during training: " + ", ".join(f"{k}: {r:.3f}" for k, r in hist))
+    print(f"   pilot share alpha: mean {float(s.pilots.alpha.mean()):.3f}")</code></pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-iterative/">Iterative receivers</a></li>
+<li>Try it in your browser: <a href="{{root}}link/#ir">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/18_iterative.py"><code>examples/link/18_iterative.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/link-3-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.iterative/#points"><code>IT.points</code></a> <a href="{{docs}}api/propagon.link.iterative/"><code>IT</code></a> <a href="{{docs}}api/propagon.link.detection/#detect"><code>L.detect</code></a> <a href="{{docs}}api/propagon.link/"><code>L</code></a> <a href="{{docs}}api/propagon.link.iterative/#ep_detect"><code>L.ep_detect</code></a> <a href="{{docs}}api/propagon.link.iterative/#mmse_pic_detect"><code>L.mmse_pic_detect</code></a> <a href="{{docs}}api/propagon.link.iterative/#ldpc_block"><code>L.ldpc_block</code></a> <a href="{{docs}}api/propagon.link.iterative/#transmit_blocks"><code>IT.transmit_blocks</code></a> <a href="{{docs}}api/propagon.link.iterative/#rayleigh_mimo"><code>IT.rayleigh_mimo</code></a> <a href="{{docs}}api/propagon.link.iterative/#idd_receive"><code>L.idd_receive</code></a> <a href="{{docs}}api/propagon.link.pilots/#PilotPattern.block"><code>P.PilotPattern.block</code></a> <a href="{{docs}}api/propagon.link.pilots/#PilotPattern"><code>P.PilotPattern</code></a> <a href="{{docs}}api/propagon.link.pilots/"><code>P</code></a> <a href="{{docs}}api/propagon.link.pilots/#tdl_frequency_covariance"><code>P.tdl_frequency_covariance</code></a> <a href="{{docs}}api/propagon.link.pilots/#time_covariance"><code>P.time_covariance</code></a> <a href="{{docs}}api/propagon.link.pilots/#spatial_covariance"><code>P.spatial_covariance</code></a> <a href="{{docs}}api/propagon.link.neural/#tdl_grid"><code>tdl_grid</code></a> <a href="{{docs}}api/propagon.link.pilots/#ls_estimate"><code>P.ls_estimate</code></a> <a href="{{docs}}api/propagon.link.pilots/#interpolate"><code>P.interpolate</code></a> <a href="{{docs}}api/propagon.link.pilots/#qpsk_pilots"><code>P.qpsk_pilots</code></a> <a href="{{docs}}api/propagon.link.modulation/#modulate"><code>modulate</code></a> <a href="{{docs}}api/propagon.link.iterative/#logits_to_llr"><code>IT.logits_to_llr</code></a> <a href="{{docs}}api/propagon.link.pilots/#superimpose"><code>P.superimpose</code></a> <a href="{{docs}}api/propagon.link.pilots/#superimposed_receive"><code>P.superimposed_receive</code></a> <a href="{{docs}}api/propagon.link.engine.superimposed/#SuperimposedSystem"><code>SuperimposedSystem</code></a> <a href="{{docs}}api/propagon.link.engine.superimposed/#train_superimposed"><code>train_superimposed</code></a></p>

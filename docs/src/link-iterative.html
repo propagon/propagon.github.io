@@ -1,0 +1,45 @@
+<p class="lead-s">Link 3.3 adds the receivers that pass soft information back and forth: expectation propagation (EP) and soft-input soft-output MMSE with parallel interference cancellation (MMSE-PIC) for MIMO detection, iterative detection and decoding (IDD) with a 5G LDPC decoder that keeps its state between passes, channel interpolation from any pilot grid (nearest, linear, time-averaged, LMMSE over frequency, time and antennas) and superimposed pilots that ride on top of the data. The first four views run live in your browser on the real <code>propagon.link</code> code; the trained superimposed pilots and the comparison with Sionna were computed with PyTorch. Choose what to see:
+      <ul>
+        <li><b>MIMO detectors:</b> 4 streams of 16-QAM into 4 or 8 antennas, uncoded bit error rate of LMMSE, MMSE-PIC, EP and K-best.</li>
+        <li><b>IDD:</b> 4 users, rate 1/2 LDPC, block error rate of one-shot LMMSE and EP against 2 and 3 detector-decoder passes.</li>
+        <li><b>Pilot interpolation:</b> estimation error of each interpolator on a TDL-C channel at the speed you pick, and where the errors sit on the grid.</li>
+        <li><b>Superimposed pilots:</b> pilots added to every data symbol against two pilot symbols per slot, with classical receivers, as achievable rate.</li>
+        <li><b>Learned superimposed pilots:</b> a pilot power map and a neural receiver trained together with the PyTorch engine.</li>
+        <li><b>Against Sionna:</b> the same inputs through Sionna PHY and Propagon.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon import link as L
+from propagon.link import iterative, pilots
+
+llr = L.ep_detect(y, H, n0, "16qam")                  # expectation propagation, y (n, n_rx), H (n, n_rx, n_streams)
+llr = L.mmse_pic_detect(y, H, n0, "16qam", prior=la) # soft-in soft-out MMSE-PIC, extrinsic LLRs
+llr = L.ml_detect(y, H, n0, "16qam", prior=la, method="exact")
+
+code = L.ldpc_block(1152, 2304, 4)                   # one rate-matched 5G LDPC block per stream
+bits, info = L.idd_receive(y, H, n0, "16qam", code, n_idd=3)   # LMMSE, then MMSE-PIC with decoder feedback
+llr_e, info, state = code.decode(llr_ch, 12, state=state)      # non-resetting soft-in soft-out decoder
+
+pp = L.PilotPattern.block(48, 14, 1, 2, (2, 11))     # pilots on any grid
+h_ls, err = pilots.ls_estimate(y_grid, pp, n0)
+Rf = L.tdl_frequency_covariance("C", 300e-9, 30e3, 48); Rt = L.time_covariance(100.0, 35.7e-6, 14)
+H_hat = pilots.interpolate(h_ls, pp, "lmmse", err, freq_cov=Rf, time_cov=Rt)   # or "nearest", "linear", time_avg=True
+
+x = L.superimpose(data, pilot_grid, 0.15)            # superimposed pilots
+llr, h = L.superimposed_receive(y_grid, pilot_grid, 0.15, n0, "qpsk", Rf, Rt, n_iter=3)</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>MIMO detection with priors.</strong> Expectation propagation on the real-valued model with damped moment matching; soft-input soft-output MMSE-PIC with self-iterations (one matrix inverse per resource element for all streams); ML with bit priors; conversions between bit LLRs, symbol logits and soft symbols.</li>
+  <li><strong>Iterative detection and decoding.</strong> A rate-matched 5G LDPC code block with a layered soft-in soft-out decoder that returns a-posteriori LLRs of the sent bits and its check messages, so the decoder carries on where it stopped (non-resetting IDD); LMMSE or EP first, then MMSE-PIC with a-posteriori or extrinsic feedback.</li>
+  <li><strong>Pilot interpolation.</strong> Pilot patterns for any grid; least squares with error variances; nearest-neighbour, linear (held or extrapolated edges) and time-averaged interpolation; LMMSE over frequency and time with the error variances carried through and a joint space-frequency filter over the antennas; TDL, Jakes and spatial covariances.</li>
+  <li><strong>Superimposed pilots.</strong> Pilots added to the data with any power map, a classical receiver with data-aided rounds, and in the PyTorch engine a trainable power map with a residual CNN receiver trained on the bit-metric decoding rate.</li>
+  <li><strong>Engine.</strong> EP, MMSE-PIC, ML with priors, IDD (with trainable feedback and state scales per pass) and every interpolator on tensors, equal to NumPy and differentiable.</li>
+  <li><strong>Against Sionna PHY 2.2.1.</strong> EP LLRs within 2e-6, MMSE-PIC within 5e-12, ML with priors within 3e-14; nearest, linear and time-averaged interpolation within 2e-15 and the same LMMSE estimation error; IDD gains the same per pass, with lower error rates from Propagon's layered decoder; EP and MMSE-PIC 1.5 times faster on the CPU in the engine. The <a href="../../link/#ir">demo</a> shows the full comparison (choose "Against Sionna").</li>
+  <li><strong>Checks.</strong> 16 tests: prior conversions, MMSE-PIC without prior equal to LMMSE, ML with priors against brute force, EP against LMMSE, the decoder state carrying over exactly, IDD against one-shot detection, each interpolator on known channels, LMMSE with its predicted error, the space-frequency filter, superimposed pilots end to end, and every engine block against NumPy with gradients.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#ir">EP, MMSE-PIC, IDD and better pilots</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/18_iterative.py"><code>examples/link/18_iterative.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.iterative/"><code>propagon.link.iterative</code></a>, <a href="../api/propagon.link.pilots/"><code>propagon.link.pilots</code></a>, <a href="../api/propagon.link.engine.iterative/"><code>propagon.link.engine.iterative</code></a>, <a href="../api/propagon.link.engine.superimposed/"><code>propagon.link.engine.superimposed</code></a></li>
+</ul>

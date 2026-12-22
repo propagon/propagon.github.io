@@ -1,0 +1,618 @@
+"""Build one tutorial page per Propagon release from the example scripts.
+
+    python3 tools/build_tutorials.py --src ../propagon          # pages from the stored outputs
+    python3 tools/build_tutorials.py --src ../propagon --run    # run scripts whose code changed
+    python3 tools/build_tutorials.py --src ../propagon --run --only v2-7
+    python3 tools/build_docs.py
+
+Every release of the channel model, of Propagon Link and of Propagon System has a tutorial
+(the TUTORIALS list below says which example script goes with which release). Each script of
+propagon/examples is split into steps at its comment headers ("# 1. ..."): the comment becomes
+the text of the step, the code below it the code, and what the code prints the output, so the
+output on the page is what the code really prints. With --run the scripts are executed step by
+step and their output is stored in data/tutorials/<id>.json with a hash of the script; scripts
+whose hash is unchanged are not run again. It writes:
+
+  docs/src/tutorials/<id>.html      the tutorial pages
+  docs/src/tutorials/index.html     not written: the list is on docs/src/tutorials-releases.html
+  docs/nav-tutorials.json           the sidebar groups, included by docs/nav.json
+  notebooks/tutorials/<id>.ipynb    the same steps as a Colab notebook
+
+What each release added comes from CHANGELOG.md, docs/link-changelog.md and
+docs/system-changelog.md of the simulator repository. Names the code uses (pg.RayTracer,
+L.sch_encode, ...) link to the API reference through docs/api-xref.json (tools/build_api.py).
+"""
+import argparse
+import ast
+import hashlib
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+OUT = DOCS / "src" / "tutorials"
+DATA = ROOT / "data" / "tutorials"
+NB = ROOT / "notebooks" / "tutorials"
+EX = "https://github.com/propagon/propagon/blob/main/"
+COLAB = "https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/"
+CHANGELOGS = {"core": ("CHANGELOG.md", "https://github.com/propagon/propagon/blob/main/CHANGELOG.md"),
+              "link": ("docs/link-changelog.md", "https://github.com/propagon/propagon/blob/main/docs/link-changelog.md"),
+              "system": ("docs/system-changelog.md", "https://github.com/propagon/propagon/blob/main/docs/system-changelog.md")}
+
+# (id, product line, release, title, scripts, docs page, live demo)
+TUTORIALS = [
+    ("v0-1", "core", "0.1", "Your first channel and the 3GPP calibration", ["examples/01_quickstart.py", "examples/02_calibration.py"], "quickstart", "demos/#pathloss"),
+    ("v0-2", "core", "0.2", "Indoor factory", ["examples/36_indoor_factory.py"], "indoor-factory", None),
+    ("v0-3", "core", "0.3", "Long drives, several carriers and a moving transmitter", ["examples/03_long_drive.py"], "segments", None),
+    ("v0-4", "core", "0.4", "Sub-THz channels and gaseous absorption", ["examples/04_subthz.py"], "sub-thz", None),
+    ("v0-5", "core", "0.5", "Reconfigurable intelligent surfaces", ["examples/05_ris.py"], "ris", None),
+    ("v0-6", "core", "0.6", "Near field and XL-MIMO", ["examples/06_xlmimo.py"], "near-field", None),
+    ("v0-7", "core", "0.7", "Release 19 and FR3 (7-24 GHz)", ["examples/07_fr3_sma.py"], "release-19", None),
+    ("v0-8", "core", "0.8", "Satellites and HAPS (TR 38.811)", ["examples/08_ntn.py"], "ntn", None),
+    ("v0-9", "core", "0.9", "Integrated sensing and communication", ["examples/09_isac.py"], "isac", None),
+    ("v1-0", "core", "1.0", "GPU backends", ["examples/10_gpu.py"], "gpu", None),
+    ("v1-1", "core", "1.1", "3D site maps", ["examples/11_site_map.py"], "site-maps", None),
+    ("v1-2", "core", "1.2", "Site maps anywhere on Earth", ["examples/12_world_maps.py"], "site-maps", None),
+    ("v1-3", "core", "1.3", "Parameter tables", ["examples/13_parameter_tables.py"], "parameter-tables", None),
+    ("v1-4", "core", "1.4", "Spatial consistency and path generation", ["examples/14_spatial_consistency.py"], "spatial-consistency", None),
+    ("v1-5", "core", "1.5", "Polarization, ground reflection and multi-frequency", ["examples/15_polarization_ground.py"], "ground-polarization", None),
+    ("v1-6", "core", "1.6", "Antenna toolbox", ["examples/16_antenna_toolbox.py"], "antenna-toolbox", None),
+    ("v1-7", "core", "1.7", "Tracks, layouts and channel tools", ["examples/17_tracks_layouts.py"], "layouts", None),
+    ("v1-8", "core", "1.8", "Link-level models and the scenario library", ["examples/18_link_level_scenarios.py"], "link-level-models", None),
+    ("v1-9", "core", "1.9", "Satellite orbits, meshes, analysis and calibrations", ["examples/19_satellites_meshes_calibration.py"], "orbits", None),
+    ("v1-10", "core", "1.10", "Ray tracer", ["examples/20_ray_tracing.py"], "ray-tracing", None),
+    ("v1-11", "core", "1.11", "Materials and terrain", ["examples/21_materials_terrain.py"], "terrain", None),
+    ("v1-12", "core", "1.12", "Coverage and site planning", ["examples/22_coverage_site_planning.py"], "coverage", None),
+    ("v1-13", "core", "1.13", "Hybrid channels", ["examples/23_hybrid_channels.py"], "hybrid", None),
+    ("v1-14", "core", "1.14", "Measurement calibration", ["examples/24_measurement_calibration.py"], "measurement-calibration", None),
+    ("v1-15", "core", "1.15", "Measurement-based statistical model", ["examples/25_statistical_model.py"], "statistical-model", None),
+    ("v2-0", "core", "2.0", "Setup files, the command line and ns-3", ["examples/26_setup_files_and_ns3.py"], "cli", None),
+    ("v2-1", "core", "2.1", "AI/ML datasets", ["examples/27_ai_datasets.py"], "ai-datasets", None),
+    ("v2-2", "core", "2.2", "Differentiable channel", ["examples/28_differentiable_channel.py"], "differentiable-channel", None),
+    ("v2-3", "core", "2.3", "Generative channel models", ["examples/29_generative_channels.py"], "generative-models", None),
+    ("v2-4", "core", "2.4", "GPU ray tracing", ["examples/30_gpu_ray_tracing.py"], "gpu-ray-tracing", None),
+    ("v2-5", "core", "2.5", "Interaction physics", ["examples/31_interaction_physics.py"], "interaction-physics", None),
+    ("v2-6", "core", "2.6", "Moving scenes and Doppler", ["examples/32_moving_scenes.py"], "moving-scenes", None),
+    ("v2-7", "core", "2.7", "Radio maps", ["examples/33_radio_maps.py"], "radio-maps", None),
+    ("v2-8", "core", "2.8", "Gradients through the ray tracer", ["examples/34_gradients.py"], "gradients", None),
+    ("v2-9", "core", "2.9", "Scene files, the 3D viewer and radar", ["examples/35_scenes_viewer_radar.py"], "scene-files", None),
+    ("v2-10", "core", "2.10", "Scenario files", ["examples/37_scenario_files.py"], "scenario-files", None),
+    ("v2-11", "core", "2.11", "Dataset generator", ["examples/38_dataset_generator.py"], "dataset-generator", None),
+    ("v2-12", "core", "2.12", "Dataset tools", ["examples/39_dataset_tools.py"], "dataset-tools", None),
+    ("v2-13", "core", "2.13", "City pipeline", ["examples/40_city_pipeline.py"], "city-pipeline", None),
+    ("v2-13-1", "core", "2.13.1", "Absorbers, fast radio maps and ray-traced images", ["examples/41_sionna_gaps.py"], "images-and-fast-maps", "demos/#images"),
+    ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
+    ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
+    ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),
+    ("link-0-4", "link", "0.4", "Receivers", ["examples/link/04_receivers.py"], "link-receivers", "link/#rx"),
+    ("link-1-0", "link", "1.0", "Validation against TS 38.104", ["examples/link/05_validation.py"], "link-validation", "link/#val"),
+    ("link-1-1", "link", "1.1", "MIMO precoding", ["examples/link/06_precoding.py"], "link-precoding", "link/#pc"),
+    ("link-1-2", "link", "1.2", "Beam management", ["examples/link/07_beam_management.py"], "link-beams", "link/#bm"),
+    ("link-1-3", "link", "1.3", "Link adaptation and HARQ", ["examples/link/08_link_adaptation.py"], "link-adaptation", "link/#la"),
+    ("link-1-4", "link", "1.4", "Hardware impairments", ["examples/link/09_impairments.py"], "link-impairments", "link/#hw"),
+    ("link-2-0", "link", "2.0", "Link-to-system abstraction", ["examples/link/10_abstraction.py"], "link-abstraction", "link/#ab"),
+    ("link-2-1", "link", "2.1", "6G waveforms", ["examples/link/11_waveforms.py"], "link-waveforms", "link/#wf"),
+    ("link-2-2", "link", "2.2", "Sensing waveforms", ["examples/link/12_sensing.py"], "link-sensing", "link/#sn"),
+    ("link-2-3", "link", "2.3", "Neural receivers", ["examples/link/13_neural_receiver.py"], "link-neural", "link/#nx"),
+    ("link-3-0", "link", "3.0", "Satellite and RIS links", ["examples/link/14_ntn.py", "examples/link/15_ris.py"], "link-ntn", "link/#nt"),
+    ("link-3-1", "link", "3.1", "The PyTorch engine", ["examples/link/16_pytorch_engine.py"], "link-pytorch", "link/#pt"),
+    ("link-3-2", "link", "3.2", "More codes", ["examples/link/17_codes.py"], "link-codes", "link/#fc"),
+    ("link-3-3", "link", "3.3", "Iterative receivers", ["examples/link/18_iterative.py"], "link-iterative", "link/#ir"),
+    ("link-3-4", "link", "3.4", "End-to-end learning and other channels", ["examples/link/19_e2e.py"], "link-e2e", "link/#ee"),
+    ("system-0-1", "system", "0.1", "Layouts", ["examples/system/01_layouts.py"], "system-layouts", "system/#layout-demo"),
+    ("system-0-2", "system", "0.2", "Users and traffic", ["examples/system/02_users_traffic.py"], "system-traffic", "system/#traffic-demo"),
+    ("system-0-3", "system", "0.3", "Scheduling and link adaptation", ["examples/system/03_scheduling.py"], "system-scheduling", "system/#scheduling-demo"),
+    ("system-0-4", "system", "0.4", "KPIs", ["examples/system/04_kpis.py"], "system-kpis", "system/#kpi-demo"),
+    ("system-1-0", "system", "1.0", "Calibration against IMT-2020", ["examples/system/05_calibration.py"], "system-calibration", "system/#calibration-demo"),
+    ("system-1-1", "system", "1.1", "Mobility and handover", ["examples/system/06_mobility.py"], "system-mobility", "system/#mobility-demo"),
+    ("system-1-2", "system", "1.2", "Multi-user MIMO and cell-free", ["examples/system/07_mimo.py"], "system-mimo", "system/#mimo-demo"),
+    ("system-1-3", "system", "1.3", "Duplex and cross-link interference", ["examples/system/08_duplex.py"], "system-duplex", "system/#duplex-demo"),
+    ("system-2-0", "system", "2.0", "ISAC and satellite networks", ["examples/system/09_sensing.py", "examples/system/10_satellite.py"], "system-ntn-isac", "system/#sensing-demo"),
+    ("system-2-1", "system", "2.1", "Energy savings and AI beam management", ["examples/system/11_energy.py", "examples/system/12_ai_ran.py"], "system-energy", "system/#energy-demo"),
+    ("system-2-2", "system", "2.2", "Scale", ["examples/system/13_scale.py"], "system-scale", "system/#scale-demo"),
+    ("system-2-3", "system", "2.3", "Radio digital twin", ["examples/system/14_twin.py"], "system-twin", "system/#twin-demo"),
+    ("system-3-0", "system", "3.0", "6G evaluation and ns-3", ["examples/system/15_imt2030.py", "examples/system/16_ns3.py"], "system-imt2030", "system/#imt2030-demo"),
+    ("system-3-1", "system", "3.1", "GPU and ray-traced networks", ["examples/system/17_gpu_rt.py"], "system-gpu-rt", "system/#rtnet-demo"),
+    ("system-3-2", "system", "3.2", "Network planning and more RAN", ["examples/system/18_planning_ran.py"], "system-ran", "system/#ppp-demo"),
+]
+# command-line options the tutorial runs a script with (the long studies have a shorter --quick form)
+ARGV = {f"examples/system/{n}.py": ["--quick"] for n in (
+    "06_mobility", "07_mimo", "08_duplex", "09_sensing", "10_satellite", "11_energy", "12_ai_ran", "13_scale",
+    "14_twin", "15_imt2030", "17_gpu_rt", "18_planning_ran")}
+LINE = {"core": ("Tutorials: channel model", "v"), "link": ("Tutorials: Propagon Link", "Link "),
+        "system": ("Tutorials: Propagon System", "System ")}
+MAX_OUT_LINES = 60
+
+
+def esc(s):
+    return html.escape(s, quote=False)
+
+
+# ---------------------------------------------------------------- splitting a script into steps
+
+def split_script(text):
+    """(docstring, [(title, prose, code)]) of an example script."""
+    tree = ast.parse(text)
+    doc = ast.get_docstring(tree) or ""
+    lines = text.splitlines()
+    start = 0
+    if tree.body and isinstance(tree.body[0], ast.Expr) and isinstance(getattr(tree.body[0], "value", None), ast.Constant):
+        start = tree.body[0].end_lineno
+    body = lines[start:]
+    # top-level statement start lines (0-based, relative to body), to never split inside a statement
+    stmt_starts = {n.lineno - 1 - start for n in tree.body}
+    steps, cur_title, cur_prose, cur = [], "Set up", "", []
+    i = 0
+    while i < len(body):
+        line = body[i]
+        prev_blank = i == 0 or not body[i - 1].strip()
+        if line.startswith("#") and not line.startswith("#!") and prev_blank:
+            j = i
+            block = []
+            while j < len(body) and body[j].startswith("#"):
+                block.append(body[j].lstrip("#").strip())
+                j += 1
+            nxt = j
+            if nxt < len(body) and body[nxt].strip() and (nxt in stmt_starts or any(s >= nxt for s in stmt_starts if s == nxt)):
+                if any(x.strip() for x in cur):
+                    steps.append((cur_title, cur_prose, "\n".join(cur).strip("\n")))
+                cur_title, cur_prose = title_of(" ".join(block))
+                cur = []
+                i = j
+                continue
+        cur.append(line)
+        i += 1
+    if any(x.strip() for x in cur):
+        steps.append((cur_title, cur_prose, "\n".join(cur).strip("\n")))
+    if len(steps) <= 2:
+        steps = split_groups(steps, doc, tree, start)
+    return doc, steps
+
+
+def split_groups(steps, doc, tree, start):
+    """Scripts without step comments: the imports, then one step per blank-line-separated group of
+    top-level statements. When the docstring has one bullet per group, the bullets are the text."""
+    out = []
+    for title, prose, code in steps:
+        lines = code.splitlines()
+        groups, cur = [], []
+        for i, ln in enumerate(lines):
+            if not ln.strip() and cur and i + 1 < len(lines) and lines[i + 1].strip() and not lines[i + 1].startswith((" ", ")", "]", "}")):
+                groups.append(cur)
+                cur = []
+                continue
+            cur.append(ln)
+        if cur:
+            groups.append(cur)
+        imports = []
+        while groups and all(re.match(r"(import |from |os\.environ|sys\.path|\s*$|#|\s+\S|\S.*\)$)", x) for x in groups[0]) \
+                and re.match(r"(import |from |os\.environ|sys\.path)", next(x for x in groups[0] if x.strip())):
+            imports += groups.pop(0) + [""]
+        merged = []
+        for g in groups:                      # tiny groups join the next one
+            if merged and len([x for x in merged[-1] if x.strip()]) < 3:
+                merged[-1] = merged[-1] + [""] + g
+            else:
+                merged.append(g)
+        if imports and title == "Set up":
+            out.append(("Set up", prose, "\n".join(imports).strip("\n")))
+        elif imports and merged:
+            merged[0] = imports + merged[0]
+        if title != "Set up":
+            out.append((title, prose, "\n".join(sum(([""] + g for g in merged), [])).strip("\n")))
+            continue
+        bullets = [" ".join(b.split()) for b in re.split(r"\n\s*[*-] ", "\n" + doc)[1:]]
+        bullets = [re.split(r"\n\s*\n", b)[0] for b in bullets]
+        for k, g in enumerate(merged):
+            first = next((x for x in g if x.strip() and not x.lstrip().startswith("#")), "")
+            pm = re.match(r'\s*print\(f?["\'](?:\\n)*(\d+[.)] [^"\']+)', first)
+            dm = re.match(r"(?:def|class) (\w+)", first)
+            if pm:                            # the step prints its own numbered heading
+                t, pr = title_of(pm.group(1))
+            elif dm:
+                t, pr = f"Helper: {dm.group(1)}", ""
+            elif first.startswith(("os.environ", "quick = ")) or "sys.argv" in first:
+                t, pr = "Settings", ""
+            elif first.startswith('if __name__ == "__main__"'):
+                t, pr = "Run it", ""
+            elif len(bullets) == len(merged):
+                t, pr = title_of(bullets[k])
+                if not pr:
+                    pr = bullets[k] if len(bullets[k]) > len(t) + 5 else ""
+            else:
+                t, pr = f"Step {k + 1}", ""
+            out.append((t, pr, "\n".join(g).strip("\n")))
+    return out
+
+
+def title_of(text):
+    t = re.sub(r"\s*[-=~*#]{3,}\s*", " ", text)          # banner rules such as "--- LEO pass ---"
+    t = re.sub(r"(^|\s)#+(\s|$)", " ", t).strip()
+    t = re.sub(r"^(?:step\s*)?\d+[.)]?\s*[:.-]?\s*", "", t, flags=re.I)
+    t = t[0].upper() + t[1:] if t else t
+    if ": " in t and len(t.split(": ", 1)[0]) <= 70:
+        a, b = t.split(": ", 1)
+        return a.rstrip("."), (b[0].upper() + b[1:]).rstrip() + ("" if b.rstrip().endswith((".", ")", "?")) else ".")
+    if len(t) <= 90:
+        return t.rstrip("."), ""
+    m = re.match(r"(.{20,90}?[.;])\s+(.*)", t)
+    if m:
+        return m.group(1).rstrip(".;"), m.group(2)
+    return t[:80].rsplit(" ", 1)[0], t
+
+
+# ---------------------------------------------------------------- running
+
+RUNNER = r'''
+import contextlib as _tut_cl, io as _tut_io, json as _tut_json, sys as _tut_sys, time as _tut_time, warnings as _tut_w
+_tut_w.filterwarnings("ignore")
+_tut_cells = _tut_json.load(open(_tut_sys.argv[1]))
+_tut_out_file = _tut_sys.argv[2]
+__file__ = _tut_cells["file"]
+_tut_sys.argv = [_tut_cells["file"]] + _tut_cells["argv"]
+_tut_out = []
+for _tut_code in _tut_cells["cells"]:
+    _tut_buf = _tut_io.StringIO()
+    _tut_t = _tut_time.time()
+    _tut_err = None
+    with _tut_cl.redirect_stdout(_tut_buf):
+        try:
+            # run in this __main__ module, so that multiprocessing finds the script's functions
+            exec(compile(_tut_code, _tut_cells["file"], "exec"), globals())
+        except SystemExit as _tut_e:
+            if _tut_e.code not in (0, None):
+                _tut_err = f"SystemExit: {_tut_e.code}"
+            else:
+                _tut_err = "exit"
+        except Exception as _tut_e:
+            _tut_err = f"{type(_tut_e).__name__}: {_tut_e}"
+    _tut_out.append({"out": _tut_buf.getvalue(), "secs": round(_tut_time.time() - _tut_t, 1), "error": _tut_err})
+    if _tut_err:
+        if _tut_err == "exit":
+            _tut_out[-1]["error"] = None
+            _tut_out[-1]["exited"] = True
+        break
+import propagon as _tut_pg
+_tut_json.dump({"cells": _tut_out, "propagon": _tut_pg.__version__}, open(_tut_out_file, "w"))
+'''
+
+
+def run_script(path, steps, src, argv):
+    """Run the steps of one script in a fresh process, in a copy of the repository layout: the
+    script, docs/ (copied, so result files it writes stay out of the checkout) and tests/ (linked)."""
+    import shutil
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d) / "repo"
+        (root / path).parent.mkdir(parents=True)
+        shutil.copy(src / path, root / path)
+        shutil.copytree(src / "docs", root / "docs")
+        os.symlink(src / "tests", root / "tests")
+        cin, cout = Path(d) / "in.json", Path(d) / "out.json"
+        runner = Path(d) / "runner.py"
+        runner.write_text(RUNNER)
+        cin.write_text(json.dumps({"file": str(root / path), "argv": argv, "cells": [c for _, _, c in steps]}))
+        env = dict(os.environ, MPLBACKEND="Agg", PYTHONHASHSEED="0")
+        subprocess.run([sys.executable, str(runner), str(cin), str(cout)], cwd=root, env=env, check=True, timeout=7200)
+        return json.loads(cout.read_text())
+
+
+# ---------------------------------------------------------------- page parts
+
+def md_inline(s):
+    s = esc(s)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
+    s = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r'<a href="\2">\1</a>', s)
+    return s
+
+
+def changelog(src, line, release):
+    """The bullets of a release in its changelog, as HTML, and the heading's anchor text."""
+    f, _ = CHANGELOGS[line]
+    text = (src / f).read_text()
+    pre = {"core": "", "link": "Link ", "system": "System "}[line]
+    pat = re.compile(r"^## " + re.escape(pre + release) + r"(?:\.0)?(?: |$).*$", re.M)
+    m = pat.search(text)
+    if not m:
+        return "", ""
+    rest = text[m.end():]
+    nxt = re.search(r"^## ", rest, re.M)
+    sec = rest[:nxt.start()] if nxt else rest
+    items, cur = [], None
+    paras = []
+    for ln in sec.splitlines():
+        if re.match(r"^\s*[-*] ", ln):
+            cur = [re.sub(r"^\s*[-*] ", "", ln).strip()]
+            items.append(cur)
+        elif ln.strip() and cur is not None and ln.startswith(" "):
+            cur.append(ln.strip())
+        elif ln.strip() and not ln.startswith("#"):
+            cur = None
+            paras.append(ln.strip())
+    out = []
+    if paras:
+        out.append("<p>" + md_inline(" ".join(paras)) + "</p>")
+    if items:
+        shown = items[:10]
+        out.append("<ul>" + "".join(f"<li>{md_inline(' '.join(x))}</li>" for x in shown) + "</ul>")
+        if len(items) > len(shown):
+            out.append(f"<p>And {len(items) - len(shown)} more changes in the release notes.</p>")
+    return "\n".join(out), m.group(0)[3:].strip()
+
+
+def api_links(code_all, xref):
+    """Names of the Propagon API the code uses, in order of first use, with their API pages."""
+    aliases = {}
+    found = []
+    try:
+        tree = ast.parse(code_all)
+    except SyntaxError:
+        return []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if a.name.startswith("propagon"):
+                    aliases[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(n, ast.ImportFrom) and n.module and n.module.startswith("propagon"):
+            for a in n.names:
+                aliases[a.asname or a.name] = f"{n.module}.{a.name}"
+
+    def chain(node):
+        parts = []
+        while isinstance(node, ast.Attribute):
+            parts.append(node.attr)
+            node = node.value
+        if isinstance(node, ast.Name):
+            parts.append(node.id)
+            return list(reversed(parts))
+        return None
+
+    seen = set()
+    nodes = sorted([n for n in ast.walk(tree) if isinstance(n, (ast.Attribute, ast.Name))],
+                   key=lambda n: (n.lineno, n.col_offset))
+    for n in nodes:
+        c = chain(n)
+        if not c or c[0] not in aliases:
+            continue
+        base = aliases[c[0]]
+        for k in range(len(c), 0, -1):
+            fq = ".".join([base] + c[1:k])
+            if fq in xref:
+                label = ".".join(c[:k])
+                if xref[fq] not in seen and not (k == 1 and fq.count(".") == 0):
+                    seen.add(xref[fq])
+                    found.append((label, xref[fq]))
+                break
+    return found
+
+
+def page(t, src, xref, results, docs_titles):
+    tid, line, release, title, scripts, docs_slug, demo = t
+    label = LINE[line][1] + release
+    parts = []
+    intro_done = False
+    all_code = []
+    total = 0.0
+    torch_needed = False
+    for si, path in enumerate(scripts):
+        text = (src / path).read_text()
+        doc, steps = split_script(text)
+        res = results.get(path)
+        paras = [p.strip() for p in re.split(r"\n\s*\n", doc) if p.strip()]
+        if "import torch" in text or "torch" in re.findall(r'"(torch)"', text):
+            torch_needed = torch_needed or "import torch" in text
+        if not intro_done:
+            if paras:
+                lead = " ".join(paras[0].split())
+                lead = re.sub(r"^(.*?)\s*\((?:v?\d[\d.]*|Link [\d.]+|System [\d.]+)\)\s*:\s*", r"\1: ", lead)
+                parts.append(f'<p class="lead-s">{md_inline(rst(lead))}</p>')
+                for p in paras[1:]:
+                    parts.append(f"<p>{md_inline(rst(' '.join(p.split())))}</p>")
+            intro_done = True
+            parts.append("{{SETUP}}")
+            parts.append("{{RELEASE}}")
+        elif paras:
+            parts.append(f'<h2 id="part-{si + 1}">Part {si + 1}: {esc(re.sub(r"[.:].*$", "", paras[0].split(chr(10))[0]))}</h2>')
+            parts.append(f"<p>{md_inline(rst(' '.join(paras[0].split())))}</p>")
+        for k, (st_title, prose, code) in enumerate(steps):
+            sid = f"s{si + 1}-{k + 1}" if len(scripts) > 1 else f"step-{k + 1}"
+            num = f"{k + 1}. " if k else ""
+            heading = "Set up" if (k == 0 and st_title == "Set up") else st_title
+            parts.append(f'<h2 id="{sid}">{esc(num + heading)}</h2>')
+            if prose:
+                parts.append(f"<p>{md_inline(rst(prose))}</p>")
+            elif k == 0 and heading == "Set up":
+                parts.append("<p>Import Propagon and make what the later steps share.</p>")
+            parts.append(f'<pre><code class="language-python">{esc(code)}</code></pre>')
+            all_code.append(code)
+            if res and k == len(res["cells"]) and res["cells"] and res["cells"][-1].get("exited"):
+                parts.append('<p class="tut-note">The script stops before this step when run without its '
+                             'optional settings (see its docstring), so this page shows the code without output.</p>')
+            if res and k < len(res["cells"]):
+                c = res["cells"][k]
+                total += c["secs"]
+                o = c["out"].strip("\n")
+                if c.get("error"):
+                    raise SystemExit(f"{tid}: {path} step {k + 1} failed when run: {c['error']}")
+                if o:
+                    ol = o.splitlines()
+                    if len(ol) > MAX_OUT_LINES:
+                        ol = ol[:MAX_OUT_LINES] + [f"... ({len(o.splitlines()) - MAX_OUT_LINES} more lines)"]
+                    parts.append(f'<pre class="out">{esc(chr(10).join(ol))}</pre>')
+    links = api_links("\n".join(all_code), xref)
+    ver = None
+    for path in scripts:
+        if results.get(path):
+            ver = results[path]["propagon"]
+    rel_html, heading = changelog(src, line, release)
+    setup = ['<div class="callout"><b>Before you start</b>']
+    need = "propagon[torch]" if torch_needed else "propagon"
+    setup.append(f"<pre><code class=\"language-shell\">pip install -U {need}</code></pre>")
+    bits = []
+    if total:
+        bits.append(f"The code below ran in {fmt_secs(total)} on a 4-core CPU without a GPU")
+    if ver:
+        bits.append(f"with Propagon {ver}; every output on this page is what it printed")
+    if bits:
+        setup.append("<p>" + ", ".join(bits) + ".</p>")
+    if torch_needed:
+        setup.append("<p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>")
+    quick = [p for p in scripts if "--quick" in ARGV.get(p, [])]
+    if quick:
+        setup.append(f'<p>The outputs below come from <code>python {quick[0]} --quick</code>, the short form of the study; '
+                     "without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>")
+    if any('"tests" / "data"' in (src / p).read_text() for p in scripts):
+        setup.append('<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, '
+                     '<code>git clone https://github.com/propagon/propagon</code>.</p>')
+    setup.append("</div>")
+    body = "\n".join(parts)
+    body = body.replace("{{SETUP}}", "\n".join(setup))
+    if rel_html:
+        body = body.replace("{{RELEASE}}", f'<h2 id="release">What {esc(label)} added</h2>\n{rel_html}\n'
+                                           f'<p>From the <a href="{CHANGELOGS[line][1]}">release notes</a>.</p>')
+    else:
+        body = body.replace("{{RELEASE}}", "")
+    nxt = ['<h2 id="next">Where to go next</h2>', "<ul>"]
+    nxt.append(f'<li>The guide: <a href="{{{{docs}}}}{docs_slug}/">{esc(docs_titles.get(docs_slug, docs_slug))}</a></li>')
+    if demo:
+        nxt.append(f'<li>Try it in your browser: <a href="{{{{root}}}}{demo}">live demo</a></li>')
+    for path in scripts:
+        nxt.append(f'<li>The whole script: <a href="{EX}{path}"><code>{path}</code></a></li>')
+    nxt.append(f'<li>Run it in the cloud: <a class="colab" href="{COLAB}tutorials/{tid}.ipynb">{{{{colab-icon}}}}Open in Colab</a></li>')
+    nxt.append("</ul>")
+    if links:
+        nxt.append('<h2 id="api">API used in this tutorial</h2>')
+        nxt.append('<p class="api-used">' + " ".join(f'<a href="{{{{docs}}}}{u}"><code>{esc(lbl)}</code></a>' for lbl, u in links) + "</p>")
+    return body + "\n" + "\n".join(nxt) + "\n", label, ver, total
+
+
+def rst(s):
+    """Example docstrings use RST-ish ``code``; show it as markdown code."""
+    return s.replace("``", "`")
+
+
+def fmt_secs(s):
+    if s < 1:
+        return "under a second"
+    return f"{s:.0f} s" if s < 90 else f"{s / 60:.0f} min"
+
+
+def notebook(t, src, steps_by_script):
+    tid, line, release, title, scripts, docs_slug, demo = t
+    label = LINE[line][1] + release
+    cells = []
+
+    def md(text):
+        cells.append({"cell_type": "markdown", "metadata": {}, "source": text.splitlines(True)})
+
+    def code(text):
+        cells.append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": text.splitlines(True)})
+
+    md(f"# {label}: {title}\n\n"
+       f"[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)]({COLAB}tutorials/{tid}.ipynb)\n\n"
+       f"The tutorial with the expected output of every step: https://propagon.github.io/docs/tutorials/{tid}/")
+    torch_needed = any("import torch" in (src / p).read_text() for p in scripts)
+    code("%pip install -q -U " + ("propagon[torch]" if torch_needed else "propagon"))
+    for path in scripts:
+        doc, steps = steps_by_script[path]
+        if doc:
+            md(rst(doc))
+        for k, (st_title, prose, c) in enumerate(steps):
+            md(f"## {k + 1}. {st_title}" + (f"\n{rst(prose)}" if prose else ""))
+            code(c)
+    return {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                                         "language_info": {"name": "python"}, "colab": {"provenance": []}},
+            "nbformat": 4, "nbformat_minor": 5}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--src", default=str(ROOT.parent / "propagon"))
+    ap.add_argument("--run", action="store_true", help="run scripts whose code changed since their stored output")
+    ap.add_argument("--force", action="store_true", help="with --run: run every selected script again")
+    ap.add_argument("--only", help="ids starting with this (with --run)")
+    ap.add_argument("--skip", default="", help="comma-separated ids not to run (with --run)")
+    a = ap.parse_args()
+    src = Path(a.src).resolve()
+    xref_f = DOCS / "api-xref.json"
+    xref = json.loads(xref_f.read_text()) if xref_f.exists() else {}
+    docs_titles = {}
+    nav = json.loads((DOCS / "nav.json").read_text())
+    for g in nav["groups"]:
+        for p in g.get("pages", []):
+            if "slug" in p:
+                docs_titles[p["slug"]] = p.get("short", p["title"])
+    OUT.mkdir(parents=True, exist_ok=True)
+    DATA.mkdir(parents=True, exist_ok=True)
+    NB.mkdir(parents=True, exist_ok=True)
+    groups = {k: [] for k in LINE}
+    index_rows = {k: [] for k in LINE}
+    missing = []
+    for t in TUTORIALS:
+        tid, line, release, title, scripts, docs_slug, demo = t
+        results = {}
+        steps_by_script = {}
+        for path in scripts:
+            text = (src / path).read_text()
+            doc, steps = split_script(text)
+            steps_by_script[path] = (doc, steps)
+            h = hashlib.sha256((text + json.dumps(ARGV.get(path, []))).encode()).hexdigest()[:16]
+            store = DATA / (path.replace("/", "__").replace(".py", ".json"))
+            old = json.loads(store.read_text()) if store.exists() else None
+            want = a.run and (not a.only or tid.startswith(a.only)) and tid not in a.skip.split(",")
+            if want and (a.force or not old or old.get("hash") != h):
+                print(f"running {path} ...", flush=True)
+                r = run_script(path, steps, src, ARGV.get(path, []))
+                r["hash"] = h
+                r["script"] = path
+                store.write_text(json.dumps(r, indent=1) + "\n")
+                old = r
+                err = [c for c in r["cells"] if c.get("error")]
+                if err:
+                    print(f"  FAILED: {err[0]['error']}")
+            if old and old.get("hash") == h:
+                results[path] = old
+            else:
+                missing.append(path)
+        body, label, ver, total = page(t, src, xref, results, docs_titles)
+        (OUT / f"{tid}.html").write_text(body)
+        (NB / f"{tid}.ipynb").write_text(json.dumps(notebook(t, src, steps_by_script), indent=1, ensure_ascii=False) + "\n")
+        full = f"{label} · {title}"
+        groups[line].append({"slug": f"tutorials/{tid}", "title": full, "short": f"{label} · {title}",
+                             "desc": f"Step-by-step tutorial for {label}: {title.lower()}.",
+                             "colab": f"tutorials/{tid}", "edit": "tools/build_tutorials.py"})
+        index_rows[line].append((tid, label, title, docs_slug, total))
+    # the list of all of them
+    rows = ['<p class="lead-s">One tutorial for every release: the code of the release\'s example script, step by step, '
+            'with the output it prints. Each one also opens as a notebook in Google Colab.</p>',
+            '<p>The hand-written notebooks on <a href="{{docs}}tutorials/">Tutorials</a> explain the basics with plots; '
+            'these follow the releases one by one.</p>']
+    for line, (gt, _) in LINE.items():
+        rows.append(f'<h2 id="{line}">{esc(gt.split(": ")[1])}</h2>\n<table><thead><tr><th>Release</th><th>Tutorial</th><th>Guide</th><th>Run time</th></tr></thead><tbody>')
+        for tid, label, title, docs_slug, total in index_rows[line]:
+            rows.append(f'<tr><td>{esc(label)}</td><td><a href="{{{{docs}}}}tutorials/{tid}/">{esc(title)}</a></td>'
+                        f'<td><a href="{{{{docs}}}}{docs_slug}/">{esc(docs_titles.get(docs_slug, docs_slug))}</a></td>'
+                        f'<td>{fmt_secs(total) if total else ""}</td></tr>')
+        rows.append("</tbody></table>")
+    (DOCS / "src" / "tutorials-releases.html").write_text("\n".join(rows) + "\n")
+    nav_groups = []
+    for line, (gt, _) in LINE.items():
+        pages = groups[line]
+        if line == "core":
+            pages = [{"slug": "tutorials-releases", "title": "Tutorials for every release", "short": "All release tutorials",
+                      "desc": "One step-by-step tutorial per release of Propagon, Propagon Link and Propagon System.",
+                      "edit": "tools/build_tutorials.py"}] + pages
+        nav_groups.append({"title": gt, "collapsed": True, "pages": pages})
+    (DOCS / "nav-tutorials.json").write_text(json.dumps({"_about": "Written by tools/build_tutorials.py; included by docs/nav.json.",
+                                                         "groups": nav_groups}, indent=1, ensure_ascii=False) + "\n")
+    print(f"tutorials: {len(TUTORIALS)} pages" + (f"; no stored output for {len(missing)} scripts: {', '.join(missing)}" if missing else ""))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,199 @@
+<p class="lead-s">Propagon System 2.1 (System 3.0, module 1): network energy savings.</p>
+<p>Rebuilds the system-level evaluation of 3GPP TR 38.864 (Study on network energy savings for NR) in reference configuration Set 1: urban macro at 4 GHz, 21 cells with wrap-around, 10 users per cell with downlink FTP model 3 traffic (0.5 Mbyte files), 100 MHz at 30 kHz, DDDSU, 64 TxRUs at 55 dBm, and the BS power model of clause 5.1 (Categories 1 and 2). Every company result of the static techniques that the report tabulates for Set 1 is put next to Propagon's value for the same configuration and load:</p>
+<p>* A-1 common signals: longer SSB / SIB1 / RACH periodicity (Table 6.1.1.2-3) and fewer SSBs (Samsung, Table 6.1.1.2-2), at zero load and at 2, 7.5, 24 and 42 % resource utilization; * C-1 spatial elements: 48, 32, 16 or 8 of the 64 TxRUs (Table 6.3.1.2-1); * D-1 transmit power: -1.25 to -18 dB (Table 6.4.1.2-1);</p>
+<p>and a cell DTX pattern (A-4, not compared: the companies' baselines use UE C-DRX, which Propagon does not model).</p>
+<p>python examples/system/11_energy.py # 34 runs of 2 s (~25 minutes on 4 cores) python examples/system/11_energy.py --quick # 0.4 s runs (~4 minutes) python examples/system/11_energy.py --jobs 2 # parallel processes (default 4)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 5 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The outputs below come from <code>python examples/system/11_energy.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
+</div>
+<h2 id="release">What System 2.1 added</h2>
+<p>System 3.0 (6G network digital twin) ships module by module as System 2.1, 2.2, 2.3 and 3.0.</p>
+<ul><li><code>propagon.system.energy</code>: the BS power model of TR 38.864 V18.1.0 clause 5.1 (<code>PowerModel</code>: Tables 5.1-1 to 5.1-5, Categories 1 and 2, Sets 1 to 3, baseline and optional scaling, deepest allowed sleep state), common signals with SSB positions from TS 38.213 (<code>CommonSignals</code>), symbol-level energy of a <code>DuplexSimulation</code> run with the cheapest feasible sleep state in every idle stretch (<code>energy</code>, <code>EnergyReport</code> with a per-symbol <code>trace</code>), and the TR's Set 1 system-level evaluation (<code>nes_scenario</code>, <code>nes_run</code>, <code>evaluate_38864</code>, <code>case_values</code>): <code>compare_38864</code> puts Propagon next to 235 company results of Tables 6.1.1.2-2, 6.1.1.2-3, 6.3.1.2-1 and 6.4.1.2-1 (<code>reference_38864</code>, <code>data/nes_38864.json</code>, built by <code>tools/extract_38864.py</code>); 160 are in the companies' range or within 2 points / 25 % of the company's value. Cell DTX patterns (<code>cell_dtx</code>) and TxRU subsets (<code>txru_subset</code>).</li><li><code>propagon.system.ai_ran</code>: TR 38.843 V19.0.0 AI beam management, spatial (<code>bm_case1</code>) and temporal (<code>bm_case2</code>) Tx beam prediction with a NumPy MLP (<code>BeamPredictor</code>) on <code>propagon.ai.beam_dataset</code>, the TR's KPIs and the non-AI baseline (<code>BeamResult</code>); <code>compare_38843</code> against the companies' workbooks (<code>reference_38843</code>, <code>data/ai_bm_38843.json</code>, built by <code>tools/extract_38843_bm.py</code>). 14 of 16 values inside the companies' range (Top-1 75.5 % from 8 of 32 beams against 41.8 % without AI).</li><li><code>DuplexSimulation</code>: <code>cell_active</code>, <code>tx_ports</code>, <code>port_power</code>, <code>dl_power_offset_db</code>, and <code>DuplexResult.activity</code> (PRBs per slot, cell and direction); uplink and first downlink CSI use the kept ports.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/docs/system-changelog.md">release notes</a>.</p>
+<h2 id="s1-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import os
+import pickle
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")           # one BLAS thread per process
+
+import numpy as np                                             # noqa: E402
+
+from propagon.system import energy as E                        # noqa: E402</code></pre>
+<h2 id="s1-2">2. Settings</h2>
+<p>--quick runs a shorter version.</p>
+<pre><code class="language-python">quick = "--quick" in sys.argv
+jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
+SLOTS = 800 if quick else 4000                                 # 0.4 s / 2 s of 0.5 ms slots
+out = Path(__file__).resolve().parents[2] / "docs" / "system-energy.json"
+
+
+def brief(run, cat=1):
+    rep = E.energy(run["activity"], run["kinds"], E.PowerModel(category=cat))
+    o = dict(load=run["load"], txru=run["txru"], offset_db=run["offset_db"], ru=round(run["ru"], 4))
+    o.update(rep.summary())
+    for k in ("upt_mean", "upt_p5", "upt_p50"):
+        if k in run:
+            o[k + "_mbps"] = round(run[k] / 1e6, 2)
+    if "latency_mean" in run:
+        o["latency_ms"] = round(run["latency_mean"] * 1e3, 2)
+    return o
+
+
+def main():
+    t0 = time.time()
+    cache = Path(f"/tmp/propagon_nes_{SLOTS}.pkl")
+    if "--reuse" in sys.argv and cache.exists():
+        ev = pickle.loads(cache.read_bytes())
+    else:
+        ev = E.evaluate_38864(n_slots=SLOTS, seed=1, processes=jobs)
+        cache.write_bytes(pickle.dumps(ev))
+    print(f"{len(ev.runs)} runs in {time.time() - t0:.0f} s")
+    vals = E.case_values(ev)
+    rows = E.compare_38864(vals)
+    by = {}
+    for r in rows:
+        b = by.setdefault(r["technique"], dict(n=0, within=0, close=0, either=0, abs_diff=[]))
+        b["n"] += 1
+        b["within"] += r["within"]
+        b["close"] += r["close"]
+        b["either"] += r["within"] or r["close"]
+        b["abs_diff"].append(abs(r["diff"]))
+    summary = {k: dict(n=v["n"], within=v["within"], close=v["close"], either=v["either"], median_abs_diff=round(float(np.median(v["abs_diff"])), 4))
+               for k, v in by.items()}
+    for k, v in summary.items():
+        print(f"{k:12s} {v['within']:3d} of {v['n']:3d} inside the companies' range, {v['close']:3d} close to the "
+              f"company's value, {v['either']:3d} either, median |diff| "
+              f"{100 * v['median_abs_diff']:.1f} points")
+    runs = {f"{k[0]}|{k[1]}|{k[2]}": dict(cat1=brief(r, 1), cat2=brief(r, 2)) for k, r in ev.runs.items()}
+    # power state shares of the baseline per load, both categories
+    # cell DTX (A-4): every cell schedules 10 ms of every 20 ms, aligned; not compared
+    dtx = {}
+    for load in ("low", "light"):
+        base = ev.run(load)
+        pat = E.cell_dtx(21, cycle_ms=20.0, on_ms=10.0)
+        r = E.nes_run(load, n_slots=SLOTS, seed=1, cell_active=pat)
+        dtx[load] = dict(cycle_ms=20.0, on_ms=10.0, upt_loss=round(1 - r["upt_mean"] / base["upt_mean"], 4),
+                         latency_ms=round(r["latency_mean"] * 1e3, 2),
+                         latency_base_ms=round(base["latency_mean"] * 1e3, 2),
+                         gain={c: round(E.saving(E.energy(r["activity"], r["kinds"], E.PowerModel(category=c)),
+                                                 E.energy(base["activity"], base["kinds"],
+                                                          E.PowerModel(category=c))), 4) for c in (1, 2)})
+        print("cell DTX", load, dtx[load])
+    res = dict(source="3GPP TR 38.864 V18.1.0 Tables 5.1-1 to 5.1-5, 6.1.1.2-2, 6.1.1.2-3, 6.3.1.2-1, "
+                      "6.4.1.2-1, Annex A, Table B-1 (Set 1)",
+               setup=dict(n_slots=SLOTS, seed=1, users_per_cell=10, cells=21, loads=E.NES_LOADS, target_ru=E.NES_RU,
+                          traffic="downlink FTP model 3, 0.5 Mbyte", frame="DDDSU, S = 10D:2G:2U",
+                          signals="8 SSBs (Case C) of 4 symbols on 20 RBs every 20 ms; PUCCH (2 symbols) in "
+                                  "the U slot after downlink data", sleep="oracle (whole timeline known)"),
+               summary=summary, rows=rows, runs=runs, cell_dtx=dtx, seconds=round(time.time() - t0, 1))
+    out.write_text(json.dumps(res, indent=1))
+    print(f"wrote {out} ({time.time() - t0:.0f} s)")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<pre class="out">34 runs in 205 s
+ssb_period     6 of  71 inside the companies' range,  18 close to the company's value,  20 either, median |diff| 9.3 points
+ssb_number    21 of  96 inside the companies' range,  92 close to the company's value,  94 either, median |diff| 0.5 points
+txru          14 of  33 inside the companies' range,  12 close to the company's value,  20 either, median |diff| 6.0 points
+power         13 of  35 inside the companies' range,  18 close to the company's value,  24 either, median |diff| 2.2 points
+cell DTX low {'cycle_ms': 20.0, 'on_ms': 10.0, 'upt_loss': 0.5374, 'latency_ms': 18.25, 'latency_base_ms': 7.32, 'gain': {1: 0.0195, 2: 0.0062}}
+cell DTX light {'cycle_ms': 20.0, 'on_ms': 10.0, 'upt_loss': 0.6109, 'latency_ms': 30.52, 'latency_base_ms': 9.65, 'gain': {1: -0.0104, 2: -0.0242}}
+wrote /tmp/tmps5l18ssa/repo/docs/system-energy.json (233 s)</pre>
+<h2 id="part-2">Part 2: Propagon System 2</h2>
+<p>Propagon System 2.1 (System 3.0, module 1): AI beam management.</p>
+<h2 id="s2-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import os
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+from propagon.system import ai_ran as A                        # noqa: E402</code></pre>
+<h2 id="s2-2">2. Settings</h2>
+<pre><code class="language-python">quick = "--quick" in sys.argv
+jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
+out = Path(__file__).resolve().parents[2] / "docs" / "system-ai-ran.json"</code></pre>
+<h2 id="s2-3">3. Helper: entry</h2>
+<pre><code class="language-python">def entry(res, rows):
+    s = res.summary()
+    s["compare"] = rows
+    for r in rows:
+        print(f"  {r['kpi']:20s} {r['value']:7.2f}  companies {r['min']}..{r['max']} (median {r['median']}, "
+              f"n={r['n']})  {'in' if r['within'] else 'OUT'}")
+    return s</code></pre>
+<h2 id="s2-4">4. Helper: main</h2>
+<pre><code class="language-python">def main():
+    t0 = time.time()
+    n_tr, n_te = (3000, 1000) if quick else (20000, 5000)
+    u_tr, u_te = (600, 200) if quick else (4000, 1000)
+    results = []
+    # one set of drops for both Set B sizes (only the measured beams change)
+    seeds = [1000 + i for i in range(-(-(n_tr + n_te) // 2500))]
+    R = A._datasets(min(2500, n_tr + n_te), seeds, "spatial", jobs)
+    data = (R[:n_tr], R[n_tr:n_tr + n_te])
+    print(f"BM-Case1 data {R.shape} ({time.time() - t0:.0f} s)")
+    for sb in (8, 4):
+        res, _ = A.bm_case1(set_b=sb, data=data)
+        print(f"BM-Case1 Set B {sb}: ({time.time() - t0:.0f} s)")
+        results.append(entry(res, A.compare_38843(res)))
+    for sb in (32, 8):
+        res, _ = A.bm_case2(n_train_ue=u_tr, n_test_ue=u_te, set_b=sb, processes=jobs)
+        print(f"BM-Case2 Set B {sb}: ({time.time() - t0:.0f} s)")
+        results.append(entry(res, A.compare_38843(res)))
+    n_in = sum(r["within"] for e in results for r in e["compare"] if r["n"])
+    n_all = sum(1 for e in results for r in e["compare"] if r["n"])
+    print(f"{n_in} of {n_all} values inside the companies' range")
+    doc = dict(source="3GPP TR 38.843 V19.0.0 clause 6.3 and the BM-Case1 / BM-Case2 evaluation workbooks "
+                      "(Tx beam, basic)",
+               setup=dict(set_a=32, scenario="UMa, TR 38.843 Table 6.3.1-1", quantize_db=1.0,
+                          model="MLP 2 x 256, Adam, cross-entropy", quick=quick),
+               results=results, within=n_in, n=n_all, seconds=round(time.time() - t0, 1))
+    out.write_text(json.dumps(doc, indent=1))
+    print(f"wrote {out} ({time.time() - t0:.0f} s)")</code></pre>
+<h2 id="s2-5">5. Run it</h2>
+<pre><code class="language-python">if __name__ == "__main__":
+    main()</code></pre>
+<pre class="out">BM-Case1 data (5000, 1, 32, 8) (20 s)
+BM-Case1 Set B 8: (20 s)
+  Top-1 (%)              68.40  companies 46.4..96.9 (median 79.5, n=75)  in
+  Top-2/1 (%)            83.40  companies 70.72..99.6 (median 94.8, n=61)  in
+  L1-RSRP diff (dB)       1.68  companies 0.064..3.007 (median 0.41500000000000004, n=20)  in
+  non-AI Top-1 (%)       40.80  companies 22.7..37.9 (median 24.8, n=57)  OUT
+BM-Case1 Set B 4: (21 s)
+  Top-1 (%)              46.00  companies 33.1..76.4 (median 60.45, n=58)  in
+  Top-2/1 (%)            67.90  companies 50.3..88.8 (median 79.95, n=56)  in
+  L1-RSRP diff (dB)       5.62  companies 0.493..4.37 (median 2.62, n=8)  OUT
+  non-AI Top-1 (%)       25.30  companies 10.58..34.92 (median 17.7, n=52)  in
+BM-Case2 Set B 32: (51 s)
+  Top-1 (%)              73.75  companies 47.2..96.6 (median 72.3, n=83)  in
+  Top-2/1 (%)            92.12  companies 56.9..99.55 (median 81.1, n=65)  in
+  L1-RSRP diff (dB)       0.49  companies 0.21..2.4 (median 0.47, n=75)  in
+  non-AI Top-1 (%)       81.50  companies 32.8..98.75 (median 63.61, n=83)  in
+BM-Case2 Set B 8: (81 s)
+  Top-1 (%)              57.63  companies 55.6..93.4 (median 73.53, n=36)  in
+  Top-2/1 (%)            78.62  companies 73.9..95.12 (median 78.69999999999999, n=20)  in
+  L1-RSRP diff (dB)       2.39  companies 0.3..2.632 (median 1.01, n=28)  in
+  non-AI Top-1 (%)       32.50  companies 8.8..70.4 (median 20.04, n=36)  in
+14 of 16 values inside the companies' range
+wrote /tmp/tmpvdxfthgk/repo/docs/system-ai-ran.json (81 s)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}system-energy/">Energy and AI-RAN</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#energy-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/11_energy.py"><code>examples/system/11_energy.py</code></a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/12_ai_ran.py"><code>examples/system/12_ai_ran.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/system-2-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system.energy/#energy"><code>E.energy</code></a> <a href="{{docs}}api/propagon.system.energy/"><code>E</code></a> <a href="{{docs}}api/propagon.system.energy/#PowerModel"><code>E.PowerModel</code></a> <a href="{{docs}}api/propagon.system.energy/#evaluate_38864"><code>E.evaluate_38864</code></a> <a href="{{docs}}api/propagon.system.energy/#case_values"><code>E.case_values</code></a> <a href="{{docs}}api/propagon.system.energy/#compare_38864"><code>E.compare_38864</code></a> <a href="{{docs}}api/propagon.system.energy/#cell_dtx"><code>E.cell_dtx</code></a> <a href="{{docs}}api/propagon.system.energy/#nes_run"><code>E.nes_run</code></a> <a href="{{docs}}api/propagon.system.energy/#saving"><code>E.saving</code></a> <a href="{{docs}}api/propagon.system.ai_ran/"><code>A</code></a> <a href="{{docs}}api/propagon.system.ai_ran/#bm_case1"><code>A.bm_case1</code></a> <a href="{{docs}}api/propagon.system.ai_ran/#compare_38843"><code>A.compare_38843</code></a> <a href="{{docs}}api/propagon.system.ai_ran/#bm_case2"><code>A.bm_case2</code></a></p>

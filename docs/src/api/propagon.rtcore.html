@@ -1,0 +1,36 @@
+<p class="crumb-mod"><code>from propagon import rtcore</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/rtcore.py">propagon/rtcore.py</a></p>
+<p>Ray-casting core of the ray tracer: a bounding volume hierarchy (BVH) over the scene triangles and wavefront traversal on the compute backend (2.4).</p>
+<p>The tracer asks two questions millions of times: *is this segment blocked?* (any hit) and *what does this ray hit first?* (closest hit). Testing every ray against every building box costs <code>rays x buildings</code>; a BVH cuts it to about <code>rays x log(triangles)</code>.</p>
+<p class="api-sec">Build</p>
+<p><a href="#BVH"><code>BVH</code></a> sorts the triangles into a binary tree of axis-aligned boxes, top down, splitting each node at the median centroid of its longest axis until a leaf holds at most <code>leaf_size</code> triangles. The tree is stored as flat arrays (node boxes, two child indices, a leaf index) so it can live on a GPU.</p>
+<p class="api-sec">Traversal</p>
+<p>Rays are not followed one at a time. All rays advance together through the tree one level per step ("wavefront" traversal): the frontier is a list of <code>(ray, node)</code> pairs; each step tests all pairs against their node boxes in one array operation, replaces surviving inner nodes by their two children and tests the triangles of surviving leaves (Moller-Trumbore). Closest-hit queries keep the nearest distance found so far per ray (a scatter-minimum) and drop pairs whose box starts behind it. Each step is a handful of large array operations, which is what NumPy, PyTorch (CUDA, Apple MPS or CPU) and CuPy all run well; the same code runs on all three (see <a href="{{docs}}api/propagon.backend/#set_backend"><code>propagon.set_backend</code></a>).</p>
+<p>Rays are processed in chunks so the frontier stays within the backend's <code>max_elements</code>. Results match the brute-force tests of 2.3 exactly (same hits and distances, ties aside): the BVH only removes tests that cannot hit.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BVH"><code>BVH</code></a></td><td>class · Bounding volume hierarchy over triangles (T, 3, 3).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BVH" class="api-h"><span class="k">class</span>BVH</h2>
+<div class="api-sig"><b>BVH</b>(triangles, leaf_size: int = 8)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/rtcore.py#L152">source</a></p>
+<p>Bounding volume hierarchy over triangles <code>(T, 3, 3)</code>.</p>
+<p>Triangle indices in all results refer to the input order. <code>leaf_size</code> is the most triangles per leaf (default 8).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BVH.n_nodes"><span class="k">property</span>n_nodes</h3>
+
+<h3 class="api-m" id="BVH.any_hit">any_hit</h3>
+<div class="api-sig"><b>any_hit</b>(a, b, margin: float = 0.001, be: Backend | None = None) -&gt; np.ndarray</div>
+<p>True where the open segment <code>a -&gt; b</code> (<code>margin</code> metres trimmed at both ends) crosses a triangle.</p>
+<h3 class="api-m" id="BVH.closest_hit">closest_hit</h3>
+<div class="api-sig"><b>closest_hit</b>(
+    origins,
+    directions,
+    t_max=None,
+    min_distance: float = 0.001,
+    be: Backend | None = None
+)</div>
+<p>Nearest hit of rays <code>origins + t directions</code>: <code>(t, triangle)</code>, <code>t = inf</code> and <code>-1</code> for misses. <code>t</code> is in units of <code>|direction|</code>; hits closer than <code>min_distance</code> metres are ignored.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

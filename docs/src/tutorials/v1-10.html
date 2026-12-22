@@ -1,0 +1,52 @@
+<p class="lead-s">Ray tracing on a real city block: paths, a coverage map and a MIMO channel.</p>
+<p>Runs offline on the bundled Overture buildings around 1130 S Michigan Ave, Chicago.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
+</div>
+<h2 id="release">What v1.10 added</h2>
+<ul><li>New <code>propagon.raytrace</code>: <code>RayTracer(scene, max_depth=, diffraction=, scattering=, penetration=, roughness=)</code> and <code>Paths</code>. Deterministic paths of TR 38.901 Clause 8 (map-based hybrid model, Steps 2-3): line of sight; specular reflections on walls, roofs, meshes and the ground up to 3 bounces (exact image method; candidate sequences from all faces for one bounce, a shoot-and-bounce launch plus every wall-ground pair for more); single edge diffraction on building corners and roof edges with the UTD of Kouyoumjian and Pathak, lossy wedges after Luebbers; diffuse scattering from wall tiles (Lambertian effective-roughness model of Degli-Esposti et al. 2007, specular power reduced by 1 - S^2); penetration through walls (ITU-R P.2040 slabs); Rayleigh roughness factor for specular reflections.</li><li>Full-polarimetric 2 x 2 transfer matrices in the (theta, phi) bases of TR 38.901 (LOS gives diag(1, -1)); <code>Paths.to_channel</code> applies any <code>AntennaArray</code> (patterns, array phases, port weights) and returns <code>Channel</code> objects for frequency and impulse responses.</li><li><code>RayTracer.coverage</code> path-gain, LOS, path-count and delay-spread maps; <code>Paths.gain_db</code> (incoherent or coherent), <code>delay_spread</code>, <code>los</code>, <code>summary</code>.</li><li>Blockage tests run on the selected backend (NumPy, PyTorch CUDA/MPS/CPU, CuPy).</li><li>Checks (<code>tests/test_raytrace.py</code>): free space exact; two-ray ground within 0.5 dB of the Fresnel formula; wall reflection equal to the TE Fresnel coefficient; UTD half-plane equal to the Fresnel-Kirchhoff knife edge within 0.001 dB for nu from -0.6 to 3 and half the field on the shadow boundary; scattering reciprocal; PyTorch and NumPy blockage identical.</li><li>Example 20 (ray tracing around 1130 S Michigan Ave, Chicago).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. Trace the paths from a rooftop base station to street-level users in Chicago</h2>
+<pre><code class="language-python">data = Path(__file__).resolve().parents[1] / "tests" / "data" / "chicago_1130_s_michigan.geojson"
+scene = pg.from_geojson(data, center=(41.8685, -87.6244), radius_m=150)
+
+rt = pg.RayTracer(scene, max_depth=2, diffraction=True, scattering=True, roughness=0.002)
+tx = np.array([12.0, -20.0, 25.0])                      # a street-side small cell on Michigan Ave
+rx = np.array([[40.0, 60.0, 1.5], [60.0, 40.0, 1.5], [40.0, -60.0, 1.5]])
+paths = rt.trace(tx, rx, fc=28e9)
+print(paths.summary())
+for i in range(len(rx)):
+    g = paths.gain_db()[i]
+    print(f"RX {i}: {paths.n_paths[i]} paths, gain {g:.1f} dB, "
+          f"delay spread {paths.delay_spread()[i] * 1e9:.0f} ns, LOS {paths.los()[i]}")</code></pre>
+<pre class="out">{'n_rx': 3, 'mean_paths': 426.6666666666667, 'los_share': 1.0, 'by_kind': {'LOS': 3, 'reflection': 6, 'diffraction': 71, 'penetration': 0, 'scattering': 1200, 'random cluster': 0, 'statistical': 0}, 'fc': 28000000000.0}
+RX 0: 429 paths, gain -100.1 dB, delay spread 12 ns, LOS True
+RX 1: 424 paths, gain -99.0 dB, delay spread 15 ns, LOS True
+RX 2: 427 paths, gain -95.8 dB, delay spread 14 ns, LOS True</pre>
+<h2 id="step-3">3. A coverage map (path gain, dB) and a 4x8 dual-polarized channel for one user</h2>
+<pre><code class="language-python">x = np.linspace(-140, 140, 29)
+cov = rt.coverage(tx, x, x, z=1.5, fc=28e9)
+print("median outdoor gain:", np.nanmedian(np.where(np.isfinite(cov["gain_db"]), cov["gain_db"], np.nan)))
+bs = pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp")
+ch = paths.to_channel(tx_array=bs, rx_index=[0])[0]
+H = ch.frequency_response(100e6, 64)
+print("H shape:", H.shape)</code></pre>
+<pre class="out">median outdoor gain: -103.05537274333128
+H shape: (1, 64, 1, 64)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}ray-tracing/">Ray tracer</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/20_ray_tracing.py"><code>examples/20_ray_tracing.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-10.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#from_geojson"><code>pg.from_geojson</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a></p>

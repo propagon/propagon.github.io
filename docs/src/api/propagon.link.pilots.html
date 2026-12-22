@@ -1,0 +1,147 @@
+<p class="crumb-mod"><code>from propagon.link import pilots</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py">propagon/link/pilots.py</a></p>
+<p>Pilot grids, channel interpolation and superimposed pilots (Link 3.3).</p>
+<p>Generic pilot-based estimation for any OFDM grid (custom 6G pilot layouts, not only NR DM-RS, which keeps its own CDM-aware estimator <a href="{{docs}}api/propagon.link.estimation/#estimate_channel"><code>propagon.link.estimate_channel</code></a>):</p>
+<ul><li><a href="#PilotPattern"><code>PilotPattern</code></a> - pilot positions and symbols per transmit stream on an <code>n_sc x n_symbols</code> grid; the other streams are silent at a stream's pilots.</li><li><a href="#ls_estimate"><code>ls_estimate</code></a> - least squares at the pilots, with error variances <code>n0 / |p|^2</code>.</li><li><a href="#interpolate"><code>interpolate</code></a> - fill the grid: <code>"nearest"</code>, <code>"linear"</code> (frequency first, then time; edges held), either with <code>time_avg</code> (pilot symbols averaged: a channel constant over the slot), or <code>"lmmse"</code>: Wiener filtering over frequency with a frequency covariance, then over time with a time covariance; with a spatial covariance the frequency pass becomes one joint space-frequency filter over all receive antennas (Kronecker model).  Every pass interpolates and smooths, and carries the error variances on; each pass's output is rescaled to an unbiased estimate before the next.</li><li><a href="#tdl_frequency_covariance"><code>tdl_frequency_covariance</code></a>, <a href="#time_covariance"><code>time_covariance</code></a>, <a href="#exponential_covariance"><code>exponential_covariance</code></a>, <a href="#spatial_covariance"><code>spatial_covariance</code></a> - the covariances: a TR 38.901 TDL power-delay profile, Jakes <code>J0(2 pi f_D t)</code> (with an optional Ricean line-of-sight part), an exponential delay profile, and a uniform linear array in a Laplacian angular spread.</li></ul>
+<p>Superimposed pilots (pilots added on top of the data on every resource element instead of taking resource elements of their own):</p>
+<ul><li><a href="#superimpose"><code>superimpose</code></a> - <code>x = sqrt(1 - alpha) x_d + sqrt(alpha) x_p</code> with <code>alpha</code> a scalar or a per-resource-element map (the share of energy on pilots).</li><li><a href="#superimposed_receive"><code>superimposed_receive</code></a> - a classical receiver: LS on every resource element, LMMSE smoothing over frequency and time (the data is extra noise there), pilot cancellation, MRC equalisation and soft demapping, then <code>n_iter - 1</code> data-aided rounds that re-estimate the channel with the soft data symbols as extra pilots.</li></ul>
+<p>Grids are <code>(..., n_rx, n_sc, n_symbols)</code>; channel estimates are <code>(..., n_symbols, n_sc, n_rx, n_streams)</code>, as in <a href="{{docs}}api/propagon.link.engine/"><code>propagon.link.engine</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PilotPattern"><code>PilotPattern</code></a></td><td>class · Pilot positions and symbols per stream: subcarriers[t] (n_k,), symbols[t] (n_s,) and values[t] (n_s, n_k), on a grid of n_sc x n_symbols.</td></tr>
+<tr><td><a href="#tdl_frequency_covariance"><code>tdl_frequency_covariance</code></a></td><td>R_f[u, v] = sum_l P_l exp(-j 2 pi tau_l scs (u - v)) of a TR 38.901 TDL profile, powers normalised to one.</td></tr>
+<tr><td><a href="#exponential_covariance"><code>exponential_covariance</code></a></td><td>Frequency covariance of an exponential delay profile of RMS delay_spread.</td></tr>
+<tr><td><a href="#time_covariance"><code>time_covariance</code></a></td><td>R_t[u, v] = J0(2 pi f_D T (u - v)) (Jakes), with a Ricean line-of-sight part of K-factor k_factor (linear) arriving at Doppler f_D * los_cos.</td></tr>
+<tr><td><a href="#spatial_covariance"><code>spatial_covariance</code></a></td><td>Covariance of a uniform linear array (spacing in wavelengths) for a Laplacian angular power spectrum around angle_deg with RMS spread_deg.</td></tr>
+<tr><td><a href="#ls_estimate"><code>ls_estimate</code></a></td><td>LS estimates and error variances at each stream's pilots: two lists over streams of (..., n_rx, n_s, n_k).</td></tr>
+<tr><td><a href="#interpolate"><code>interpolate</code></a></td><td>Full-grid estimate (..., n_symbols, n_sc, n_rx, n_streams) from ls_estimate.</td></tr>
+<tr><td><a href="#superimpose"><code>superimpose</code></a></td><td>sqrt(1 - alpha) xd + sqrt(alpha) xp (alpha scalar or broadcastable map in [0, 1]).</td></tr>
+<tr><td><a href="#qpsk_pilots"><code>qpsk_pilots</code></a></td><td>A random unit-energy QPSK pilot grid (n_sc, n_symbols).</td></tr>
+<tr><td><a href="#superimposed_receive"><code>superimposed_receive</code></a></td><td>Classical receiver for one stream with superimposed pilots.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PilotPattern" class="api-h"><span class="k">class</span>PilotPattern</h2>
+<div class="api-sig"><b>PilotPattern</b>(n_sc: int, n_symbols: int, subcarriers: list, symbols: list, values: list)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L43">source</a></p>
+<p>Pilot positions and symbols per stream: <code>subcarriers[t]</code> (n_k,), <code>symbols[t]</code> (n_s,) and <code>values[t]</code> (n_s, n_k), on a grid of <code>n_sc</code> x <code>n_symbols</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PilotPattern.n_streams"><span class="k">property</span>n_streams</h3>
+
+<h3 class="api-m" id="PilotPattern.mask">mask</h3>
+<div class="api-sig"><b>mask</b>() -&gt; np.ndarray</div>
+<p>Boolean <code>(n_streams, n_sc, n_symbols)</code>: where each stream sends a pilot.</p>
+<h3 class="api-m" id="PilotPattern.data_mask">data_mask</h3>
+<div class="api-sig"><b>data_mask</b>() -&gt; np.ndarray</div>
+<p>Boolean <code>(n_sc, n_symbols)</code>: resource elements no stream uses for pilots.</p>
+<h3 class="api-m" id="PilotPattern.pilot_grid">pilot_grid</h3>
+<div class="api-sig"><b>pilot_grid</b>() -&gt; np.ndarray</div>
+<p>The pilots on an otherwise empty grid <code>(n_streams, n_sc, n_symbols)</code>.</p>
+<h3 class="api-m" id="PilotPattern.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(dtype=None, device=None)</div>
+<p>Torch version of <code>pilot_grid</code> (for <a href="{{docs}}api/propagon.link.engine/"><code>propagon.link.engine</code></a>).</p>
+<h3 class="api-m" id="PilotPattern.block"><span class="k">classmethod</span>block</h3>
+<div class="api-sig"><b>block</b>(
+    n_sc: int,
+    n_symbols: int,
+    n_streams: int = 1,
+    k_step: int = 2,
+    symbols=(2, 11),
+    rng=None
+) -&gt; 'PilotPattern'</div>
+<p>A comb pattern: every <code>k_step</code>-th subcarrier (stream t offset by t) on <code>symbols</code>, random QPSK values.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tdl_frequency_covariance" class="api-h"><span class="k">def</span>tdl_frequency_covariance</h2>
+<div class="api-sig"><b>tdl_frequency_covariance</b>(
+    model: str,
+    delay_spread: float,
+    scs: float,
+    n_sc: int
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L98">source</a></p>
+<p><code>R_f[u, v] = sum_l P_l exp(-j 2 pi tau_l scs (u - v))</code> of a TR 38.901 TDL profile, powers normalised to one.</p>
+</div>
+<div class="api-obj">
+<h2 id="exponential_covariance" class="api-h"><span class="k">def</span>exponential_covariance</h2>
+<div class="api-sig"><b>exponential_covariance</b>(delay_spread: float, scs: float, n_sc: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L110">source</a></p>
+<p>Frequency covariance of an exponential delay profile of RMS <code>delay_spread</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="time_covariance" class="api-h"><span class="k">def</span>time_covariance</h2>
+<div class="api-sig"><b>time_covariance</b>(
+    max_doppler: float,
+    symbol_duration: float,
+    n_symbols: int,
+    k_factor: float = 0.0,
+    los_cos: float = 0.7
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L116">source</a></p>
+<p><code>R_t[u, v] = J0(2 pi f_D T (u - v))</code> (Jakes), with a Ricean line-of-sight part of K-factor <code>k_factor</code> (linear) arriving at Doppler <code>f_D * los_cos</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="spatial_covariance" class="api-h"><span class="k">def</span>spatial_covariance</h2>
+<div class="api-sig"><b>spatial_covariance</b>(
+    n_rx: int,
+    spacing: float = 0.5,
+    angle_deg: float = 0.0,
+    spread_deg: float = 10.0,
+    n_points: int = 721
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L127">source</a></p>
+<p>Covariance of a uniform linear array (<code>spacing</code> in wavelengths) for a Laplacian angular power spectrum around <code>angle_deg</code> with RMS <code>spread_deg</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ls_estimate" class="api-h"><span class="k">def</span>ls_estimate</h2>
+<div class="api-sig"><b>ls_estimate</b>(y, pattern: PilotPattern, n0: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L142">source</a></p>
+<p>LS estimates and error variances at each stream's pilots: two lists over streams of <code>(..., n_rx, n_s, n_k)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="interpolate" class="api-h"><span class="k">def</span>interpolate</h2>
+<div class="api-sig"><b>interpolate</b>(
+    h_ls,
+    pattern: PilotPattern,
+    method: str = 'linear',
+    err_var=None,
+    time_avg: bool = False,
+    freq_cov=None,
+    time_cov=None,
+    space_cov=None,
+    return_error: bool = False,
+    edges: str = 'hold'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L196">source</a></p>
+<p>Full-grid estimate <code>(..., n_symbols, n_sc, n_rx, n_streams)</code> from <a href="#ls_estimate"><code>ls_estimate</code></a>.</p>
+<p><code>method</code>: <code>"nearest"</code>, <code>"linear"</code> or <code>"lmmse"</code>.  <code>time_avg</code> averages the pilot symbols first (nearest and linear); <code>edges</code> (linear) holds the outermost pilot's value or extrapolates the line through the two outermost pilots.  LMMSE needs <code>freq_cov</code> (n_sc, n_sc) and <code>time_cov</code> (n_symbols, n_symbols), both with unit diagonal, and the error variances <code>err_var</code> from <a href="#ls_estimate"><code>ls_estimate</code></a>; <code>space_cov</code> (n_rx, n_rx) makes the frequency pass a joint space-frequency filter over the antennas. With <code>return_error</code> the error variances of the result come too (LMMSE: the Wiener posterior; otherwise the interpolated pilot error variances).</p>
+</div>
+<div class="api-obj">
+<h2 id="superimpose" class="api-h"><span class="k">def</span>superimpose</h2>
+<div class="api-sig"><b>superimpose</b>(xd, xp, alpha)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L308">source</a></p>
+<p><code>sqrt(1 - alpha) xd + sqrt(alpha) xp</code> (<code>alpha</code> scalar or broadcastable map in [0, 1]).</p>
+</div>
+<div class="api-obj">
+<h2 id="qpsk_pilots" class="api-h"><span class="k">def</span>qpsk_pilots</h2>
+<div class="api-sig"><b>qpsk_pilots</b>(n_sc: int, n_symbols: int, rng=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L314">source</a></p>
+<p>A random unit-energy QPSK pilot grid <code>(n_sc, n_symbols)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="superimposed_receive" class="api-h"><span class="k">def</span>superimposed_receive</h2>
+<div class="api-sig"><b>superimposed_receive</b>(
+    y,
+    xp,
+    alpha,
+    n0,
+    scheme: str,
+    freq_cov,
+    time_cov,
+    n_iter: int = 2,
+    method: str = 'maxlog'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pilots.py#L335">source</a></p>
+<p>Classical receiver for one stream with superimposed pilots.</p>
+<p><code>y</code> <code>(..., n_rx, n_sc, n_symbols)</code>, pilots <code>xp</code> <code>(n_sc, n_symbols)</code>, <code>alpha</code> scalar or <code>(n_sc, n_symbols)</code>.  Returns <code>(llr (..., n_sc, n_symbols, q), h_hat (..., n_rx, n_sc, n_symbols))</code>.  Round 1 treats the data as noise of variance <code>1 - alpha</code> (unit channel power); later rounds add the soft data symbols to the known part and their variance to the noise.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

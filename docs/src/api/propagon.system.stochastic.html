@@ -1,0 +1,160 @@
+<p class="crumb-mod"><code>from propagon.system import stochastic</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py">propagon/system/stochastic.py</a></p>
+<p>Stochastic-geometry networks: Poisson layouts and their closed forms.</p>
+<p>System 3.2, part 1. Real deployments are not hexagonal. Stochastic geometry models base stations as a Poisson point process (PPP), which gives the coverage probability in closed form and is the reference of most analytical 6G studies. This module</p>
+<ul><li>drops networks whose sites form a PPP (or a Matern hard-core process, which keeps a minimum distance between sites) on a torus, so that every user sees an unbounded network with no edge (<a href="#poisson_network"><code>poisson_network</code></a>), and users as a PPP or a Thomas cluster process (<a href="#poisson_users"><code>poisson_users</code></a>); the result is an ordinary <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a>, so every System simulation runs on it;</li><li>gives the closed forms of the PPP downlink with Rayleigh fading and nearest-BS (or strongest-BS) association: the coverage probability of Andrews, Baccelli and Ganti (IEEE Trans. Commun. 59(11), 2011, Theorem 1 and its noise-free forms), its extension to log-normal shadowing through the displacement theorem (the shadowed PPP is a PPP of density lambda E[S^(2/alpha)]), the multi-tier coverage with max-SINR association of Dhillon, Ganti, Baccelli and Andrews (IEEE JSAC 30(3), 2012, Corollary 1, exact for thresholds above 0 dB), the mean rate E[log2(1 + SINR)], and the mean interference-to-signal ratio 2 / (alpha - 2) of the PPP (Haenggi, IEEE Wireless Commun. Lett. 3(5), 2014);</li><li>checks them by Monte Carlo (<a href="#ppp_coverage_mc"><code>ppp_coverage_mc</code></a>), and measures the SIR gain of the hexagonal lattice over the PPP (<a href="#sir_gain"><code>sir_gain</code></a>).</li></ul>
+<p>All closed forms are for the typical user at the origin of an infinite network; the Monte Carlo drops sites in a disc much larger than the mean cell (<code>radius</code>) around it.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CoverageCheck"><code>CoverageCheck</code></a></td><td>class · Closed form against Monte Carlo for one configuration.</td></tr>
+<tr><td><a href="#ppp_points"><code>ppp_points</code></a></td><td>Points of a PPP of density_per_km2 in the square [-side/2, side/2]^2. min_distance &gt; 0 thins it to a Matern type II hard-core process (random marks; a point is removed when an older point is closer than min_distance, …</td></tr>
+<tr><td><a href="#poisson_network"><code>poisson_network</code></a></td><td>A network whose sites form a PPP (or with min_distance a Matern hard-core process) of density_per_km2 on a square torus of side_m: users anywhere see the nearest image of every site (wrap-around), so there is no network …</td></tr>
+<tr><td><a href="#poisson_users"><code>poisson_users</code></a></td><td>Outdoor users over the network's rectangular area: a PPP of density_per_km2 (or exactly n uniform users), or with clusters_per_km2 a Thomas cluster process (parents a PPP, each user Gaussian around a random parent with …</td></tr>
+<tr><td><a href="#rho"><code>rho</code></a></td><td>rho(T, alpha) = T^(2/alpha) int_{T^(-2/alpha)}^inf du / (1 + u^(alpha/2)) of Andrews, Baccelli and Ganti (2011), for thresholds T (linear).</td></tr>
+<tr><td><a href="#ppp_coverage"><code>ppp_coverage</code></a></td><td>Coverage probability P[SINR &gt; T] of the typical user in a PPP network with Rayleigh fading and nearest-BS association (Andrews, Baccelli and Ganti 2011, Theorem 1): p_c = pi lambda int_0^inf exp(-pi lambda v (1 + rho(T, …</td></tr>
+<tr><td><a href="#hetnet_coverage"><code>hetnet_coverage</code></a></td><td>SIR coverage of a K-tier PPP network with max-SINR association, equal path loss exponent and Rayleigh fading, for T &gt; 0 dB (Dhillon, Ganti, Baccelli and Andrews 2012, Corollary 1 without noise): with delta = 2 / alpha …</td></tr>
+<tr><td><a href="#mean_rate"><code>mean_rate</code></a></td><td>E[log2(1 + SINR)] (bit/s/Hz) of the typical user: int_0^inf p_c(2^t - 1) dt.</td></tr>
+<tr><td><a href="#misr_ppp"><code>misr_ppp</code></a></td><td>Mean interference-to-signal ratio E[I / S] of the PPP with nearest-BS association and unit-mean fading: 2 / (alpha - 2) (Haenggi 2014).</td></tr>
+<tr><td><a href="#ppp_coverage_mc"><code>ppp_coverage_mc</code></a></td><td>Monte Carlo of the typical user at the origin: sites a PPP (or a hexagonal lattice of the same density with a uniform random offset, lattice="hex") in a disc of radius_cells mean cell radii, Rayleigh fading (and i.i.d.</td></tr>
+<tr><td><a href="#sir_gain"><code>sir_gain</code></a></td><td>Mean interference-to-signal ratio of the PPP (Monte Carlo and 2 / (alpha - 2)) and of the hexagonal lattice, and the SIR gain of the lattice, 10 log10(MISR_PPP / MISR_hex) (dB), with unit-mean Rayleigh fading at the …</td></tr>
+<tr><td><a href="#coverage_check"><code>coverage_check</code></a></td><td>The checks of the docs: SIR coverage for alpha 3, 4 and 5, with noise (SNR 1 km away 0 dB), with 8 dB shadowing, and a two-tier network (thresholds above 0 dB), each closed form against Monte Carlo.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CoverageCheck" class="api-h"><span class="k">class</span>CoverageCheck</h2>
+<div class="api-sig"><b>CoverageCheck</b>(
+    T_db: np.ndarray,
+    closed_form: np.ndarray,
+    monte_carlo: np.ndarray,
+    label: str = '',
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L318">source</a></p>
+<p>Closed form against Monte Carlo for one configuration.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CoverageCheck.max_error"><span class="k">property</span>max_error</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ppp_points" class="api-h"><span class="k">def</span>ppp_points</h2>
+<div class="api-sig"><b>ppp_points</b>(
+    density_per_km2: float,
+    side_m: float,
+    rng,
+    min_distance: float = 0.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L51">source</a></p>
+<p>Points of a PPP of <code>density_per_km2</code> in the square [-side/2, side/2]^2. <code>min_distance</code> &gt; 0 thins it to a Matern type II hard-core process (random marks; a point is removed when an older point is closer than <code>min_distance</code>, distances on the torus).</p>
+</div>
+<div class="api-obj">
+<h2 id="poisson_network" class="api-h"><span class="k">def</span>poisson_network</h2>
+<div class="api-sig"><b>poisson_network</b>(
+    density_per_km2: float = 5.0,
+    side_m: float = 2000.0,
+    sectors: int = 1,
+    h_bs: float = 25.0,
+    scenario: str = 'UMa',
+    fc: float = 3500000000.0,
+    bandwidth: float = 20000000.0,
+    power_dbm: float = 46.0,
+    antenna=None,
+    min_distance: float = 0.0,
+    seed: int | None = 0,
+    min_sites: int = 3,
+    ue_rule: DropRule | None = None,
+    layer: str = 'macro',
+    **kw
+) -&gt; Network</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L74">source</a></p>
+<p>A network whose sites form a PPP (or with <code>min_distance</code> a Matern hard-core process) of <code>density_per_km2</code> on a square torus of <code>side_m</code>: users anywhere see the nearest image of every site (wrap-around), so there is no network edge. <code>sectors</code> 1 (omni cells) or 3 (azimuths drawn uniformly per site, 120 degrees apart, with the TR 38.901 sector antenna unless <code>antenna</code> is given). At least <code>min_sites</code> sites are kept (redrawn otherwise).</p>
+</div>
+<div class="api-obj">
+<h2 id="poisson_users" class="api-h"><span class="k">def</span>poisson_users</h2>
+<div class="api-sig"><b>poisson_users</b>(
+    net: Network,
+    density_per_km2: float | None = None,
+    n: int | None = None,
+    clusters_per_km2: float | None = None,
+    cluster_sigma: float = 30.0,
+    seed: int | None = 0,
+    h_ut: float = 1.5,
+    speed_kmh: float = 3.0
+) -&gt; UEs</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L111">source</a></p>
+<p>Outdoor users over the network's rectangular area: a PPP of <code>density_per_km2</code> (or exactly <code>n</code> uniform users), or with <code>clusters_per_km2</code> a Thomas cluster process (parents a PPP, each user Gaussian around a random parent with <code>cluster_sigma</code> metres), wrapped onto the area.</p>
+</div>
+<div class="api-obj">
+<h2 id="rho" class="api-h"><span class="k">def</span>rho</h2>
+<div class="api-sig"><b>rho</b>(T, alpha: float = 4.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L152">source</a></p>
+<p>rho(T, alpha) = T^(2/alpha) int_{T^(-2/alpha)}^inf du / (1 + u^(alpha/2)) of Andrews, Baccelli and Ganti (2011), for thresholds <code>T</code> (linear).</p>
+</div>
+<div class="api-obj">
+<h2 id="ppp_coverage" class="api-h"><span class="k">def</span>ppp_coverage</h2>
+<div class="api-sig"><b>ppp_coverage</b>(
+    T_db,
+    density_per_km2: float = 5.0,
+    alpha: float = 4.0,
+    snr_1m_db: float | None = None,
+    shadow_db: float = 0.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L166">source</a></p>
+<p>Coverage probability P[SINR &gt; T] of the typical user in a PPP network with Rayleigh fading and nearest-BS association (Andrews, Baccelli and Ganti 2011, Theorem 1): p_c = pi lambda int_0^inf exp(-pi lambda v (1 + rho(T, alpha)) - T v^(alpha/2) / SNR_1m) dv, with SNR_1m the received SNR at 1 m (P K / sigma^2; <code>None</code>: no noise, p_c = 1 / (1 + rho)). <code>shadow_db</code> &gt; 0: i.i.d. log-normal shadowing and strongest-BS association, which by the displacement theorem is a PPP of density lambda exp(2 sigma^2 / alpha^2) (sigma in nepers); the SIR coverage does not change.</p>
+</div>
+<div class="api-obj">
+<h2 id="hetnet_coverage" class="api-h"><span class="k">def</span>hetnet_coverage</h2>
+<div class="api-sig"><b>hetnet_coverage</b>(T_db, densities_per_km2, powers_dbm, alpha: float = 4.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L192">source</a></p>
+<p>SIR coverage of a K-tier PPP network with max-SINR association, equal path loss exponent and Rayleigh fading, for T &gt; 0 dB (Dhillon, Ganti, Baccelli and Andrews 2012, Corollary 1 without noise): with delta = 2 / alpha and C(alpha) = (2 pi^2 / alpha) / sin(2 pi / alpha), p_c = pi / (C(alpha) T^delta), the same for every tier mix (densities and powers cancel).</p>
+</div>
+<div class="api-obj">
+<h2 id="mean_rate" class="api-h"><span class="k">def</span>mean_rate</h2>
+<div class="api-sig"><b>mean_rate</b>(
+    density_per_km2: float = 5.0,
+    alpha: float = 4.0,
+    snr_1m_db: float | None = None
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L209">source</a></p>
+<p>E[log2(1 + SINR)] (bit/s/Hz) of the typical user: int_0^inf p_c(2^t - 1) dt.</p>
+</div>
+<div class="api-obj">
+<h2 id="misr_ppp" class="api-h"><span class="k">def</span>misr_ppp</h2>
+<div class="api-sig"><b>misr_ppp</b>(alpha: float = 4.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L216">source</a></p>
+<p>Mean interference-to-signal ratio E[I / S] of the PPP with nearest-BS association and unit-mean fading: 2 / (alpha - 2) (Haenggi 2014).</p>
+</div>
+<div class="api-obj">
+<h2 id="ppp_coverage_mc" class="api-h"><span class="k">def</span>ppp_coverage_mc</h2>
+<div class="api-sig"><b>ppp_coverage_mc</b>(
+    T_db,
+    density_per_km2: float = 5.0,
+    alpha: float = 4.0,
+    snr_1m_db: float | None = None,
+    shadow_db: float = 0.0,
+    n_drops: int = 20000,
+    radius_cells: float = 30.0,
+    lattice: str = 'ppp',
+    seed: int | None = 0,
+    return_sinr: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L225">source</a></p>
+<p>Monte Carlo of the typical user at the origin: sites a PPP (or a hexagonal lattice of the same density with a uniform random offset, <code>lattice="hex"</code>) in a disc of <code>radius_cells</code> mean cell radii, Rayleigh fading (and i.i.d. log-normal <code>shadow_db</code>), association to the strongest mean received power. Returns P[SINR &gt; T] for each <code>T_db</code> (and the SINR samples in dB with <code>return_sinr</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="sir_gain" class="api-h"><span class="k">def</span>sir_gain</h2>
+<div class="api-sig"><b>sir_gain</b>(alpha: float = 4.0, n_drops: int = 20000, seed: int | None = 0) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L276">source</a></p>
+<p>Mean interference-to-signal ratio of the PPP (Monte Carlo and 2 / (alpha - 2)) and of the hexagonal lattice, and the SIR gain of the lattice, 10 log10(MISR_PPP / MISR_hex) (dB), with unit-mean Rayleigh fading at the serving and interfering links.</p>
+</div>
+<div class="api-obj">
+<h2 id="coverage_check" class="api-h"><span class="k">def</span>coverage_check</h2>
+<div class="api-sig"><b>coverage_check</b>(
+    T_db=None,
+    alpha: float = 4.0,
+    density_per_km2: float = 5.0,
+    n_drops: int = 20000,
+    seed: int | None = 0
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/stochastic.py#L332">source</a></p>
+<p>The checks of the docs: SIR coverage for alpha 3, 4 and 5, with noise (SNR 1 km away 0 dB), with 8 dB shadowing, and a two-tier network (thresholds above 0 dB), each closed form against Monte Carlo.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

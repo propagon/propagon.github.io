@@ -33,6 +33,7 @@ BOLTZMANN_DBW = -228.6  # 10 log10(k), dBW/K/Hz
 
 
 def tables() -> dict:
+    """The TR 38.811 calibration results bundled with Propagon (a dictionary read from JSON)."""
     return json.loads(DATA.read_text(encoding="utf-8"))
 
 

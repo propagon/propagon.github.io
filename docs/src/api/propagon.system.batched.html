@@ -1,0 +1,174 @@
+<p class="crumb-mod"><code>from propagon.system import batched</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py">propagon/system/batched.py</a></p>
+<p>The System loop batched on the GPU, and differentiable network utilities.</p>
+<p>System 3.1, part 2.</p>
+<p><a href="#BatchedSimulation"><code>BatchedSimulation</code></a> runs the downlink slot loop of <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> for <code>B</code> independent networks (user drops, seeds or what-if variants of one network) at once, with every step as an array operation over drops, cells, users, resource-block groups and antennas: channel synthesis from the rays (or the ray-traced paths) of every link, eigen-beamforming with the delayed CSI, MMSE-IRC SINR with the precoders the other cells actually use in that slot, proportional-fair / round-robin / max-rate scheduling per RBG, HARQ with chase combining and retransmissions first, outer-loop link adaptation, MIESM effective SINR and BLER, and optional alpha-fair downlink power control. It runs on NumPy or on PyTorch (CPU or CUDA; <code>backend="torch", device="cuda"</code>). The per-drop setup (attachment, explicit links, residual interference, rate tables) is the reference simulator's own, so both give the same statistics; random draws come from one NumPy generator, so NumPy and PyTorch runs of the same seed agree to rounding.</p>
+<p>Differentiable pieces (PyTorch autograd):</p>
+<ul><li><a href="#expected_goodput"><code>expected_goodput</code></a> - expected bits of a transmission, maximised over the MCS table, TBS x (1 - BLER(effective SINR)), differentiable in the per-sample SINRs (the MIESM mapping and the BLER curve are smooth);</li><li><a href="#fair_power_allocation"><code>fair_power_allocation</code></a> - alpha-fair downlink power split among the users of each cell (KKT conditions solved by bisection, batched);</li><li><a href="#network_utility"><code>network_utility</code></a> - sum of log (or alpha-fair) expected rates of a network from its channels and powers, to optimise transmit powers, antenna tilts or, with <a href="{{docs}}api/propagon.difftrace/#DiffTracer"><code>propagon.difftrace.DiffTracer</code></a>, site positions by gradient ascent (<a href="#optimize_sites"><code>optimize_sites</code></a>).</li></ul>
+<p>Sionna SYS offers the same building blocks (PHY abstraction, link adaptation, PF scheduler, power control) as PyTorch modules that a user assembles into a loop; here the whole loop is one call, with the 3GPP system-level procedures of the reference simulator.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BatchedResult"><code>BatchedResult</code></a></td><td>class · Per-drop results of a BatchedSimulation (NumPy arrays with a leading drop axis B). results gives one SimulationResult per drop (tb holds the MCS of every first transmission only), so summary and kpis work unchanged.</td></tr>
+<tr><td><a href="#BatchedSimulation"><code>BatchedSimulation</code></a></td><td>class · Downlink full-buffer slot loop of B networks at once.</td></tr>
+<tr><td><a href="#SiteOptimization"><code>SiteOptimization</code></a></td><td>class · Result of optimize_sites: positions (steps + 1, S, 3), utility, mean and 5th percentile user rate (Mbit/s) per step, the final rate per user (bit/s), serving sites, and the coverage share (SINR above -5 dB) per step.</td></tr>
+<tr><td><a href="#fair_power_allocation"><code>fair_power_allocation</code></a></td><td>Alpha-fair downlink power allocation.</td></tr>
+<tr><td><a href="#expected_goodput"><code>expected_goodput</code></a></td><td>Expected delivered bits of one transmission per row of sinr (..., N) (linear, per sample; mask marks the samples of the allocation, n_prb its PRBs, default N), maximised over the MCS table: max_m TBS_m (1 - BLER_m).</td></tr>
+<tr><td><a href="#network_utility"><code>network_utility</code></a></td><td>Differentiable full-load network utility.</td></tr>
+<tr><td><a href="#coverage_utility"><code>coverage_utility</code></a></td><td>Differentiable network utility from local-average gains.</td></tr>
+<tr><td><a href="#optimize_sites"><code>optimize_sites</code></a></td><td>Move base stations to raise a network utility, by gradient ascent through the ray tracer (DiffTracer).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BatchedResult" class="api-h"><span class="k">class</span>BatchedResult</h2>
+<div class="api-sig"><b>BatchedResult</b>(
+    n_slots: int,
+    slot_s: float,
+    serving: np.ndarray,
+    delivered_bits: np.ndarray,
+    served_slots: np.ndarray,
+    first_tx: np.ndarray,
+    first_nack: np.ndarray,
+    olla_db: np.ndarray,
+    rbg_use: np.ndarray,
+    prb_use: np.ndarray,
+    slot_bits: np.ndarray,
+    mcs_hist: np.ndarray,
+    config: dict,
+    trace: dict = dict(),
+    timing: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L394">source</a></p>
+<p>Per-drop results of a <a href="#BatchedSimulation"><code>BatchedSimulation</code></a> (NumPy arrays with a leading drop axis <code>B</code>). <code>results</code> gives one <a href="{{docs}}api/propagon.system.simulation/#SimulationResult"><code>SimulationResult</code></a> per drop (<code>tb</code> holds the MCS of every first transmission only), so <a href="{{docs}}api/propagon.system.simulation/#SimulationResult.summary"><code>SimulationResult.summary</code></a> and <a href="{{docs}}api/propagon.system.kpi/#kpis"><code>kpis</code></a> work unchanged. <code>trace</code>: with <code>record=True</code>, per slot and user (T, B, U) arrays <code>mcs</code>, <code>eff_db</code> (effective SINR of the transmission), <code>ack</code>, <code>bits</code>, <code>scheduled</code>, <code>n_prb</code>; <code>grid</code> (T, B, C, K) user per RBG.</p>
+<div class="api-meth">
+<h3 class="api-m" id="BatchedResult.n_drops"><span class="k">property</span>n_drops</h3>
+
+<h3 class="api-m" id="BatchedResult.results">results</h3>
+<div class="api-sig"><b>results</b>() -&gt; list</div>
+
+<h3 class="api-m" id="BatchedResult.summaries">summaries</h3>
+<div class="api-sig"><b>summaries</b>() -&gt; list</div>
+
+<h3 class="api-m" id="BatchedResult.pooled">pooled</h3>
+<div class="api-sig"><b>pooled</b>() -&gt; dict</div>
+<p>Statistics over all drops together (users of every drop pooled).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="BatchedSimulation" class="api-h"><span class="k">class</span>BatchedSimulation</h2>
+<div class="api-sig"><b>BatchedSimulation</b>(
+    lbs: list,
+    channels: list | None = None,
+    n_slots: int = 200,
+    scheduler: str = 'pf',
+    backend: str = 'numpy',
+    device: str | None = None,
+    precision: str = 'double',
+    power_control: str = 'equal',
+    fairness: float = 1.0,
+    record: bool = False,
+    slot_channels: object = None,
+    links: np.ndarray | None = None,
+    pf_window: float = 100.0,
+    seed: int | None = 0,
+    sim_kw: dict = dict(),
+    carriers: bool = False,
+    active: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L456">source</a></p>
+<p>Downlink full-buffer slot loop of <code>B</code> networks at once.</p>
+<p><code>lbs</code>: a list of link budgets with the same numbers of users and cells (for example the drops of one preset, or one network with several seeds); <code>channels</code>: optional list of their channels (<a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a>, <a href="{{docs}}api/propagon.system.rtnet/#RTNetworkChannel"><code>RTNetworkChannel</code></a>), default the TR 38.901 fast-fading channels of <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a>. <code>slot_channels</code>: instead of rays, the channel of every slot as an array (T, B, U, L, S, Nr, Nt) or a callable of the slot index, with <code>links (B, U, L)</code> the cell of each link (link 0 serving) - for example from <a href="{{docs}}api/propagon.system.rtnet/#rt_trajectory"><code>rt_trajectory</code></a>. <code>backend</code>: <code>"numpy"</code> or <code>"torch"</code>; <code>device</code>: <code>"cpu"</code>, <code>"cuda"</code>, ...; <code>precision</code>: <code>"single"</code> or <code>"double"</code>. <code>power_control</code>: <code>"equal"</code> (every RBG at the cell's power per PRB) or <code>"fair"</code> (the cell's power split among its scheduled users by <a href="#fair_power_allocation"><code>fair_power_allocation</code></a> with <code>fairness</code> alpha; the CSI SINR of each user sets its gain). <code>record</code>: keep per-slot traces. <code>carriers=True</code>: the batch items are component carriers of one network serving the same users (carrier aggregation, <a href="{{docs}}api/propagon.system.carriers/"><code>propagon.system.carriers</code></a>): the proportional-fair metric of every carrier divides by the user's throughput summed over all carriers, so the scheduler is joint across carriers. <code>active</code> (B, U) bool: users that may be scheduled on each batch item (for example the CA-capable users on secondary carriers). The other arguments are those of <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> (DL, full buffer) and mean the same.</p>
+<div class="api-meth">
+<h3 class="api-m" id="BatchedSimulation.from_trajectory"><span class="k">classmethod</span>from_trajectory</h3>
+<div class="api-sig"><b>from_trajectory</b>(traj, **kw) -&gt; BatchedSimulation</div>
+<p>A one-drop run on the re-traced channels of <a href="{{docs}}api/propagon.system.rtnet/#rt_trajectory"><code>rt_trajectory</code></a>: every user stays with the cell it attached to at the start (strongest RSRP), every cell is an explicit link, and the channel of slot <code>n</code> is <code>traj.H[n]</code>. The run needs the same resource layout as the trajectory: <code>rt_trajectory</code> uses the reference simulator's PRBs and samples per RBG by default.</p>
+<h3 class="api-m" id="BatchedSimulation.run">run</h3>
+<div class="api-sig"><b>run</b>() -&gt; BatchedResult</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SiteOptimization" class="api-h"><span class="k">class</span>SiteOptimization</h2>
+<div class="api-sig"><b>SiteOptimization</b>(
+    positions: np.ndarray,
+    utility: np.ndarray,
+    mean_rate: np.ndarray,
+    p5_rate: np.ndarray,
+    rate: np.ndarray,
+    serving: np.ndarray,
+    coverage: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L1139">source</a></p>
+<p>Result of <a href="#optimize_sites"><code>optimize_sites</code></a>: positions (steps + 1, S, 3), utility, mean and 5th percentile user rate (Mbit/s) per step, the final rate per user (bit/s), serving sites, and the coverage share (SINR above -5 dB) per step.</p>
+</div>
+<div class="api-obj">
+<h2 id="fair_power_allocation" class="api-h"><span class="k">def</span>fair_power_allocation</h2>
+<div class="api-sig"><b>fair_power_allocation</b>(gain, n_res, budget, alpha: float = 1.0, iters: int = 40, xp=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L962">source</a></p>
+<p>Alpha-fair downlink power allocation.</p>
+<p>Maximises sum_u U_alpha(r_u) over the users of each cell with r_u = n_u log2(1 + p_u g_u) (<code>n_u = n_res</code> resources at power <code>p_u</code> each, <code>g_u = gain</code> SINR per unit power) subject to sum_u n_u p_u &lt;= <code>budget</code>; U_alpha = log for alpha = 1, r^(1-alpha)/(1-alpha) otherwise (alpha = 0: water-filling, maximum sum rate; large alpha: max-min fairness). <code>gain</code>, <code>n_res</code> (..., U), <code>budget</code> (...,); users with <code>n_res = 0</code> get no power. The KKT condition of each user, U'(r_u) n_u g_u / ((1 + p_u g_u) ln 2) = mu n_u, is solved for p_u by bisection for a given multiplier mu, and mu by an outer bisection on the budget (<code>iters</code> steps each); works on NumPy and PyTorch tensors of any batch shape. Returns p (..., U), power per resource.</p>
+</div>
+<div class="api-obj">
+<h2 id="expected_goodput" class="api-h"><span class="k">def</span>expected_goodput</h2>
+<div class="api-sig"><b>expected_goodput</b>(
+    sinr,
+    mask=None,
+    n_prb=None,
+    abstraction: MIESMAbstraction | None = None,
+    temperature: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L1022">source</a></p>
+<p>Expected delivered bits of one transmission per row of <code>sinr</code> (..., N) (linear, per sample; <code>mask</code> marks the samples of the allocation, <code>n_prb</code> its PRBs, default N), maximised over the MCS table: max_m TBS_m (1 - BLER_m). PyTorch tensors keep their gradient (through the MIESM mapping and the BLER curve of the best MCS); <code>temperature</code> (bits) replaces the max by a soft maximum (log-sum-exp), smooth across MCS switches. NumPy input gives NumPy output.</p>
+</div>
+<div class="api-obj">
+<h2 id="network_utility" class="api-h"><span class="k">def</span>network_utility</h2>
+<div class="api-sig"><b>network_utility</b>(
+    H,
+    power,
+    serving,
+    noise,
+    n_prb: int = 1,
+    alpha: float = 1.0,
+    precoding: str = 'mrt',
+    abstraction=None,
+    temperature: float | None = 50.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L1065">source</a></p>
+<p>Differentiable full-load network utility.</p>
+<p><code>H</code> (U, C, S, Nr, Nt) complex channels of every user to every cell at <code>S</code> frequency samples, <code>power</code> (C,) transmit power per sample (linear, any unit consistent with <code>noise</code>), <code>serving</code> (U,) cell indices, <code>noise</code> per sample. Each cell sends to its user with maximum-ratio precoding on the strongest eigenmode (<code>precoding="mrt"</code>) and every other cell interferes with the average power of its antennas (all cells loaded); the receiver is MMSE-IRC. Returns (utility, rate (U,)) with the rate the expected goodput per slot (<a href="#expected_goodput"><code>expected_goodput</code></a>, users of a cell sharing it equally) and the utility sum log(rate) (alpha = 1) or the alpha-fair sum. Works with gradients when <code>H</code> or <code>power</code> are PyTorch tensors with <code>requires_grad</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="coverage_utility" class="api-h"><span class="k">def</span>coverage_utility</h2>
+<div class="api-sig"><b>coverage_utility</b>(
+    gain,
+    power,
+    noise,
+    n_prb: int = 51,
+    alpha: float = 1.0,
+    abstraction=None,
+    temperature: float | None = 50.0,
+    load: float = 1.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L1109">source</a></p>
+<p>Differentiable network utility from local-average gains.</p>
+<p><code>gain</code> (U, S) linear path gain of every user to every site (path powers summed without phases, so the value is smooth in positions: no small-scale fading), <code>power</code> (S,) and <code>noise</code> in the same units. Users attach to the strongest site; SINR = p_s g_us / (load sum_other p g + noise); each user's rate is the expected goodput of <code>n_prb</code> PRBs at that SINR (<a href="#expected_goodput"><code>expected_goodput</code></a>) shared equally among the users of its site. Returns (utility, rate (U,) bits per slot, serving (U,)).</p>
+</div>
+<div class="api-obj">
+<h2 id="optimize_sites" class="api-h"><span class="k">def</span>optimize_sites</h2>
+<div class="api-sig"><b>optimize_sites</b>(
+    tracer,
+    sites,
+    users,
+    fc: float,
+    power_dbm=30.0,
+    bandwidth: float = 20000000.0,
+    scs: float = 30000.0,
+    steps: int = 20,
+    max_step: float = 16.0,
+    min_step: float = 0.5,
+    noise_figure_db: float = 7.0,
+    bounds=None,
+    alpha: float = 1.0
+) -&gt; SiteOptimization</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/batched.py#L1153">source</a></p>
+<p>Move base stations to raise a network utility, by gradient ascent through the ray tracer (<a href="{{docs}}api/propagon.difftrace/#DiffTracer"><code>propagon.difftrace.DiffTracer</code></a>).</p>
+<p><code>sites</code> (S, 3) start positions (isotropic, <code>power_dbm</code> each), <code>users</code> (U, 3). Each step traces every site to every user (the path set follows the current positions), takes the local-average gains (path powers), attaches users to their strongest site and evaluates <a href="#coverage_utility"><code>coverage_utility</code></a> (sum of log expected rates, every site loaded). The gradient with respect to the horizontal site positions gives each site's direction; a backtracking line search tries steps of <code>max_step</code> metres, then half as far, down to <code>min_step</code>, and takes the first that raises the utility. Paths appear and disappear as sites move, so the utility jumps on the scale of a few metres: the gradient gives the trend, the line search keeps only real gains. Stops early when no step helps. Moves into a building or out of <code>bounds</code> ((x0, x1), (y0, y1)) are clipped or undone per site.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

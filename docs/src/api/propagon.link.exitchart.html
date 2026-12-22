@@ -1,0 +1,105 @@
+<p class="crumb-mod"><code>from propagon.link import exitchart</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py">propagon/link/exitchart.py</a></p>
+<p>EXIT charts: mutual information of LLRs, Gaussian priors and decoder transfer curves.</p>
+<ul><li><a href="#j_fun"><code>j_fun</code></a> / <a href="#j_inv"><code>j_inv</code></a> - the J-function, the mutual information between a bit and a consistent Gaussian LLR of standard deviation sigma, and its inverse (closed-form approximation of Brannstrom, Rasmussen and Grant 2005, error below 0.1 %);</li><li><a href="#llr_to_mi"><code>llr_to_mi</code></a> - mutual information measured from LLRs and the bits they describe (<code>1 - E[log2(1 + exp(-(1 - 2b) L))]</code>);</li><li><a href="#gaussian_prior"><code>gaussian_prior</code></a> - consistent Gaussian a-priori LLRs with a chosen mutual information;</li><li><a href="#ldpc_exit_curves"><code>ldpc_exit_curves</code></a> - analytic EXIT curves of the variable and check nodes of an LDPC code (any <code>H</code>, from its edge degree distributions) on the BI-AWGN channel;</li><li><a href="#bcjr_exit_curve"><code>bcjr_exit_curve</code></a> - simulated EXIT curve of a convolutional decoder (the constituent decoder of a turbo code), extrinsic information against a-priori information;</li><li><a href="#turbo_exit_trajectory"><code>turbo_exit_trajectory</code></a> / <a href="#ldpc_exit_trajectory"><code>ldpc_exit_trajectory</code></a> - the decoding trajectory of real decoders, to draw between the curves.</li></ul>
+<p>LLRs are <code>ln P(0)/P(1)</code>; Eb/N0 maps to the channel LLR variance <code>sigma_ch^2 = 8 R Eb/N0</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#j_fun"><code>j_fun</code></a></td><td>J(sigma): mutual information of a consistent Gaussian LLR with std sigma.</td></tr>
+<tr><td><a href="#j_inv"><code>j_inv</code></a></td><td>Inverse J-function: the LLR standard deviation that carries mutual information mi.</td></tr>
+<tr><td><a href="#llr_to_mi"><code>llr_to_mi</code></a></td><td>Mutual information between LLRs and bits (all-zero bits when bits is None).</td></tr>
+<tr><td><a href="#gaussian_prior"><code>gaussian_prior</code></a></td><td>Consistent Gaussian LLRs for bits with mutual information mi.</td></tr>
+<tr><td><a href="#channel_sigma"><code>channel_sigma</code></a></td><td>Std of the channel LLRs of BPSK on AWGN at Eb/N0 (dB) for code rate rate.</td></tr>
+<tr><td><a href="#degree_distributions"><code>degree_distributions</code></a></td><td>Edge-perspective degree distributions of H: (variable degrees, lambda, check degrees, rho).</td></tr>
+<tr><td><a href="#ldpc_exit_curves"><code>ldpc_exit_curves</code></a></td><td>Analytic EXIT curves of an LDPC code at Eb/N0 (dB).</td></tr>
+<tr><td><a href="#ldpc_exit_trajectory"><code>ldpc_exit_trajectory</code></a></td><td>Trajectory of the BP decoder on all-zero codewords: (ia/ie of VNs, ie of CNs) per iteration.</td></tr>
+<tr><td><a href="#bcjr_exit_curve"><code>bcjr_exit_curve</code></a></td><td>Simulated EXIT curve of a BCJR decoder (the turbo constituent decoder).</td></tr>
+<tr><td><a href="#turbo_exit_trajectory"><code>turbo_exit_trajectory</code></a></td><td>Trajectory of the turbo decoder: MI of the extrinsic output of decoder 1 and 2 per iteration.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="j_fun" class="api-h"><span class="k">def</span>j_fun</h2>
+<div class="api-sig"><b>j_fun</b>(sigma)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L23">source</a></p>
+<p>J(sigma): mutual information of a consistent Gaussian LLR with std <code>sigma</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="j_inv" class="api-h"><span class="k">def</span>j_inv</h2>
+<div class="api-sig"><b>j_inv</b>(mi)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L29">source</a></p>
+<p>Inverse J-function: the LLR standard deviation that carries mutual information <code>mi</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="llr_to_mi" class="api-h"><span class="k">def</span>llr_to_mi</h2>
+<div class="api-sig"><b>llr_to_mi</b>(llr, bits=None) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L35">source</a></p>
+<p>Mutual information between LLRs and bits (all-zero bits when <code>bits</code> is None).</p>
+</div>
+<div class="api-obj">
+<h2 id="gaussian_prior" class="api-h"><span class="k">def</span>gaussian_prior</h2>
+<div class="api-sig"><b>gaussian_prior</b>(bits, mi, rng=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L43">source</a></p>
+<p>Consistent Gaussian LLRs for <code>bits</code> with mutual information <code>mi</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="channel_sigma" class="api-h"><span class="k">def</span>channel_sigma</h2>
+<div class="api-sig"><b>channel_sigma</b>(ebno_db, rate) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L51">source</a></p>
+<p>Std of the channel LLRs of BPSK on AWGN at Eb/N0 (dB) for code rate <code>rate</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="degree_distributions" class="api-h"><span class="k">def</span>degree_distributions</h2>
+<div class="api-sig"><b>degree_distributions</b>(H)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L56">source</a></p>
+<p>Edge-perspective degree distributions of <code>H</code>: (variable degrees, lambda, check degrees, rho).</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_exit_curves" class="api-h"><span class="k">def</span>ldpc_exit_curves</h2>
+<div class="api-sig"><b>ldpc_exit_curves</b>(H, ebno_db, rate=None, n_points: int = 101)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L68">source</a></p>
+<p>Analytic EXIT curves of an LDPC code at Eb/N0 (dB).</p>
+<p>Returns <code>(ia, ie_vn, ie_cn)</code>: on the grid <code>ia</code> of a-priori information, the extrinsic information of the variable-node decoder and of the check-node decoder.  The chart draws <code>ie_vn</code> against <code>ia</code> and <code>ia</code> against <code>ie_cn</code> (the check curve, flipped); decoding converges when the two do not cross.  The check curve uses the duality approximation <code>I_E,C(I_A) = 1 - J(sqrt(d_c - 1) J^-1(1 - I_A))</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ldpc_exit_trajectory" class="api-h"><span class="k">def</span>ldpc_exit_trajectory</h2>
+<div class="api-sig"><b>ldpc_exit_trajectory</b>(
+    H,
+    ebno_db,
+    n_blocks: int = 50,
+    max_iter: int = 30,
+    rule: str = 'bp',
+    rate=None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L90">source</a></p>
+<p>Trajectory of the BP decoder on all-zero codewords: (ia/ie of VNs, ie of CNs) per iteration.</p>
+</div>
+<div class="api-obj">
+<h2 id="bcjr_exit_curve" class="api-h"><span class="k">def</span>bcjr_exit_curve</h2>
+<div class="api-sig"><b>bcjr_exit_curve</b>(
+    code,
+    ebno_db,
+    ia=None,
+    k: int = 2000,
+    termination: str = 'zero',
+    algorithm: str = 'map',
+    rate=None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L104">source</a></p>
+<p>Simulated EXIT curve of a BCJR decoder (the turbo constituent decoder).</p>
+<p>The decoder sees channel LLRs of the code bits at Eb/N0 (dB) for code rate <code>rate</code> (default: the turbo rate 1/3 when <code>code</code> is RSC rate 1/2, else the code rate) and Gaussian a-priori LLRs with information <code>ia</code>.  The extrinsic output excludes the a-priori and (for systematic codes) the systematic channel LLR, as exchanged in a turbo decoder. Returns <code>(ia, ie)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="turbo_exit_trajectory" class="api-h"><span class="k">def</span>turbo_exit_trajectory</h2>
+<div class="api-sig"><b>turbo_exit_trajectory</b>(
+    code,
+    ebno_db,
+    num_iter: int = 10,
+    n_blocks: int = 4,
+    algorithm: str = 'map',
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/exitchart.py#L135">source</a></p>
+<p>Trajectory of the turbo decoder: MI of the extrinsic output of decoder 1 and 2 per iteration.</p>
+<p>Returns <code>(ie1, ie2)</code> (num_iter,): plot the steps (ie2[i-1] -&gt; ie1[i]) between <a href="#bcjr_exit_curve"><code>bcjr_exit_curve</code></a> and its mirror.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

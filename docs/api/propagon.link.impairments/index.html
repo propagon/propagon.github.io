@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.link.impairments · Propagon docs</title>
+<meta name="description" content="Hardware impairments of the radio front end (Propagon Link 1.4, Link 2.0 module 4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">impairments</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../images-and-fast-maps/">Images and fast maps</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/" aria-current="page">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../sionna-parity/">Sionna parity</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.link</p>
+<h1>propagon.link.impairments</h1>
+<p class="crumb-mod"><code>from propagon.link import impairments</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py">propagon/link/impairments.py</a></p>
+<p>Hardware impairments of the radio front end (Propagon Link 1.4, Link 2.0 module 4).</p>
+<p>Transmitter and receiver impairments on the complex baseband time signal, their 3GPP models and limits, and the receiver functions that cope with them.</p>
+<ul><li>Phase noise (<a href="#PhaseNoise"><code>PhaseNoise</code></a>): the single-sideband PSD L(f) of the 3GPP models - TR 38.803 V14.5.0 Example 1 (multi-pole/zero model at 29.55, 45 and 70 GHz, Tables 6.1.10-1 and 6.1.10.1-2/-3), Example 2 (PLL model with reference, PLL and VCO parts, Table 6.1.11.2-1, UE = model 1, BS = model 2) and TR 38.808 V17.0.0 sets 1 and 2 and its BS fit (Tables 4.2.3.1-1, 4.2.3.2-1, 4.2.3.3-1) - or a free-running (Wiener) oscillator. A phase sequence with that PSD is drawn by shaping white Gaussian noise in frequency (the phase's two-sided PSD equals L(|f|)). <a href="#phase_noise_evm"><code>phase_noise_evm</code></a> splits its effect on an OFDM symbol into the common phase error (CPE) and inter-carrier interference (ICI).</li><li>Power amplifier (<a href="#PowerAmplifier"><code>PowerAmplifier</code></a>): the memoryless polynomial and generalized memory polynomial (GMP) models of TR 38.803 Annex A.1 (2.1 GHz GaAs and GaN, 28 GHz CMOS and GaN; the inputs are normalised so that <code>|x| &lt;= 1</code> is the valid range and the small-signal gain is 1), or the Rapp, Saleh and Ghorbani models of Annex A with your parameters. The operating point is the input back-off below <code>|x| = 1</code>; <code>dpd=True</code> adds a memory-polynomial digital predistorter (indirect learning). <a href="#aclr"><code>aclr</code></a> measures the adjacent channel leakage ratio as TS 38.104 V20.1.0 6.6.3 (BS) or TS 38.101-1 V20.1.0 6.5.2.4.1 (UE) define it.</li><li>IQ imbalance and LO leakage (<a href="#iq_imbalance"><code>iq_imbalance</code></a>, <a href="#lo_leakage"><code>lo_leakage</code></a>), blind receiver IQ compensation (<a href="#iq_compensate"><code>iq_compensate</code></a>).</li><li>Converters (<a href="#quantize"><code>quantize</code></a>): uniform ADC/DAC with an automatic gain control and a clipping level; <a href="#quantizer_sndr"><code>quantizer_sndr</code></a> gives the Gaussian-input theory (Bussgang).</li><li>Frequency, sampling-clock and timing offsets (<a href="#frequency_offset"><code>frequency_offset</code></a>, <a href="#resample"><code>resample</code></a>).</li><li><a href="#Impairments"><code>Impairments</code></a> chains them (transmitter: DAC, IQ modulator, LO leakage, phase noise, PA; receiver: phase noise, frequency and clock error, timing, IQ demodulator, ADC) and plugs into <a href="../../api/propagon.link.sim/#run_coded"><code>run_coded</code></a> (<code>impairments=</code>), whose receiver can remove the frequency offset from the cyclic prefix (<a href="#correct_cfo"><code>correct_cfo</code></a>) and track the phase with the PT-RS (<a href="#ptrs_phase"><code>ptrs_phase</code></a>), <code>phase_tracking="cfo"</code>, <code>"ptrs"</code> or <code>"cfo+ptrs"</code>.</li><li><a href="#measure_evm"><code>measure_evm</code></a> measures EVM the way TS 38.104 Annexes B (FR1) and C (FR2) define it: frequency offset removed per slot, the FFT window at both ends of the EVM window W (Tables B.5.2-x / C.5.2-x), a zero-forcing equalizer from the DM-RS averaged over the measurement and smoothed over 19 DM-RS subcarriers, the larger of the two EVMs.</li></ul>
+<p>The limits these impairments are held against (EVM, frequency error, ACLR, carrier leakage, IQ image) are in <a href="#requirements"><code>requirements</code></a>.</p>
+<h2 id="names">Names in <code>propagon.link.impairments</code></h2>
+<p>Imported here from the submodules, so <code>propagon.link.impairments.evm</code> works; each links to its documentation.</p>
+<table class="api-list"><tbody><tr><td><a href="../../api/propagon.link.metrics/#evm"><code>evm</code></a></td><td>RMS error vector magnitude relative to the RMS reference power.</td></tr></tbody></table>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PhaseNoise"><code>PhaseNoise</code></a></td><td>class · Oscillator phase noise: single-sideband PSD L(f) (dBc/Hz) and phase sequences.</td></tr>
+<tr><td><a href="#PowerAmplifier"><code>PowerAmplifier</code></a></td><td>class · A power amplifier at an input back-off.</td></tr>
+<tr><td><a href="#Impairments"><code>Impairments</code></a></td><td>class · Transmitter and receiver impairments for run_coded (time domain).</td></tr>
+<tr><td><a href="#EVMResult"><code>EVMResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#requirements"><code>requirements</code></a></td><td>RF requirements: {"ts38104": ..., "ts38101_1": ...} (EVM in %, frequency error in ppm, ACLR in dB, carrier leakage and IQ image in dBc / dB, EVM window tables).</td></tr>
+<tr><td><a href="#evm_limit"><code>evm_limit</code></a></td><td>EVM requirement in % for a modulation (TS 38.104 Table 6.5.2.2-1 / 9.6.2.3-1 for the BS, TS 38.101-1 Table 6.4.2.1-1 for the UE); None where none is specified.</td></tr>
+<tr><td><a href="#phase_noise_evm"><code>phase_noise_evm</code></a></td><td>The phase noise error of OFDM symbols in a slot (small-angle approximation).</td></tr>
+<tr><td><a href="#pa_models"><code>pa_models</code></a></td><td>The TR 38.803 Annex A.1 PA models: {name: {...}} (coefficients as complex lists).</td></tr>
+<tr><td><a href="#channel_bandwidth"><code>channel_bandwidth</code></a></td><td>Channel bandwidth (MHz) of a carrier: its bandwidth_mhz or the TS 38.104 bandwidth whose transmission bandwidth configuration N_RB equals the carrier's.</td></tr>
+<tr><td><a href="#spectrum"><code>spectrum</code></a></td><td>Welch PSD (Hann window) of a signal (..., n) summed over the leading axes: (f_hz, psd) with psd in power per Hz (sum(psd) df = mean power).</td></tr>
+<tr><td><a href="#aclr"><code>aclr</code></a></td><td>Adjacent channel leakage ratio (dB) of a time signal of carrier.</td></tr>
+<tr><td><a href="#iq_coefficients"><code>iq_coefficients</code></a></td><td>(mu, nu) of y = mu x + nu x* for an IQ (de)modulator whose Q branch has gain amplitude_db and phase error phase_deg against the I branch: mu = (1 + g e^{-j phi}) / 2, nu = (1 - g e^{j phi}) / 2.</td></tr>
+<tr><td><a href="#image_rejection_db"><code>image_rejection_db</code></a></td><td>Image rejection ratio |mu|^2 / |nu|^2 in dB (inf without imbalance).</td></tr>
+<tr><td><a href="#iq_imbalance"><code>iq_imbalance</code></a></td><td>mu x + nu x* (see iq_coefficients): each subcarrier gets a copy of its mirror image |nu / mu|^2 below it (TS 38.101-1 Table 6.4.2.3-1 limits it to -28 / -25 dB).</td></tr>
+<tr><td><a href="#lo_leakage"><code>lo_leakage</code></a></td><td>Add a carrier (DC) of level_dbc relative to the signal's mean power (TS 38.101-1 Table 6.4.2.2-1 limits it to -28 to -10 dBc depending on the output power).</td></tr>
+<tr><td><a href="#iq_compensate"><code>iq_compensate</code></a></td><td>Blind receiver IQ imbalance compensation from the signal's circularity.</td></tr>
+<tr><td><a href="#optimal_clip"><code>optimal_clip</code></a></td><td>Clipping level (in standard deviations of each real dimension) that minimises the MSE of a uniform bits-bit quantizer on Gaussian input (golden-section search).</td></tr>
+<tr><td><a href="#quantizer_sndr"><code>quantizer_sndr</code></a></td><td>Gaussian-input theory of a uniform bits-bit quantizer per real dimension: MSE, the Bussgang gain B = E[x q] (q = B x + d with d uncorrelated with x) and the signal-to-noise-and-distortion ratio B^2 / (E[q^2] - B^2) in …</td></tr>
+<tr><td><a href="#quantize"><code>quantize</code></a></td><td>Uniform mid-rise ADC/DAC with 2^bits levels per real dimension.</td></tr>
+<tr><td><a href="#frequency_offset"><code>frequency_offset</code></a></td><td>Rotate a signal (..., n) by exp(j 2 pi offset t) (carrier frequency offset).</td></tr>
+<tr><td><a href="#resample"><code>resample</code></a></td><td>Sample the band-limited x(t) at t_n = n (1 + ppm 1e-6) - delay (in input samples): a receiver whose sample clock runs ppm slow (each sample a little later than nominal) and whose timing is delay samples early.</td></tr>
+<tr><td><a href="#ptrs_phase"><code>ptrs_phase</code></a></td><td>Common phase error of every OFDM symbol of a slot (radians, (n_symbols,)).</td></tr>
+<tr><td><a href="#correct_phase"><code>correct_phase</code></a></td><td>Remove a per-symbol common phase from a grid (n_rx, n_sc, n_symbols).</td></tr>
+<tr><td><a href="#evm_window"><code>evm_window</code></a></td><td>EVM window length W (TS 38.104 Tables B.5.2-1..-4, C.5.2-1..-2b) for the carrier, converted to its FFT size: {"w": samples, "w_table", "nfft_table", "cp_table", "table", "bracketed"}.</td></tr>
+<tr><td><a href="#cfo_estimate"><code>cfo_estimate</code></a></td><td>Carrier frequency offset (Hz) of every slot of a received signal (n_rx, n) (or 1-D) from the correlation of each cyclic prefix with the end of its symbol, summed over the antennas.</td></tr>
+<tr><td><a href="#correct_cfo"><code>correct_cfo</code></a></td><td>Remove the per-slot CP-correlation frequency offset: (corrected signal, offsets in Hz).</td></tr>
+<tr><td><a href="#measure_evm"><code>measure_evm</code></a></td><td>EVM of a transmitted signal as TS 38.104 Annexes B (FR1) and C (FR2) define it.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PhaseNoise" class="api-h"><span class="k">class</span>PhaseNoise</h2>
+<div class="api-sig"><b>PhaseNoise</b>(
+    name: str = 'none',
+    fc: float = 0.0,
+    psd0: float = 0.0,
+    zeros: tuple = (),
+    poles: tuple = (),
+    parts: tuple = (),
+    loop_bw: float | None = None,
+    linewidth: float | None = None,
+    scale_db: float = 0.0,
+    valid_from: float = 0.0,
+    note: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L122">source</a></p>
+<p>Oscillator phase noise: single-sideband PSD <code>L(f)</code> (dBc/Hz) and phase sequences.</p>
+<p>Build it with <code>from_3gpp</code> or <code>wiener</code>. <code>psd0</code>, <code>zeros</code> and <code>poles</code> give the multi-pole/zero model <code>L(f) = psd0 prod(1 + (f/fz)^az) / prod(1 + (f/fp)^ap)</code>; <code>parts</code> the PLL model of TR 38.803 Example 2 (<code>(psd0, fz, k, region)</code> with region "in" below the loop bandwidth and "out" above); <code>linewidth</code> a Wiener oscillator with that 3 dB linewidth (<code>L(f) = linewidth / (2 pi f^2)</code>). <code>scale_db</code> is added everywhere (frequency scaling).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PhaseNoise.from_3gpp"><span class="k">classmethod</span>from_3gpp</h3>
+<div class="api-sig"><b>from_3gpp</b>(
+    model: str = '38.803-ex2',
+    fc: float = 28000000000.0,
+    side: str = 'ue'
+) -&gt; PhaseNoise</div>
+<p>A 3GPP phase noise model at carrier frequency <code>fc</code> (Hz) for <code>side</code> "ue" or "bs".</p>
+<ul><li><code>"38.803-ex1"</code> - TR 38.803 Example 1 (measured CMOS PLL): the 29.55, 45 or 70 GHz parameter set nearest to <code>fc</code> (in log frequency), scaled by 20 log10(fc / f_set); the same for UE and BS.</li><li><code>"38.803-ex2"</code> - TR 38.803 Example 2: model 1 (UE, CMOS, loop bandwidth 187 kHz) or model 2 (BS, GaAs, 112 kHz), PSD0 = FOM + 20 log10(fc) - 10 log10(P / 1 mW).</li><li><code>"38.808-set1"</code> - TR 38.808 set 1: PSD0 = (fc / 3.55 GHz)^2 10^(DM/10) and a zero at fc / 44.8, design margin DM 0 dB (BS) or 5 dB (UE).</li><li><code>"38.808-set2"</code> - TR 38.808 set 2 (a 70 GHz UE PLL), scaled by 20 log10(fc / 70 GHz).</li><li><code>"38.808-bs"</code> - the BS curve fit of TR 38.808 Table 4.2.3.3-1 (70 GHz), scaled.</li></ul>
+<p>Scaling with 20 dB per decade of carrier frequency is the rule TR 38.808 4.2.3.3 uses to compare models; between the three TR 38.803 Example 1 sets it is Propagon's choice.</p>
+<h3 class="api-m" id="PhaseNoise.wiener"><span class="k">classmethod</span>wiener</h3>
+<div class="api-sig"><b>wiener</b>(linewidth_hz: float, fc: float = 0.0) -&gt; PhaseNoise</div>
+<p>A free-running oscillator: Wiener phase, Lorentzian line of 3 dB width <code>linewidth_hz</code>.</p>
+<h3 class="api-m" id="PhaseNoise.psd">psd</h3>
+<div class="api-sig"><b>psd</b>(f) -&gt; np.ndarray</div>
+<p>Single-sideband phase noise <code>L(f)</code> (linear, 1/Hz) at offsets <code>f</code> (Hz).</p>
+<h3 class="api-m" id="PhaseNoise.psd_db">psd_db</h3>
+<div class="api-sig"><b>psd_db</b>(f) -&gt; np.ndarray</div>
+<p><code>L(f)</code> in dBc/Hz.</p>
+<h3 class="api-m" id="PhaseNoise.variance">variance</h3>
+<div class="api-sig"><b>variance</b>(f_lo: float = 1000.0, f_hi: float = 1000000000.0, n: int = 4000) -&gt; float</div>
+<p>Phase variance (rad^2) between offsets <code>f_lo</code> and <code>f_hi</code>: <code>2 integral L(f) df</code>.</p>
+<h3 class="api-m" id="PhaseNoise.rms_degrees">rms_degrees</h3>
+<div class="api-sig"><b>rms_degrees</b>(f_lo: float = 1000.0, f_hi: float = 1000000000.0) -&gt; float</div>
+<p>Integrated RMS phase error in degrees between <code>f_lo</code> and <code>f_hi</code>.</p>
+<h3 class="api-m" id="PhaseNoise.generate">generate</h3>
+<div class="api-sig"><b>generate</b>(
+    n: int,
+    sample_rate: float,
+    rng=None,
+    size: int | None = None,
+    f_lo: float = 1.0
+) -&gt; np.ndarray</div>
+<p>Phase sequence(s) (rad) of <code>n</code> samples at <code>sample_rate</code>: shape <code>(n,)</code> or <code>(size, n)</code>.</p>
+<p>White Gaussian noise is shaped in frequency so that the phase's two-sided PSD is <code>L(|f|)</code> from <code>f_lo</code> up to <code>sample_rate / 2</code>: the part from <code>sample_rate / n</code> up on the block's own FFT grid, the slower part (the drift within the block) on a coarse grid of resolution <code>f_lo</code> (at most 2^20 points), interpolated. A Wiener oscillator is drawn exactly as a random walk.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PowerAmplifier" class="api-h"><span class="k">class</span>PowerAmplifier</h2>
+<div class="api-sig"><b>PowerAmplifier</b>(
+    model: str = '28GHz-CMOS',
+    memory: bool = False,
+    backoff_db: float = 10.0,
+    params: dict | None = None,
+    normalize: bool = True,
+    dpd: bool = False,
+    dpd_order: int = 7,
+    dpd_memory: int = 3,
+    dpd_iterations: int = 3
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L399">source</a></p>
+<p>A power amplifier at an input back-off.</p>
+<p><code>model</code>: a TR 38.803 Annex A.1 model (<code>"2.1GHz-GaAs"</code>, <code>"2.1GHz-GaN"</code>, <code>"28GHz-CMOS"</code>, <code>"28GHz-GaN"</code>; <code>memory=True</code> uses its GMP form, else the memoryless polynomial <code>y = sum_k a_k x |x|^(2k)</code>), <code>"rapp"</code> (params <code>G</code>, <code>vsat</code>, <code>p</code> and the AM/PM <code>A</code>, <code>B</code>, <code>q</code> in degrees; defaults 1, 1, 2, 0, 1, 1), <code>"saleh"</code> (<code>aa</code>, <code>ba</code>, <code>ap</code>, <code>bp</code>), <code>"ghorbani"</code> (<code>x1</code>..<code>x4</code>, <code>y1</code>..<code>y4</code>), <code>"poly"</code> (<code>a</code>: memoryless coefficients) or <code>"linear"</code>.</p>
+<p><code>backoff_db</code>: the input's mean power below <code>|x| = 1</code> (the models' saturation-normalised input; Rapp: below <code>vsat</code>). TR 38.803 models are valid for <code>|x| &lt;= 1</code>; Propagon limits larger inputs, and inputs above the point where a model's output peaks (some fitted polynomials turn down before 1, e.g. 2.1GHz-GaN at 0.95), to that point, phase kept, so the output saturates. GMP models run at their sample rate (<code>sample_rate</code> is required): the signal is resampled to it and back. With <code>normalize</code> the output is scaled to the input's mean power and its mean phase rotation (the Bussgang gain's angle) removed, so an SNR set after the PA stays the SNR; else it keeps the model's gain.</p>
+<p><code>dpd=True</code> puts a memory-polynomial digital predistorter (odd orders up to <code>dpd_order</code>, <code>dpd_memory</code> taps) in front of the PA, fitted to the signal itself by indirect learning (<code>dpd_iterations</code> rounds) towards the PA's mean gain, keeping the round with the smallest error (no predistortion if none helps). It cannot push the output past saturation, so it helps from a back-off where the peaks still fit.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PowerAmplifier.label"><span class="k">property</span>label</h3>
+
+<h3 class="api-m" id="PowerAmplifier.gain">gain</h3>
+<div class="api-sig"><b>gain</b>(r) -&gt; np.ndarray</div>
+<p>Memoryless complex gain <code>y / x</code> at input amplitudes <code>r</code> (AM/AM = |g| r, AM/PM = arg g).</p>
+<h3 class="api-m" id="PowerAmplifier.am_am_pm">am_am_pm</h3>
+<div class="api-sig"><b>am_am_pm</b>(r=None)</div>
+<p><code>(r, output amplitude, phase in degrees)</code> of the memoryless characteristic.</p>
+<h3 class="api-m" id="PowerAmplifier.small_signal_gain">small_signal_gain</h3>
+<div class="api-sig"><b>small_signal_gain</b>() -&gt; complex</div>
+<p>The complex gain at vanishing input (the GMP's current-sample linear term).</p>
+<h3 class="api-m" id="PowerAmplifier.__call__">__call__</h3>
+<div class="api-sig"><b>__call__</b>(x, sample_rate: float | None = None) -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Impairments" class="api-h"><span class="k">class</span>Impairments</h2>
+<div class="api-sig"><b>Impairments</b>(
+    fc: float = 28000000000.0,
+    tx_phase_noise: PhaseNoise | str | None = None,
+    rx_phase_noise: PhaseNoise | str | None = None,
+    lo: str = 'common',
+    pa: PowerAmplifier | None = None,
+    tx_iq: tuple | None = None,
+    rx_iq: tuple | None = None,
+    lo_leakage_dbc: float | None = None,
+    dac_bits: int | None = None,
+    adc_bits: int | None = None,
+    adc_clip: float | None = None,
+    frequency_error_ppm: float = 0.0,
+    clock_error_ppm: float | None = None,
+    cfo_hz: float = 0.0,
+    timing_offset: float = 0.0,
+    iq_compensation: bool = False,
+    uplink: bool = False,
+    phase_noise_f_lo: float = 1.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L882">source</a></p>
+<p>Transmitter and receiver impairments for <a href="../../api/propagon.link.sim/#run_coded"><code>run_coded</code></a> (time domain).</p>
+<p>Transmitter, in this order: DAC (<code>dac_bits</code>), IQ modulator (<code>tx_iq</code> = (amplitude dB, phase deg)), LO leakage (<code>lo_leakage_dbc</code>), LO phase noise (<code>tx_phase_noise</code>), PA (<code>pa</code>). Receiver: LO phase noise (<code>rx_phase_noise</code>), carrier frequency error (<code>frequency_error_ppm</code> of <code>fc</code>, plus <code>cfo_hz</code>), sampling clock error (<code>clock_error_ppm</code>; None = the same reference as the LO, so <code>frequency_error_ppm</code>: TS 38.104 6.5.1.1 asks for one source), timing offset (<code>timing_offset</code> samples), IQ demodulator (<code>rx_iq</code>), ADC (<code>adc_bits</code>, <code>adc_clip</code>) and digital IQ compensation (<code>iq_compensation</code>).</p>
+<p>Phase noise models are <a href="#PhaseNoise"><code>PhaseNoise</code></a> objects or names for <a href="#PhaseNoise.from_3gpp"><code>PhaseNoise.from_3gpp</code></a> (TX = BS side, RX = UE side by default, i.e. a downlink; <code>uplink=True</code> swaps them). <code>lo="common"</code>: one oscillator per side for all antennas; <code>"independent"</code>: one each. <code>phase_noise_f_lo</code> is the lowest phase-noise frequency drawn (Hz, see <a href="#PhaseNoise.generate"><code>PhaseNoise.generate</code></a>); short blocks can raise it to save time, since slower drift is nearly a constant phase over the block.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Impairments.carrier_offset_hz"><span class="k">property</span>carrier_offset_hz</h3>
+
+<h3 class="api-m" id="Impairments.transmit">transmit</h3>
+<div class="api-sig"><b>transmit</b>(x, sample_rate: float, rng=None) -&gt; np.ndarray</div>
+<p>Transmitter impairments on <code>(n_tx, n)</code> (or 1-D) samples.</p>
+<h3 class="api-m" id="Impairments.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(y, sample_rate: float, rng=None) -&gt; np.ndarray</div>
+<p>Receiver impairments on <code>(n_rx, n)</code> (or 1-D) samples (noise already added).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EVMResult" class="api-h"><span class="k">class</span>EVMResult</h2>
+<div class="api-sig"><b>EVMResult</b>(
+    evm: float,
+    evm_low: float,
+    evm_high: float,
+    per_slot: np.ndarray,
+    frequency_offset_hz: np.ndarray,
+    window: dict,
+    equalizer: np.ndarray,
+    symbols: np.ndarray,
+    reference: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L1041">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EVMResult.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="requirements" class="api-h"><span class="k">def</span>requirements</h2>
+<div class="api-sig"><b>requirements</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L89">source</a></p>
+<p>RF requirements: <code>{"ts38104": ..., "ts38101_1": ...}</code> (EVM in %, frequency error in ppm, ACLR in dB, carrier leakage and IQ image in dBc / dB, EVM window tables).</p>
+</div>
+<div class="api-obj">
+<h2 id="evm_limit" class="api-h"><span class="k">def</span>evm_limit</h2>
+<div class="api-sig"><b>evm_limit</b>(scheme: str, side: str = 'bs', fc: float | None = None) -&gt; float | None</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L95">source</a></p>
+<p>EVM requirement in % for a modulation (TS 38.104 Table 6.5.2.2-1 / 9.6.2.3-1 for the BS, TS 38.101-1 Table 6.4.2.1-1 for the UE); None where none is specified.</p>
+</div>
+<div class="api-obj">
+<h2 id="phase_noise_evm" class="api-h"><span class="k">def</span>phase_noise_evm</h2>
+<div class="api-sig"><b>phase_noise_evm</b>(
+    pn,
+    scs_hz: float,
+    sample_rate: float | None = None,
+    dmrs_symbols=(2,),
+    data_symbols=None,
+    cp_fraction: float = 0.0703,
+    f_lo: float = 1.0,
+    n: int = 6000
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L286">source</a></p>
+<p>The phase noise error of OFDM symbols in a slot (small-angle approximation).</p>
+<p>With useful symbol length <code>T = 1 / scs</code> and the phase's two-sided PSD <code>L(|f|)</code>:</p>
+<ul><li><code>ici</code> = <code>2 integral L(f) (1 - sinc^2(f T)) df</code> - power leaking to other subcarriers (what is left with perfect common-phase tracking);</li><li><code>cpe</code> = <code>2 integral L(f) sinc^2(f T) 2 (1 - cos(2 pi f D)) df</code> - variance of a symbol's common phase error against the DM-RS symbol <code>D</code> seconds away that gave the channel estimate (the nearest of <code>dmrs_symbols</code>), averaged over <code>data_symbols</code> (default: the other symbols of a 14-symbol slot), symbols <code>(1 + cp_fraction) T</code> apart;</li></ul>
+<p>integrated from <code>f_lo</code> to <code>sample_rate / 2</code> (default 4096 subcarriers). <code>pn</code> is a <a href="#PhaseNoise"><code>PhaseNoise</code></a> or several (independent oscillators, e.g. the transmitter's and the receiver's: their PSDs add). Returns those, the total, and the EVMs (%) without and with ideal CPE correction.</p>
+</div>
+<div class="api-obj">
+<h2 id="pa_models" class="api-h"><span class="k">def</span>pa_models</h2>
+<div class="api-sig"><b>pa_models</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L323">source</a></p>
+<p>The TR 38.803 Annex A.1 PA models: <code>{name: {...}}</code> (coefficients as complex lists).</p>
+</div>
+<div class="api-obj">
+<h2 id="channel_bandwidth" class="api-h"><span class="k">def</span>channel_bandwidth</h2>
+<div class="api-sig"><b>channel_bandwidth</b>(carrier: Carrier) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L587">source</a></p>
+<p>Channel bandwidth (MHz) of a carrier: its <code>bandwidth_mhz</code> or the TS 38.104 bandwidth whose transmission bandwidth configuration N_RB equals the carrier's.</p>
+</div>
+<div class="api-obj">
+<h2 id="spectrum" class="api-h"><span class="k">def</span>spectrum</h2>
+<div class="api-sig"><b>spectrum</b>(x, sample_rate: float, nfft: int = 4096, overlap: float = 0.5)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L608">source</a></p>
+<p>Welch PSD (Hann window) of a signal <code>(..., n)</code> summed over the leading axes: <code>(f_hz, psd)</code> with <code>psd</code> in power per Hz (sum(psd) df = mean power).</p>
+</div>
+<div class="api-obj">
+<h2 id="aclr" class="api-h"><span class="k">def</span>aclr</h2>
+<div class="api-sig"><b>aclr</b>(
+    x,
+    carrier: Carrier,
+    sample_rate: float | None = None,
+    side: str = 'bs',
+    nfft: int | None = None,
+    fc: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L629">source</a></p>
+<p>Adjacent channel leakage ratio (dB) of a time signal of <code>carrier</code>.</p>
+<p><code>side="bs"</code>: TS 38.104 6.6.3 - square filters of BW_Config = N_RB 12 SCS on the carrier and on NR carriers of the same bandwidth at +-BW_Channel and +-2 BW_Channel. <code>side="ue"</code>: TS 38.101-1 6.5.2.4.1 - measurement bandwidth REF_SCS (12 N_RB + 1) (REF_SCS 15 kHz up to 50 MHz channels, 30 kHz above) at +-BW_Channel. The signal must be sampled fast enough to hold the adjacent channels (an oversampled <code>Carrier(nfft=...)</code>); the +-2 BW_Channel channels are skipped when it cannot hold them (they see only fifth and higher order products, so the first adjacent channel is the worst). Returns the ratio for each offset (MHz), the worst one and the limit: BS FR1 45 dB, BS FR2 (<code>fc</code> above 24.25 GHz) the OTA limit of its range (TS 38.104 9.7.3), UE FR1 power class 3 30 dB (UE FR2: None).</p>
+</div>
+<div class="api-obj">
+<h2 id="iq_coefficients" class="api-h"><span class="k">def</span>iq_coefficients</h2>
+<div class="api-sig"><b>iq_coefficients</b>(amplitude_db: float = 0.0, phase_deg: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L694">source</a></p>
+<p><code>(mu, nu)</code> of <code>y = mu x + nu x*</code> for an IQ (de)modulator whose Q branch has gain <code>amplitude_db</code> and phase error <code>phase_deg</code> against the I branch: <code>mu = (1 + g e^{-j phi}) / 2</code>, <code>nu = (1 - g e^{j phi}) / 2</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="image_rejection_db" class="api-h"><span class="k">def</span>image_rejection_db</h2>
+<div class="api-sig"><b>image_rejection_db</b>(amplitude_db: float = 0.0, phase_deg: float = 0.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L703">source</a></p>
+<p>Image rejection ratio <code>|mu|^2 / |nu|^2</code> in dB (inf without imbalance).</p>
+</div>
+<div class="api-obj">
+<h2 id="iq_imbalance" class="api-h"><span class="k">def</span>iq_imbalance</h2>
+<div class="api-sig"><b>iq_imbalance</b>(x, amplitude_db: float = 0.0, phase_deg: float = 0.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L709">source</a></p>
+<p><code>mu x + nu x*</code> (see <a href="#iq_coefficients"><code>iq_coefficients</code></a>): each subcarrier gets a copy of its mirror image <code>|nu / mu|^2</code> below it (TS 38.101-1 Table 6.4.2.3-1 limits it to -28 / -25 dB).</p>
+</div>
+<div class="api-obj">
+<h2 id="lo_leakage" class="api-h"><span class="k">def</span>lo_leakage</h2>
+<div class="api-sig"><b>lo_leakage</b>(x, level_dbc: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L717">source</a></p>
+<p>Add a carrier (DC) of <code>level_dbc</code> relative to the signal's mean power (TS 38.101-1 Table 6.4.2.2-1 limits it to -28 to -10 dBc depending on the output power).</p>
+</div>
+<div class="api-obj">
+<h2 id="iq_compensate" class="api-h"><span class="k">def</span>iq_compensate</h2>
+<div class="api-sig"><b>iq_compensate</b>(y, remove_dc: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L725">source</a></p>
+<p>Blind receiver IQ imbalance compensation from the signal's circularity.</p>
+<p>For <code>y = mu x + nu x*</code> with a proper <code>x</code> (<code>E[x^2] = 0</code>, as an OFDM signal), <code>r = E[y^2] / E[|y|^2] = 2 a / (1 + |a|^2)</code> with <code>a = nu / mu*</code>, so <code>a = r / (1 + sqrt(1 - |r|^2))</code> and <code>z = y - a y*</code> has no image. Per row (receive antenna). <code>remove_dc</code> subtracts the mean first (a DC offset); NR puts data on the DC subcarrier, whose REs that also hits. Returns <code>(z, a)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="optimal_clip" class="api-h"><span class="k">def</span>optimal_clip</h2>
+<div class="api-sig"><b>optimal_clip</b>(bits: int) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L781">source</a></p>
+<p>Clipping level (in standard deviations of each real dimension) that minimises the MSE of a uniform <code>bits</code>-bit quantizer on Gaussian input (golden-section search).</p>
+</div>
+<div class="api-obj">
+<h2 id="quantizer_sndr" class="api-h"><span class="k">def</span>quantizer_sndr</h2>
+<div class="api-sig"><b>quantizer_sndr</b>(bits: int, clip: float | None = None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L806">source</a></p>
+<p>Gaussian-input theory of a uniform <code>bits</code>-bit quantizer per real dimension: MSE, the Bussgang gain <code>B = E[x q]</code> (<code>q = B x + d</code> with <code>d</code> uncorrelated with <code>x</code>) and the signal-to-noise-and-distortion ratio <code>B^2 / (E[q^2] - B^2)</code> in dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="quantize" class="api-h"><span class="k">def</span>quantize</h2>
+<div class="api-sig"><b>quantize</b>(
+    x,
+    bits: int,
+    clip: float | None = None,
+    rms: float | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L816">source</a></p>
+<p>Uniform mid-rise ADC/DAC with <code>2^bits</code> levels per real dimension.</p>
+<p>The automatic gain control sets the full scale to <code>clip</code> standard deviations of each real dimension (default: <a href="#optimal_clip"><code>optimal_clip</code></a>), from the block's RMS (or <code>rms</code>). Clipped beyond full scale.</p>
+</div>
+<div class="api-obj">
+<h2 id="frequency_offset" class="api-h"><span class="k">def</span>frequency_offset</h2>
+<div class="api-sig"><b>frequency_offset</b>(x, offset_hz: float, sample_rate: float, start: int = 0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L839">source</a></p>
+<p>Rotate a signal <code>(..., n)</code> by <code>exp(j 2 pi offset t)</code> (carrier frequency offset).</p>
+</div>
+<div class="api-obj">
+<h2 id="resample" class="api-h"><span class="k">def</span>resample</h2>
+<div class="api-sig"><b>resample</b>(x, ppm: float = 0.0, delay: float = 0.0, taps: int = 16) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L846">source</a></p>
+<p>Sample the band-limited <code>x(t)</code> at <code>t_n = n (1 + ppm 1e-6) - delay</code> (in input samples): a receiver whose sample clock runs <code>ppm</code> slow (each sample a little later than nominal) and whose timing is <code>delay</code> samples early. Hann-windowed sinc interpolation over <code>2 taps</code> input samples; zero beyond the input.</p>
+</div>
+<div class="api-obj">
+<h2 id="ptrs_phase" class="api-h"><span class="k">def</span>ptrs_phase</h2>
+<div class="api-sig"><b>ptrs_phase</b>(y, H, sg) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L980">source</a></p>
+<p>Common phase error of every OFDM symbol of a slot (radians, <code>(n_symbols,)</code>).</p>
+<p><code>y</code> is the received grid <code>(n_rx, n_sc, n_symbols)</code>, <code>H</code> the channel estimate <code>(n_symbols, n_sc, n_rx, layers)</code> the detector would use, <code>sg</code> the <a href="../../api/propagon.link.dmrs/#SlotGrid"><code>SlotGrid</code></a>. Each PT-RS symbol gives <code>angle(sum y conj(H_ptrs p))</code> over its PT-RS REs and antennas, each DM-RS symbol the same over its DM-RS REs (<code>H p</code> summed over the layers), and the other symbols are interpolated linearly between their neighbours (held at the ends). With an estimate taken from the DM-RS the DM-RS symbols measure about 0; with a perfect estimate they see the phase noise too.</p>
+</div>
+<div class="api-obj">
+<h2 id="correct_phase" class="api-h"><span class="k">def</span>correct_phase</h2>
+<div class="api-sig"><b>correct_phase</b>(y, phase) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L1017">source</a></p>
+<p>Remove a per-symbol common phase from a grid <code>(n_rx, n_sc, n_symbols)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="evm_window" class="api-h"><span class="k">def</span>evm_window</h2>
+<div class="api-sig"><b>evm_window</b>(carrier: Carrier) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L1023">source</a></p>
+<p>EVM window length W (TS 38.104 Tables B.5.2-1..-4, C.5.2-1..-2b) for the carrier, converted to its FFT size: <code>{"w": samples, "w_table", "nfft_table", "cp_table", "table", "bracketed"}</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="cfo_estimate" class="api-h"><span class="k">def</span>cfo_estimate</h2>
+<div class="api-sig"><b>cfo_estimate</b>(x, carrier: Carrier, n_slots: int = 1) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L1075">source</a></p>
+<p>Carrier frequency offset (Hz) of every slot of a received signal <code>(n_rx, n)</code> (or 1-D) from the correlation of each cyclic prefix with the end of its symbol, summed over the antennas. Unambiguous up to half a subcarrier spacing; delay spread inside the CP lowers its accuracy.</p>
+</div>
+<div class="api-obj">
+<h2 id="correct_cfo" class="api-h"><span class="k">def</span>correct_cfo</h2>
+<div class="api-sig"><b>correct_cfo</b>(x, carrier: Carrier, n_slots: int = 1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L1082">source</a></p>
+<p>Remove the per-slot CP-correlation frequency offset: <code>(corrected signal, offsets in Hz)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="measure_evm" class="api-h"><span class="k">def</span>measure_evm</h2>
+<div class="api-sig"><b>measure_evm</b>(
+    x,
+    carrier: Carrier,
+    sg,
+    ideal,
+    n_slots: int | None = None,
+    remove_offset: bool = True
+) -&gt; EVMResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py#L1152">source</a></p>
+<p>EVM of a transmitted signal as TS 38.104 Annexes B (FR1) and C (FR2) define it.</p>
+<p><code>x</code>: time signal <code>(n,)</code> of <code>n_slots</code> slots (one antenna connector, rank 1), starting at the first slot's first sample; <code>ideal</code>: the ideal grid <code>(n_sc, n_slots * symbols)</code> (DM-RS and data, as transmitted before impairments); <code>sg</code>: the <a href="../../api/propagon.link.dmrs/#SlotGrid"><code>SlotGrid</code></a> of the allocation (its <code>data</code> REs are measured; the same in every slot).</p>
+<p>Per slot the RF frequency offset is estimated and removed (B.4: one slot of observation; CP correlation, then a line through the symbols' common phases against the ideal signal, which also removes the slot's common phase, Propagon's choice for a phase reference). The FFT window starts at the two ends of the EVM window W centred on the CP (B.5; W from Tables B.5.2-x / C.5.2-x scaled to the FFT size). For each position, the complex ratios of received and ideal DM-RS are averaged over all slots per subcarrier (amplitude, and unwrapped phase), smoothed over 19 DM-RS subcarriers and interpolated linearly (B.6), the data REs equalized and the EVM averaged as RMS over the slots (B.7); the larger of the two is the EVM.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="PHASE_NOISE_MODELS"><td><code>PHASE_NOISE_MODELS</code></td><td><code>('38.803-ex1', '38.803-ex2', '38.808-set1', '38.808-set2', '38.808-bs', 'wiener')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.exitchart/"><span>Previous</span>exitchart</a><a class="next" href="../../api/propagon.link.interleaving/"><span>Next</span>interleaving</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#names">Names in  propagon.link.impairments</a><a href="#contents">Contents</a><a href="#PhaseNoise">PhaseNoise</a><a href="#PowerAmplifier">PowerAmplifier</a><a href="#Impairments">Impairments</a><a href="#EVMResult">EVMResult</a><a href="#requirements">requirements</a><a href="#evm_limit">evm_limit</a><a href="#phase_noise_evm">phase_noise_evm</a><a href="#pa_models">pa_models</a><a href="#channel_bandwidth">channel_bandwidth</a><a href="#spectrum">spectrum</a><a href="#aclr">aclr</a><a href="#iq_coefficients">iq_coefficients</a><a href="#image_rejection_db">image_rejection_db</a><a href="#iq_imbalance">iq_imbalance</a><a href="#lo_leakage">lo_leakage</a><a href="#iq_compensate">iq_compensate</a><a href="#optimal_clip">optimal_clip</a><a href="#quantizer_sndr">quantizer_sndr</a><a href="#quantize">quantize</a><a href="#frequency_offset">frequency_offset</a><a href="#resample">resample</a><a href="#ptrs_phase">ptrs_phase</a><a href="#correct_phase">correct_phase</a><a href="#evm_window">evm_window</a><a href="#cfo_estimate">cfo_estimate</a><a href="#correct_cfo">correct_cfo</a><a href="#measure_evm">measure_evm</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

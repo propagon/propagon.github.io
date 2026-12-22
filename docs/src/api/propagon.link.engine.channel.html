@@ -1,0 +1,133 @@
+<p class="crumb-mod"><code>from propagon.link.engine import channel</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py">propagon/link/engine/channel.py</a></p>
+<p>Channels on tensors: AWGN, the channel per resource element or per sample, and TDL fading generated on the device.</p>
+<p><a href="#frequency_channel"><code>frequency_channel</code></a> and <a href="#time_taps"><code>time_taps</code></a> turn any Propagon channel (3GPP drops, CDL/TDL, ray-traced paths) into tensors with the NumPy code of <a href="{{docs}}api/propagon.link.channel/"><code>propagon.link.channel</code></a>; <a href="#TDLChannel"><code>TDLChannel</code></a> draws TR 38.901 TDL fading for a whole batch directly on the device (sum of sinusoids per tap and antenna pair), for training loops that need new channels every step without a trip through the CPU.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TDLChannel"><code>TDLChannel</code></a></td><td>class · TR 38.901 TDL fading drawn on the device for a whole batch.</td></tr>
+<tr><td><a href="#snr_to_n0"><code>snr_to_n0</code></a></td><td>Noise variance per resource element for unit-energy symbols at snr_db (Es/N0).</td></tr>
+<tr><td><a href="#ebno_to_snr"><code>ebno_to_snr</code></a></td><td></td></tr>
+<tr><td><a href="#complex_normal"><code>complex_normal</code></a></td><td>Circularly symmetric complex Gaussian samples of unit variance.</td></tr>
+<tr><td><a href="#awgn"><code>awgn</code></a></td><td>x plus complex white Gaussian noise of variance n0 (or 10^(-snr_db/10)).</td></tr>
+<tr><td><a href="#apply_channel_freq"><code>apply_channel_freq</code></a></td><td>Received grid (..., n_rx, n_sc, n_symbols) = H x (+ noise of variance n0).</td></tr>
+<tr><td><a href="#frequency_channel"><code>frequency_channel</code></a></td><td>frequency_channel as a tensor (n_symbols, n_sc, n_rx, n_tx).</td></tr>
+<tr><td><a href="#time_taps"><code>time_taps</code></a></td><td>time_taps as a tensor (T, n_rx, n_tx, n_taps) and the guard.</td></tr>
+<tr><td><a href="#apply_channel_time"><code>apply_channel_time</code></a></td><td>Pass signals (..., n_tx, n_samples) through taps (..., T, n_rx, n_tx, L).</td></tr>
+<tr><td><a href="#rayleigh"><code>rayleigh</code></a></td><td>I.i.d. Rayleigh block fading of unit power (e.g. (batch, n_rx, n_tx)).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TDLChannel" class="api-h"><span class="k">class</span>TDLChannel</h2>
+<div class="api-sig"><b>TDLChannel</b>(
+    model='A',
+    delay_spread: float = 1e-07,
+    max_doppler: float = 0.0,
+    n_rx: int = 1,
+    n_tx: int = 1,
+    n_sinusoids: int = 32,
+    k_factor_db: float | None = None,
+    rx_corr=None,
+    tx_corr=None
+)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L117">source</a></p>
+<p>TR 38.901 TDL fading drawn on the device for a whole batch.</p>
+<p><code>model</code> is <code>"A"</code>..<code>"E"</code> (or a <a href="{{docs}}api/propagon.cdl/#TDL"><code>propagon.cdl.TDL</code></a>), <code>delay_spread</code> in s and <code>max_doppler</code> in Hz. The model is that of <a href="{{docs}}api/propagon.cdl/#TDL.channel"><code>propagon.cdl.TDL.channel</code></a>: each tap of each antenna pair fades by a sum of <code>n_sinusoids</code> sinusoids with random angles and phases (Jakes spectrum), the specular part of a Ricean tap rotates at 0.7 f_D with one phase on all antenna pairs, and optional <code>rx_corr</code> / <code>tx_corr</code> matrices correlate the antennas (Kronecker, Sec. 7.7.5.2). Total power is 1 per antenna pair.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TDLChannel.coefficients">coefficients</h3>
+<div class="api-sig"><b>coefficients</b>(
+    times,
+    batch: int = 1,
+    generator=None,
+    dtype=torch.complex128
+) -&gt; torch.Tensor</div>
+<p>Tap coefficients <code>(batch, len(times), n_rx, n_tx, n_taps)</code> at <code>times</code> (s).</p>
+<h3 class="api-m" id="TDLChannel.frequency_response">frequency_response</h3>
+<div class="api-sig"><b>frequency_response</b>(
+    carrier: Carrier,
+    batch: int = 1,
+    n_slots: int = 1,
+    start_time: float = 0.0,
+    generator=None,
+    dtype=torch.complex128
+) -&gt; torch.Tensor</div>
+<p>Channel per resource element <code>(batch, n_symbols, n_sc, n_rx, n_tx)</code> (symbol centres).</p>
+<h3 class="api-m" id="TDLChannel.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(carrier: Carrier, batch: int = 1, n_slots: int = 1, generator=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="snr_to_n0" class="api-h"><span class="k">def</span>snr_to_n0</h2>
+<div class="api-sig"><b>snr_to_n0</b>(snr_db) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L22">source</a></p>
+<p>Noise variance per resource element for unit-energy symbols at <code>snr_db</code> (Es/N0).</p>
+</div>
+<div class="api-obj">
+<h2 id="ebno_to_snr" class="api-h"><span class="k">def</span>ebno_to_snr</h2>
+<div class="api-sig"><b>ebno_to_snr</b>(ebno_db, bits_per_symbol: int, code_rate: float = 1.0) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L28">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="complex_normal" class="api-h"><span class="k">def</span>complex_normal</h2>
+<div class="api-sig"><b>complex_normal</b>(
+    shape,
+    dtype=torch.complex128,
+    device=None,
+    generator=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L32">source</a></p>
+<p>Circularly symmetric complex Gaussian samples of unit variance.</p>
+</div>
+<div class="api-obj">
+<h2 id="awgn" class="api-h"><span class="k">def</span>awgn</h2>
+<div class="api-sig"><b>awgn</b>(x, snr_db=None, n0=None, generator=None, noise=None) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L39">source</a></p>
+<p><code>x</code> plus complex white Gaussian noise of variance <code>n0</code> (or <code>10^(-snr_db/10)</code>).</p>
+<p><code>n0</code> may be a tensor that broadcasts against <code>x</code> (one value per batch entry, e.g. a sweep of SNRs on the leading axis). <code>noise</code> gives the unit-variance draw to use (common random numbers across SNRs).</p>
+</div>
+<div class="api-obj">
+<h2 id="apply_channel_freq" class="api-h"><span class="k">def</span>apply_channel_freq</h2>
+<div class="api-sig"><b>apply_channel_freq</b>(grid, H, n0=0.0, generator=None) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L55">source</a></p>
+<p>Received grid <code>(..., n_rx, n_sc, n_symbols)</code> = H x (+ noise of variance <code>n0</code>).</p>
+<p><code>grid</code> is <code>(..., n_tx, n_sc, n_symbols)</code> and <code>H</code> <code>(..., n_symbols, n_sc, n_rx, n_tx)</code> (as from <a href="#frequency_channel"><code>frequency_channel</code></a>); leading axes broadcast.</p>
+</div>
+<div class="api-obj">
+<h2 id="frequency_channel" class="api-h"><span class="k">def</span>frequency_channel</h2>
+<div class="api-sig"><b>frequency_channel</b>(
+    channel,
+    carrier: Carrier,
+    n_slots: int = 1,
+    start_time: float = 0.0,
+    device=None,
+    dtype=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L69">source</a></p>
+<p><a href="{{docs}}api/propagon.link.channel/#frequency_channel"><code>propagon.link.channel.frequency_channel</code></a> as a tensor <code>(n_symbols, n_sc, n_rx, n_tx)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="time_taps" class="api-h"><span class="k">def</span>time_taps</h2>
+<div class="api-sig"><b>time_taps</b>(channel, sample_rate: float, guard: int = 16, device=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L76">source</a></p>
+<p><a href="{{docs}}api/propagon.link.channel/#time_taps"><code>propagon.link.channel.time_taps</code></a> as a tensor <code>(T, n_rx, n_tx, n_taps)</code> and the guard.</p>
+</div>
+<div class="api-obj">
+<h2 id="apply_channel_time" class="api-h"><span class="k">def</span>apply_channel_time</h2>
+<div class="api-sig"><b>apply_channel_time</b>(
+    x,
+    taps,
+    guard: int = 0,
+    positions=None,
+    n0=0.0,
+    generator=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L82">source</a></p>
+<p>Pass signals <code>(..., n_tx, n_samples)</code> through taps <code>(..., T, n_rx, n_tx, L)</code>.</p>
+<p>With one snapshot (T = 1) the channel is static (a batched convolution); otherwise <code>positions</code> (n_samples,) gives each sample's fractional snapshot index and the taps are interpolated linearly, as in <a href="{{docs}}api/propagon.link.channel/#apply_channel_time"><code>propagon.link.channel.apply_channel_time</code></a>. The output <code>(..., n_rx, n_samples)</code> is aligned so that tap <code>guard</code> is delay zero.</p>
+</div>
+<div class="api-obj">
+<h2 id="rayleigh" class="api-h"><span class="k">def</span>rayleigh</h2>
+<div class="api-sig"><b>rayleigh</b>(shape, dtype=torch.complex128, device=None, generator=None) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/channel.py#L190">source</a></p>
+<p>I.i.d. Rayleigh block fading of unit power (e.g. <code>(batch, n_rx, n_tx)</code>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

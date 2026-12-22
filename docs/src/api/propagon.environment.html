@@ -1,0 +1,94 @@
+<p class="crumb-mod"><code>from propagon import environment</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/environment.py">propagon/environment.py</a></p>
+<p>Human and vehicle blockage, rain and foliage losses.</p>
+<ul><li>Blockage: TR 38.901 V19.5.0 Clause 7.6.4. Model A (stochastic angular blocking regions around the UT: one self-blocking region of 30 dB, plus <code>K</code> non-self-blocking regions with knife-edge attenuation, eq. (7.6-20) to (7.6-27), Tables 7.6.4.1-1/-2/-3) and Model B (rectangular screens placed on the map, four-edge knife-edge diffraction, eq. (7.6-29)/(7.6-30), Table 7.6.4.2-5 blocker sizes). Spatial/temporal consistency of Model A blockers (Step d) is not modelled: one draw per call.</li><li>Rain: Recommendation ITU-R P.838-3 (03/2005), specific attenuation <code>gamma = k R^alpha</code> with k and alpha from eq. (2)-(5), 1-1000 GHz.</li><li>Foliage: Recommendation ITU-R P.833-10 (09/2021): woodland with one terminal inside, eq. (1)-(2); slant/horizontal foliage paths, eq. (3)-(4) (Austrian pine fit, Table 2); single vegetative obstruction, eq. (7); and the 60.5 GHz single-tree attenuation distributions of Table 11.</li></ul>
+<p>All functions return losses in dB (positive numbers).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#blocking_regions"><code>blocking_regions</code></a></td><td>Non-self-blocking regions of Model A, Step b (Table 7.6.4.1-2): array (K, 5) of (phi_k, x_k, theta_k, y_k, r) in degrees and metres (GCS).</td></tr>
+<tr><td><a href="#blockage_model_a"><code>blockage_model_a</code></a></td><td>Model A attenuation (dB) of each path with arrival azimuth aoa and zenith zoa (degrees, GCS).</td></tr>
+<tr><td><a href="#screen_loss"><code>screen_loss</code></a></td><td>Model B loss (dB) of one rectangular screen for paths arriving at rx from src ((P, 3); the TX for the direct path, the last interaction point otherwise).</td></tr>
+<tr><td><a href="#blockage_model_b"><code>blockage_model_b</code></a></td><td>Apply Model B to a Paths object in place of a copy: blockers is (K, 2) ground positions (screen centres at half the blocker height) or (K, 3) centres; kind one of BLOCKERS or (width, height).</td></tr>
+<tr><td><a href="#rain_coefficients"><code>rain_coefficients</code></a></td><td>(k, alpha) of ITU-R P.838-3 for 1-1000 GHz. polarization: "H", "V" or "C" (circular, tilt 45 degrees); or give the polarization tilt_deg directly (eq. (4)-(5)).</td></tr>
+<tr><td><a href="#rain_loss"><code>rain_loss</code></a></td><td>Rain loss (dB) over distance_m for a uniform rain rate (mm/h): gamma_R d with gamma_R = k R^alpha dB/km (P.838-3 eq. (1)). For long links the effective path length of P.530 should be used instead.</td></tr>
+<tr><td><a href="#woodland_loss"><code>woodland_loss</code></a></td><td>Excess loss (dB) for a terminal depth_m inside woodland, eq. (1): A_m (1 - exp(-d gamma / A_m)). a_m defaults to eq. (2) with the site fit (measured 0.1-2.2 GHz).</td></tr>
+<tr><td><a href="#foliage_path_loss"><code>foliage_path_loss</code></a></td><td>Foliage loss (dB) on horizontal and slant paths, eq. (3) A f^B d^C (theta + E)^G (f in MHz); defaults are the Austrian pine fit of Table 2 (eq. (4)).</td></tr>
+<tr><td><a href="#single_tree_loss"><code>single_tree_loss</code></a></td><td>Single vegetative obstruction, eq. (7): d gamma, capped at the loss of the lowest-loss other path (e.g. diffraction around the canopy).</td></tr>
+<tr><td><a href="#tree_attenuation_60ghz"><code>tree_attenuation_60ghz</code></a></td><td>Random attenuation (dB) through one tree at 60.5 GHz from the Weibull fits of Table 11 (F(x) = 1 - exp(-(x/a)^b)).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="blocking_regions" class="api-h"><span class="k">def</span>blocking_regions</h2>
+<div class="api-sig"><b>blocking_regions</b>(scenario='UMi', k_block=4, rng=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L45">source</a></p>
+<p>Non-self-blocking regions of Model A, Step b (Table 7.6.4.1-2): array <code>(K, 5)</code> of (phi_k, x_k, theta_k, y_k, r) in degrees and metres (GCS).</p>
+</div>
+<div class="api-obj">
+<h2 id="blockage_model_a" class="api-h"><span class="k">def</span>blockage_model_a</h2>
+<div class="api-sig"><b>blockage_model_a</b>(
+    aoa,
+    zoa,
+    fc,
+    scenario='UMi',
+    mode='portrait',
+    k_block=4,
+    regions=None,
+    ut_orientation=0.0,
+    self_blocking=True,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L66">source</a></p>
+<p>Model A attenuation (dB) of each path with arrival azimuth <code>aoa</code> and zenith <code>zoa</code> (degrees, GCS). <code>mode</code>: self-blocking <code>"portrait"</code> or <code>"landscape"</code>; <code>ut_orientation</code>: UT bearing (degrees) that turns the UT-LCS self-blocking region into GCS; <code>regions</code>: from <a href="#blocking_regions"><code>blocking_regions</code></a> (drawn if <code>None</code>). Returns <code>(loss_db, regions)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="screen_loss" class="api-h"><span class="k">def</span>screen_loss</h2>
+<div class="api-sig"><b>screen_loss</b>(src, rx, centre, width, height, fc, los=True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L109">source</a></p>
+<p>Model B loss (dB) of one rectangular screen for paths arriving at <code>rx</code> from <code>src</code> (<code>(P, 3)</code>; the TX for the direct path, the last interaction point otherwise). The screen is vertical, centred at <code>centre</code> and turned to face each path (Step b). <code>los=True</code> uses the direct-path form of eq. (7.6-30) (D1 + D2 - r); <code>False</code> the NLOS form (D1 - r'), with r' the screen-receiver distance along the path.</p>
+</div>
+<div class="api-obj">
+<h2 id="blockage_model_b" class="api-h"><span class="k">def</span>blockage_model_b</h2>
+<div class="api-sig"><b>blockage_model_b</b>(paths, blockers, kind='human')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L165">source</a></p>
+<p>Apply Model B to a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> object in place of a copy: <code>blockers</code> is <code>(K, 2)</code> ground positions (screen centres at half the blocker height) or <code>(K, 3)</code> centres; <code>kind</code> one of <code>BLOCKERS</code> or <code>(width, height)</code>. Losses of all screens add in dB (Step b). Returns <code>(new_paths, loss_db (N, P))</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="rain_coefficients" class="api-h"><span class="k">def</span>rain_coefficients</h2>
+<div class="api-sig"><b>rain_coefficients</b>(f_ghz, elevation_deg=0.0, tilt_deg=None, polarization='V')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L223">source</a></p>
+<p><code>(k, alpha)</code> of ITU-R P.838-3 for 1-1000 GHz. <code>polarization</code>: <code>"H"</code>, <code>"V"</code> or <code>"C"</code> (circular, tilt 45 degrees); or give the polarization <code>tilt_deg</code> directly (eq. (4)-(5)).</p>
+</div>
+<div class="api-obj">
+<h2 id="rain_loss" class="api-h"><span class="k">def</span>rain_loss</h2>
+<div class="api-sig"><b>rain_loss</b>(fc, rain_rate_mmh, distance_m, elevation_deg=0.0, polarization='V')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L237">source</a></p>
+<p>Rain loss (dB) over <code>distance_m</code> for a uniform rain rate (mm/h): <code>gamma_R d</code> with <code>gamma_R = k R^alpha</code> dB/km (P.838-3 eq. (1)). For long links the effective path length of P.530 should be used instead.</p>
+</div>
+<div class="api-obj">
+<h2 id="woodland_loss" class="api-h"><span class="k">def</span>woodland_loss</h2>
+<div class="api-sig"><b>woodland_loss</b>(fc, depth_m, gamma_db_m, a_m=None, site='mulhouse-forest')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L264">source</a></p>
+<p>Excess loss (dB) for a terminal <code>depth_m</code> inside woodland, eq. (1): <code>A_m (1 - exp(-d gamma / A_m))</code>. <code>a_m</code> defaults to eq. (2) with the <code>site</code> fit (measured 0.1-2.2 GHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="foliage_path_loss" class="api-h"><span class="k">def</span>foliage_path_loss</h2>
+<div class="api-sig"><b>foliage_path_loss</b>(fc, depth_m, elevation_deg, A=0.25, B=0.39, C=0.25, E=0.0, G=0.05)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L275">source</a></p>
+<p>Foliage loss (dB) on horizontal and slant paths, eq. (3) <code>A f^B d^C (theta + E)^G</code> (f in MHz); defaults are the Austrian pine fit of Table 2 (eq. (4)).</p>
+</div>
+<div class="api-obj">
+<h2 id="single_tree_loss" class="api-h"><span class="k">def</span>single_tree_loss</h2>
+<div class="api-sig"><b>single_tree_loss</b>(depth_m, gamma_db_m, max_db=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L282">source</a></p>
+<p>Single vegetative obstruction, eq. (7): <code>d gamma</code>, capped at the loss of the lowest-loss other path (e.g. diffraction around the canopy).</p>
+</div>
+<div class="api-obj">
+<h2 id="tree_attenuation_60ghz" class="api-h"><span class="k">def</span>tree_attenuation_60ghz</h2>
+<div class="api-sig"><b>tree_attenuation_60ghz</b>(tree='birch', season='summer', size=None, rng=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/environment.py#L289">source</a></p>
+<p>Random attenuation (dB) through one tree at 60.5 GHz from the Weibull fits of Table 11 (<code>F(x) = 1 - exp(-(x/a)^b)</code>).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SELF_BLOCKING"><td><code>SELF_BLOCKING</code></td><td><code>{'portrait': (260.0, 120.0, 100.0, 80.0), 'landscape': (40.0, 160.0, 110.0, 75.0)}</code></td></tr>
+<tr id="BLOCKERS"><td><code>BLOCKERS</code></td><td><code>{'human': (0.3, 1.7), 'vehicle': (4.8, 1.4), 'agv': (3.0, 1.5), 'robot': (2.0, 0.2)}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

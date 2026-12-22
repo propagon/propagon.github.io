@@ -1,0 +1,95 @@
+<p class="lead-s">AI/ML datasets with the TR 38.843 evaluation assumptions (3.0, module 1).</p>
+<p>Generates small CSI, beam-management and positioning datasets, saves one, and scores simple non-AI baselines with the study's metrics, the numbers an AI model trained on these datasets has to beat:</p>
+<p>* CSI compression: keep the K strongest of the 32 DFT (angle) components of each eigenvector, measured by SGCS. * Beam prediction (BM-Case1): pick the best Tx beam inside Set B (every fourth beam), measured by Top-1, Top-2/1 and the RSRP loss. * Positioning: weighted centroid of the TRPs by first-path power.</p>
+<p>The same datasets come from the shell with <code>propagon dataset csi -n 1000 --out csi.npz</code>.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.1 added</h2>
+<ul><li>New <code>propagon.ai</code>: dataset generators for the three use cases of 3GPP TR 38.843 V19.0.0 with its evaluation assumptions. <code>csi_dataset</code> (Table 6.2.1-1: UMa ISD 200 m, 2 GHz, 32/16 gNB ports, 4/2 UE antennas; compression with 80 % indoor UEs, prediction with CSI every 5 ms; channel per PRB, subband eigenvectors), <code>beam_dataset</code> (Table 6.3.1-1: 30 GHz, (4, 8, 2) gNB with 32/64 DFT beams, two-panel UE with 4/8 beams per panel; L1-RSRP of every beam pair, spatial or temporal with the Clause 6.3.1 trajectory options) and <code>positioning_dataset</code> (Table 6.4.1-1 and TR 38.857 Table 6-1: InF-DH, 18 TRPs, CIRs with absolute time of arrival, FR1 or FR2).</li><li><code>Dataset</code> container (<code>save</code>/<code>load_dataset</code> as <code>.npz</code> with metadata, <code>split</code>, <code>subset</code>, <code>to_torch</code>), <code>trajectory</code> (options 1-3), <code>dft_beams</code>, <code>inf_trp_positions</code>.</li><li>Metrics: <code>sgcs</code> and <code>beam_metrics</code> (Top-1, Top-K/1, average L1-RSRP difference).</li><li>Command line: <code>propagon dataset csi|csi-prediction|beam|beam-temporal|positioning -n N --out F</code>.</li><li>Example 27 (datasets and non-AI baselines), <code>tests/test_ai_datasets.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import tempfile
+import warnings
+
+import numpy as np
+
+from propagon import ai
+
+warnings.simplefilter("ignore")</code></pre>
+<h2 id="step-2">2. CSI feedback (Table 6.2.1-1)</h2>
+<pre><code class="language-python">csi = ai.csi_dataset(100, seed=1)
+print(csi.summary())
+W = csi["W"][:, 0, :, :1, :]                         # layer 1, (U, subbands, 1, 32)
+F8, F2 = np.fft.fft(np.eye(8)) / np.sqrt(8), np.fft.fft(np.eye(2)) / np.sqrt(2)
+B = np.kron(F8, np.kron(F2, np.eye(2)))              # 2-D DFT; ports ordered (column, row, pol)
+for K in (4, 8, 16):
+    c = W @ B.conj()                                 # angle-domain coefficients
+    keep = np.argsort(-np.abs(c), axis=-1)[..., :K]
+    m = np.zeros_like(c)
+    np.put_along_axis(m, keep, np.take_along_axis(c, keep, -1), -1)
+    print(f"  K={K:2d} strongest DFT components: mean SGCS {ai.sgcs(m @ B.T, W).mean():.3f}")</code></pre>
+<pre class="out">csi dataset, 100 samples
+  H: (100, 1, 55, 4, 32) complex64
+  W: (100, 1, 14, 2, 32) complex64
+  eigval: (100, 1, 14, 2) float32
+  snr_db: (100, 1) float32
+  position: (100, 1, 3) float64
+  los: (100,) bool
+  indoor: (100,) bool
+  speed_kmh: (100,) float64
+  sector: (100,) int64
+  K= 4 strongest DFT components: mean SGCS 0.818
+  K= 8 strongest DFT components: mean SGCS 0.921
+  K=16 strongest DFT components: mean SGCS 0.977</pre>
+<h2 id="step-3">3. Beam management (Table 6.3.1-1)</h2>
+<pre><code class="language-python">bm = ai.beam_dataset(100, seed=2)
+R = bm["rsrp_dbm"][:, 0]                             # (U, 32 Tx beams, 8 Rx beams)
+set_b = np.asarray(bm.meta["config"]["set_b"])
+scores = np.full(R.shape[:2], -np.inf)
+scores[:, set_b] = R[:, set_b].max(-1)               # only Set B is measured
+print(bm.summary())
+print("  Set B best beam as Set A prediction:", ai.beam_metrics(scores, R, k=2))</code></pre>
+<pre class="out">beam dataset, 100 samples
+  rsrp_dbm: (100, 1, 32, 8) float32
+  best_tx: (100, 1) int64
+  best_pair: (100, 1, 2) int64
+  snr_db: (100, 1) float32
+  position: (100, 1, 3) float64
+  heading_deg: (100, 1) float64
+  los: (100,) bool
+  indoor: (100,) bool
+  sector: (100,) int64
+  Set B best beam as Set A prediction: {'top1': 44.0, 'top2/1': 44.0, 'rsrp_diff_db': 3.7095842742919922}</pre>
+<h2 id="step-4">4. Positioning (Table 6.4.1-1)</h2>
+<pre><code class="language-python">pos = ai.positioning_dataset(40, seed=3)
+trp = np.asarray(pos.meta["config"]["trp"])
+p = np.abs(pos["cir"][:, :, 0]) ** 2
+w = p.max(-1)                                        # strongest tap per TRP
+est = (w[..., None] * trp[None, :, :2]).sum(1) / w.sum(1, keepdims=True)
+err = np.linalg.norm(est - pos["position"][:, :2], axis=-1)
+print(pos.summary())
+print(f"  weighted-centroid baseline: median error {np.median(err):.1f} m, 90 % {np.percentile(err, 90):.1f} m")
+
+out = os.path.join(tempfile.mkdtemp(prefix="propagon-"), "beams.npz")
+print("saved", bm.save(out), "-&gt;", ai.load_dataset(out).summary().splitlines()[0])</code></pre>
+<pre class="out">positioning dataset, 40 samples
+  cir: (40, 18, 1, 256) complex64
+  toa_ns: (40, 18) float64
+  first_path_ns: (40, 18) float64
+  los: (40, 18) bool
+  rsrp_dbm: (40, 18) float32
+  position: (40, 3) float64
+  weighted-centroid baseline: median error 6.0 m, 90 % 22.4 m
+saved /tmp/propagon-izymw439/beams.npz -&gt; beam dataset, 100 samples</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}ai-datasets/">AI/ML datasets</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/27_ai_datasets.py"><code>examples/27_ai_datasets.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.ai.datasets/#csi_dataset"><code>ai.csi_dataset</code></a> <a href="{{docs}}api/propagon.ai/"><code>ai</code></a> <a href="{{docs}}api/propagon.ai.datasets/#sgcs"><code>ai.sgcs</code></a> <a href="{{docs}}api/propagon.ai.datasets/#beam_dataset"><code>ai.beam_dataset</code></a> <a href="{{docs}}api/propagon.ai.datasets/#beam_metrics"><code>ai.beam_metrics</code></a> <a href="{{docs}}api/propagon.ai.datasets/#positioning_dataset"><code>ai.positioning_dataset</code></a> <a href="{{docs}}api/propagon.ai.datasets/#load_dataset"><code>ai.load_dataset</code></a></p>

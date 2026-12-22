@@ -918,6 +918,7 @@ class DiffTracer:
 
 
 def torch_complex(re, im):
+    """Complex PyTorch tensor from its real and imaginary parts (keeps gradients of both)."""
     torch = _torch()
     return torch.complex(re, im)
 

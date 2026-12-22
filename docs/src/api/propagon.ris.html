@@ -1,0 +1,83 @@
+<p class="crumb-mod"><code>from propagon import ris</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ris.py">propagon/ris.py</a></p>
+<p>Reconfigurable intelligent surfaces (RIS).</p>
+<p>A RIS is a planar array of passive unit cells that re-radiate the incident wave with a programmable phase (and amplitude). Propagon computes the cascaded channel TX -&gt; cell -&gt; RX element by element with exact spherical distances, so the same model covers the near field (large surfaces, short links) and the far field. Each unit cell follows the path-loss model of Tang et al., "Wireless communications with reconfigurable intelligent surface: path loss modeling and experimental measurement", IEEE Trans. Wireless Commun., 20(1), 2021:</p>
+<blockquote><p>h_m = sqrt(G d_x d_y lambda^2 / (64 pi^3)) * sqrt(F(th_t,m) F(th_r,m))</p>
+<blockquote><ul><li>Gamma_m * e^{-j k (r_t,m + r_r,m)} / (r_t,m r_r,m)</li></ul></blockquote></blockquote>
+<p>times the TX and RX antenna fields towards cell m. <code>F</code> is the normalised power pattern of a cell, cos^q of the angle from the surface normal, and <code>G</code> its gain. By default <code>G</code> is the aperture gain 4 pi d_x d_y / lambda^2 and <code>q = G/2 - 1</code>, which makes the pattern integrate to the gain.</p>
+<p>The TX-RIS and RIS-RX links are line-of-sight, which is how RISs are deployed. The polarisation is assumed to be kept by the surface (co-polar reflection).</p>
+<h2 id="names">Names in <code>propagon.ris</code></h2>
+<p>Imported here from the submodules, so <code>propagon.ris.SPEED_OF_LIGHT</code> works; each links to its documentation.</p>
+<table class="api-list"><tbody><tr><td><a href="{{docs}}api/propagon.geometry/"><code>SPEED_OF_LIGHT</code></a></td><td>Module: Coordinate conventions and rotations.</td></tr></tbody></table>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RIS"><code>RIS</code></a></td><td>class · A planar RIS.</td></tr>
+<tr><td><a href="#ris_power_far_field"><code>ris_power_far_field</code></a></td><td>Closed-form far-field beamforming gain (power ratio) of Tang et al., eq. (7).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RIS" class="api-h"><span class="k">class</span>RIS</h2>
+<div class="api-sig"><b>RIS</b>(
+    position: np.ndarray,
+    rows: int = 16,
+    cols: int = 16,
+    fc: float = 28000000000.0,
+    orientation: tuple = (0.0, 0.0, 0.0),
+    dx: float | None = None,
+    dy: float | None = None,
+    amplitude: float = 0.9,
+    gain_db: float | None = None,
+    phase: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ris.py#L32">source</a></p>
+<p>A planar RIS.</p>
+<p class="api-sec">Parameters</p>
+<p>position: centre of the surface (x, y, z) in metres. rows, cols: number of unit cells along the surface's vertical and horizontal axes. fc: design frequency in Hz; sets the default cell spacing (half a wavelength). orientation: <code>(bearing, downtilt, slant)</code> in degrees. The surface normal is the local x axis (bearing 0 faces +x), cells lie in the local y-z plane. dx, dy: cell spacing in metres along the horizontal and vertical axes. amplitude: reflection amplitude |Gamma| of every cell (0..1). gain_db: unit-cell gain; default is the aperture gain.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RIS.n_cells"><span class="k">property</span>n_cells</h3>
+
+<h3 class="api-m" id="RIS.size"><span class="k">property</span>size</h3>
+<p>Width and height in metres.</p>
+<h3 class="api-m" id="RIS.rotation"><span class="k">property</span>rotation</h3>
+
+<h3 class="api-m" id="RIS.normal"><span class="k">property</span>normal</h3>
+
+<h3 class="api-m" id="RIS.cell_positions">cell_positions</h3>
+<div class="api-sig"><b>cell_positions</b>() -&gt; np.ndarray</div>
+<p>Global positions of the cells, shape <code>(n_cells, 3)</code>, row-major.</p>
+<h3 class="api-m" id="RIS.cell_gain"><span class="k">property</span>cell_gain</h3>
+
+<h3 class="api-m" id="RIS.q"><span class="k">property</span>q</h3>
+
+<h3 class="api-m" id="RIS.pattern">pattern</h3>
+<div class="api-sig"><b>pattern</b>(cos_angle)</div>
+<p>Normalised power pattern <code>F</code> of one cell (zero behind the surface).</p>
+<h3 class="api-m" id="RIS.focus">focus</h3>
+<div class="api-sig"><b>focus</b>(tx_position, rx_position, bits: int | None = None)</div>
+<p>Set phases that add all cells in phase at <code>rx_position</code>.</p>
+<p>Works in the near and the far field. <code>bits</code> quantises the phases (e.g. 1 for a binary surface).</p>
+<h3 class="api-m" id="RIS.steer">steer</h3>
+<div class="api-sig"><b>steer</b>(incident, reflected, bits: int | None = None)</div>
+<p>Far-field profile: plane wave arriving from direction <code>incident</code> (unit vector pointing from the surface towards the source) is sent towards <code>reflected</code> (unit vector away from the surface).</p>
+<h3 class="api-m" id="RIS.specular">specular</h3>
+<div class="api-sig"><b>specular</b>()</div>
+<p>All cells at the same phase: the surface behaves like a mirror.</p>
+<h3 class="api-m" id="RIS.cascade">cascade</h3>
+<div class="api-sig"><b>cascade</b>(tx_pos, rx_pos, fc: float, tx_field=None, rx_field=None)</div>
+<p>Narrowband cascaded gain TX -&gt; RIS -&gt; RX.</p>
+<p><code>tx_pos</code>/<code>rx_pos</code> have shape <code>(T, 3)</code>. <code>tx_field(u)</code> and <code>rx_field(u)</code> return the complex co-polar antenna field for unit vectors <code>u</code> of shape <code>(T, M, 3)</code> (pointing away from the antenna) with a trailing port axis; omit them for isotropic antennas. Returns per-cell terms <code>(T, M[, U, S])</code> and path lengths <code>(T, M)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ris_power_far_field" class="api-h"><span class="k">def</span>ris_power_far_field</h2>
+<div class="api-sig"><b>ris_power_far_field</b>(
+    ris: RIS,
+    d_tx: float,
+    d_rx: float,
+    cos_t=1.0,
+    cos_r=1.0,
+    g_tx=1.0,
+    g_rx=1.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ris.py#L174">source</a></p>
+<p>Closed-form far-field beamforming gain (power ratio) of Tang et al., eq. (7).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

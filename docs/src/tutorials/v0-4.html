@@ -1,0 +1,42 @@
+<p class="lead-s">Gaseous absorption from 1 to 400 GHz, and a 140 GHz indoor link.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.4 added</h2>
+<ul><li>New: gaseous absorption from Recommendation ITU-R P.676-12 Annex 1 (line-by-line oxygen and water vapour, 1-1000 GHz), in <code>propagon.absorption</code> and exported as <code>specific_attenuation</code> and <code>gaseous_loss_db</code>. Matches an independent implementation to 1e-6.</li><li>New: <code>Simulation(..., atmosphere="standard")</code> absorbs every path over its own length, so long echoes lose more than the direct path. Pass a dict for other weather or <code>None</code> to switch it off.</li><li>Carriers up to 1 THz. Above 100 GHz the spread tables are held at 100 GHz, path loss keeps its frequency term and an <code>ExtrapolationWarning</code> is raised.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import warnings
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. Specific attenuation of oxygen and water vapour (ITU-R P.676) from 28 to 300 GHz</h2>
+<pre><code class="language-python">for f in (28, 60, 94, 140, 183.31, 240, 300):
+    dry, wet = pg.specific_attenuation(f, split=True)
+    print(f"{f:7.2f} GHz  oxygen {dry:7.3f}  water {wet:7.3f}  dB/km")</code></pre>
+<pre class="out">  28.00 GHz  oxygen   0.018  water   0.083  dB/km
+  60.00 GHz  oxygen  14.502  water   0.154  dB/km
+  94.00 GHz  oxygen   0.034  water   0.371  dB/km
+ 140.00 GHz  oxygen   0.019  water   0.897  dB/km
+ 183.31 GHz  oxygen   0.012  water  28.247  dB/km
+ 240.00 GHz  oxygen   0.017  water   2.803  dB/km
+ 300.00 GHz  oxygen   0.025  water   5.178  dB/km</pre>
+<h2 id="step-3">3. A 140 GHz indoor link on a humid day</h2>
+<pre><code class="language-python">with warnings.catch_warnings():
+    warnings.simplefilter("ignore", pg.ExtrapolationWarning)
+    sim = pg.Simulation("InH", fc=140e9, seed=2, atmosphere=dict(
+        pressure_hpa=1013.25, temperature_k=298.15, humidity_gm3=20.0))  # humid day
+ch = sim.run(pg.Transmitter([0, 0, 3]), pg.Receiver(pg.Track.static([20, 5, 1.0])))
+print("140 GHz InH:", ch.state, f"{ch.received_power_db()[0]:.1f} dB")</code></pre>
+<pre class="out">140 GHz InH: LOS -101.4 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}sub-thz/">Sub-THz and absorption</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/04_subthz.py"><code>examples/04_subthz.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-4.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.absorption/#specific_attenuation"><code>pg.specific_attenuation</code></a> <a href="{{docs}}api/propagon.simulation/#ExtrapolationWarning"><code>pg.ExtrapolationWarning</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.static"><code>pg.Track.static</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a></p>

@@ -1,0 +1,55 @@
+<p class="lead-s">Site-specific scene: OpenStreetMap buildings, map-based LOS and a channel on the map.</p>
+<p>Run with: python examples/11_site_map.py (bundled West Oakland extract) or: python examples/11_site_map.py 40.7484 -73.9857 300 (downloads via Overpass)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
+</div>
+<h2 id="release">What v1.1 added</h2>
+<ul><li>New <code>propagon.scene</code>: <code>Scene</code> of triangles grouped in blocks with bounding boxes; <code>Building</code> (extruded footprint, ear-clipped roof); <code>from_osm</code> (OSM XML or Overpass JSON, <code>.bz2</code>/<code>.gz</code>, height/levels/min_height tags, building parts, multipolygons, materials), <code>fetch_osm</code> (Overpass download with cache), <code>from_mesh</code> (OBJ, ASCII/binary PLY, Y-up conversion), <code>city_grid</code>, <code>to_obj</code>, local ENU projection.</li><li>Vectorised ray casting (<code>cast</code>: bounding-box pre-filter + Moller-Trumbore), <code>is_los</code>, <code>los_map</code>, <code>inside</code>, <code>depth_inside</code>.</li><li>New <code>propagon.materials</code>: TR 38.901 Table 7.6.8-1 materials with frequency-range warnings, <code>register_material</code>.</li><li><code>Simulation(scene=)</code>: outdoor links take the LOS state from the map; receivers inside a mapped building become O2I users with the indoor distance to the nearest wall.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import sys
+from pathlib import Path
+
+import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. Buildings from OpenStreetMap</h2>
+<p>A bundled extract, or any place given on the command line.</p>
+<pre><code class="language-python">if len(sys.argv) &gt;= 3:
+    lat, lon = float(sys.argv[1]), float(sys.argv[2])
+    radius = float(sys.argv[3]) if len(sys.argv) &gt; 3 else 300.0
+    scene = pg.fetch_osm(lat, lon, radius, cache="osm_cache.json")
+else:
+    scene = pg.from_osm(Path(__file__).parent.parent / "tests" / "data" / "west_oakland.osm.bz2")
+print(scene.summary())</code></pre>
+<pre class="out">{'n_buildings': 23, 'n_objects': 0, 'n_triangles': 338, 'extent_m': [398.70424213083317, 516.5716724282647], 'mean_height_m': 10.304347826086957, 'max_height_m': 15.0, 'materials': ['concrete'], 'origin': [37.80646865, -122.30047025]}</pre>
+<h2 id="step-3">3. Line of sight from a rooftop base station, from the map</h2>
+<pre><code class="language-python">lo, hi = scene.bounds()
+tx = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 25.0])     # rooftop-height BS at the centre
+x = np.linspace(lo[0], hi[0], 80)
+y = np.linspace(lo[1], hi[1], 80)
+m = scene.los_map(tx, x, y, z=1.5)
+print(f"LOS {np.mean(m == 1):.0%}, NLOS {np.mean(m == 0):.0%}, indoor {np.mean(m == -1):.0%} of the area")</code></pre>
+<pre class="out">LOS 51%, NLOS 30%, indoor 20% of the area</pre>
+<h2 id="step-4">4. Channels whose LOS state and indoor distance come from the map</h2>
+<pre><code class="language-python">sim = pg.Simulation("UMi", fc=28e9, seed=1, scene=scene)
+bs = pg.Transmitter(tx)
+for p in ([x[10], y[40], 1.5], [x[60], y[20], 1.5]):
+    ch = sim.run(bs, pg.Receiver(pg.Track.static(p)))
+    print(f"UE at ({p[0]:6.1f}, {p[1]:6.1f}): {ch.state:4s}  loss {ch.loss_db[0]:6.1f} dB")
+scene.to_obj("site.obj")
+print("wrote site.obj (open it in Blender or any 3D viewer)")</code></pre>
+<pre class="out">UE at (-148.9,    3.3): O2I   loss  155.0 dB
+UE at ( 103.5, -127.5): NLOS  loss  124.6 dB
+wrote site.obj (open it in Blender or any 3D viewer)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}site-maps/">3D site maps</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/11_site_map.py"><code>examples/11_site_map.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#fetch_osm"><code>pg.fetch_osm</code></a> <a href="{{docs}}api/propagon.scene/#from_osm"><code>pg.from_osm</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.layout/#Track.static"><code>pg.Track.static</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a></p>

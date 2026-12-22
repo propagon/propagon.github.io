@@ -60,12 +60,18 @@ def _linear(y, H, n0, method):
     return x, var
 
 
+KBEST_LLR_MAX = 20.0
+
+
 def _symbol_llrs(m, lab, n0):
     """Max-log LLRs of one layer from ``m (n, M)``, the smallest metric with that layer's symbol
     equal to each constellation point (inf where no hypothesis has it); a bit value without any
-    hypothesis takes the largest finite metric."""
+    hypothesis takes the largest finite metric, but at least the smallest plus ``KBEST_LLR_MAX * n0``
+    (so a bit that every surviving path agrees on gets a confident LLR, not zero)."""
     fin = np.isfinite(m)
     big = np.max(np.where(fin, m, -np.inf), axis=1, keepdims=True)
+    small = np.min(m, axis=1, keepdims=True)
+    big = np.maximum(big, small + KBEST_LLR_MAX * np.asarray(n0, float).reshape(-1, 1))
     m = np.where(fin, m, big)
     q = lab.shape[1]
     out = np.empty((m.shape[0], q))

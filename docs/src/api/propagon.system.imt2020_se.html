@@ -1,0 +1,100 @@
+<p class="crumb-mod"><code>from propagon.system import imt2020_se</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020_se.py">propagon/system/imt2020_se.py</a></p>
+<p>IMT-2020 spectral efficiency of massive MU-MIMO (Propagon System 1.2, System 2.0 module 2).</p>
+<p>Before 3GPP submitted 5G NR to ITU-R, the companies of the self-evaluation simulated the downlink average spectral efficiency (bit/s/Hz/TRxP) and the 5th percentile user spectral efficiency (bit/s/Hz) of the eMBB test environments of Report ITU-R M.2412-0 with full-buffer traffic. TR 37.910 Clause 5.4 prints the company means; the workbooks of its Annex B.4.1 (attachment <code>B.4.1_eMBB_SE.zip</code>) hold every company's value, their simulation assumptions and their overhead. Propagon bundles the results in <code>data/se_imt2020.json</code> (<code>tools/extract_imt2020_se.py</code>).</p>
+<p><a href="#evaluate_se"><code>evaluate_se</code></a> rebuilds one TDD massive MU-MIMO configuration with <a href="{{docs}}api/propagon.system.mimo/#MUMIMOSimulation"><code>MUMIMOSimulation</code></a> and returns both numbers next to the companies' results:</p>
+<pre><code class="language-python">from propagon.system import evaluate_se
+res = evaluate_se("DenseUrban-A-32T", drops=1, n_slots=300)
+print(res.table())</code></pre>
+<p>Cases (channel model B, TDD 30 kHz, 20 MHz with 51 PRBs, DDDSU with S = 10 DL : 2 GP : 2 UL symbols, reciprocity precoding from SRS, see <code>SE_CASES</code>): <code>"InH-A-12-32T"</code> (Indoor Hotspot, 12 TRxP, 32 TXRU), <code>"DenseUrban-A-32T"</code> / <code>"DenseUrban-A-64T"</code> (macro layer, 32 or 64 TXRU), <code>"Rural-A-8T"</code> (700 MHz, 8 TXRU, 2-antenna UEs), <code>"Rural-B-32T"</code> (4 GHz, 32 TXRU) and <code>"Rural-C-8T"</code> (700 MHz, 6 km LMLC, 8 TXRU).</p>
+<p>Method:</p>
+<ul><li>Layout, users, propagation and attachment as in the IMT-2020 calibration (<a href="{{docs}}api/propagon.system.imt2020/"><code>propagon.system.imt2020</code></a>, RP-180524) with the power of the 20 MHz TDD carrier (M.2412-0 Table 5: InH 24 dBm, Dense Urban 44 dBm, Rural 49 dBm), the speeds of M.2412-0 Table 5 (indoor 3 km/h, in-car 30 km/h or 120 km/h in Rural A and B) and 10 users per TRxP.</li><li>BS arrays of (M, N, P) cross-polarized elements whose TXRUs are vertical sub-arrays with the electronic tilt of the TR 37.910 DL_Para sheets (Dense Urban 105 degrees, Rural 100 or 96 degrees, Indoor 90 degrees), e.g. (8, 8, 2; 2, 8) = 32 TXRUs of 4 elements; UEs with 4 (Rural A: 2) cross-polarized omnidirectional antennas.</li><li>The DL_Para assumptions: up to 12 MU layers (8 with 8 TXRUs), up to 4 SU layers (2 with 2 antennas), PRB bundling of 4 PRBs, SRS on all UE antennas with 2 symbols every 5 slots, CSI-IM every 5 slots, one codeword for up to 4 layers, proportional fair scheduling, MMSE-IRC receivers.</li><li>Spectral efficiency (TR 37.910 Clause 5.1 and the DL_OH sheets): the overhead OH is the share of the resource elements of the effective bandwidth-time product (51 PRBs, the DL symbols plus half the guard period) that carry no data: DM-RS, CSI-RS, CSI-IM, TRS, SSB, two PDCCH symbols per DL slot and half the guard period (<a href="#nr_overhead"><code>nr_overhead</code></a>, with the DM-RS of the simulated layers: 12 resource elements per PRB for up to 6 co-scheduled layers, 24 above). With b the delivered bits per data resource element of the simulation, SE = b (1 - OH) (1 - GB) 14 / 15, where GB = 1 - 51 x 12 x 30 kHz / 20 MHz = 8.2 % is the guard band and 14 / 15 the OFDM symbols per 1 / SCS of time (the same normalization as the companies' "OH2" values). The user SE uses the user's bits.</li></ul>
+<p>Results run for <code>n_slots</code> slots after <code>warmup</code> slots (the proportional fair averages settle); the bits are counted when the transport block is acknowledged.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SEResult"><code>SEResult</code></a></td><td>class · Result of evaluate_se: user_se (bit/s/Hz per user, pooled over the drops), cell_se (bit/s/Hz/TRxP of every drop), overhead (fraction, from the simulated DM-RS), the bits per data resource element b_per_re of every drop …</td></tr>
+<tr><td><a href="#reference_se"><code>reference_se</code></a></td><td>The 3GPP results of case: avg / p5 dicts with the companies (name: value), mean, min, max and n; requirement (the ITU-R M.2410 values); overhead: the companies' DL overhead rows (company, antenna, oh2_percent) and their …</td></tr>
+<tr><td><a href="#nr_overhead"><code>nr_overhead</code></a></td><td>Downlink overhead by the method of the TR 37.910 DL_OH sheets, per duration_ms: resource elements of the effective bandwidth-time product (n_prb PRBs over the D symbols, the S slot's DL symbols and gp_dl_share of its …</td></tr>
+<tr><td><a href="#evaluate_se"><code>evaluate_se</code></a></td><td>Average and 5th percentile user spectral efficiency of case (a key of SE_CASES, see the module docstring): drops independent drops of ues_per_trxp users per TRxP, each simulated for warmup + n_slots slots with full …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SEResult" class="api-h"><span class="k">class</span>SEResult</h2>
+<div class="api-sig"><b>SEResult</b>(
+    case: str,
+    user_se: np.ndarray,
+    cell_se: np.ndarray,
+    overhead: float,
+    b_per_re: np.ndarray,
+    n_drops: int,
+    n_ues: int,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020_se.py#L215">source</a></p>
+<p>Result of <a href="#evaluate_se"><code>evaluate_se</code></a>: <code>user_se</code> (bit/s/Hz per user, pooled over the drops), <code>cell_se</code> (bit/s/Hz/TRxP of every drop), <code>overhead</code> (fraction, from the simulated DM-RS), the bits per data resource element <code>b_per_re</code> of every drop and run statistics in <code>info</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SEResult.avg"><span class="k">property</span>avg</h3>
+<p>Average spectral efficiency (bit/s/Hz/TRxP), mean over the drops.</p>
+<h3 class="api-m" id="SEResult.p5"><span class="k">property</span>p5</h3>
+<p>5th percentile user spectral efficiency (bit/s/Hz).</p>
+<h3 class="api-m" id="SEResult.reference">reference</h3>
+<div class="api-sig"><b>reference</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="SEResult.within_range">within_range</h3>
+<div class="api-sig"><b>within_range</b>() -&gt; dict</div>
+<p>Whether the average and the 5 % value lie between the lowest and the highest company.</p>
+<h3 class="api-m" id="SEResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="SEResult.table">table</h3>
+<div class="api-sig"><b>table</b>() -&gt; str</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="reference_se" class="api-h"><span class="k">def</span>reference_se</h2>
+<div class="api-sig"><b>reference_se</b>(case: str) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020_se.py#L146">source</a></p>
+<p>The 3GPP results of <code>case</code>: <code>avg</code> / <code>p5</code> dicts with the <code>companies</code> (name: value), <code>mean</code>, <code>min</code>, <code>max</code> and <code>n</code>; <code>requirement</code> (the ITU-R M.2410 values); <code>overhead</code>: the companies' DL overhead rows (<code>company</code>, <code>antenna</code>, <code>oh2_percent</code>) and their <code>min</code> / <code>mean</code> / <code>max</code> in percent; the row descriptors.</p>
+</div>
+<div class="api-obj">
+<h2 id="nr_overhead" class="api-h"><span class="k">def</span>nr_overhead</h2>
+<div class="api-sig"><b>nr_overhead</b>(
+    dmrs_re_per_prb: float = 12.0,
+    n_prb: int = 51,
+    frame: str = 'DDDSU',
+    special=(10, 2, 2),
+    scs: float = 30000.0,
+    csirs_ports: int = 32,
+    csi_period: int = 5,
+    csi_im_re: int = 4,
+    trs_re_per_prb: float = 6.0,
+    ssb_re: float = 480.0,
+    pdcch_symbols: int = 2,
+    gp_dl_share: float = 0.5,
+    duration_ms: float = 10.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020_se.py#L171">source</a></p>
+<p>Downlink overhead by the method of the TR 37.910 DL_OH sheets, per <code>duration_ms</code>: resource elements of the effective bandwidth-time product (<code>n_prb</code> PRBs over the D symbols, the S slot's DL symbols and <code>gp_dl_share</code> of its guard symbols) and those without data: DM-RS (<code>dmrs_re_per_prb</code> per PRB and DL slot), CSI-RS (one RE per port and PRB every <code>csi_period</code> slots), CSI-IM (<code>csi_im_re</code> per PRB every <code>csi_period</code> slots), TRS (<code>trs_re_per_prb</code> per PRB), SSB (<code>ssb_re</code>), PDCCH (<code>pdcch_symbols</code> per D and S slot) and the DL share of the guard period. <code>special</code>: (DL, GP, UL) symbols of the S slot. The defaults are the assumptions of Huawei's 32T4R Dense Urban row (20 MHz, 30 kHz, 10 ms: SSB and TRS every 20 ms), which reproduce its 34.75 % with that row's 14922 DM-RS resource elements (18.29 per PRB and DL slot). Returns <code>overhead</code> (fraction), <code>total_re</code>, the RE count of every part and <code>dl_slots</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="evaluate_se" class="api-h"><span class="k">def</span>evaluate_se</h2>
+<div class="api-sig"><b>evaluate_se</b>(
+    case: str = 'DenseUrban-A-32T',
+    drops: int = 1,
+    n_slots: int = 300,
+    warmup: int = 100,
+    ues_per_trxp: int = 10,
+    seed: int = 0,
+    n_sites: int = 3,
+    n_links: int = 4,
+    release: int = 18,
+    csi: str = 'srs',
+    **sim_kw
+) -&gt; SEResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/imt2020_se.py#L281">source</a></p>
+<p>Average and 5th percentile user spectral efficiency of <code>case</code> (a key of <code>SE_CASES</code>, see the module docstring): <code>drops</code> independent drops of <code>ues_per_trxp</code> users per TRxP, each simulated for <code>warmup</code> + <code>n_slots</code> slots with full buffers, the bits counted over the last <code>n_slots</code>. <code>n_sites</code>: sites with explicit fast fading per user; <code>n_links</code>: cells whose precoded interference the receiver sees explicitly (the others add white interference of their mean power); <code>csi</code>: <code>"srs"</code> or <code>"ideal"</code>; <code>release</code>: the TR 38.901 tables (18 as in the calibration). Other keywords go to <a href="{{docs}}api/propagon.system.mimo/#MUMIMOSimulation"><code>MUMIMOSimulation</code></a> (e.g. <code>max_layers</code>, <code>mu_max_rank</code>, <code>precoder</code>).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SE_CASES"><td><code>SE_CASES</code></td><td><code>{'InH-A-12-32T': dict(_TDD, calibration='InH-A-12', workbook='InH-eMBB', sheet='Results...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

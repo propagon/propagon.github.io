@@ -1,0 +1,105 @@
+<p class="crumb-mod"><code>from propagon.scenarios import generic</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py">propagon/scenarios/generic.py</a></p>
+<p>Table-driven scenarios.</p>
+<p><a href="#GenericScenario"><code>GenericScenario</code></a> runs Propagon's channel pipeline from <a href="{{docs}}api/propagon.params/#ScenarioParameters"><code>ScenarioParameters</code></a> tables, one per link state (<code>"LOS"</code>, <code>"NLOS"</code> and optionally <code>"O2I"</code>). The LOS state of a link is drawn from <code>los_probability</code> (a built-in 38.901 law by name, a number or a callable), and a link with only one table always uses it.</p>
+<p>Built-in utility tables:</p>
+<ul><li><code>Freespace</code> - one LOS path, free-space loss, no shadowing</li><li><code>LOSonly</code> - one LOS path, no path loss, no shadowing (unit-gain test channel)</li><li><code>Null</code> - no channel (all coefficients zero), e.g. for a satellite below the horizon</li></ul>
+<p>Load your own tables with <a href="{{docs}}api/propagon.params/#load"><code>propagon.params.load</code></a> (<code>.json</code> or <code>.conf</code>) or pass a file path straight to <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#GenericScenario"><code>GenericScenario</code></a></td><td>class · A scenario defined by parameter tables.</td></tr>
+<tr><td><a href="#link_params"><code>link_params</code></a></td><td>Evaluate a parameter table into Propagon's per-link LinkParams.</td></tr>
+<tr><td><a href="#utility_scenario"><code>utility_scenario</code></a></td><td>One of the utility scenarios (always LOS) by name, as a GenericScenario.</td></tr>
+<tr><td><a href="#from_file"><code>from_file</code></a></td><td>Scenario from a .json/.conf table, or a directory/list of LOS/NLOS/O2I tables.</td></tr>
+<tr><td><a href="#list_tables"><code>list_tables</code></a></td><td>Names of the bundled parameter tables.</td></tr>
+<tr><td><a href="#list_families"><code>list_families</code></a></td><td>Bundled scenario families (table names without the _LOS/_NLOS/_O2I suffix).</td></tr>
+<tr><td><a href="#bundled_table"><code>bundled_table</code></a></td><td>One bundled table, e.g. "3GPP_38.901_UMa_LOS".</td></tr>
+<tr><td><a href="#bundled_scenario"><code>bundled_scenario</code></a></td><td>Scenario from a bundled family, e.g. "3GPP_38.901_UMa" (LOS, NLOS and O2I tables).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="GenericScenario" class="api-h"><span class="k">class</span>GenericScenario</h2>
+<div class="api-sig"><b>GenericScenario</b>(
+    tables,
+    los_probability=None,
+    name: str | None = None,
+    h_bs_default: float = 25.0,
+    indoor: bool = False,
+    los_corr_dist: float | None = None,
+    r_min_scatterer: float = 1.0,
+    fc_range=(0.5, 1000.0),
+    state: str | None = None
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L39">source</a></p>
+<p>A scenario defined by parameter tables.</p>
+<p class="api-sec">Parameters</p>
+<p>tables: dict <code>{"LOS": ScenarioParameters, "NLOS": ..., "O2I": ...}</code> (any subset), a single <a href="{{docs}}api/propagon.params/#ScenarioParameters"><code>ScenarioParameters</code></a> (one state; its state is taken from <code>state</code> or guessed from <code>KF_mu</code>) or a path to a table file. los_probability: <code>None</code> (only one outdoor table, or 0.5 when both are given), a probability, the name of a built-in scenario whose TR 38.901 LOS law to use (<code>"UMa"</code>, <code>"UMi"</code>, <code>"RMa"</code>, <code>"InH"</code>...) or a callable <code>f(d2d_out, h_ut, h_bs) -&gt; p</code>. name, h_bs_default, indoor, los_corr_dist, r_min_scatterer: scenario metadata. fc_range: <code>(min, max)</code> GHz validity (outside: ExtrapolationWarning).</p>
+<div class="api-meth">
+<h3 class="api-m" id="GenericScenario.table">table</h3>
+<div class="api-sig"><b>table</b>(state: str) -&gt; ScenarioParameters</div>
+
+<h3 class="api-m" id="GenericScenario.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="GenericScenario.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="GenericScenario.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs) -&gt; LinkParams</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="link_params" class="api-h"><span class="k">def</span>link_params</h2>
+<div class="api-sig"><b>link_params</b>(
+    tab: ScenarioParameters,
+    state: str,
+    fc: float,
+    d2d: float,
+    h_ut: float,
+    h_bs: float
+) -&gt; LinkParams</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L140">source</a></p>
+<p>Evaluate a parameter table into Propagon's per-link <a href="{{docs}}api/propagon.scenarios.tr38901/#LinkParams"><code>LinkParams</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="utility_scenario" class="api-h"><span class="k">def</span>utility_scenario</h2>
+<div class="api-sig"><b>utility_scenario</b>(name: str) -&gt; GenericScenario</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L206">source</a></p>
+<p>One of the utility scenarios (always LOS) by name, as a <a href="#GenericScenario"><code>GenericScenario</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="from_file" class="api-h"><span class="k">def</span>from_file</h2>
+<div class="api-sig"><b>from_file</b>(path, **kw) -&gt; GenericScenario</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L212">source</a></p>
+<p>Scenario from a <code>.json</code>/<code>.conf</code> table, or a directory/list of LOS/NLOS/O2I tables.</p>
+<p>A list is split by file name: names containing <code>NLOS</code> go to NLOS, <code>O2I</code> to O2I, other names to LOS.</p>
+</div>
+<div class="api-obj">
+<h2 id="list_tables" class="api-h"><span class="k">def</span>list_tables</h2>
+<div class="api-sig"><b>list_tables</b>() -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L242">source</a></p>
+<p>Names of the bundled parameter tables.</p>
+</div>
+<div class="api-obj">
+<h2 id="list_families" class="api-h"><span class="k">def</span>list_families</h2>
+<div class="api-sig"><b>list_families</b>() -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L247">source</a></p>
+<p>Bundled scenario families (table names without the _LOS/_NLOS/_O2I suffix).</p>
+</div>
+<div class="api-obj">
+<h2 id="bundled_table" class="api-h"><span class="k">def</span>bundled_table</h2>
+<div class="api-sig"><b>bundled_table</b>(name: str) -&gt; ScenarioParameters</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L255">source</a></p>
+<p>One bundled table, e.g. <code>"3GPP_38.901_UMa_LOS"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="bundled_scenario" class="api-h"><span class="k">def</span>bundled_scenario</h2>
+<div class="api-sig"><b>bundled_scenario</b>(family: str, los_probability=None, **kw) -&gt; GenericScenario</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/generic.py#L263">source</a></p>
+<p>Scenario from a bundled family, e.g. <code>"3GPP_38.901_UMa"</code> (LOS, NLOS and O2I tables).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="UTILITY"><td><code>UTILITY</code></td><td><code>{'Freespace': _freespace, 'LOSonly': _losonly, 'Null': _null, 'TwoRayGR': _tworay}</code></td></tr>
+<tr id="TABLE_DIR"><td><code>TABLE_DIR</code></td><td><code>Path(__file__).resolve().parents[1] / 'data' / 'scenarios'</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

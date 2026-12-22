@@ -1,0 +1,38 @@
+<p class="lead-s">The 21-cell network of the scheduling demo, evaluated the way IMT-2020 and 3GPP evaluations report results. <b>Spectral efficiency</b> runs full buffer on 20 MHz and computes the average and the 5th percentile user spectral efficiency of Report ITU-R M.2410-0, next to the IMT-2020 Dense Urban requirements; those assume the massive-MIMO base stations of the IMT-2020 test environment, so this network with 4 antenna ports and one layer per user falls short of them. <b>XR capacity</b> runs a TR 38.838 video stream on 100 MHz at three loads around the number of UEs per cell you pick: a UE is satisfied when more than 99 % of its frames arrive within the delay budget, and the capacity is the load at which 90 % of the UEs are satisfied. Each load keeps the users of the lighter loads (nested drops). Short runs judge only a few frames per UE, so one late frame makes a UE unsatisfied.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.system import kpis, run_drops, run_loads, xr_capacity, FTPModel3, XRTraffic
+
+fb = kpis(run_drops(net, n_drops=3, per_cell=10, n_slots=400))       # full buffer, three user drops
+fb.se_avg, fb.se_user_p5, fb.user_experienced_rate_bps; print(fb.table())
+fb.compare_imt2020("DenseUrban-eMBB")                                   # IMT-2020 minimum requirements
+ftp = kpis(run_drops(net, traffic=FTPModel3(rate=1.0), n_slots=2000), full_buffer=fb)
+ftp.upt_bps, ftp.resource_utilization, ftp.nct, ftp.hm_nct
+res = run_loads(net, [2, 4, 6], n_drops=2, traffic=XRTraffic("CG", 30), n_slots=1000)
+sat = [kpis(res[n]).satisfied_ues for n in (2, 4, 6)]
+xr_capacity([2, 4, 6], sat)                                             # UEs per cell with 90 % satisfied</code></pre>
+<h2 id="details">How it works</h2>
+<p><code>kpis(results)</code> takes one simulation result or the results of several user drops and returns a <code>KPIReport</code> with <code>summary()</code>, <code>table()</code> and <code>cdf(...)</code>; per-user values pool all drops, as ITU-R M.2412 asks. <code>run_loads</code> runs a network at several loads with nested drops: a user keeps its position, LOS state and shadow fading at every load, so the points of a capacity curve differ in the number of users rather than in where the users happen to be.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>KPI</th><th>Definition</th><th>Source</th></tr></thead><tbody>
+  <tr><td>Average spectral efficiency <code>se_avg</code></td><td>Correctly received bits of all users / (T W M), M TRxPs, W the channel bandwidth, pooled over drops</td><td>ITU-R M.2410-0 eq. 5, M.2412-0 Sec. 7.1.1</td></tr>
+  <tr><td>5th percentile user spectral efficiency <code>se_user_p5</code></td><td>5 % point of R<sub>i</sub>(T<sub>i</sub>) / (T<sub>i</sub> W), T<sub>i</sub> the user's active session time (T for full buffer)</td><td>M.2410-0 eq. 4, M.2412-0 Sec. 7.1.2</td></tr>
+  <tr><td>User experienced data rate</td><td>W times the 5th percentile user spectral efficiency</td><td>M.2410-0 eq. 3</td></tr>
+  <tr><td>Area traffic capacity</td><td>TRxP density times W times the average spectral efficiency</td><td>M.2410-0 eq. 6</td></tr>
+  <tr><td>User throughput</td><td>Delivered bits / T per user: mean, 5 %, 50 % and 95 % points (full buffer)</td><td>TR 36.814 A.2.1.4</td></tr>
+  <tr><td>User perceived throughput <code>upt_bps</code></td><td>Per file: size / time from its arrival in the transmit buffer to the delivery of its last bit; a dropped file counts as 0</td><td>TR 36.814 A.2.1.3.2, A.2.1.3.3</td></tr>
+  <tr><td>Served cell throughput, NCT, HM-NCT</td><td>Delivered data / T / cells without the data of dropped files; over the full-buffer served throughput, and over the harmonic mean of the full-buffer cell throughput (2 % best and worst users removed)</td><td>TR 36.814 A.2.1.3.2</td></tr>
+  <tr><td>Resource utilization</td><td>Used PRBs / available PRBs</td><td>TR 36.814 A.2.1.3.2</td></tr>
+  <tr><td>MAC error rate</td><td>Transport blocks lost after the last HARQ transmission; users above 3 % are reported</td><td>TR 36.814 A.2.1.3.3</td></tr>
+  <tr><td>Packet delay</td><td>From arrival at the gNB to successful delivery; a packet later than its delay budget (PDB) fails</td><td>TR 38.838 V17.0.0 Clause 5.1.1.3</td></tr>
+  <tr><td>Satisfied XR UEs</td><td>Share of UEs with more than X % of their packets within the PDB (X = 99 %)</td><td>TR 38.838 Clauses 5.1.1.4, 7.2.1</td></tr>
+  <tr><td>XR capacity</td><td>Largest number of UEs per cell with at least Y % of the UEs satisfied (Y = 90 %), interpolated between loads</td><td>TR 38.838 Clause 7.2.2</td></tr>
+</tbody></table></div>
+<p><b>IMT-2020 requirements.</b> <code>IMT2020</code> holds the minimum requirements of Report ITU-R M.2410-0: average spectral efficiency 9, 7.8 and 3.3 bit/s/Hz/TRxP in the downlink and 6.75, 5.4 and 1.6 in the uplink, and 5th percentile user spectral efficiency 0.3, 0.225 and 0.12 (downlink) and 0.21, 0.15 and 0.045 bit/s/Hz (uplink), for the Indoor Hotspot, Dense Urban and Rural eMBB test environments; user experienced data rate 100 Mbit/s downlink and 50 Mbit/s uplink (Dense Urban); area traffic capacity 10 Mbit/s/m<sup>2</sup> (Indoor Hotspot, downlink). They hold for the test environments of M.2412-0, with their massive-MIMO base stations, so <code>compare_imt2020</code> means something only for runs set up that way.</p>
+<p><b>Choices the sources leave open (Propagon's).</b> Packets whose delay budget would end after the simulated time are not judged. Files still in transfer at the end count in the served throughput with the bits already delivered but have no per-file throughput or delay, so a run should be long compared with the transfer times. The active session time of a user with bursty traffic is the union of its packets' intervals from arrival to delivery, drop or the end of the run.</p>
+<p><b>Example</b> (<code>examples/system/04_kpis.py</code>): the 21-cell network of module 3 at 3.5 GHz and 20 MHz, 4 users per cell, two drops, full buffer, reaches 2.42 bit/s/Hz/TRxP and a 5th percentile user spectral efficiency of 0.144 bit/s/Hz, short of the IMT-2020 Dense Urban requirements (7.8 and 0.225), which assume massive MIMO and multi-user MIMO (System 2.0). FTP model 3 at 0.5, 1 and 2 files/s per user loads the cells to 17, 29 and 54 % resource utilization, with a median user perceived throughput of 63, 67 and 33 Mbps.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../system/#kpi-demo">Evaluate the network</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/system/04_kpis.py"><code>examples/system/04_kpis.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/09_system_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.system.kpi/"><code>propagon.system.kpi</code></a></li>
+</ul>

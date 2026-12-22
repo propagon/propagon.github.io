@@ -1,0 +1,65 @@
+<p class="crumb-mod"><code>from propagon.link import sequences</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py">propagon/link/sequences.py</a></p>
+<p>Sequences of TS 38.211 Clause 5.2 and the bit scrambling of the shared channels.</p>
+<ul><li><a href="#gold_sequence"><code>gold_sequence</code></a> - the length-31 Gold sequence c(n) of 5.2.1, for one or many c_init;</li><li><a href="#low_papr_sequence"><code>low_papr_sequence</code></a> - low-PAPR sequences type 1 of 5.2.2 (Zadoff-Chu based for 36 and more subcarriers, Table 5.2.2.2-1 to -4 phases and the length-30 formula below);</li><li><a href="#qpsk_sequence"><code>qpsk_sequence</code></a> - r(n) = ((1 - 2c(2n)) + j(1 - 2c(2n+1))) / sqrt(2), the DM-RS, PT-RS and CSI-RS sequence;</li><li><a href="#scrambling_cinit"><code>scrambling_cinit</code></a>, <a href="#scramble"><code>scramble</code></a>, <a href="#descramble"><code>descramble</code></a> - PDSCH 7.3.1.1 and PUSCH 6.3.1.1 scrambling of bits, and descrambling of LLRs.</li></ul>
+<p>The Gold sequence is computed with whole blocks of bits at a time: an m-sequence with characteristic polynomial p(x) also obeys p(x)^(2^k), which for x^31 + x^3 + x^2 + x + 1 reads x(n + 31 2^k) = x(n + 3 2^k) + x(n + 2 2^k) + x(n + 2^k) + x(n) (mod 2), so each step fills 28 2^k bits.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#gold_sequence"><code>gold_sequence</code></a></td><td>c(n) for n = offset .. offset + length - 1 (TS 38.211 5.2.1), as uint8 bits.</td></tr>
+<tr><td><a href="#qpsk_sequence"><code>qpsk_sequence</code></a></td><td>r(m) = ((1 - 2c(2m)) + j(1 - 2c(2m+1))) / sqrt(2) for m = offset .. offset + length - 1.</td></tr>
+<tr><td><a href="#low_papr_base"><code>low_papr_base</code></a></td><td>Base sequence r̄_u,v(n), n = 0 .. M_ZC - 1 (TS 38.211 5.2.2.1 and 5.2.2.2).</td></tr>
+<tr><td><a href="#low_papr_sequence"><code>low_papr_sequence</code></a></td><td>r^(α,δ)_u,v(n) = exp(j α n) r̄_u,v(n), n = 0 .. M_ZC - 1 (TS 38.211 5.2.2).</td></tr>
+<tr><td><a href="#scrambling_cinit"><code>scrambling_cinit</code></a></td><td>c_init of the PDSCH / PUSCH scrambler: n_RNTI 2^15 + q 2^14 + n_ID.</td></tr>
+<tr><td><a href="#scramble"><code>scramble</code></a></td><td>b̃(i) = (b(i) + c(i)) mod 2 along the last axis (TS 38.211 7.3.1.1 / 6.3.1.1).</td></tr>
+<tr><td><a href="#descramble"><code>descramble</code></a></td><td>Undo scramble on LLRs (log P(0)/P(1)): flip the sign where c(i) = 1.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="gold_sequence" class="api-h"><span class="k">def</span>gold_sequence</h2>
+<div class="api-sig"><b>gold_sequence</b>(c_init, length: int, offset: int = 0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L57">source</a></p>
+<p>c(n) for n = offset .. offset + length - 1 (TS 38.211 5.2.1), as uint8 bits.</p>
+<p><code>c_init</code> may be an array: the result then has shape <code>c_init.shape + (length,)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="qpsk_sequence" class="api-h"><span class="k">def</span>qpsk_sequence</h2>
+<div class="api-sig"><b>qpsk_sequence</b>(c_init, length: int, offset: int = 0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L75">source</a></p>
+<p>r(m) = ((1 - 2c(2m)) + j(1 - 2c(2m+1))) / sqrt(2) for m = offset .. offset + length - 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="low_papr_base" class="api-h"><span class="k">def</span>low_papr_base</h2>
+<div class="api-sig"><b>low_papr_base</b>(u: int, v: int, m_zc: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L91">source</a></p>
+<p>Base sequence r̄_u,v(n), n = 0 .. M_ZC - 1 (TS 38.211 5.2.2.1 and 5.2.2.2).</p>
+</div>
+<div class="api-obj">
+<h2 id="low_papr_sequence" class="api-h"><span class="k">def</span>low_papr_sequence</h2>
+<div class="api-sig"><b>low_papr_sequence</b>(u: int, v: int, m_zc: int, alpha: float = 0.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L117">source</a></p>
+<p>r^(α,δ)_u,v(n) = exp(j α n) r̄_u,v(n), n = 0 .. M_ZC - 1 (TS 38.211 5.2.2).</p>
+<p><code>m_zc</code> = m N_sc^RB / 2^δ; <code>alpha</code> is the cyclic shift in radians.</p>
+</div>
+<div class="api-obj">
+<h2 id="scrambling_cinit" class="api-h"><span class="k">def</span>scrambling_cinit</h2>
+<div class="api-sig"><b>scrambling_cinit</b>(rnti: int, n_id: int, q: int = 0, rapid: int | None = None) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L128">source</a></p>
+<p>c_init of the PDSCH / PUSCH scrambler: n_RNTI 2^15 + q 2^14 + n_ID.</p>
+<p><code>q</code> is the codeword (0 or 1, PDSCH); <code>n_id</code> is dataScramblingIdentityPDSCH/PUSCH or the cell ID.  With <code>rapid</code> (the random-access preamble index of a msgA PUSCH) the msgA form n_RNTI 2^16 + n_RAPID 2^10 + n_ID is used.</p>
+</div>
+<div class="api-obj">
+<h2 id="scramble" class="api-h"><span class="k">def</span>scramble</h2>
+<div class="api-sig"><b>scramble</b>(bits, c_init: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L143">source</a></p>
+<p>b̃(i) = (b(i) + c(i)) mod 2 along the last axis (TS 38.211 7.3.1.1 / 6.3.1.1).</p>
+<p>The UCI placeholder bits x and y of PUSCH 6.3.1.1 do not occur here: Propagon Link does not multiplex UCI on PUSCH yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="descramble" class="api-h"><span class="k">def</span>descramble</h2>
+<div class="api-sig"><b>descramble</b>(llr, c_init: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sequences.py#L153">source</a></p>
+<p>Undo <a href="#scramble"><code>scramble</code></a> on LLRs (log P(0)/P(1)): flip the sign where c(i) = 1.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="N_C"><td><code>N_C</code></td><td><code>1600</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

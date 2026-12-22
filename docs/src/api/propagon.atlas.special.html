@@ -1,0 +1,124 @@
+<p class="crumb-mod"><code>from propagon.atlas import special</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py">propagon/atlas/special.py</a></p>
+<p>More kinds of scenario for library 2 (2.15): indoor offices, factory halls, aerial users at several heights (drones), vehicle routes, moving traffic and satellites above a city.</p>
+<p>Indoor and factory scenes are built from the TR 38.901 layouts (InH office 120 m by 50 m, InF hall), with ITU-R P.2040 materials; outdoor variants add receiver or transmitter sets to a city scene from <a href="{{docs}}api/propagon.atlas.city/"><code>propagon.atlas.city</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#office_scene"><code>office_scene</code></a></td><td>An open-plan and cellular office floor in the TR 38.901 InH layout (length by width by height m): glass outer walls, a central corridor, plasterboard rooms along both sides with door gaps, concrete floor and …</td></tr>
+<tr><td><a href="#factory_scene"><code>factory_scene</code></a></td><td>A factory hall in the TR 38.901 InF layout: concrete outer walls, metal roof, and metal machines (boxes clutter_size wide, clutter_height high) covering clutter_density of the floor on a jittered grid.</td></tr>
+<tr><td><a href="#ceiling_grid"><code>ceiling_grid</code></a></td><td>Access points on a pitch grid (or at xs x ys) drop metres below the ceiling; an AP that would sit inside a wall or a machine moves 1.5 m along x.</td></tr>
+<tr><td><a href="#floor_grid"><code>floor_grid</code></a></td><td>Users on a grid over the floor, outside walls and machines.</td></tr>
+<tr><td><a href="#indoor_scenario"><code>indoor_scenario</code></a></td><td>An indoor office (kind="office") or factory ("factory") scenario with ceiling access points, a user grid, AP-to-user and AP-to-AP paths.</td></tr>
+<tr><td><a href="#aerial_grids"><code>aerial_grids</code></a></td><td>Receiver grids for drones at several heights above the ground (outside buildings).</td></tr>
+<tr><td><a href="#free_route"><code>free_route</code></a></td><td>The longest straight run of free ground (no building) through the area, tried at n_angles headings and several offsets, sampled every step metres, with velocity speed m/s along it and a time per point.</td></tr>
+<tr><td><a href="#add_traffic"><code>add_traffic</code></a></td><td>Cars and buses driving along route (both directions, 3.5 m apart sideways), as moving scene objects: their paths get their own Doppler.</td></tr>
+<tr><td><a href="#satellites"><code>satellites</code></a></td><td>Satellites at altitude_km seen from the area centre at the given elevations (local coordinates, metres; spherical Earth).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="office_scene" class="api-h"><span class="k">def</span>office_scene</h2>
+<div class="api-sig"><b>office_scene</b>(
+    length: float = 120.0,
+    width: float = 50.0,
+    height: float = 3.0,
+    room: float = 10.0,
+    corridor: float = 4.0,
+    seed: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L49">source</a></p>
+<p>An open-plan and cellular office floor in the TR 38.901 InH layout (<code>length</code> by <code>width</code> by <code>height</code> m): glass outer walls, a central corridor, plasterboard rooms along both sides with door gaps, concrete floor and ceiling-board ceiling. Origin at the floor centre.</p>
+</div>
+<div class="api-obj">
+<h2 id="factory_scene" class="api-h"><span class="k">def</span>factory_scene</h2>
+<div class="api-sig"><b>factory_scene</b>(
+    length: float = 120.0,
+    width: float = 60.0,
+    height: float = 10.0,
+    clutter_density: float = 0.4,
+    clutter_size: float = 4.0,
+    clutter_height: float = 3.0,
+    seed: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L76">source</a></p>
+<p>A factory hall in the TR 38.901 InF layout: concrete outer walls, metal roof, and metal machines (boxes <code>clutter_size</code> wide, <code>clutter_height</code> high) covering <code>clutter_density</code> of the floor on a jittered grid.</p>
+</div>
+<div class="api-obj">
+<h2 id="ceiling_grid" class="api-h"><span class="k">def</span>ceiling_grid</h2>
+<div class="api-sig"><b>ceiling_grid</b>(
+    length,
+    width,
+    height,
+    pitch=20.0,
+    drop=0.3,
+    name='ap',
+    xs=None,
+    ys=None,
+    scene=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L101">source</a></p>
+<p>Access points on a <code>pitch</code> grid (or at <code>xs</code> x <code>ys</code>) <code>drop</code> metres below the ceiling; an AP that would sit inside a wall or a machine moves 1.5 m along x.</p>
+</div>
+<div class="api-obj">
+<h2 id="floor_grid" class="api-h"><span class="k">def</span>floor_grid</h2>
+<div class="api-sig"><b>floor_grid</b>(scene, length, width, spacing=2.0, height=1.0, margin=0.5, name='grid')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L115">source</a></p>
+<p>Users on a grid over the floor, outside walls and machines.</p>
+</div>
+<div class="api-obj">
+<h2 id="indoor_scenario" class="api-h"><span class="k">def</span>indoor_scenario</h2>
+<div class="api-sig"><b>indoor_scenario</b>(
+    name: str,
+    kind: str = 'office',
+    carriers=(3500000000.0, 7000000000.0, 28000000000.0, 60000000000.0, 140000000000.0),
+    spacing: float = 2.0,
+    max_paths: int = 32,
+    tracer: dict | None = None,
+    out=None,
+    progress=None,
+    seed: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L128">source</a></p>
+<p>An indoor office (<code>kind="office"</code>) or factory (<code>"factory"</code>) scenario with ceiling access points, a user grid, AP-to-user and AP-to-AP paths.</p>
+</div>
+<div class="api-obj">
+<h2 id="aerial_grids" class="api-h"><span class="k">def</span>aerial_grids</h2>
+<div class="api-sig"><b>aerial_grids</b>(
+    scene,
+    half_size: float,
+    heights=(30.0, 60.0, 120.0),
+    spacing: float = 10.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L165">source</a></p>
+<p>Receiver grids for drones at several heights above the ground (outside buildings).</p>
+</div>
+<div class="api-obj">
+<h2 id="free_route" class="api-h"><span class="k">def</span>free_route</h2>
+<div class="api-sig"><b>free_route</b>(
+    scene,
+    half_size: float,
+    step: float = 2.0,
+    height: float = 1.5,
+    n_angles: int = 36,
+    speed: float = 13.9,
+    name: str = 'route'
+) -&gt; DeviceSet</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L176">source</a></p>
+<p>The longest straight run of free ground (no building) through the area, tried at <code>n_angles</code> headings and several offsets, sampled every <code>step</code> metres, with velocity <code>speed</code> m/s along it and a time per point.</p>
+</div>
+<div class="api-obj">
+<h2 id="add_traffic" class="api-h"><span class="k">def</span>add_traffic</h2>
+<div class="api-sig"><b>add_traffic</b>(scene, route: DeviceSet, n: int = 6, speed: float = 13.9, seed: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L213">source</a></p>
+<p>Cars and buses driving along <code>route</code> (both directions, 3.5 m apart sideways), as moving scene objects: their paths get their own Doppler.</p>
+</div>
+<div class="api-obj">
+<h2 id="satellites" class="api-h"><span class="k">def</span>satellites</h2>
+<div class="api-sig"><b>satellites</b>(
+    center_lat: float,
+    elevations=(30.0, 60.0, 90.0),
+    azimuth: float = 180.0,
+    altitude_km: float = 600.0,
+    name: str = 'sat'
+) -&gt; DeviceSet</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/special.py#L242">source</a></p>
+<p>Satellites at <code>altitude_km</code> seen from the area centre at the given elevations (local coordinates, metres; spherical Earth).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

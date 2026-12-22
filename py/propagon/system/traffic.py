@@ -123,6 +123,7 @@ class Packets:
 
 
 class TrafficModel:
+    """Base class of the traffic models: :meth:`arrivals` draws the packets of ``n_ues`` users over ``duration`` seconds."""
     full_buffer = False
     direction = "DL"
     name = "traffic"

@@ -1,0 +1,40 @@
+<p class="crumb-mod"><code>from propagon import export</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/export.py">propagon/export.py</a></p>
+<p>Export channels to network simulators and plain files.</p>
+<ul><li><a href="#export_ns3_qd"><code>export_ns3_qd</code></a> writes the quasi-deterministic (Q-D) trace layout read by the ns-3 <code>QdChannelModel</code> (SIGNET <code>qd-channel</code> module, used with ns-3's 3GPP spectrum and NR/mmWave modules). Layout, as that reader expects it (the format is documented here from the reader's behaviour; no code is copied)::</li></ul>
+<p>&lt;folder&gt;/&lt;scenario&gt;Input/paraCfgCurrent.txt     tab separated, header line, then</p>
+<blockquote><p>numberOfTimeDivisions, totalTimeDuration [s], carrierFrequency [Hz]</p></blockquote>
+<p>&lt;folder&gt;/&lt;scenario&gt;Output/Ns3/NodesPosition/NodesPosition.csv   x,y,z per node (no header) &lt;folder&gt;/&lt;scenario&gt;Output/Ns3/QdFiles/Tx&lt;i&gt;Rx&lt;j&gt;.txt            per time step: number of paths delays [s]                    (comma separated, omitted when there are no paths) path gains [dB, power] phases [rad]                  (ns-3 adds -2 pi f tau itself) zenith of departure [deg]     (ns-3 "inclination") azimuth of departure [deg] zenith of arrival [deg] azimuth of arrival [deg]</p>
+<p>Node <code>i</code> is row <code>i</code> of NodesPosition.csv; ns-3 matches it to the node installed at exactly that position. Both directions <code>TxiRxj</code> and <code>TxjRxi</code> are written (angles swapped). Antenna patterns are not included: ns-3 applies its own arrays. * <a href="#export_paths_csv"><code>export_paths_csv</code></a> writes one row per path (any <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a>). * <a href="#read_ns3_qd"><code>read_ns3_qd</code></a> reads the layout back (round trip, checks).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#export_ns3_qd"><code>export_ns3_qd</code></a></td><td>Write source in the ns-3 Q-D layout under folder.</td></tr>
+<tr><td><a href="#read_ns3_qd"><code>read_ns3_qd</code></a></td><td>Read a Q-D layout: {"config": {...}, "nodes": (K, 3), "links": {(i, j): [step dicts]}}.</td></tr>
+<tr><td><a href="#export_paths_csv"><code>export_paths_csv</code></a></td><td>One row per valid path: rx index, kind, delay (s), gain (dB), phase (rad), departure/arrival zenith and azimuth (deg). Returns the row count.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="export_ns3_qd" class="api-h"><span class="k">def</span>export_ns3_qd</h2>
+<div class="api-sig"><b>export_ns3_qd</b>(
+    source,
+    folder,
+    scenario: str = 'propagon',
+    total_time: float | None = None,
+    reciprocal: bool = True
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/export.py#L87">source</a></p>
+<p>Write <code>source</code> in the ns-3 Q-D layout under <code>folder</code>.</p>
+<p><code>source</code> is a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> (one TX, N RX; one time step), a list of <code>Paths</code> for the same nodes (one per time step, e.g. a moving receiver traced at each position; positions from the first), or a list of <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> objects from <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a> with single-port (omni) arrays, one per link, all with the same number of snapshots (the snapshots are the time steps; links that share a TX position share its node).</p>
+<p><code>total_time</code>: seconds covered by the time steps (default: from the channel snapshot times, or 1 ms per step). Returns a dict with the node positions, file names and step count.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_ns3_qd" class="api-h"><span class="k">def</span>read_ns3_qd</h2>
+<div class="api-sig"><b>read_ns3_qd</b>(folder, scenario: str = 'propagon') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/export.py#L168">source</a></p>
+<p>Read a Q-D layout: <code>{"config": {...}, "nodes": (K, 3), "links": {(i, j): [step dicts]}}</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="export_paths_csv" class="api-h"><span class="k">def</span>export_paths_csv</h2>
+<div class="api-sig"><b>export_paths_csv</b>(paths, filename) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/export.py#L200">source</a></p>
+<p>One row per valid path: rx index, kind, delay (s), gain (dB), phase (rad), departure/arrival zenith and azimuth (deg). Returns the row count.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,178 @@
+<p class="crumb-mod"><code>from propagon import measurement</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py">propagon/measurement.py</a></p>
+<p>Measurement-based calibration of ray-traced scenes (2.0, module 6).</p>
+<p>Two calibrations that make a digital twin agree with channel measurements:</p>
+<ul><li><b>Location calibration.</b> GPS logs of transmitter and receiver positions are often several metres off, and a few metres change which paths a ray tracer finds. <a href="#calibrate_location"><code>calibrate_location</code></a> moves the TX and/or RX within a radius to align the simulated power delay profile (PDP) with the measured one, with a coarse grid search, a fine grid around the best point and a bounded Powell conjugate-direction search, alternating TX and RX until both move less than 10 cm (after Ying et al., "Multi-Stage Location Optimization Through Power Delay Profile Alignment Using Site-Specific Wireless Ray Tracing", 2025).</li><li><b>Material calibration.</b> <a href="#calibrate_materials"><code>calibrate_materials</code></a> scales the relative permittivity and conductivity of chosen materials so that the ray-traced path gain (and optionally the PDP) matches the measurements at many locations.</li></ul>
+<p>PDPs are compared with <a href="#pdp_loss"><code>pdp_loss</code></a>: delays are aligned (strongest peak or cross-correlation), then a peak-matching term (delay and normalised power differences, earlier paths weighted more), a peak-count term and a PDP-shape term (1 - correlation) are combined.</p>
+<blockquote><p>meas = [pg.Measurement(tx, rx, 6.75e9, delays=d, powers_db=p) for ...] loc = pg.calibrate_location(rt, meas[0], d_max=7.0)          # corrected positions mat = pg.calibrate_materials(rt, meas, ["concrete", "itu-glass"])</p></blockquote>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Measurement"><code>Measurement</code></a></td><td>class · One measured link: logged tx and rx positions (m, scene frame), carrier fc and the omnidirectional PDP as multipath components (delays s, powers_db dB, absolute or relative).</td></tr>
+<tr><td><a href="#LocationResult"><code>LocationResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#MaterialResult"><code>MaterialResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#pdp_from_paths"><code>pdp_from_paths</code></a></td><td>Delays (s) and powers (dB) of the valid paths of receiver i.</td></tr>
+<tr><td><a href="#measurement_from_paths"><code>measurement_from_paths</code></a></td><td>A synthetic measurement from traced paths: components within floor_db of the strongest, with noise_db Gaussian power error. tx/rx override the logged positions (to emulate GPS errors).</td></tr>
+<tr><td><a href="#align_delays"><code>align_delays</code></a></td><td>Delay shift (s) to add to the measured delays so they line up with the simulated ones, and the method used.</td></tr>
+<tr><td><a href="#pdp_loss"><code>pdp_loss</code></a></td><td>Dissimilarity of a simulated and a measured PDP (0 = identical).</td></tr>
+<tr><td><a href="#powell"><code>powell</code></a></td><td>Powell's conjugate-direction method with golden-section line searches, constrained to a ball (radius around centre) and/or a box. Returns (x, f(x), n_evaluations).</td></tr>
+<tr><td><a href="#calibrate_location"><code>calibrate_location</code></a></td><td>Correct the logged TX and/or RX position of meas (which = "rx", "tx" or "both") in the horizontal plane within d_max metres: coarse grid (coarse spacing over the whole disc), fine grid (fine spacing, +-fine_half) and …</td></tr>
+<tr><td><a href="#calibrate_materials"><code>calibrate_materials</code></a></td><td>Fit material parameters of tracer.scene to measurements.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Measurement" class="api-h"><span class="k">class</span>Measurement</h2>
+<div class="api-sig"><b>Measurement</b>(
+    tx: np.ndarray,
+    rx: np.ndarray,
+    fc: float,
+    delays: np.ndarray,
+    powers_db: np.ndarray,
+    path_gain_db: float | None = None,
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L42">source</a></p>
+<p>One measured link: logged <code>tx</code> and <code>rx</code> positions (m, scene frame), carrier <code>fc</code> and the omnidirectional PDP as multipath components (<code>delays</code> s, <code>powers_db</code> dB, absolute or relative). <code>path_gain_db</code> (total omnidirectional path gain) defaults to the PDP sum.</p>
+</div>
+<div class="api-obj">
+<h2 id="LocationResult" class="api-h"><span class="k">class</span>LocationResult</h2>
+<div class="api-sig"><b>LocationResult</b>(
+    tx: np.ndarray,
+    rx: np.ndarray,
+    loss_before: float,
+    loss_after: float,
+    moved_tx: float,
+    moved_rx: float,
+    n_traces: int,
+    history: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L270">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LocationResult.improvement"><span class="k">property</span>improvement</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MaterialResult" class="api-h"><span class="k">class</span>MaterialResult</h2>
+<div class="api-sig"><b>MaterialResult</b>(
+    materials: dict,
+    scales: dict,
+    rmse_before: float,
+    rmse_after: float,
+    errors_before: np.ndarray,
+    errors_after: np.ndarray,
+    n_traces: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L358">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="pdp_from_paths" class="api-h"><span class="k">def</span>pdp_from_paths</h2>
+<div class="api-sig"><b>pdp_from_paths</b>(paths, i: int = 0, tx_pol: str = 'V')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L65">source</a></p>
+<p>Delays (s) and powers (dB) of the valid paths of receiver <code>i</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="measurement_from_paths" class="api-h"><span class="k">def</span>measurement_from_paths</h2>
+<div class="api-sig"><b>measurement_from_paths</b>(
+    paths,
+    i: int = 0,
+    noise_db: float = 0.0,
+    floor_db: float = 30.0,
+    tx=None,
+    rx=None,
+    rng=None,
+    name: str = ''
+) -&gt; Measurement</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L73">source</a></p>
+<p>A synthetic measurement from traced paths: components within <code>floor_db</code> of the strongest, with <code>noise_db</code> Gaussian power error. <code>tx</code>/<code>rx</code> override the logged positions (to emulate GPS errors).</p>
+</div>
+<div class="api-obj">
+<h2 id="align_delays" class="api-h"><span class="k">def</span>align_delays</h2>
+<div class="api-sig"><b>align_delays</b>(
+    sim_d,
+    sim_p,
+    meas_d,
+    meas_p,
+    method: str = 'auto',
+    dt: float = 1e-09,
+    threshold_db: float = 25.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L101">source</a></p>
+<p>Delay shift (s) to add to the measured delays so they line up with the simulated ones, and the method used. <code>"peak"</code>: strongest components coincide; <code>"correlation"</code>: maximum cross-correlation of the binned PDPs (dB above a floor <code>threshold_db</code> below the peak); <code>"auto"</code>: correlation if its coefficient exceeds 0.5, else peak; <code>"none"</code>: 0.</p>
+</div>
+<div class="api-obj">
+<h2 id="pdp_loss" class="api-h"><span class="k">def</span>pdp_loss</h2>
+<div class="api-sig"><b>pdp_loss</b>(
+    sim_d,
+    sim_p,
+    meas_d,
+    meas_p,
+    align: str = 'auto',
+    threshold_db: float = 25.0,
+    tau_ref: float = 5e-07,
+    t_norm: float = 1e-07,
+    w_unmatched: float = 0.5,
+    alpha: float = 0.7,
+    dt: float = 1e-09,
+    detail: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L133">source</a></p>
+<p>Dissimilarity of a simulated and a measured PDP (0 = identical).</p>
+<p>After <a href="#align_delays"><code>align_delays</code></a>, components within <code>threshold_db</code> of each PDP's strongest are peaks. <code>L_peak</code>: for every simulated peak the best measured match of <code>|dtau|/t_norm + |P'_sim - P'_meas|</code> (powers relative to each PDP's strongest, linear 0..1), weighted by <code>exp(-tau/tau_ref)</code> (delay from the first simulated peak) and averaged; <code>L_count</code>: <code>w_unmatched |N_sim - N_meas| / max(N)</code>; <code>L_shape</code>: 1 - correlation of the aligned binned PDPs (dB above the floor). Total <code>alpha (L_peak + L_count) + (1 - alpha) L_shape</code>; no simulated path gives 10.</p>
+</div>
+<div class="api-obj">
+<h2 id="powell" class="api-h"><span class="k">def</span>powell</h2>
+<div class="api-sig"><b>powell</b>(
+    f,
+    x0,
+    radius=None,
+    lower=None,
+    upper=None,
+    centre=None,
+    step: float = 1.0,
+    xtol: float = 0.1,
+    ftol: float = 0.001,
+    max_iter: int = 10
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L201">source</a></p>
+<p>Powell's conjugate-direction method with golden-section line searches, constrained to a ball (<code>radius</code> around <code>centre</code>) and/or a box. Returns <code>(x, f(x), n_evaluations)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_location" class="api-h"><span class="k">def</span>calibrate_location</h2>
+<div class="api-sig"><b>calibrate_location</b>(
+    tracer,
+    meas: Measurement,
+    which: str = 'rx',
+    d_max: float = 7.0,
+    coarse: float = 1.0,
+    fine: float = 0.25,
+    fine_half: float = 1.5,
+    tol: float = 0.1,
+    max_rounds: int = 3,
+    loss_kw: dict | None = None,
+    powell_iter: int = 4
+) -&gt; LocationResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L292">source</a></p>
+<p>Correct the logged TX and/or RX position of <code>meas</code> (<code>which</code> = <code>"rx"</code>, <code>"tx"</code> or <code>"both"</code>) in the horizontal plane within <code>d_max</code> metres: coarse grid (<code>coarse</code> spacing over the whole disc), fine grid (<code>fine</code> spacing, +-<code>fine_half</code>) and bounded Powell refinement, alternating TX and RX for <code>"both"</code> until both move less than <code>tol</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="calibrate_materials" class="api-h"><span class="k">def</span>calibrate_materials</h2>
+<div class="api-sig"><b>calibrate_materials</b>(
+    tracer,
+    measurements,
+    materials,
+    fit: str = 'both',
+    log_range: float = 1.0,
+    pdp_weight: float = 0.0,
+    loss_kw: dict | None = None,
+    max_iter: int = 6,
+    apply: bool = True
+) -&gt; MaterialResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/measurement.py#L375">source</a></p>
+<p>Fit material parameters of <code>tracer.scene</code> to measurements.</p>
+<p>For every name in <code>materials</code> the relative permittivity (<code>fit</code> = <code>"eps"</code>), the conductivity (<code>"sigma"</code>) or both are scaled by a factor in <code>10**[-log_range, log_range]</code>. The objective is the RMS error (dB) of the ray-traced against the measured path gain over all <code>measurements</code> plus <code>pdp_weight</code> times the mean <a href="#pdp_loss"><code>pdp_loss</code></a> (in dB-equivalent units of 10 dB per unit). Bounded Powell search in log space. <code>apply</code> leaves the calibrated materials in the scene.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

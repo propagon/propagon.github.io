@@ -1,0 +1,93 @@
+<p class="lead-s">Quick start: a moving user in 3GPP UMa at 3.5 GHz.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 25 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v0.1 added</h2>
+<ul><li>TR 38.901 UMa, UMi, RMa, InH; spatially consistent LSP fields; clusters and rays; antenna arrays; drifting channel engine; 38.901 calibration with 3GPP reference data.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="s1-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="s1-2">2. A simulation (scenario, carrier, seed) and a base station with a 4 x 4</h2>
+<p>A simulation (scenario, carrier, seed) and a base station with a 4 x 4 cross-polarized panel</p>
+<pre><code class="language-python">sim = pg.Simulation("UMa", fc=3.5e9, seed=7)
+
+bs = pg.Transmitter(position=[0, 0, 25],
+                    array=pg.AntennaArray(rows=4, cols=4, polarization="X", element="3gpp"),
+                    orientation=(0, 10, 0))          # bearing, downtilt, slant [deg]</code></pre>
+<h2 id="s1-3">3. A user walking 10 m, and the channel along the walk</h2>
+<pre><code class="language-python">track = pg.Track.linear(start=[120, 40, 1.5], heading=90, distance=10, speed=3, spacing=0.02)
+ue = pg.Receiver(track, array=pg.AntennaArray(1, 2, "X", "omni"))
+
+ch = sim.run(bs, ue)                                 # Channel object
+print("state:", ch.state, "| paths:", ch.n_paths, "| coeff shape (T, rx, tx, paths):", ch.shape)
+print(f"path loss + shadowing: {ch.loss_db[0]:.1f} dB, rms delay spread: {ch.rms_delay_spread() * 1e9:.0f} ns")</code></pre>
+<pre class="out">state: NLOS | paths: 24 | coeff shape (T, rx, tx, paths): (501, 4, 32, 24)
+path loss + shadowing: 108.6 dB, rms delay spread: 257 ns</pre>
+<h2 id="s1-4">4. The OFDM channel</h2>
+<p>One matrix per snapshot and subcarrier.</p>
+<pre><code class="language-python">H = ch.frequency_response(bandwidth=100e6, n_subcarriers=273)  # (T, F, rx, tx)
+print("OFDM channel tensor:", H.shape, "mean gain", f"{10 * np.log10(np.mean(abs(H) ** 2)):.1f} dB")</code></pre>
+<pre class="out">OFDM channel tensor: (501, 273, 4, 32) mean gain -107.5 dB</pre>
+<h2 id="part-2">Part 2: Reproduce the TR 38</h2>
+<p>Reproduce the TR 38.901 Sec. 7.8 calibrations and compare with 3GPP.</p>
+<h2 id="s2-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+from propagon.calibration import reference, run_calibration</code></pre>
+<h2 id="s2-2">2. The TR 38.901 Sec. 7.8 calibration</h2>
+<p>Coupling loss, geometry and spreads against the 3GPP companies.</p>
+<pre><code class="language-python">print("Original 38.901 campaign (Rel-14 to Rel-18 tables)")
+for scen in ("UMa", "UMi", "InH"):
+    for f in (6, 30, 70):
+        r = run_calibration(scen, f * 1e9, n_ue=2000, seed=1, release=18)
+        cl, ref = np.median(r.coupling_loss), reference(scen, f, "coupling_loss")[9]
+        print(f"{scen:3s} {f:2d} GHz  median coupling loss {cl:7.1f} dB (3GPP {ref:7.1f} dB)")</code></pre>
+<pre class="out">Original 38.901 campaign (Rel-14 to Rel-18 tables)
+UMa  6 GHz  median coupling loss  -119.3 dB (3GPP  -120.3 dB)
+UMa 30 GHz  median coupling loss  -139.0 dB (3GPP  -140.1 dB)
+UMa 70 GHz  median coupling loss  -155.7 dB (3GPP  -156.6 dB)
+UMi  6 GHz  median coupling loss  -110.6 dB (3GPP  -112.2 dB)
+UMi 30 GHz  median coupling loss  -130.7 dB (3GPP  -132.4 dB)
+UMi 70 GHz  median coupling loss  -147.9 dB (3GPP  -149.1 dB)
+InH  6 GHz  median coupling loss   -59.7 dB (3GPP   -59.3 dB)
+InH 30 GHz  median coupling loss   -73.8 dB (3GPP   -73.3 dB)
+InH 70 GHz  median coupling loss   -81.1 dB (3GPP   -80.7 dB)</pre>
+<h2 id="s2-3">3. The Release 19 campaign for 7-24 GHz, including suburban macro (SMa)</h2>
+<pre><code class="language-python">print("\nRel-19 7-24 GHz campaign (R1-2506406)")
+for scen, f in (("UMa", 7), ("UMi", 7), ("SMa", 7), ("SMa-1732", 7)):
+    r = run_calibration(scen, f * 1e9, n_ue=2000, seed=1, release=19)
+    for m in ("coupling_loss", "geometry", "ds", "asa"):
+        mine, ref = np.median(getattr(r, m)), reference(scen, f, m, release=19)[9]
+        print(f"{scen:8s} {f} GHz  {m:13s} median {mine:7.1f} (3GPP {ref:7.1f})")</code></pre>
+<pre class="out">Rel-19 7-24 GHz campaign (R1-2506406)
+UMa      7 GHz  coupling_loss median  -121.4 (3GPP  -122.4)
+UMa      7 GHz  geometry      median     8.1 (3GPP     7.9)
+UMa      7 GHz  ds            median   191.3 (3GPP   214.3)
+UMa      7 GHz  asa           median    60.4 (3GPP    60.2)
+UMi      7 GHz  coupling_loss median  -112.7 (3GPP  -113.3)
+UMi      7 GHz  geometry      median     7.0 (3GPP     6.6)
+UMi      7 GHz  ds            median   149.1 (3GPP   181.0)
+UMi      7 GHz  asa           median    56.9 (3GPP    57.7)
+SMa      7 GHz  coupling_loss median  -103.7 (3GPP  -104.3)
+SMa      7 GHz  geometry      median     5.8 (3GPP     5.9)
+SMa      7 GHz  ds            median    50.1 (3GPP    58.6)
+SMa      7 GHz  asa           median    39.4 (3GPP    38.3)
+SMa-1732 7 GHz  coupling_loss median  -108.6 (3GPP  -111.3)
+SMa-1732 7 GHz  geometry      median     6.5 (3GPP     6.6)
+SMa-1732 7 GHz  ds            median    49.3 (3GPP    58.3)
+SMa-1732 7 GHz  asa           median    40.4 (3GPP    39.1)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}quickstart/">Quick start</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#pathloss">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/01_quickstart.py"><code>examples/01_quickstart.py</code></a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/02_calibration.py"><code>examples/02_calibration.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v0-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.calibration/#run_calibration"><code>run_calibration</code></a> <a href="{{docs}}api/propagon.calibration/#reference"><code>reference</code></a></p>

@@ -55,6 +55,7 @@ def _pad(groups, fill):
 
 
 def tanner_graph(H) -> TannerGraph:
+    """Tanner graph of the parity-check matrix ``H``: its edges grouped by check node and by variable node, for :func:`bp_decode`."""
     H = (np.asarray(H) % 2).astype(np.int8)
     rows, cols = np.nonzero(H)                     # row-major: sorted by check
     E = rows.size

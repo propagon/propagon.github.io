@@ -1,0 +1,250 @@
+<p class="crumb-mod"><code>from propagon.link import ntn</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py">propagon/link/ntn.py</a></p>
+<p>Non-terrestrial links (Link 3.0 module 4): satellite PUSCH, pre-compensation and TS 38.108.</p>
+<p>A satellite link differs from a terrestrial one in three ways that reach the physical layer: the satellite moves at about 7.5 km/s (low Earth orbit), so the Doppler shift is tens of kHz and changes by hundreds of Hz per second; the path is hundreds to thousands of km long, so the round trip takes milliseconds (LEO) to half a second (GEO); and the link budget is tight, so transport blocks are repeated over several slots.  NR handles the first two at the user equipment, which knows its own position (GNSS) and the satellite's (ephemeris) and pre-compensates the Doppler shift and the delay of the service link (TS 38.300 16.14); the satellite access node then sees a residual frequency error and a residual Doppler spread.</p>
+<ul><li><b>TS 38.108 PUSCH requirements</b> (<a href="#pusch_requirements"><code>pusch_requirements</code></a>, <a href="#frc"><code>frc</code></a>, <a href="#ntn_channel"><code>ntn_channel</code></a>, <a href="#run"><code>run</code></a>, <a href="#validate"><code>validate</code></a>): the conducted performance requirements of a satellite access node (SAN) in FR1-NTN, clause 8.2 of TS 38.108 V20.0.0 (extracted by <code>tools/extract_38108_pusch_tables.py</code> into <code>data/ts38108_pusch.json</code>): PUSCH with HARQ (8.2.1, 70 % of the maximum throughput), PUSCH repetition type A over two slots (8.2.4, residual BLER 1 %) and PUSCH with DM-RS bundling over four or eight slots (8.2.5, 70 %), on the NTN-TDLA100-200 and NTN-TDLC5-200 channels of Annex D.  They run on the HARQ simulator of <a href="{{docs}}api/propagon.link.conformance/"><code>propagon.link.conformance</code></a>, with slot aggregation and joint estimation over the bundle (<a href="{{docs}}api/propagon.link.estimation/#estimate_bundle"><code>estimate_bundle</code></a>).</li><li><b>The service link along a pass</b> (<a href="#service_link"><code>service_link</code></a>): delay, Doppler shift and Doppler rate of a satellite on a circular orbit over a user, from <a href="{{docs}}api/propagon.ntn/#satellite_pass"><code>propagon.ntn.satellite_pass</code></a>.</li><li><b>Pre-compensation</b> (<a href="#precompensate"><code>precompensate</code></a>): what the user equipment's GNSS and ephemeris errors, its update interval and its own motion leave of the Doppler shift and the delay.</li><li><b>HARQ over a long round trip</b> (<a href="#harq_round_trip"><code>harq_round_trip</code></a>): the round-trip time, the HARQ processes a continuous transmission needs, and the share of slots a user can fill with 16 or 32 processes (or with HARQ feedback disabled).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NTNRequirement"><code>NTNRequirement</code></a></td><td>class · One row of TS 38.108 Tables 8.2.1.2-1 to -4, 8.2.4.2-1 to -4 or 8.2.5.2-1 to -4.</td></tr>
+<tr><td><a href="#NTNValidation"><code>NTNValidation</code></a></td><td>class · A ValidationResult for a TS 38.108 requirement: throughput_at_requirement holds the residual BLER for the repetition requirements.</td></tr>
+<tr><td><a href="#ServiceLink"><code>ServiceLink</code></a></td><td>class · The service link (user to satellite) along a pass, sampled at times (s, 0 at the closest approach): elevation, distance, its rate and acceleration; the delay, Doppler shift and Doppler rate of an uplink carrier fc …</td></tr>
+<tr><td><a href="#Precompensation"><code>Precompensation</code></a></td><td>class · What the user equipment's Doppler and timing pre-compensation leaves along a pass: residual_cfo_hz (the uplink carrier's offset at the satellite) and residual_timing_s (the error of the timing advance, i.e.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The extracted TS 38.108 tables (requirements, FRCs, delay profiles, channels, N_RB).</td></tr>
+<tr><td><a href="#frc"><code>frc</code></a></td><td>The FR1-NTN PUSCH FRC name of TS 38.108 Annex A (e.g. "G-FR1-NTN-A3-1").</td></tr>
+<tr><td><a href="#frcs"><code>frcs</code></a></td><td>Every FR1-NTN PUSCH FRC with transform precoding disabled (Tables A.3-1, A.3-3, A.3A-1).</td></tr>
+<tr><td><a href="#pusch_requirements"><code>pusch_requirements</code></a></td><td>The FR1-NTN PUSCH requirements of TS 38.108 clauses 8.2.1, 8.2.4 and 8.2.5, optionally only table ("8.2.4.2-1") and rows whose fields equal match (kind="bundling", n_rx=2, channel="NTN-TDLC5-200", mapping="B", …</td></tr>
+<tr><td><a href="#ntn_profile"><code>ntn_profile</code></a></td><td>A TS 38.108 Table D.2.1.1-2 / -3 delay profile as a TDL with its absolute delays; NTN-TDLC5 has a line-of-sight tap (specular part at delay 0, as TR 38.901's TDL-D).</td></tr>
+<tr><td><a href="#ntn_channel"><code>ntn_channel</code></a></td><td>(TDL, maximum Doppler in Hz) of a Table D.2.2-1 combination such as "NTN-TDLC5-200".</td></tr>
+<tr><td><a href="#run"><code>run</code></a></td><td>Throughput and residual BLER of one requirement's PUSCH at snr_db (per RE of the allocation): run_harq with the FRC, the channel, the aggregation factor, the RV sequence and (8.2.5) DM-RS bundling of the requirement.</td></tr>
+<tr><td><a href="#snr_at_bler"><code>snr_at_bler</code></a></td><td>SNR (dB) where the residual BLER first falls to target, interpolated on log BLER (the BLER at the next SNR is floored at a tenth of a block); -inf if already there at the lowest SNR, nan if never.</td></tr>
+<tr><td><a href="#validate"><code>validate</code></a></td><td>Simulate one TS 38.108 requirement and compare with it (kw go to run).</td></tr>
+<tr><td><a href="#visible_time"><code>visible_time</code></a></td><td>Half the time (s) a pass with closest approach at max_elevation_deg stays above min_elevation_deg (spherical Earth, circular orbit, Earth's rotation left out).</td></tr>
+<tr><td><a href="#service_link"><code>service_link</code></a></td><td>The service link along a pass of a satellite on a circular orbit at altitude_m.</td></tr>
+<tr><td><a href="#precompensate"><code>precompensate</code></a></td><td>The user equipment's pre-compensation of the service link (TS 38.300 16.14.2.2).</td></tr>
+<tr><td><a href="#harq_round_trip"><code>harq_round_trip</code></a></td><td>Round trip of a HARQ process and how many slots one user can fill.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NTNRequirement" class="api-h"><span class="k">class</span>NTNRequirement</h2>
+<div class="api-sig"><b>NTNRequirement</b>(
+    table: str,
+    clause: str,
+    kind: str,
+    mapping: str,
+    bandwidth_mhz: int,
+    scs_khz: int,
+    carrier_n_rb: int,
+    n_tx: int,
+    n_rx: int,
+    channel: str,
+    correlation: str,
+    frc: FRC,
+    additional_position: int,
+    snr_db: float,
+    fraction: int | None = None,
+    target_bler: float | None = None,
+    aggregation: int = 1,
+    bundling: bool = False,
+    rv_sequence: tuple = (0, 2, 3, 1)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L109">source</a></p>
+<p>One row of TS 38.108 Tables 8.2.1.2-1 to -4, 8.2.4.2-1 to -4 or 8.2.5.2-1 to -4.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NTNRequirement.label"><span class="k">property</span>label</h3>
+
+<h3 class="api-m" id="NTNRequirement.target"><span class="k">property</span>target</h3>
+
+<h3 class="api-m" id="NTNRequirement.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NTNValidation" class="api-h"><span class="k">class</span>NTNValidation</h2>
+<div class="api-sig"><b>NTNValidation</b>(metric: str = 'throughput')</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.link.conformance/#ValidationResult"><code>ValidationResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L228">source</a></p>
+<p>A <a href="{{docs}}api/propagon.link.conformance/#ValidationResult"><code>ValidationResult</code></a> for a TS 38.108 requirement: <code>throughput_at_requirement</code> holds the residual BLER for the repetition requirements.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NTNValidation.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ServiceLink" class="api-h"><span class="k">class</span>ServiceLink</h2>
+<div class="api-sig"><b>ServiceLink</b>(
+    times: np.ndarray,
+    elevation_deg: np.ndarray,
+    distance_m: np.ndarray,
+    range_rate_mps: np.ndarray,
+    range_accel_mps2: np.ndarray,
+    fc: float,
+    altitude_m: float,
+    max_elevation_deg: float = 90.0,
+    heading_deg: float = 0.0,
+    ue_position: tuple = (0.0, 0.0, 1.5),
+    ue_velocity: tuple = (0.0, 0.0, 0.0)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L313">source</a></p>
+<p>The service link (user to satellite) along a pass, sampled at <code>times</code> (s, 0 at the closest approach): elevation, distance, its rate and acceleration; the delay, Doppler shift and Doppler rate of an uplink carrier <code>fc</code> follow from them.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ServiceLink.delay_s"><span class="k">property</span>delay_s</h3>
+<p>One-way propagation delay.</p>
+<h3 class="api-m" id="ServiceLink.rtt_s"><span class="k">property</span>rtt_s</h3>
+<p>Round trip of the service link (what the UE's timing advance covers).</p>
+<h3 class="api-m" id="ServiceLink.doppler_hz"><span class="k">property</span>doppler_hz</h3>
+<p>Shift of the uplink carrier at the satellite, <code>-fc (dr/dt) / c</code>.</p>
+<h3 class="api-m" id="ServiceLink.doppler_rate_hz_s"><span class="k">property</span>doppler_rate_hz_s</h3>
+
+<h3 class="api-m" id="ServiceLink.geometry">geometry</h3>
+<div class="api-sig"><b>geometry</b>(t)</div>
+<p><code>(p, v, q, qd)</code>: satellite position and velocity, user position and velocity at <code>t</code>.</p>
+<h3 class="api-m" id="ServiceLink.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Precompensation" class="api-h"><span class="k">class</span>Precompensation</h2>
+<div class="api-sig"><b>Precompensation</b>(
+    link: ServiceLink,
+    residual_cfo_hz: np.ndarray,
+    residual_timing_s: np.ndarray,
+    applied_hz: np.ndarray,
+    settings: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L423">source</a></p>
+<p>What the user equipment's Doppler and timing pre-compensation leaves along a pass: <code>residual_cfo_hz</code> (the uplink carrier's offset at the satellite) and <code>residual_timing_s</code> (the error of the timing advance, i.e. of the arrival time at the satellite), at the link's <code>times</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Precompensation.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L56">source</a></p>
+<p>The extracted TS 38.108 tables (requirements, FRCs, delay profiles, channels, N_RB).</p>
+</div>
+<div class="api-obj">
+<h2 id="frc" class="api-h"><span class="k">def</span>frc</h2>
+<div class="api-sig"><b>frc</b>(name: str) -&gt; FRC</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L62">source</a></p>
+<p>The FR1-NTN PUSCH FRC <code>name</code> of TS 38.108 Annex A (e.g. <code>"G-FR1-NTN-A3-1"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="frcs" class="api-h"><span class="k">def</span>frcs</h2>
+<div class="api-sig"><b>frcs</b>() -&gt; list[FRC]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L70">source</a></p>
+<p>Every FR1-NTN PUSCH FRC with transform precoding disabled (Tables A.3-1, A.3-3, A.3A-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="pusch_requirements" class="api-h"><span class="k">def</span>pusch_requirements</h2>
+<div class="api-sig"><b>pusch_requirements</b>(table: str | None = None, **match) -&gt; list[NTNRequirement]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L155">source</a></p>
+<p>The FR1-NTN PUSCH requirements of TS 38.108 clauses 8.2.1, 8.2.4 and 8.2.5, optionally only <code>table</code> (<code>"8.2.4.2-1"</code>) and rows whose fields equal <code>match</code> (<code>kind="bundling"</code>, <code>n_rx=2</code>, <code>channel="NTN-TDLC5-200"</code>, <code>mapping="B"</code>, <code>frc="G-FR1-NTN-A3-1"</code> ...).</p>
+</div>
+<div class="api-obj">
+<h2 id="ntn_profile" class="api-h"><span class="k">def</span>ntn_profile</h2>
+<div class="api-sig"><b>ntn_profile</b>(name: str = 'NTN-TDLA100')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L176">source</a></p>
+<p>A TS 38.108 Table D.2.1.1-2 / -3 delay profile as a <a href="{{docs}}api/propagon.cdl/#TDL"><code>propagon.cdl.TDL</code></a> with its absolute delays; NTN-TDLC5 has a line-of-sight tap (specular part at delay 0, as TR 38.901's TDL-D).</p>
+</div>
+<div class="api-obj">
+<h2 id="ntn_channel" class="api-h"><span class="k">def</span>ntn_channel</h2>
+<div class="api-sig"><b>ntn_channel</b>(name: str = 'NTN-TDLA100-200')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L188">source</a></p>
+<p><code>(TDL, maximum Doppler in Hz)</code> of a Table D.2.2-1 combination such as <code>"NTN-TDLC5-200"</code>.</p>
+<p>The Rayleigh parts have the classical Doppler spectrum; TS 38.108 does not give the Doppler of NTN-TDLC5's line-of-sight part, which Propagon takes from TR 38.901 7.7.2 (0.7 f_D).</p>
+</div>
+<div class="api-obj">
+<h2 id="run" class="api-h"><span class="k">def</span>run</h2>
+<div class="api-sig"><b>run</b>(req: NTNRequirement, snr_db, n_tb: int = 100, rng=None, **kw) -&gt; ThroughputResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L199">source</a></p>
+<p>Throughput and residual BLER of one requirement's PUSCH at <code>snr_db</code> (per RE of the allocation): <a href="{{docs}}api/propagon.link.conformance/#run_harq"><code>run_harq</code></a> with the FRC, the channel, the aggregation factor, the RV sequence and (8.2.5) DM-RS bundling of the requirement.</p>
+</div>
+<div class="api-obj">
+<h2 id="snr_at_bler" class="api-h"><span class="k">def</span>snr_at_bler</h2>
+<div class="api-sig"><b>snr_at_bler</b>(res: ThroughputResult, target: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L212">source</a></p>
+<p>SNR (dB) where the residual BLER first falls to <code>target</code>, interpolated on log BLER (the BLER at the next SNR is floored at a tenth of a block); -inf if already there at the lowest SNR, nan if never.</p>
+</div>
+<div class="api-obj">
+<h2 id="validate" class="api-h"><span class="k">def</span>validate</h2>
+<div class="api-sig"><b>validate</b>(
+    req: NTNRequirement,
+    n_tb: int = 100,
+    snr_db=None,
+    coarse_tb: int | None = None,
+    rng=None,
+    **kw
+) -&gt; NTNValidation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L240">source</a></p>
+<p>Simulate one TS 38.108 requirement and compare with it (<code>kw</code> go to <a href="#run"><code>run</code></a>).</p>
+<p>The search follows <a href="{{docs}}api/propagon.link.conformance/#validate"><code>propagon.link.conformance.validate</code></a>: without <code>snr_db</code>, a coarse pass of <code>coarse_tb</code> blocks at 1 dB steps from 7 dB below the requirement up to it, then <code>n_tb</code> blocks at 0.5 dB steps 1.5 dB either side of the crossing (extended while the crossing lies outside), always including the required SNR.  Throughput requirements cross at the required fraction, the repetition requirements where the residual BLER reaches 1 % (so they need many blocks: a few hundred at least).</p>
+</div>
+<div class="api-obj">
+<h2 id="visible_time" class="api-h"><span class="k">def</span>visible_time</h2>
+<div class="api-sig"><b>visible_time</b>(
+    altitude_m: float,
+    max_elevation_deg: float = 90.0,
+    min_elevation_deg: float = 10.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L373">source</a></p>
+<p>Half the time (s) a pass with closest approach at <code>max_elevation_deg</code> stays above <code>min_elevation_deg</code> (spherical Earth, circular orbit, Earth's rotation left out).</p>
+</div>
+<div class="api-obj">
+<h2 id="service_link" class="api-h"><span class="k">def</span>service_link</h2>
+<div class="api-sig"><b>service_link</b>(
+    altitude_m: float = 600000.0,
+    fc: float = 2000000000.0,
+    times=None,
+    max_elevation_deg: float = 90.0,
+    min_elevation_deg: float = 10.0,
+    step_s: float = 1.0,
+    heading_deg: float = 0.0,
+    ue_position=(0.0, 0.0, 1.5),
+    ue_velocity=(0.0, 0.0, 0.0)
+) -&gt; ServiceLink</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L390">source</a></p>
+<p>The service link along a pass of a satellite on a circular orbit at <code>altitude_m</code>.</p>
+<p>The orbit is the one of <a href="{{docs}}api/propagon.ntn/#satellite_pass"><code>propagon.ntn.satellite_pass</code></a> (closest approach at <code>max_elevation_deg</code> at t = 0, heading <code>heading_deg</code>), seen by a user at <code>ue_position</code> moving at <code>ue_velocity</code> (m/s, east-north-up).  <code>times</code> default: the part of the pass above <code>min_elevation_deg</code> every <code>step_s</code>.  The Doppler shift is that of an uplink carrier at <code>fc</code>, as the satellite receives it (about +-24 ppm of <code>fc</code> at 600 km and 10 degrees, the range TS 38.101-5 tests pre-compensation over); the Doppler rate and the delay drift follow from the range acceleration and rate, exactly.</p>
+</div>
+<div class="api-obj">
+<h2 id="precompensate" class="api-h"><span class="k">def</span>precompensate</h2>
+<div class="api-sig"><b>precompensate</b>(
+    link: ServiceLink,
+    update_interval_s: float = 0.0,
+    hold: str = 'zero',
+    gnss_error_m: float = 0.0,
+    ephemeris_error_m: float = 0.0,
+    ephemeris_velocity_error_mps: float = 0.0,
+    frequency_error_ppm: float = 0.0,
+    ue_velocity_known: bool = True,
+    rng=None
+) -&gt; Precompensation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L443">source</a></p>
+<p>The user equipment's pre-compensation of the service link (TS 38.300 16.14.2.2).</p>
+<p>The UE computes the Doppler shift and the round trip from its GNSS position and the satellite's ephemeris, shifts its uplink carrier by minus that Doppler and sends the timing advance of that round trip.  Here it does so every <code>update_interval_s</code> (0: at every instant) and holds the values in between (<code>hold="zero"</code>) or extrapolates them with the computed Doppler rate and range rate (<code>"linear"</code>); the residual at each of the link's times is the one just before the next update (the computation is <code>update_interval_s</code> old), the worst case of every interval.  Its position is off by <code>gnss_error_m</code> and the ephemeris by <code>ephemeris_error_m</code> and <code>ephemeris_velocity_error_mps</code> (3-D RMS values; one Gaussian draw per pass from <code>rng</code>, since such errors drift slowly); <code>ue_velocity_known=False</code> leaves the user's own motion out of the computation.  <code>frequency_error_ppm</code> adds the UE's own carrier error (TS 38.101-5 6.4.1 allows +-0.1 ppm against the ideally pre-compensated carrier).</p>
+<p>The residual frequency offset is what the satellite access node sees after the Doppler of the reference point is removed (that common part, the feeder link and the transponder are the network's business, TS 38.300 16.14.2.2); the residual timing is the arrival-time error the timing advance leaves (the cyclic prefix is 4.7 us at 15 kHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="harq_round_trip" class="api-h"><span class="k">def</span>harq_round_trip</h2>
+<div class="api-sig"><b>harq_round_trip</b>(
+    altitude_m: float = 600000.0,
+    elevation_deg: float = 30.0,
+    scs_khz: int = 15,
+    payload: str = 'transparent',
+    feeder_elevation_deg: float = 10.0,
+    processing_slots: int = 8,
+    n_processes=(16, 32)
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ntn.py#L500">source</a></p>
+<p>Round trip of a HARQ process and how many slots one user can fill.</p>
+<p>The round trip is the service link's (user at <code>elevation_deg</code>) and, for a <code>payload</code> <code>"transparent"</code> satellite (the gNB sits behind the gateway), the feeder link's (gateway at <code>feeder_elevation_deg</code>, a Propagon assumption), from the slant ranges of TR 38.811 eq. (6.6-3); <code>"regenerative"</code> (gNB on board) has the service link only.  A HARQ process can only be reused when its feedback is back, so continuous transmission needs <code>ceil(rtt / slot) + processing_slots</code> processes (<code>processing_slots</code>: the terrestrial loop, 8 in Propagon's TS 38.104 runs).  With <code>N</code> processes one user fills <code>min(1, N / needed)</code> of the slots.  NR allows 16 HARQ processes per cell for the uplink, or 32 with the UE capability (TS 38.214 6.1); HARQ mode B (uplink) or disabled HARQ feedback (downlink) lets a process be reused before its round trip (TS 38.300 16.14.2.1), at the cost of the retransmission gain.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SPEED_OF_LIGHT"><td><code>SPEED_OF_LIGHT</code></td><td><code>299792458.0</code></td></tr>
+<tr id="MAX_TRANSMISSIONS"><td><code>MAX_TRANSMISSIONS</code></td><td><code>4</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

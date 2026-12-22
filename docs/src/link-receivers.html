@@ -1,0 +1,42 @@
+<p class="lead-s">A real receiver does not know the channel: it measures it on the DM-RS. Least squares on each block of resource elements that one cover code spans separates the ports of a CDM group; interpolation then fills in the other subcarriers and symbols. Linear interpolation (LS) keeps all the noise of each block, while the LMMSE filter averages many blocks, using the frequency correlation of the delay profile it measures from the same pilots. The noise variance comes from the empty DM-RS resource elements, or from delays beyond the cyclic prefix. With several layers, a detector separates them (MMSE equalisation, K-best sphere decoding or maximum likelihood), and each gives soft bits to the LDPC decoder.
+      <ul>
+        <li><b>Estimation error:</b> the normalised mean squared error (NMSE) of the LS and LMMSE estimates over the whole allocation against SNR. The dashed lines show the error each estimator predicts from its own noise estimate. Where the solid lines leave the dashed ones, interpolation error and Doppler dominate.</li>
+        <li><b>One OFDM symbol:</b> the true channel of the first receive antenna and layer on a symbol between DM-RS occasions, its LS and LMMSE estimates, and the block estimates of the nearest DM-RS occasion.</li>
+        <li><b>Coded link</b> (choose it under Run): the BLER of one transport block per slot with the true channel, compared with LS and LMMSE estimates on the same slots, in 0.5 dB steps around the waterfall. One layer takes under 10 s, four layers about 30 s.</li>
+      </ul></p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon import cdl
+from propagon import link as L
+from propagon.link import channel as C
+
+c = L.Carrier(bandwidth_mhz=20, scs_khz=30)
+pdsch = L.SharedChannel(ports=(0, 1), start_symbol=2)      # 2 layers on DM-RS ports 1000, 1001
+g = L.slot_grid(c, pdsch)
+tdl = cdl.TDL.from_3gpp("C", delay_spread=300e-9)
+ch = tdl.channel(fc=3.5e9, speed=30 / 3.6, times=C.channel_times(c), n_rx=4, n_tx=2, rng=1)
+H = C.frequency_channel(ch, c) / np.sqrt(2)                # layer j on antenna j, power split
+bits = L.random_bits(2 * g.n_data_re * 4)
+y = C.apply_channel_freq(g.map(L.layer_map(L.modulate(bits, "16qam"), 2)), H, n0=0.05, rng=2)
+
+est = L.estimate_channel(y, g, method="lmmse")             # noise variance estimated too
+llr = L.detect(g.extract(y).T, g.extract_channel(est.H), est.n0, "16qam", "kbest", k=8)
+r = L.run_coded(c, 11, "qam64", [6, 8], pdsch=pdsch, estimator="lmmse", detector="mmse",
+          channel_factory=lambda rng: tdl.channel(fc=3.5e9, times=C.channel_times(c),
+                                                  n_rx=2, n_tx=2, rng=rng))</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Channel estimation.</strong> <code>estimate_channel</code>: least squares on each CDM block (the resource elements one cover code spans), which separates the ports of a CDM group; then linear interpolation (<code>"ls"</code>) or an LMMSE filter (<code>"lmmse"</code>) over frequency, with the frequency correlation of the delay profile measured from the same pilots (<code>delay_profile</code>) or of a given exponential or uniform profile; then linear interpolation or averaging between DM-RS occasions. The result holds the estimate, the noise variance and the expected error per layer.</li>
+  <li><strong>Noise.</strong> <code>estimate_noise</code>: the DM-RS resource elements of CDM groups that carry no layer, else the delay-domain taps beyond the cyclic prefix.</li>
+  <li><strong>Detection.</strong> <code>detect</code>: ZF and MMSE with the post-equalisation variance, K-best sphere decoding and maximum likelihood (max-log), all giving LLRs per layer and bit; <code>layer_map</code> and <code>layer_demap</code> follow TS 38.211 Table 7.3.1.3-1.</li>
+  <li><strong>Link.</strong> <code>run_coded(pdsch=..., estimator=..., detector=...)</code> carries one codeword on up to 4 layers, reports the NMSE of the estimates and the noise-estimate error; <code>run_estimation</code> measures estimation accuracy without decoding. Each slot draws its transport block, channel and noise from its own random stream, so the perfect-channel, LS and LMMSE curves of the demo come from the same slots.</li>
+  <li><strong>Checks.</strong> Block least squares separates the ports of every DM-RS configuration exactly; the LS error matches theory; LMMSE gains more than 2.5 dB on TDL-A and TDL-C; noise estimates within 15 %; ML equals brute-force max-log; K-best without pruning equals ML; coded BLER ranks perfect, LMMSE, then LS.</li>
+  <li><strong>Known limit.</strong> Ports that share a CDM group leak into each other when the channel changes across the cover code, which sets an error floor near -22 dB for two layers on TDL-C with 300 ns delay spread at 30 kHz.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../link/#rx">Estimate the channel, then detect</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/04_receivers.py"><code>examples/link/04_receivers.py</code></a></li>
+<li>Colab notebook: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/08_link_level.ipynb">{{colab-icon}}Open in Colab</a></li>
+<li>API reference: <a href="../api/propagon.link.estimation/"><code>propagon.link.estimation</code></a>, <a href="../api/propagon.link.detection/"><code>propagon.link.detection</code></a>, <a href="../api/propagon.link.equalizer/"><code>propagon.link.equalizer</code></a></li>
+</ul>

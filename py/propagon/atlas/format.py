@@ -84,6 +84,7 @@ def _tracer_kwargs(settings: dict) -> dict:
 
 
 def material_record(m) -> dict:
+    """The JSON record of a :class:`~propagon.materials.Material` as stored in a scenario file."""
     return dict(name=m.name, a=m.a, b=m.b, c=m.c, d=m.d, f_range_ghz=list(m.f_range_ghz),
                 thickness=m.thickness, permeability=m.permeability,
                 bands=[list(b) for b in m.bands],
@@ -617,11 +618,11 @@ class Scenario:
         store the result. Without sets, every stored pair is traced."""
         pairs = sorted({(l["tx_set"], l["rx_set"]) for l in self.links}) if tx_set is None else [(tx_set, rx_set)]
         rt = self.make_tracer(**tracer_override)
+        prune = self.meta.get("pruning", {})
         for ts, rs in pairs:
-            tx, rx = self.device_set(ts), self.device_set(rs)
-            plist = [rt.trace(tx.positions[i], rx.positions, fc, tx_velocity=tx.velocities[i],
-                              rx_velocity=rx.velocities) for i in range(len(tx))]
-            self.add_paths(ts, rs, fc, plist)
+            # the same tracing as trace_scenario: no self links within one set, same pruning
+            self.add_flat(ts, rs, float(fc), _trace_pair(self, rt, ts, rs, float(fc), prune.get("max_paths"),
+                                                         prune.get("threshold_db")))
         return self
 
     # ---------------------------------------------------------------- summary
@@ -815,21 +816,30 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     i = 0
     for fc in fcs:
         for ts, rs in pairs:
-            tx, rx = sc.device_set(ts), sc.device_set(rs)
-            flats = []
-            for j in range(len(tx)):
-                for lo in range(0, max(len(rx), 1), rx_chunk):
-                    sel = np.arange(lo, min(lo + rx_chunk, len(rx)))
-                    me = sel[sel == j] if ts == rs else sel[:0]
-                    others = sel[sel != j] if ts == rs else sel
-                    # BS-BS: no self link (it would be a zero-length path)
-                    q = rt.trace(tx.positions[j], rx.positions[others], float(fc), tx_velocity=tx.velocities[j],
-                                 rx_velocity=rx.velocities[others])
-                    if len(me):
-                        q = _insert_receiver(q, int(np.searchsorted(others, j)), rx.positions[j], rx.velocities[j])
-                    flats.append(flatten_paths([prune_paths(q, max_paths, threshold_db)]))
+            def step(j, ts=ts, rs=rs, fc=fc):
+                nonlocal i
                 i += 1
                 if progress:
                     progress(i, n_total, f"{ts}[{j}] -> {rs} at {fc_key(fc)}")
-            sc.add_flat(ts, rs, float(fc), merge_flat(flats))
+            sc.add_flat(ts, rs, float(fc), _trace_pair(sc, rt, ts, rs, float(fc), max_paths, threshold_db, rx_chunk, step))
     return sc
+
+
+def _trace_pair(sc, rt, ts, rs, fc, max_paths=None, threshold_db=None, rx_chunk=500, step=None):
+    """Flat paths from every device of set ``ts`` to every device of set ``rs``."""
+    tx, rx = sc.device_set(ts), sc.device_set(rs)
+    flats = []
+    for j in range(len(tx)):
+        for lo in range(0, max(len(rx), 1), rx_chunk):
+            sel = np.arange(lo, min(lo + rx_chunk, len(rx)))
+            me = sel[sel == j] if ts == rs else sel[:0]
+            others = sel[sel != j] if ts == rs else sel
+            # BS-BS: no self link (it would be a zero-length path)
+            q = rt.trace(tx.positions[j], rx.positions[others], fc, tx_velocity=tx.velocities[j],
+                         rx_velocity=rx.velocities[others])
+            if len(me):
+                q = _insert_receiver(q, int(np.searchsorted(others, j)), rx.positions[j], rx.velocities[j])
+            flats.append(flatten_paths([prune_paths(q, max_paths, threshold_db)]))
+        if step:
+            step(j)
+    return merge_flat(flats)

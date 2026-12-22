@@ -1,0 +1,88 @@
+<p class="lead-s">Scene files, the 3D viewer and radar targets (2.9).</p>
+<p>1. Write a city with vehicles as Mitsuba XML (the format Sionna RT and Blender's Mitsuba add-on read) and as glTF, read both back and check that the ray tracer finds the same paths. Diffraction edges are found from the mesh triangles. 2. Open the city, its paths and a radio map in the 3D viewer (a standalone HTML page; in Jupyter or Colab <code>pg.show(...)</code> draws in the cell). 3. Radar: the physical-optics radar cross section of a car at 77 GHz, the echoes of a moving car through the city (delay, Doppler, power), and a TR 38.901 vehicle with five scattering points.</p>
+<p>Runs in about 20 s.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.9 added</h2>
+<ul><li>New <code>propagon.sceneio</code> with <code>load_scene(path)</code> and <code>save_scene(scene, path)</code>:</li><li>Mitsuba XML, the format of Sionna RT scenes and of Blender's Mitsuba add-on: <code>ply</code>, <code>obj</code> and <code>stl</code> shapes, the built-in <code>rectangle</code>, <code>cube</code>, <code>disk</code>, <code>sphere</code> and <code>cylinder</code>, their transforms (translate, rotate, scale, matrix, lookat), <code>&lt;default&gt;</code> variables and <code>&lt;include&gt;</code>. Materials: <code>itu-radio-material</code> (any thickness), <code>radio-material</code> (permittivity, conductivity, thickness; scattering and XPD coefficients are reported), and any other bsdf by name (concrete, brick, glass, metal, wood, ground, ...).</li><li>glTF 2.0 (<code>.gltf</code> and <code>.glb</code>, from Blender, SketchUp, OSM2World, ...): every node of the scene with its transform, Y-up turned to Z-up, materials by name.</li><li>Writing: Mitsuba XML with binary PLY meshes (Sionna RT reads it), glTF with each material's parameters in <code>extras</code> (read back exactly), or a single PLY or OBJ.</li><li><code>objects=</code> turns chosen shapes into movable <code>SceneObject</code>s. With <code>ground="auto"</code> the flat shape under the scene becomes the ground plane; a file without one gets no ground plane (new <code>Scene.ground_plane</code>). <code>scene.import_report</code> lists what was matched or skipped.</li><li><code>Scene.add_mesh(..., name=)</code> keeps mesh names.</li><li>Diffraction on any mesh: the ray tracer now finds the diffracting edges of triangle meshes (shared edges with a convex angle, and free edges of screens), not only of extruded buildings. Closed parts that wind inwards are turned the right way.</li><li>New <code>propagon.viewer</code> with <code>show(scene, paths=, radio_map=)</code>: an interactive 3D view (WebGL, no other library, works offline) of the scene, its objects, the paths coloured by type and dimmed with power, and radio maps on any surface, with layer switches and a colour bar. It appears in Jupyter, JupyterLab, VS Code and Colab cells; <code>save()</code> writes a standalone page.</li><li>New <code>propagon.radar</code>:</li><li><code>rcs(triangles, fc, incident, scattered)</code>: physical-optics radar cross section of any mesh as a 2 by 2 polarimetric scattering matrix (exact integral over each flat triangle), mono- or bistatic, with optional self-shadowing and a Fresnel approximation for non-metals. Near-field mode with spherical waves from given source and observer points. <code>monostatic_pattern</code>, <code>rcs_dbsm</code>, <code>plate_rcs</code>, <code>sphere_rcs</code>.</li></ul>
+<p>And 7 more changes in the release notes.</p>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import tempfile
+from pathlib import Path
+
+import numpy as np
+
+import propagon as pg
+from propagon import isac, radar
+from propagon import radiomap as rm
+
+out = Path(tempfile.mkdtemp())
+fc = 28e9</code></pre>
+<h2 id="step-2">2. Scene files</h2>
+<pre><code class="language-python">city = pg.city_grid(3, 3, seed=2, material="itu-concrete")        # streets along x, y = +-40
+city.add_object(pg.objects.car(name="car", position=(15.0, -38.0, 0.0), velocity=(13.9, 0.0, 0.0)))
+city.add_object(pg.objects.bus(name="bus", position=(-40.0, 10.0, 0.0), orientation=(90.0, 0, 0)))
+xml = pg.save_scene(city, out / "city" / "scene.xml", fc=fc)
+glb = pg.save_scene(city, out / "city.glb")
+print(f"wrote {xml} and {glb} ({glb.stat().st_size / 1e3:.0f} kB)")
+
+tx = np.array([40.0, 0.0, 25.0])
+rx = np.array([[40.0, 70.0, 1.5], [-40.0, 40.0, 1.5], [0.0, -40.0, 1.5], [70.0, -40.0, 1.5]])
+ref = pg.RayTracer(city, max_depth=2).trace(tx, rx, fc)
+for f in (xml, glb):
+    back = pg.load_scene(f, objects=["car", "bus"])
+    p = pg.RayTracer(back, max_depth=2).trace(tx, rx, fc)
+    same = np.allclose(np.sort(p.delay[p.valid]), np.sort(ref.delay[ref.valid]), atol=1e-12)
+    print(f"{f.name}: {len(back.triangles()[0])} triangles, materials {sorted(m.name for m in back.materials)}, "
+          f"{int(p.valid.sum())} paths, same delays as the original: {same}")</code></pre>
+<pre class="out">wrote /tmp/tmplu8tssdi/city/scene.xml and /tmp/tmplu8tssdi/city.glb (5 kB)
+scene.xml: 110 triangles, materials ['itu-concrete', 'itu-metal'], 28 paths, same delays as the original: True
+city.glb: 110 triangles, materials ['itu-concrete', 'itu-metal'], 28 paths, same delays as the original: True</pre>
+<h2 id="step-3">3. 3D viewer</h2>
+<pre><code class="language-python">surf = rm.ground(np.arange(-110, 111, 4.0), np.arange(-110, 111, 4.0), 1.5, city)
+rmap = pg.radio_map([tx], surf, fc, scene=city, max_depth=1)
+view = pg.show(city, paths=ref, radio_map=rmap, title="City at 28 GHz", filename=out / "city.html")
+print(f"3D view: {out / 'city.html'} ({len(view.html) / 1e3:.0f} kB, {view.data['paths']['count']} paths)")</code></pre>
+<pre class="out">3D view: /tmp/tmplu8tssdi/city.html (156 kB, 28 paths)</pre>
+<h2 id="step-4">4. Radar</h2>
+<pre><code class="language-python">car = city.objects["car"]
+az = np.arange(0, 181, 15)
+S = radar.monostatic_pattern(car.world_triangles(), 77e9, az, 0.0)
+print("car RCS at 77 GHz (dBsm, far field) vs azimuth:",
+      ", ".join(f"{a}: {v:.0f}" for a, v in zip(az, radar.rcs_dbsm(S, "VV"))))
+
+rt = pg.RayTracer(city, max_depth=1)
+radar_pos = np.array([-40.0, -40.0, 6.0])                           # a roadside radar on a pole
+e = radar.radar_echoes(rt, radar_pos, [radar_pos], "car", 77e9)
+g = e.gain("V", "V")[0]
+for k in np.argsort(-g)[:4]:
+    if e.valid[0, k]:
+        print(f"  echo: range {e.range_m[0, k] / 2:6.2f} m, Doppler {e.doppler[0, k]:8.1f} Hz, "
+              f"power gain {10 * np.log10(g[k]):6.1f} dB")
+print(f"  {int(e.valid.sum())} echoes; near field: {e.info['near_field']} "
+      f"(the far field of a car at 77 GHz starts at {e.info['far_field_distance_m'] / 1e3:.1f} km)")
+
+veh = isac.SensingTarget(position=(0.0, 38.0, 0.0), kind="vehicle-5", orientation=(0.0, 0.0, 0.0),
+                         velocity=(-10.0, 0.0, 0.0))
+e5 = radar.radar_echoes(rt, [40.0, 38.0, 6.0], [[40.0, 38.0, 6.0], [-40.0, 42.0, 1.5]], veh, 28e9, min_gain_db=-160.0)
+print(f"TR 38.901 vehicle, 5 scattering points: {e5.valid.sum(1)} echoes above -160 dB at the two receivers, "
+      f"total gains {np.round(e5.gain_db(), 1)} dB")</code></pre>
+<pre class="out">car RCS at 77 GHz (dBsm, far field) vs azimuth: 0: 64, 15: 13, 30: 7, 45: 4, 60: 5, 75: 13, 90: 74, 105: 13, 120: 5, 135: 4, 150: 7, 165: 13, 180: 64
+  echo: range  55.37 m, Doppler  -7092.6 Hz, power gain -154.8 dB
+  echo: range  55.37 m, Doppler  -7092.6 Hz, power gain -154.9 dB
+  echo: range  55.27 m, Doppler  -7105.1 Hz, power gain -167.7 dB
+  echo: range  58.78 m, Doppler  -6682.5 Hz, power gain -174.0 dB
+  324 echoes; near field: True (the far field of a car at 77 GHz starts at 10.4 km)
+TR 38.901 vehicle, 5 scattering points: [80 80] echoes above -160 dB at the two receivers, total gains [-118.6 -121.1] dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}scene-files/">Scene files and viewer</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/35_scenes_viewer_radar.py"><code>examples/35_scenes_viewer_radar.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-9.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.objects/#car"><code>pg.objects.car</code></a> <a href="{{docs}}api/propagon.objects/"><code>pg.objects</code></a> <a href="{{docs}}api/propagon.objects/#bus"><code>pg.objects.bus</code></a> <a href="{{docs}}api/propagon.sceneio/#save_scene"><code>pg.save_scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.sceneio/#load_scene"><code>pg.load_scene</code></a> <a href="{{docs}}api/propagon.radiomap/#ground"><code>rm.ground</code></a> <a href="{{docs}}api/propagon.radiomap/"><code>rm</code></a> <a href="{{docs}}api/propagon.radiomap/#radio_map"><code>pg.radio_map</code></a> <a href="{{docs}}api/propagon.viewer/#show"><code>pg.show</code></a> <a href="{{docs}}api/propagon.radar/#monostatic_pattern"><code>radar.monostatic_pattern</code></a> <a href="{{docs}}api/propagon.radar/"><code>radar</code></a> <a href="{{docs}}api/propagon.radar/#rcs_dbsm"><code>radar.rcs_dbsm</code></a> <a href="{{docs}}api/propagon.radar/#radar_echoes"><code>radar.radar_echoes</code></a> <a href="{{docs}}api/propagon.isac/#SensingTarget"><code>isac.SensingTarget</code></a> <a href="{{docs}}api/propagon.isac/"><code>isac</code></a></p>

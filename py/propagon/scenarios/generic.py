@@ -204,6 +204,7 @@ UTILITY = {"Freespace": _freespace, "LOSonly": _losonly, "Null": _null, "TwoRayG
 
 
 def utility_scenario(name: str) -> GenericScenario:
+    """One of the utility scenarios (always LOS) by name, as a :class:`GenericScenario`."""
     tab = UTILITY[name]()
     return GenericScenario({"LOS": tab}, los_probability=1.0, name=name, r_min_scatterer=1.0)
 

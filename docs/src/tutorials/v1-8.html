@@ -1,0 +1,66 @@
+<p class="lead-s">Link-level models (CDL/TDL) and the v1.8 scenario library.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v1.8 added</h2>
+<ul><li>New <code>propagon.cdl</code>: TR 38.901 Clause 7.7 CDL-A..E and TDL-A..E (tables extracted from V19.5.0 by <code>tools/extract_38901_cdl_tables.py</code>), delay scaling (7.7.3, Table 7.7.3-1 names and the Table 7.7.3-2 scenario values), K-factor change with DS re-normalisation (7.7.6), angle translation and scaling (7.7.5.1 with the Annex A.3-A.5 spread, mean and scale factor; reproduces Table 7.7.5.1-1; LOS-preserving eq. 7.7-6), brick-wall delay windows, ray generation with random coupling and XPR, MIMO coefficients for any <code>AntennaArray</code>/<code>PatternArray</code> with Doppler, dual mobility and moving scatterers (7.6.10), and spatial filtering of a CDL into a directional TDL (7.7.4; isotropic, rectangular, sector or any callable filter).</li><li><code>TDL.channel</code>: Jakes fading per tap and antenna pair, Ricean first tap of TDL-D/E with a specular component at 0.7 f_D, Kronecker antenna correlation; the LTE EPA/EVA/ETU profiles of TS 36.104 Annex B.2 and its B.5 correlation matrices (<code>correlation_36104</code>, <code>lte_correlation("low" | "medium" | "high")</code>).</li><li>V2X CDLs of TR 37.885 Sec. 6.2.3.1 (<code>CDL.from_3gpp("V2X-Urban-LOS")</code> and four more).</li><li>Scenarios: TR 36.873 <code>3D-UMa</code> / <code>3D-UMi</code> (LOS/NLOS/O2I, ITU macro NLOS path loss with street width and building height, 36.873 ZSD/ZOD-offset and C_phi/C_theta tables, O2I 20 dB + 0.5 d_in with d_in ~ U(0, 25 m)); TR 37.885 <code>V2X-Urban</code> / <code>V2X-Highway</code> (LOS / NLOS / NLOSv with the vehicle blockage loss, dual mobility); measured industrial halls <code>Jaeckel2019_Industrial</code> (2-6 GHz, Jaeckel et al. VTC2019-Fall, arXiv:1906.12145). Tables are extracted from the 3GPP Word files and the paper by <code>tools/extract_v2x_3d_tables.py</code> and <code>tools/build_industrial_tables.py</code>.</li><li>Simulation hooks used by these scenarios: per-link LOS sub-states with their own table and extra loss (<code>los_substate</code>), scenario-specific O2I loss and indoor distance.</li><li>Antennas: <code>arrayant.generate("vehicular", option=1 | 2, location=...)</code>, the vehicle antennas of TR 37.885 Sec. 6.1.4 (option 1 parametric patterns; option 2 bumper and rooftop patterns with self-blockage from Tables 6.1.4-10/11, combined with the summing method).</li><li>Example 18, tests (<code>tests/test_cdl.py</code>, <code>tests/test_scenarios_36873_37885.py</code>).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import arrayant as aa
+from propagon import cdl as C</code></pre>
+<h2 id="step-2">2. CDL-C, 300 ns, angles scaled to the system-level spreads of a UMa link</h2>
+<pre><code class="language-python">cdl = pg.CDL.from_3gpp("C", delay_spread=300e-9, asd=10, asa=45, zsa=10, zsd=3)
+print("CDL-C spreads:", {k: round(cdl.angle_spread(k), 1) for k in ("aod", "aoa", "zod", "zoa")})
+bs = pg.AntennaArray(rows=4, cols=4, polarization="X", element="3gpp")
+ue = pg.AntennaArray(rows=1, cols=2, polarization="VH")
+t = np.arange(0, 0.02, 0.5e-3)
+ch = cdl.channel(3.5e9, bs, ue, speed=30 / 3.6, times=t, rng=1)
+H = ch.frequency_response(20e6, 64)
+print("H:", H.shape, f"mean gain {10 * np.log10(np.mean(np.abs(H) ** 2)):.1f} dB")</code></pre>
+<pre class="out">CDL-C spreads: {'aod': 10.0, 'aoa': 45.0, 'zod': 3.0, 'zoa': 10.0}
+H: (40, 64, 4, 32) mean gain 3.8 dB</pre>
+<h2 id="step-3">3. Spatial filter</h2>
+<p>A 30 deg beam at the BS turns CDL-A into a narrow TDL.</p>
+<pre><code class="language-python">a = pg.CDL.from_3gpp("A", delay_spread=100e-9)
+beam = a.spatial_filter(tx_filter=("rect", 30))
+print(f"CDL-A DS {a.rms_delay_spread() * 1e9:.0f} ns -&gt; beamformed TDL "
+      f"{beam.rms_delay_spread() * 1e9:.1f} ns with {len(beam.delays)} taps")</code></pre>
+<pre class="out">CDL-A DS 100 ns -&gt; beamformed TDL 7.9 ns with 3 taps</pre>
+<h2 id="step-4">4. LOS model with K = 3 dB and the LTE EVA profile with medium correlation</h2>
+<pre><code class="language-python">d = pg.CDL.from_3gpp("D", k_factor_db=3.0)
+print(f"CDL-D K {d.k_factor_db():.1f} dB, DS {d.rms_delay_spread() * 1e9:.0f} ns")
+Re, Ru = C.lte_correlation("medium", n_enb=2, n_ue=2)
+eva = pg.TDL.from_3gpp("EVA").channel(max_doppler=70, n_rx=2, n_tx=2, rx_corr=Ru, tx_corr=Re,
+                                      times=np.arange(0, 1, 1e-3), rng=2)
+print("EVA channel:", eva.coeff.shape, f"DS {pg.TDL.from_3gpp('EVA').rms_delay_spread() * 1e9:.0f} ns")</code></pre>
+<pre class="out">CDL-D K 3.0 dB, DS 100 ns
+EVA channel: (1000, 2, 2, 9) DS 357 ns</pre>
+<h2 id="step-5">5. V2X highway with two moving cars and vehicle antennas</h2>
+<pre><code class="language-python">car = aa.generate("vehicular", option=2, location="front-rooftop", fc=5.9e9)
+tx = pg.Transmitter(track=pg.Track.linear([0, 0, 1.6], 0, 20, 0.5 * 299792458 / 5.9e9 * 4),
+                    array=car)
+rx = pg.Receiver(track=pg.Track.linear([80, 3.5, 1.6], 180, 20, 0.5 * 299792458 / 5.9e9 * 4),
+                 array=car)
+v = pg.Simulation("V2X-Highway", fc=5.9e9, seed=3).run(tx, rx)
+print("V2X highway:", v.path_info.get("substate", v.state), v.coeff.shape)</code></pre>
+<pre class="out">V2X highway: LOS (201, 1, 1, 24)</pre>
+<h2 id="step-6">6. TR 36.873 3D-UMa and the measured industrial halls</h2>
+<pre><code class="language-python">for name, fc, h in (("3D-UMa", 2e9, 25.0), ("Jaeckel2019_Industrial", 5.4e9, 4.0)):
+    rx = pg.Receiver(track=pg.Track.linear([60, 20, 1.5 if h &gt; 5 else 2.0], 0, 1, 0.1))
+    c = pg.Simulation(name, fc=fc, seed=4).run(pg.Transmitter([0, 0, h]), rx)
+    print(f"{name}: {c.state}, path loss {c.loss_db[0]:.1f} dB, DS {c.rms_delay_spread() * 1e9:.0f} ns")</code></pre>
+<pre class="out">3D-UMa: NLOS, path loss 90.5 dB, DS 421 ns
+Jaeckel2019_Industrial: NLOS, path loss 87.8 dB, DS 128 ns</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-level-models/">Link-level models</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/18_link_level_scenarios.py"><code>examples/18_link_level_scenarios.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v1-8.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.cdl/#CDL.from_3gpp"><code>pg.CDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#CDL"><code>pg.CDL</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.cdl/#lte_correlation"><code>C.lte_correlation</code></a> <a href="{{docs}}api/propagon.cdl/"><code>C</code></a> <a href="{{docs}}api/propagon.cdl/#TDL.from_3gpp"><code>pg.TDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#TDL"><code>pg.TDL</code></a> <a href="{{docs}}api/propagon.arrayant/#generate"><code>aa.generate</code></a> <a href="{{docs}}api/propagon.arrayant/"><code>aa</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a></p>

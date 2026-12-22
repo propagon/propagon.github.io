@@ -1,0 +1,337 @@
+<p class="crumb-mod"><code>from propagon.link import precoding</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py">propagon/link/precoding.py</a></p>
+<p>MIMO precoding (Link 2.0 module 1, released as Link 1.1): the CSI codebooks of TS 38.214 5.2.2.2, PMI and rank selection, and precoders that need no codebook.</p>
+<p>Codebooks (3GPP TS 38.214 V19.5.0):</p>
+<ul><li><b>Type I single panel</b> (5.2.2.2.1): 2 ports (Table 5.2.2.2.1-1) and 4 to 32 ports in the (N1, N2) layouts of Table 5.2.2.2.1-2, 1 to 8 layers (Tables 5.2.2.2.1-5 to -12), codebookMode 1 and 2.  <a href="#type1_codebook"><code>type1_codebook</code></a> lists every precoder with its indices (i11, i12, i13, i2); <a href="#select_type1"><code>select_type1</code></a> picks the wideband i1 and the i2 of each subband.</li><li><b>Type II</b> (5.2.2.2.3): L = 2, 3 or 4 orthogonal DFT beams per polarisation, wideband and (optionally) subband amplitudes, 4- or 8-PSK phases, 1 or 2 layers (<a href="#type2_report"><code>type2_report</code></a>).</li><li><b>Enhanced Type II</b> (5.2.2.2.5): the same beams with a DFT basis across the N3 precoding units, paramCombination-r16 1 to 8, 1 to 4 layers (<a href="#etype2_report"><code>etype2_report</code></a>).</li></ul>
+<p>How the UE gets from a measured channel to Type II / enhanced Type II indices is not specified; <a href="#type2_report"><code>type2_report</code></a> and <a href="#etype2_report"><code>etype2_report</code></a> follow the usual approach (the L strongest beams of one orthogonal group of the wideband covariance, the dominant eigenvectors of each subband projected on them, then quantised as the clauses define), and the precoder is then rebuilt from the quantised indices with the formulas of Tables 5.2.2.2.3-5 and 5.2.2.2.5-5, so what the gNB applies is exactly what the indices say.</p>
+<p>Port order: CSI-RS port 3000 + n is index n; the first P/2 ports are one polarisation and the last P/2 the other, and within a polarisation port n1 N2 + n2 sits at column n1 (of N1) and row n2 (of N2).  <a href="#port_order"><code>port_order</code></a> maps these ports onto the elements of a <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>propagon.AntennaArray</code></a> (polarisation fastest, then rows, then columns).</p>
+<p>Without a codebook: <a href="#svd_precoder"><code>svd_precoder</code></a> (the dominant eigenvectors per precoding unit, the unquantised reference) and, for several users, <a href="#zf_precoder"><code>zf_precoder</code></a> and <a href="#rzf_precoder"><code>rzf_precoder</code></a>. <a href="#rate"><code>rate</code></a> scores a precoder by the mutual information of Gaussian inputs (<code>log2 det(I + H W W^H H^H / n0)</code>) or by the sum of the per-layer post-MMSE capacities; <a href="#select_rank"><code>select_rank</code></a> tries every rank.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Panel"><code>Panel</code></a></td><td>class · CSI-RS port layout: N1 x N2 dual-polarised ports, DFT oversampling O1 x O2.</td></tr>
+<tr><td><a href="#Codebook"><code>Codebook</code></a></td><td>class · Every precoder of one codebook and rank: W (K, P, layers) with indices i1 (K, 3) = (i11, i12, i13) and i2 (K,).</td></tr>
+<tr><td><a href="#PMIReport"><code>PMIReport</code></a></td><td>class · A precoding matrix indicator and the precoders it indicates.</td></tr>
+<tr><td><a href="#CSIConfig"><code>CSIConfig</code></a></td><td>class · How the UE reports CSI and the gNB precodes with it.</td></tr>
+<tr><td><a href="#RankReport"><code>RankReport</code></a></td><td>class · Rank indicator: the rank with the largest rate, its PMI, and every rank's rate.</td></tr>
+<tr><td><a href="#csi_tables"><code>csi_tables</code></a></td><td>TS 38.214 V19.5.0 CSI tables (tools/extract_38214_csi_tables.py).</td></tr>
+<tr><td><a href="#panel"><code>panel</code></a></td><td>The panel of n_ports CSI-RS ports: Table 5.2.2.2.1-2 (first listed (N1, N2) unless n1n2 picks another); 2 ports are the one-column layout of Table 5.2.2.2.1-1.</td></tr>
+<tr><td><a href="#panels"><code>panels</code></a></td><td>All layouts of Table 5.2.2.2.1-2 for n_ports ports.</td></tr>
+<tr><td><a href="#port_order"><code>port_order</code></a></td><td>Element (port) of array that carries each CSI-RS port: ports[n] is the channel's transmit antenna of port 3000 + n.</td></tr>
+<tr><td><a href="#array_panel"><code>array_panel</code></a></td><td>The Table 5.2.2.2.1-2 panel of a dual-polarised array (N1 = columns, N2 = rows).</td></tr>
+<tr><td><a href="#dft_beams"><code>dft_beams</code></a></td><td>v_{l,m} of 5.2.2.2.1 for arrays of indices: (..., N1 N2), entries of modulus 1.</td></tr>
+<tr><td><a href="#half_beams"><code>half_beams</code></a></td><td>ṽ_{l,m} of 5.2.2.2.1 (N1 / 2 columns, phase step 4 pi l / (O1 N1)): (..., N1 N2 / 2).</td></tr>
+<tr><td><a href="#type1_ranges"><code>type1_ranges</code></a></td><td>Ranges of (i11, i12, i13, i2) of the Type I single-panel codebook (Tables 5.2.2.2.1-5 to -12); i12 is 0 when N2 = 1 and i13 is 0 where the table has none.</td></tr>
+<tr><td><a href="#type1_precoder"><code>type1_precoder</code></a></td><td>The Type I single-panel precoder W (P, layers) of indices (i11, i12, i13, i2).</td></tr>
+<tr><td><a href="#type1_codebook"><code>type1_codebook</code></a></td><td>All Type I single-panel precoders for layers layers (cached).</td></tr>
+<tr><td><a href="#rate"><code>rate</code></a></td><td>Spectral efficiency (bit/s/Hz) of precoder W (..., P, v) on channel H (..., n_rx, P).</td></tr>
+<tr><td><a href="#subband_sizes"><code>subband_sizes</code></a></td><td>Configurable subband sizes for a bandwidth part of n_prb PRBs (Table 5.2.1.4-2).</td></tr>
+<tr><td><a href="#subbands"><code>subbands</code></a></td><td>PRBs (0 .. n_prb-1 of the band) of each subband of size PRBs, aligned to the common resource blocks as 5.2.1.4 does: the first holds size - (start mod size) PRBs, the last (start + n_prb) mod size (or size).</td></tr>
+<tr><td><a href="#etype2_units"><code>etype2_units</code></a></td><td>The N3 precoding units of enhanced Type II (5.2.2.2.5): one per subband (R = 1), or for R = 2 two per subband, except a first / last subband of at most half a subband.</td></tr>
+<tr><td><a href="#select_type1"><code>select_type1</code></a></td><td>Type I single-panel PMI for the channel samples H (n_prb, n_rx, P) (one per PRB).</td></tr>
+<tr><td><a href="#type2_report"><code>type2_report</code></a></td><td>Type II PMI (5.2.2.2.3) for H (n_prb, n_rx, P): L = beams beams, n_psk 4 or 8, one precoder per unit of units (default: wideband).</td></tr>
+<tr><td><a href="#etype2_parameters"><code>etype2_parameters</code></a></td><td>L, p_v, beta, M_v and K0 of paramCombination-r16 (Table 5.2.2.2.5-1) for n3 units.</td></tr>
+<tr><td><a href="#etype2_report"><code>etype2_report</code></a></td><td>Enhanced Type II PMI (5.2.2.2.5) for H (n_prb, n_rx, P): one precoder per precoding unit of units (N3 of them, see etype2_units), 1 to 4 layers.</td></tr>
+<tr><td><a href="#svd_precoder"><code>svd_precoder</code></a></td><td>The dominant layers eigenvectors of each unit's covariance, equal power: the unquantised precoder a Type II / enhanced Type II report approximates.</td></tr>
+<tr><td><a href="#identity_precoder"><code>identity_precoder</code></a></td><td>Layer j on port j (no precoding), total power 1.</td></tr>
+<tr><td><a href="#zf_precoder"><code>zf_precoder</code></a></td><td>Zero-forcing precoder for stacked user channels H (..., K, P) (one row per user stream): W = H^H (H H^H)^-1 scaled to total power 1 (power="total") or with each column of norm 1/sqrt(K) ("stream").  H W is then diagonal.</td></tr>
+<tr><td><a href="#rzf_precoder"><code>rzf_precoder</code></a></td><td>Regularised zero forcing (transmit MMSE): W = H^H (H H^H + K n0 I)^-1, normalised as in zf_precoder; n0 is the noise per user for total transmit power 1.</td></tr>
+<tr><td><a href="#csi_report"><code>csi_report</code></a></td><td>The PMI of cfg for channel samples H (n_prb, n_rx, P) (P in CSI-RS port order) at noise n0; start is the first PRB's common resource block (subband alignment).</td></tr>
+<tr><td><a href="#select_rank"><code>select_rank</code></a></td><td>Try every rank up to max_rank (the codebook's limit, the ports and the receive antennas bound it) and keep the one whose PMI gives the largest summed rate.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Panel" class="api-h"><span class="k">class</span>Panel</h2>
+<div class="api-sig"><b>Panel</b>(n1: int, n2: int, o1: int, o2: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L60">source</a></p>
+<p>CSI-RS port layout: N1 x N2 dual-polarised ports, DFT oversampling O1 x O2.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Panel.ports"><span class="k">property</span>ports</h3>
+
+<h3 class="api-m" id="Panel.half"><span class="k">property</span>half</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Codebook" class="api-h"><span class="k">class</span>Codebook</h2>
+<div class="api-sig"><b>Codebook</b>(
+    W: np.ndarray,
+    i1: np.ndarray,
+    i2: np.ndarray,
+    panel: Panel,
+    layers: int,
+    mode: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L292">source</a></p>
+<p>Every precoder of one codebook and rank: <code>W (K, P, layers)</code> with indices <code>i1 (K, 3)</code> = (i11, i12, i13) and <code>i2 (K,)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Codebook.size"><span class="k">property</span>size</h3>
+
+<h3 class="api-m" id="Codebook.bits">bits</h3>
+<div class="api-sig"><b>bits</b>() -&gt; tuple[int, int]</div>
+<p>(wideband i1 bits, i2 bits per subband) counted from the index ranges.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PMIReport" class="api-h"><span class="k">class</span>PMIReport</h2>
+<div class="api-sig"><b>PMIReport</b>(
+    codebook: str,
+    layers: int,
+    W: np.ndarray,
+    units: list,
+    i1: dict = dict(),
+    i2: list = list(),
+    bits: int = 0,
+    rate: float = 0.0,
+    n_prb: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L438">source</a></p>
+<p>A precoding matrix indicator and the precoders it indicates.</p>
+<p><code>W (n_units, P, layers)</code> is the precoder of each unit (subband, enhanced Type II precoding unit, or PRG for SVD) and <code>units</code> its PRBs within the band; <code>per_prb()</code> spreads it onto the PRBs.  <code>i1</code> holds the wideband indices, <code>i2</code> those of each unit, <code>bits</code> the PMI payload counted from the index ranges, <code>rate</code> the summed spectral efficiency of the CSI samples with this PMI (bit/s/Hz per sample).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PMIReport.per_prb">per_prb</h3>
+<div class="api-sig"><b>per_prb</b>() -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CSIConfig" class="api-h"><span class="k">class</span>CSIConfig</h2>
+<div class="api-sig"><b>CSIConfig</b>(
+    codebook: str = 'type1',
+    n1n2: tuple | None = None,
+    mode: int = 1,
+    subband_size: int | None = None,
+    beams: int = 4,
+    n_psk: int = 8,
+    subband_amplitude: bool = True,
+    param_combination: int = 6,
+    R: int = 1,
+    prg: int | None | str = 'auto',
+    delay: int = 0,
+    snr_db: float = 20.0,
+    measurement_noise: bool = False,
+    metric: str = 'capacity',
+    port_order: tuple | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L861">source</a></p>
+<p>How the UE reports CSI and the gNB precodes with it.</p>
+<p><code>codebook</code>: <code>"type1"</code> (single panel), <code>"type2"</code>, <code>"etype2"</code> (TS 38.214 5.2.2.2.1 / .3 / .5), <code>"svd"</code> (unquantised eigenvectors, one per PRG) or <code>"identity"</code>. <code>n1n2</code> picks the Table 5.2.2.2.1-2 layout (default its first for the port count), <code>mode</code> the Type I codebookMode, <code>subband_size</code> the PRBs per subband (Table 5.2.1.4-2; None: a wideband PMI), <code>beams</code> / <code>n_psk</code> / <code>subband_amplitude</code> the Type II options, <code>param_combination</code> / <code>R</code> those of enhanced Type II.  <code>prg</code> (2, 4 or None = wideband) is the PRB bundling the receiver assumes (TS 38.214 5.1.2.3) and the SVD precoder's granularity; <code>"auto"</code> picks the largest one the precoder allows (<code>bundling</code>). The UE measures the channel <code>delay</code> slots before the data, at <code>snr_db</code> (it picks the PMI for that SNR; <code>measurement_noise</code> adds the noise of a one-shot CSI-RS estimate); <code>port_order</code> maps CSI-RS ports onto the channel's transmit antennas (<a href="#port_order"><code>port_order</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CSIConfig.bundling">bundling</h3>
+<div class="api-sig"><b>bundling</b>() -&gt; int | None</div>
+<p>PRG size the receiver assumes (None: wideband).  <code>"auto"</code>: wideband when the precoder is (a wideband PMI, no precoding), else 4 PRBs, the largest NR PRG inside which the precoder stays the same (subbands are multiples of 4 PRBs aligned to common RB 0), or 2 for enhanced Type II with two units per 4-PRB subband; SVD uses 4.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RankReport" class="api-h"><span class="k">class</span>RankReport</h2>
+<div class="api-sig"><b>RankReport</b>(rank: int, report: PMIReport, rates: dict)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L945">source</a></p>
+<p>Rank indicator: the rank with the largest rate, its PMI, and every rank's rate.</p>
+</div>
+<div class="api-obj">
+<h2 id="csi_tables" class="api-h"><span class="k">def</span>csi_tables</h2>
+<div class="api-sig"><b>csi_tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L48">source</a></p>
+<p>TS 38.214 V19.5.0 CSI tables (<code>tools/extract_38214_csi_tables.py</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="panel" class="api-h"><span class="k">def</span>panel</h2>
+<div class="api-sig"><b>panel</b>(n_ports: int, n1n2=None) -&gt; Panel</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L77">source</a></p>
+<p>The panel of <code>n_ports</code> CSI-RS ports: Table 5.2.2.2.1-2 (first listed (N1, N2) unless <code>n1n2</code> picks another); 2 ports are the one-column layout of Table 5.2.2.2.1-1.</p>
+</div>
+<div class="api-obj">
+<h2 id="panels" class="api-h"><span class="k">def</span>panels</h2>
+<div class="api-sig"><b>panels</b>(n_ports: int) -&gt; list[Panel]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L95">source</a></p>
+<p>All layouts of Table 5.2.2.2.1-2 for <code>n_ports</code> ports.</p>
+</div>
+<div class="api-obj">
+<h2 id="port_order" class="api-h"><span class="k">def</span>port_order</h2>
+<div class="api-sig"><b>port_order</b>(array) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L100">source</a></p>
+<p>Element (port) of <code>array</code> that carries each CSI-RS port: <code>ports[n]</code> is the channel's transmit antenna of port 3000 + n.</p>
+<p><code>array</code> is a dual-polarised (<code>"X"</code> or <code>"VH"</code>) <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>propagon.AntennaArray</code></a> with <code>cols</code> = N1 columns and <code>rows</code> = N2 rows (one row when its columns are virtualised by an electrical tilt); its elements run polarisation fastest, then rows, then columns.</p>
+</div>
+<div class="api-obj">
+<h2 id="array_panel" class="api-h"><span class="k">def</span>array_panel</h2>
+<div class="api-sig"><b>array_panel</b>(array) -&gt; Panel</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L116">source</a></p>
+<p>The Table 5.2.2.2.1-2 panel of a dual-polarised array (N1 = columns, N2 = rows).</p>
+</div>
+<div class="api-obj">
+<h2 id="dft_beams" class="api-h"><span class="k">def</span>dft_beams</h2>
+<div class="api-sig"><b>dft_beams</b>(p: Panel, l, m) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L122">source</a></p>
+<p>v_{l,m} of 5.2.2.2.1 for arrays of indices: <code>(..., N1 N2)</code>, entries of modulus 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="half_beams" class="api-h"><span class="k">def</span>half_beams</h2>
+<div class="api-sig"><b>half_beams</b>(p: Panel, l, m) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L133">source</a></p>
+<p>ṽ_{l,m} of 5.2.2.2.1 (N1 / 2 columns, phase step 4 pi l / (O1 N1)): <code>(..., N1 N2 / 2)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="type1_ranges" class="api-h"><span class="k">def</span>type1_ranges</h2>
+<div class="api-sig"><b>type1_ranges</b>(p: Panel, layers: int, mode: int = 1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L176">source</a></p>
+<p>Ranges of (i11, i12, i13, i2) of the Type I single-panel codebook (Tables 5.2.2.2.1-5 to -12); i12 is 0 when N2 = 1 and i13 is 0 where the table has none.</p>
+</div>
+<div class="api-obj">
+<h2 id="type1_precoder" class="api-h"><span class="k">def</span>type1_precoder</h2>
+<div class="api-sig"><b>type1_precoder</b>(
+    p: Panel,
+    layers: int,
+    i11: int = 0,
+    i12: int = 0,
+    i13: int = 0,
+    i2: int = 0,
+    mode: int = 1
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L217">source</a></p>
+<p>The Type I single-panel precoder <code>W (P, layers)</code> of indices (i11, i12, i13, i2).</p>
+<p>Tables 5.2.2.2.1-1 (2 ports) and 5.2.2.2.1-5 to -12; the columns have norm 1/sqrt(layers).</p>
+</div>
+<div class="api-obj">
+<h2 id="type1_codebook" class="api-h"><span class="k">def</span>type1_codebook</h2>
+<div class="api-sig"><b>type1_codebook</b>(n_ports: int | Panel, layers: int, n1n2=None, mode: int = 1) -&gt; Codebook</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L324">source</a></p>
+<p>All Type I single-panel precoders for <code>layers</code> layers (cached).</p>
+</div>
+<div class="api-obj">
+<h2 id="rate" class="api-h"><span class="k">def</span>rate</h2>
+<div class="api-sig"><b>rate</b>(H, W, n0: float, metric: str = 'capacity') -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L334">source</a></p>
+<p>Spectral efficiency (bit/s/Hz) of precoder <code>W (..., P, v)</code> on channel <code>H (..., n_rx, P)</code>.</p>
+<p><code>"capacity"</code>: log2 det(I + (HW)^H HW / n0), the mutual information with Gaussian inputs. <code>"mmse"</code>: sum over layers of log2(1 + SINR) after a linear MMSE receiver.  <code>W</code> carries the transmit power (total 1 for the codebooks), <code>n0</code> is the noise per receive antenna.</p>
+</div>
+<div class="api-obj">
+<h2 id="subband_sizes" class="api-h"><span class="k">def</span>subband_sizes</h2>
+<div class="api-sig"><b>subband_sizes</b>(n_prb: int) -&gt; list[int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L366">source</a></p>
+<p>Configurable subband sizes for a bandwidth part of <code>n_prb</code> PRBs (Table 5.2.1.4-2).</p>
+</div>
+<div class="api-obj">
+<h2 id="subbands" class="api-h"><span class="k">def</span>subbands</h2>
+<div class="api-sig"><b>subbands</b>(n_prb: int, size: int | None, start: int = 0) -&gt; list[np.ndarray]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L387">source</a></p>
+<p>PRBs (0 .. n_prb-1 of the band) of each subband of <code>size</code> PRBs, aligned to the common resource blocks as 5.2.1.4 does: the first holds size - (start mod size) PRBs, the last (start + n_prb) mod size (or size).  <code>size</code> None: one wideband unit.</p>
+</div>
+<div class="api-obj">
+<h2 id="etype2_units" class="api-h"><span class="k">def</span>etype2_units</h2>
+<div class="api-sig"><b>etype2_units</b>(n_prb: int, size: int, R: int = 1, start: int = 0) -&gt; list[np.ndarray]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L405">source</a></p>
+<p>The N3 precoding units of enhanced Type II (5.2.2.2.5): one per subband (R = 1), or for R = 2 two per subband, except a first / last subband of at most half a subband.</p>
+</div>
+<div class="api-obj">
+<h2 id="select_type1" class="api-h"><span class="k">def</span>select_type1</h2>
+<div class="api-sig"><b>select_type1</b>(
+    H,
+    n0: float,
+    layers: int,
+    p: Panel | None = None,
+    mode: int = 1,
+    units=None,
+    metric: str = 'capacity',
+    wideband_i2: bool = False
+) -&gt; PMIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L479">source</a></p>
+<p>Type I single-panel PMI for the channel samples <code>H (n_prb, n_rx, P)</code> (one per PRB).</p>
+<p>i1 = (i11, i12, i13) is wideband: the one whose best i2 per unit gives the largest summed rate; each unit of <code>units</code> (lists of PRBs, default one wideband unit) then gets its best i2 (one wideband i2 with <code>wideband_i2</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="type2_report" class="api-h"><span class="k">def</span>type2_report</h2>
+<div class="api-sig"><b>type2_report</b>(
+    H,
+    n0: float,
+    layers: int,
+    p: Panel | None = None,
+    beams: int = 4,
+    n_psk: int = 8,
+    subband_amplitude: bool = True,
+    units=None,
+    metric: str = 'capacity'
+) -&gt; PMIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L575">source</a></p>
+<p>Type II PMI (5.2.2.2.3) for <code>H (n_prb, n_rx, P)</code>: L = <code>beams</code> beams, <code>n_psk</code> 4 or 8, one precoder per unit of <code>units</code> (default: wideband).</p>
+</div>
+<div class="api-obj">
+<h2 id="etype2_parameters" class="api-h"><span class="k">def</span>etype2_parameters</h2>
+<div class="api-sig"><b>etype2_parameters</b>(param_combination: int, layers: int, n3: int, R: int = 1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L660">source</a></p>
+<p>L, p_v, beta, M_v and K0 of paramCombination-r16 (Table 5.2.2.2.5-1) for <code>n3</code> units.</p>
+</div>
+<div class="api-obj">
+<h2 id="etype2_report" class="api-h"><span class="k">def</span>etype2_report</h2>
+<div class="api-sig"><b>etype2_report</b>(
+    H,
+    n0: float,
+    layers: int,
+    p: Panel | None = None,
+    param_combination: int = 6,
+    units=None,
+    R: int = 1,
+    metric: str = 'capacity'
+) -&gt; PMIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L682">source</a></p>
+<p>Enhanced Type II PMI (5.2.2.2.5) for <code>H (n_prb, n_rx, P)</code>: one precoder per precoding unit of <code>units</code> (N3 of them, see <a href="#etype2_units"><code>etype2_units</code></a>), 1 to 4 layers.</p>
+</div>
+<div class="api-obj">
+<h2 id="svd_precoder" class="api-h"><span class="k">def</span>svd_precoder</h2>
+<div class="api-sig"><b>svd_precoder</b>(
+    H,
+    layers: int,
+    units=None,
+    n0: float = 1.0,
+    metric: str = 'capacity'
+) -&gt; PMIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L808">source</a></p>
+<p>The dominant <code>layers</code> eigenvectors of each unit's covariance, equal power: the unquantised precoder a Type II / enhanced Type II report approximates.</p>
+</div>
+<div class="api-obj">
+<h2 id="identity_precoder" class="api-h"><span class="k">def</span>identity_precoder</h2>
+<div class="api-sig"><b>identity_precoder</b>(n_ports: int, layers: int, n_prb: int = 1) -&gt; PMIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L818">source</a></p>
+<p>Layer j on port j (no precoding), total power 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="zf_precoder" class="api-h"><span class="k">def</span>zf_precoder</h2>
+<div class="api-sig"><b>zf_precoder</b>(H, power: str = 'total') -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L824">source</a></p>
+<p>Zero-forcing precoder for stacked user channels <code>H (..., K, P)</code> (one row per user stream): <code>W = H^H (H H^H)^-1</code> scaled to total power 1 (<code>power="total"</code>) or with each column of norm 1/sqrt(K) (<code>"stream"</code>).  <code>H W</code> is then diagonal.</p>
+</div>
+<div class="api-obj">
+<h2 id="rzf_precoder" class="api-h"><span class="k">def</span>rzf_precoder</h2>
+<div class="api-sig"><b>rzf_precoder</b>(H, n0: float, power: str = 'total') -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L834">source</a></p>
+<p>Regularised zero forcing (transmit MMSE): <code>W = H^H (H H^H + K n0 I)^-1</code>, normalised as in <a href="#zf_precoder"><code>zf_precoder</code></a>; <code>n0</code> is the noise per user for total transmit power 1.</p>
+</div>
+<div class="api-obj">
+<h2 id="csi_report" class="api-h"><span class="k">def</span>csi_report</h2>
+<div class="api-sig"><b>csi_report</b>(
+    H,
+    n0: float,
+    layers: int,
+    cfg: CSIConfig | None = None,
+    start: int = 0
+) -&gt; PMIReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L916">source</a></p>
+<p>The PMI of <code>cfg</code> for channel samples <code>H (n_prb, n_rx, P)</code> (P in CSI-RS port order) at noise <code>n0</code>; <code>start</code> is the first PRB's common resource block (subband alignment).</p>
+</div>
+<div class="api-obj">
+<h2 id="select_rank" class="api-h"><span class="k">def</span>select_rank</h2>
+<div class="api-sig"><b>select_rank</b>(
+    H,
+    n0: float,
+    cfg: CSIConfig | None = None,
+    max_rank: int | None = None,
+    start: int = 0
+) -&gt; RankReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/precoding.py#L953">source</a></p>
+<p>Try every rank up to <code>max_rank</code> (the codebook's limit, the ports and the receive antennas bound it) and keep the one whose PMI gives the largest summed rate.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="TYPE2_P1"><td><code>TYPE2_P1</code></td><td><code>np.array([0.0] + [2.0 ** (-(7 - k) / 2) for k in range(1, 8)])</code></td></tr>
+<tr id="TYPE2_P2"><td><code>TYPE2_P2</code></td><td><code>np.array([np.sqrt(0.5), 1.0])</code></td></tr>
+<tr id="CODEBOOKS"><td><code>CODEBOOKS</code></td><td><code>('type1', 'type2', 'etype2', 'svd', 'identity')</code></td></tr>
+<tr id="MAX_RANK"><td><code>MAX_RANK</code></td><td><code>{'type1': 8, 'type2': 2, 'etype2': 4, 'svd': 8, 'identity': 8}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

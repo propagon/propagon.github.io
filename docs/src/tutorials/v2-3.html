@@ -1,0 +1,65 @@
+<p class="lead-s">Generative channel models (3.0, module 3).</p>
+<p>1. Sample serving-link statistics of a TR 38.901 calibration drop from the bundled diffusion model at a carrier it was not trained on (30 GHz), and compare them with the generator and the 3GPP calibration curves. 2. Sample path loss and delay spread of single links at chosen positions. 3. Train a new model on your own data (here: a small synthetic set) and save it.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.3 added</h2>
+<ul><li>New <code>propagon.ai.generative</code> (NumPy only): <code>ConditionalDiffusion</code>, a conditional denoising diffusion model (DDPM, cosine schedule) with an MLP noise predictor, Adam training, sampling and JSON save/load; <code>ks_distance</code>.</li><li>Bundled models in <code>data/genchan_statistics.json</code> and <code>data/genchan_link.json</code>, trained on the TR 38.901 generator (<code>tools/train_generative.py</code>): <code>statistics_model</code> (serving-link coupling loss, geometry and five spreads of a Sec. 7.8 calibration drop given scenario and carrier) and <code>link_model</code> (path loss with shadowing and spreads given scenario, carrier, distance, UT height and state). Trained without 6, 30 and 70 GHz; <code>validate_statistics</code> checks those carriers against the generator (KS 0.02-0.09) and the 3GPP calibration curves.</li><li><code>statistics_training_data</code>, <code>link_training_data</code>; example 29; <code>tests/test_ai_generative.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import time
+import warnings
+
+import numpy as np
+
+from propagon import ai
+
+warnings.simplefilter("ignore")</code></pre>
+<h2 id="step-2">2. Network statistics at an unseen carrier</h2>
+<pre><code class="language-python">sm = ai.statistics_model()
+t = time.time()
+v = ai.validate_statistics(sm, "UMa", 30.0, n=2000)
+print(f"UMa 30 GHz (not in training), {time.time() - t:.1f} s")
+print(f"{'metric':14s} {'KS vs generator':&gt;16s} {'model-3GPP':&gt;11s} {'generator-3GPP':&gt;15s}")
+for k, r in v.items():
+    print(f"{k:14s} {r['ks']:16.3f} {r.get('model_vs_3gpp', np.nan):11.2f} {r.get('generator_vs_3gpp', np.nan):15.2f}")</code></pre>
+<pre class="out">UMa 30 GHz (not in training), 3.0 s
+metric          KS vs generator  model-3GPP  generator-3GPP
+coupling_loss             0.036        1.17            0.68
+geometry                  0.041        0.12            0.63
+ds                        0.036       33.17           34.12
+asd                       0.038        1.28            0.36
+asa                       0.047        2.55            3.76
+zsd                       0.036        1.01            0.79
+zsa                       0.036        1.64            1.72</pre>
+<h2 id="step-3">3. Link statistics at positions</h2>
+<pre><code class="language-python">lm = ai.link_model()
+d = np.array([20, 50, 100, 200, 400])
+for st in ("LOS", "NLOS"):
+    s = lm.sample("UMi", 28.0, np.repeat(d, 500), 1.5, st, seed=1)
+    loss = s["loss_db"].reshape(len(d), -1).mean(1)
+    ds = np.median(s["ds"].reshape(len(d), -1), 1)
+    print(st, "mean loss (dB):", np.round(loss, 1), " median DS (ns):", np.round(ds, 0))</code></pre>
+<pre class="out">LOS mean loss (dB): [ 89.2  96.8 103.3 109.3 115.1]  median DS (ns): [32. 30. 31. 33. 29.]
+NLOS mean loss (dB): [100.4 112.9 123.9 133.7 143.9]  median DS (ns): [61. 58. 67. 66. 54.]</pre>
+<h2 id="step-4">4. Train on your own statistics (e.g. measured), conditioned on anything</h2>
+<pre><code class="language-python">rng = np.random.default_rng(0)
+dist = rng.uniform(10, 300, 5000)
+meas = np.c_[40 + 30 * np.log10(dist) + 6 * rng.standard_normal(5000),           # loss
+             1.8 + 0.3 * np.log10(dist) + 0.2 * rng.standard_normal(5000)]       # log10 DS
+m = ai.ConditionalDiffusion(2, 1, hidden=64, depth=2, T=50)
+m.fit(meas, np.log10(dist)[:, None], steps=2000, batch=256)
+s = m.sample(np.full((2000, 1), np.log10(100.0)), seed=2)
+print(f"own model at 100 m: loss {s[:, 0].mean():.1f} dB (true 100.0), std {s[:, 0].std():.1f} dB (true 6.0)")
+m.save("my_channel_model.json")</code></pre>
+<pre class="out">own model at 100 m: loss 100.0 dB (true 100.0), std 5.7 dB (true 6.0)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}generative-models/">Generative models</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/29_generative_channels.py"><code>examples/29_generative_channels.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.ai.generative/#statistics_model"><code>ai.statistics_model</code></a> <a href="{{docs}}api/propagon.ai/"><code>ai</code></a> <a href="{{docs}}api/propagon.ai.generative/#validate_statistics"><code>ai.validate_statistics</code></a> <a href="{{docs}}api/propagon.ai.generative/#link_model"><code>ai.link_model</code></a> <a href="{{docs}}api/propagon.ai.generative/#ConditionalDiffusion"><code>ai.ConditionalDiffusion</code></a></p>

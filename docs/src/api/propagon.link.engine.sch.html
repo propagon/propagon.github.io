@@ -1,0 +1,76 @@
+<p class="crumb-mod"><code>from propagon.link.engine import sch</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sch.py">propagon/link/engine/sch.py</a></p>
+<p>The DL-SCH / UL-SCH coding chain on tensors (TS 38.212 Clauses 7.2 and 6.2).</p>
+<p><a href="#sch_encode"><code>sch_encode</code></a> and <a href="#sch_decode"><code>sch_decode</code></a> match <a href="{{docs}}api/propagon.link.sch/#sch_encode"><code>propagon.link.sch_encode</code></a> / <a href="{{docs}}api/propagon.link.sch/#sch_decode"><code>propagon.link.sch_decode</code></a> (TB CRC, segmentation with code block CRCs, LDPC, rate matching per redundancy version, HARQ soft buffers, the erasure rule for unobserved bits) for a batch of transport blocks on any device. The soft path (rate recovery and the decoder's LLRs) is differentiable.</p>
+<h2 id="names">Names in <code>propagon.link.engine.sch</code></h2>
+<p>Imported here from the submodules, so <code>propagon.link.engine.sch.SCHLayout</code> works; each links to its documentation.</p>
+<table class="api-list"><tbody><tr><td><a href="{{docs}}api/propagon.link.sch/#base_graph"><code>base_graph</code></a></td><td>LDPC base graph of a transport block of A bits at code rate R (7.2.2 / 6.2.2).</td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#lbrm_prb"><code>lbrm_prb</code></a></td><td>n_PRB,LBRM of TS 38.212 Table 5.4.2.1-1 for a carrier with n_prb PRBs.</td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#mcs"><code>mcs</code></a></td><td>(Qm, R) of MCS index; R is the target code rate (fraction, not x1024).</td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#mcs_table"><code>mcs_table</code></a></td><td>All usable MCS of a table as [(index, Qm, R, spectral efficiency), ...].</td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#sch_layout"><code>sch_layout</code></a></td><td>Everything the shared channel coding chain needs for one transport block.</td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#SCHLayout"><code>SCHLayout</code></a></td><td></td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#tbs_lbrm"><code>tbs_lbrm</code></a></td><td>TBS_LBRM of TS 38.212 Clause 5.4.2.1 (rate 948/1024 on 156 n_PRB,LBRM REs per layer).</td></tr><tr><td><a href="{{docs}}api/propagon.link.sch/#transport_block_size"><code>transport_block_size</code></a></td><td>TBS of TS 38.214 Clause 5.1.3.2.</td></tr></tbody></table>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SCHResult"><code>SCHResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#sch_encode"><code>sch_encode</code></a></td><td>Transport blocks (..., A) -&gt; G coded bits (..., G) (int8) of redundancy version rv.</td></tr>
+<tr><td><a href="#sch_combine"><code>sch_combine</code></a></td><td>Rate-recover LLRs (..., G) into the soft buffer (..., C, N) without decoding.</td></tr>
+<tr><td><a href="#sch_decode"><code>sch_decode</code></a></td><td>Decode LLRs (..., G) of one transmission of a batch of transport blocks.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SCHResult" class="api-h"><span class="k">class</span>SCHResult</h2>
+<div class="api-sig"><b>SCHResult</b>(
+    bits: torch.Tensor,
+    tb_ok: torch.Tensor,
+    cb_ok: torch.Tensor,
+    iterations: torch.Tensor,
+    buffer: torch.Tensor,
+    llr: torch.Tensor,
+    layout: SCHLayout
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sch.py#L48">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_encode" class="api-h"><span class="k">def</span>sch_encode</h2>
+<div class="api-sig"><b>sch_encode</b>(
+    bits,
+    R,
+    G: int,
+    Qm: int,
+    n_layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sch.py#L35">source</a></p>
+<p>Transport blocks <code>(..., A)</code> -&gt; <code>G</code> coded bits <code>(..., G)</code> (int8) of redundancy version <code>rv</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_combine" class="api-h"><span class="k">def</span>sch_combine</h2>
+<div class="api-sig"><b>sch_combine</b>(
+    llr,
+    A: int,
+    R,
+    Qm: int,
+    n_layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None,
+    buffer=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sch.py#L58">source</a></p>
+<p>Rate-recover LLRs <code>(..., G)</code> into the soft buffer <code>(..., C, N)</code> without decoding.</p>
+</div>
+<div class="api-obj">
+<h2 id="sch_decode" class="api-h"><span class="k">def</span>sch_decode</h2>
+<div class="api-sig"><b>sch_decode</b>(
+    llr,
+    A: int,
+    R,
+    Qm: int,
+    n_layers: int = 1,
+    rv: int = 0,
+    tbs_lbrm=None,
+    buffer=None,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    **kw
+) -&gt; SCHResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/sch.py#L72">source</a></p>
+<p>Decode LLRs <code>(..., G)</code> of one transmission of a batch of transport blocks.</p>
+<p>Extra keywords go to <a href="{{docs}}api/propagon.link.engine.ldpc/#ldpc_decode"><code>propagon.link.engine.ldpc_decode</code></a> (<code>schedule</code>, <code>alpha</code>, <code>beta</code>, <code>early_stop</code>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

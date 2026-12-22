@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.link.beams · Propagon docs</title>
+<meta name="description" content="Beam management, hybrid beamforming and near-field beam focusing. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../#thz" data-nav="tech">Technology</a><a href="../../../#progress" data-nav="progress">Progress</a><a href="../../../#next" data-nav="next">Roadmap</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../#cite" data-nav="pubs">Publications</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Docs menu</button><span class="dbar-t">beams</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.9.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dsearch"><input type="search" placeholder="Search Propagon" aria-label="Search Propagon" autocomplete="off"><kbd>/</kbd></div>
+<div class="dgroup"><p>Getting started</p>
+<a href="../../">Overview</a>
+<a href="../../install/">Installation</a>
+<a href="../../quickstart/">Quick start</a>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+<a href="../../concepts/">Concepts</a>
+<a href="../../quadriga/">For QuaDRiGa users</a>
+</div>
+<div class="dgroup"><p>Channel model</p>
+<a href="../../scenarios/">Scenarios</a>
+<a href="../../indoor-factory/">Indoor factory</a>
+<a href="../../release-19/">Release 19 and FR3</a>
+<a href="../../parameter-tables/">Parameter tables</a>
+<a href="../../antennas/">Antennas</a>
+<a href="../../antenna-toolbox/">Antenna toolbox</a>
+<a href="../../tracks/">Tracks and nodes</a>
+<a href="../../layouts/">Layouts and channel tools</a>
+<a href="../../simulation/">Simulation</a>
+<a href="../../segments/">Long tracks</a>
+<a href="../../multi-frequency/">Multi-frequency</a>
+<a href="../../dual-mobility/">Dual mobility</a>
+<a href="../../spatial-consistency/">Spatial consistency</a>
+<a href="../../ground-polarization/">Ground and polarization</a>
+</div>
+<div class="dgroup"><p>6G extensions</p>
+<a href="../../sub-thz/">Sub-THz and absorption</a>
+<a href="../../ris/">RIS</a>
+<a href="../../near-field/">Near field and XL-MIMO</a>
+<a href="../../ntn/">Satellites (NTN)</a>
+<a href="../../orbits/">Orbits, meshes, analysis</a>
+<a href="../../isac/">Sensing (ISAC)</a>
+</div>
+<div class="dgroup"><p>Site-specific channels</p>
+<a href="../../site-maps/">3D site maps</a>
+<a href="../../ray-tracing/">Ray tracer</a>
+<a href="../../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../../interaction-physics/">Interaction physics</a>
+<a href="../../moving-scenes/">Moving scenes</a>
+<a href="../../radio-maps/">Radio maps</a>
+<a href="../../gradients/">Gradients</a>
+<a href="../../scene-files/">Scene files and viewer</a>
+<a href="../../radar/">Radar targets</a>
+<a href="../../images-and-fast-maps/">Images and fast maps</a>
+<a href="../../terrain/">Materials and terrain</a>
+<a href="../../coverage/">Coverage and site planning</a>
+<a href="../../hybrid/">Hybrid channels</a>
+<a href="../../measurement-calibration/">Measurement calibration</a>
+<a href="../../statistical-model/">Statistical model</a>
+</div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../../scenario-files/">Scenario files</a>
+<a href="../../dataset-generator/">Dataset generator</a>
+<a href="../../dataset-tools/">Dataset tools</a>
+<a href="../../city-pipeline/">City pipeline</a>
+</div>
+<div class="dgroup"><p>AI, tools and performance</p>
+<a href="../../ai-datasets/">AI/ML datasets</a>
+<a href="../../differentiable-channel/">Differentiable channel</a>
+<a href="../../generative-models/">Generative models</a>
+<a href="../../cli/">Setup files and ns-3</a>
+<a href="../../gpu/">GPU backends</a>
+<a href="../../link-level-models/">Link-level models</a>
+</div>
+<details class="dgroup dfold"><summary>Propagon Link</summary>
+<a href="../../link/">Overview</a>
+<a href="../../link-ofdm/">Modulation and OFDM</a>
+<a href="../../link-coding/">Channel coding</a>
+<a href="../../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../../link-receivers/">Receivers</a>
+<a href="../../link-validation/">Validation against TS 38.104</a>
+<a href="../../link-precoding/">MIMO precoding</a>
+<a href="../../link-beams/">Beam management</a>
+<a href="../../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../../link-impairments/">Hardware impairments</a>
+<a href="../../link-abstraction/">Link-to-system abstraction</a>
+<a href="../../link-waveforms/">6G waveforms</a>
+<a href="../../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../../link-neural/">Neural receivers</a>
+<a href="../../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../../link-ris/">RIS-assisted links</a>
+<a href="../../link-pytorch/">PyTorch engine</a>
+<a href="../../link-codes/">More codes</a>
+<a href="../../link-iterative/">Iterative receivers</a>
+<a href="../../link-e2e/">End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Propagon System</summary>
+<a href="../../system/">Overview</a>
+<a href="../../system-layouts/">Layouts</a>
+<a href="../../system-traffic/">Users and traffic</a>
+<a href="../../system-scheduling/">Scheduling and link adaptation</a>
+<a href="../../system-kpis/">KPIs</a>
+<a href="../../system-calibration/">Calibration (IMT-2020)</a>
+<a href="../../system-mobility/">Mobility and handover</a>
+<a href="../../system-mimo/">Multi-user MIMO and cell-free</a>
+<a href="../../system-duplex/">Duplex and cross-link interference</a>
+<a href="../../system-ntn-isac/">ISAC and satellite networks</a>
+<a href="../../system-energy/">Energy and AI-RAN</a>
+<a href="../../system-scale/">Scale</a>
+<a href="../../system-twin/">Radio digital twin</a>
+<a href="../../system-imt2030/">6G evaluation and ns-3</a>
+<a href="../../system-gpu-rt/">GPU and ray-traced networks</a>
+<a href="../../system-ran/">Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: channel model</summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+</details>
+<details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon</summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.backend/">backend</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.ai</summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.atlas</summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold" open><summary>API · propagon.link</summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<a href="../../api/propagon.link.beams/" aria-current="page">beams</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary>API · propagon.system</summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+</details>
+<div class="dgroup"><p>Reference</p>
+<a href="../../channel/">Channel object</a>
+<a href="../../calibration/">Calibration</a>
+<a href="../../sionna-parity/">Sionna parity</a>
+<a href="../../library/">Library</a>
+<a href="../../api-stability/">API stability</a>
+<a href="../../contributing/">Contributing</a>
+<a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md" class="ext">Changelog</a>
+</div>
+<div class="dgroup"><p>More from Propagon</p>
+<a href="../../../link/">Propagon Link demos</a>
+<a href="../../../system/">Propagon System demos</a>
+<a href="../../../demos/">Live demos</a>
+<a href="https://github.com/propagon/propagon/issues" class="ext">Report an issue</a>
+<a href="../../../forum/">Discussion forum</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span>API · propagon.link</p>
+<h1>propagon.link.beams</h1>
+<p class="crumb-mod"><code>from propagon.link import beams</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py">propagon/link/beams.py</a></p>
+<p>Beam management, hybrid beamforming and near-field beam focusing.</p>
+<ul><li><a href="#grid_beams"><code>grid_beams</code></a> - analog beams steered to a grid of directions (uniform in the direction cosines of the array), optionally from a centred sub-array (wide SSB beams) and with quantised phase shifters; <a href="#BeamCodebook"><code>BeamCodebook</code></a>, <a href="#beam_gain"><code>beam_gain</code></a> (radiation pattern);</li><li><a href="#beam_channel"><code>beam_channel</code></a> - the channel seen through every pair of transmit and receive beams, per subcarrier, from a Propagon <a href="../../api/propagon.simulation/#Channel"><code>Channel</code></a>;</li><li><a href="#measure_rsrp"><code>measure_rsrp</code></a> - L1-RSRP as TS 38.215 5.1.1/5.1.2 defines it (linear average of the power per resource element of the SSS or CSI-RS), measured from noisy least-squares estimates averaged per resource block;</li><li><a href="#rsrp_code"><code>rsrp_code</code></a>, <a href="#diff_rsrp_code"><code>diff_rsrp_code</code></a>, <a href="#l1_rsrp_report"><code>l1_rsrp_report</code></a> - the 7-bit and 4-bit report mappings of TS 38.133 Tables 10.1.6.1-1 and -2 and the CRI/SSBRI + RSRP report of TS 38.214 5.2.1.4.3 (up to four beams; field widths of TS 38.212 Table 6.3.1.1.2-6);</li><li><a href="#beam_management"><code>beam_management</code></a> - the three procedures of TR 38.802 V14.2.0 6.1.6.1 on one channel: P1 SSB sweep (wide beams, the UE may sweep its beams over bursts), P2 CSI-RS refinement (narrow beams around the best SSB beam, repetition off), P3 UE beam refinement (one CSI-RS beam repeated, repetition on), against an exhaustive search and the digital optimum;</li><li><a href="#hybrid_precoding"><code>hybrid_precoding</code></a>, <a href="#spectral_efficiency"><code>spectral_efficiency</code></a>, <a href="#svd_beamforming"><code>svd_beamforming</code></a> - fully connected hybrid precoding and combining by orthogonal matching pursuit over a beam dictionary (El Ayach et al., arXiv:1305.2460, with one analog matrix for all subcarriers), the sub-connected architecture by alternating minimisation with phase extraction, analog beams picked from a beam sweep with a digital precoder on top, and quantised phase shifters;</li><li><a href="#spherical_response"><code>spherical_response</code></a>, <a href="#focus_beam"><code>focus_beam</code></a>, <a href="#polar_codebook"><code>polar_codebook</code></a> - near-field beam focusing with exact element distances, and the polar-domain codebook of Cui and Dai (arXiv:2108.07581) that samples angle uniformly in sine and distance as r = Z (1 - sin^2 theta) / s.</li></ul>
+<p>Weights follow one convention at both ends: a beam toward direction d has weights <code>conj(a(d)) / sqrt(N)</code> with <code>a(d) = exp(j k d . p)</code>, the array response that the Propagon channel models use, and is applied without conjugation (<code>w_rx^T H w_tx</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BeamCodebook"><code>BeamCodebook</code></a></td><td>class · Unit-norm beam weights (S, B) and the local direction of each beam (degrees).</td></tr>
+<tr><td><a href="#L1RSRPReport"><code>L1RSRPReport</code></a></td><td>class · A CRI/SSBRI + L1-RSRP report (TS 38.214 5.2.1.4.3): the reported resource indices (strongest first), the 7-bit code of the strongest, 4-bit differential codes of the others, the RSRP values the gNB reads from them, and …</td></tr>
+<tr><td><a href="#BeamManagementResult"><code>BeamManagementResult</code></a></td><td>class · Outcome of beam_management.</td></tr>
+<tr><td><a href="#HybridResult"><code>HybridResult</code></a></td><td>class · Hybrid precoder F (K, S, Ns) and combiner W (K, U, Ns), their analog parts F_rf (S, N_RF), W_rf (U, N_RF), and the dictionary indices chosen (if any).</td></tr>
+<tr><td><a href="#array_response"><code>array_response</code></a></td><td>a(d) = exp(j k d . p) of the array's elements (local coordinates), shape (..., S).</td></tr>
+<tr><td><a href="#quantize_phase"><code>quantize_phase</code></a></td><td>Weights with each phase rounded to a bits-bit phase shifter (moduli kept).</td></tr>
+<tr><td><a href="#grid_beams"><code>grid_beams</code></a></td><td>Beams to n_el x n_az directions: azimuth uniform in sin(azimuth) over az_range, zenith uniform in cos(zenith) over zen_range (bin centres), in the array's local coordinates (broadside = azimuth 0, zenith 90).</td></tr>
+<tr><td><a href="#beam_gain"><code>beam_gain</code></a></td><td>Radiation pattern (linear, dBi when converted) of beams weights (S,) or (S, B) toward local directions; includes the element pattern and both polarisations.</td></tr>
+<tr><td><a href="#channel_freq"><code>channel_freq</code></a></td><td>H(f) per snapshot (T, K, U, S) of a Propagon channel at baseband freqs (Hz).</td></tr>
+<tr><td><a href="#beam_channel"><code>beam_channel</code></a></td><td>Effective channel w_rx^T H(f) w_tx for every receive beam q and transmit beam b, shape (T, K, Q, B); rx=None uses each receive port alone (Q = U).</td></tr>
+<tr><td><a href="#measure_rsrp"><code>measure_rsrp</code></a></td><td>L1-RSRP estimates (linear, in units of the noise power per resource element) from the effective channel h (..., K) at the K reference-signal REs.</td></tr>
+<tr><td><a href="#noise_dbm_per_re"><code>noise_dbm_per_re</code></a></td><td>Thermal noise per resource element: -174 dBm/Hz + NF + 10 log10(SCS).</td></tr>
+<tr><td><a href="#rsrp_code"><code>rsrp_code</code></a></td><td>7-bit L1-RSRP report value (TS 38.133 Table 10.1.6.1-1): RSRP_16 below -140 dBm, RSRP_k for -157 + k &lt;= RSRP &lt; -156 + k, RSRP_113 at -44 dBm and above.</td></tr>
+<tr><td><a href="#rsrp_value"><code>rsrp_value</code></a></td><td>The RSRP (dBm) a report value stands for: the middle of its 1 dB interval (the ends for RSRP_16 and RSRP_113: -140.5 and -43.5 dBm).</td></tr>
+<tr><td><a href="#diff_rsrp_code"><code>diff_rsrp_code</code></a></td><td>4-bit differential L1-RSRP (TS 38.133 Table 10.1.6.1-2): DIFFRSRP_k for -2k &gt;= delta &gt; -2(k + 1), DIFFRSRP_15 at -30 dB and below.</td></tr>
+<tr><td><a href="#diff_rsrp_value"><code>diff_rsrp_value</code></a></td><td>The difference (dB) a differential report value stands for (middle of its 2 dB step).</td></tr>
+<tr><td><a href="#l1_rsrp_report"><code>l1_rsrp_report</code></a></td><td>Report the n_report (1 to 4) strongest of the measured rsrp_dbm (one per resource).</td></tr>
+<tr><td><a href="#nearest_beams"><code>nearest_beams</code></a></td><td>Indices of the n beams of codebook closest to direction cosines (u, v).</td></tr>
+<tr><td><a href="#beam_management"><code>beam_management</code></a></td><td>P1, P2 and P3 on one channel snapshot.</td></tr>
+<tr><td><a href="#svd_beamforming"><code>svd_beamforming</code></a></td><td>Fully digital precoder and combiner per subcarrier: right and left singular vectors, F (K, S, Ns) with ||F_k||_F^2 = Ns and W (K, U, Ns); H is (K, U, S).</td></tr>
+<tr><td><a href="#spectral_efficiency"><code>spectral_efficiency</code></a></td><td>Mean over subcarriers of log2 det(I + snr/Ns Rn^-1 W^T H F F^H H^H W*), Rn = W^T W*, for each SNR (equal power per stream, noise of unit variance per receive antenna).</td></tr>
+<tr><td><a href="#digital_part"><code>digital_part</code></a></td><td>Best digital precoder and combiner per subcarrier on top of analog F_rf (S, Nt) and W_rf (U, Nr): SVD of the effective channel whitened for the analog combiner's noise (W_rf^T W_rf*) and the precoder's power (F_rf^H …</td></tr>
+<tr><td><a href="#hybrid_precoding"><code>hybrid_precoding</code></a></td><td>Hybrid precoding and combining for the channel H (K, U, S) with one analog matrix for all subcarriers and a digital matrix per subcarrier.</td></tr>
+<tr><td><a href="#spherical_response"><code>spherical_response</code></a></td><td>exp(-j k (|x - p| - |x|)) for element positions p (S, 3) and points x (..., 3) (metres, array centre at the origin): the exact array response, phase relative to the centre. Far away it tends to exp(j k d .</td></tr>
+<tr><td><a href="#focus_beam"><code>focus_beam</code></a></td><td>Unit-norm weights that focus on point: conj of the spherical response.</td></tr>
+<tr><td><a href="#ula_positions"><code>ula_positions</code></a></td><td>A uniform linear array along y, centred at the origin, broadside +x (metres).</td></tr>
+<tr><td><a href="#polar_codebook"><code>polar_codebook</code></a></td><td>Polar-domain codebook of a ULA (Cui and Dai, Algorithm 1): sines theta_n = (2n - N + 1) / N and distances r_{s,n} = Z (1 - theta_n^2) / s for s = 1, 2, ...</td></tr>
+<tr><td><a href="#polar_points"><code>polar_points</code></a></td><td>Cartesian points (x broadside, y along the ULA) of polar coordinates; r = inf gives a far point (1e9 m) in that direction.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BeamCodebook" class="api-h"><span class="k">class</span>BeamCodebook</h2>
+<div class="api-sig"><b>BeamCodebook</b>(
+    weights: np.ndarray,
+    zenith: np.ndarray,
+    azimuth: np.ndarray,
+    name: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L57">source</a></p>
+<p>Unit-norm beam weights <code>(S, B)</code> and the local direction of each beam (degrees).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BeamCodebook.n_beams"><span class="k">property</span>n_beams</h3>
+
+<h3 class="api-m" id="BeamCodebook.u"><span class="k">property</span>u</h3>
+<p>Horizontal direction cosine sin(zenith) sin(azimuth).</p>
+<h3 class="api-m" id="BeamCodebook.v"><span class="k">property</span>v</h3>
+<p>Vertical direction cosine cos(zenith).</p>
+<h3 class="api-m" id="BeamCodebook.subset">subset</h3>
+<div class="api-sig"><b>subset</b>(idx, name: str | None = None) -&gt; BeamCodebook</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="L1RSRPReport" class="api-h"><span class="k">class</span>L1RSRPReport</h2>
+<div class="api-sig"><b>L1RSRPReport</b>(
+    indices: np.ndarray,
+    rsrp_code: int,
+    diff_codes: np.ndarray,
+    rsrp_dbm: np.ndarray,
+    bits: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L236">source</a></p>
+<p>A CRI/SSBRI + L1-RSRP report (TS 38.214 5.2.1.4.3): the reported resource indices (strongest first), the 7-bit code of the strongest, 4-bit differential codes of the others, the RSRP values the gNB reads from them, and the payload in bits.</p>
+</div>
+<div class="api-obj">
+<h2 id="BeamManagementResult" class="api-h"><span class="k">class</span>BeamManagementResult</h2>
+<div class="api-sig"><b>BeamManagementResult</b>(
+    gain_db: dict,
+    choice: dict,
+    rsrp_ssb: np.ndarray,
+    rsrp_csirs: np.ndarray,
+    rsrp_p3: np.ndarray,
+    csirs_beams: np.ndarray,
+    resources: dict = dict(),
+    report: L1RSRPReport | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L267">source</a></p>
+<p>Outcome of <a href="#beam_management"><code>beam_management</code></a>.</p>
+<p>Gains are wideband beamforming gains in dB relative to the mean gain of one antenna pair (so 10 log10(S U) is the most a beam pair can get on a single plane wave): after P1, after P2 and after P3, the best pair of the exhaustive search over the narrow codebooks, and the digital optimum (dominant eigenvector at the transmitter, maximum-ratio combining per subcarrier). <code>rsrp_*</code> are measured L1-RSRP in dBm (rows: UE beams); <code>resources</code> counts reference-signal transmissions per stage; <code>report</code> is the P2 CRI report.</p>
+<div class="api-meth">
+<h3 class="api-m" id="BeamManagementResult.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="HybridResult" class="api-h"><span class="k">class</span>HybridResult</h2>
+<div class="api-sig"><b>HybridResult</b>(
+    F: np.ndarray,
+    W: np.ndarray,
+    F_rf: np.ndarray,
+    W_rf: np.ndarray,
+    tx_beams: np.ndarray | None = None,
+    rx_beams: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L460">source</a></p>
+<p>Hybrid precoder <code>F (K, S, Ns)</code> and combiner <code>W (K, U, Ns)</code>, their analog parts <code>F_rf (S, N_RF)</code>, <code>W_rf (U, N_RF)</code>, and the dictionary indices chosen (if any).</p>
+</div>
+<div class="api-obj">
+<h2 id="array_response" class="api-h"><span class="k">def</span>array_response</h2>
+<div class="api-sig"><b>array_response</b>(array, fc: float, zenith_deg, azimuth_deg) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L49">source</a></p>
+<p>a(d) = exp(j k d . p) of the array's elements (local coordinates), shape <code>(..., S)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="quantize_phase" class="api-h"><span class="k">def</span>quantize_phase</h2>
+<div class="api-sig"><b>quantize_phase</b>(w, bits: int | None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L84">source</a></p>
+<p>Weights with each phase rounded to a <code>bits</code>-bit phase shifter (moduli kept).</p>
+</div>
+<div class="api-obj">
+<h2 id="grid_beams" class="api-h"><span class="k">def</span>grid_beams</h2>
+<div class="api-sig"><b>grid_beams</b>(
+    array,
+    fc: float,
+    n_az: int = 8,
+    n_el: int = 1,
+    az_range=(-60.0, 60.0),
+    zen_range=(90.0, 90.0),
+    active=None,
+    phase_bits: int | None = None,
+    pol: int | None = None,
+    name: str = ''
+) -&gt; BeamCodebook</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L108">source</a></p>
+<p>Beams to <code>n_el x n_az</code> directions: azimuth uniform in sin(azimuth) over <code>az_range</code>, zenith uniform in cos(zenith) over <code>zen_range</code> (bin centres), in the array's local coordinates (broadside = azimuth 0, zenith 90).</p>
+<p><code>active = (rows, cols)</code> uses only the centred sub-array (wider beams, as for SSBs), <code>pol</code> only one polarisation of a dual-polarised array (default: both, same weight), <code>phase_bits</code> quantises the phase shifters. Beam order: azimuth fastest.</p>
+</div>
+<div class="api-obj">
+<h2 id="beam_gain" class="api-h"><span class="k">def</span>beam_gain</h2>
+<div class="api-sig"><b>beam_gain</b>(array, fc: float, weights, zenith_deg, azimuth_deg) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L134">source</a></p>
+<p>Radiation pattern (linear, dBi when converted) of beams <code>weights (S,)</code> or <code>(S, B)</code> toward local directions; includes the element pattern and both polarisations.</p>
+</div>
+<div class="api-obj">
+<h2 id="channel_freq" class="api-h"><span class="k">def</span>channel_freq</h2>
+<div class="api-sig"><b>channel_freq</b>(channel, freqs, snapshot: int | None = None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L151">source</a></p>
+<p>H(f) per snapshot <code>(T, K, U, S)</code> of a Propagon channel at baseband <code>freqs</code> (Hz).</p>
+</div>
+<div class="api-obj">
+<h2 id="beam_channel" class="api-h"><span class="k">def</span>beam_channel</h2>
+<div class="api-sig"><b>beam_channel</b>(
+    channel,
+    tx,
+    rx=None,
+    freqs=(0.0,),
+    snapshot: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L162">source</a></p>
+<p>Effective channel <code>w_rx^T H(f) w_tx</code> for every receive beam q and transmit beam b, shape <code>(T, K, Q, B)</code>; <code>rx=None</code> uses each receive port alone (Q = U).</p>
+</div>
+<div class="api-obj">
+<h2 id="measure_rsrp" class="api-h"><span class="k">def</span>measure_rsrp</h2>
+<div class="api-sig"><b>measure_rsrp</b>(h, snr_db: float, rng=None, group: int = 12) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L179">source</a></p>
+<p>L1-RSRP estimates (linear, in units of the noise power per resource element) from the effective channel <code>h (..., K)</code> at the K reference-signal REs.</p>
+<p>Each RE gives a least-squares estimate sqrt(snr) h + n with unit-variance noise; estimates are averaged coherently over <code>group</code> REs (one resource block: 12 for the SSS, 3 for a density-3 CSI-RS), their power is averaged over the groups and the noise bias 1/group is removed (TS 38.215: linear average of the power per RE). The coherent average cuts the noise but reads low where the channel changes within a group; <code>group=1</code> is unbiased for any channel. Floored at 1e-3.</p>
+</div>
+<div class="api-obj">
+<h2 id="noise_dbm_per_re" class="api-h"><span class="k">def</span>noise_dbm_per_re</h2>
+<div class="api-sig"><b>noise_dbm_per_re</b>(scs_khz: float, noise_figure_db: float = 7.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L200">source</a></p>
+<p>Thermal noise per resource element: -174 dBm/Hz + NF + 10 log10(SCS).</p>
+</div>
+<div class="api-obj">
+<h2 id="rsrp_code" class="api-h"><span class="k">def</span>rsrp_code</h2>
+<div class="api-sig"><b>rsrp_code</b>(rsrp_dbm)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L205">source</a></p>
+<p>7-bit L1-RSRP report value (TS 38.133 Table 10.1.6.1-1): RSRP_16 below -140 dBm, RSRP_k for -157 + k &lt;= RSRP &lt; -156 + k, RSRP_113 at -44 dBm and above.</p>
+</div>
+<div class="api-obj">
+<h2 id="rsrp_value" class="api-h"><span class="k">def</span>rsrp_value</h2>
+<div class="api-sig"><b>rsrp_value</b>(code)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L214">source</a></p>
+<p>The RSRP (dBm) a report value stands for: the middle of its 1 dB interval (the ends for RSRP_16 and RSRP_113: -140.5 and -43.5 dBm).</p>
+</div>
+<div class="api-obj">
+<h2 id="diff_rsrp_code" class="api-h"><span class="k">def</span>diff_rsrp_code</h2>
+<div class="api-sig"><b>diff_rsrp_code</b>(delta_db)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L221">source</a></p>
+<p>4-bit differential L1-RSRP (TS 38.133 Table 10.1.6.1-2): DIFFRSRP_k for -2k &gt;= delta &gt; -2(k + 1), DIFFRSRP_15 at -30 dB and below.</p>
+</div>
+<div class="api-obj">
+<h2 id="diff_rsrp_value" class="api-h"><span class="k">def</span>diff_rsrp_value</h2>
+<div class="api-sig"><b>diff_rsrp_value</b>(code)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L229">source</a></p>
+<p>The difference (dB) a differential report value stands for (middle of its 2 dB step).</p>
+</div>
+<div class="api-obj">
+<h2 id="l1_rsrp_report" class="api-h"><span class="k">def</span>l1_rsrp_report</h2>
+<div class="api-sig"><b>l1_rsrp_report</b>(rsrp_dbm, n_report: int = 4) -&gt; L1RSRPReport</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L248">source</a></p>
+<p>Report the <code>n_report</code> (1 to 4) strongest of the measured <code>rsrp_dbm</code> (one per resource).</p>
+</div>
+<div class="api-obj">
+<h2 id="nearest_beams" class="api-h"><span class="k">def</span>nearest_beams</h2>
+<div class="api-sig"><b>nearest_beams</b>(codebook: BeamCodebook, u: float, v: float, n: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L298">source</a></p>
+<p>Indices of the <code>n</code> beams of <code>codebook</code> closest to direction cosines (u, v).</p>
+</div>
+<div class="api-obj">
+<h2 id="beam_management" class="api-h"><span class="k">def</span>beam_management</h2>
+<div class="api-sig"><b>beam_management</b>(
+    channel,
+    ssb: BeamCodebook,
+    narrow: BeamCodebook,
+    ue: BeamCodebook,
+    snr_db: float = 0.0,
+    refine: int = 8,
+    ue_sweep_p1: bool = True,
+    scs_khz: float = 120.0,
+    n_rb_csirs: int = 32,
+    noise_figure_db: float = 10.0,
+    n_report: int = 4,
+    snapshot: int = 0,
+    rng=None
+) -&gt; BeamManagementResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L304">source</a></p>
+<p>P1, P2 and P3 on one channel snapshot.</p>
+<p><code>snr_db</code> is the SNR per resource element between one transmit and one receive antenna (before any beamforming). P1: the SSS of each SSB beam is measured with every UE beam (<code>ue_sweep_p1</code>: one UE beam per SSB burst) or with the first UE port alone. P2: the <code>refine</code> beams of <code>narrow</code> nearest the best SSB beam are sent on a 1-port density-3 CSI-RS over <code>n_rb_csirs</code> resource blocks and measured with the P1 UE beam. P3: the best CSI-RS beam is repeated once per UE beam. The SSB is 240 subcarriers at <code>scs_khz</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="svd_beamforming" class="api-h"><span class="k">def</span>svd_beamforming</h2>
+<div class="api-sig"><b>svd_beamforming</b>(H, n_streams: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L369">source</a></p>
+<p>Fully digital precoder and combiner per subcarrier: right and left singular vectors, <code>F (K, S, Ns)</code> with ||F_k||_F^2 = Ns and <code>W (K, U, Ns)</code>; <code>H</code> is (K, U, S).</p>
+</div>
+<div class="api-obj">
+<h2 id="spectral_efficiency" class="api-h"><span class="k">def</span>spectral_efficiency</h2>
+<div class="api-sig"><b>spectral_efficiency</b>(H, F, W, snr_db) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L385">source</a></p>
+<p>Mean over subcarriers of log2 det(I + snr/Ns Rn^-1 W^T H F F^H H^H W*), Rn = W^T W*, for each SNR (equal power per stream, noise of unit variance per receive antenna).</p>
+<p><code>F (K, S, Ns)</code> with ||F_k||_F^2 = Ns, <code>W (K, U, Ns)</code> applied as <code>W^T y</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="digital_part" class="api-h"><span class="k">def</span>digital_part</h2>
+<div class="api-sig"><b>digital_part</b>(H, F_rf, W_rf, n_streams: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L443">source</a></p>
+<p>Best digital precoder and combiner per subcarrier on top of analog <code>F_rf (S, Nt)</code> and <code>W_rf (U, Nr)</code>: SVD of the effective channel whitened for the analog combiner's noise (W_rf^T W_rf*) and the precoder's power (F_rf^H F_rf). Returns <code>F (K, S, Ns)</code> with ||F_k||_F^2 &lt;= Ns (= Ns unless the analog beams span fewer than Ns dimensions) and <code>W (K, U, Ns)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="hybrid_precoding" class="api-h"><span class="k">def</span>hybrid_precoding</h2>
+<div class="api-sig"><b>hybrid_precoding</b>(
+    H,
+    n_streams: int,
+    n_rf: int,
+    tx: BeamCodebook | None = None,
+    rx: BeamCodebook | None = None,
+    method: str = 'omp',
+    n_rf_rx: int | None = None,
+    phase_bits: int | None = None,
+    overlap: float = 0.5
+) -&gt; HybridResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L472">source</a></p>
+<p>Hybrid precoding and combining for the channel <code>H (K, U, S)</code> with one analog matrix for all subcarriers and a digital matrix per subcarrier.</p>
+<ul><li><code>"omp"</code> - fully connected; the analog beams are the dictionary columns (<code>tx</code>/<code>rx</code> beam codebooks) that orthogonal matching pursuit picks to approximate the SVD precoder (and combiner) on all subcarriers (El Ayach et al.);</li><li><code>"beams"</code> - fully connected; the analog beams are the <code>n_rf</code> strongest transmit / receive beam pairs of an exhaustive sweep whose beams overlap no chosen beam by more than <code>overlap</code> (|w_i^H w_j|), then SVD on the effective <code>N_RF x N_RF</code> channel per subcarrier: the NR way (beam management, then digital CSI);</li><li><code>"subarray"</code> - sub-connected: RF chain i drives elements i S/N_RF .. (i + 1) S/N_RF - 1 with phase-only weights (alternating minimisation); the receiver is fully digital.</li></ul>
+<p><code>phase_bits</code> quantises the analog phase shifters before the digital part is computed.</p>
+</div>
+<div class="api-obj">
+<h2 id="spherical_response" class="api-h"><span class="k">def</span>spherical_response</h2>
+<div class="api-sig"><b>spherical_response</b>(positions, fc: float, points) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L537">source</a></p>
+<p>exp(-j k (|x - p| - |x|)) for element positions <code>p (S, 3)</code> and points <code>x (..., 3)</code> (metres, array centre at the origin): the exact array response, phase relative to the centre. Far away it tends to exp(j k d . p), the plane-wave response.</p>
+</div>
+<div class="api-obj">
+<h2 id="focus_beam" class="api-h"><span class="k">def</span>focus_beam</h2>
+<div class="api-sig"><b>focus_beam</b>(positions, fc: float, point) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L547">source</a></p>
+<p>Unit-norm weights that focus on <code>point</code>: conj of the spherical response.</p>
+</div>
+<div class="api-obj">
+<h2 id="ula_positions" class="api-h"><span class="k">def</span>ula_positions</h2>
+<div class="api-sig"><b>ula_positions</b>(n: int, fc: float, spacing: float = 0.5) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L553">source</a></p>
+<p>A uniform linear array along y, centred at the origin, broadside +x (metres).</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_codebook" class="api-h"><span class="k">def</span>polar_codebook</h2>
+<div class="api-sig"><b>polar_codebook</b>(
+    n: int,
+    fc: float,
+    spacing: float = 0.5,
+    beta: float = 1.6,
+    rho_min: float = 1.0,
+    rho_max: float | None = None,
+    oversample: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L559">source</a></p>
+<p>Polar-domain codebook of a ULA (Cui and Dai, Algorithm 1): sines theta_n = (2n - N + 1) / N and distances r_{s,n} = Z (1 - theta_n^2) / s for s = 1, 2, ... while Z / s &gt;= <code>rho_min</code>, plus the far-field beams (s = 0), with Z = N^2 d^2 / (2 beta^2 lambda). Returns <code>(sin_theta, r)</code> arrays (r = inf for the far-field beams); <code>beta = 1.6</code> keeps the column coherence of neighbouring distance rings near 0.5. <code>oversample</code> &gt; 1 samples the sines O times more densely (the paper's grid, O = 1, loses up to 3.9 dB between beams, like a DFT codebook).</p>
+</div>
+<div class="api-obj">
+<h2 id="polar_points" class="api-h"><span class="k">def</span>polar_points</h2>
+<div class="api-sig"><b>polar_points</b>(sin_theta, r)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py#L584">source</a></p>
+<p>Cartesian points (x broadside, y along the ULA) of polar coordinates; r = inf gives a far point (1e9 m) in that direction.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/beams.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.adaptation/"><span>Previous</span>adaptation</a><a class="next" href="../../api/propagon.link.bp/"><span>Next</span>bp</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#BeamCodebook">BeamCodebook</a><a href="#L1RSRPReport">L1RSRPReport</a><a href="#BeamManagementResult">BeamManagementResult</a><a href="#HybridResult">HybridResult</a><a href="#array_response">array_response</a><a href="#quantize_phase">quantize_phase</a><a href="#grid_beams">grid_beams</a><a href="#beam_gain">beam_gain</a><a href="#channel_freq">channel_freq</a><a href="#beam_channel">beam_channel</a><a href="#measure_rsrp">measure_rsrp</a><a href="#noise_dbm_per_re">noise_dbm_per_re</a><a href="#rsrp_code">rsrp_code</a><a href="#rsrp_value">rsrp_value</a><a href="#diff_rsrp_code">diff_rsrp_code</a><a href="#diff_rsrp_value">diff_rsrp_value</a><a href="#l1_rsrp_report">l1_rsrp_report</a><a href="#nearest_beams">nearest_beams</a><a href="#beam_management">beam_management</a><a href="#svd_beamforming">svd_beamforming</a><a href="#spectral_efficiency">spectral_efficiency</a><a href="#digital_part">digital_part</a><a href="#hybrid_precoding">hybrid_precoding</a><a href="#spherical_response">spherical_response</a><a href="#focus_beam">focus_beam</a><a href="#ula_positions">ula_positions</a><a href="#polar_codebook">polar_codebook</a><a href="#polar_points">polar_points</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

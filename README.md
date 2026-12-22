@@ -21,11 +21,27 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
 - `docs/`: multi-page documentation (sidebar, search, install guide). Page content is in
   `docs/src/<slug>.html`, the menu in `docs/nav.json`. After editing either, run
   `python3 tools/build_docs.py`, which writes `docs/<slug>/index.html`, `docs/index.html` and
-  the site search index. Old links like `docs/#ris` redirect to the new pages.
+  the site search index, then checks every internal link and anchor of the site
+  (`tools/check_links.py`; the build fails on a broken link). Old links like `docs/#ris`
+  redirect to the new pages.
+- The Propagon Link and Propagon System guides are docs pages too (`docs/src/link-*.html`,
+  `docs/src/system-*.html`, folding groups in the sidebar). `/link/` and `/system/` keep the
+  live demos; their old guide anchors (`link/#use-coding`, `system/#mobility`, ...) redirect to
+  the docs pages through `data-redirects` (handled by `assets/chrome.js`).
+- API reference (`docs/api/`): generated from the docstrings of the simulator by
+  `python3 tools/build_api.py --src ../propagon` (reads the code with `ast`, imports nothing),
+  which writes `docs/src/api/*.html`, `docs/nav-api.json`, `docs/api-search.json` and
+  `docs/api-xref.json`. Run it after a simulator release, then `build_docs.py`.
+- Tutorials for every release (`docs/tutorials/<id>/`, `notebooks/tutorials/`): generated from
+  the example scripts of the simulator by `python3 tools/build_tutorials.py --src ../propagon`;
+  add `--run` to execute scripts whose code changed and store what they print in
+  `data/tutorials/` (the list of releases and scripts is at the top of the tool). New release:
+  add its line there, run with `--run --only <id>`, then `build_docs.py`.
 - Site search: a Search button in the top bar of every page (`/` or Ctrl/Cmd+K, or a link
   with `?search=cdl`). `assets/search.js` (loaded by `assets/chrome.js`) searches
-  `assets/search.json`, which `tools/build_search.py` builds from the docs, the Link and
-  System guides, the demos, the notebooks and the example scripts (`build_docs.py` runs it).
+  `assets/search.json`, which `tools/build_search.py` builds from the docs (Link and System
+  included), the API reference, the demos, the notebooks and the example scripts
+  (`build_docs.py` runs it).
   Each answer shows what Propagon does, how it generates it, the syntax and a tutorial, demo or
   example. Extra words for a topic (CDL, RIS, handover, ...) go in `tools/search_aliases.json`.
   After editing `link/`, `system/` or `demos/`, run `python3 tools/build_search.py`.

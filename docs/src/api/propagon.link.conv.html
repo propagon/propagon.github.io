@@ -1,0 +1,95 @@
+<p class="crumb-mod"><code>from propagon.link import conv</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py">propagon/link/conv.py</a></p>
+<p>Convolutional codes: encoder, Viterbi decoder and BCJR (MAP / max-log-MAP) decoder.</p>
+<ul><li><a href="#conv_code"><code>conv_code</code></a> - a rate 1/n code from generator polynomials in octal notation, or a standard maximum free-distance code chosen by rate and constraint length (non-recursive, or recursive systematic (RSC) with the first polynomial as feedback);</li><li><a href="#lte_conv_code"><code>lte_conv_code</code></a> - the tail-biting K = 7, rate 1/3 code of LTE (3GPP TS 36.212 V19.3.0 Clause 5.1.3.1: G0 = 133, G1 = 171, G2 = 165 octal);</li><li><a href="#conv_encode"><code>conv_encode</code></a> - encoding with no termination, zero termination (K - 1 tail steps) or tail biting (the encoder starts in the state that its last K - 1 inputs leave);</li><li><a href="#viterbi_decode"><code>viterbi_decode</code></a> - maximum-likelihood sequence decoding with soft (LLR) or hard metrics, vectorised over blocks; tail-biting codes are decoded with wrap-around (three copies of the block, the middle one kept);</li><li><a href="#bcjr_decode"><code>bcjr_decode</code></a> - symbol-by-symbol MAP decoding (exact log-MAP or max-log-MAP) with optional a-priori LLRs; returns a-posteriori LLRs of the information bits.</li></ul>
+<p>Conventions: a polynomial in octal notation lists its taps with the current input as the most significant bit (<code>7 = 111</code> is <code>1 + D + D^2</code>; <code>133</code> is <code>1 + D^2 + D^3 + D^5 + D^6</code>). The codeword lists the n outputs of each time step in turn, <code>c = [c_0^(0) ... c_0^(n-1), c_1^(0) ...]</code>.  For an RSC code the first output is the information bit.  The encoder state is the register <code>(r_{t-1}, ..., r_{t-K+1})</code> read as a binary number with <code>r_{t-1}</code> the most significant bit.  Bits are int8 0/1 and LLRs are <code>ln P(0)/P(1)</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ConvCode"><code>ConvCode</code></a></td><td>class · A rate 1/n convolutional code and its trellis.</td></tr>
+<tr><td><a href="#conv_code"><code>conv_code</code></a></td><td>Build a rate 1/n convolutional code.</td></tr>
+<tr><td><a href="#lte_conv_code"><code>lte_conv_code</code></a></td><td>The LTE tail-biting convolutional code, K = 7, rate 1/3 (TS 36.212 5.1.3.1).</td></tr>
+<tr><td><a href="#conv_encode"><code>conv_encode</code></a></td><td>Encode bits (..., k) into (..., n (k + tail)) with tail = K - 1 for "zero".</td></tr>
+<tr><td><a href="#viterbi_decode"><code>viterbi_decode</code></a></td><td>Maximum-likelihood decoding of LLRs (..., n T) into the information bits (..., k).</td></tr>
+<tr><td><a href="#bcjr_decode"><code>bcjr_decode</code></a></td><td>MAP decoding of LLRs (..., n T): a-posteriori LLRs (or bits) of the k information bits.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ConvCode" class="api-h"><span class="k">class</span>ConvCode</h2>
+<div class="api-sig"><b>ConvCode</b>(
+    gen: tuple,
+    K: int,
+    rsc: bool,
+    next_state: np.ndarray,
+    output: np.ndarray,
+    prev_state: np.ndarray,
+    prev_input: np.ndarray,
+    flush: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py#L43">source</a></p>
+<p>A rate 1/n convolutional code and its trellis.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ConvCode.n"><span class="k">property</span>n</h3>
+
+<h3 class="api-m" id="ConvCode.n_states"><span class="k">property</span>n_states</h3>
+
+<h3 class="api-m" id="ConvCode.rate"><span class="k">property</span>rate</h3>
+
+<h3 class="api-m" id="ConvCode.octal"><span class="k">property</span>octal</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="conv_code" class="api-h"><span class="k">def</span>conv_code</h2>
+<div class="api-sig"><b>conv_code</b>(
+    rate: float = 0.5,
+    constraint_length: int = 3,
+    rsc: bool = False,
+    gen=None
+) -&gt; ConvCode</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py#L84">source</a></p>
+<p>Build a rate 1/n convolutional code.</p>
+<p><code>gen</code> gives the polynomials in octal (strings such as <code>("133", "171")</code>, ints written in octal such as <code>0o133</code>, or 0/1 tap lists).  Without <code>gen</code>, a maximum free-distance code (rate 1/2 or 1/3, K = 3 ... 9) or, with <code>rsc=True</code>, a rate 1/2 RSC code (K = 3 ... 6) is used.  An RSC code with polynomials (g_fb, g_1, ..., g_m) has rate 1/(m + 1).</p>
+</div>
+<div class="api-obj">
+<h2 id="lte_conv_code" class="api-h"><span class="k">def</span>lte_conv_code</h2>
+<div class="api-sig"><b>lte_conv_code</b>() -&gt; ConvCode</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py#L140">source</a></p>
+<p>The LTE tail-biting convolutional code, K = 7, rate 1/3 (TS 36.212 5.1.3.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="conv_encode" class="api-h"><span class="k">def</span>conv_encode</h2>
+<div class="api-sig"><b>conv_encode</b>(bits, code: ConvCode, termination: str = 'none') -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py#L152">source</a></p>
+<p>Encode <code>bits</code> (..., k) into (..., n (k + tail)) with tail = K - 1 for <code>"zero"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="viterbi_decode" class="api-h"><span class="k">def</span>viterbi_decode</h2>
+<div class="api-sig"><b>viterbi_decode</b>(
+    llr,
+    code: ConvCode,
+    termination: str = 'none',
+    soft: bool = True
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py#L196">source</a></p>
+<p>Maximum-likelihood decoding of LLRs (..., n T) into the information bits (..., k).</p>
+<p><code>soft=False</code> uses only the signs of the LLRs (hard-decision Viterbi, Hamming metric).</p>
+</div>
+<div class="api-obj">
+<h2 id="bcjr_decode" class="api-h"><span class="k">def</span>bcjr_decode</h2>
+<div class="api-sig"><b>bcjr_decode</b>(
+    llr,
+    code: ConvCode,
+    termination: str = 'none',
+    prior=None,
+    algorithm: str = 'map',
+    hard_out: bool = False
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/conv.py#L305">source</a></p>
+<p>MAP decoding of LLRs (..., n T): a-posteriori LLRs (or bits) of the k information bits.</p>
+<p><code>prior</code> (..., k) adds a-priori LLRs of the information bits.  <code>algorithm</code> is <code>"map"</code> (exact log-MAP, Jacobian logarithm) or <code>"maxlog"</code> (max-log-MAP).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="STANDARD_CODES"><td><code>STANDARD_CODES</code></td><td><code>{(2, 3): ('7', '5'), (2, 4): ('17', '15'), (2, 5): ('35', '23'), (2, 6): ('75', '53'), ...</code></td></tr>
+<tr id="RSC_CODES"><td><code>RSC_CODES</code></td><td><code>{3: ('7', '5'), 4: ('13', '15'), 5: ('23', '35'), 6: ('45', '73')}</code></td></tr>
+<tr id="TERMINATIONS"><td><code>TERMINATIONS</code></td><td><code>('none', 'zero', 'tail-biting')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

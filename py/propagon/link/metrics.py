@@ -33,6 +33,7 @@ def _q(x):
 
 
 def ber(bits_tx, bits_rx) -> float:
+    """Bit error rate between two bit arrays of the same size (0 for empty arrays)."""
     a, b = np.asarray(bits_tx).ravel(), np.asarray(bits_rx).ravel()
     return float(np.mean(a != b)) if a.size else 0.0
 

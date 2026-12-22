@@ -1,0 +1,140 @@
+<p class="crumb-mod"><code>from propagon import backend</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/backend.py">propagon/backend.py</a></p>
+<p>Compute backends for the heavy array stages (GPU acceleration).</p>
+<p>The stochastic large-scale and cluster generation is cheap and stays in NumPy. The expensive part of a wideband MIMO study is turning path coefficients into frequency responses, impulse responses and range-Doppler maps: a <code>(T, F, n_rx, n_tx, P)</code> contraction. These run on the selected backend:</p>
+<ul><li><code>"numpy"</code>  - default, CPU, no extra dependency.</li><li><code>"torch"</code>  - PyTorch on CUDA, Apple MPS or CPU (<code>pip install propagon[torch]</code>).</li><li><code>"cupy"</code>   - CuPy on CUDA (<code>pip install propagon[cupy]</code>).</li></ul>
+<p>Example:</p>
+<pre><code class="language-python">import propagon as pg
+pg.set_backend("torch", device="cuda", precision="single")
+H = ch.frequency_response(400e6, 3300)       # computed on the GPU, returned as NumPy
+with pg.use_backend("numpy"):
+    H64 = ch.frequency_response(400e6, 3300)</code></pre>
+<p>Results are returned as NumPy arrays unless <code>as_numpy=False</code> is passed to the calling method, in which case the backend's native array (<code>torch.Tensor</code> or <code>cupy.ndarray</code>) is returned and stays on the device.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Backend"><code>Backend</code></a></td><td>class · </td></tr>
+<tr><td><a href="#set_backend"><code>set_backend</code></a></td><td>Select the compute backend for frequency-domain stages.</td></tr>
+<tr><td><a href="#get_backend"><code>get_backend</code></a></td><td>The active backend.</td></tr>
+<tr><td><a href="#use_backend"><code>use_backend</code></a></td><td>Context manager that selects a backend temporarily.</td></tr>
+<tr><td><a href="#available_backends"><code>available_backends</code></a></td><td>Which backends can be used here, with their devices.</td></tr>
+<tr><td><a href="#subcarrier_frequencies"><code>subcarrier_frequencies</code></a></td><td>Baseband subcarrier offsets centred on the carrier, in Hz.</td></tr>
+<tr><td><a href="#frequency_response"><code>frequency_response</code></a></td><td>H[t, f, u, s] = sum_p coeff[t, u, s, p] exp(-j 2 pi f tau[t, p]).</td></tr>
+<tr><td><a href="#impulse_response"><code>impulse_response</code></a></td><td>Band-limited (sinc) tapped delay line (T, U, S, n_taps); delays (T, P) are taken relative to each snapshot's first arrival.</td></tr>
+<tr><td><a href="#batch_frequency_response"><code>batch_frequency_response</code></a></td><td>Frequency responses of many links at one snapshot in one device call.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Backend" class="api-h"><span class="k">class</span>Backend</h2>
+<div class="api-sig"><b>Backend</b>(
+    name: str = 'numpy',
+    device: str | None = None,
+    precision: str = 'double',
+    max_elements: int = 2 ** 26
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L48">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Backend.xp"><span class="k">property</span>xp</h3>
+
+<h3 class="api-m" id="Backend.cdtype"><span class="k">property</span>cdtype</h3>
+
+<h3 class="api-m" id="Backend.fdtype"><span class="k">property</span>fdtype</h3>
+
+<h3 class="api-m" id="Backend.asarray">asarray</h3>
+<div class="api-sig"><b>asarray</b>(a, complex_=False)</div>
+
+<h3 class="api-m" id="Backend.to_numpy">to_numpy</h3>
+<div class="api-sig"><b>to_numpy</b>(a)</div>
+
+<h3 class="api-m" id="Backend.phase_dtype"><span class="k">property</span>phase_dtype</h3>
+<p>Phases are formed in double precision (except on Apple MPS, which has no float64): a float32 phase of a few hundred radians would lose ~1e-5.</p>
+<h3 class="api-m" id="Backend.asphase">asphase</h3>
+<div class="api-sig"><b>asphase</b>(a)</div>
+
+<h3 class="api-m" id="Backend.exp_j">exp_j</h3>
+<div class="api-sig"><b>exp_j</b>(phase)</div>
+<p>exp(1j * phase) in the working complex precision.</p>
+<h3 class="api-m" id="Backend.matmul">matmul</h3>
+<div class="api-sig"><b>matmul</b>(a, b)</div>
+
+<h3 class="api-m" id="Backend.einsum">einsum</h3>
+<div class="api-sig"><b>einsum</b>(spec, *ops)</div>
+
+<h3 class="api-m" id="Backend.concat">concat</h3>
+<div class="api-sig"><b>concat</b>(parts, axis=0)</div>
+
+<h3 class="api-m" id="Backend.synchronize">synchronize</h3>
+<div class="api-sig"><b>synchronize</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="set_backend" class="api-h"><span class="k">def</span>set_backend</h2>
+<div class="api-sig"><b>set_backend</b>(
+    name: str = 'numpy',
+    device: str | None = None,
+    precision: str = 'double',
+    max_elements: int | None = None
+) -&gt; Backend</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L155">source</a></p>
+<p>Select the compute backend for frequency-domain stages.</p>
+<p><code>device</code> defaults to the best available one (CUDA, then Apple MPS, then CPU for torch). <code>precision</code> is <code>"double"</code> (complex128) or <code>"single"</code> (complex64, about 2x faster on GPUs; relative error ~1e-6). Apple MPS only supports single precision. <code>max_elements</code> bounds the size of each output chunk to limit device memory.</p>
+</div>
+<div class="api-obj">
+<h2 id="get_backend" class="api-h"><span class="k">def</span>get_backend</h2>
+<div class="api-sig"><b>get_backend</b>() -&gt; Backend</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L188">source</a></p>
+<p>The active backend.</p>
+</div>
+<div class="api-obj">
+<h2 id="use_backend" class="api-h"><span class="k">def</span>use_backend</h2>
+<div class="api-sig"><b>use_backend</b>(name: str = 'numpy', **kw)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L194">source</a></p>
+<p>Context manager that selects a backend temporarily.</p>
+</div>
+<div class="api-obj">
+<h2 id="available_backends" class="api-h"><span class="k">def</span>available_backends</h2>
+<div class="api-sig"><b>available_backends</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L205">source</a></p>
+<p>Which backends can be used here, with their devices.</p>
+</div>
+<div class="api-obj">
+<h2 id="subcarrier_frequencies" class="api-h"><span class="k">def</span>subcarrier_frequencies</h2>
+<div class="api-sig"><b>subcarrier_frequencies</b>(bandwidth: float, n_subcarriers: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L234">source</a></p>
+<p>Baseband subcarrier offsets centred on the carrier, in Hz.</p>
+</div>
+<div class="api-obj">
+<h2 id="frequency_response" class="api-h"><span class="k">def</span>frequency_response</h2>
+<div class="api-sig"><b>frequency_response</b>(coeff, delays, freqs, backend: Backend | None = None, as_numpy=True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L239">source</a></p>
+<p><code>H[t, f, u, s] = sum_p coeff[t, u, s, p] exp(-j 2 pi f tau[t, p])</code>.</p>
+<p><code>coeff</code> is <code>(T, U, S, P)</code>; <code>delays</code> is <code>(T, P)</code> or <code>(P,)</code>. Computed in chunks over T (and F if needed) so the output never exceeds <code>backend.max_elements</code> complex values per chunk.</p>
+</div>
+<div class="api-obj">
+<h2 id="impulse_response" class="api-h"><span class="k">def</span>impulse_response</h2>
+<div class="api-sig"><b>impulse_response</b>(
+    coeff,
+    delays,
+    sample_rate: float,
+    n_taps: int,
+    backend: Backend | None = None,
+    as_numpy=True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L278">source</a></p>
+<p>Band-limited (sinc) tapped delay line <code>(T, U, S, n_taps)</code>; <code>delays</code> <code>(T, P)</code> are taken relative to each snapshot's first arrival.</p>
+</div>
+<div class="api-obj">
+<h2 id="batch_frequency_response" class="api-h"><span class="k">def</span>batch_frequency_response</h2>
+<div class="api-sig"><b>batch_frequency_response</b>(
+    channels,
+    bandwidth: float,
+    n_subcarriers: int,
+    snapshot: int = 0,
+    excess_delay: bool = True,
+    backend: Backend | None = None,
+    as_numpy=True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/backend.py#L292">source</a></p>
+<p>Frequency responses of many links at one snapshot in one device call.</p>
+<p>Links are zero-padded to the largest path count and stacked, giving <code>(L, F, n_rx, n_tx)</code>. All links must share the antenna configuration.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

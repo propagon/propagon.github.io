@@ -1,0 +1,72 @@
+<p class="crumb-mod"><code>from propagon.link.engine import ofdm</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ofdm.py">propagon/link/engine/ofdm.py</a></p>
+<p>OFDM modulation and demodulation on tensors (TS 38.211 Clause 5.3.1).</p>
+<p>Same signal as <a href="{{docs}}api/propagon.link.ofdm/"><code>propagon.link.ofdm</code></a> (unitary FFTs, the NR cyclic prefixes of each symbol, optional WOLA windowing, an FFT window anywhere inside the CP), batched over leading axes and differentiable. The per-symbol loops of the NumPy version become one gather (or scatter-add with windowing) over precomputed sample indices.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#OFDMModulator"><code>OFDMModulator</code></a></td><td>class · Block form of ofdm_modulate.</td></tr>
+<tr><td><a href="#OFDMDemodulator"><code>OFDMDemodulator</code></a></td><td>class · Block form of ofdm_demodulate.</td></tr>
+<tr><td><a href="#resource_grid"><code>resource_grid</code></a></td><td>Empty grid (*batch, n_ports, n_sc, n_symbols).</td></tr>
+<tr><td><a href="#ofdm_modulate"><code>ofdm_modulate</code></a></td><td>Time signal (..., n_ports, n_samples) of a grid (..., n_ports, n_sc, n_symbols).</td></tr>
+<tr><td><a href="#ofdm_demodulate"><code>ofdm_demodulate</code></a></td><td>Grid (..., n_rx, n_sc, n_symbols) from a time signal (..., n_rx, n_samples).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="OFDMModulator" class="api-h"><span class="k">class</span>OFDMModulator</h2>
+<div class="api-sig"><b>OFDMModulator</b>(carrier: Carrier, window: int = 0)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ofdm.py#L122">source</a></p>
+<p>Block form of <a href="#ofdm_modulate"><code>ofdm_modulate</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="OFDMModulator.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(grid, first_slot: int = 0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="OFDMDemodulator" class="api-h"><span class="k">class</span>OFDMDemodulator</h2>
+<div class="api-sig"><b>OFDMDemodulator</b>(carrier: Carrier, cp_fraction: float = 0.75)</div>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ofdm.py#L133">source</a></p>
+<p>Block form of <a href="#ofdm_demodulate"><code>ofdm_demodulate</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="OFDMDemodulator.forward">forward</h3>
+<div class="api-sig"><b>forward</b>(x, n_slots=None, timing_offset: int = 0, first_slot: int = 0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="resource_grid" class="api-h"><span class="k">def</span>resource_grid</h2>
+<div class="api-sig"><b>resource_grid</b>(
+    carrier: Carrier,
+    n_slots: int = 1,
+    n_ports: int = 1,
+    batch=(),
+    dtype=torch.complex128,
+    device=None
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ofdm.py#L18">source</a></p>
+<p>Empty grid <code>(*batch, n_ports, n_sc, n_symbols)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ofdm_modulate" class="api-h"><span class="k">def</span>ofdm_modulate</h2>
+<div class="api-sig"><b>ofdm_modulate</b>(
+    grid,
+    carrier: Carrier,
+    window: int = 0,
+    first_slot: int = 0
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ofdm.py#L63">source</a></p>
+<p>Time signal <code>(..., n_ports, n_samples)</code> of a grid <code>(..., n_ports, n_sc, n_symbols)</code>.</p>
+<p>A 2-D grid <code>(n_sc, n_symbols)</code> gives a 1-D signal, as in the NumPy version.</p>
+</div>
+<div class="api-obj">
+<h2 id="ofdm_demodulate" class="api-h"><span class="k">def</span>ofdm_demodulate</h2>
+<div class="api-sig"><b>ofdm_demodulate</b>(
+    x,
+    carrier: Carrier,
+    n_slots: int | None = None,
+    cp_fraction: float = 0.75,
+    timing_offset: int = 0,
+    first_slot: int = 0
+) -&gt; torch.Tensor</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ofdm.py#L102">source</a></p>
+<p>Grid <code>(..., n_rx, n_sc, n_symbols)</code> from a time signal <code>(..., n_rx, n_samples)</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

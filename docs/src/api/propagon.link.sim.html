@@ -1,0 +1,201 @@
+<p class="crumb-mod"><code>from propagon.link import sim</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py">propagon/link/sim.py</a></p>
+<p>Uncoded OFDM link: bits -&gt; TS 38.211 symbols -&gt; resource grid -&gt; OFDM -&gt; Propagon channel -&gt; AWGN -&gt; OFDM receiver -&gt; equaliser -&gt; soft demapper. Later modules add coding, reference signals and estimated channels on top of the same chain.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LinkResult"><code>LinkResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#CodedLinkResult"><code>CodedLinkResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#EstimationResult"><code>EstimationResult</code></a></td><td>class · </td></tr>
+<tr><td><a href="#single_port"><code>single_port</code></a></td><td>Copy of a channel with its transmit antennas combined by tx_weights into one port.</td></tr>
+<tr><td><a href="#run_uncoded"><code>run_uncoded</code></a></td><td>Simulate an uncoded single-layer OFDM link and return BER and EVM per SNR (Es/N0).</td></tr>
+<tr><td><a href="#csi_precoder"><code>csi_precoder</code></a></td><td>Per-subcarrier precoder (n_sc, n_tx, layers) from the CSI report the UE sends.</td></tr>
+<tr><td><a href="#run_coded"><code>run_coded</code></a></td><td>Simulate an LDPC-coded link (one or two transport blocks per slot): BLER per SNR.</td></tr>
+<tr><td><a href="#run_estimation"><code>run_estimation</code></a></td><td>Channel-estimation accuracy: NMSE of the DM-RS estimate of the effective channel per SNR.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LinkResult" class="api-h"><span class="k">class</span>LinkResult</h2>
+<div class="api-sig"><b>LinkResult</b>(
+    snr_db: np.ndarray,
+    ber: np.ndarray,
+    evm_percent: np.ndarray,
+    bits: np.ndarray,
+    scheme: str,
+    carrier: Carrier,
+    domain: str,
+    reference: dict = dict(),
+    last: dict = dict(),
+    seconds: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L21">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LinkResult.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CodedLinkResult" class="api-h"><span class="k">class</span>CodedLinkResult</h2>
+<div class="api-sig"><b>CodedLinkResult</b>(
+    snr_db: np.ndarray,
+    bler: np.ndarray,
+    ber: np.ndarray,
+    raw_ber: np.ndarray,
+    throughput_mbps: np.ndarray,
+    iterations: np.ndarray,
+    tbs: int,
+    qm: int,
+    rate: float,
+    effective_rate: float,
+    G: int,
+    code_blocks: int,
+    base_graph: int,
+    carrier: Carrier,
+    blocks: np.ndarray,
+    seconds: float = 0.0,
+    layers: int = 1,
+    estimator: str = 'perfect',
+    detector: str = 'mmse',
+    nmse: np.ndarray | None = None,
+    n0_ratio: np.ndarray | None = None,
+    tbs_codewords: tuple = (),
+    bler_codewords: tuple = (),
+    pmi_bits: float | None = None,
+    csi_rate: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L127">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CodedLinkResult.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EstimationResult" class="api-h"><span class="k">class</span>EstimationResult</h2>
+<div class="api-sig"><b>EstimationResult</b>(
+    snr_db: np.ndarray,
+    nmse: dict,
+    n0_ratio: np.ndarray,
+    predicted: dict,
+    layers: int,
+    seconds: float = 0.0,
+    last: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L477">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EstimationResult.as_dict">as_dict</h3>
+<div class="api-sig"><b>as_dict</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="single_port" class="api-h"><span class="k">def</span>single_port</h2>
+<div class="api-sig"><b>single_port</b>(channel, tx_weights=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L40">source</a></p>
+<p>Copy of a channel with its transmit antennas combined by <code>tx_weights</code> into one port.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_uncoded" class="api-h"><span class="k">def</span>run_uncoded</h2>
+<div class="api-sig"><b>run_uncoded</b>(
+    carrier: Carrier,
+    scheme: str = 'qpsk',
+    snr_db=(0, 5, 10, 15, 20),
+    channel=None,
+    n_slots: int = 1,
+    domain: str = 'freq',
+    equalizer: str = 'mmse',
+    window: int = 0,
+    demapper: str = 'maxlog',
+    channel_factory=None,
+    n_drops: int = 1,
+    rng=None,
+    normalize: bool = True,
+    tx_weights=None,
+    keep: int = -1
+) -&gt; LinkResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L54">source</a></p>
+<p>Simulate an uncoded single-layer OFDM link and return BER and EVM per SNR (Es/N0).</p>
+<p><code>channel</code> is a <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> (one transmit antenna; several receive antennas are combined by the equaliser) or None for AWGN. <code>channel_factory(rng)</code> draws a new channel per drop instead (<code>n_drops</code> drops per SNR). <code>domain</code> is <code>"freq"</code> (one gain per resource element) or <code>"time"</code> (sample-level convolution with Doppler and delays). With <code>normalize</code> the channel is scaled to unit mean power per receive antenna, so <code>snr_db</code> is the average received Es/N0 (path loss removed). A channel with several transmit antennas is reduced to one port with <code>tx_weights</code> (a precoding vector, normalised to unit norm; default: the first antenna only). <code>result.last</code> keeps the transmitted and equalised symbols of the first drop at SNR index <code>keep</code>. Perfect channel knowledge: the equaliser uses the per-resource-element channel at the symbol centre.</p>
+</div>
+<div class="api-obj">
+<h2 id="csi_precoder" class="api-h"><span class="k">def</span>csi_precoder</h2>
+<div class="api-sig"><b>csi_precoder</b>(
+    channel,
+    carrier: Carrier,
+    csi,
+    layers: int,
+    rb: tuple,
+    g: float = 1.0,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L179">source</a></p>
+<p>Per-subcarrier precoder <code>(n_sc, n_tx, layers)</code> from the CSI report the UE sends.</p>
+<p>The UE measures <code>channel</code> at the first OFDM symbol of slot 0 (one sample per PRB, at its middle subcarrier, divided by <code>g</code>), with the CSI-RS estimation noise of <code>csi.snr_db</code> when <code>csi.measurement_noise</code>, and reports the PMI of <code>csi</code> (a <a href="{{docs}}api/propagon.link.precoding/#CSIConfig"><code>CSIConfig</code></a>) for the PRBs <code>rb = (first, count)</code>. Returns the precoder and the <a href="{{docs}}api/propagon.link.precoding/#PMIReport"><code>PMIReport</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_coded" class="api-h"><span class="k">def</span>run_coded</h2>
+<div class="api-sig"><b>run_coded</b>(
+    carrier: Carrier,
+    mcs_index: int = 9,
+    table: str = 'qam64',
+    snr_db=(0, 2, 4, 6, 8, 10),
+    channel=None,
+    n_blocks: int = 10,
+    domain: str = 'freq',
+    equalizer: str = 'mmse',
+    demapper: str = 'maxlog',
+    channel_factory=None,
+    rng=None,
+    normalize: bool = True,
+    tx_weights=None,
+    max_iter: int = 20,
+    algorithm: str = 'bp',
+    n_prb: int | None = None,
+    target_errors: int | None = None,
+    batch: int | None = None,
+    pdsch=None,
+    cell_id: int = 0,
+    estimator: str = 'perfect',
+    detector: str | None = None,
+    k_best: int = 16,
+    precoder=None,
+    delay_spread: float | None = None,
+    time_interpolation: str = 'linear',
+    csi=None,
+    impairments=None,
+    phase_tracking: str = 'none',
+    receiver=None
+) -&gt; CodedLinkResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L224">source</a></p>
+<p>Simulate an LDPC-coded link (one or two transport blocks per slot): BLER per SNR.</p>
+<p>The MCS sets <code>Qm</code> and the target rate (TS 38.214 Table 5.1.3.1-<code>table</code>) and the DL-SCH chain of TS 38.212 7.2 (CRC, segmentation, LDPC, rate matching rv 0) carries the block. Without <code>pdsch</code> all symbols of each slot carry data on one layer on <code>n_prb</code> RBs in the middle of the carrier, the TBS counts 156 REs per PRB and the receiver knows the channel. With <code>pdsch</code> (a <a href="{{docs}}api/propagon.link.dmrs/#SharedChannel"><code>SharedChannel</code></a>) the slot holds that allocation: its DM-RS and PT-RS take their REs, the TBS uses N_DMRS^PRB, the bits are scrambled with the channel's RNTI and n_ID (<code>cell_id</code> when n_ID is None), mapped onto the layers of its ports and k first, then l.  Up to four layers carry one codeword; five to eight PDSCH layers carry two (TS 38.211 Table 7.3.1.3-1), each its own transport block with the same MCS, scrambled with its q, and both count as blocks in the BLER.  Layer j goes to transmit antenna j, or through <code>precoder</code> (an <code>(n_tx, layers)</code> matrix, total power 1), or through the precoder the UE's CSI report indicates (<code>csi</code>, a <a href="{{docs}}api/propagon.link.precoding/#CSIConfig"><code>CSIConfig</code></a>: the PMI is measured <code>csi.delay</code> slots before the data, per subband, and the receiver assumes PRB bundling <code>csi.prg</code>).  The DM-RS is precoded with the data, so the receiver sees the effective channel.</p>
+<p>Receiver: <code>estimator</code> <code>"perfect"</code> (the true effective channel and noise variance), <code>"ls"</code> or <code>"lmmse"</code> (estimated from the DM-RS by <a href="{{docs}}api/propagon.link.estimation/#estimate_channel"><code>estimate_channel</code></a>, noise variance too; the detector adds the estimate's error variance to it); <code>detector</code> <code>"zf"</code>, <code>"mmse"</code> (default: the <code>equalizer</code>), <code>"kbest"</code> (<code>k_best</code> survivors) or <code>"ml"</code> (<a href="{{docs}}api/propagon.link.detection/#detect"><code>detect</code></a>). <code>receiver</code> replaces estimation and detection with a learned receiver (a <a href="{{docs}}api/propagon.link.neural/#NeuralReceiver"><code>NeuralReceiver</code></a>, or any object whose <code>llr(y, sg)</code> returns the LLRs <code>(n_data_re, layers, Qm)</code> of a received slot); it needs <code>pdsch</code>.</p>
+<p><code>n_blocks</code> slots per SNR, each over its own channel drop when <code>channel_factory(rng)</code> is given (else the same <code>channel</code>, new noise).  Slot n draws its transport blocks, channel drop and noise from its own stream (seeded from <code>rng</code> and n), and the noise is the same draw scaled to each SNR: every SNR, estimator, detector, batch size and <code>target_errors</code> setting sees the same slots, so comparisons between runs with the same <code>rng</code> use common random numbers.  With <code>csi.delay</code> &gt; 0 the channel must cover that many slots before the data (its clock starts at the CSI measurement; see <a href="{{docs}}api/propagon.link.channel/#channel_times"><code>channel_times</code></a>).  With <code>target_errors</code> an SNR point stops once it has that many block errors (<code>blocks</code> gives the slots each SNR ran).  Slots are simulated <code>batch</code> at a time and all their code blocks decoded together (default: about two million LLRs a batch, at most <code>target_errors</code> slots).</p>
+<p>Hardware impairments: <code>impairments</code> (a <a href="{{docs}}api/propagon.link.impairments/#Impairments"><code>Impairments</code></a>) runs the link in the time domain, its transmitter chain on each antenna's OFDM signal and its receiver chain on the noisy received signal (the same draws at every SNR). <code>phase_tracking</code>: <code>"none"</code>; <code>"ptrs"</code> - each symbol's common phase error from the PT-RS (and the DM-RS) is removed before detection (needs <code>pdsch</code> with a PT-RS); <code>"cfo"</code> - the slot's frequency offset, estimated from the cyclic prefix, is removed before the FFT; <code>"cfo+ptrs"</code> - both.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_estimation" class="api-h"><span class="k">def</span>run_estimation</h2>
+<div class="api-sig"><b>run_estimation</b>(
+    carrier: Carrier,
+    pdsch,
+    snr_db=(0, 5, 10, 15, 20, 25, 30),
+    channel=None,
+    channel_factory=None,
+    n_drops: int = 10,
+    methods=('ls', 'lmmse'),
+    domain: str = 'freq',
+    rng=None,
+    normalize: bool = True,
+    precoder=None,
+    delay_spread: float | None = None,
+    time_interpolation: str = 'linear',
+    cell_id: int = 0,
+    keep: int = -1,
+    scheme: str = '16qam'
+) -&gt; EstimationResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/sim.py#L493">source</a></p>
+<p>Channel-estimation accuracy: NMSE of the DM-RS estimate of the effective channel per SNR.</p>
+<p>Each drop sends one slot of <code>pdsch</code> (random <code>scheme</code> data on all layers, layer j on transmit antenna j or through <code>precoder</code>) and every method of <code>methods</code> (<code>"ls"</code>, <code>"lmmse"</code>) estimates it at every SNR from the same received grid.  <code>result.last</code> keeps the true and estimated channels of the first drop at SNR index <code>keep</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>
