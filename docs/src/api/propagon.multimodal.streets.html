@@ -1,0 +1,115 @@
+<p class="crumb-mod"><code>from propagon.multimodal import streets</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/streets.py">propagon/multimodal/streets.py</a></p>
+<p>Street networks for traffic (3.1): generated grids, OpenStreetMap and Overture Maps streets.</p>
+<p>A <a href="#StreetNetwork"><code>StreetNetwork</code></a> is a set of junctions (<code>nodes</code>, metres in the scene's coordinates) joined by <a href="#Street"><code>Street</code></a> centre lines, each with a number of lanes per direction, a lane width, a sidewalk width and a speed limit. <a href="{{docs}}api/propagon.multimodal.traffic/"><code>propagon.multimodal.traffic</code></a> drives vehicles and pedestrians on it, and <a href="#StreetNetwork.ground_labels"><code>StreetNetwork.ground_labels</code></a> tells the camera and LiDAR which ground points are road, crosswalk and sidewalk.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Street"><code>Street</code></a></td><td>class · A centre line from node a to node b. lanes_ab and lanes_ba are the lanes in each direction (0 = one-way street).</td></tr>
+<tr><td><a href="#StreetNetwork"><code>StreetNetwork</code></a></td><td>class · nodes (N, 2) and a list of Street. drive_on is "right" or "left".</td></tr>
+<tr><td><a href="#grid_streets"><code>grid_streets</code></a></td><td>The streets between the blocks of city_grid (same arguments), running extend metres past the outer blocks. The sidewalks fill the space between the lanes and the walls.</td></tr>
+<tr><td><a href="#streets_from_osm"><code>streets_from_osm</code></a></td><td>Streets of an OpenStreetMap extract (XML or Overpass JSON: a path, text or bytes), for the scene that from_osm builds from it. Use the scene's origin. bbox = (xmin, ymin, xmax, ymax) in metres cuts the network.</td></tr>
+<tr><td><a href="#fetch_streets"><code>fetch_streets</code></a></td><td>Download the streets around a point from the Overpass API (OpenStreetMap), with the origin at that point as in fetch_osm.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Street" class="api-h"><span class="k">class</span>Street</h2>
+<div class="api-sig"><b>Street</b>(
+    a: int,
+    b: int,
+    line: np.ndarray,
+    lanes_ab: int = 1,
+    lanes_ba: int = 1,
+    lane_width: float = 3.25,
+    sidewalk: float = 3.0,
+    speed: float = 13.9,
+    name: str = '',
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/streets.py#L30">source</a></p>
+<p>A centre line from node <code>a</code> to node <code>b</code>. <code>lanes_ab</code> and <code>lanes_ba</code> are the lanes in each direction (0 = one-way street).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Street.half_width"><span class="k">property</span>half_width</h3>
+<p>Half the width of the carriageway (m).</p>
+<h3 class="api-m" id="Street.length"><span class="k">property</span>length</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="StreetNetwork" class="api-h"><span class="k">class</span>StreetNetwork</h2>
+<div class="api-sig"><b>StreetNetwork</b>(nodes, streets, drive_on: str = 'right', attribution: str = '')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/streets.py#L55">source</a></p>
+<p><code>nodes (N, 2)</code> and a list of <a href="#Street"><code>Street</code></a>. <code>drive_on</code> is <code>"right"</code> or <code>"left"</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="StreetNetwork.degree"><span class="k">property</span>degree</h3>
+
+<h3 class="api-m" id="StreetNetwork.ends">ends</h3>
+<div class="api-sig"><b>ends</b>(node: int) -&gt; list</div>
+<p>Street ends at <code>node</code>: <code>(street index, True if the street starts here, heading (rad) out of the junction)</code>, sorted by heading.</p>
+<h3 class="api-m" id="StreetNetwork.junction_radius">junction_radius</h3>
+<div class="api-sig"><b>junction_radius</b>(node: int) -&gt; float</div>
+<p>Distance from the node at which lanes stop: where the kerbs of neighbouring streets meet, plus room for a crosswalk and turning.</p>
+<h3 class="api-m" id="StreetNetwork.ground_labels">ground_labels</h3>
+<div class="api-sig"><b>ground_labels</b>(xy) -&gt; np.ndarray</div>
+<p>Label of each ground point <code>(N, 2)</code>: 1 ground, 2 road, 3 sidewalk, 4 crosswalk.</p>
+<h3 class="api-m" id="StreetNetwork.clip">clip</h3>
+<div class="api-sig"><b>clip</b>(x=(-np.inf, np.inf), y=(-np.inf, np.inf)) -&gt; StreetNetwork</div>
+<p>The part of the network inside a box; streets are cut at its border (the cut ends are where vehicles enter and leave).</p>
+<h3 class="api-m" id="StreetNetwork.largest_component">largest_component</h3>
+<div class="api-sig"><b>largest_component</b>() -&gt; StreetNetwork</div>
+<p>Only the largest connected part of the network (by street length).</p>
+<h3 class="api-m" id="StreetNetwork.record">record</h3>
+<div class="api-sig"><b>record</b>() -&gt; dict</div>
+<p>JSON record (stored with a sequence).</p>
+<h3 class="api-m" id="StreetNetwork.from_record"><span class="k">classmethod</span>from_record</h3>
+<div class="api-sig"><b>from_record</b>(r) -&gt; StreetNetwork</div>
+
+<h3 class="api-m" id="StreetNetwork.to_sumo">to_sumo</h3>
+<div class="api-sig"><b>to_sumo</b>(folder) -&gt; tuple</div>
+<p>Write <code>net.nod.xml</code> and <code>net.edg.xml</code> for SUMO's <code>netconvert</code> (<code>netconvert -n net.nod.xml -e net.edg.xml -o net.net.xml</code>).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="grid_streets" class="api-h"><span class="k">def</span>grid_streets</h2>
+<div class="api-sig"><b>grid_streets</b>(
+    n_x: int = 4,
+    n_y: int = 4,
+    block: float = 60.0,
+    street: float = 20.0,
+    lanes: int = 1,
+    lane_width: float = 3.25,
+    speed: float = 13.9,
+    extend: float = 40.0,
+    drive_on: str = 'right'
+) -&gt; StreetNetwork</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/streets.py#L355">source</a></p>
+<p>The streets between the blocks of <a href="{{docs}}api/propagon.scene/#city_grid"><code>propagon.city_grid</code></a> (same arguments), running <code>extend</code> metres past the outer blocks. The sidewalks fill the space between the lanes and the walls.</p>
+</div>
+<div class="api-obj">
+<h2 id="streets_from_osm" class="api-h"><span class="k">def</span>streets_from_osm</h2>
+<div class="api-sig"><b>streets_from_osm</b>(
+    src,
+    origin=None,
+    bbox=None,
+    drive_on: str = 'right',
+    lane_width: float = 3.25,
+    sidewalk: float = 3.0
+) -&gt; StreetNetwork</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/streets.py#L414">source</a></p>
+<p>Streets of an OpenStreetMap extract (XML or Overpass JSON: a path, text or bytes), for the scene that <a href="{{docs}}api/propagon.scene/#from_osm"><code>propagon.from_osm</code></a> builds from it. Use the scene's <code>origin</code>. <code>bbox = (xmin, ymin, xmax, ymax)</code> in metres cuts the network. Lanes, direction and speed come from the tags, or from <code>ROAD_DEFAULTS</code> where a street has none.</p>
+</div>
+<div class="api-obj">
+<h2 id="fetch_streets" class="api-h"><span class="k">def</span>fetch_streets</h2>
+<div class="api-sig"><b>fetch_streets</b>(
+    lat: float,
+    lon: float,
+    radius_m: float = 300.0,
+    url: str | None = None,
+    cache: str | None = None,
+    **kw
+) -&gt; StreetNetwork</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/streets.py#L461">source</a></p>
+<p>Download the streets around a point from the Overpass API (OpenStreetMap), with the origin at that point as in <a href="{{docs}}api/propagon.scene/#fetch_osm"><code>propagon.fetch_osm</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="ROAD_DEFAULTS"><td><code>ROAD_DEFAULTS</code></td><td><code>{'motorway': (2, 100), 'motorway_link': (1, 60), 'trunk': (2, 80), 'trunk_link': (1, 50...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (e327c7e) by <code>tools/build_api.py</code>.</p>

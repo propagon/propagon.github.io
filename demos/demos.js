@@ -491,6 +491,53 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+// 3.1: top view of buildings, streets, LiDAR points and road users coloured by link state
+const MM_STATE = [['line of sight', '#30a46c'], ['behind a building', '#e5484d'], ['behind a road user', '#fbb315']];
+function streetView(host, r) {
+  host.innerHTML = '';
+  const S = 560, NS = 'http://www.w3.org/2000/svg', k = S / (r.hi[0] - r.lo[0]);
+  const X = v => ((v - r.lo[0]) * k).toFixed(1), Y = v => (S - (v - r.lo[1]) * k).toFixed(1);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${S} ${S}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Top view of the streets with LiDAR points and road users coloured by link state');
+  const add = (tag, at) => { const e = document.createElementNS(NS, tag); for (const n in at) e.setAttribute(n, at[n]); svg.appendChild(e); return e; };
+  const line = (px, py) => px.map((v, i) => X(v) + ',' + Y(py[i])).join(' ');
+  add('rect', { x: 0, y: 0, width: S, height: S, fill: '#0f1216' });
+  r.streets.forEach(([px, py, w]) => add('polyline', { points: line(px, py), fill: 'none', stroke: '#1d232b', 'stroke-width': w * k }));
+  r.polys.forEach(([px, py]) => add('polygon', { points: line(px, py), fill: '#2a3038', stroke: '#596270', 'stroke-width': 0.6 }));
+  const dots = { '#7f8b99': [], '#6db3ff': [] };
+  r.px.forEach((v, i) => { if (v > r.lo[0] && v < r.hi[0] && r.py[i] > r.lo[1] && r.py[i] < r.hi[1]) dots[r.pl[i] >= 10 ? '#6db3ff' : '#7f8b99'].push(`M${X(v)} ${Y(r.py[i])}h1.3v1.3h-1.3z`); });
+  for (const c in dots) add('path', { d: dots[c].join(''), fill: c, 'fill-opacity': c === '#6db3ff' ? 1 : 0.55 });
+  r.users.forEach(u => {
+    const c = MM_STATE[u.state][1];
+    const e = add('polygon', { points: line(u.x, u.y), fill: c, 'fill-opacity': 0.75, stroke: c, 'stroke-width': u.name === r.host ? 4 : 2 });
+    const t = document.createElementNS(NS, 'title');
+    t.textContent = `${u.name}: ${MM_STATE[u.state][0]}` + (u.gain === null ? ', no path' : `, ${u.gain} dB, beam ${u.beam + 1} of 32`);
+    e.appendChild(t);
+  });
+  add('path', { d: `M${X(r.rsu[0])},${Y(r.rsu[1])} m0,-9 l8,14 h-16 z`, fill: '#ffffff', stroke: '#0a0c0f', 'stroke-width': 1.5 });
+  host.appendChild(svg);
+  const p = document.createElement('p'); p.className = 'tick'; p.style.margin = '6px 0 0';
+  p.innerHTML = MM_STATE.map(([n, c]) => `<span style="color:${c}">&#9632;</span> ${n}`).join(' &nbsp; ') +
+    ' &nbsp; <span style="color:#6db3ff">&#9632;</span> LiDAR points on road users &nbsp; &#9650; roadside unit. Point at a road user for its channel.';
+  host.appendChild(p);
+}
+runner('mm-run', async () => {
+  const r = await pgCall('multimodal_scene', { place: $('mm-place').value, sensor: $('mm-s').value, picture: $('mm-pic').value,
+    vehicles: num('mm-v'), people: num('mm-p'), frame: num('mm-t'), fog: num('mm-f') });
+  $('mm-img').src = 'data:image/png;base64,' + r.png;
+  const n = r.users.length, of = s => r.users.filter(u => u.state === s).length, share = s => n ? Math.round(100 * of(s) / n) + ' %' : 'n/a';
+  kpi('mm-kpi', [[n, 'road users now'], [share(0), 'in line of sight'], [share(1), 'behind a building'], [share(2), 'behind a road user'],
+    [r.n_boxes, 'road users in the picture'], [r.n_lidar.toLocaleString('en-US'), 'LiDAR points'],
+    [r.clearance === null ? 'n/a' : r.clearance + ' m', 'closest two vehicles'], [r.ms_traffic + ' ms', '40 s of traffic'],
+    [r.ms_record + ' ms', 'sensors and channels'], ['v' + r.version, 'Propagon']]);
+  streetView($('mm-c1'), r);
+  const seen = r.users.filter(u => u.gain !== null);
+  if (seen.length) lineChart($('mm-c2'), { xLabel: 'Distance (m)', yLabel: 'Path gain (dB)', unit: 'dB', directLabels: false,
+    series: MM_STATE.map(([name, color], s) => ({ name, color, scatter: true, x: seen.filter(u => u.state === s).map(u => u.d), y: seen.filter(u => u.state === s).map(u => u.gain) })).filter(s => s.x.length) });
+  else $('mm-c2').innerHTML = '<p class="tick">No road user has a path at this moment.</p>';
+});
+
 runner('im-run', async () => {
   const r = await pgCall('images_and_maps', { view: $('im-v').value, absorber: $('im-a').value === '1', rays: Number($('im-n').value),
     azimuth: num('im-az'), elevation: num('im-el'), width: Number($('im-w').value) });
