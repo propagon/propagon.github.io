@@ -1,0 +1,36 @@
+<p><code>propagon.ai.hub</code> collects every trained model in Propagon in one place, each with a <strong>model card</strong>: what it is for, what it was trained on, where it is valid, how accurate it is on data it never saw (next to the classical method or the 3GPP companies), where it fails, how many weights it has and the SHA-256 of its file. All models and cards are also on the <a href="../../models/">model hub page</a>.</p>
+<pre><code>from propagon.ai import hub
+
+print(hub.table())                          # every model and its headline result
+card = hub.card("neural-radio-map")
+print(card.markdown())                      # the whole card
+model = hub.load("neural-radio-map")        # refuses a file that doesn't match the card's SHA-256
+hub.verify("csi-compressor-80")             # {"hash_ok": True, "value": 0.769, "expected": 0.769, "ok": True}
+hub.models("CSI")                           # only the CSI models</code></pre>
+      <h2>The models</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Model</th><th>Task</th><th>Headline result on unseen data</th><th>Reference</th></tr></thead>
+        <tbody>
+          <tr><td><code>channel-statistics-diffusion</code></td><td>Network statistics of a 3GPP drop</td><td>Median KS distance 0.040 to the generator, at carriers it was not trained on</td><td>1.5 from the 3GPP curves (generator 1.06)</td></tr>
+          <tr><td><code>channel-link-diffusion</code></td><td>Path loss and spreads of one link</td><td>Median KS distance 0.041</td><td></td></tr>
+          <tr><td><code>neural-radio-map</code></td><td>Coverage map from buildings</td><td>LOS RMSE 1.1 dB, NLOS 10.6 dB, 0.07 s per map</td><td>Ray tracer, 4 s per map</td></tr>
+          <tr><td><code>csi-compressor-80</code>, <code>-130</code>, <code>-234</code></td><td>CSI feedback</td><td>SGCS 0.777, 0.840, 0.882</td><td>eType II at the same payload 0.757, 0.831, 0.895</td></tr>
+          <tr><td><code>csi-predictor</code></td><td>CSI 5 ms ahead</td><td>+0.170 SGCS over the last report at 30 km/h</td><td>TR 38.843 companies +0.172</td></tr>
+          <tr><td><code>neural-receiver-qpsk</code>, <code>-16qam</code>, <code>-64qam</code></td><td>PDSCH receiver, 120 km/h, one DM-RS</td><td>BMD rate 0.897, 0.831, 0.764</td><td>LMMSE 0.827, 0.544, 0.461</td></tr>
+        </tbody>
+      </table></div>
+      <h2>Model cards</h2>
+      <p>The cards live in <code>propagon/data/model_cards.json</code>, written by <code>tools/build_model_cards.py</code>. It evaluates the two generative models in full at the carriers left out of their training (6, 30 and 70 GHz), and reads the results that the training tools stored for the others, which were measured on unseen cities, users or channels when they were trained. A card holds the task, inputs and outputs, training data, valid range, metrics with their reference method and test data, limits, intended uses, number of weights, file size, SHA-256 and licence. <code>card.markdown()</code> prints it.</p>
+      <h2>Checks you can rerun</h2>
+      <p>Each card stores a short check with fixed seeds: one unseen city for the radio map, 150 unseen users for each compressor, 40 users for the predictor, 8 slots for each receiver and 400 users or links for the generative models. <code>hub.verify(id)</code> checks the file hash and reruns the check. The result is deterministic, so on the same NumPy it matches the card exactly. The tolerance (0.002 for rates and SGCS, 0.02 for KS distances, 0.05 dB for the radio map) allows for other BLAS libraries. All ten checks take about 20 s, and the <a href="../../demos/#modelhub">model hub demo</a> runs them in your browser.</p>
+      <h2>Your own models</h2>
+<pre><code>hub.save_model("my_model.json", card, model.to_dict())   # card: a ModelCard or a dict
+model, card = hub.load_file("my_model.json")            # refuses a changed file
+hub.register("my_models/")                               # list a folder of model files in the hub
+model, card = hub.fetch("csi-predictor")                 # download from propagon.github.io/models/</code></pre>
+      <p>A model file is <code>{"format": "propagon-model", "card": ..., "payload": ...}</code>. The payload is the model's <code>to_dict()</code>, with a <code>kind</code> that names a Propagon class with <code>from_dict</code>, and the card's SHA-256 is the hash of the payload. <code>fetch</code> reads an index in the format of <a href="../../models/index.json">models/index.json</a> (<code>hub.index()</code> writes one), downloads into <code>~/.cache/propagon/models</code>, checks the SHA-256 and loads the model. Files already in the cache are not downloaded again.</p>
+      <h2>Limits</h2>
+      <ul>
+        <li>The cards report the models' accuracy against Propagon's own generator, ray tracer and link simulator, and against the 3GPP company results where those exist. None of the models is checked against measurements.</li>
+        <li>Each model is valid only in the range on its card: for example the radio map at 3.5 GHz on a 256 m square, the CSI models for the TR 38.843 urban macro layout with 32 ports.</li>
+      </ul>

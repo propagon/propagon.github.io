@@ -91,6 +91,7 @@ TUTORIALS = [
     ("v2-17", "core", "2.17", "Editable builders and consistency at both ends", ["examples/43_builders.py"], "builders", "demos/#builders"),
     ("v2-18", "core", "2.18", "Neural radio maps", ["examples/45_neural_radio_maps.py"], "neural-radio-maps", "demos/#neuralmap"),
     ("v2-24", "core", "2.24", "CSI compression and prediction", ["examples/46_csi_compression_prediction.py"], "csi-compression-prediction", "demos/#csiai"),
+    ("v3-0", "core", "3.0", "The model hub: every trained model with its card", ["examples/49_model_hub.py"], "model-hub", "demos/#modelhub"),
     ("v2-19", "core", "2.19", "Replay a drive, plot it and take it to MATLAB", ["examples/44_drive_plots_matlab.py"], "drives-plots-matlab", "demos/#replay"),
     ("v2-21", "core", "2.21", "Compare every channel model on one link", ["examples/47_every_channel_model.py"], "other-models", "demos/#allmodels"),
     ("v2-22", "core", "2.22", "Benchmarks for AI channel models", ["examples/48_benchmarks.py"], "benchmarks", "demos/#benchmark"),
