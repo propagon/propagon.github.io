@@ -27,6 +27,16 @@ TITLES = {"0.6.0": "Near field and XL-MIMO", "0.5.0": "Reconfigurable intelligen
           "0.2.0": "Indoor factory (InF)", "0.1.0": "TR 38.901 core: scenarios, clusters, drifting, calibration"}
 
 
+def bullets(text):
+    items = []
+    for line in text.splitlines():
+        if line.startswith("- "):
+            items.append(line[2:].strip())
+        elif line.startswith("  ") and items:
+            items[-1] += " " + line.strip()
+    return "<ul>" + "".join(f"<li>{md_inline(i)}</li>" for i in items) + "</ul>" if items else ""
+
+
 def changelog_html(path):
     text = Path(path).read_text(encoding="utf-8")
     out = []
@@ -34,16 +44,12 @@ def changelog_html(path):
         head, _, body = block.partition("\n")
         ver, _, title = head.partition(" - ")
         title = title or TITLES.get(ver.strip(), "")
-        items, cur = [], None
-        for line in body.splitlines():
-            if line.startswith("- "):
-                cur = line[2:].strip()
-                items.append(cur)
-            elif line.startswith("  ") and items:
-                items[-1] += " " + line.strip()
-        lis = "".join(f"<li>{md_inline(i)}</li>" for i in items)
+        # a release of several parts has a line like "Layer 2 (4.1):" before each of them
+        first, *parts = re.split(r"^(\S.*) \((\d+\.\d+)\):$", body, flags=re.M)
+        lists = bullets(first) + "".join(f"<p><b>v{n}</b> · {md_inline(name)}</p>{bullets(what)}"
+                                         for name, n, what in zip(parts[::3], parts[1::3], parts[2::3]))
         t = f" · {md_inline(title)}" if title else ""
-        out.append(f'      <details class="rel"><summary><b>v{ver.strip()}</b>{t}</summary><ul>{lis}</ul></details>')
+        out.append(f'      <details class="rel"><summary><b>v{ver.strip()}</b>{t}</summary>{lists}</details>')
     if len(out) > NEWEST:
         out.insert(NEWEST, f'      <details class="rel old"><summary>{len(out) - NEWEST} earlier releases</summary>')
         out.append("      </details>")
