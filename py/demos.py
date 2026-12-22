@@ -1867,7 +1867,7 @@ def neural_map(city_seed=7, tx_kind="rooftop", layout="random", compare=True, se
 
 
 def csi_ai(task="compression", n_ue=200, speed_kmh=30.0, seed=1):
-    """v2.22 CSI compression and prediction (TR 38.843): the enhanced Type II
+    """v2.24 CSI compression and prediction (TR 38.843): the enhanced Type II
     codebook against the bundled two-sided AI models (SGCS against payload), or
     the nearest historical CSI and a Wiener filter against the AI predictor,
     with the company results of the TR 38.843 workbooks."""
@@ -3003,3 +3003,21 @@ def learned_calibration(n_links=10, site="cnode-ustar-dd-b210", noise_floor=True
             itu=_f(C.reflection_loss_db(a, itu.relative_permittivity(fq), itu.conductivity(fq), fq), 2),
             inc=_f(inc[m], 1), loss=_f(loss[m], 2)))
     return out
+
+def model_hub(model_id="neural-radio-map"):
+    """v3.0 model hub: the card of one trained model, its file hash and its
+    check rerun in the browser, against the value on the card."""
+    import time
+    from propagon.ai import hub
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    c = hub.card(model_id)
+    hash_ok = hub.sha256(c.path()) == c.sha256
+    t1 = time.time()
+    v = hub.run_check(model_id, hub.SPECS[model_id].load(None))
+    t2 = time.time()
+    ok = bool(hash_ok and abs(v - c.check["value"]) <= c.check["tolerance"])
+    d = c.to_dict()
+    return dict(version=pg.__version__, card=d, hash_ok=bool(hash_ok), value=float(v), expected=c.check["value"],
+                ok=ok, ms_hash=round((t1 - t0) * 1e3), ms_check=round((t2 - t1) * 1e3),
+                all=[dict(id=x.id, name=x.name, task=x.task) for x in hub.models()])

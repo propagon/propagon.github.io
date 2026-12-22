@@ -23,6 +23,10 @@ models. See :mod:`propagon.ai.csi`.
 Module 6 (v2.23): learned calibration, model parameters and wall materials fitted to
 measurements by gradient descent or Hamiltonian Monte Carlo, with their
 uncertainty. See :mod:`propagon.ai.calibration` and :mod:`propagon.ai.bayes`.
+
+Model hub (v3.0): every trained model that ships with Propagon, each with a
+model card (training data, valid range, accuracy, limits, file hash) and a check
+that reproduces the card's value. See :mod:`propagon.ai.hub`.
 """
 from .bayes import LogNormal, Normal, Posterior, Problem, Uniform  # noqa: F401
 from .bayes import fit as fit_posterior  # noqa: F401
@@ -82,3 +86,4 @@ from .csi import (  # noqa: F401
     csi_models,
     etype2,
 )
+from . import hub  # noqa: F401,E402
