@@ -97,9 +97,18 @@
     **tracer_override
 )</div>
 <p>Trace (again) with the stored scene and settings, at any carrier, and store the result. Without sets, every stored pair is traced.</p>
+<h3 class="api-m" id="Scenario.set_object_velocities">set_object_velocities</h3>
+<div class="api-sig"><b>set_object_velocities</b>(velocities: dict)</div>
+<p>New velocities (m/s) of scene objects by name, for example <code>{"car": (0, 14, 0)}</code>. The paths stay and their Doppler shifts follow, as in a new trace. Changes this scenario and returns it.</p>
+<h3 class="api-m" id="Scenario.objects_at">objects_at</h3>
+<div class="api-sig"><b>objects_at</b>(points, tol: float = 0.005) -&gt; list[str]</div>
+<p>What lies at <code>points (N, 3)</code>, such as the points where a path meets the scene: the name of a scene object, the name of a building or <code>"building 3"</code> (its index), <code>"mesh"</code>, <code>"terrain"</code>, <code>"ground"</code>, or <code>""</code> for a point in the air. <code>tol</code> in metres.</p>
 <h3 class="api-m" id="Scenario.summary">summary</h3>
 <div class="api-sig"><b>summary</b>() -&gt; dict</div>
 
+<h3 class="api-m" id="Scenario.scene_stats">scene_stats</h3>
+<div class="api-sig"><b>scene_stats</b>() -&gt; dict</div>
+<p>Buildings of the scene in numbers: count, heights (m), footprint areas (m2), volume (m3), the share of the ground they cover inside their bounding box, and the relief of the terrain (m).</p>
 <h3 class="api-m" id="Scenario.array">array</h3>
 <div class="api-sig"><b>array</b>(name: str) -&gt; np.ndarray</div>
 
@@ -192,7 +201,7 @@
 <div class="api-obj">
 <h2 id="load" class="api-h"><span class="k">def</span>load</h2>
 <div class="api-sig"><b>load</b>(path, verify: bool = True) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L777">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L847">source</a></p>
 <p>Open a scenario file (arrays are read when first used), or a library scenario by name (2.14: downloaded once into the cache, see <a href="{{docs}}api/propagon.atlas.library/#search"><code>propagon.atlas.search</code></a>).</p>
 </div>
 <div class="api-obj">
@@ -212,7 +221,7 @@
     rx_chunk: int = 500,
     **tracer_kw
 ) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L787">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L857">source</a></p>
 <p>Trace a scene and package it as a <a href="#Scenario"><code>Scenario</code></a>.</p>
 <p><code>transmitters</code> / <code>receivers</code>: <code>{set name: positions (n, 3) or DeviceSet}</code>. <code>carriers</code>: one or more frequencies (Hz). <code>tracer</code>: a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> on <code>scene</code> or <code>None</code> to build one from <code>tracer_kw</code>. <code>pairs</code>: list of <code>(tx set, rx set)</code> to trace (default every transmitter set to every receiver set; add <code>("bs", "bs")</code> with the BS set also among the receivers for base-station to base-station paths). <code>max_paths</code> / <code>threshold_db</code> keep only the strongest paths per link (see <a href="#prune_paths"><code>prune_paths</code></a>; recorded in the manifest). Receivers are traced <code>rx_chunk</code> at a time to bound memory. <code>progress(i, n, text)</code> is called after each trace.</p>
 </div>
@@ -225,4 +234,4 @@
 <tr id="TRACER_KEYS"><td><code>TRACER_KEYS</code></td><td><code>('max_depth', 'los', 'reflection', 'diffraction', 'penetration', 'ground', 'n_rays', 'r...</code></td></tr>
 <tr id="PATH_FIELDS"><td><code>PATH_FIELDS</code></td><td><code>('a', 'delay', 'dod', 'doa', 'doppler', 'kind', 'order', 'interactions', 'points', 'fac...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 3.0.0 (ad0a8f5) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.0.0 (4071e65) by <code>tools/build_api.py</code>.</p>

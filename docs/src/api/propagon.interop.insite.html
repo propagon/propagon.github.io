@@ -1,0 +1,45 @@
+<p class="crumb-mod"><code>from propagon.interop import insite</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/interop/insite.py">propagon/interop/insite.py</a></p>
+<p>Wireless InSite: scene files and path results in and out (3.2).</p>
+<p class="api-sec">Read</p>
+<ul><li>Path results <code>&lt;project&gt;.paths.t&lt;tx point&gt;_&lt;tx set&gt;.r&lt;rx set&gt;.p2m</code>: one block per receiver with received power (dBm), phase (degrees, from release 3.3), time of arrival (s), arrival and departure angles (zenith and azimuth, both pointing away from the antenna) and the interaction points. Interactions: <code>R</code> reflection, <code>D</code> diffraction, <code>DS</code> diffuse scattering, <code>T</code> transmission, <code>F</code> and <code>X</code> foliage.</li><li>Receiver positions of receivers without paths from <code>&lt;project&gt;.pl.*.p2m</code>.</li><li>Carrier, transmit power and transmitter and receiver sets from the study-area <code>.xml</code> or, without it, the <code>.setup</code> and <code>.txrx</code> files.</li><li>Scenes: <code>.city</code>, <code>.ter</code>, <code>.flp</code>, <code>.object</code> and <code>.obj</code> keyword files with their materials (permittivity, conductivity and thickness as written in the file, perfect conductors) and exact faces. Foliage (<code>.veg</code>) is skipped and listed in <code>import_report</code>.</li></ul>
+<p>A <code>.p2m</code> file holds one complex gain per path, for the antennas of that run. It is taken as the gain between vertical isotropic antennas, and transmit power is removed. Delays in the file have five or six digits, too few for the carrier phase, so they are recomputed from the interaction points when both agree.</p>
+<p class="api-sec">Write</p>
+<p><a href="#save_insite"><code>save_insite</code></a> writes the scene as <code>.city</code> and <code>.ter</code>, the devices as <code>.txrx</code> and the paths as <code>.p2m</code> with the layout above.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#load_insite_scene"><code>load_insite_scene</code></a></td><td>The scene of a Wireless InSite project: every .city, .ter, .flp, .object and .obj keyword file of a folder, or one such file.</td></tr>
+<tr><td><a href="#load_insite"><code>load_insite</code></a></td><td>A Wireless InSite project folder as a scenario.</td></tr>
+<tr><td><a href="#save_insite"><code>save_insite</code></a></td><td>Write a scenario as Wireless InSite files: &lt;name&gt;.city (buildings, meshes and objects) and &lt;name&gt;.ter (ground) with the material constants at the carrier, &lt;name&gt;.txrx with the devices as point sets, and one .paths and …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="load_insite_scene" class="api-h"><span class="k">def</span>load_insite_scene</h2>
+<div class="api-sig"><b>load_insite_scene</b>(source, ground: str = 'auto')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/insite.py#L153">source</a></p>
+<p>The scene of a Wireless InSite project: every <code>.city</code>, <code>.ter</code>, <code>.flp</code>, <code>.object</code> and <code>.obj</code> keyword file of a folder, or one such file.</p>
+<p>Faces and material constants are kept as written. <code>ground</code> works as in <a href="{{docs}}api/propagon.sceneio/#load_scene"><code>propagon.load_scene</code></a>: with <code>"auto"</code> a flat terrain becomes the ground plane. <code>scene.import_report</code> lists the materials with their scattering settings and everything that was skipped.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_insite" class="api-h"><span class="k">def</span>load_insite</h2>
+<div class="api-sig"><b>load_insite</b>(
+    folder,
+    fc: float | None = None,
+    scene=None,
+    name: str | None = None,
+    tx_power_dbm: float | None = None,
+    phase: str = 'auto',
+    ground: str = 'auto'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/insite.py#L332">source</a></p>
+<p>A Wireless InSite project folder as a scenario.</p>
+<p><code>folder</code> holds the project files; the <code>.p2m</code> results may be in it or in study-area folders below it. <code>fc</code> (Hz) and <code>tx_power_dbm</code> replace the values of the <code>.xml</code> or <code>.setup</code> and <code>.txrx</code> files, and are needed when those are missing. <code>scene</code>: <code>None</code> reads the project's geometry files if there are any, <code>False</code> leaves the scene out, or give a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a>.</p>
+<p><code>phase</code>: <code>"total"</code> when the phases of the file include the propagation phase <code>-2 pi fc tau</code>, <code>"path"</code> when they do not, <code>"auto"</code> decides from the line-of-sight paths (<code>"total"</code> if there are too few). What was decided is in <code>scenario.meta["import_report"]</code>.</p>
+<p>Each transmitter set becomes a set <code>tx&lt;number&gt;</code>, each receiver set <code>rx&lt;number&gt;</code>. Receivers whose position no file gives are left out.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_insite" class="api-h"><span class="k">def</span>save_insite</h2>
+<div class="api-sig"><b>save_insite</b>(scenario, folder, fc: float | None = None, power_dbm: float = 0.0) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/insite.py#L555">source</a></p>
+<p>Write a scenario as Wireless InSite files: <code>&lt;name&gt;.city</code> (buildings, meshes and objects) and <code>&lt;name&gt;.ter</code> (ground) with the material constants at the carrier, <code>&lt;name&gt;.txrx</code> with the devices as point sets, and one <code>.paths</code> and <code>.pl</code> result file per transmitter and receiver set.</p>
+<p><code>fc</code> picks the carrier when the scenario has several. The files hold the vertical to vertical gain of each path. The number of walls a path passes through is not written (Propagon does not store where it crosses them).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.0.0 (4071e65) by <code>tools/build_api.py</code>.</p>

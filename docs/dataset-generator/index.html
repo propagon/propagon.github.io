@@ -24,7 +24,7 @@
   <a class="logo" href="../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Atlas docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -32,12 +32,12 @@
 <div class="here-menu" id="here-menu" hidden></div>
 </header>
 <main class="page dpage" data-docs-base="../">
-<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Atlas menu</button><span class="dbar-t">Dataset generator</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.22.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
-<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dver">Propagon v4.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
 <div class="dgroup dextra"><a href="../../atlas/">Browse the 100 cities</a></div>
@@ -47,6 +47,8 @@
 <a href="../dataset-tools/">Dataset tools</a>
 <a href="../city-pipeline/">City pipeline</a>
 <a href="../scenario-library/">Library 1: 100 cities</a>
+<a href="../multimodal/">Camera, LiDAR and traffic</a>
+<a href="../scenario-coverage/">Scenario coverage</a>
 </div>
 </aside>
 <article class="doc">
@@ -67,7 +69,8 @@ carrier = 28e9            # one of the stored carriers
 tx_index = [0]            # or "all"
 rx_index = "all"          # or a list, or {start = 0, stop = 1000, step = 2}
 
-[tx_array]                # propagon.AntennaArray keywords, or kind = "3gpp-mmw" for arrayant.generate
+[tx_array]                # propagon.AntennaArray keywords, or kind = "3gpp-mmw" for arrayant.generate,
+                          # or file = "antenna.xml" for a measured pattern (QDANT file, from 4.0)
 rows = 4
 cols = 8
 polarization = "X"
@@ -94,7 +97,7 @@ max_order = 2
 kinds = ["LOS", "reflection", "diffraction"]</code></pre>
 <ul>
   <li><strong>Exact.</strong> Every path gets the antenna field patterns, the array phases of both ends, the 2 by 2 polarization matrix and its carrier phase, exactly as <code>Paths.to_channel</code> does. A generated channel equals the channel of a fresh trace to about one part in a hundred million (<code>tests/test_atlas.py</code>).</li>
-  <li><strong>Any array.</strong> Uniform planar arrays with any element pattern and polarization from <a href="../antennas/">Antennas</a>, any array from the <a href="../antenna-toolbox/">antenna toolbox</a>, sub-array ports with electrical tilt, and a different orientation per base station or per user.</li>
+  <li><strong>Any array.</strong> Uniform planar arrays with any element pattern and polarization from <a href="../antennas/">Antennas</a>, any array from the <a href="../antenna-toolbox/">antenna toolbox</a>, sub-array ports with electrical tilt, and a different orientation per base station or per user. From 4.0 also a measured pattern from a QDANT file, or your own array: <code>atlas.generate(sc, params, tx_array={"array": my_array, "orientation": [0, 10, 0]})</code>.</li>
   <li><strong>Outputs.</strong> <code>"ofdm"</code> gives the frequency response on the chosen subcarriers. <code>"cir"</code> gives a band-limited tapped delay line at the system bandwidth. <code>"paths"</code> keeps only the per-link summaries and paths.</li>
   <li><strong>Fast.</strong> Paths of many links are computed together, in chunks that bound memory.</li>
 </ul>

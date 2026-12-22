@@ -14,7 +14,7 @@ channels, bit for bit.
     tx_index = [0]         # transmitters to use ("all" for every one)
     rx_index = "all"       # receivers: "all", a list, or {"start": 0, "stop": 1000, "step": 2}
 
-    [tx_array]             # propagon.AntennaArray keywords (or kind = "3gpp-mmw" etc. for arrayant.generate)
+    [tx_array]             # propagon.AntennaArray keywords
     rows = 4
     cols = 8
     polarization = "X"
@@ -35,6 +35,14 @@ channels, bit for bit.
     kind = "ofdm"          # "ofdm" (H per subcarrier), "cir" (band-limited taps) or "paths"
     taps = 32              # for "cir"
     dtype = "complex64"
+
+Instead of ``AntennaArray`` keywords, an array table can hold
+
+* ``kind = "3gpp-mmw"`` (or ``"dipole"``, ``"patch"``, ...) with the keywords of that
+  array of :mod:`propagon.arrayant`;
+* ``file = "antenna.xml"``: a measured or simulated array in a QDANT file (``number``
+  picks one of several in the file, from 0);
+* in Python, ``array = ...`` with any array object, or the object in place of the table.
 
 ``H`` has the shape ``(n_tx, n_rx, n_rx_ports, n_tx_ports, n_subcarriers)``.
 The channel of every path is exactly the one of
@@ -64,13 +72,21 @@ DEFAULTS = {
 
 
 def merge_section(p: dict, sec: str, vals):
-    """Update section ``sec`` of the parameters ``p``. An array given by its ``kind``
-    replaces the previous one, except for its orientation."""
+    """Update section ``sec`` of the parameters ``p``. An array given by its ``kind``,
+    ``file`` or ``array`` replaces the previous one, except for its orientation."""
+    if sec in ("tx_array", "rx_array"):
+        if hasattr(vals, "field_gcs"):
+            vals = {"array": vals}
+        if isinstance(vals, dict) and any(vals.get(k) is not None for k in ("kind", "file", "array")):
+            p[sec] = {"orientation": p.get(sec, {}).get("orientation", "stored")}
     if not isinstance(vals, dict):
         raise ValueError(f"parameter section {sec!r} must be a table")
-    if sec in ("tx_array", "rx_array") and vals.get("kind") is not None:
-        p[sec] = {"orientation": p.get(sec, {}).get("orientation", "stored")}
     p.setdefault(sec, {}).update(vals)
+
+
+def copy_params(p: dict) -> dict:
+    """An independent copy of the parameters (array objects are shared)."""
+    return {sec: {k: v if k == "array" else copy.deepcopy(v) for k, v in vals.items()} for sec, vals in p.items()}
 
 
 def read_params(params=None, **overrides) -> dict:
@@ -89,12 +105,20 @@ def read_params(params=None, **overrides) -> dict:
 
 def make_array(spec: dict, fc: float):
     """An antenna array from a parameter table (``orientation`` is ignored here)."""
+    from .. import arrayant
     from ..antenna import AntennaArray
-    s = {k: v for k, v in spec.items() if k != "orientation"}
+    s = {k: v for k, v in spec.items() if k != "orientation" and not (k in ("kind", "file", "array") and v is None)}
+    if "array" in s:
+        if not hasattr(s["array"], "field_gcs"):
+            raise ValueError("this dataset was made with an antenna array object, which its file does not hold: "
+                             "pass the array again, ds.with_params(tx_array=...)")
+        return s["array"].with_fc(fc)
+    if "file" in s:
+        arrays, _ = arrayant.read_qdant(s["file"])
+        return arrays[int(s.get("number", 0))].with_fc(fc)
     if "kind" in s:
-        from ..arrayant import generate
         s.setdefault("fc", fc)
-        return generate(s.pop("kind"), **s).with_fc(fc)
+        return arrayant.generate(s.pop("kind"), **s).with_fc(fc)
     if "spacing" in s:
         sp = s.pop("spacing")
         s.setdefault("v_spacing", sp)
@@ -241,8 +265,10 @@ def generate(scenario, params=None, max_elements: int = 20_000_000, **overrides)
     link_of_row = link_of_row[keep]
     counts = np.bincount(link_of_row, minlength=len(lo))
     sub["offsets"] = np.r_[0, np.cumsum(counts)].astype(np.intp)
-    return Dataset._from_selection(scenario.name, scenario.meta.get("sha256"), p, tx_set, rx_set, fc,
-                                   ti, ri, tx, rx, sub, max_elements=max_elements)
+    ds = Dataset._from_selection(scenario.name, scenario.meta.get("sha256"), p, tx_set, rx_set, fc,
+                                 ti, ri, tx, rx, sub, max_elements=max_elements)
+    ds.origin = scenario.meta.get("origin")
+    return ds
 
 
 def compute_channels(ds, max_elements: int = 20_000_000):

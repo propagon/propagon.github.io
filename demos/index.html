@@ -23,7 +23,7 @@
   <a class="logo" href="../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../#progress" data-nav="project">Project</a>
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../releases/" data-nav="releases">Releases</a><a href="../docs/contributing/" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Demos</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -541,6 +541,34 @@
     <p class="tick" style="margin-top:10px">Docs: <a href="../docs/scenario-families/" style="text-decoration:underline">more scenario families</a>, <a href="../parity/" style="text-decoration:underline">QuaDRiGa parity checklist</a>.</p>
   </section>
 
+  <section class="demo" id="multimodal" data-name="Camera, LiDAR and traffic">
+    <div class="demo-head"><div><span class="cap">Release · v3.1 · every scenario, every modality</span><h2 style="margin-top:8px">Traffic, camera, LiDAR and channels of the same moment</h2>
+      <p>Cars, buses, trucks and people move through a small city. At the moment you choose, a camera takes a picture, a LiDAR sweeps the street, and the ray tracer finds the channel from a roadside unit to every road user, all in the same 3D scene.
+      <ul>
+        <li><b>Traffic:</b> vehicles follow the intelligent driver model and stop at signals and crosswalks; people walk with the social force model. Ten cars leaving a queue stay within 0.1 mm of the SUMO traffic simulator over a minute.</li>
+        <li><b>Real streets:</b> lanes, one-way streets and speeds come from OpenStreetMap. Choose West Oakland to see it on a real map.</li>
+        <li><b>Sensors:</b> pictures with depth and a label on every pixel, and LiDAR points with a label each, from a mast, from a car or from a drone.</li>
+        <li><b>Channels at 28 GHz:</b> each link knows if it is in line of sight, behind a building or behind another road user, and which beam is best.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Streets<select id="mm-place"><option value="grid" selected>small city</option><option value="oakland">West Oakland (real map)</option></select></label>
+      <label>Sensors on<select id="mm-s"><option value="rsu" selected>roadside unit</option><option value="car">a car</option><option value="drone">a drone at 50 m</option></select></label>
+      <label>Camera shows<select id="mm-pic"><option value="rgb" selected>picture</option><option value="labels">labels</option><option value="depth">depth</option></select></label>
+      <label>Vehicles<input id="mm-v" type="number" value="24" min="0" max="50" step="1"></label>
+      <label>People<input id="mm-p" type="number" value="16" min="0" max="50" step="1"></label>
+      <label>Moment (s)<input id="mm-t" type="number" value="0" min="0" max="10" step="0.5"></label>
+      <label>Air<select id="mm-f"><option value="0" selected>clear</option><option value="0.03">fog</option></select></label>
+      <button class="btn" type="button" id="mm-run">Run</button>
+    </div>
+    <div class="kpis" id="mm-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>What the camera sees</h4><img id="mm-img" alt="Image of the simulated camera" style="width:100%;border-radius:6px;display:block"></div>
+      <div class="card"><h4>From above: LiDAR points and the state of every link</h4><div id="mm-c1"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h4>Path gain from the roadside unit to every road user at 28 GHz</h4><div id="mm-c2"></div></div>
+    <p class="tick" style="margin-top:10px">Real map: &copy; OpenStreetMap contributors (ODbL). LiDAR reflectivities are assumed values. Docs: <a href="../docs/multimodal/" style="text-decoration:underline">camera, LiDAR and traffic</a>, <a href="../docs/scenario-coverage/" style="text-decoration:underline">scenario coverage</a>.</p>
+  </section>
+
   <section class="demo" id="images" data-name="Images and fast maps">
     <div class="demo-head"><div><span class="cap">Release · v2.13.1 · the last Sionna RT gaps</span><h2 style="margin-top:8px">Pictures, fast maps and perfect absorbers</h2>
       <p>Version 2.13.1 closes the four places where NVIDIA Sionna RT was still ahead of Propagon.
@@ -565,6 +593,57 @@
       <div class="card"><h4>Shoot-and-bounce radio map at 1.5 m, received power from a 46 dBm transmitter</h4><div id="im-c1"></div></div>
     </div>
     <p class="tick" style="margin-top:10px">Docs: <a href="../docs/images-and-fast-maps/" style="text-decoration:underline">images, fast maps and absorbers</a>, <a href="../docs/sionna-parity/" style="text-decoration:underline">Sionna parity checklist</a>.</p>
+  </section>
+
+  <section class="demo" id="bridges" data-name="Other link simulators">
+    <div class="demo-head"><div><span class="cap">Release · v3.3 · link simulators</span><h2 style="margin-top:8px">One channel, handed to Sionna, NeoRadium and the 5G Toolbox</h2>
+      <p>Propagon channels plug into the link simulators people already use. Pick a channel and a tool: the demo shows the arrays that tool receives, the frequency response computed from them, and the custom delay profile for MATLAB's <code>nrCDLChannel</code>.
+      <ul>
+        <li><b>Sionna 2.2.1, run with these arrays:</b> its OFDM channel equals Propagon's to rounding error.</li>
+        <li><b>NeoRadium 0.5.3, run with the bridge:</b> the channel matrix agrees within 0.5 % with its default channel filter.</li>
+        <li><b>MATLAB R2026b with the 5G Toolbox:</b> CDL and TDL profiles from Propagon give the same path gains as the toolbox's own to rounding error, for the same seed.</li>
+      </ul>The other tools do not run in your browser. This page shows what Propagon hands to them.</p></div></div>
+    <div class="controls">
+      <label>Channel<select id="br-s"><option value="city" selected>ray-traced city</option><option value="umi">3GPP urban micro</option></select></label>
+      <label>User (or random draw)<select id="br-u"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+      <label>Base station antennas<select id="br-n"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+      <label>Tool<select id="br-t"><option value="sionna" selected>Sionna PHY</option><option value="neoradium">NeoRadium</option><option value="matlab">MATLAB 5G Toolbox</option></select></label>
+      <button class="btn" type="button" id="br-run">Run</button>
+    </div>
+    <div class="kpis" id="br-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Paths of the channel</h4><div id="br-c1"></div></div>
+      <div class="card"><h4>Frequency response, first antenna pair</h4><div id="br-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Arrays the tool receives</h4><pre id="br-c3" style="overflow:auto">Press Run.</pre></div>
+      <div class="card"><h4>Custom CDL profile (first 12 clusters)</h4><pre id="br-c4" style="max-height:320px;overflow:auto">Press Run.</pre></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/link-tools/" style="text-decoration:underline">Propagon channels in other link simulators</a>. NeoRadium is an InterDigital product.</p>
+  </section>
+
+  <section class="demo" id="interop" data-name="Other ray tracers">
+    <div class="demo-head"><div><span class="cap">Release · v3.2 · other ray tracers</span><h2 style="margin-top:8px">Bring in results from another ray tracer, and check them</h2>
+      <p>Propagon reads and writes the scenes and paths of Sionna RT, Wireless InSite, Aerial Omniverse Digital Twin and MATLAB. Your browser traces a small city to five users, writes the result in the format you pick, reads the files back, and traces the imported city again to see whether it gives the same channel.
+      <ul>
+        <li><b>Nothing lost in the file:</b> every path keeps its delay, directions, gain, phase and interaction points.</li>
+        <li><b>The check that finds a wrong scene:</b> choose metal walls or take a building away before the second trace. The paths no longer agree, and the numbers show where.</li>
+        <li><b>With the real Sionna RT 2.2.1:</b> Propagon found all 318 of its line-of-sight and reflected paths in two scenes again, at most 0.023 dB apart.</li>
+      </ul>With MATLAB's own ray tracer, 95 of 96 paths of a city agree. InSite and AODT files are checked by round trips and against their documentation, not with the tools themselves. The AODT and MATLAB converters need libraries this page does not load; they work in Python.</p></div></div>
+    <div class="controls">
+      <label>File format<select id="io-f"><option value="insite" selected>Wireless InSite</option><option value="sionna">Sionna RT</option></select></label>
+      <label>Carrier<select id="io-g"><option value="3.5" selected>3.5 GHz</option><option value="28">28 GHz</option></select></label>
+      <label>Interactions<select id="io-d"><option value="1">1</option><option value="2" selected>2</option></select></label>
+      <label>City for the second trace<select id="io-x"><option value="none" selected>as imported</option><option value="metal">walls made of metal</option><option value="missing">middle building missing</option></select></label>
+      <button class="btn" type="button" id="io-run">Run</button>
+    </div>
+    <div class="kpis" id="io-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Every path: from the file, and traced again</h4><div id="io-c1"></div></div>
+      <div class="card"><h4>Total gain of each user</h4><div id="io-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h4 id="io-t">What is in the file</h4><pre id="io-c3" style="max-height:320px;overflow:auto">Press Run.</pre></div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/ray-tracer-files/" style="text-decoration:underline">import and export of ray-tracing results</a>, <a href="../docs/scenario-files/" style="text-decoration:underline">scenario files</a>. Product names belong to their owners; Propagon is independent of them.</p>
   </section>
 
   <section class="demo" id="atlas" data-name="Scenario library (Atlas)">
@@ -1058,6 +1137,8 @@
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h4 id="cs-t1">SGCS against payload</h4><div id="cs-c1"></div></div>
       <div class="card"><h4 id="cs-t2">SGCS of each user (CDF)</h4><div id="cs-c2"></div></div>
+    </div>
+  </section>
 
   <section class="demo" id="benchmark" data-name="AI benchmarks">
     <div class="demo-head"><div><span class="cap">Module · v2.22 · Benchmarks</span><h2 style="margin-top:8px">Which method is really better?</h2>
@@ -1106,6 +1187,24 @@
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h4>Glass wall: permittivity before and after the measurements</h4><div id="lc-c3"></div></div>
       <div class="card"><h4>Glass wall: reflection loss, fit and measurements</h4><div id="lc-c4"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="modelhub" data-name="Model hub">
+    <div class="demo-head"><div><span class="cap">Module · v3.0 · Model hub</span><h2 style="margin-top:8px">Every trained model, with a card you can check</h2>
+      <p>Propagon 3.0 puts all its trained models in one hub: the generative channel models, the neural radio map, the CSI compressors and predictor, and the neural receivers. Each one comes with a model card that says what it was trained on, where it is valid, how accurate it is next to the classical method, and where it fails.
+      <ul>
+        <li><b>Check it yourself:</b> every card stores a short test with fixed seeds. Pick a model and press Run: your browser checks the weight file against the card's SHA-256 and reruns the test. The two values should match.</li>
+        <li><b>Download:</b> all models and their cards are on the <a href="../models/">model hub page</a>, and <code>hub.fetch</code> downloads them from there.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Model<select id="mh-id"><option value="channel-statistics-diffusion">Channel statistics diffusion model</option><option value="channel-link-diffusion">Link statistics diffusion model</option><option value="neural-radio-map" selected>Neural radio map</option><option value="csi-compressor-80">CSI compressor, 80 bits</option><option value="csi-compressor-129">CSI compressor, 129 bits</option><option value="csi-compressor-234">CSI compressor, 234 bits</option><option value="csi-predictor">CSI predictor</option><option value="neural-receiver-qpsk">Neural receiver, QPSK</option><option value="neural-receiver-16qam">Neural receiver, 16QAM</option><option value="neural-receiver-64qam">Neural receiver, 64QAM</option></select></label>
+      <button class="btn" type="button" id="mh-run">Run</button>
+    </div>
+    <div class="kpis" id="mh-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="mh-t1">Accuracy on unseen data, next to the reference</h4><div id="mh-c1"></div></div>
+      <div class="card"><h4>Model card</h4><div id="mh-card" class="mh-card"></div></div>
     </div>
   </section>
 
@@ -1352,6 +1451,35 @@
       <div class="card"><h4>Delay spread CDF</h4><div id="ca-c3"></div></div>
       <div class="card"><h4>Azimuth spread of arrival CDF</h4><div id="ca-c4"></div></div>
     </div>
+  </section>
+  <section class="demo" id="crosstool" data-name="Four tools, one scenario">
+    <div class="demo-head"><div><span class="cap">Release · v4.0 · cross-tool validation</span><h2 style="margin-top:8px">Repeat the four-tool test in your browser</h2>
+      <p>On GitHub, one city scenario runs through Propagon Link, Sionna, the MATLAB 5G Toolbox and NeoRadium, with the same data and the same noise. Here your browser repeats Propagon's part: it traces the city, sends the data, decodes it and compares every block with the published run.
+      <ul>
+        <li><b>One square is one block of data.</b> Each row is a user, each column one of its 12 blocks. The first ten users see the base station.</li>
+        <li><b>Sionna and MATLAB:</b> with their kind of decoder, every square should match yours.</li>
+        <li><b>NeoRadium:</b> pick its min-sum decoder. With 16QAM nearly every square matches. With QPSK and 64QAM it sends slightly different bits, so it loses other blocks, but about as many. The <a href="../docs/cross-tool-validation/#differences" style="text-decoration:underline">docs explain why</a>.</li>
+      </ul>The other three tools do not run in your browser. Their results come from the published run.</p></div></div>
+    <div class="controls">
+      <label>Link<select id="xt-l"><option value="0" selected>QPSK, 1 layer</option><option value="1">16QAM, 2 layers</option><option value="2">64QAM, 1 layer</option></select></label>
+      <label>SNR per antenna (dB)<select id="xt-s"><option>-6</option><option>-5.5</option><option>-5</option><option selected>-4.5</option><option>-4</option><option>-3.5</option><option>-3</option></select></label>
+      <label>Decoder in your browser<select id="xt-d"><option value="okfl" selected>Flooding, as in Sionna and MATLAB</option><option value="okms">Min-sum, as in NeoRadium</option><option value="ok">Layered, Propagon's default</option></select></label>
+      <label>Blocks to send<select id="xt-n"><option value="4">80</option><option value="8">160</option><option value="12" selected>240</option></select></label>
+      <button class="btn" type="button" id="xt-run">Run</button>
+    </div>
+    <div class="kpis" id="xt-kpi"></div>
+    <div class="legend" id="xt-lg"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px;margin-top:12px">
+      <div class="card"><h4>Your browser</h4><div id="xt-c1"></div></div>
+      <div class="card"><h4>Sionna</h4><div id="xt-c2"></div></div>
+      <div class="card"><h4>MATLAB</h4><div id="xt-c3"></div></div>
+      <div class="card"><h4>NeoRadium</h4><div id="xt-c4"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:20px">
+      <div class="card"><h4>Block error rate: published curves and your result</h4><div id="xt-c5"></div></div>
+      <div class="card"><h4>Tool by tool</h4><div class="xt-tb" id="xt-tb"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/cross-tool-validation/" style="text-decoration:underline">Cross-tool validation</a>, with all results, the scripts and what the test leaves out.</p>
   </section>
 </div>
 </main>

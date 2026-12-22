@@ -13,24 +13,23 @@
     { k: 'home', label: 'Home', href: '#top' },
     { k: 'overview', label: 'Overview', href: 'overview/' },
     { k: 'tech', label: 'Technology', href: '#thz' },
-    { k: 'progress', label: 'Progress', href: '#progress' },
-    { k: 'next', label: 'Roadmap', href: '#next' },
     { k: 'docs', label: 'Docs', href: 'docs/' },
     { k: 'api', label: 'API', href: 'docs/api/' },
     { k: 'atlas', label: 'Atlas', href: 'atlas/' },
     { k: 'demos', label: 'Demos', href: 'demos/' },
-    { k: 'pubs', label: 'Publications', href: '#cite' },
+    { k: 'releases', label: 'Releases', href: 'releases/' },
   ];
   const url = it => it.href.startsWith('#') ? (onHome ? it.href : base + (it.k === 'home' ? '' : it.href)) : base + it.href;
   // Other places: their label and the swipe stop they sit at.
   const extra = {
-    join: { label: 'Get started', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' },
+    parity: { label: 'Parity', at: 'releases' }, models: { label: 'Model hub', at: 'demos' },
     app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' }, system: { label: 'Propagon System', at: 'demos' },
     stack: { label: 'Network stack', at: 'demos' },
-    forum: { label: 'Forum', at: 'pubs' }, atlasdocs: { label: 'Atlas docs', at: 'atlas' },
+    forum: { label: 'Forum', at: 'releases' }, atlasdocs: { label: 'Atlas docs', at: 'atlas' },
   };
-  // The top-bar menu each swipe stop belongs to, where the names differ.
-  const menuOf = { tech: 'project', progress: 'project', next: 'project', pubs: 'project' };
+  // The top-bar menu of a page: its own name or its swipe stop, except for these.
+  const menuOf = { tech: 'project', parity: 'project', forum: 'project' };
+  const menuKey = k => menuOf[k] || (extra[k] ? extra[k].at : k);
   const links = [...header.querySelectorAll('.links a[data-nav]')];
   const btn = header.querySelector('.here-btn');
   const title = header.querySelector('.here-t');
@@ -50,7 +49,7 @@
     cur = k; curSub = s;
     const ex = extra[k];
     const navKey = ex ? ex.at : k;
-    markMenu(menuOf[navKey] || navKey);
+    markMenu(menuKey(k));
     if (lbl) lbl.textContent = ex ? ex.label : (items.find(i => i.k === k) || items[0]).label;
     if (sub) sub.textContent = s;
     if (dots) [...dots.children].forEach((d, i) => d.classList.toggle('on', items[i].k === navKey));
@@ -63,7 +62,7 @@
 
   // Scroll spy
   const homeSecs = onHome ? [...document.querySelectorAll('main [data-nav]')] : [];
-  const subSecs = onHome ? [] : [...document.querySelectorAll('main section.demo[id], main .doc h2[id]')];
+  const subSecs = onHome ? [] : [...document.querySelectorAll('main section.demo[id], main .doc h2[id], main [data-sec]')];
   let hold = 0;
   const spy = () => {
     header.classList.toggle('solid', scrollY > 8);
@@ -78,7 +77,7 @@
       let s = '';
       for (const el of subSecs) if (el.getBoundingClientRect().top <= probe) {
         const h = el.matches('h2') ? el : el.querySelector('h2');
-        s = h ? h.textContent.trim() : '';
+        s = el.dataset.sec || (h ? h.textContent.trim() : '');
       }
       set(page, s);
     }
@@ -158,7 +157,7 @@
   const item = l => `<a href="${esc(to(l.href))}"${l.more ? ' class="more"' : ''}>${l.code ? `<code>${esc(l.label)}</code>` : esc(l.label)}${l.href.startsWith('http') ? ' ↗' : ''}${l.note ? `<small>${esc(l.note)}</small>` : ''}</a>`;
   const build = data => {
     if (menu) {
-      const now = menuOf[extra[cur] ? extra[cur].at : cur] || (extra[cur] ? extra[cur].at : cur);
+      const now = menuKey(cur);
       menu.innerHTML = `<a class="mhome" href="${onHome ? '#top' : base}">Home</a>` + data.map(m => !m.columns.length ? `<a class="mhome" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''} href="${esc(to(m.href))}">${esc(m.label)}</a>` :
         `<details name="site-menu" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''}><summary>${esc(m.label)}</summary>${m.home ? `<a class="mall" href="${esc(to(m.href))}">${esc(m.home)}</a>` : ''}` +
         m.columns.map(c => `<p>${esc(c.title)}</p><div>${c.links.map(item).join('')}</div>`).join('') +
@@ -235,7 +234,7 @@
   const header = document.querySelector('header.site');
   if (!header || document.querySelector('script[data-site-search]')) return;
   const s = document.createElement('script');
-  s.src = (header.dataset.base || '') + 'assets/search.js?v=2';
+  s.src = (header.dataset.base || '') + 'assets/search.js?v=3';
   s.dataset.siteSearch = '';
   document.head.appendChild(s);
 })();

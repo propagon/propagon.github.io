@@ -6,7 +6,8 @@ Reads every .html file in the repository (and the URLs in assets/search.json), r
 relative href and src, and reports links to files that do not exist and to #anchors that no
 element on the target page has. Anchors that a page turns into a redirect with JavaScript (the
 old one-page docs anchors on docs/, the old guide anchors on link/ and system/) count as present:
-such pages list them in a JSON map after "const m=" or in data-redirects="...".
+such pages list them in a JSON map after "const m=" or in data-redirects="...", whose targets
+are checked like links.
 Returns the number of broken links (0 means all good).
 """
 import html
@@ -62,8 +63,10 @@ def main():
     for f in files:
         s = f.read_text(errors="replace")
         s = re.sub(r"<(script|pre|code)\b.*?</\1>", " ", s, flags=re.S)   # URLs built by code are not links
-        for m in re.finditer(r'\b(?:href|src)="([^"]*)"', s):
-            url = html.unescape(m.group(1))
+        urls = [html.unescape(u) for u in re.findall(r'\b(?:href|src)="([^"]*)"', s)]
+        for m in re.finditer(r'data-redirects="([^"]+)"', s):              # where the old anchors lead
+            urls += json.loads(html.unescape(m.group(1))).values()
+        for url in urls:
             t = target(f, url)
             if t is None:
                 continue

@@ -1,0 +1,114 @@
+<p class="crumb-mod"><code>from propagon.multimodal import catalog</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py">propagon/multimodal/catalog.py</a></p>
+<p>One dataset for every scenario of every channel model (3.1).</p>
+<pre><code class="language-python">&gt;&gt;&gt; for e in mm.scenario_catalog():           # the coverage table
+...     print(e.id, e.source, e.modalities)
+&gt;&gt;&gt; d = mm.make_dataset("38.901/UMa", n=100, seed=1)      # a propagon.ai Dataset
+&gt;&gt;&gt; s = mm.make_dataset("vision/crossing", seed=1)        # a multimodal Sequence</code></pre>
+<p>Datasets of stochastic models have one row per link: channel matrices over frequency <code>H (n, F, rx, tx)</code>, the strongest <code>delay</code> and <code>power</code> of its paths, positions, <code>los</code>, <code>loss_db</code> and <code>delay_spread</code>. Scenarios of <code>propagon.SCENARIOS</code> and bundled parameter families without an entry of their own are added by themselves, so the table grows with the models.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CatalogEntry"><code>CatalogEntry</code></a></td><td>class · One scenario: id, what it is (title), the document it comes from (source), the kind of model ("stochastic", "link-level", "measurement-based", "sensing", "ray-traced"), the data it gives (modalities) and its default …</td></tr>
+<tr><td><a href="#multimodal_preset"><code>multimodal_preset</code></a></td><td>A generated street scene with traffic, sensors and channels, as a Sequence.</td></tr>
+<tr><td><a href="#city_sequence"><code>city_sequence</code></a></td><td>Traffic, sensors and channels in a map-based scenario: a file or library name of atlas ("chicago-loop"), or an open Scenario.</td></tr>
+<tr><td><a href="#scenario_catalog"><code>scenario_catalog</code></a></td><td>Every scenario Propagon has a dataset for, as CatalogEntry.</td></tr>
+<tr><td><a href="#catalog_entry"><code>catalog_entry</code></a></td><td>The entry with this id (or the only one that ends with it).</td></tr>
+<tr><td><a href="#make_dataset"><code>make_dataset</code></a></td><td>The dataset of a catalog scenario: n links (n frames, at most 10, for the vision/ scenes; use multimodal_preset for longer ones).</td></tr>
+<tr><td><a href="#catalog_table"><code>catalog_table</code></a></td><td>The coverage table as Markdown.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CatalogEntry" class="api-h"><span class="k">class</span>CatalogEntry</h2>
+<div class="api-sig"><b>CatalogEntry</b>(
+    id: str,
+    title: str,
+    source: str,
+    kind: str,
+    fc: float,
+    modalities: tuple = CHANNELS,
+    make: Callable = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L26">source</a></p>
+<p>One scenario: <code>id</code>, what it is (<code>title</code>), the document it comes from (<code>source</code>), the kind of model (<code>"stochastic"</code>, <code>"link-level"</code>, <code>"measurement-based"</code>, <code>"sensing"</code>, <code>"ray-traced"</code>), the data it gives (<code>modalities</code>) and its default carrier <code>fc</code> (Hz).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CatalogEntry.family"><span class="k">property</span>family</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="multimodal_preset" class="api-h"><span class="k">def</span>multimodal_preset</h2>
+<div class="api-sig"><b>multimodal_preset</b>(
+    name: str,
+    fc=28000000000.0,
+    seed: int = 0,
+    frames: int = 10,
+    dt: float = 0.2,
+    width: int = 320,
+    height: int = 180,
+    vehicles: int = 24,
+    pedestrians: int = 16,
+    rgb: bool = True,
+    **record_kw
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L240">source</a></p>
+<p>A generated street scene with traffic, sensors and channels, as a <a href="{{docs}}api/propagon.multimodal.sequence/#Sequence"><code>Sequence</code></a>.</p>
+<p><code>"crossing"</code>: a roadside unit with camera and LiDAR at a signalled junction serves every road user. <code>"drive"</code>: a car with a camera and a LiDAR on its roof talks to two roadside units. <code>"platoon"</code>: a car talks to the vehicles around it (vehicle to vehicle), with camera and LiDAR. <code>"drone"</code>: a base station and a camera hover 50 m above the junction.</p>
+</div>
+<div class="api-obj">
+<h2 id="city_sequence" class="api-h"><span class="k">def</span>city_sequence</h2>
+<div class="api-sig"><b>city_sequence</b>(
+    scenario,
+    streets=None,
+    vehicles: int = 30,
+    pedestrians: int = 20,
+    frames: int = 10,
+    dt: float = 0.2,
+    seed: int = 0,
+    tx_set: str | None = None,
+    receivers='all',
+    cameras=(),
+    lidars=(),
+    fc=None,
+    **record_kw
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L280">source</a></p>
+<p>Traffic, sensors and channels in a map-based scenario: a file or library name of <a href="{{docs}}api/propagon.atlas/"><code>propagon.atlas</code></a> (<code>"chicago-loop"</code>), or an open <a href="{{docs}}api/propagon.atlas.format/#Scenario"><code>propagon.atlas.Scenario</code></a>.</p>
+<p>The buildings, base stations (<code>tx_set</code>, default the first set), carrier and ray-tracer settings come from the scenario. <code>streets</code>: a <a href="{{docs}}api/propagon.multimodal.streets/#StreetNetwork"><code>StreetNetwork</code></a> in its coordinates, or <code>None</code> to download them from OpenStreetMap around its map origin. <code>cameras</code> and <code>lidars</code> may be functions of the traffic, to mount them on a road user that is there: <code>cameras=lambda tr: [CameraSensor(host=tr.names[0], ...)]</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="scenario_catalog" class="api-h"><span class="k">def</span>scenario_catalog</h2>
+<div class="api-sig"><b>scenario_catalog</b>() -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L336">source</a></p>
+<p>Every scenario Propagon has a dataset for, as <a href="#CatalogEntry"><code>CatalogEntry</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="catalog_entry" class="api-h"><span class="k">def</span>catalog_entry</h2>
+<div class="api-sig"><b>catalog_entry</b>(id: str) -&gt; CatalogEntry</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L437">source</a></p>
+<p>The entry with this <code>id</code> (or the only one that ends with it).</p>
+</div>
+<div class="api-obj">
+<h2 id="make_dataset" class="api-h"><span class="k">def</span>make_dataset</h2>
+<div class="api-sig"><b>make_dataset</b>(
+    id: str,
+    n: int = 100,
+    fc: float | None = None,
+    seed: int = 0,
+    bandwidth: float = 100000000.0,
+    subcarriers: int = 32,
+    tx_array=None,
+    rx_array=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L446">source</a></p>
+<p>The dataset of a catalog scenario: <code>n</code> links (<code>n</code> frames, at most 10, for the <code>vision/</code> scenes; use <a href="#multimodal_preset"><code>multimodal_preset</code></a> for longer ones).</p>
+<p>Returns a <a href="{{docs}}api/propagon.ai.datasets/#Dataset"><code>propagon.ai.datasets.Dataset</code></a> (<code>save</code>, <code>split</code>, <code>to_torch</code>), or a <a href="{{docs}}api/propagon.multimodal.sequence/#Sequence"><code>Sequence</code></a> for <code>vision/</code> scenes. <code>tx_array</code> defaults to a 4 by 4 cross-polarized 3GPP panel and <code>rx_array</code> to one dual-polarized antenna (vehicles: two antennas; satellites: their reflector).</p>
+</div>
+<div class="api-obj">
+<h2 id="catalog_table" class="api-h"><span class="k">def</span>catalog_table</h2>
+<div class="api-sig"><b>catalog_table</b>(entries=None) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/catalog.py#L464">source</a></p>
+<p>The coverage table as Markdown.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="PRESETS"><td><code>PRESETS</code></td><td><code>{'crossing': 'Roadside unit, camera and LiDAR at a signalled junction', 'drive': 'Car w...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 4.0.0 (4071e65) by <code>tools/build_api.py</code>.</p>

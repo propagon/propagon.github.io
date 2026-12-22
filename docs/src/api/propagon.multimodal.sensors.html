@@ -1,0 +1,128 @@
+<p class="crumb-mod"><code>from propagon.multimodal import sensors</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py">propagon/multimodal/sensors.py</a></p>
+<p>Cameras, depth cameras and LiDAR in the scene the channels are traced in (3.1).</p>
+<p>A sensor stands at a fixed place or rides on a road user (<code>host</code>). It looks at a <a href="#View"><code>View</code></a> of the scene, one frozen moment of it, with the triangles of the same buildings, vehicles and people that reflect and block the radio paths.</p>
+<pre><code class="language-python">&gt;&gt;&gt; view = mm.View(scene, streets=net)
+&gt;&gt;&gt; cam = mm.CameraSensor("cam", position=(-40, -46, 6), yaw=20, pitch=10)
+&gt;&gt;&gt; shot = cam.capture(view)            # rgb, depth, distance, labels, instances, boxes
+&gt;&gt;&gt; lidar = mm.Lidar("lidar", host="car 3", position=(0, 0, 1.8))
+&gt;&gt;&gt; cloud = lidar.scan(view)            # points, range, intensity, labels, instances, ring, time</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#View"><code>View</code></a></td><td>class · A frozen moment of a scene, ready for sensors: all sensors of one moment share its ray-tracing structure. streets (a StreetNetwork) marks road, sidewalk and crosswalk on the ground plane.</td></tr>
+<tr><td><a href="#CameraSensor"><code>CameraSensor</code></a></td><td>class · An RGB, depth and segmentation camera.</td></tr>
+<tr><td><a href="#Lidar"><code>Lidar</code></a></td><td>class · A spinning LiDAR with channels lasers between the elevations fov_deg (down, up) and one shot every azimuth_step degrees.</td></tr>
+<tr><td><a href="#colorize_labels"><code>colorize_labels</code></a></td><td>A label image as an RGB picture (uint8).</td></tr>
+<tr><td><a href="#box_corners"><code>box_corners</code></a></td><td>The 8 corners (8, 3) of a box from boxes.</td></tr>
+<tr><td><a href="#depth_to_points"><code>depth_to_points</code></a></td><td>Scene coordinates (N, 3) of the finite pixels of a depth image.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="View" class="api-h"><span class="k">class</span>View</h2>
+<div class="api-sig"><b>View</b>(scene, streets: StreetNetwork | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py#L56">source</a></p>
+<p>A frozen moment of a scene, ready for sensors: all sensors of one moment share its ray-tracing structure. <code>streets</code> (a <a href="{{docs}}api/propagon.multimodal.streets/#StreetNetwork"><code>StreetNetwork</code></a>) marks road, sidewalk and crosswalk on the ground plane.</p>
+<div class="api-meth">
+<h3 class="api-m" id="View.cast">cast</h3>
+<div class="api-sig"><b>cast</b>(origins, directions) -&gt; dict</div>
+<p>First surface along each ray (unit <code>directions</code>): <code>range</code> (m, inf = sky), <code>label</code>, <code>instance</code> (index of the scene object, -1 = none) and <code>cos</code> of the angle of incidence.</p>
+<h3 class="api-m" id="View.visible">visible</h3>
+<div class="api-sig"><b>visible</b>(a, b) -&gt; np.ndarray</div>
+<p>Is the straight line from <code>a</code> to each <code>b (N, 3)</code> free?</p>
+<h3 class="api-m" id="View.boxes">boxes</h3>
+<div class="api-sig"><b>boxes</b>() -&gt; list</div>
+<p>3D bounding box of every road user and object: <code>name</code>, <code>category</code>, <code>center</code> (3), <code>size</code> (length, width, height), <code>yaw</code> (deg), <code>velocity</code> (3).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CameraSensor" class="api-h"><span class="k">class</span>CameraSensor</h2>
+<div class="api-sig"><b>CameraSensor</b>(
+    name: str = 'camera',
+    position: tuple = (0.0, 0.0, 6.0),
+    yaw: float = 0.0,
+    pitch: float = 0.0,
+    roll: float = 0.0,
+    host: str | None = None,
+    width: int = 640,
+    height: int = 360,
+    fov_deg: float = 50.0,
+    samples: int = 2,
+    ambient_occlusion: int = 2
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py#L159">source</a></p>
+<p>An RGB, depth and segmentation camera.</p>
+<p><code>position</code> (m) and the angles <code>yaw</code>, <code>pitch</code> (positive looks down) and <code>roll</code> (deg) are in the scene, or in the frame of the road user <code>host</code> (x forward, y left, z up from the ground under its centre). <code>fov_deg</code> is the vertical field of view, <code>samples</code> the rays per pixel of the RGB image.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CameraSensor.camera">camera</h3>
+<div class="api-sig"><b>camera</b>(view: View) -&gt; Camera</div>
+<p>The <a href="{{docs}}api/propagon.imaging/#Camera"><code>propagon.Camera</code></a> at its place in the scene.</p>
+<h3 class="api-m" id="CameraSensor.intrinsics">intrinsics</h3>
+<div class="api-sig"><b>intrinsics</b>() -&gt; np.ndarray</div>
+<p>3 by 3 matrix (pixels; x right, y down, z forward).</p>
+<h3 class="api-m" id="CameraSensor.extrinsics">extrinsics</h3>
+<div class="api-sig"><b>extrinsics</b>(view: View) -&gt; np.ndarray</div>
+<p>4 by 4 matrix from scene to camera coordinates (x right, y down, z forward).</p>
+<h3 class="api-m" id="CameraSensor.capture">capture</h3>
+<div class="api-sig"><b>capture</b>(view: View, rgb: bool = True) -&gt; dict</div>
+<p>One shot: <code>rgb (H, W, 3)</code> uint8, <code>depth</code> (m along the optical axis, inf = sky), <code>distance</code> (m along the ray), <code>labels</code>, <code>instances</code> (index into <code>view.objects</code>, -1 = none), <code>boxes</code> (visible objects with their pixel box, visible pixels and 3D box), <code>intrinsics</code> and <code>extrinsics</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Lidar" class="api-h"><span class="k">class</span>Lidar</h2>
+<div class="api-sig"><b>Lidar</b>(
+    name: str = 'lidar',
+    position: tuple = (0.0, 0.0, 1.8),
+    yaw: float = 0.0,
+    pitch: float = 0.0,
+    roll: float = 0.0,
+    host: str | None = None,
+    channels: int = 32,
+    fov_deg: tuple = (-25.0, 15.0),
+    azimuth_step: float = 0.4,
+    rate: float = 10.0,
+    range_10: float = 80.0,
+    min_range: float = 0.5,
+    max_range: float = 200.0,
+    noise: float = 0.02,
+    dropout: float = 0.0,
+    extinction: float = 0.0,
+    motion: bool = False,
+    reflectivity: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py#L240">source</a></p>
+<p>A spinning LiDAR with <code>channels</code> lasers between the elevations <code>fov_deg</code> (down, up) and one shot every <code>azimuth_step</code> degrees.</p>
+<p>A return is kept when its strength <code>reflectivity * cos(incidence) * exp(-2 extinction R) / R^2</code> reaches that of a surface of 10 % reflectivity facing the sensor at <code>range_10</code> metres, and its range lies between <code>min_range</code> and <code>max_range</code>. <code>extinction</code> (1/m) stands for fog or rain. <code>noise</code> is the standard deviation of the range (m), <code>dropout</code> the share of returns lost at random. With <code>motion=True</code> a LiDAR on a moving host drives on during its sweep of <code>1 / rate</code> seconds, as real ones do.</p>
+<p><code>reflectivity</code>: <code>{label: value}</code> over <code>DEFAULT_REFLECTIVITY</code>. Those defaults are assumed values, not measurements, and mirror-like surfaces such as glass are treated as matt.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Lidar.rays">rays</h3>
+<div class="api-sig"><b>rays</b>()</div>
+<p>Directions <code>(N, 3)</code> in the sensor frame, ring and firing time (s) of each shot.</p>
+<h3 class="api-m" id="Lidar.scan">scan</h3>
+<div class="api-sig"><b>scan</b>(view: View, seed: int = 0) -&gt; dict</div>
+<p>One sweep: <code>points (N, 3)</code> in the sensor frame at each shot, <code>world (N, 3)</code> in the scene (without range noise), <code>range</code>, <code>intensity</code> (0 to 1), <code>labels</code>, <code>instances</code>, <code>ring</code>, <code>time</code>, and the sensor's <code>position</code> and <code>rotation</code> (sensor to scene) at the start of the sweep.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="colorize_labels" class="api-h"><span class="k">def</span>colorize_labels</h2>
+<div class="api-sig"><b>colorize_labels</b>(labels) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py#L43">source</a></p>
+<p>A label image as an RGB picture (uint8).</p>
+</div>
+<div class="api-obj">
+<h2 id="box_corners" class="api-h"><span class="k">def</span>box_corners</h2>
+<div class="api-sig"><b>box_corners</b>(box) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py#L148">source</a></p>
+<p>The 8 corners <code>(8, 3)</code> of a box from <a href="#View.boxes"><code>View.boxes</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="depth_to_points" class="api-h"><span class="k">def</span>depth_to_points</h2>
+<div class="api-sig"><b>depth_to_points</b>(depth, intrinsics, extrinsics) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sensors.py#L319">source</a></p>
+<p>Scene coordinates <code>(N, 3)</code> of the finite pixels of a depth image.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="LABELS"><td><code>LABELS</code></td><td><code>{'sky': 0, 'ground': 1, 'road': 2, 'sidewalk': 3, 'crosswalk': 4, 'building': 5, 'struc...</code></td></tr>
+<tr id="LABEL_NAMES"><td><code>LABEL_NAMES</code></td><td><code>{v: k for k, v in LABELS.items()}</code></td></tr>
+<tr id="LABEL_COLORS"><td><code>LABEL_COLORS</code></td><td><code>{0: (135, 175, 225), 1: (120, 140, 90), 2: (90, 70, 110), 3: (225, 150, 215), 4: (240, ...</code></td></tr>
+<tr id="DEFAULT_REFLECTIVITY"><td><code>DEFAULT_REFLECTIVITY</code></td><td><code>{'ground': 0.3, 'road': 0.15, 'sidewalk': 0.35, 'crosswalk': 0.6, 'building': 0.4, 'str...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 4.0.0 (4071e65) by <code>tools/build_api.py</code>.</p>

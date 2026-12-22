@@ -1,5 +1,5 @@
 // Wires the demo controls to Python functions in py/demos.py.
-const { lineChart, heatmap, scene3d } = window.PGCharts;
+const { lineChart, heatmap, tileMap, tileLegend, scene3d } = window.PGCharts;
 const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 
@@ -393,6 +393,37 @@ runner('cs-run', async () => {
   }
 });
 
+const mhEsc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mhNum = v => typeof v === 'number' ? (Math.abs(v) >= 1e4 ? v.toLocaleString('en-US') : Number(v.toPrecision(3)).toString()) : mhEsc(v);
+const mhList = (title, o) => { const k = Object.keys(o || {}); return k.length ? `<p class="mh-h">${title}</p><ul>` + k.map(x => `<li><b>${mhEsc(x)}:</b> ${Array.isArray(o[x]) ? o[x].map(mhNum).join(', ') : mhNum(o[x])}</li>`).join('') + '</ul>' : ''; };
+async function mhWeights(id) {           // receiver weights are fetched on first use, as on the Link page
+  const m = /^neural-receiver-(.*)$/.exec(id);
+  if (!m) return;
+  const py = await window.propagonRuntime(), f = `propagon/link/data/neural_rx_${m[1]}.json`, path = '/home/pyodide/' + f;
+  if (py.FS.analyzePath(path).exists) return;
+  const res = await fetch(new URL('../py/' + f, location.href));
+  if (!res.ok) throw new Error('could not load the receiver weights');
+  py.FS.writeFile(path, await res.text());
+}
+runner('mh-run', async () => {
+  const id = $('mh-id').value;
+  await mhWeights(id);
+  const r = await pgCall('model_hub', { model_id: id });
+  const c = r.card;
+  kpi('mh-kpi', [[r.value.toFixed(4), 'check, rerun here'], [r.expected.toFixed(4), 'value on the card'], [r.ok ? 'match' : 'different', 'result'], [r.hash_ok ? 'ok' : 'changed', 'SHA-256 of the weights'],
+    [c.parameters.toLocaleString('en-US'), 'weights'], [(c.size_bytes / 1e3).toFixed(0) + ' kB', 'file'], [(r.ms_check / 1000).toFixed(1) + ' s', 'check time'], ['v' + r.version, 'Propagon']]);
+  const ms = c.metrics.filter(m => typeof m.value === 'number');
+  const ser = [{ name: 'model', x: ms.map((_, i) => i + 1), y: ms.map(m => m.value), scatter: true, color: '#e76624' }];
+  const ref = ms.map((m, i) => [i + 1, m.reference]).filter(p => typeof p[1] === 'number');
+  if (ref.length) ser.push({ name: 'reference', x: ref.map(p => p[0]), y: ref.map(p => p[1]), scatter: true, color: '#9aa3ae' });
+  $('mh-t1').textContent = 'Accuracy on unseen data: ' + ms.map((m, i) => (i + 1) + ' = ' + m.name + (m.unit ? ' (' + m.unit + ')' : '') + (m.reference_name ? ', reference: ' + m.reference_name : '')).join('; ');
+  lineChart($('mh-c1'), { xLabel: 'Metric (see the title)', yLabel: 'Value', series: ser });
+  $('mh-card').innerHTML = `<p><b>${mhEsc(c.name)}</b> <code>${mhEsc(c.id)}</code>, since ${mhEsc(c.introduced)}</p><p>${mhEsc(c.summary)}</p>`
+    + mhList('Training data', c.training) + mhList('Valid range', c.valid)
+    + '<p class="mh-h">Limits</p><ul>' + c.limits.map(x => `<li>${mhEsc(x)}</li>`).join('') + '</ul>'
+    + `<p class="mh-h">Check</p><p>${mhEsc(c.check.what)}. Load it with <code>hub.load("${mhEsc(c.id)}")</code>.</p><p class="mh-sha">SHA-256 ${mhEsc(c.sha256)}</p>`;
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
@@ -562,6 +593,31 @@ runner('mv-run', async () => {
   lineChart($('mv-c4'), { xLabel: 'Doppler (Hz)', yLabel: 'Power (dB)', yRange: [top - 70, top + 3], series: [{ name: 'paths', x: r.spec_f, y: r.spec_db, stems: true }] });
 });
 
+runner('br-run', async () => {
+  const r = await pgCall('link_tools', { source: $('br-s').value, tool: $('br-t').value, user: Number($('br-u').value), columns: Number($('br-n').value) });
+  kpi('br-kpi', [[r.paths, 'paths'], [r.clusters, 'clusters in the CDL profile'], [r.los ? 'yes' : 'no', 'line of sight'],
+    [r.error < 1e-12 ? '< 1e-12' : r.error.toExponential(1), 'relative error of the response'], ['v' + r.version, 'Propagon']]);
+  lineChart($('br-c1'), { xLabel: 'Delay after the first path (ns)', yLabel: 'Path gain (dB)', series: [{ name: 'paths', x: r.delay, y: r.power, scatter: true, color: '#fbb315' }] });
+  lineChart($('br-c2'), { xLabel: 'Frequency offset (MHz)', yLabel: '|H| (dB)', series: [{ name: 'from the arrays', x: r.f, y: r.h, color: '#338ced' },
+    { name: 'Propagon', x: r.f, y: r.ref, color: '#fbb315', dash: true }] });
+  $('br-c3').textContent = r.shapes.map(s => s[0] + '\n  [' + s[1].join(', ') + ']\n  ' + s[2]).join('\n\n');
+  const cell = v => String(v).padStart(9);
+  $('br-c4').textContent = ['cluster', 'delay ns', 'gain dB', 'AoD', 'AoA', 'ZoD', 'ZoA'].map(cell).join('') + '\n' + r.rows.map(q => q.map(cell).join('')).join('\n');
+});
+
+runner('io-run', async () => {
+  const r = await pgCall('interop_check', { tool: $('io-f').value, fc_ghz: Number($('io-g').value), max_depth: Number($('io-d').value), change: $('io-x').value });
+  kpi('io-kpi', [[r.kept + ' of ' + r.total, 'paths kept by the file'], [r.matched + ' of ' + r.total, 'found again by tracing'], [r.only_new, 'new paths not in the file'],
+    [r.max_db === null || Number.isNaN(r.max_db) ? 'none' : r.max_db < 0.001 ? '< 0.001 dB' : r.max_db.toFixed(1) + ' dB', 'largest path gain difference'],
+    [r.ms_io + ' ms', 'write + read'], [r.ms + ' ms', 'trace again'], ['v' + r.version, 'Propagon']]);
+  lineChart($('io-c1'), { xLabel: 'Delay (µs)', yLabel: 'Path gain (dB)', series: [{ name: 'from the file', x: r.imported.x, y: r.imported.y, scatter: true, color: '#fbb315' },
+    { name: 'traced again', x: r.traced.x, y: r.traced.y, scatter: true, color: '#338ced' }] });
+  lineChart($('io-c2'), { xLabel: 'User', yLabel: 'Total gain (dB)', series: [{ name: 'from the file', x: r.users, y: r.total_file, markers: true, color: '#fbb315' },
+    { name: 'traced again', x: r.users, y: r.total_new, markers: true, color: '#338ced' }] });
+  $('io-t').textContent = 'What is in ' + r.shown + ' (written: ' + r.files.map(f => f.name + ' ' + f.kb + ' kB').join(', ') + ')';
+  $('io-c3').textContent = r.text;
+});
+
 let svView = null;
 runner('sv-run', async () => {
   const fmt = $('sv-f').value;
@@ -704,6 +760,53 @@ runner('lm-run', async () => {
     series: [{ name: 'simulated drive', x: r.q, y: r.sim }, { name: 'ITU-R P.681 prediction', x: r.q, y: r.ref, dash: true, color: '#e76624' }] });
 });
 
+// 3.1: top view of buildings, streets, LiDAR points and road users coloured by link state
+const MM_STATE = [['line of sight', '#30a46c'], ['behind a building', '#e5484d'], ['behind a road user', '#fbb315']];
+function streetView(host, r) {
+  host.innerHTML = '';
+  const S = 560, NS = 'http://www.w3.org/2000/svg', k = S / (r.hi[0] - r.lo[0]);
+  const X = v => ((v - r.lo[0]) * k).toFixed(1), Y = v => (S - (v - r.lo[1]) * k).toFixed(1);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${S} ${S}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Top view of the streets with LiDAR points and road users coloured by link state');
+  const add = (tag, at) => { const e = document.createElementNS(NS, tag); for (const n in at) e.setAttribute(n, at[n]); svg.appendChild(e); return e; };
+  const line = (px, py) => px.map((v, i) => X(v) + ',' + Y(py[i])).join(' ');
+  add('rect', { x: 0, y: 0, width: S, height: S, fill: '#0f1216' });
+  r.streets.forEach(([px, py, w]) => add('polyline', { points: line(px, py), fill: 'none', stroke: '#1d232b', 'stroke-width': w * k }));
+  r.polys.forEach(([px, py]) => add('polygon', { points: line(px, py), fill: '#2a3038', stroke: '#596270', 'stroke-width': 0.6 }));
+  const dots = { '#7f8b99': [], '#6db3ff': [] };
+  r.px.forEach((v, i) => { if (v > r.lo[0] && v < r.hi[0] && r.py[i] > r.lo[1] && r.py[i] < r.hi[1]) dots[r.pl[i] >= 10 ? '#6db3ff' : '#7f8b99'].push(`M${X(v)} ${Y(r.py[i])}h1.3v1.3h-1.3z`); });
+  for (const c in dots) add('path', { d: dots[c].join(''), fill: c, 'fill-opacity': c === '#6db3ff' ? 1 : 0.55 });
+  r.users.forEach(u => {
+    const c = MM_STATE[u.state][1];
+    const e = add('polygon', { points: line(u.x, u.y), fill: c, 'fill-opacity': 0.75, stroke: c, 'stroke-width': u.name === r.host ? 4 : 2 });
+    const t = document.createElementNS(NS, 'title');
+    t.textContent = `${u.name}: ${MM_STATE[u.state][0]}` + (u.gain === null ? ', no path' : `, ${u.gain} dB, beam ${u.beam + 1} of 32`);
+    e.appendChild(t);
+  });
+  add('path', { d: `M${X(r.rsu[0])},${Y(r.rsu[1])} m0,-9 l8,14 h-16 z`, fill: '#ffffff', stroke: '#0a0c0f', 'stroke-width': 1.5 });
+  host.appendChild(svg);
+  const p = document.createElement('p'); p.className = 'tick'; p.style.margin = '6px 0 0';
+  p.innerHTML = MM_STATE.map(([n, c]) => `<span style="color:${c}">&#9632;</span> ${n}`).join(' &nbsp; ') +
+    ' &nbsp; <span style="color:#6db3ff">&#9632;</span> LiDAR points on road users &nbsp; &#9650; roadside unit. Point at a road user for its channel.';
+  host.appendChild(p);
+}
+runner('mm-run', async () => {
+  const r = await pgCall('multimodal_scene', { place: $('mm-place').value, sensor: $('mm-s').value, picture: $('mm-pic').value,
+    vehicles: num('mm-v'), people: num('mm-p'), frame: num('mm-t'), fog: num('mm-f') });
+  $('mm-img').src = 'data:image/png;base64,' + r.png;
+  const n = r.users.length, of = s => r.users.filter(u => u.state === s).length, share = s => n ? Math.round(100 * of(s) / n) + ' %' : 'n/a';
+  kpi('mm-kpi', [[n, 'road users now'], [share(0), 'in line of sight'], [share(1), 'behind a building'], [share(2), 'behind a road user'],
+    [r.n_boxes, 'road users in the picture'], [r.n_lidar.toLocaleString('en-US'), 'LiDAR points'],
+    [r.clearance === null ? 'n/a' : r.clearance + ' m', 'closest two vehicles'], [r.ms_traffic + ' ms', '40 s of traffic'],
+    [r.ms_record + ' ms', 'sensors and channels'], ['v' + r.version, 'Propagon']]);
+  streetView($('mm-c1'), r);
+  const seen = r.users.filter(u => u.gain !== null);
+  if (seen.length) lineChart($('mm-c2'), { xLabel: 'Distance (m)', yLabel: 'Path gain (dB)', unit: 'dB', directLabels: false,
+    series: MM_STATE.map(([name, color], s) => ({ name, color, scatter: true, x: seen.filter(u => u.state === s).map(u => u.d), y: seen.filter(u => u.state === s).map(u => u.gain) })).filter(s => s.x.length) });
+  else $('mm-c2').innerHTML = '<p class="tick">No road user has a path at this moment.</p>';
+});
+
 runner('im-run', async () => {
   const r = await pgCall('images_and_maps', { view: $('im-v').value, absorber: $('im-a').value === '1', rays: Number($('im-n').value),
     azimuth: num('im-az'), elevation: num('im-el'), width: Number($('im-w').value) });
@@ -809,4 +912,52 @@ runner('bn-run', async () => {
   const all = r.curves.flatMap(c => [c.x[1], c.x[97]]), hi = Math.max(...all);
   lineChart($('bn-c1'), { xLabel: r.xlabel, yLabel: 'Share of samples', yRange: [0, 1.02], xRange: [Math.min(...all), hi], directLabels: false,
     series: r.curves.map((c, i) => ({ name: c.name, x: c.x.slice(1).filter(v => v <= hi), y: r.y.slice(1), color: C[(i + 4 - r.curves.length) % 4] })) });
+});
+
+{ const m = new URLSearchParams(location.search).get('model');     // demos/?model=<id>#modelhub picks the model
+  if (m && $('mh-id') && [...$('mh-id').options].some(o => o.value === m)) $('mh-id').value = m; }
+
+// v4.0: the browser repeats Propagon's part of the four-tool comparison and compares it block by block
+let xtData = null;
+const xtLoad = async () => xtData || (xtData = await (await fetch('../data/cross-tool.json')).json());
+$('xt-l').addEventListener('change', async () => {
+  const snr = (await xtLoad()).links[$('xt-l').value].snr_db;
+  $('xt-s').innerHTML = snr.map((s, i) => `<option${i === Math.floor(snr.length / 2) ? ' selected' : ''}>${s}</option>`).join('');
+});
+runner('xt-run', async () => {
+  const d = await xtLoad(), link = Number($('xt-l').value), snr = num('xt-s'), decoder = $('xt-d').value;
+  const R = d.links[link].results, at = d.links[link].snr_db.indexOf(snr);
+  const r = await pgCall('cross_tool', { link, snr, decoder, per_user: Number($('xt-n').value) });
+  const [suffix, kind] = { ok: ['', 'layered'], okfl: ['_flooding', 'flooding'], okms: ['_min_sum', 'min-sum'] }[decoder];
+  const users = r.los.length, per = r.per_user, n = r.blocks.length, here = Array(users * per).fill(null);
+  r.blocks.forEach((b, i) => { here[b] = r.ok[i]; });
+  const bits = hex => [...hex].flatMap(h => [8, 4, 2, 1].map(b => (parseInt(h, 16) & b ? 1 : 0)));     // one bit per block, 1 = received
+  const tools = [['propagon', 'Propagon on GitHub', 'blocks' + suffix], ['sionna', 'Sionna', 'blocks'], ['matlab', 'MATLAB', 'blocks'], ['neoradium', 'NeoRadium', 'blocks']].map(([id, name, key]) => {
+    const got = bits(R[id][key][at]);
+    return { id, name, got, same: r.blocks.filter((b, i) => got[b] === r.ok[i]).length, received: r.blocks.filter(b => got[b]).length,
+      equal: R[id].coded_bits_sha256 === r.sha, decoder: id === 'propagon' ? kind : id === 'neoradium' ? 'min-sum' : 'flooding' };
+  });
+  const T = Object.fromEntries(tools.map(t => [t.id, t])), received = r.ok.reduce((a, b) => a + b, 0);
+  kpi('xt-kpi', [...tools.map(t => [`${t.same} of ${n}`, 'same as ' + t.name]), [T.sionna.equal && T.matlab.equal ? 'identical' : 'different', 'coded bits here, in Sionna and in MATLAB'],
+    [r.seconds.reduce((a, b) => a + b, 0).toFixed(1) + ' s', 'in your browser'], ['v' + r.version, 'Propagon']]);
+  const kinds = [{ name: 'lost', color: '#414954' }, { name: 'received', color: '#338ced' }, { name: 'received only in your browser', color: '#e76624', mark: 'dot' }, { name: 'received only in the other tool', color: '#00a888', mark: 'ring' }];
+  $('xt-lg').innerHTML = tileLegend(kinds);
+  const word = v => (v == null ? 'not sent here' : v ? 'received' : 'lost'), row = (a, u) => a.slice(u * per, (u + 1) * per), sum = a => a.reduce((x, y) => x + (y || 0), 0);
+  const map = (id, name, got) => tileMap($(id), { title: `Blocks received and lost: ${name}`, kinds, colLabel: 'Block', split: { after: sum(r.los), names: ['Users in view', 'Users out of view'] },
+    z: r.los.map((_, u) => row(here, u).map((h, c) => (h == null || !got ? h : h === got[u * per + c] ? h : h ? 2 : 3))),
+    tip: (u, c) => `<b>User ${u + 1}, block ${c + 1}</b><div>Your browser: ${word(here[u * per + c])}</div>` + (got ? `<div>${name}: ${word(got[u * per + c])}</div>` : ''),
+    table: got ? { cols: ['User', 'Your browser', name, 'Different'], rows: r.los.map((_, u) => { const a = row(here, u), b = row(got, u).filter((_, c) => a[c] != null), h = a.filter(v => v != null); return [u + 1, sum(h), sum(b), h.filter((v, c) => v !== b[c]).length]; }) }
+      : { cols: ['User', 'In view', 'Blocks sent', 'Received'], rows: r.los.map((l, u) => [u + 1, l ? 'yes' : 'no', row(here, u).filter(v => v != null).length, sum(row(here, u))]) } });
+  map('xt-c1', 'your browser', null); map('xt-c2', 'Sionna', T.sionna.got); map('xt-c3', 'MATLAB', T.matlab.got); map('xt-c4', 'NeoRadium', T.neoradium.got);
+  const x = d.links[link].snr_db, pad = 0.04 * (x[x.length - 1] - x[0]), P = R.propagon;
+  lineChart($('xt-c5'), { title: 'Block error rate over SNR', yLog: true, yRange: [0.002, 1], xRange: [x[0] - pad, x[x.length - 1] + pad], xLabel: 'SNR per receive antenna (dB)', yLabel: 'Block error rate', series: [
+    ['Propagon, layered', P.bler, '#338ced'], ['Propagon, flooding', P.bler_flooding, '#e76624'], ['Propagon, min-sum', P.bler_min_sum, '#00a888'],
+    ['Sionna', R.sionna.bler, '#e76624', 'ring'], ['MATLAB', R.matlab.bler, '#e76624', 'square'], ['NeoRadium', R.neoradium.bler, '#00a888', 'triangle'],
+    ['your browser', x.map((_, i) => (i === at ? 1 - received / n : null)), '#ffffff', 'halo']
+  ].map(([name, y, color, shape]) => ({ name, x, raw: y.map(v => (v == null ? NaN : v)), y: y.map(v => (v > 0 ? v : NaN)), color, shape, scatter: !!shape })) });
+  $('xt-tb').innerHTML = '<table><thead><tr><th>Tool</th><th>Decoder</th><th>Received</th><th>Same as here</th><th>Same bits</th></tr></thead><tbody>' +
+    `<tr><td>Your browser</td><td>${kind}</td><td>${received}</td><td></td><td></td></tr>` +
+    tools.map(t => `<tr><td>${t.name}</td><td>${t.decoder}</td><td>${t.received}</td><td>${t.same}</td><td>${t.equal ? 'yes' : 'no'}</td></tr>`).join('') + '</tbody></table>' +
+    `<p>Numbers are blocks out of ${n}. The last column compares a fingerprint (SHA-256) of the first four coded blocks, here ${r.sha.slice(0, 8)}…</p><p>Published run of ${d.date}: ` +
+    ['propagon', 'sionna', 'matlab', 'neoradium'].map(t => d.tools[t].name + ' ' + d.tools[t].version).join(', ') + '.</p>';
 });

@@ -13,7 +13,11 @@ Add a file named `CNAME` containing the domain (e.g. `propagon.org`), then point
 domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
 
 ## Files
-- `index.html`: the whole site (no build step)
+- `index.html`: the home page (written by hand)
+- `releases/`: the Releases page: timeline, versions, release history, plan, downloads and citation. Written by hand
+  except for the release history and the newest version number, which `python3 tools/build_progress.py
+  ../propagon/CHANGELOG.md` writes after a simulator release (also on the home page and in the docs). Each step is
+  "Done", "In progress" or "Planned"; `tools/check_roadmap.py` checks that its label, mark and table agree.
 - `404.html`: not-found page
 - `.nojekyll`: serve files as-is
 
@@ -59,6 +63,9 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
   real Propagon package from `py/` (a copy of `propagon/` from github.com/propagon/propagon
   plus `py/demos.py`). After a simulator release, copy the package into `py/propagon/` and
   update `py/manifest.json`.
+- Two docs pages are built from data files of the simulator: `python3 tools/build_cross_tool.py --src
+  ../propagon` ("Four tools, one scenario", also the script behind the demo `#crosstool`) and
+  `python3 tools/build_generator_checklist.py --src ../propagon`.
 - `assets/`: shared stylesheet, chart helpers and the Pyodide loader.
 - `mobile/`: the phone app at `/mobile/`. Built from `mobile/` of the simulator repository, never edited here. After a
   simulator release: `cd ../propagon/mobile && npm ci && node scripts/build-web.mjs --cdn ../../propagon.github.io/mobile`.

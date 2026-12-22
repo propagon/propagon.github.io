@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Model hub · Propagon</title>
+<meta name="description" content="Every trained model in Propagon with its model card: training data, valid range, accuracy on unseen data, limits and SHA-256, ready to download. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+<style>
+.mh-page section{margin-top:clamp(48px,6vw,80px);scroll-margin-top:90px}
+.mh-page .lead{max-width:820px}
+.mh-page pre{margin:22px 0 0;padding:12px 14px;background:#0a0c0f;border:1px solid var(--line);overflow-x:auto;font:13.5px/1.6 "JetBrains Mono",monospace}
+.mlist{margin-top:26px}
+.mlist a{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,1.5fr) 70px;gap:18px;padding:13px 4px;border-bottom:1px solid var(--line);align-items:center}
+.mlist a span{color:var(--mute)}.mlist a:hover{background:#ffffff0d}
+.mcard{border:1px solid var(--line);padding:24px 26px;margin-top:22px;scroll-margin-top:90px}
+.mcard h3{margin:8px 0 4px}.mcard>p{color:#c4cad2;line-height:1.5;max-width:900px}
+.mhead{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.mbtn{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14.5px;font-weight:600}
+.mcard a.t{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ffffff66}
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 34px}
+.mcard ul{margin:0 0 8px;padding-left:18px;color:#c4cad2;line-height:1.5}
+.mcard .mh{margin:14px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.mcard .msmall{font-size:13.5px;color:var(--mute);word-break:break-word}
+@media(max-width:900px){.mgrid{grid-template-columns:minmax(0,1fr)}.mlist a{grid-template-columns:minmax(0,1fr) 60px}.mlist a span{display:none}}
+</style>
+</head>
+<body>
+<header class="site" data-page="models" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../releases/" data-nav="releases">Releases</a><a href="../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Model hub</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page mh-page">
+<div class="wrap">
+  <span class="cap">Model hub · Propagon 3.0.0</span>
+  <h1 style="margin-top:12px">Trained models, with their cards</h1>
+  <p class="lead">Every trained model in Propagon is here: 10 models with 1,299,439 weights in all. Each has a model card that says what it was trained on, where it is valid, how accurate it is on data it never saw (next to the classical method or the 3GPP companies), and where it fails.</p>
+  <p class="lead" style="margin-top:14px">Every card also stores a short test with fixed seeds. <code>hub.verify</code> reruns it and checks the weight file's SHA-256, so you can confirm the card on your own machine, or in your browser with the <a class="t" href="../demos/#modelhub">model hub demo</a>.</p>
+<pre><code>from propagon.ai import hub
+print(hub.table())                         # every model and its headline result
+print(hub.card("neural-radio-map").markdown())
+model = hub.load("neural-radio-map")        # checks the SHA-256 on the card
+hub.verify("csi-compressor-80")            # reruns the card's check
+model, card = hub.fetch("csi-predictor")   # downloads from this page's index.json</code></pre>
+  <div class="mlist"><a href="#channel-statistics-diffusion"><b>Channel statistics diffusion model</b><span>channel</span><span>Median KS distance to the generator: 0.0395 </span><span>201 kB</span></a><a href="#channel-link-diffusion"><b>Link statistics diffusion model</b><span>channel</span><span>Median KS distance to the generator, all outputs: 0.0414 </span><span>203 kB</span></a><a href="#neural-radio-map"><b>Neural radio map</b><span>radio map</span><span>LOS RMSE against the ray tracer: 1.14 dB</span><span>355 kB</span></a><a href="#csi-compressor-80"><b>CSI compressor, 80 bits</b><span>CSI</span><span>Mean SGCS (layer 1): 0.812 </span><span>1605 kB</span></a><a href="#csi-compressor-129"><b>CSI compressor, 129 bits</b><span>CSI</span><span>Mean SGCS (layer 1): 0.847 </span><span>1605 kB</span></a><a href="#csi-compressor-234"><b>CSI compressor, 234 bits</b><span>CSI</span><span>Mean SGCS (layer 1): 0.882 </span><span>1605 kB</span></a><a href="#csi-predictor"><b>CSI predictor</b><span>CSI</span><span>Gain at 30 km/h over the last report: 0.17 SGCS</span><span>1605 kB</span></a><a href="#neural-receiver-qpsk"><b>Neural receiver, QPSK</b><span>receiver</span><span>BMD rate, 1 DM-RS, 120 km/h, 8 dB: 0.897 </span><span>443 kB</span></a><a href="#neural-receiver-16qam"><b>Neural receiver, 16QAM</b><span>receiver</span><span>BMD rate, 1 DM-RS, 120 km/h, 15 dB: 0.831 </span><span>444 kB</span></a><a href="#neural-receiver-64qam"><b>Neural receiver, 64QAM</b><span>receiver</span><span>BMD rate, 1 DM-RS, 120 km/h, 20 dB: 0.764 </span><span>447 kB</span></a></div>
+  <section id="task-channel">
+    <h2>Channel models</h2>
+  <article class="mcard" id="channel-statistics-diffusion">
+    <div class="mhead"><div><span class="cap">channel · since 2.3.0</span><h3>Channel statistics diffusion model</h3><code>channel-statistics-diffusion</code></div>
+      <div class="mbtn"><a class="btn" href="files/genchan_statistics.json" download>Download (201 kB)</a><a class="t" href="../demos/?model=channel-statistics-diffusion#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/generative-models/">Docs</a></div></div>
+    <p>Samples the network statistics of a 3GPP calibration drop (coupling loss, geometry, delay and angle spreads) for a scenario and carrier, as the TR 38.901 generator would produce them.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> scenario (UMa, UMi, InH), carrier frequency (GHz), number of users</li><li><b>Outputs:</b> coupling loss (dB), geometry (dB), DS (ns), ASD, ASA, ZSD, ZSA (deg) per user</li><li><b>Weights:</b> 37,733</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> TR 38.901 Rel-18 calibration drops from Propagon&#x27;s generator</li><li><b>Scenarios:</b> UMa, UMi, InH</li><li><b>Carriers (GHz):</b> 2, 3.5, 4.5, 8, 12, 18, 24, 40, 50, 60, 80, 100</li><li><b>Users per drop:</b> 2,000</li><li><b>Model:</b> conditional DDPM, NumPy</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Scenarios:</b> UMa, UMi, InH-Office-Open</li><li><b>Carrier:</b> 2 to 100 GHz</li></ul>
+        <p class="mh">Limits</p><ul><li>Reproduces Propagon&#x27;s TR 38.901 generator, not measurements.</li><li>At carriers it was not trained on, its percentiles are at most 1.2 dB, 1.7 ns or 2.9 deg further from the 3GPP calibration curves than the generator&#x27;s own.</li><li>Diffusion tails give rare outliers: use percentiles (1st to 99th) rather than extremes.</li><li>Sampling 1,000 users in the browser is slower than running the generator.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Fast statistics for system-level studies</li><li>Example of training a generative channel model</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>Median KS distance to the generator</td><td>0.0395 </td><td></td><td>UMa, UMi, InH at 6, 30, 70 GHz (carriers not trained on), 2000 users each</td></tr><tr><td>Coupling loss, median distance to the 3GPP curves</td><td>1.17 dB</td><td>0.694 generator</td><td>5th-95th percentiles, same drops</td></tr><tr><td>DS, median distance to the 3GPP curves</td><td>33.2 ns</td><td>34.1 generator</td><td>same drops</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: median KS distance to a fresh generator drop, UMa 30 GHz, 400 users, 0.085 (tolerance 0.02), rerun with <code>hub.verify("channel-statistics-diffusion")</code>. SHA-256 <code>2b393605bdda6735e122f2378718cc6f240dcaa03660ce0fd17666fb49091d68</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  <article class="mcard" id="channel-link-diffusion">
+    <div class="mhead"><div><span class="cap">channel · since 2.3.0</span><h3>Link statistics diffusion model</h3><code>channel-link-diffusion</code></div>
+      <div class="mbtn"><a class="btn" href="files/genchan_link.json" download>Download (203 kB)</a><a class="t" href="../demos/?model=channel-link-diffusion#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/generative-models/">Docs</a></div></div>
+    <p>Samples path loss with shadowing and the five spreads of one link, given scenario, carrier, distance, UT height and LOS, NLOS or O2I state.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> scenario, carrier (GHz), 2D distance (m), UT height (m), state</li><li><b>Outputs:</b> loss (dB), DS (ns), ASD, ASA, ZSD, ZSA (deg)</li><li><b>Weights:</b> 38,124</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> TR 38.901 Rel-18 path loss and correlated LSPs (Sec. 7.5 steps 1-4)</li><li><b>Scenarios:</b> UMa, UMi, InH</li><li><b>States:</b> LOS, NLOS, O2I</li><li><b>Carriers (GHz):</b> 2, 3.5, 4.5, 8, 12, 18, 24, 40, 50, 60, 80, 100</li><li><b>Model:</b> conditional DDPM, NumPy</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Distance:</b> 10 m to 1 km (UMa), 500 m (UMi), 100 m (InH)</li><li><b>Carrier:</b> 2 to 100 GHz</li></ul>
+        <p class="mh">Limits</p><ul><li>Learns the generator&#x27;s statistics, including its model limits.</li><li>Links are independent: no spatial consistency between nearby users.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Drop-in statistics for link budgets and quick system studies</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>Median KS distance to the generator, all outputs</td><td>0.0414 </td><td></td><td>UMa, UMi, InH at 6, 30, 70 GHz, LOS / NLOS / O2I, 3000 links each</td></tr><tr><td>Median KS distance, loss_db</td><td>0.0341 </td><td></td><td>same links</td></tr><tr><td>Median KS distance, ds</td><td>0.0354 </td><td></td><td>same links</td></tr><tr><td>Median KS distance, asd</td><td>0.0467 </td><td></td><td>same links</td></tr><tr><td>Median KS distance, asa</td><td>0.0559 </td><td></td><td>same links</td></tr><tr><td>Median KS distance, zsd</td><td>0.0422 </td><td></td><td>same links</td></tr><tr><td>Median KS distance, zsa</td><td>0.0382 </td><td></td><td>same links</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: median KS distance to generator links, UMa 30 GHz, 400 links, 0.101 (tolerance 0.02), rerun with <code>hub.verify("channel-link-diffusion")</code>. SHA-256 <code>aca849bb781a4d95c637301a396e689236279e3154656b9c8aefcf39c8e1af7f</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  </section>
+  <section id="task-radio-map">
+    <h2>Radio maps</h2>
+  <article class="mcard" id="neural-radio-map">
+    <div class="mhead"><div><span class="cap">radio map · since 2.18.0</span><h3>Neural radio map</h3><code>neural-radio-map</code></div>
+      <div class="mbtn"><a class="btn" href="files/neural_radiomap.json" download>Download (355 kB)</a><a class="t" href="../demos/?model=neural-radio-map#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/neural-radio-maps/">Docs</a></div></div>
+    <p>Predicts a 4 m coverage and path-loss map of a 256 x 256 m area from the building map and the transmitter position, about 50 times faster than the ray tracer it learned from.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> Scene with buildings, transmitter position (x, y, z)</li><li><b>Outputs:</b> gain (dB) per 4 m cell and a no-path flag</li><li><b>Weights:</b> 131,874</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> 1240 generated cities traced by RayTracer(max_depth=2, diffraction=True)</li><li><b>Carrier (GHz):</b> 3.5</li><li><b>Receiver height (m):</b> 1.5</li><li><b>Epochs:</b> 60</li><li><b>Model:</b> dilated residual CNN, 32 channels</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Area:</b> 256 x 256 m, 4 m cells</li><li><b>Carrier:</b> 3.5 GHz</li><li><b>Receiver height:</b> 1.5 m</li><li><b>Buildings:</b> flat-roofed blocks</li></ul>
+        <p class="mh">Limits</p><ul><li>NLOS error is large, partly because traced maps jump sharply from cell to cell.</li><li>Trained at 3.5 GHz only, with reflections and diffraction up to two interactions.</li><li>On a regular Manhattan grid the RMSE is 6.9 dB.</li><li>On the real cities of the radio-map benchmark it is 13.8 dB RMS (4th of 5); the same network trained on those cities reaches 10.4 dB. Retrain it on real maps for real sites.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Fast first look at coverage before tracing</li><li>Site-planning loops that need many maps</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>LOS RMSE against the ray tracer</td><td>1.14 dB</td><td></td><td>10 unseen generated cities</td></tr><tr><td>NLOS RMSE</td><td>10.6 dB</td><td></td><td>same cities</td></tr><tr><td>NLOS median absolute error</td><td>4.25 dB</td><td></td><td>same cities</td></tr><tr><td>Cells with no path flagged</td><td>0.685 </td><td></td><td>same cities</td></tr><tr><td>Time per 256 x 256 m map</td><td>0.07 s</td><td>3.98 ray tracer</td><td>4-core CPU</td></tr></tbody></table></div>
+    <p class="mh">On the <a class="t" href="../benchmarks/">benchmarks</a></p><div class="status" style="overflow-x:auto"><table><thead><tr><th>Task</th><th>Split</th><th>Score</th><th>Rank</th><th>Best method</th></tr></thead><tbody><tr><td>radio-map (network-generated)</td><td>test</td><td>13.8 dB</td><td>4 of 5</td><td>Neural radio map trained on the benchmark&#x27;s real cities (PyTorch) (10.4)</td></tr><tr><td>radio-map (network-generated)</td><td>shift</td><td>8.93 dB</td><td>2 of 5</td><td>Neural radio map trained on the benchmark&#x27;s real cities (PyTorch) (8.77)</td></tr></tbody></table></div>
+    <p class="msmall">Check: LOS RMSE against the ray tracer on one unseen city (dB), 0.839 (tolerance 0.05), rerun with <code>hub.verify("neural-radio-map")</code>. SHA-256 <code>8441b37ad86221b8aacb0c642ca3c64c6c1c672da398ac182a3901541892be5c</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  </section>
+  <section id="task-csi">
+    <h2>CSI feedback and prediction</h2>
+  <article class="mcard" id="csi-compressor-80">
+    <div class="mhead"><div><span class="cap">CSI · since 2.24.0</span><h3>CSI compressor, 80 bits</h3><code>csi-compressor-80</code></div>
+      <div class="mbtn"><a class="btn" href="files/csi_models.json" download>Download (1605 kB)</a><a class="t" href="../demos/?model=csi-compressor-80#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/csi-compression-prediction/">Docs</a></div></div>
+    <p>Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 80-bit report (TR 38.843 payload range X).</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> layer-1 precoders, 14 subbands x 32 ports (complex)</li><li><b>Outputs:</b> reconstructed precoders, same shape</li><li><b>Weights:</b> 159,285</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz</li><li><b>Users:</b> 56,000</li><li><b>Epochs:</b> 100</li><li><b>Model:</b> MLP on the coefficients of 2 beams x 3 delay bases, 256 hidden, 29 latents x 2 bits</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Antenna:</b> 32 ports (8 x 2 x 2 pol)</li><li><b>Scenario:</b> UMa 2 GHz, TR 38.843 Table 6.2.1-1</li><li><b>Subbands:</b> 14</li></ul>
+        <p class="mh">Limits</p><ul><li>Gains are smaller than the TR 38.843 companies&#x27; median.</li><li>Trained on one scenario and antenna layout only.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Baseline for AI CSI feedback studies</li><li>Reference for the AI benchmarks</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>Mean SGCS (layer 1)</td><td>0.812 </td><td>0.757 eType II at the same payload</td><td>2000 unseen users</td></tr><tr><td>Gain over the codebook</td><td>0.0552 SGCS</td><td>0.062 TR 38.843 companies&#x27; median</td><td>same users</td></tr><tr><td>Payload</td><td>80 bits</td><td></td><td>22 basis bits + 29 latents of 2 bits</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: mean SGCS on 150 unseen users, 0.803 (tolerance 0.002), rerun with <code>hub.verify("csi-compressor-80")</code>. SHA-256 <code>6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  <article class="mcard" id="csi-compressor-129">
+    <div class="mhead"><div><span class="cap">CSI · since 2.24.0</span><h3>CSI compressor, 129 bits</h3><code>csi-compressor-129</code></div>
+      <div class="mbtn"><a class="btn" href="files/csi_models.json" download>Download (1605 kB)</a><a class="t" href="../demos/?model=csi-compressor-129#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/csi-compression-prediction/">Docs</a></div></div>
+    <p>Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 129-bit report (TR 38.843 payload range Y).</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> layer-1 precoders, 14 subbands x 32 ports (complex)</li><li><b>Outputs:</b> reconstructed precoders, same shape</li><li><b>Weights:</b> 196,734</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz</li><li><b>Users:</b> 56,000</li><li><b>Epochs:</b> 100</li><li><b>Model:</b> MLP on the coefficients of 4 beams x 5 delay bases, 256 hidden, 46 latents x 2 bits</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Antenna:</b> 32 ports (8 x 2 x 2 pol)</li><li><b>Scenario:</b> UMa 2 GHz, TR 38.843 Table 6.2.1-1</li><li><b>Subbands:</b> 14</li></ul>
+        <p class="mh">Limits</p><ul><li>Gains are smaller than the TR 38.843 companies&#x27; median.</li><li>Trained on one scenario and antenna layout only.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Baseline for AI CSI feedback studies</li><li>Reference for the AI benchmarks</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>Mean SGCS (layer 1)</td><td>0.847 </td><td>0.831 eType II at the same payload</td><td>2000 unseen users</td></tr><tr><td>Gain over the codebook</td><td>0.0158 SGCS</td><td>0.037 TR 38.843 companies&#x27; median</td><td>same users</td></tr><tr><td>Payload</td><td>129 bits</td><td></td><td>37 basis bits + 46 latents of 2 bits</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: mean SGCS on 150 unseen users, 0.839 (tolerance 0.002), rerun with <code>hub.verify("csi-compressor-129")</code>. SHA-256 <code>6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  <article class="mcard" id="csi-compressor-234">
+    <div class="mhead"><div><span class="cap">CSI · since 2.24.0</span><h3>CSI compressor, 234 bits</h3><code>csi-compressor-234</code></div>
+      <div class="mbtn"><a class="btn" href="files/csi_models.json" download>Download (1605 kB)</a><a class="t" href="../demos/?model=csi-compressor-234#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/csi-compression-prediction/">Docs</a></div></div>
+    <p>Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 234-bit report (TR 38.843 payload range Z).</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> layer-1 precoders, 14 subbands x 32 ports (complex)</li><li><b>Outputs:</b> reconstructed precoders, same shape</li><li><b>Weights:</b> 238,287</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz</li><li><b>Users:</b> 56,000</li><li><b>Epochs:</b> 100</li><li><b>Model:</b> MLP on the coefficients of 4 beams x 7 delay bases, 256 hidden, 95 latents x 2 bits</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Antenna:</b> 32 ports (8 x 2 x 2 pol)</li><li><b>Scenario:</b> UMa 2 GHz, TR 38.843 Table 6.2.1-1</li><li><b>Subbands:</b> 14</li></ul>
+        <p class="mh">Limits</p><ul><li>Gains are smaller than the TR 38.843 companies&#x27; median.</li><li>Trained on one scenario and antenna layout only.</li><li>Below the codebook at this payload.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Baseline for AI CSI feedback studies</li><li>Reference for the AI benchmarks</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>Mean SGCS (layer 1)</td><td>0.882 </td><td>0.895 eType II at the same payload</td><td>2000 unseen users</td></tr><tr><td>Gain over the codebook</td><td>-0.0132 SGCS</td><td>0.0467 TR 38.843 companies&#x27; median</td><td>same users</td></tr><tr><td>Payload</td><td>234 bits</td><td></td><td>44 basis bits + 95 latents of 2 bits</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: mean SGCS on 150 unseen users, 0.875 (tolerance 0.002), rerun with <code>hub.verify("csi-compressor-234")</code>. SHA-256 <code>6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  <article class="mcard" id="csi-predictor">
+    <div class="mhead"><div><span class="cap">CSI · since 2.24.0</span><h3>CSI predictor</h3><code>csi-predictor</code></div>
+      <div class="mbtn"><a class="btn" href="files/csi_models.json" download>Download (1605 kB)</a><a class="t" href="../demos/?model=csi-predictor#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/csi-compression-prediction/">Docs</a></div></div>
+    <p>Predicts the next CSI report (5 ms ahead) from the last four, tap by tap in the beam-delay domain.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> past 4 subband channels (rx x 32 ports x 14 subbands)</li><li><b>Outputs:</b> next subband channel</li><li><b>Weights:</b> 4,802</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> csi_dataset(purpose=&#x27;prediction&#x27;), UMa 2 GHz</li><li><b>Speeds (km/h):</b> 10, 30, 60</li><li><b>Windows:</b> 9,600</li><li><b>Model:</b> per-tap MLP, 64 hidden</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Speed:</b> 10 to 60 km/h</li><li><b>Report period:</b> 5 ms</li></ul>
+        <p class="mh">Limits</p><ul><li>At 10 km/h a Wiener filter is as good or better.</li><li>One step ahead only.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>Ageing compensation for CSI feedback studies</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>Gain at 30 km/h over the last report</td><td>0.17 SGCS</td><td>0.172 TR 38.843 companies&#x27; median</td><td>unseen users, 5 ms period</td></tr><tr><td>SGCS at 10 km/h</td><td>0.997 </td><td>0.932 last report</td><td>unseen users, 5 ms period</td></tr><tr><td>SGCS at 30 km/h</td><td>0.927 </td><td>0.757 last report</td><td>unseen users, 5 ms period</td></tr><tr><td>SGCS at 60 km/h</td><td>0.83 </td><td>0.762 last report</td><td>unseen users, 5 ms period</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: SGCS of the next report at 30 km/h, 40 unseen users, 0.905 (tolerance 0.002), rerun with <code>hub.verify("csi-predictor")</code>. SHA-256 <code>6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  </section>
+  <section id="task-receiver">
+    <h2>Receivers</h2>
+  <article class="mcard" id="neural-receiver-qpsk">
+    <div class="mhead"><div><span class="cap">receiver · since Link 2.3.0</span><h3>Neural receiver, QPSK</h3><code>neural-receiver-qpsk</code></div>
+      <div class="mbtn"><a class="btn" href="files/neural_rx_qpsk.json" download>Download (443 kB)</a><a class="t" href="../demos/?model=neural-receiver-qpsk#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/link-neural/">Docs</a></div></div>
+    <p>Convolutional receiver for QPSK PDSCH that replaces channel estimation, equalisation and demapping, and keeps working on fast channels with a single DM-RS symbol.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> received resource grid on 2 antennas, LMMSE estimate, DM-RS</li><li><b>Outputs:</b> bit LLRs</li><li><b>Weights:</b> 163,492</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> TDL-B and TDL-C slots</li><li><b>Delay spread (ns):</b> 30, 300</li><li><b>Speed (km/h):</b> 0, 500</li><li><b>SNR (dB):</b> -4, 16</li><li><b>Steps:</b> 4,000</li><li><b>PRBs:</b> 6</li><li><b>SCS (kHz):</b> 30</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Layers:</b> 1</li><li><b>Receive antennas:</b> 2</li><li><b>Carrier:</b> around 4 GHz</li><li><b>Bandwidth:</b> any number of PRBs at 30 kHz</li></ul>
+        <p class="mh">Limits</p><ul><li>One layer only, no PT-RS tracking.</li><li>On slow channels with two DM-RS symbols it is no better than LMMSE.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>High-speed links with sparse pilots</li><li>Starting point for training your own receiver</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>BMD rate, 1 DM-RS, 120 km/h, 8 dB</td><td>0.897 </td><td>0.827 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 120 km/h, 0 dB</td><td>0.531 </td><td>0.466 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 30 km/h, 8 dB</td><td>0.976 </td><td>0.977 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 30 km/h, 0 dB</td><td>0.658 </td><td>0.667 LMMSE</td><td>TDL-A (not trained on)</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: BMD rate on 8 TDL-A slots, 120 km/h, 12 dB, 0.956 (tolerance 0.002), rerun with <code>hub.verify("neural-receiver-qpsk")</code>. SHA-256 <code>abd55d62fc08f17fe6644a599d84f3fc1d0ebf6b31bfd1700575b564692792f3</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  <article class="mcard" id="neural-receiver-16qam">
+    <div class="mhead"><div><span class="cap">receiver · since Link 2.3.0</span><h3>Neural receiver, 16QAM</h3><code>neural-receiver-16qam</code></div>
+      <div class="mbtn"><a class="btn" href="files/neural_rx_16qam.json" download>Download (444 kB)</a><a class="t" href="../demos/?model=neural-receiver-16qam#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/link-neural/">Docs</a></div></div>
+    <p>Convolutional receiver for 16QAM PDSCH that replaces channel estimation, equalisation and demapping, and keeps working on fast channels with a single DM-RS symbol.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> received resource grid on 2 antennas, LMMSE estimate, DM-RS</li><li><b>Outputs:</b> bit LLRs</li><li><b>Weights:</b> 164,200</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> TDL-B and TDL-C slots</li><li><b>Delay spread (ns):</b> 30, 300</li><li><b>Speed (km/h):</b> 0, 500</li><li><b>SNR (dB):</b> -2, 22</li><li><b>Steps:</b> 4,000</li><li><b>PRBs:</b> 6</li><li><b>SCS (kHz):</b> 30</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Layers:</b> 1</li><li><b>Receive antennas:</b> 2</li><li><b>Carrier:</b> around 4 GHz</li><li><b>Bandwidth:</b> any number of PRBs at 30 kHz</li></ul>
+        <p class="mh">Limits</p><ul><li>One layer only, no PT-RS tracking.</li><li>On slow channels with two DM-RS symbols it is no better than LMMSE.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>High-speed links with sparse pilots</li><li>Starting point for training your own receiver</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>BMD rate, 1 DM-RS, 120 km/h, 15 dB</td><td>0.831 </td><td>0.544 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 120 km/h, 5 dB</td><td>0.53 </td><td>0.459 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 30 km/h, 15 dB</td><td>0.984 </td><td>0.97 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 30 km/h, 5 dB</td><td>0.616 </td><td>0.619 LMMSE</td><td>TDL-A (not trained on)</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: BMD rate on 8 TDL-A slots, 120 km/h, 12 dB, 0.828 (tolerance 0.002), rerun with <code>hub.verify("neural-receiver-16qam")</code>. SHA-256 <code>aa434a84210782a69eb381f5a45f22897d7a0d497450d89ebf2a32aad2772e91</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  <article class="mcard" id="neural-receiver-64qam">
+    <div class="mhead"><div><span class="cap">receiver · since Link 2.3.0</span><h3>Neural receiver, 64QAM</h3><code>neural-receiver-64qam</code></div>
+      <div class="mbtn"><a class="btn" href="files/neural_rx_64qam.json" download>Download (447 kB)</a><a class="t" href="../demos/?model=neural-receiver-64qam#modelhub">Check it in your browser</a><a class="t" href="https://propagon.github.io/docs/link-neural/">Docs</a></div></div>
+    <p>Convolutional receiver for 64QAM PDSCH that replaces channel estimation, equalisation and demapping, and keeps working on fast channels with a single DM-RS symbol.</p>
+    <div class="mgrid">
+      <div><p class="mh">Inputs and outputs</p><ul><li><b>Inputs:</b> received resource grid on 2 antennas, LMMSE estimate, DM-RS</li><li><b>Outputs:</b> bit LLRs</li><li><b>Weights:</b> 164,908</li></ul>
+        <p class="mh">Training data</p><ul><li><b>Data:</b> TDL-B and TDL-C slots</li><li><b>Delay spread (ns):</b> 30, 300</li><li><b>Speed (km/h):</b> 0, 500</li><li><b>SNR (dB):</b> 2, 28</li><li><b>Steps:</b> 4,000</li><li><b>PRBs:</b> 6</li><li><b>SCS (kHz):</b> 30</li></ul></div>
+      <div><p class="mh">Valid range</p><ul><li><b>Layers:</b> 1</li><li><b>Receive antennas:</b> 2</li><li><b>Carrier:</b> around 4 GHz</li><li><b>Bandwidth:</b> any number of PRBs at 30 kHz</li></ul>
+        <p class="mh">Limits</p><ul><li>One layer only, no PT-RS tracking.</li><li>On slow channels with two DM-RS symbols it is no better than LMMSE.</li></ul>
+        <p class="mh">Intended uses</p><ul><li>High-speed links with sparse pilots</li><li>Starting point for training your own receiver</li></ul></div>
+    </div>
+    <p class="mh">Accuracy on data it was not trained on</p>
+    <div class="status" style="overflow-x:auto"><table><thead><tr><th>Metric</th><th>Model</th><th>Reference</th><th>Test data</th></tr></thead><tbody><tr><td>BMD rate, 1 DM-RS, 120 km/h, 20 dB</td><td>0.764 </td><td>0.461 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 120 km/h, 10 dB</td><td>0.503 </td><td>0.349 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 30 km/h, 20 dB</td><td>0.936 </td><td>0.899 LMMSE</td><td>TDL-A (not trained on)</td></tr><tr><td>BMD rate, 1 DM-RS, 30 km/h, 10 dB</td><td>0.621 </td><td>0.617 LMMSE</td><td>TDL-A (not trained on)</td></tr></tbody></table></div>
+    
+    <p class="msmall">Check: BMD rate on 8 TDL-A slots, 120 km/h, 12 dB, 0.581 (tolerance 0.002), rerun with <code>hub.verify("neural-receiver-64qam")</code>. SHA-256 <code>53a573a3c05d820101d38c41d494f3dc0c32f844671162c1c59d88d854c222d1</code>. Licence: Apache-2.0, as Propagon.</p>
+  </article>
+  </section>
+  <section id="your-models">
+    <h2>Your own models</h2>
+    <p class="lead"><code>hub.save_model(path, card, model.to_dict())</code> packs a model with its card in one JSON file, and <code>hub.load_file</code> refuses the file if the weights no longer match the card's SHA-256. <code>hub.register(folder)</code> adds a folder of such files to the hub, and <code>hub.fetch(id, index_url)</code> reads any index in the format of <a class="t" href="index.json">index.json</a>. See the <a class="t" href="../docs/model-hub/">model hub docs</a>.</p>
+  </section>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>

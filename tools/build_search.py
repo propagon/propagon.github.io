@@ -162,13 +162,14 @@ def main():
     link_secs = page_sections(ROOT / "link" / "index.html", "link/")
     sys_secs = page_sections(ROOT / "system" / "index.html", "system/")
     stack_secs = page_sections(ROOT / "stack" / "index.html", "stack/")
-    home = page_sections(ROOT / "index.html", "")
     for label, secs in (("Live demo", demos), ("Propagon Link demo", link_secs), ("Propagon System demo", sys_secs), ("Network stack demo", stack_secs),
-                        ("Home", home)):
+                        ("Home", page_sections(ROOT / "index.html", ""))):
         for sid, r in secs.items():
-            if sid in ("docs", "roadmap") and label != "Home":
-                continue
-            recs.append({"k": "demo", "s": label, **r})
+            if sid not in ("docs", "roadmap"):
+                recs.append({"k": "demo", "s": label, **r})
+    releases = page_sections(ROOT / "releases" / "index.html", "releases/")
+    for sid, r in releases.items():
+        recs.append({"k": "section", "s": "Releases", "a": aliases.get("releases:" + sid, {}).get("a", []), **r})
 
     def demo_link(u):
         page, _, sid = u.partition("#")
@@ -251,7 +252,7 @@ def main():
         recs += json.loads(api.read_text())
 
     for k in aliases:
-        if k not in used:
+        if k not in used and k.removeprefix("releases:") not in releases:
             errors.append(f"search_aliases.json: unknown topic {k}")
     out = ROOT / "assets" / "search.json"
     out.write_text(json.dumps(recs, separators=(",", ":"), ensure_ascii=False))

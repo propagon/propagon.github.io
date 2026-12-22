@@ -190,7 +190,7 @@
   };
   const row = (r, toks) => {
     const re = markRe(toks);
-    const lbl = r.k === 'section' ? 'Docs' : r.s;
+    const lbl = r.k === 'section' && r.u.startsWith('docs/') ? 'Docs' : r.s;
     const dl = r.dl ? ` <a class="sdl" href="${href(r.dl)}" download>.ipynb</a>` : '';
     return `<div class="srow"><a class="sitem" href="${href(r.u)}"${ext(r.u)}><span class="sk ${r.k}">${esc(lbl)}</span><b>${hl(r.t, re)}</b><small>${hl((r.d || r.x || '').slice(0, 170), re)}</small></a>${dl}</div>`;
   };
@@ -216,8 +216,9 @@
     let h = '';
     if (changed) h += `<p class="sfix">Showing results for <b>${esc(fixed.join(' '))}</b></p>`;
     if (!res.length) h += `<div class="sempty"><p>Nothing matches <b>${esc(q)}</b>. Try another word, or one of these:</p><div class="schips">${SUGGEST.map(s => `<button type="button" class="schip">${s}</button>`).join('')}</div></div>`;
-    if (shownTopics.length) h += `<h3 class="sh">What Propagon does</h3>` + shownTopics.map((x, i) => card(x.e.r, toks, i === 0 || (i === 1 && x.s > top * 0.8))).join('');
-    if (rest.length) h += `<h3 class="sh">Demos, tutorials, examples and docs sections</h3><div class="srows">${rest.map(x => row(x.e.r, toks)).join('')}</div>`;
+    const cards = shownTopics.length ? `<h3 class="sh">What Propagon does</h3>` + shownTopics.map((x, i) => card(x.e.r, toks, i === 0 || (i === 1 && x.s > top * 0.8))).join('') : '';
+    const rows = rest.length ? `<h3 class="sh">Demos, tutorials, examples and docs sections</h3><div class="srows">${rest.map(x => row(x.e.r, toks)).join('')}</div>` : '';
+    h += rest.length && rest[0].s > 2 * top ? rows + cards : cards + rows;     // the much better match first
     out.innerHTML = h;
     out.scrollTop = 0;
     items = [...out.querySelectorAll('.sitem')];

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Scenario coverage · Propagon docs</title>
+<meta name="description" content="Every scenario of every channel model, each with a dataset in one call (v3.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="atlasdocs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Atlas docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Atlas menu</button><span class="dbar-t">Scenario coverage</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../atlas/">Browse the 100 cities</a></div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../scenario-files/">Scenario files</a>
+<a href="../dataset-generator/">Dataset generator</a>
+<a href="../dataset-tools/">Dataset tools</a>
+<a href="../city-pipeline/">City pipeline</a>
+<a href="../scenario-library/">Library 1: 100 cities</a>
+<a href="../multimodal/">Camera, LiDAR and traffic</a>
+<a href="../scenario-coverage/" aria-current="page">Scenario coverage</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../scenario-library/">Atlas</a></p>
+<h1>Scenario coverage</h1> <span class="added">Added in v3.1</span>
+<p>Every scenario of every channel model in Propagon gives a dataset with one call. The table below lists all 97 of them. It is written from the catalog in the package, so it always shows what the code does.</p>
+<pre><code>from propagon import multimodal as mm
+
+for e in mm.scenario_catalog():
+    print(e.id, e.title, e.source)
+
+data = mm.make_dataset("38.901/UMi", n=1000, seed=1)     # channels, positions, path gains, line of sight
+data.save("umi.npz")
+train, test = data.split(test=0.2)
+
+seq = mm.make_dataset("vision/crossing", n=10)           # 10 moments with camera, LiDAR and channels</code></pre>
+<p>Choose the carrier (<code>fc</code>), the bandwidth, the number of subcarriers and the arrays at both ends; otherwise the values in the table and a 4 by 4 cross-polarized panel are used. The <code>vision/</code> scenes are described in <a href="../multimodal/">Camera, LiDAR and traffic</a>.</p>
+<p>A model that joins Propagon later joins the catalog too. METIS is not in the table: its parameter tables could not be obtained. Models that give a path loss only, such as the ITU-R terrain models, are on the page <a href="../other-models/">Other channel models</a>.</p>
+<h2 id="3gpp-tr-38-901-v19">3GPP TR 38.901 V19</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>38.901/UMa</code></td><td>Urban macro</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/UMi</code></td><td>Urban micro, street canyon</td><td>statistical</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/RMa</code></td><td>Rural macro</td><td>statistical</td><td>0.7 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/SMa</code></td><td>Suburban macro</td><td>statistical</td><td>7 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InH-Office-Mixed</code></td><td>Indoor office, mixed</td><td>statistical</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InH-Office-Open</code></td><td>Indoor office, open</td><td>statistical</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InF-SL</code></td><td>Factory, sparse clutter, low BS</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InF-DL</code></td><td>Factory, dense clutter, low BS</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InF-SH</code></td><td>Factory, sparse clutter, high BS</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InF-DH</code></td><td>Factory, dense clutter, high BS</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/InF-HH</code></td><td>Factory, both ends high</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/SMa-SparseVegetation</code></td><td>Suburban macro, sparse vegetation</td><td>statistical</td><td>7 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/SMa-DenseVegetation</code></td><td>Suburban macro, dense vegetation</td><td>statistical</td><td>7 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/UMa-near-field</code></td><td>Urban macro with spherical waves (Rel-19 near field)</td><td>statistical</td><td>7 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/CDL-A</code></td><td>Clustered delay line A</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/TDL-A</code></td><td>Tapped delay line A</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/CDL-B</code></td><td>Clustered delay line B</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/TDL-B</code></td><td>Tapped delay line B</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/CDL-C</code></td><td>Clustered delay line C</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/TDL-C</code></td><td>Tapped delay line C</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/CDL-D</code></td><td>Clustered delay line D</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/TDL-D</code></td><td>Tapped delay line D</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/CDL-E</code></td><td>Clustered delay line E</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901/TDL-E</code></td><td>Tapped delay line E</td><td>link-level</td><td>3.5 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-tr-38-901-v19-clause-7-9">3GPP TR 38.901 V19 Clause 7.9</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>38.901-isac/UMa-uav-small-monostatic</code></td><td>Sensing a uav-small in UMa, monostatic TRP</td><td>sensing</td><td>6 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901-isac/UMi-human-monostatic</code></td><td>Sensing a human in UMi, monostatic TRP</td><td>sensing</td><td>30 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901-isac/UMi-vehicle-bistatic</code></td><td>Sensing a vehicle in UMi, bistatic TRP</td><td>sensing</td><td>30 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.901-isac/InF-DH-agv-monostatic</code></td><td>Sensing a agv in InF-DH, monostatic TRP</td><td>sensing</td><td>6 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-tr-36-777">3GPP TR 36.777</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>36.777/UMa-AV</code></td><td>Drones above UMa</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>36.777/UMi-AV</code></td><td>Drones above UMi</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>36.777/RMa-AV</code></td><td>Drones above RMa</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-tr-36-873">3GPP TR 36.873</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>36.873/3D-UMa</code></td><td>3D urban macro</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>36.873/3D-UMi</code></td><td>3D urban micro</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-tr-37-885">3GPP TR 37.885</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>37.885/V2X-Urban</code></td><td>Urban sidelink between vehicles</td><td>statistical</td><td>5.9 GHz</td><td>channels</td></tr>
+    <tr><td><code>37.885/V2X-Highway</code></td><td>Highway sidelink between vehicles</td><td>statistical</td><td>5.9 GHz</td><td>channels</td></tr>
+    <tr><td><code>37.885/CDL-Urban-LOS</code></td><td>Sidelink CDL, Urban-LOS</td><td>link-level</td><td>5.9 GHz</td><td>channels</td></tr>
+    <tr><td><code>37.885/CDL-Urban-NLOS</code></td><td>Sidelink CDL, Urban-NLOS</td><td>link-level</td><td>5.9 GHz</td><td>channels</td></tr>
+    <tr><td><code>37.885/CDL-Urban-NLOSv</code></td><td>Sidelink CDL, Urban-NLOSv</td><td>link-level</td><td>5.9 GHz</td><td>channels</td></tr>
+    <tr><td><code>37.885/CDL-Highway-LOS</code></td><td>Sidelink CDL, Highway-LOS</td><td>link-level</td><td>5.9 GHz</td><td>channels</td></tr>
+    <tr><td><code>37.885/CDL-Highway-NLOSv</code></td><td>Sidelink CDL, Highway-NLOSv</td><td>link-level</td><td>5.9 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-ts-36-104">3GPP TS 36.104</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>36.104/EPA</code></td><td>Extended pedestrian A delay profile</td><td>link-level</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>36.104/EVA</code></td><td>Extended vehicular A delay profile</td><td>link-level</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>36.104/ETU</code></td><td>Extended typical urban delay profile</td><td>link-level</td><td>2 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-tr-38-811">3GPP TR 38.811</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>38.811/DenseUrban</code></td><td>LEO satellite to denseurban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/Urban</code></td><td>LEO satellite to urban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/Suburban</code></td><td>LEO satellite to suburban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/Rural</code></td><td>LEO satellite to rural users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/HAPS-DenseUrban</code></td><td>High-altitude platform to denseurban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/HAPS-Urban</code></td><td>High-altitude platform to urban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/HAPS-Suburban</code></td><td>High-altitude platform to suburban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>38.811/HAPS-Rural</code></td><td>High-altitude platform to rural users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="published-0-5-to-150-ghz-measurements">Published 0.5 to 150 GHz measurements</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>tcsl/UMi</code></td><td>Time clusters and spatial lobes, street</td><td>measurement-based</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>tcsl/InH</code></td><td>Time clusters and spatial lobes, office</td><td>measurement-based</td><td>142 GHz</td><td>channels</td></tr>
+    <tr><td><code>tcsl/UMa</code></td><td>Time clusters and spatial lobes, urban macro</td><td>measurement-based</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>tcsl/RMa</code></td><td>Time clusters and spatial lobes, rural macro</td><td>measurement-based</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>tcsl/InF</code></td><td>Time clusters and spatial lobes, factory</td><td>measurement-based</td><td>142 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="cost-2100-arxiv-1905-04931-table-ii">COST 2100, arXiv:1905.04931 Table II</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>COST2100/indoor-los</code></td><td>Indoor hall, line of sight</td><td>statistical</td><td>2.6 GHz</td><td>channels</td></tr>
+    <tr><td><code>COST2100/outdoor-large-array-nlos</code></td><td>Outdoor, no line of sight, for physically large arrays</td><td>statistical</td><td>2.6 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="cost-2100-mammoet-d1-2-table-7-1">COST 2100, MAMMOET D1.2 Table 7.1</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>COST2100/outdoor-los</code></td><td>Outdoor, line of sight</td><td>statistical</td><td>2.6 GHz</td><td>channels</td></tr>
+    <tr><td><code>COST2100/outdoor-nlos</code></td><td>Outdoor, no line of sight</td><td>statistical</td><td>2.6 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="indoor-and-factory-rooms-ray-traced-itu-r-p-2040-materials">Indoor and factory rooms (ray-traced, ITU-R P.2040 materials)</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>ray-traced/office</code></td><td>Ray-traced office with walls, 120 by 50 m</td><td>ray-traced</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>ray-traced/factory</code></td><td>Ray-traced factory hall, 120 by 60 m</td><td>ray-traced</td><td>3.5 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="traffic-camera-and-lidar-ray-traced">Traffic, camera and LiDAR (ray-traced)</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>vision/crossing</code></td><td>Roadside unit, camera and LiDAR at a signalled junction</td><td>ray-traced</td><td>28 GHz</td><td>channels, camera, depth, labels, lidar, traffic</td></tr>
+    <tr><td><code>vision/drive</code></td><td>Car with camera and LiDAR driving past two roadside units</td><td>ray-traced</td><td>28 GHz</td><td>channels, camera, depth, labels, lidar, traffic</td></tr>
+    <tr><td><code>vision/platoon</code></td><td>Vehicle to vehicle, camera and LiDAR on the car that transmits</td><td>ray-traced</td><td>28 GHz</td><td>channels, camera, depth, labels, lidar, traffic</td></tr>
+    <tr><td><code>vision/drone</code></td><td>Base station and camera hovering 50 m above a junction</td><td>ray-traced</td><td>28 GHz</td><td>channels, camera, depth, labels, traffic</td></tr>
+  </tbody></table></div>
+<h2 id="winner-ii-d1-1-2">WINNER II D1.1.2</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>WINNER/A1</code></td><td>Indoor office</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/B1</code></td><td>Urban microcell, street grid</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/B3</code></td><td>Large indoor hall</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/B4</code></td><td>Urban microcell to indoor</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/C1</code></td><td>Suburban macrocell</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/C2</code></td><td>Urban macrocell</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/C4</code></td><td>Urban macrocell to indoor</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>WINNER/D1</code></td><td>Rural macrocell</td><td>statistical</td><td>3.5 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="report-itu-r-m-2135-1">Report ITU-R M.2135-1</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>M.2135/InH</code></td><td>Indoor hotspot</td><td>statistical</td><td>3.4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2135/UMi</code></td><td>Urban micro</td><td>statistical</td><td>2.5 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2135/UMa</code></td><td>Urban macro</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2135/SMa</code></td><td>Suburban macro</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2135/RMa</code></td><td>Rural macro</td><td>statistical</td><td>0.8 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="report-itu-r-m-2412-0">Report ITU-R M.2412-0</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>M.2412/InH_A</code></td><td>Indoor hotspot, model A</td><td>statistical</td><td>4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/InH_B</code></td><td>Indoor hotspot, model B</td><td>statistical</td><td>4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/UMa_A</code></td><td>Dense urban and urban macro, model A</td><td>statistical</td><td>4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/UMa_B</code></td><td>Dense urban and urban macro, model B</td><td>statistical</td><td>4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/UMi_A</code></td><td>Urban micro, model A</td><td>statistical</td><td>4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/UMi_B</code></td><td>Urban micro, model B</td><td>statistical</td><td>4 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/RMa_A</code></td><td>Rural macro, model A</td><td>statistical</td><td>0.7 GHz</td><td>channels</td></tr>
+    <tr><td><code>M.2412/RMa_B</code></td><td>Rural macro, model B</td><td>statistical</td><td>0.7 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="mmmagic-d2-2">mmMAGIC D2.2</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>mmMAGIC/UMi</code></td><td>Street canyon and open square</td><td>statistical</td><td>28 GHz</td><td>channels</td></tr>
+    <tr><td><code>mmMAGIC/Indoor</code></td><td>Office and airport</td><td>statistical</td><td>28 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="measured-cities-jaeckel-ph-d-thesis-2017">Measured cities (Jaeckel, Ph.D. thesis, 2017)</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>Dresden/UMa</code></td><td>Urban macro measured in Dresden</td><td>measurement-based</td><td>2.53 GHz</td><td>channels</td></tr>
+    <tr><td><code>Berlin/UMa</code></td><td>Urban macro measured in Berlin</td><td>measurement-based</td><td>2.68 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="3gpp-tr-36-843">3GPP TR 36.843</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>D2D/Urban</code></td><td>Two devices in the street</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="measured-parameter-sets">Measured parameter sets</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>tables/Jaeckel2019_Industrial</code></td><td>Jaeckel2019 Industrial</td><td>measurement-based</td><td>5.4 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+<h2 id="satellites-further-parameter-sets-arxiv-2010-01002">Satellites, further parameter sets (arXiv:2010.01002)</h2>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th><th>Carrier</th><th>Data</th></tr></thead>
+  <tbody>
+    <tr><td><code>tables/Jaeckel2020_NTN_DenseUrban</code></td><td>LEO satellite to dense urban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>tables/Jaeckel2020_NTN_Rural</code></td><td>LEO satellite to rural users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>tables/Jaeckel2020_NTN_Suburban</code></td><td>LEO satellite to suburban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+    <tr><td><code>tables/Jaeckel2020_NTN_Urban</code></td><td>LEO satellite to urban users</td><td>statistical</td><td>2 GHz</td><td>channels</td></tr>
+  </tbody></table></div>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/scenario-coverage.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../multimodal/"><span>Previous</span>Camera, LiDAR and traffic</a><span></span></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#3gpp-tr-38-901-v19">3GPP TR 38.901 V19</a><a href="#3gpp-tr-38-901-v19-clause-7-9">3GPP TR 38.901 V19 Clause 7.9</a><a href="#3gpp-tr-36-777">3GPP TR 36.777</a><a href="#3gpp-tr-36-873">3GPP TR 36.873</a><a href="#3gpp-tr-37-885">3GPP TR 37.885</a><a href="#3gpp-ts-36-104">3GPP TS 36.104</a><a href="#3gpp-tr-38-811">3GPP TR 38.811</a><a href="#published-0-5-to-150-ghz-measurements">Published 0.5 to 150 GHz measurements</a><a href="#cost-2100-arxiv-1905-04931-table-ii">COST 2100, arXiv:1905.04931 Table II</a><a href="#cost-2100-mammoet-d1-2-table-7-1">COST 2100, MAMMOET D1.2 Table 7.1</a><a href="#indoor-and-factory-rooms-ray-traced-itu-r-p-2040-materials">Indoor and factory rooms (ray-traced, ITU-R P.2040 materials)</a><a href="#traffic-camera-and-lidar-ray-traced">Traffic, camera and LiDAR (ray-traced)</a><a href="#winner-ii-d1-1-2">WINNER II D1.1.2</a><a href="#report-itu-r-m-2135-1">Report ITU-R M.2135-1</a><a href="#report-itu-r-m-2412-0">Report ITU-R M.2412-0</a><a href="#mmmagic-d2-2">mmMAGIC D2.2</a><a href="#measured-cities-jaeckel-ph-d-thesis-2017">Measured cities (Jaeckel, Ph.D. thesis, 2017)</a><a href="#3gpp-tr-36-843">3GPP TR 36.843</a><a href="#measured-parameter-sets">Measured parameter sets</a><a href="#satellites-further-parameter-sets-arxiv-2010-01002">Satellites, further parameter sets (arXiv:2010.01002)</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>
