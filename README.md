@@ -28,6 +28,12 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
   `docs/src/system-*.html`, folding groups in the sidebar). `/link/` and `/system/` keep the
   live demos; their old guide anchors (`link/#use-coding`, `system/#mobility`, ...) redirect to
   the docs pages through `data-redirects` (handled by `assets/chrome.js`).
+- Navigation has one source. The top-bar menus are in `docs/menu.json`; `tools/build_menu.py` (run by
+  `build_docs.py`) writes them to `assets/menu.js`, updates the header of the hand-written pages and
+  fails on a dead link. The tabs of the docs are `sections` in `docs/nav.json`; each page group names
+  its `section` (default `guides`). The API modules are grouped by `docs/api-topics.json`; a new module
+  that is in no topic shows under "More modules" until it is added there. A demo's name in the list on
+  top of the demo pages is its `data-name`, or else its small label.
 - API reference (`docs/api/`): generated from the docstrings of the simulator by
   `python3 tools/build_api.py --src ../propagon` (reads the code with `ast`, imports nothing),
   which writes `docs/src/api/*.html`, `docs/nav-api.json`, `docs/api-search.json` and
