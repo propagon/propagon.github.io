@@ -139,10 +139,11 @@
 <a href="../../api/propagon.matfile/">matfile</a>
 <a href="../../api/propagon.plotting/">plotting</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>7</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>8</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
 <a href="../../api/propagon.ai.bayes/">bayes</a>
 <a href="../../api/propagon.ai.calibration/">calibration</a>
+<a href="../../api/propagon.ai.csi/">csi</a>
 <a href="../../api/propagon.ai.datasets/">datasets</a>
 <a href="../../api/propagon.ai.diff/">diff</a>
 <a href="../../api/propagon.ai.generative/">generative</a>
@@ -303,6 +304,7 @@
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#KLTCodec"><code>KLTCodec</code></a></td><td>class · Transform coding: phases aligned over the subbands, principal components of the training set and uniform quantisers whose bits follow the component variances.</td></tr>
+<tr><td><a href="#NetworkCodec"><code>NetworkCodec</code></a></td><td>class · A CSICompressor with its report written out as bits: the beam group, the L beams and the M - 1 weaker delays relative to the strongest one (4 bits each, beams and delays in the order of their power), then two bits per …</td></tr>
 <tr><td><a href="#baselines"><code>baselines</code></a></td><td>The reference methods of a task: {method: {"title", "trained"}}.</td></tr>
 <tr><td><a href="#run_baseline"><code>run_baseline</code></a></td><td>Predictions of one reference method on split. train replaces the training split.</td></tr>
 <tr><td><a href="#map_inputs"><code>map_inputs</code></a></td><td>The eight input channels of NeuralRadioMap from the rasters of the task, (N, n, n, 8), on the task's grid or resampled to cell metres.</td></tr>
@@ -318,6 +320,20 @@
 <div class="api-sig"><b>encode</b>(w)</div>
 <p>Payload bits (N, budget) of the directions <code>w</code> (N, 14, 32).</p>
 <h3 class="api-m" id="KLTCodec.decode">decode</h3>
+<div class="api-sig"><b>decode</b>(bits)</div>
+<p>Directions (N, 14, 32) from the payload bits.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NetworkCodec" class="api-h"><span class="k">class</span>NetworkCodec</h2>
+<div class="api-sig"><b>NetworkCodec</b>(model)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L323">source</a></p>
+<p>A <a href="../../api/propagon.ai.csi/#CSICompressor"><code>propagon.ai.CSICompressor</code></a> with its report written out as bits: the beam group, the <code>L</code> beams and the <code>M</code> - 1 weaker delays relative to the strongest one (4 bits each, beams and delays in the order of their power), then two bits per latent value.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NetworkCodec.encode">encode</h3>
+<div class="api-sig"><b>encode</b>(w)</div>
+<p>Payload bits (N, 4 (L + M) + 2 x latent values) of the directions <code>w</code> (N, 14, 32).</p>
+<h3 class="api-m" id="NetworkCodec.decode">decode</h3>
 <div class="api-sig"><b>decode</b>(bits)</div>
 <p>Directions (N, 14, 32) from the payload bits.</p>
 </div>
@@ -348,15 +364,15 @@
 <div class="api-obj">
 <h2 id="first_path" class="api-h"><span class="k">def</span>first_path</h2>
 <div class="api-sig"><b>first_path</b>(cir, threshold=20.0, rel=0.1)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L525">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L584">source</a></p>
 <p>First tap above <code>threshold</code> times the noise power and <code>rel</code> times the peak, refined between samples with its neighbours: delay in taps and the tap's power.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.23.0 (5117a3f) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.24.0 (5593c48) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.benchmarks.entries/"><span>Previous</span>entries</a><a class="next" href="../../api/propagon.link/"><span>Next</span>propagon.link</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#KLTCodec">KLTCodec</a><a href="#baselines">baselines</a><a href="#run_baseline">run_baseline</a><a href="#map_inputs">map_inputs</a><a href="#first_path">first_path</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#KLTCodec">KLTCodec</a><a href="#NetworkCodec">NetworkCodec</a><a href="#baselines">baselines</a><a href="#run_baseline">run_baseline</a><a href="#map_inputs">map_inputs</a><a href="#first_path">first_path</a></nav>
 </div>
 </main>
 <footer class="site">

@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { CityMap, KIND_COLOR } from './map.js';
 import { draw, fmt } from './charts.js';
 import { LAB } from './lab.js';
+import { download } from './overpass.js';
 
 const $ = id => document.getElementById(id);
 /** h('button.btn', {type:'button', onclick: f}, 'text', child): text is always set as text, never as HTML. */
@@ -185,15 +186,9 @@ function applyMap(m, keep) {
 }
 async function builtin(key) { closeSheet(); try { const m = await engine.call('load_builtin', { key }); osm = null; applyMap(m); } catch (e) { failed(e); } }
 
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
 async function buildings(lat, lon, radius) {
   const { query } = await engine.call('overpass_query', { lat, lon, radius_m: radius });
-  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 60000);
-  let r;
-  try { r = await fetch(OVERPASS, { method: 'POST', body: new URLSearchParams({ data: query }), signal: stop.signal }); if (r.ok) return await r.text(); }
-  catch { throw new Error(navigator.onLine === false ? 'You are offline. The two built-in maps work without internet.' : 'The map server did not answer. Check the connection and try again.'); }
-  finally { clearTimeout(t); }
-  throw new Error(r.status === 429 || r.status >= 500 ? 'The map server is busy. Try again in a minute.' : `The map server answered with an error (${r.status}).`);
+  return (await download(query)).text;
 }
 async function goTo(where, name, radius, btn) {
   const msg = $('place-msg'), old = btn.textContent; btn.disabled = true; msg.className = '';
@@ -214,7 +209,7 @@ function places() {
     field({ k: 'r', label: 'Area around a real place', chips: [150, 200, 300], unit: 'm' }, o),
     h('div.f', {}, h('button.btn.go', { type: 'button', style: 'width:100%', onclick: e => goTo(host.location, 'Around me', o.r, e.currentTarget) }, 'Use my location')),
     h('div.f', {}, h('div.l', {}, 'Or enter coordinates'), at, h('button.btn', { type: 'button', style: 'width:100%;margin-top:10px', onclick: e => goTo(coords, 'Chosen place', o.r, e.currentTarget) }, 'Load this place')),
-    h('div.f', {}, h('p', { id: 'place-msg' }, 'The app sends this point to OpenStreetMap’s Overpass server to download the buildings, and to nobody else.')));
+    h('div.f', {}, h('p', { id: 'place-msg' }, 'The app sends this point to a public OpenStreetMap server (Overpass) to download the buildings, and to nobody else.')));
 }
 
 // ------------------------------------------------------------------ lab

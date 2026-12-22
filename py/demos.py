@@ -1866,6 +1866,66 @@ def neural_map(city_seed=7, tx_kind="rooftop", layout="random", compare=True, se
     return out
 
 
+def csi_ai(task="compression", n_ue=200, speed_kmh=30.0, seed=1):
+    """v2.22 CSI compression and prediction (TR 38.843): the enhanced Type II
+    codebook against the bundled two-sided AI models (SGCS against payload), or
+    the nearest historical CSI and a Wiener filter against the AI predictor,
+    with the company results of the TR 38.843 workbooks."""
+    import time
+    from propagon import ai
+    from propagon.ai import csi as C
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    models = C.csi_models()
+    out = dict(version=pg.__version__, task=task)
+    if task == "compression":
+        n = int(np.clip(n_ue, 50, 600))
+        w = C.layer1(ai.csi_dataset(n, seed=int(seed) + 70_000))
+        t_data = time.time() - t0
+        ev = C.evaluate_compression(w, {k: models[k] for k in "XYZ"})
+        cmp_ = C.compare_38843(ev)
+        q = np.linspace(0.01, 0.99, 41)
+        cdf = {}
+        for k in "XYZ":
+            m = models[k]
+            s_ai = C.sgcs_subband(m(w), w).mean(1)
+            lo, hi = C.PAYLOAD_RANGES[k]
+            best = max([e for e in ev["etype2"] if e["bits"] <= m.payload], key=lambda e: e["sgcs"])
+            wh, _ = C.etype2(w, best["param_combination"])
+            s_et = C.sgcs_subband(wh, w).mean(1)
+            cdf[k] = dict(ai=_f(np.quantile(s_ai, q), 3), et=_f(np.quantile(s_et, q), 3), pc=best["param_combination"],
+                          et_bits=best["bits"], ai_bits=m.payload)
+        out.update(etype2=ev["etype2"], ai=ev["ai"], cdf=cdf, q=_f(q, 3), n=n, ms_data=round(t_data * 1e3),
+                   companies={k: dict(bench=v["companies_benchmark"], gain=v["companies_gain"])
+                              for k, v in cmp_["compression"].items()})
+    else:
+        sp = float(speed_kmh)
+        n = int(np.clip(n_ue, 10, 30))
+        ds = ai.csi_dataset(n, purpose="prediction", speed_kmh=sp, seed=int(seed) + 80_000)
+        past, fut = C.prediction_windows(ds)
+        t_data = time.time() - t0
+        r = C.evaluate_prediction(past, fut, models["predictor"], speed_kmh=sp)
+        cmp_ = C.compare_38843(None, {sp: r})["prediction"].get(sp)
+        # one channel coefficient over time: the strongest beam-delay tap of the first UE
+        a = np.asarray(models["predictor"].info["wiener"][min(models["predictor"].info["wiener"],
+                                                              key=lambda k: abs(float(k) - sp))])
+        a = a[:, 0] + 1j * a[:, 1]
+        Hs = C.subband_channel(ds["H"][:1])[0]                        # (T, S, rx, P)
+        T = Hs.shape[0]
+        win = np.stack([Hs[t:t + 4] for t in range(T - 4)])
+        tgt = Hs[4:]
+        pa, pw, pn = models["predictor"](win), C.predict_wiener(win, a), win[:, -1]
+        k = np.unravel_index(np.argmax(np.abs(tgt[0])), tgt[0].shape)
+        sel = lambda x: x[(slice(None),) + k]  # noqa: E731
+        ts = np.arange(4, T) * 5.0
+        sc = np.abs(sel(tgt)).max()
+        out.update(r=r, n=n, speed=sp, ms_data=round(t_data * 1e3), companies=cmp_,
+                   trace=dict(t=_f(ts, 1), true_re=_f(sel(tgt).real / sc, 3), ai_re=_f(sel(pa).real / sc, 3),
+                              wiener_re=_f(sel(pw).real / sc, 3), nearest_re=_f(sel(pn).real / sc, 3)))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
+
+
 def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compare=True, seed=1):
     """2.4 ray-tracing engine: the same city traced with the 2.3 brute-force tests and
     the 2.4 BVH engine (same paths, timing), then all sites in one trace_many call
