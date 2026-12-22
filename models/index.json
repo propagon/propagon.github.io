@@ -54,17 +54,25 @@
       "data": "UMa, UMi, InH at 6, 30, 70 GHz (carriers not trained on), 2000 users each"
      },
      {
-      "name": "Median distance to the 3GPP calibration curves",
-      "value": 1.5243764262758006,
-      "unit": "(dB, ns or deg)",
-      "reference": 1.055384074175521,
+      "name": "Coupling loss, median distance to the 3GPP curves",
+      "value": 1.1738159729603268,
+      "unit": "dB",
+      "reference": 0.6943634146881124,
       "reference_name": "generator",
       "data": "5th-95th percentiles, same drops"
+     },
+     {
+      "name": "DS, median distance to the 3GPP curves",
+      "value": 33.17210110466144,
+      "unit": "ns",
+      "reference": 34.11585994771505,
+      "reference_name": "generator",
+      "data": "same drops"
      }
     ],
     "limits": [
      "Reproduces Propagon's TR 38.901 generator, not measurements.",
-     "At carriers it was not trained on, its percentiles are 1.52 (median) from the 3GPP calibration curves, against 1.06 for the generator itself.",
+     "At carriers it was not trained on, its percentiles are at most 1.2 dB, 1.7 ns or 2.9 deg further from the 3GPP calibration curves than the generator's own.",
      "Diffusion tails give rare outliers: use percentiles (1st to 99th) rather than extremes.",
      "Sampling 1,000 users in the browser is slower than running the generator."
     ],
@@ -283,8 +291,8 @@
   {
    "id": "csi-compressor-80",
    "url": "files/csi_models.json",
-   "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
-   "size_bytes": 1750036,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "size_bytes": 1605030,
    "card": {
     "id": "csi-compressor-80",
     "name": "CSI compressor, 80 bits",
@@ -299,7 +307,7 @@
      "Data": "csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz",
      "Users": 56000,
      "Epochs": 100,
-     "Model": "MLP, 256 hidden, 18 latents x 2 bits"
+     "Model": "MLP on the coefficients of 2 beams x 3 delay bases, 256 hidden, 29 latents x 2 bits"
     },
     "valid": {
      "Antenna": "32 ports (8 x 2 x 2 pol)",
@@ -309,7 +317,7 @@
     "metrics": [
      {
       "name": "Mean SGCS (layer 1)",
-      "value": 0.7766041493796428,
+      "value": 0.8118514008908244,
       "unit": "",
       "reference": 0.7566319216055399,
       "reference_name": "eType II at the same payload",
@@ -317,7 +325,7 @@
      },
      {
       "name": "Gain over the codebook",
-      "value": 0.019972227774102902,
+      "value": 0.05521947928528448,
       "unit": "SGCS",
       "reference": 0.062,
       "reference_name": "TR 38.843 companies' median",
@@ -327,7 +335,7 @@
       "name": "Payload",
       "value": 80,
       "unit": "bits",
-      "data": "44 basis bits + 2-bit latents"
+      "data": "22 basis bits + 29 latents of 2 bits"
      }
     ],
     "limits": [
@@ -338,12 +346,12 @@
      "Baseline for AI CSI feedback studies",
      "Reference for the AI benchmarks"
     ],
-    "parameters": 198786,
-    "size_bytes": 1750036,
-    "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
+    "parameters": 159285,
+    "size_bytes": 1605030,
+    "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
     "check": {
      "what": "mean SGCS on 150 unseen users",
-     "value": 0.7691507178617668,
+     "value": 0.8025630973558856,
      "tolerance": 0.002
     },
     "license": "Same licence as Propagon",
@@ -352,15 +360,15 @@
    }
   },
   {
-   "id": "csi-compressor-130",
+   "id": "csi-compressor-129",
    "url": "files/csi_models.json",
-   "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
-   "size_bytes": 1750036,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "size_bytes": 1605030,
    "card": {
-    "id": "csi-compressor-130",
-    "name": "CSI compressor, 130 bits",
+    "id": "csi-compressor-129",
+    "name": "CSI compressor, 129 bits",
     "task": "CSI",
-    "summary": "Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 130-bit report (TR 38.843 payload range Y).",
+    "summary": "Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 129-bit report (TR 38.843 payload range Y).",
     "file": "data/csi_models.json",
     "introduced": "2.24.0",
     "loader": "propagon.ai.csi_models()[\"Y\"]",
@@ -370,7 +378,7 @@
      "Data": "csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz",
      "Users": 56000,
      "Epochs": 100,
-     "Model": "MLP, 256 hidden, 43 latents x 2 bits"
+     "Model": "MLP on the coefficients of 4 beams x 5 delay bases, 256 hidden, 46 latents x 2 bits"
     },
     "valid": {
      "Antenna": "32 ports (8 x 2 x 2 pol)",
@@ -380,7 +388,7 @@
     "metrics": [
      {
       "name": "Mean SGCS (layer 1)",
-      "value": 0.8404943256267408,
+      "value": 0.8472781838551975,
       "unit": "",
       "reference": 0.8314955975011266,
       "reference_name": "eType II at the same payload",
@@ -388,7 +396,7 @@
      },
      {
       "name": "Gain over the codebook",
-      "value": 0.008998728125614197,
+      "value": 0.015782586354070927,
       "unit": "SGCS",
       "reference": 0.037,
       "reference_name": "TR 38.843 companies' median",
@@ -396,9 +404,9 @@
      },
      {
       "name": "Payload",
-      "value": 130,
+      "value": 129,
       "unit": "bits",
-      "data": "44 basis bits + 2-bit latents"
+      "data": "37 basis bits + 46 latents of 2 bits"
      }
     ],
     "limits": [
@@ -409,12 +417,12 @@
      "Baseline for AI CSI feedback studies",
      "Reference for the AI benchmarks"
     ],
-    "parameters": 211611,
-    "size_bytes": 1750036,
-    "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
+    "parameters": 196734,
+    "size_bytes": 1605030,
+    "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
     "check": {
      "what": "mean SGCS on 150 unseen users",
-     "value": 0.8308162113708338,
+     "value": 0.8388345230462579,
      "tolerance": 0.002
     },
     "license": "Same licence as Propagon",
@@ -425,8 +433,8 @@
   {
    "id": "csi-compressor-234",
    "url": "files/csi_models.json",
-   "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
-   "size_bytes": 1750036,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "size_bytes": 1605030,
    "card": {
     "id": "csi-compressor-234",
     "name": "CSI compressor, 234 bits",
@@ -441,7 +449,7 @@
      "Data": "csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz",
      "Users": 56000,
      "Epochs": 100,
-     "Model": "MLP, 256 hidden, 95 latents x 2 bits"
+     "Model": "MLP on the coefficients of 4 beams x 7 delay bases, 256 hidden, 95 latents x 2 bits"
     },
     "valid": {
      "Antenna": "32 ports (8 x 2 x 2 pol)",
@@ -469,7 +477,7 @@
       "name": "Payload",
       "value": 234,
       "unit": "bits",
-      "data": "44 basis bits + 2-bit latents"
+      "data": "44 basis bits + 95 latents of 2 bits"
      }
     ],
     "limits": [
@@ -482,8 +490,8 @@
      "Reference for the AI benchmarks"
     ],
     "parameters": 238287,
-    "size_bytes": 1750036,
-    "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
+    "size_bytes": 1605030,
+    "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
     "check": {
      "what": "mean SGCS on 150 unseen users",
      "value": 0.8749195246763855,
@@ -497,8 +505,8 @@
   {
    "id": "csi-predictor",
    "url": "files/csi_models.json",
-   "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
-   "size_bytes": 1750036,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "size_bytes": 1605030,
    "card": {
     "id": "csi-predictor",
     "name": "CSI predictor",
@@ -565,8 +573,8 @@
      "Ageing compensation for CSI feedback studies"
     ],
     "parameters": 4802,
-    "size_bytes": 1750036,
-    "sha256": "6abf32e6c54de9e94a066c6c3f2ffdac8b46a9d20efd683c0a588ec381f295f1",
+    "size_bytes": 1605030,
+    "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
     "check": {
      "what": "SGCS of the next report at 30 km/h, 40 unseen users",
      "value": 0.9051081202100134,
