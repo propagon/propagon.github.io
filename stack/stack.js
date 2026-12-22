@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 let stackReady = null, tableReady = null;
 // the RRC messages of TS 38.331 (160 KB compressed) load with the first demo that needs them
-const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming']);
+const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers']);
 async function loadMessages(py) {
   const file = 'propagon/stack/data/rrc_asn1.json', r = await fetch(new URL('../py/' + file, location.href));
   if (!r.ok) throw new Error('could not load the message table');
@@ -27,7 +27,7 @@ function runner(btnId, fn) {
   });
 }
 const kpi = (id, items) => $(id).innerHTML = items.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join('');
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 
 // ---- follow a packet ----
 // header layers take the site's categorical colours in their fixed order; data and padding stay neutral
@@ -40,6 +40,7 @@ const SOLID = new Set(['block', 'message', 'lost']);
 function ladder(e) {
   // user on the left, network on the right; an arrow shows who sends
   const W = matchMedia('(max-width:760px)').matches ? 74 : 190, a = 6, b = W - 6, y = 11, rails = `<path d="M${a} 0V22M${b} 0V22" stroke="#3a4048" stroke-width="1"/>`;
+  const ends = e.ends || ['user', 'network'];
   let mark = '';
   if (LINE[e.kind]) {
     const up = e.dir === 'UL', x0 = up ? a : b, x1 = up ? b : a, s = up ? 1 : -1, c = LINE[e.kind], end = e.kind === 'lost' ? W / 2 : x1;
@@ -54,7 +55,7 @@ function ladder(e) {
       : e.kind === 'timer' ? `<circle cx="${at}" cy="${y}" r="5" fill="#0a0c0f" stroke="#d5dae1" stroke-width="1.5"/><path d="M${at} ${y - 3}V${y}H${at + 2.5}" fill="none" stroke="#d5dae1" stroke-width="1.2"/>`
       : `<circle cx="${at}" cy="${y}" r="4.5" fill="${e.kind === 'packet' ? '#c9ced6' : '#0aac23'}"/>`;
   }
-  return `<svg class="lad" viewBox="0 0 ${W} 22" preserveAspectRatio="none" role="img" aria-label="${e.kind}, ${e.dir === 'UL' ? 'user to network' : 'network to user'}">${rails}${mark}</svg>`;
+  return `<svg class="lad" viewBox="0 0 ${W} 22" preserveAspectRatio="none" role="img" aria-label="${e.kind}, ${e.dir === 'UL' ? `${ends[0]} to ${ends[1]}` : `${ends[1]} to ${ends[0]}`}">${rails}${mark}</svg>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function block(e, open) {
@@ -143,7 +144,7 @@ runner('qs-run', async () => {
 });
 
 // ---- connection control ----
-const HEAD = (time, what) => `<div class="row hd"><span class="t" style="font:inherit">${time}</span><span style="display:flex;justify-content:space-between"><span>Phone</span><span><span class="long">Network</span><span class="short">Net</span></span></span><span>What happens<span class="long"> (${what})</span></span></div>`;
+const HEAD = (time, what, ends = ['Phone', 'Phone', 'Network', 'Net']) => `<div class="row hd"><span class="t" style="font:inherit">${time}</span><span style="display:flex;justify-content:space-between"><span><span class="long">${ends[0]}</span><span class="short">${ends[1]}</span></span><span><span class="long">${ends[2]}</span><span class="short">${ends[3]}</span></span></span><span>What happens<span class="long"> (${what})</span></span></div>`;
 function message(e, open) {
   const size = e.size ? ` <span class="sz">${plural(e.size, 'byte')}</span>` : '', note = e.note ? `<span class="nt">${esc(e.note)}</span>` : '';
   if (!e.hex) return `<b>${esc(e.text)}</b>${size}${note}`;
@@ -372,4 +373,182 @@ runner('vd-run', async () => {
   film($('vd-c1'), r);
   $('vd-src').textContent = `One cell with 10 MHz at 800 MHz, ${r.level.y[0].toFixed(0)} dBm in the open. The video comes in pieces of ${num('vd-seg')} s with ${r.ladder.join(', ')} Mbit/s; the phone picks the next piece from the speed of the last ones and stops loading when its store is full. ` +
     (r.moves ? 'The phone lost its link in the dead spot and found back to the cell by itself. ' : '') + `Everything runs over TCP with CUBIC, TLS and HTTP/2. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- write an xApp ----
+const PRESET = {
+  delay: `from propagon.oran import Label, XApp
+from propagon.stack import RrmPolicyRatio, Slice
+
+GLASSES = Slice(2, 1)
+DELAY = "DRB.RlcSduDelayDl"            # in units of 0.1 ms
+
+class KeepDelay(XApp):
+    def on_node(self, node):           # the base station has connected
+        self.share = 0
+        self.measure({DELAY: [Label(slice=GLASSES)]}, every=0.1,
+                     cell=node.cells[0].pci)
+
+    def on_report(self, report):       # its measurements, every 100 ms
+        delay = report.get(DELAY, slice=GLASSES)
+        if delay is None:
+            return
+        if delay > 100:                # more than 10 ms: 10 points more
+            self.share = min(self.share + 10, 100)
+        else:                          # short enough: 1 point less
+            self.share = max(self.share - 1, 0)
+        self.set_shares(report.cell, {
+            GLASSES: RrmPolicyRatio(minimum=self.share)})
+        print(f"{self.now:.2f} s: {delay / 10:.0f} ms, share {self.share} %")
+`,
+  fixed: `from propagon.oran import XApp
+from propagon.stack import RrmPolicyRatio, Slice
+
+GLASSES = Slice(2, 1)
+
+class FixedShare(XApp):
+    def on_node(self, node):           # one order: is half enough?
+        self.set_shares(node.cells[0].pci, {
+            GLASSES: RrmPolicyRatio(minimum=50)})
+
+    def on_outcome(self, order):       # the answer of the base station
+        print(f"{self.now:.3f} s: {order.kind}, {order.outcome}")
+`,
+  ready: `from propagon.oran import SliceAssurance
+from propagon.stack import Slice
+
+GLASSES = Slice(2, 1)
+
+# promise the glasses 17 Mbit/s and look after it every 100 ms
+xapps = [SliceAssurance({GLASSES: 17e6}, every=0.1)]
+`,
+  look: `from propagon.oran import Label, XApp
+from propagon.stack import Slice
+
+WHO = {"glasses": Slice(2, 1), "downloads": Slice(1, 1)}
+WHAT = {"DRB.UEThpDl": "kbit/s per phone",
+        "DRB.RlcSduDelayDl": "x 0.1 ms in the queue",
+        "RRU.PrbUsedDl": "of 64 resource blocks"}
+
+class Look(XApp):
+    def on_node(self, node):
+        self.measure({name: [Label(slice=s) for s in WHO.values()]
+                      for name in WHAT}, every=1.0,
+                     cell=node.cells[0].pci)
+
+    def on_report(self, report):
+        print(f"--- {self.now:.2f} s")
+        for name, unit in WHAT.items():
+            for who, s in WHO.items():
+                value = report.get(name, slice=s) or 0
+                print(f"{name} {who}: {value:.0f} {unit}")
+`,
+};
+const drafts = {};
+let preset = 'delay';
+$('xa-code').value = PRESET.delay;
+$('xa-pre').value = 'delay';
+$('xa-pre').addEventListener('change', () => { drafts[preset] = $('xa-code').value; preset = $('xa-pre').value; $('xa-code').value = drafts[preset] || PRESET[preset]; });
+$('xa-code').addEventListener('keydown', ev => {
+  // a new line begins where the last one did, four spaces further in after a colon
+  if (ev.key !== 'Enter' || ev.isComposing) return;
+  const c = ev.target, at = c.selectionStart, line = c.value.slice(c.value.lastIndexOf('\n', at - 1) + 1, at);
+  const text = '\n' + line.match(/^ */)[0] + (/:\s*(#.*)?$/.test(line) ? '    ' : '');
+  ev.preventDefault();
+  if (!document.execCommand('insertText', false, text)) c.setRangeText(text, at, c.selectionEnd, 'end');
+});
+const E2_ENDS = ['Station', 'Stn', 'Controller', 'Ctrl'];
+runner('xa-run', async () => {
+  const code = $('xa-code').value;
+  const r = await stackCall('xapp', { code, downloads: num('xa-files'), mbps: num('xa-mbps'), delay_ms: num('xa-delay') });
+  $('xa-err').hidden = !r.error;
+  $('xa-says').hidden = !r.said;
+  $('xa-out').textContent = r.said;
+  if (r.error) {
+    // what an earlier run has shown does not belong to this code
+    for (const k of ['kpi', 'c1', 'c2', 'list', 'src']) $('xa-' + k).innerHTML = '';
+    const line = r.line ? code.split('\n')[r.line - 1] : '';
+    $('xa-err').innerHTML = (r.line ? `Line ${r.line}: ` : '') + esc(r.error) + (line ? `<code>${esc(line.trim())}</code>` : '');
+    return;
+  }
+  const [a, b] = r.runs, ms = v => v == null ? 'n/a' : v < 10 ? v.toFixed(1) : v.toFixed(0), items = [[`${a.complete} → ${b.complete} %`, 'of the pictures arrive, without and with your xApp'], [`${ms(a.p50_ms)} → ${ms(b.p50_ms)} ms`, 'typical delay']];
+  if (num('xa-files')) items.push([`${a.downloads.toFixed(1)} → ${b.downloads.toFixed(1)} Mbit/s`, 'all downloads together']);
+  kpi('xa-kpi', [...items, [plural(r.traffic[0], 'message'), `of E2, ${many(r.traffic[1] / 1000)} kB`]]);
+  const top = 172, dots = (x, high) => x.delay.map(v => v == null ? high : v);
+  lineChart($('xa-c1'), { xLabel: 'Time at which the server sends the picture (s)', yLabel: 'Delay (ms)', unit: 'ms', xRange: [0, r.seconds], yRange: [0, top], directLabels: false, refs: [{ y: 150, name: 'Too old' }],
+    series: [{ name: 'Without an xApp', x: a.t, y: dots(a, 168), raw: a.delay.map(v => v == null ? NaN : v), scatter: true, color: '#e76624' }, { name: 'With your xApp', x: b.t, y: dots(b, 160), raw: b.delay.map(v => v == null ? NaN : v), scatter: true, color: '#338ced' }] });
+  // an order holds until the next one
+  const steps = k => { const x = [0], y = [k === 1 ? 0 : 100]; for (const s of r.shares) { x.push(s[0], s[0]); y.push(y[y.length - 1], s[k]); } x.push(r.seconds); y.push(y[y.length - 1]); return { x, y }; };
+  const s = [{ name: 'Used without an xApp', x: a.used.t, y: a.used.y, color: '#e76624' }, { name: 'Used with your xApp', x: b.used.t, y: b.used.y, color: '#338ced' }];
+  if (r.shares.length) s.push(Object.assign({ name: 'Reserved by your xApp', dash: true, color: '#f2f4f7' }, steps(1)));
+  if (r.shares.some(x => x[2] < 100)) s.push(Object.assign({ name: 'Limit set by your xApp', dash: true, color: '#9aa3ae' }, steps(2)));
+  lineChart($('xa-c2'), { xLabel: 'Time (s)', yLabel: 'Share of the cell (%)', unit: '%', xRange: [0, r.seconds], yRange: [0, 100], directLabels: false, series: s });
+  let last = 0;
+  $('xa-list').innerHTML = HEAD('ms', 'open a message to see its bytes and fields', E2_ENDS) + r.messages.map((e, i) => {
+    const gap = e.t - last > 20 ? pause(`${Math.round(e.t - last)} ms pass`) : ''; last = e.t;
+    return gap + row(e.t.toFixed(1), Object.assign({ ends: ['base station', 'controller'] }, e), i === 2);
+  }).join('') + (r.traffic[0] > r.messages.length ? pause(`${plural(r.traffic[0] - r.messages.length, 'more message')} until the end`) : '');
+  const [n, done] = r.orders, left = n - done;
+  $('xa-src').textContent = `A cell for about 26 Mbit/s. The pictures come 60 times per second and are thrown away after 150 ms in the queue (5QI 2). The messages are those of O-RAN's E2 interface: E2AP and the measurement model KPM as in the standard, orders in Propagon's own control model. ` +
+    (n ? `${plural(n, 'order')}, ${left ? `${done} of them done${r.refused ? ` (${r.refused})` : ''}` : 'all done'}. ` : 'No orders. ') + `Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- promises to three customers ----
+runner('pr-run', async () => {
+  const event = $('pr-event').value, rule = $('pr-rule').value, C = ['#338ced', '#e76624', '#00a888'];
+  const r = await stackCall('promises', { first: num('pr-a'), second: num('pr-b'), third: num('pr-c'), rule, every: num('pr-every'), event });
+  const [a, b] = r.rows, count = x => `${x.kept.filter(Boolean).length} of ${x.kept.filter(v => v != null).length}`, items = [[count(a), 'promises kept at first'], [a.missing.toFixed(1) + ' Mbit/s', 'missing']];
+  if (event !== 'none') items.push([count(b), 'kept ' + (event === 'wall' ? 'with the wall' : 'after customer 1 has gone')], [b.missing.toFixed(1) + ' Mbit/s', 'missing then']);
+  if (rule !== 'none') items.push([plural(r.orders, 'order'), 'by the xApp']);
+  kpi('pr-kpi', items);
+  const top = Math.max(...r.promise, ...r.rate.flat(), 10) * 1.08, mark = high => event === 'none' ? [] : [{ name: event === 'wall' ? 'Customer 1 behind the wall' : 'Customer 1 stops', x: [r.half, r.half], y: [0, high], dash: true, color: '#c9ced6' }];
+  const line = y => y.map((v, u) => ({ name: `Customer ${u + 1}`, x: r.t, y: v, color: C[u] }));
+  lineChart($('pr-c1'), { xLabel: 'Time (s)', yLabel: 'Speed (Mbit/s)', unit: 'Mbit/s', xRange: [0, r.seconds], yRange: [0, top], directLabels: false,
+    series: [...line(r.rate), ...r.promise.map((p, u) => ({ name: `Promised to customer ${u + 1}`, x: [0, r.seconds], y: [p, p], dash: true, color: C[u], hideLegend: true })).filter(s => s.y[0] > 0), ...mark(top)] });
+  lineChart($('pr-c2'), { xLabel: 'Time (s)', yLabel: 'Share of the cell (%)', unit: '%', xRange: [0, r.seconds], yRange: [0, 100], directLabels: false, series: [...line(r.used), ...mark(100)] });
+  const cell = (x, u) => `<td>${x.got[u].toFixed(1)} <span style="display:inline-block;min-width:6ch;text-align:left;color:${x.kept[u] === false ? '#f2f4f7' : 'var(--mute)'}">${x.kept[u] == null ? 'free' : x.kept[u] ? 'kept' : 'missed'}</span></td>`;
+  const sum = x => `<td>${x.sum.toFixed(1)} <span style="display:inline-block;min-width:6ch"></span></td>`, when = t => `<th>${t} <span style="display:inline-block;min-width:6ch"></span></th>`;
+  $('pr-tab').innerHTML = `<thead><tr><th style="text-align:left">Promised (Mbit/s)</th>${when('At first')}${event === 'none' ? '' : when(event === 'wall' ? 'With the wall' : 'After 3 s')}</tr></thead><tbody>` +
+    r.promise.map((p, u) => `<tr><td style="text-align:left;white-space:nowrap">Customer ${u + 1}: ${p}</td>${cell(a, u)}${event === 'none' ? '' : cell(b, u)}</tr>`).join('') +
+    `<tr><td style="text-align:left;white-space:nowrap">Together: ${r.promise.reduce((x, y) => x + y, 0)}</td>${sum(a)}${event === 'none' ? '' : sum(b)}</tr></tbody>`;
+  $('pr-src').textContent = `Every customer downloads as fast as the network allows. A resource block carries a little more for customer 1 than for customer 3${event === 'wall' ? ', and half as much for customer 1 behind the wall' : ''}. ` +
+    ({ soft: 'The rule gives resources first to the customer for whom a block carries most. ', strict: 'The rule gives up the promise that costs most and shares out what is left. ', none: 'Without an xApp everybody gets the same share. ' })[rule] +
+    `Kept means at least 95 % of the promise. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- cells that sleep ----
+function night(host, r) {
+  const W = width(host), l = W < 600 ? 44 : 58, right = 14, X = v => l + v / r.seconds * (W - l - right), run = r.runs[1], step = r.t[1] - r.t[0], bottom = 24 + 3 * 82 + 118;
+  const lab = (y, t) => `<text x="0" y="${y}" class="tick" style="fill:#c9ced6">${t}</text>`, gap = w => w - Math.min(2, 0.15 * w);
+  let s = '';
+  for (let c = 0; c < 3; c++) {
+    const y0 = 24 + c * 82, base = y0 + 60, Y = v => base - v / 100 * 48;
+    s += lab(y0, `Cell ${c + 1}, load (%)`);
+    for (const v of [0, 50, 100]) s += `<path d="M${l} ${Y(v)}H${W - right}" class="${v ? 'grid' : 'axis'}"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end" class="tick">${v}</text>`;
+    run.blocks[c].forEach((v, k) => { if (v > 0) s += `<rect x="${X(k * step).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(gap(X(step) - X(0))).toFixed(1)}" height="${(base - Y(v)).toFixed(1)}" fill="#338ced"><title>Cell ${c + 1} at ${r.t[k].toFixed(1)} s: ${v.toFixed(0)} %</title></rect>`; });
+    for (let k = 0, from = null; k <= r.t.length; k++) {
+      const off = k < r.t.length && !run.on[c][k];
+      if (off && from == null) from = k;
+      if (!off && from != null) { const x = X(from * step), w = X(k * step) - x; from = null;
+        s += `<rect x="${x.toFixed(1)}" y="${y0 + 12}" width="${w.toFixed(1)}" height="48" fill="#1b2027"/>` + (w > 46 ? `<text x="${(x + 6).toFixed(1)}" y="${y0 + 40}" class="tick" style="fill:#c9ced6">Asleep</text>` : ''); }
+    }
+  }
+  const y0 = 24 + 3 * 82, base = bottom, most = Math.max(...r.runs.flatMap(x => x.power)) * 1.08, Y = v => base - v / most * 100;
+  s += lab(y0, 'Power (relative units)');
+  for (const v of ticks(most, 4)) if (v < most) s += `<path d="M${l} ${Y(v)}H${W - right}" class="${v ? 'grid' : 'axis'}"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end" class="tick">${v}</text>`;
+  const line = (p, more) => `<polyline points="${p.map((v, k) => `${X(r.t[k]).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke-width="2" ${more}/>`;
+  s += line(r.runs[0].power, 'stroke="#9aa3ae" stroke-dasharray="6 4"') + line(run.power, 'stroke="#00a888"');
+  s += `<path d="M${X(r.rush)} 10V${bottom}" stroke="#c9ced6" stroke-width="1.5" stroke-dasharray="3 4"/><text x="${X(r.rush) + 6}" y="12" class="tick" style="fill:#c9ced6">The others join</text>`;
+  for (const v of ticks(r.seconds, W < 600 ? 5 : 10)) s += `<path d="M${X(v)} ${bottom}v5" class="axis"/><text x="${X(v)}" y="${bottom + 18}" text-anchor="middle" class="tick">${v}</text>`;
+  host.innerHTML = '<div class="legend"><span><i style="background:#338ced;height:10px"></i>Used resource blocks</span><span><i style="background:#00a888"></i>Power with the xApps</span><span><i style="background:repeating-linear-gradient(90deg,#9aa3ae 0 5px,transparent 5px 8px)"></i>Power with all cells on</span></div>' +
+    `<svg class="chart" viewBox="0 0 ${W} ${bottom + 40}" role="img" aria-label="Load of three cells and power of the base station over ${r.seconds} s">${s}<text x="${(l + W - right) / 2}" y="${bottom + 36}" text-anchor="middle" class="lab">Time (s)</text></svg>`;
+}
+runner('es-run', async () => {
+  const r = await stackCall('carriers', { few: num('es-few'), more: num('es-more'), xapps: $('es-apps').value, sleep_below: num('es-low'), wake_above: num('es-high') });
+  const [a, b] = r.runs, asleep = b.on.flat().filter(v => !v).length * (r.t[1] - r.t[0]), items = [[r.saved.toFixed(1) + ' %', 'less energy'], [asleep.toFixed(1) + ' s', 'of sleep, all cells together']];
+  if (b.late != null) items.push([`${a.late.toFixed(1)} → ${b.late.toFixed(1)} %`, 'of the pictures too late, all cells on and with the xApps']);
+  kpi('es-kpi', [...items, [plural(r.events.length, 'order'), 'by the xApps']]);
+  night($('es-c1'), r);
+  $('es-tab').innerHTML = '<thead><tr><th style="text-align:right;width:52px">s</th><th style="text-align:left">Order</th></tr></thead><tbody>' + (r.events.length ? r.events.map(e => `<tr><td>${e.t.toFixed(1)}</td><td style="text-align:left">${esc(e.text)}</td></tr>`).join('') : '<tr><td></td><td style="text-align:left">Nothing: no cell was quiet enough</td></tr>') + '</tbody>';
+  $('es-src').textContent = `Three cells of 24 resource blocks at 3.50, 3.55 and 3.60 GHz; every call is a video of 1.5 Mbit/s with 30 pictures per second, and a picture is too late after 100 ms. Power in the relative units of TR 38.864. The xApps decide twice per second and wait for one second before a cell sleeps; in a real network it would be minutes. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
 });

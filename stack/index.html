@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon</title>
-<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, hand a call over to the next cell, open a web page over TCP and share the cell with a download, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, hand a call over to the next cell, open a web page over TCP and write an O-RAN xApp that steers the cell, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -37,7 +37,7 @@
 .jny .bad{color:#fff}
 .jny .short{display:none}
 .jny b{font-weight:500;color:#f2f4f7;overflow-wrap:anywhere}
-.jny .sz{color:var(--mute);font:12.5px "JetBrains Mono",monospace;margin-left:8px}
+.jny .sz{color:var(--mute);font:12.5px "JetBrains Mono",monospace;margin-left:8px;white-space:nowrap}
 .jny .nt{display:block;color:var(--mute);font-size:14px;line-height:20px}
 .jny .hexs{font:12.5px/1.55 "JetBrains Mono",monospace;color:#c9cfd6;margin:8px 0 6px;overflow-wrap:anywhere}
 .jny pre{font:12.5px/1.5 "JetBrains Mono",monospace;color:#9aa3ae;background:#06080a;border:1px solid #15191e;margin:4px 0 8px;padding:10px 12px;max-height:320px;overflow:auto}
@@ -77,6 +77,10 @@
 .cmp .b{height:12px;margin-top:5px;background:#338ced;border-radius:0 4px 4px 0;min-width:2px}
 .cmp.on,.cmp.on .v{color:#f2f4f7}
 .cmp.on .b{background:#c9ced6}
+.code{display:block;width:100%;box-sizing:border-box;background:#06080a;color:#e4e8ed;border:1px solid #ffffff40;padding:14px 16px;font:13.5px/1.6 "JetBrains Mono",monospace;resize:vertical;white-space:pre;overflow:auto;tab-size:4}
+.wrong{border-left:3px solid #eb6263;color:#fff;background:#11151a;margin:14px 0 0;padding:10px 14px;overflow-wrap:anywhere}
+.wrong code{display:block;color:#c9cfd6;margin-top:4px;white-space:pre-wrap}
+.says{font:12.5px/1.6 "JetBrains Mono",monospace;color:#c9cfd6;margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -85,7 +89,7 @@
   <a class="logo" href="../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../#progress" data-nav="project">Project</a>
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../releases/" data-nav="releases">Releases</a><a href="../docs/contributing/" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Network stack</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -94,9 +98,9 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Phase 6 · v4.1 to v4.3</span>
+  <span class="cap">Phase 6 · v4.1 to v4.4</span>
   <h1 style="margin-top:12px">Network stack</h1>
-  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. It ships inside the <code>propagon</code> package as <code>propagon.stack</code>. The demos below run the real Python package in your browser.</p>
+  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. A controller can watch the base stations and steer them, with programs that you write. It ships inside the <code>propagon</code> package as <code>propagon.stack</code> and <code>propagon.oran</code>. The demos below run the real Python package in your browser.</p>
 
   <h2 style="margin-top:56px" id="status">Phase 6 · full network stack</h2>
   <div class="status" style="overflow-x:auto;margin-top:16px"><table>
@@ -105,7 +109,7 @@
       <tr><td><a href="../docs/stack/" style="text-decoration:underline">Layer 2</a></td><td><span class="pill done">Done · v4.1</span></td><td>SDAP, PDCP, RLC and MAC written from the 3GPP specifications: headers, segmentation, retransmissions, ciphering, buffer status reports, scheduling requests and priorities. They run over one cell with a simple radio or over a whole simulated network, in both directions. Checked with 3GPP's own test sequences, against the latency tables of TR 37.910 and with Wireshark as an independent decoder.</td></tr>
       <tr><td><a href="../docs/stack-connection/" style="text-decoration:underline">Connection control</a></td><td><span class="pill done">Done · v4.2</span></td><td>The RRC layer with all messages of TS 38.331 in the bits of the air interface: system information, paging, random access, connection setup, security, release and suspension, handover, lost links and sleep cycles (DRX) with the battery they save. Phones start without a connection, in one cell or on their way through a network. Compared with the numbers of four 3GPP reports, 19 conformance test cases, an independent ASN.1 encoder and Wireshark.</td></tr>
       <tr><td><a href="../docs/stack-internet/" style="text-decoration:underline">Internet and applications</a></td><td><span class="pill done">Done · v4.3</span></td><td>Web pages, video, calls, games and downloads on the phones, packet by packet over IP, UDP and TCP (CUBIC, BBR, Reno, L4S), with queues at the base station that can be kept short and the way through the core network and the internet to a server. Calls, web pages and games get the scores of ITU-T. Compared with the Linux kernel, which also talks to Propagon's TCP, with the tables of RFC 8312, the delay series of TS 26.114 and Wireshark.</td></tr>
-      <tr><td>O-RAN</td><td><span class="pill plan">Planned · v4.4</span></td><td>The E2 interface, so that xApps can watch and steer the simulated network.</td></tr>
+      <tr><td><a href="../docs/stack-oran/" style="text-decoration:underline">O-RAN and xApps</a></td><td><span class="pill done">Done · v4.4</span></td><td>A controller for the simulated network with the E2 interface of O-RAN: control programs (xApps) get 106 measurements as 3GPP defines them and order handovers, shares of network slices and cells that sleep. Five ready-made xApps, policies of the operator (A1), and a base class for your own. Compared with two independent encoders, with Wireshark and with experiments on two published test beds.</td></tr>
       <tr><td>Edge, sidelink and dual connectivity</td><td><span class="pill plan">Planned · v4.5</span></td><td>Edge servers, direct links between devices, split bearers and packet duplication.</td></tr>
       <tr><td>Real-time emulation</td><td><span class="pill plan">Planned · v4.6</span></td><td>Real applications send their traffic through the simulated network, live.</td></tr>
       <tr><td>Co-simulation</td><td><span class="pill plan">Planned · v5.0</span></td><td>Live runs together with ns-3 and OMNeT++.</td></tr>
@@ -121,6 +125,9 @@
     <a class="dl-card" href="../docs/stack-internet/"><span>Docs</span>Internet and applications</a>
     <a class="dl-card" href="../docs/stack-tcp/"><span>Docs</span>TCP and queues</a>
     <a class="dl-card" href="../docs/stack-quality/"><span>Docs</span>Quality for people</a>
+    <a class="dl-card" href="../docs/stack-oran/"><span>Docs</span>O-RAN and xApps</a>
+    <a class="dl-card" href="../docs/stack-measurements/"><span>Docs</span>Measurements and slices</a>
+    <a class="dl-card" href="../docs/stack-xapps/"><span>Docs</span>Ready-made xApps</a>
     <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
   </div>
 
@@ -315,6 +322,66 @@
     <div class="kpis" id="vd-kpi"></div>
     <div class="card"><h4>From the signal to the screen</h4><div id="vd-c1"></div></div>
     <p style="color:var(--mute);margin-top:12px" id="vd-src"></p>
+  </section>
+
+  <section class="demo" id="xapp-demo" data-name="Write your own xApp" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.4 · O-RAN</span><h2 style="margin-top:8px">Write your own xApp</h2>
+      <p>Two people wear video glasses in a cell where others download files, and hardly a picture arrives in time. An xApp is a small program at the controller of the network: it gets measurements from the base station and sends orders back. This one reserves a part of the cell for the glasses and keeps it as small as possible. Change it, or write another one, and run it. Your code stays in your browser. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Begin with<select id="xa-pre"><option value="delay" selected>Keep the delay low</option><option value="fixed">A fixed share</option><option value="ready">A ready-made xApp</option><option value="look">Only look</option></select></label>
+      <label>Downloads<input id="xa-files" type="number" value="4" min="0" max="8" step="1"></label>
+      <label>Video per person<select id="xa-mbps"><option value="4">4 Mbit/s</option><option value="8" selected>8 Mbit/s</option><option value="10">10 Mbit/s</option></select></label>
+      <label>Way to the controller<select id="xa-delay"><option value="0.5">0.5 ms</option><option value="2" selected>2 ms</option><option value="10">10 ms</option><option value="50">50 ms</option><option value="250">250 ms</option></select></label>
+      <button class="btn" type="button" id="xa-run">Run</button>
+    </div>
+    <textarea class="code" id="xa-code" aria-label="Your xApp, in Python" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="23"></textarea>
+    <p class="wrong" id="xa-err" role="alert" hidden></p>
+    <div class="kpis" id="xa-kpi" style="margin-top:22px"></div>
+    <div class="grid2">
+      <div class="card"><h4>How long every picture takes (at the top: lost)</h4><div id="xa-c1"></div></div>
+      <div class="card"><h4>Which part of the cell the glasses use</h4><div id="xa-c2"></div></div>
+    </div>
+    <div class="card" id="xa-says" style="margin-top:28px" hidden><h4>What your xApp prints</h4><pre class="says" id="xa-out" tabindex="0"></pre></div>
+    <div class="card" style="margin-top:28px"><h4>What base station and controller say to each other</h4><div class="jny long-t" id="xa-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="xa-src"></p>
+  </section>
+
+  <section class="demo" id="promise-demo" data-name="Three promises" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.4 · Network slices</span><h2 style="margin-top:8px">Three promises, one cell</h2>
+      <p>Three customers have a network slice each, with a speed that the operator has promised. Together it is more than the cell can carry. An xApp sets the share of every slice and can follow one of two rules: miss as few bits as possible, or keep as many promises as possible. After three seconds the first customer walks behind a wall. A run takes about 15 s.</p></div></div>
+    <div class="controls">
+      <label>Customer 1 (Mbit/s)<input id="pr-a" type="number" value="15" min="0" max="25" step="1"></label>
+      <label>Customer 2 (Mbit/s)<input id="pr-b" type="number" value="10" min="0" max="25" step="1"></label>
+      <label>Customer 3 (Mbit/s)<input id="pr-c" type="number" value="5" min="0" max="25" step="1"></label>
+      <label>When the cell is too small<select id="pr-rule"><option value="soft">Miss as few bits as possible</option><option value="strict" selected>Keep as many promises as possible</option><option value="none">No xApp, the same for all</option></select></label>
+      <label>The xApp decides every<select id="pr-every"><option value="0.05">50 ms</option><option value="0.1" selected>100 ms</option><option value="0.2">200 ms</option><option value="0.5">500 ms</option><option value="1">1 s</option></select></label>
+      <label>After 3 s<select id="pr-event"><option value="wall" selected>Customer 1 walks behind a wall</option><option value="stop">Customer 1 needs nothing more</option><option value="none">Nothing changes</option></select></label>
+      <button class="btn" type="button" id="pr-run">Run</button>
+    </div>
+    <div class="kpis" id="pr-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>What the customers get (dashed: promised)</h4><div id="pr-c1"></div></div>
+      <div class="card"><h4>How much of the cell they use</h4><div id="pr-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>Promised and kept</h4><div class="seglist" style="max-height:none"><table id="pr-tab"></table></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="pr-src"></p>
+  </section>
+
+  <section class="demo" id="energy-demo" data-name="Cells that sleep" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.4 · Energy</span><h2 style="margin-top:8px">Cells that sleep</h2>
+      <p>A base station has three cells on three carriers, and at a quiet hour one of them would be enough. One xApp sends cells to sleep and wakes them up, another one moves phones out of a full cell. After four seconds a rush begins. With both, nobody notices. Try it without the second one: the cells wake up, but the phones stay where it is full. The first run takes about 30 s, the next ones half of that.</p></div></div>
+    <div class="controls">
+      <label>Video calls at first<input id="es-few" type="number" value="4" min="0" max="6" step="1"></label>
+      <label>Calls that join after 4 s<input id="es-more" type="number" value="14" min="0" max="18" step="1"></label>
+      <label>xApps<select id="es-apps"><option value="both" selected>Energy saver and load balancer</option><option value="saver">Energy saver alone</option></select></label>
+      <label>A cell may sleep below<select id="es-low"><option value="10">10 % load</option><option value="20">20 % load</option><option value="30" selected>30 % load</option><option value="50">50 % load</option></select></label>
+      <label>Another one wakes up above<select id="es-high"><option value="50">50 % load</option><option value="60" selected>60 % load</option><option value="75">75 % load</option><option value="90">90 % load</option></select></label>
+      <button class="btn" type="button" id="es-run">Run</button>
+    </div>
+    <div class="kpis" id="es-kpi"></div>
+    <div class="card"><h4>Load of the cells and power of the base station</h4><div id="es-c1"></div></div>
+    <div class="card" style="margin-top:28px"><h4>What the xApps do</h4><div class="seglist" style="max-height:none"><table id="es-tab"></table></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="es-src"></p>
   </section>
 </div>
 </main>

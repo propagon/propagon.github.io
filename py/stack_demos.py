@@ -3,12 +3,17 @@
 Each returns plain Python lists/dicts for the page. They run the real
 ``propagon.stack`` package in the browser (Pyodide); nothing is precomputed.
 """
+import ast
+import contextlib
+import io
 import math
 import time
+import traceback
 
 import numpy as np
 
 import propagon
+from propagon import oran
 from propagon import stack as st
 from propagon.scenarios import get_scenario
 from propagon.stack.tables import l2_tables
@@ -793,4 +798,210 @@ def streaming(dip=60, lasts=15, ahead=15, segment=4, control="cubic", seed=1):
                 ladder=[x / 1e6 for x in _VIDEO], seconds=seconds, level=dict(t=_f(t[::10], 1), y=_f(level[::10], 1)),
                 store=dict(t=_f(grid, 2), y=_f(np.maximum(v.buffer(grid), 0), 2)), moves=len(r.moves()),
                 again=sum(s.server.stats["retransmissions"] for s in v.sessions.values() if s.server is not None),
+                ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+# ------------------------------------------------------------------- O-RAN
+_WORK = [st.Slice(2, i) for i in (1, 2, 3)]                           # network slices of customers
+_PUBLIC = st.Slice(1, 1)
+_VOLUME, _BLOCKS = "DRB.MacSduTransmittedVolumeDL", "RRU.PrbUsedDl"
+_NAMES = {"E2setupRequest": "says who it is and what it can measure and do",
+          "E2setupResponse": "welcomes the base station",
+          "RICsubscriptionRequest": "wants reports",
+          "RICsubscriptionResponse": "agrees",
+          "RICsubscriptionFailure": "does not agree, and says why",
+          "RICindication": "reports what it has measured",
+          "RICcontrolRequest": "gives an order",
+          "RICcontrolAcknowledge": "has done it",
+          "RICcontrolFailure": "could not do it, and says why"}
+# what the service models put inside: element -> its type in the measurement model, and in Propagon's control model
+_INSIDE = {"ranFunctionDefinition": ("E2SM-KPM-RANfunction-Description", "Control-Function"),
+           "ricEventTriggerDefinition": ("E2SM-KPM-EventTriggerDefinition", "Event-Trigger"),
+           "ricActionDefinition": ("E2SM-KPM-ActionDefinition", "Action-Definition"),
+           "RICindicationHeader": ("E2SM-KPM-IndicationHeader", "Indication-Header"),
+           "RICindicationMessage": ("E2SM-KPM-IndicationMessage", "Indication-Message"),
+           "RICcontrolHeader": (None, "Control-Header"), "RICcontrolMessage": (None, "Control-Message"),
+           "RICcontrolOutcome": (None, "Control-Outcome")}
+
+
+def _opened(v, function=None):
+    """The elements of an E2 message with the parts of the service models decoded."""
+    if isinstance(v, dict):
+        function = v.get("RANfunctionID", v.get("ranFunctionID", function))
+        out = {}
+        for k, x in v.items():
+            name = _INSIDE[k][function - 1] if k in _INSIDE and function in (1, 2) else None
+            if name:
+                x = (oran.e2sm_decode if function == 1 else oran.control_asn1().decode)(name, x)
+            out[k] = x if name else _opened(x, function)
+        return out
+    return [_opened(x, function) for x in v] if isinstance(v, list) else v
+
+
+def _e2(ric, n):
+    """The first ``n`` messages between the base station and the controller."""
+    return [dict(t=round(1e3 * m.sent, 1), kind="message", dir="UL" if m.up else "DL", text=m.name, size=len(m.data),
+                 hex=_hex(m.data, 120), note=("the base station " if m.up else "the controller ") +
+                 _NAMES.get(m.name, "sends a message"), tree=_tree(_opened(m.message.elements), most=150))
+            for m in ric.log[:n]]
+
+
+class _Rounds(ast.NodeTransformer):
+    """Counts the rounds of all loops, so that an endless one ends."""
+
+    def visit_loop(self, node):
+        self.generic_visit(node)
+        node.body.insert(0, ast.copy_location(ast.Expr(ast.Call(ast.Name("_round", ast.Load()), [], [])), node.body[0]))
+        return node
+
+    visit_While = visit_For = visit_loop
+
+
+def _read_xapps(code):
+    """The xApps of a script: its ``xapps``, or one of every class in it."""
+    rounds = [0]
+
+    def count():
+        rounds[0] += 1
+        if rounds[0] > 2_000_000:
+            raise RuntimeError("a loop does not come to an end")
+    space = {"__name__": "yours", "_round": count}
+    tree = ast.fix_missing_locations(_Rounds().visit(ast.parse(code, "yours")))
+    exec(compile(tree, "yours", "exec"), space)
+    if "xapps" in space:
+        return list(space["xapps"])
+    return [x() for x in space.values() if isinstance(x, type) and issubclass(x, oran.XApp) and x.__module__ == "yours"]
+
+
+_WITHOUT = {}                                                         # results without an xApp, by scenario
+
+
+def _video_glasses(xapps, downloads, mbps, delay, seconds):
+    """Two people with video glasses next to ``downloads`` phones that load files."""
+    video = XRTraffic("VR", rate_mbps=mbps).arrivals(2, seconds, seed=1).named("video")
+    ric, meter = oran.Ric(xapps, delay=delay), st.Meter()
+    r = st.ProtocolBench(video, dict(video=(2, _WORK[0])), n_users=2 + downloads, duration=seconds, rbgs=16, rbg_prbs=4,
+                         dl_bits=1250.0, meter=meter, ric=ric,
+                         apps=[st.Download(user=2 + i, qos=(9, _PUBLIC)) for i in range(downloads)]).run()
+    p = r.packets()
+    d, late = 1e3 * (p["done"] - p["t"]), p["t"] > 1.0
+    t, used = meter.series("RRU.PrbDl", slice=_WORK[0])
+    out = dict(t=_f(p["t"]), delay=_f(d, 1), complete=round(100 * float(np.isfinite(d[late]).mean()), 1),
+               p50_ms=round(float(np.median(d[late & np.isfinite(d)])), 1) if np.isfinite(d[late]).any() else None,
+               used=dict(t=_f(t), y=_f([0 if x is None else x for x in used])),
+               downloads=round(sum(a.goodput(1.0) for a in r.apps.values()) / 1e6, 1))
+    return out, ric
+
+
+def xapp(code, downloads=4, mbps=8, delay_ms=2, seconds=4.0):
+    """Runs the xApp of a script in a cell with video glasses and downloads, and the same cell without it."""
+    t0, said = time.time(), io.StringIO()
+    case = (int(downloads), float(mbps), float(seconds))
+    try:
+        with contextlib.redirect_stdout(said):
+            mine = _read_xapps(code)
+            if not mine:
+                raise ValueError("there is no class with XApp as its base, and no list called xapps")
+            with_it, ric = _video_glasses(mine, case[0], case[1], 1e-3 * float(delay_ms), case[2])
+    except Exception as e:
+        lines = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == "yours"]
+        line = lines[-1] if lines else getattr(e, "lineno", None)
+        return dict(error=f"{type(e).__name__}: {e.msg if isinstance(e, SyntaxError) else e}", line=line,
+                    said=said.getvalue()[-6000:])
+    if case not in _WITHOUT:
+        _WITHOUT[case] = _video_glasses([], case[0], case[1], 0.002, case[2])[0]
+    shares = [(a.time, r.minimum, r.maximum) for a in ric.actions if a.kind == "shares" and a.outcome == "done"
+              for s, r in a.what["shares"].items() if s == _WORK[0]]
+    return dict(runs=[_WITHOUT[case], with_it], said=said.getvalue()[-6000:], shares=[[round(float(v), 3) for v in x] for x in shares],
+                orders=[len(ric.actions), sum(a.outcome == "done" for a in ric.actions)],
+                refused=next((a.reason for a in ric.actions if a.outcome in ("failed", "refused")), ""),
+                messages=_e2(ric, 10), traffic=[len(ric.log), sum(len(m.data) for m in ric.log)], seconds=case[2],
+                ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+class _Weaker(st.ProtocolBench):
+    """A cell in which the channel of a phone can change."""
+
+    def weaken(self, user, factor):
+        self._rate["DL"] = np.where(np.arange(self.n_users) == user, factor, 1.0) * self._rate["DL"]
+
+
+def promises(first=15, second=10, third=5, rule="soft", every=0.1, event="wall", seconds=6.0):
+    """Three customers with a promised speed each in a cell that carries 22 Mbit/s."""
+    t0 = time.time()
+    promise = [float(first), float(second), float(third)]
+    seen = oran.Monitor({x: [oran.Label(slice=s) for s in _WORK] for x in (_VOLUME, _BLOCKS)}, every=0.1)
+    guard = [oran.SliceAssurance({s: 1e6 * p for s, p in zip(_WORK, promise)}, rule, every=float(every))] if rule != "none" else []
+    half = seconds / 2
+    bench = _Weaker(apps=[st.Download(user=u, qos=(9, _WORK[u]), until=half if (event, u) == ("stop", 0) else math.inf)
+                          for u in range(3)], n_users=3, duration=seconds, rbgs=16, rbg_prbs=4,
+                    dl_bits=np.array([1020.0, 970.0, 920.0]), ric=oran.Ric([seen, *guard]),
+                    actions=[(half, lambda b: b.weaken(0, 0.5))] if event == "wall" else [])
+    ric = bench.ric
+    bench.run()
+    rate = [np.nan_to_num(seen.series(_VOLUME, slice=s)[1]) / 100 for s in _WORK]
+    used = [np.nan_to_num(seen.series(_BLOCKS, slice=s)[1]) / 64 * 100 for s in _WORK]
+    t = seen.series(_VOLUME, slice=_WORK[0])[0]
+    smooth = [np.convolve(np.r_[np.full(2, x[0]), x, np.full(2, x[-1])], np.ones(5) / 5, "valid") for x in rate]
+    rows = []
+    for a, b in ((1.0, half), (half + 0.6, seconds)):                 # before and after the event, without the first moments
+        k = (t > a + 0.05) & (t < b + 0.05)
+        got = [float(x[k].mean()) for x in rate]
+        need = [0.0 if (event, u, a > half) == ("stop", 0, True) else p for u, p in enumerate(promise)]
+        rows.append(dict(got=_f(got, 1), missing=round(sum(max(p - x, 0) for p, x in zip(need, got)), 1),
+                         kept=[bool(x > 0.95 * p) if p else None for p, x in zip(need, got)], sum=round(sum(got), 1)))
+    return dict(t=_f(t), rate=[_f(x, 2) for x in smooth], used=[_f(x, 1) for x in used], promise=promise, rows=rows, half=half,
+                orders=sum(a.outcome == "done" for a in ric.actions), traffic=[len(ric.log), sum(len(m.data) for m in ric.log)],
+                seconds=seconds, ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+def _three_carriers(few, more, rush, seconds, xapps):
+    """A base station with three carriers; ``more`` phones begin a video call after ``rush`` s."""
+    n, cells = few + more, [st.NrCell(pci=i + 1, identity=1600 + i, prbs=24, fc=3.5e9 + i * 50e6) for i in range(3)]
+    level = np.sort(np.random.default_rng(4).uniform(-106, -92, (24, 3)), 1)[:, ::-1]
+    level = np.array([np.roll(x, u) for u, x in enumerate(level)])[:n]                          # every phone prefers another one
+    calls = []
+    for k, u, begin in ((few, 0, 0.0), (more, few, rush)):
+        if k:
+            calls.append(XRTraffic("CG", rate_mbps=1.5, fps=30).arrivals(k, seconds - begin, seed=u + 1).named("video"))
+            calls[-1].ue, calls[-1].t = calls[-1].ue + u, calls[-1].t + begin
+    ric, meter = oran.Ric(xapps), st.Meter(watts=1.0)                 # power in the units of TR 38.864
+    r = st.DriveTest(cells, Packets.concat(calls) if n else None, dict(video=(2, _PUBLIC)) if n else None, n_users=max(n, 1), duration=seconds, load=0.0,
+                     scheduler="pf", ric=ric, meter=meter, control=st.ControlConfig(paging_cycle=0.32),
+                     traces=[st.RadioTrace(np.tile(x, (int(100 * seconds), 1))) for x in (level if n else [[-90.0] * 3])]).run()
+    pairs = lambda v: np.asarray(v, float).reshape(-1, 2).mean(1)  # noqa: E731
+    out = dict(blocks=[_f(100 / 24 * pairs(meter.series(_BLOCKS, cell=c)[1]), 1) for c in range(3)],
+               power=_f(pairs(sum(meter.series("PEE.AvgPower", cell=c)[1] for c in range(3))), 1),
+               on=[[bool(x) for x in r.switched_on[10::20, c]] for c in range(3)], late=None)
+    if n:
+        p = r.packets()
+        d, k = p["done"] - p["t"], p["t"] > np.where(p["ue"] < few, 1.0, rush + 1.0)                      # connected by then
+        out["late"] = round(100 * float(np.mean(~(d[k] <= 0.1))), 1)
+    return out, ric
+
+
+def carriers(few=4, more=12, xapps="saver", sleep_below=30, wake_above=60, seconds=10.0):
+    """Cells that sleep while others can carry their load, and a rush after 4 s."""
+    t0, rush = time.time(), 4.0
+    few, more = int(few), int(more)
+    if (few, more) not in _WITHOUT:
+        _WITHOUT[few, more] = _three_carriers(few, more, rush, seconds, [])[0]
+    base = _WITHOUT[few, more]
+    mine = [oran.EnergySaver(sleep_below=sleep_below / 100, wake_above=wake_above / 100, patience=1.0, stay_on=5.0, every=0.5)]
+    if xapps == "both":
+        mine.append(oran.LoadBalancer(high=wake_above / 100, low=wake_above / 100, patience=0.5, every=0.5))
+    run, ric = _three_carriers(few, more, rush, seconds, mine)
+    events = []
+    for a in ric.actions:
+        w = a.what
+        if a.kind == "power":
+            text = f"EnergySaver switches cell {w['cell']} {'on' if w['on'] else 'off'}" + (
+                f", {a.moved} phone{'s' * (a.moved != 1)} had to move" if a.moved else "")
+        elif a.kind == "handover":
+            text = f"{a.xapp} sends phone {w['phone'] + 1} to cell {w['target']}"
+        else:
+            continue
+        events.append(dict(t=round(a.time, 1), text=text + ("" if a.outcome == "done" else f" ({a.outcome}: {a.reason})")))
+    return dict(t=_f((np.arange(len(run["power"])) + 0.5) * 0.2, 2), runs=[base, run], rush=rush, events=events,
+                saved=round(100 * (1 - sum(run["power"]) / sum(base["power"])), 1), seconds=seconds,
                 ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
