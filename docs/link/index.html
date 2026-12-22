@@ -122,6 +122,7 @@
 <a href="../link-codes/">More codes</a>
 <a href="../link-iterative/">Iterative receivers</a>
 <a href="../link-e2e/">End-to-end learning and other channels</a>
+<a href="../link-multiaccess/">Every waveform and multiple access</a>
 </details>
 <details class="dgroup dfold"><summary>Propagon System</summary>
 <a href="../system/">Overview</a>
@@ -203,6 +204,7 @@
 <a href="../tutorials/link-3-2/">Link 3.2 · More codes</a>
 <a href="../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
 <a href="../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
 </details>
 <details class="dgroup dfold"><summary>Tutorials: Propagon System</summary>
 <a href="../tutorials/system-0-1/">System 0.1 · Layouts</a>
@@ -325,8 +327,10 @@
 <a href="../api/propagon.link.linear/">linear</a>
 <a href="../api/propagon.link.metrics/">metrics</a>
 <a href="../api/propagon.link.modulation/">modulation</a>
+<a href="../api/propagon.link.multicarrier/">multicarrier</a>
 <a href="../api/propagon.link.neural/">neural</a>
 <a href="../api/propagon.link.nn/">nn</a>
+<a href="../api/propagon.link.noma/">noma</a>
 <a href="../api/propagon.link.ntn/">ntn</a>
 <a href="../api/propagon.link.numerology/">numerology</a>
 <a href="../api/propagon.link.ofdm/">ofdm</a>
@@ -335,8 +339,10 @@
 <a href="../api/propagon.link.polar/">polar</a>
 <a href="../api/propagon.link.precoding/">precoding</a>
 <a href="../api/propagon.link.pulse/">pulse</a>
+<a href="../api/propagon.link.ratesplitting/">ratesplitting</a>
 <a href="../api/propagon.link.ris/">ris</a>
 <a href="../api/propagon.link.sch/">sch</a>
+<a href="../api/propagon.link.scma/">scma</a>
 <a href="../api/propagon.link.sensing/">sensing</a>
 <a href="../api/propagon.link.sequences/">sequences</a>
 <a href="../api/propagon.link.sim/">sim</a>
@@ -345,6 +351,7 @@
 <a href="../api/propagon.link.tables/">tables</a>
 <a href="../api/propagon.link.turbo/">turbo</a>
 <a href="../api/propagon.link.waveforms/">waveforms</a>
+<a href="../api/propagon.link.widecarrier/">widecarrier</a>
 </details>
 <details class="dgroup dfold"><summary>API · propagon.link.engine</summary>
 <a href="../api/propagon.link.engine/">propagon.link.engine</a>
@@ -424,7 +431,7 @@
 <p class="crumb"><a href="../">Docs</a><span>/</span>Propagon Link</p>
 <h1>Propagon Link overview</h1>
 <p class="lead-s">Propagon Link is the link-level simulator built on Propagon channels: the NR and 6G physical layer from bits to error rates, over any channel Propagon makes (3GPP drops, CDL and TDL, ray-traced city blocks). It ships inside the <code>propagon</code> Python package as <code>propagon.link</code>, with its own version line. Every module follows the 3GPP specifications, is checked against exact results, and gets a demo here that runs in your browser.</p>
-<p><code>pip install propagon</code> includes Propagon Link: Propagon 2.1.1 and later ship Link 3.0.0, and the next release ships Link 3.4.0 with the PyTorch engine (<code>pip install propagon[torch]</code>), the codes of Link 3.2, the iterative receivers of Link 3.3 and the learned constellations, pulses and fibre of Link 3.4. Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
+<p><code>pip install propagon</code> includes Propagon Link: Propagon 2.13.1 ships Link 3.4 with the PyTorch engine (<code>pip install propagon[torch]</code>), and the next release adds the waveforms and multiple access of Link 3.5. Grids are <code>(ports, subcarriers, symbols)</code>, subcarrier k sits at <code>(k - N_sc/2) * scs</code>, the FFTs are unitary (noise <code>n0</code> per time sample is <code>n0</code> per resource element, so the SNR is Es/N0), and LLRs are <code>ln P(b=0)/P(b=1)</code>.</p>
 
 <h2 id="modules">Modules</h2>
 <div class="dcards">
@@ -447,6 +454,7 @@
 <a class="dcard" href="../link-codes/"><span class="dc-k">Link 3.2</span><b>More codes</b></a>
 <a class="dcard" href="../link-iterative/"><span class="dc-k">Link 3.3</span><b>Iterative receivers</b></a>
 <a class="dcard" href="../link-e2e/"><span class="dc-k">Link 3.4</span><b>End-to-end learning and other channels</b></a>
+<a class="dcard" href="../link-multiaccess/"><span class="dc-k">Link 3.5</span><b>Every waveform and multiple access</b></a>
 </div>
 <h2 id="versions">Versions</h2>
 <table><thead><tr><th>Release</th><th>Module</th><th>Status</th><th>What it covers</th></tr></thead><tbody>
@@ -468,6 +476,7 @@
 <tr><td>Link 3.2</td><td>More codes</td><td>Done · Link 3.2</td><td>Convolutional codes (any rate 1/n polynomials, RSC, the LTE tail-biting code) with Viterbi and BCJR decoding; the LTE turbo code with its QPP interleaver and circular-buffer rate matching; BCH, Golay, Reed-Muller, Hamming and regular LDPC codes with ordered-statistics and ML decoding; belief propagation for any parity-check matrix with weights trained in PyTorch; polar belief propagation; EXIT charts. Bit-exact with Sionna PHY's convolutional and turbo encoders and the same decisions from its Viterbi, BCJR, turbo, OSD and BP decoders</td></tr>
 <tr><td>Link 3.3</td><td>Iterative receivers</td><td>Done · Link 3.3</td><td>Expectation-propagation and soft-input soft-output MMSE-PIC detection, ML with priors, iterative detection and decoding with a non-resetting 5G LDPC decoder, pilot interpolation for any grid (nearest, linear, time-averaged, LMMSE over frequency, time and antennas), superimposed pilots with a classical receiver and, in PyTorch, a learned power map with a neural receiver. The same LLRs as Sionna PHY's EP, MMSE-PIC and ML detectors and the same estimates from its interpolators</td></tr>
 <tr><td>Link 3.4</td><td>End-to-end learning and other channels</td><td>Done · Link 3.4</td><td>Constellations of any shape (QAM, PAM, PSK, APSK, custom) with demapping under priors and shaping, trained in PyTorch by geometric shaping, probabilistic shaping or without a channel model; raised-cosine, root-raised-cosine and sinc pulses with windows, matched filtering, resampling, PSD and ACLR, trainable taps; binary symmetric, Z, erasure and memoryless channels with LLRs and capacities, differentiable; the optical fibre by the split-step Fourier method (dispersion, Kerr nonlinearity, Manakov, Raman), EDFAs, dispersion compensation and digital back-propagation, learned with few steps per span</td></tr>
+<tr><td>Link 3.5</td><td>Every waveform and multiple access</td><td>Done · Link 3.5</td><td>FBMC (PHYDYAS and Hermite), UFMC, filtered OFDM, GFDM and WOLA with exact interference from Doppler, delay spread and unsynchronised or mixed-numerology neighbours; power-domain NOMA, uplink NOMA on the cases of TR 38.812 against the companies' curves, SCMA with message passing, rate splitting and SDMA with optimised precoders; carriers of any size and subcarrier spacing for 6G and sub-THz studies</td></tr>
 </tbody></table>
 <h2 id="demos">Live demos</h2>
 <p>Every module has a demo that runs Propagon Link in your browser: <a href="../../link/">Propagon Link demos</a>. The <a href="../api/propagon.link/">API reference</a> lists every function and class of <code>propagon.link</code>.</p>
