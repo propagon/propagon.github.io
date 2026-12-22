@@ -2489,3 +2489,75 @@ def satellite_drive(environment="urban", elevation=45.0, distance=2000.0, fc_ghz
                 q=_f(x, 1), sim=_f([(long < v).mean() for v in x], 4), ref=_f(np.asarray(lms.cdf(x), dtype=float), 4),
                 good=round(100 * float(good)), bad=round(100 * float(bad)), dur={a: round(float(b), 1) for a, b in dur.items()},
                 fade10=round(100 * float((long < -10).mean()), 1))
+
+
+def builder_studio(ds_ns=100.0, echo=True, echo_x=40.0, echo_y=70.0, echo_db=-25.0, seed=7):
+    """2.17: edit one link before its channel is made: set the delay spread, add a cluster."""
+    warnings.simplefilter("ignore")
+    fc = 3.5e9
+    sim = pg.Simulation("UMi", fc=fc, seed=int(seed), spread_matching=True)
+    tx, rx = pg.Transmitter([0.0, 0.0, 10.0]), pg.Receiver(position=[100.0, 0.0, 1.5])
+    b = pg.Builder(sim, tx, rx).generate("large_scale")
+    drawn = float(b[0].lsp["DS"])
+    b.set_values("DS", float(ds_ns) * 1e-9)
+    b.generate()
+    n = b[0].clusters.n_clusters
+    if echo:
+        b.add_clusters([float(echo_x), float(echo_y), 6.0], power_db=float(echo_db), radius=3.0)
+    x = b[0]
+    ch = x.channel()
+    cl, g = x.clusters, x.scatterers
+    M = cl.aod.shape[1]
+    pw = cl.powers / cl.powers.max()
+    own = np.arange(cl.n_clusters) < n
+    keep = pw > 1e-3
+    lb = g.last_bounce.reshape(-1, M, 3).mean(1)
+    p = ch.path_powers()
+    d = (ch.delays[0] - ch.delays[0].min()) * 1e9
+    first = 1 if cl.k_factor > 0 else 0
+    kind = np.zeros(p.size, dtype=int)
+    if first:
+        kind[0] = 1
+    if echo:
+        kind[-1] = 2
+    e = np.array([float(echo_x), float(echo_y), 6.0])
+    extra = np.linalg.norm(e - tx.position) + np.linalg.norm(e - x.rx_position) - x.distance
+    return dict(version=pg.__version__, state=ch.state, drawn=round(drawn * 1e9), ds=round(x.lsp["DS"] * 1e9),
+                loss=round(float(ch.loss_db[0]), 1), n=int(n), echo_ns=round(extra / pg.SPEED_OF_LIGHT * 1e9),
+                sx=_f(lb[keep & own, 0], 1), sy=_f(lb[keep & own, 1], 1), sp=_f(10 * np.log10(pw[keep & own]), 1),
+                delay=_f(d, 1), power=_f(10 * np.log10(p + 1e-30), 1), kind=kind.tolist())
+
+
+def long_drive_paths(transition="paired", seed=5):
+    """2.17: how the clusters of one segment replace those of the previous one."""
+    warnings.simplefilter("ignore")
+    sim = pg.Simulation("UMi", fc=3.5e9, seed=int(seed))
+    tr = pg.Track.linear(start=[60.0, 40.0, 1.5], heading=20.0, distance=60.0, speed=10.0, spacing=0.25)
+    ch = sim.run(pg.Transmitter([0.0, 0.0, 10.0]), pg.Receiver(tr), segment_length=20.0, overlap=0.6,
+                 transition=transition)
+    p = np.sum(np.abs(ch.coeff) ** 2, axis=(1, 2))
+    k = np.ones(8) / 8
+    p = np.stack([np.convolve(p[:, i], k, "same") for i in range(p.shape[1])], 1)
+    local = 10 * np.log10(p / p.sum(1, keepdims=True) + 1e-12)     # share of each path in the power
+    use = np.flatnonzero(local.max(0) > -15)
+    first = np.array([np.argmax(local[:, i] > -25) for i in use])
+    last = np.array([len(p) - np.argmax(local[::-1, i] > -25) for i in use])
+    order = use[np.lexsort((last, first))]
+    ref = p.sum(1).max()
+    alive = (local > -25).sum(1)
+    sf = {}
+    step = np.array([0.0, 1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0])
+    for mode in ("rx", "both"):
+        s = pg.Simulation("UMi", fc=3.5e9, seed=int(seed), link_consistency=mode)
+        P = np.stack([150.0 * np.ones(400), 40.0 * np.arange(400), np.full(400, 1.5)], 1)
+        ref_tx = np.stack([np.zeros(400), 40.0 * np.arange(400), np.full(400, 10.0)], 1)
+        if mode == "both":
+            f = s.fields.multi(("link", "lsp", "NLOS", "SF"), 13.0, 1, dual=True)
+            a = f.normal(P, ref_tx)
+            sf[mode] = _f([np.corrcoef(a, f.normal(P, ref_tx + [q, 0, 0]))[0, 1] for q in step], 3)
+        else:
+            fs = [s.fields.get(("lsp", (q,), "NLOS", "SF"), 13.0)(P) for q in step]
+            sf[mode] = _f([np.corrcoef(fs[0], v)[0, 1] for v in fs], 3)
+    return dict(version=pg.__version__, s=_f(tr.distances, 2), alive=alive.tolist(), step=step.tolist(), corr=sf,
+                paths=[[None if v < -30 else round(float(v), 1) for v in local[::2, i]] for i in order],
+                total=_f(10 * np.log10(p.sum(1) / ref), 1))

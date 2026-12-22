@@ -1,0 +1,65 @@
+<p>A simulation draws the statistics of a link and turns them into a channel in one call. A builder stops in between: you can read what was drawn, change it, reuse it for other antennas, or add paths of your own, and then make the channel. Version 2.17 adds <code>pg.Builder</code>, together with long tracks in pieces and delays for each antenna pair.</p>
+<pre><code>import propagon as pg
+
+sim = pg.Simulation("UMi", fc=3.5e9, seed=7, spread_matching=True)
+tx = pg.Transmitter([0, 0, 10])
+users = [pg.Receiver(position=[60 + 20 * k, 30, 1.5]) for k in range(4)]
+
+b = pg.Builder(sim, tx, users)
+b.generate("large_scale")        # state, loss, spreads and K-factor of every link
+print(b.values("DS"))            # read them
+b.set_values("DS", 100e-9)       # change them; the clusters will follow
+channels = b.channels()          # channels[i_rx][i_tx]</code></pre>
+<p>A builder that you do not edit gives the same channels as <code>Simulation.run</code>.</p>
+<h3 id="stages">The stages</h3>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Stage</th><th>What it holds, per link</th><th>Where</th></tr></thead>
+  <tbody>
+    <tr><td><code>"large_scale"</code></td><td>LOS state, loss, shadow fading, K-factor, delay and angular spreads</td><td><code>b[0].lsp</code>, <code>b[0].large_scale</code></td></tr>
+    <tr><td><code>"clusters"</code></td><td>Delays, powers, angles, cross-polarisation and phases of the clusters and their rays</td><td><code>b[0].clusters</code></td></tr>
+    <tr><td><code>"scatterers"</code></td><td>First-bounce and last-bounce positions and path lengths</td><td><code>b[0].scatterers</code></td></tr>
+  </tbody></table></div>
+<ul>
+  <li><code>b.generate(stage)</code> makes everything up to that stage and keeps what exists. <code>redo=True</code> draws again, and <code>b.discard(stage)</code> drops a stage and those after it.</li>
+  <li><code>b.copy()</code> is independent of the original. <code>b.split("tx")</code> gives one builder per transmitter.</li>
+  <li><code>b.with_arrays(tx=array)</code> keeps the propagation paths and changes the antennas, which makes a fair comparison of two arrays.</li>
+  <li><code>b[0].lsp_from_clusters()</code>, <code>clusters_from_scatterers()</code> and <code>scatterers_from_clusters()</code> work out one stage from another after you have edited it.</li>
+  <li><code>layout.builders()</code> makes the builders of a whole layout, one per scenario.</li>
+</ul>
+<h3 id="clusters">Add clusters at places you choose</h3>
+<pre><code>b.add_clusters([40, 60, 8], power_db=-6, radius=2)       # every user sees the same wall
+b.add_clusters([5, 0, 0], power_db=-10,
+               position_reference="rx-heading")          # 5 m ahead of each user</code></pre>
+<ul>
+  <li><strong>Position</strong> is on the map (<code>"absolute"</code>), an offset from a terminal (<code>"rx"</code>, <code>"tx"</code>), an offset that turns with it (<code>"rx-heading"</code>, <code>"rx-full"</code>), or along the direct line (<code>"los-from-rx"</code>, <code>"los-from-tx"</code>).</li>
+  <li><strong>Power</strong> is relative to free space over the direct distance, to the transmit power (<code>"absolute"</code>), or to the power that the scenario gives the link (<code>"pathloss"</code>).</li>
+</ul>
+<h3 id="paths">Combine two scenarios on one link</h3>
+<p><code>b.add_paths("UMa_NLOS")</code> adds the paths of another scenario. Both sets of scattered paths keep their power. There is only ever one direct path and one ground reflection: if the added scenario has a direct path it replaces the existing one, and otherwise the link keeps its own.</p>
+<h3 id="both-ends">Consistency at both ends</h3>
+<pre><code>sim = pg.Simulation("UMi", fc=3.5e9, link_consistency="both")</code></pre>
+<p>Two transmitters a metre apart should see nearly the same shadowing towards one user. With <code>"both"</code>, the LOS state and the large-scale parameters depend on the positions of both ends, and so do the clusters when <code>ssf_consistency=True</code>. With <code>"rx"</code>, every transmitter has its own random fields, as in earlier versions.</p>
+<p><strong>Changed in 2.17:</strong> <code>"both"</code> is now the default when the transmitter moves. Such channels differ from those of 2.16 with the same seed; <code>link_consistency="rx"</code> gives the old ones back.</p>
+<h3 id="long-tracks">Long tracks</h3>
+<pre><code>drive = pg.Track.street(length=2000, street_length="berlin", spacing=0.5, speed=10, rng=2)
+for piece in sim.stream(tx, pg.Receiver(drive), segment_length=40, transition="paired"):
+    print(piece.times[0], piece.state, piece.n_paths)</code></pre>
+<ul>
+  <li><strong>Streaming.</strong> <code>stream</code> gives the same samples as <code>run</code>, one segment at a time, with only two segments in memory.</li>
+  <li><strong>Clusters that die and appear.</strong> With <code>transition="paired"</code> an old cluster fades out while a new one of similar rank fades in, one pair after another. The default <code>"crossfade"</code> fades all of them together. <code>pg.merge_segments</code> joins channels that you made separately.</li>
+  <li><strong>K-factor along the track.</strong> <code>Simulation(k_profile=True)</code> lets it change at every snapshot. <code>sim.sf_profile(tx, rx)</code> returns shadow fading, K-factor and loss along the way.</li>
+  <li><strong>Streets.</strong> <code>street_length="berlin"</code> draws the way between crossings from 7,475 streets of central Berlin in the open Overture Maps road network (median 126 m).</li>
+</ul>
+<h3 id="options">Two more options</h3>
+<ul>
+  <li><code>Simulation(element_delays=True)</code> keeps a delay for each antenna pair. Frequency and impulse responses then show the beam squint of large arrays.</li>
+  <li><code>Simulation(spread_matching=True)</code> scales each link so that its clusters meet the drawn delay and angular spreads, where the path powers allow it.</li>
+</ul>
+<h3 id="limits">Limits</h3>
+<ul>
+  <li>TR 38.901 gives one decorrelation distance per parameter. Propagon uses it at both ends.</li>
+  <li>Added clusters are single-bounce, and their power does not change with the walls or objects of a scene. Use the <a href="../ray-tracing/">ray tracer</a> for that.</li>
+  <li>The delay per antenna pair adds the offsets of the two arrays. It leaves out their product term, which matters only when both arrays are in each other's near field.</li>
+  <li>Fast fading moves the delay spread of a single channel a little away from the value you set.</li>
+</ul>
+<p>Try it in the <a href="../../demos/#builders">builder demo</a>.</p>
