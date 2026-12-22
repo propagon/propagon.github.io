@@ -1,0 +1,156 @@
+<p class="crumb-mod"><code>from propagon.stack import congestion</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py">propagon/stack/congestion.py</a></p>
+<p>Congestion control of TCP: how much data a sender may have on the way.</p>
+<p>Four algorithms, chosen by name:</p>
+<ul><li><code>"cubic"</code>: CUBIC (RFC 8312), the default of Linux, Windows and Apple's systems, with the hybrid slow start of Ha and Rhee;</li><li><code>"bbr"</code>: BBR version 1 (Cardwell et al., "BBR: Congestion-Based Congestion Control", ACM Queue 14(5), 2016) with the parameters of the Linux kernel, without its detection of traffic policers;</li><li><code>"reno"</code>: the standard algorithm of RFC 5681;</li><li><code>"l4s"</code>: a scalable control for networks that mark packets early instead of letting a queue grow (RFC 9330, RFC 9331): the window rule and the feedback of DCTCP (RFC 8257), with pacing.</li></ul>
+<p>Windows count segments, as in Linux, times are seconds and rates segments per second. <a href="{{docs}}api/propagon.stack.tcp/#TcpEndpoint"><code>propagon.stack.TcpEndpoint</code></a> calls <code>on_ack</code> for every acknowledgement, <code>reduce</code> when it detects a loss, and <code>timeout</code>. A new algorithm is a subclass of <a href="#CongestionControl"><code>CongestionControl</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#AckSample"><code>AckSample</code></a></td><td>class · What one acknowledgement tells the congestion control.</td></tr>
+<tr><td><a href="#CongestionControl"><code>CongestionControl</code></a></td><td>class · Base class. window: initial window (segments, RFC 6928); paced: spread the segments over the round-trip time, at twice the window per round trip in slow start and 1.2 times after it (the factors of Linux).</td></tr>
+<tr><td><a href="#Reno"><code>Reno</code></a></td><td>class · The standard congestion control of RFC 5681.</td></tr>
+<tr><td><a href="#Cubic"><code>Cubic</code></a></td><td>class · CUBIC (RFC 8312). Three details follow the Linux kernel instead: K counts from the window at the start of the growth, so that the curve begins there also after a timeout; the window grows by at most half a segment per …</td></tr>
+<tr><td><a href="#Bbr"><code>Bbr</code></a></td><td>class · BBR version 1: send at the measured bottleneck rate and keep about two bandwidth-delay products on the way, whatever is lost.</td></tr>
+<tr><td><a href="#Scalable"><code>Scalable</code></a></td><td>class · A scalable congestion control for L4S (RFC 9331 Section 4): it reacts to the share of marked packets, so that a network that marks at a queue of a few milliseconds keeps the queue there.</td></tr>
+<tr><td><a href="#make_congestion"><code>make_congestion</code></a></td><td>A congestion control from its name ("cubic", "bbr", "reno", "l4s"), from a class, or from a function that returns one; kw: its arguments.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="AckSample" class="api-h"><span class="k">class</span>AckSample</h2>
+<div class="api-sig"><b>AckSample</b>(
+    now: float,
+    acked: int,
+    advanced: bool = True,
+    rtt: float | None = None,
+    srtt: float | None = None,
+    in_flight: int = 0,
+    before: int = 0,
+    limited: bool = True,
+    new_round: bool = False,
+    rate: float | None = None,
+    idle: bool = False,
+    delivered: int = 0,
+    at_send: int = 0,
+    lost: int = 0,
+    marked: int = 0,
+    state: str = 'open'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L31">source</a></p>
+<p>What one acknowledgement tells the congestion control.</p>
+<p><code>now</code> (s); <code>acked</code>: segments that were delivered according to it; <code>advanced</code>: some of them in order (selective acknowledgements alone open no window, unless the path changes the order of the packets); <code>rtt</code>: round-trip time of the latest segment among them (s) or None; <code>srtt</code>: smoothed round-trip time (s); <code>in_flight</code> and <code>before</code>: segments on the way after and before it; <code>limited</code>: the window, not the application, limits the sender; <code>new_round</code>: data sent after the previous round ended were acknowledged; <code>rate</code>: measured delivery rate (segments/s) or None, <code>idle</code>: the application limited that measurement; <code>delivered</code>: segments delivered so far, <code>at_send</code>: the same when the measured segment was sent; <code>lost</code>: segments found lost now; <code>marked</code>: segments among <code>acked</code> that saw congestion; <code>state</code>: <code>"open"</code>, <code>"cwr"</code>, <code>"recovery"</code> or <code>"loss"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="CongestionControl" class="api-h"><span class="k">class</span>CongestionControl</h2>
+<div class="api-sig"><b>CongestionControl</b>(window: int = 10, paced: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L66">source</a></p>
+<p>Base class. <code>window</code>: initial window (segments, RFC 6928); <code>paced</code>: spread the segments over the round-trip time, at twice the window per round trip in slow start and 1.2 times after it (the factors of Linux).</p>
+<p><code>cwnd</code> and <code>ssthresh</code>: congestion window and slow start threshold (segments); <code>rate</code>: pacing rate (segments/s) or None; <code>ecn</code>: None, <code>"classic"</code> (RFC 3168) or <code>"l4s"</code>; <code>own_recovery</code>: the algorithm sets its window during loss recovery itself instead of leaving it to the proportional rate reduction of RFC 6937; <code>quiet</code>: it slows down on purpose, and what is measured now is not the rate of the path.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CongestionControl.slow_start"><span class="k">property</span>slow_start</h3>
+
+<h3 class="api-m" id="CongestionControl.start">start</h3>
+<div class="api-sig"><b>start</b>(now: float, srtt: float | None)</div>
+<p>The connection is open; <code>srtt</code>: round-trip time of the handshake, if it was measured.</p>
+<h3 class="api-m" id="CongestionControl.on_ack">on_ack</h3>
+<div class="api-sig"><b>on_ack</b>(a: AckSample)</div>
+<p>An acknowledgement of new data.</p>
+<h3 class="api-m" id="CongestionControl.reduce">reduce</h3>
+<div class="api-sig"><b>reduce</b>(now: float, ecn: bool = False)</div>
+<p>A loss or a congestion mark: set the threshold that the window will shrink to.</p>
+<h3 class="api-m" id="CongestionControl.timeout">timeout</h3>
+<div class="api-sig"><b>timeout</b>(now: float)</div>
+<p>The retransmission timer expired: start again from one segment (<code>reduce</code> was called before, for the first of several timeouts in a row).</p>
+<h3 class="api-m" id="CongestionControl.undo">undo</h3>
+<div class="api-sig"><b>undo</b>(now: float)</div>
+<p>The last reduction was a mistake: nothing had been lost.</p>
+<h3 class="api-m" id="CongestionControl.idle">idle</h3>
+<div class="api-sig"><b>idle</b>(now: float, gap: float, rto: float)</div>
+<p>The sender starts again after <code>gap</code> seconds without data: the window halves for every timeout it was idle, down to the initial one (RFC 2861, RFC 5681 Section 4.1).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Reno" class="api-h"><span class="k">class</span>Reno</h2>
+<div class="api-sig"><b>Reno</b>(...)</div>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L149">source</a></p>
+<p>The standard congestion control of RFC 5681.</p>
+</div>
+<div class="api-obj">
+<h2 id="Cubic" class="api-h"><span class="k">class</span>Cubic</h2>
+<div class="api-sig"><b>Cubic</b>(
+    window: int = 10,
+    paced: bool = False,
+    hystart: bool = True,
+    fast_convergence: bool = True
+)</div>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L154">source</a></p>
+<p>CUBIC (RFC 8312). Three details follow the Linux kernel instead: K counts from the window at the start of the growth, so that the curve begins there also after a timeout; the window grows by at most half a segment per acknowledged segment, and by at least 5 % per round trip as long as no loss has shown the limit. <code>hystart</code>: leave slow start when the delay rises or the acknowledgements of a round span half of the smallest round-trip time (Ha and Rhee, "Taming the elephants: New TCP slow start", Computer Networks 55(9), 2011), with the thresholds of Linux.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Cubic.on_ack">on_ack</h3>
+<div class="api-sig"><b>on_ack</b>(a: AckSample)</div>
+<p>An acknowledgement of new data.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.on_ack"><code>CongestionControl.on_ack</code></a>.</p>
+<h3 class="api-m" id="Cubic.reduce">reduce</h3>
+<div class="api-sig"><b>reduce</b>(now: float, ecn: bool = False)</div>
+<p>A loss or a congestion mark: set the threshold that the window will shrink to.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.reduce"><code>CongestionControl.reduce</code></a>.</p>
+<h3 class="api-m" id="Cubic.timeout">timeout</h3>
+<div class="api-sig"><b>timeout</b>(now: float)</div>
+<p>The retransmission timer expired: start again from one segment (<code>reduce</code> was called before, for the first of several timeouts in a row).</p>
+<p class="api-inh">Description from <a href="#CongestionControl.timeout"><code>CongestionControl.timeout</code></a>.</p>
+<h3 class="api-m" id="Cubic.idle">idle</h3>
+<div class="api-sig"><b>idle</b>(now: float, gap: float, rto: float)</div>
+<p>The sender starts again after <code>gap</code> seconds without data: the window halves for every timeout it was idle, down to the initial one (RFC 2861, RFC 5681 Section 4.1).</p>
+<p class="api-inh">Description from <a href="#CongestionControl.idle"><code>CongestionControl.idle</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Bbr" class="api-h"><span class="k">class</span>Bbr</h2>
+<div class="api-sig"><b>Bbr</b>(window: int = 10, paced: bool = True, seed: int | None = 0)</div>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L235">source</a></p>
+<p>BBR version 1: send at the measured bottleneck rate and keep about two bandwidth-delay products on the way, whatever is lost. <code>modes</code>: <code>"startup"</code> (double the rate every round), <code>"drain"</code>, <code>"probe_bw"</code> (a cycle of eight round trips, one 25 % faster and one 25 % slower), <code>"probe_rtt"</code> (every 10 s, 0.2 s with four segments). <code>seed</code>: the cycle starts in a random phase.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Bbr.bandwidth"><span class="k">property</span>bandwidth</h3>
+<p>Largest delivery rate of the last ten rounds (segments/s).</p>
+<h3 class="api-m" id="Bbr.start">start</h3>
+<div class="api-sig"><b>start</b>(now: float, srtt: float | None)</div>
+<p>The connection is open; <code>srtt</code>: round-trip time of the handshake, if it was measured.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.start"><code>CongestionControl.start</code></a>.</p>
+<h3 class="api-m" id="Bbr.on_ack">on_ack</h3>
+<div class="api-sig"><b>on_ack</b>(a: AckSample)</div>
+<p>An acknowledgement of new data.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.on_ack"><code>CongestionControl.on_ack</code></a>.</p>
+<h3 class="api-m" id="Bbr.reduce">reduce</h3>
+<div class="api-sig"><b>reduce</b>(now: float, ecn: bool = False)</div>
+<p>A loss or a congestion mark: set the threshold that the window will shrink to.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.reduce"><code>CongestionControl.reduce</code></a>.</p>
+<h3 class="api-m" id="Bbr.timeout">timeout</h3>
+<div class="api-sig"><b>timeout</b>(now: float)</div>
+<p>The retransmission timer expired: start again from one segment (<code>reduce</code> was called before, for the first of several timeouts in a row).</p>
+<p class="api-inh">Description from <a href="#CongestionControl.timeout"><code>CongestionControl.timeout</code></a>.</p>
+<h3 class="api-m" id="Bbr.undo">undo</h3>
+<div class="api-sig"><b>undo</b>(now: float)</div>
+<p>The last reduction was a mistake: nothing had been lost.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.undo"><code>CongestionControl.undo</code></a>.</p>
+<h3 class="api-m" id="Bbr.idle">idle</h3>
+<div class="api-sig"><b>idle</b>(now: float, gap: float, rto: float)</div>
+<p>The sender starts again after <code>gap</code> seconds without data: the window halves for every timeout it was idle, down to the initial one (RFC 2861, RFC 5681 Section 4.1).</p>
+<p class="api-inh">Description from <a href="#CongestionControl.idle"><code>CongestionControl.idle</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Scalable" class="api-h"><span class="k">class</span>Scalable</h2>
+<div class="api-sig"><b>Scalable</b>(window: int = 10, paced: bool = True, g: float = 1 / 16)</div>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L433">source</a></p>
+<p>A scalable congestion control for L4S (RFC 9331 Section 4): it reacts to the share of marked packets, so that a network that marks at a queue of a few milliseconds keeps the queue there. The window rule is that of DCTCP (RFC 8257): <code>alpha</code>, the smoothed share of marked segments, changes with the weight <code>g</code> once per round trip, and a round trip with marks shrinks the window by <code>alpha / 2</code>. A loss halves it.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Scalable.on_ack">on_ack</h3>
+<div class="api-sig"><b>on_ack</b>(a: AckSample)</div>
+<p>An acknowledgement of new data.</p>
+<p class="api-inh">Description from <a href="#CongestionControl.on_ack"><code>CongestionControl.on_ack</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="make_congestion" class="api-h"><span class="k">def</span>make_congestion</h2>
+<div class="api-sig"><b>make_congestion</b>(kind, **kw) -&gt; CongestionControl</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L467">source</a></p>
+<p>A congestion control from its name (<code>"cubic"</code>, <code>"bbr"</code>, <code>"reno"</code>, <code>"l4s"</code>), from a class, or from a function that returns one; <code>kw</code>: its arguments.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

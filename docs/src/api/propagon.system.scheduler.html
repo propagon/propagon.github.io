@@ -16,6 +16,9 @@
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L19">source</a></p>
 <p>Base class. <code>allocate</code> returns for every RBG the position of the user (in <code>users</code>) that gets it, or -1.</p>
 <div class="api-meth">
+<h3 class="api-m" id="Scheduler.begin">begin</h3>
+<div class="api-sig"><b>begin</b>(direction: str)</div>
+<p>Called once per slot before the cells are scheduled in <code>direction</code> (<code>"DL"</code> or <code>"UL"</code>).</p>
 <h3 class="api-m" id="Scheduler.allocate">allocate</h3>
 <div class="api-sig"><b>allocate</b>(users, rate, avg, last, need, free, cap=None)</div>
 <p><code>users</code> (n,) candidate user indices; <code>rate</code> (n, K) estimated bits per RBG; <code>avg</code> (n,) average throughput (bit per slot); <code>last</code> (n,) slot each user was last served; <code>need</code> (n,) bits waiting (<code>inf</code> for full buffer); <code>free</code> (K,) RBGs still free; <code>cap</code> (n,) optional largest number of RBGs per user (for example from the uplink power headroom).</p>
@@ -24,7 +27,7 @@
 <div class="api-obj">
 <h2 id="RoundRobin" class="api-h"><span class="k">class</span>RoundRobin</h2>
 <div class="api-sig"><b>RoundRobin</b>(max_users: int | None = None)</div>
-<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L67">source</a></p>
+<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L71">source</a></p>
 <p>Users in the order of the slot they were last served (longest wait first); each takes RBGs until its buffer is covered, so with full buffers one user per slot gets the whole band.</p>
 <div class="api-meth">
 <h3 class="api-m" id="RoundRobin.allocate">allocate</h3>
@@ -36,7 +39,7 @@
 <div class="api-obj">
 <h2 id="MaxRate" class="api-h"><span class="k">class</span>MaxRate</h2>
 <div class="api-sig"><b>MaxRate</b>(max_users: int | None = None)</div>
-<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L80">source</a></p>
+<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L84">source</a></p>
 <p>Highest estimated rate per RBG (maximum throughput, no fairness).</p>
 <div class="api-meth">
 <h3 class="api-m" id="MaxRate.allocate">allocate</h3>
@@ -53,7 +56,7 @@
     window: float = 100.0,
     max_users: int | None = None
 )</div>
-<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L91">source</a></p>
+<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L95">source</a></p>
 <p>Frequency-selective proportional fair: each free RBG in turn goes to the user with the largest rate^alpha / average^beta among the users whose buffers are not yet covered (alpha = beta = 1: classic PF). <code>window</code>: averaging time constant in slots for the user throughput.</p>
 <div class="api-meth">
 <h3 class="api-m" id="ProportionalFair.allocate">allocate</h3>
@@ -70,7 +73,7 @@
     min_db: float = -20.0,
     max_db: float = 10.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L142">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L146">source</a></p>
 <p>Outer-loop link adaptation: a per-user SINR offset (dB) that goes down by <code>step_db</code> after a failed first transmission and up by <code>step_db * target / (1 - target)</code> after a successful one, so the first transmissions settle at the target BLER.</p>
 <div class="api-meth">
 <h3 class="api-m" id="OuterLoop.update">update</h3>
@@ -81,7 +84,7 @@
 <div class="api-obj">
 <h2 id="make_scheduler" class="api-h"><span class="k">def</span>make_scheduler</h2>
 <div class="api-sig"><b>make_scheduler</b>(s) -&gt; Scheduler</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L126">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L130">source</a></p>
 <p>A scheduler from a name (<code>"pf"</code>, <code>"rr"</code>, <code>"max-rate"</code>) or an instance.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.0.0 (4071e65) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

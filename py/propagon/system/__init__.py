@@ -189,7 +189,7 @@ from .network import Cell, DropRule, Network, UEs  # noqa: F401
 from .calibration import calibrate_full, calibrate_layout, config1_bs_array, reference_cdf  # noqa: F401
 from .fading import NetworkChannel, PortPattern  # noqa: F401
 from . import traffic  # noqa: F401
-from .traffic import (FTPModel1, FTPModel2, FTPModel3, FullBuffer, Packets, PeriodicTraffic,  # noqa: F401
+from .traffic import (FTPModel1, FTPModel2, FTPModel3, FullBuffer, Packets, PeriodicTraffic, VoIPTraffic,  # noqa: F401
                       XRTraffic, mixed_arrivals)
 from . import abstraction  # noqa: F401
 from .abstraction import (MCS, LinkAbstraction, MIESMAbstraction, TableAbstraction, mcs_table,  # noqa: F401

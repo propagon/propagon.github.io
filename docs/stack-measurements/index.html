@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Measurements and slices · Propagon docs</title>
+<meta name="description" content="The 106 performance measurements of TS 28.552 with units and definitions, network slices, several carriers and cells that sleep (4.4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Measurements and slices</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/" aria-current="page">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Measurements and slices</h1> <span class="added">Added in v4.4</span>
+<p class="lead-s">Propagon's base stations count what real ones count: 106 performance measurements as 3GPP defines them, for cells, phones, services and network slices. Slices divide a cell between groups of phones.</p>
+<h2 id="example">Example</h2>
+<p>A <code>Meter</code> counts in <code>ProtocolBench</code> and <code>DriveTest</code>, with or without a <a href="../stack-oran/">controller</a>. Here one phone has a slice with 60 % of the cell, next to two phones of the public:</p>
+<pre><code>from propagon.stack import (Download, Meter, ProtocolBench,
+                            RrmPolicyRatio, Slice, measurements)
+
+GUARDS, PUBLIC = Slice(2, 7), Slice(1, 1)
+files = [Download(user=0, qos=(9, GUARDS)),
+         Download(user=1, qos=(9, PUBLIC)),
+         Download(user=2, qos=(9, PUBLIC))]
+m = Meter()
+r = ProtocolBench(apps=files, n_users=3, duration=4.0, dl_bits=3000.0,
+                  slices={GUARDS: RrmPolicyRatio(minimum=60)},
+                  scheduler="pf", meter=m).run()
+
+m.value("RRU.PrbDl", 1, 4)                  # % of the cell: 100
+m.value("RRU.PrbDl", 1, 4, slice=GUARDS)    # % for the slice: 59
+m.value("DRB.RlcSduDelayDl", 1, 4, user=1)  # in units of 0.1 ms
+t, kbit = m.series("DRB.MacSduTransmittedVolumeDL", slice=GUARDS)
+measurements()["RRU.PrbDl"]                 # unit, clause, meaning</code></pre>
+<p><code>value</code> takes any time span, <code>series</code> gives the values over the time. The meter takes about a fifth of the computing time and does not change what happens.</p>
+<h2 id="ask">Asking for them from an xApp</h2>
+<p>An xApp gets the same numbers over E2, with <code>self.measure(names, every, cell=...)</code>. <code>Label</code> picks a part: a slice, a 5QI, bins of a distribution. A report can be about phones that meet a condition, and can be left out while nothing happens:</p>
+<pre><code>from propagon.oran import Condition, Label, XApp
+from propagon.stack import Slice
+
+class Look(XApp):
+    def on_node(self, node):
+        cell = node.cells[0].pci
+        # one slice and the whole cell, every 100 ms
+        self.measure({"RRU.PrbDl": [Label(), Label(slice=Slice(2, 7))]},
+                     every=0.1, cell=cell)
+        # phones with a weak signal
+        self.measure("DRB.UEThpDl", every=0.5, cell=cell,
+                     where=[Condition("rsrp", "&lt;", -100)])
+        # only when the cell is full
+        self.measure("RRU.PrbDl", every=1.0, cell=cell,
+                     only={"RRU.PrbDl": [("&gt;", 80)]})
+        # a whole base station
+        self.measure(["PEE.AvgPower"], node=node.id)</code></pre>
+<p>All six report styles of E2SM-KPM work: a cell, one phone, phones by condition, common conditions, several phones by number, and several of these in one report. Conditions can be about the level of the signal, the 5QI, the slice, and whether a phone has a guaranteed bit rate.</p>
+<h2 id="all">All measurements</h2>
+<p>Names, units and definitions come from TS 28.552 V19.9.0, TS 38.314 V19.0.0 and E2SM-KPM (ETSI TS 104 300 V6.0.0). Each can be asked for a cell or a base station, most of them also for less:</p>
+<details><summary><b>Load</b>, 8 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>RRU.PrbDl</code></span></td><td>Used share of the downlink resource blocks</td><td><span style="white-space:nowrap">%</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.PrbUsedDl</code></span></td><td>Mean number of downlink resource blocks with user data</td><td><span style="white-space:nowrap">PRB</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.5</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.PrbAvailDl</code></span></td><td>Mean number of downlink resource blocks of the cell</td><td><span style="white-space:nowrap">PRB</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.MaxPrbUsedDl</code></span></td><td>Most downlink resource blocks used in one slot</td><td><span style="white-space:nowrap">PRB</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.9</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.PrbUl</code></span></td><td>Used share of the uplink resource blocks</td><td><span style="white-space:nowrap">%</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.PrbUsedUl</code></span></td><td>Mean number of uplink resource blocks with user data</td><td><span style="white-space:nowrap">PRB</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.PrbAvailUl</code></span></td><td>Mean number of uplink resource blocks of the cell</td><td><span style="white-space:nowrap">PRB</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.8</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRU.MaxPrbUsedUl</code></span></td><td>Most uplink resource blocks used in one slot</td><td><span style="white-space:nowrap">PRB</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.2.10</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Throughput and volume</b>, 10 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>DRB.UEThpDl</code></span></td><td>Downlink throughput of phones while they have data</td><td><span style="white-space:nowrap">kbit/s</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.3.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.UEUnresVolDl</code></span></td><td>Downlink data sent in the slots that empty a buffer</td><td><span style="white-space:nowrap">%</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.3.5</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.PdcpSduVolumeDL</code></span></td><td>Data that entered PDCP in the network</td><td><span style="white-space:nowrap">kbit</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.2.1.1.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.RlcSduTransmittedVolumeDL</code></span></td><td>Downlink RLC SDU data that arrived</td><td><span style="white-space:nowrap">kbit</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 104 300, 7.10.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.MacSduTransmittedVolumeDL</code></span></td><td>Downlink MAC SDU data that arrived</td><td><span style="white-space:nowrap">kbit</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 104 300, 7.10.11</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.UEThpUl</code></span></td><td>Uplink throughput of phones while they have data</td><td><span style="white-space:nowrap">kbit/s</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.3.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.UEUnresVolUl</code></span></td><td>Uplink data sent in the slots that empty a buffer</td><td><span style="white-space:nowrap">%</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.3.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.PdcpSduVolumeUL</code></span></td><td>Data that left PDCP in the network</td><td><span style="white-space:nowrap">kbit</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.2.1.2.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.RlcSduTransmittedVolumeUL</code></span></td><td>Uplink RLC SDU data that arrived</td><td><span style="white-space:nowrap">kbit</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 104 300, 7.10.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.MacSduTransmittedVolumeUL</code></span></td><td>Uplink MAC SDU data that arrived</td><td><span style="white-space:nowrap">kbit</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 104 300, 7.10.12</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Delay and loss</b>, 6 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>DRB.AirIfDelayDl</code></span></td><td>Mean downlink delay on the air interface</td><td><span style="white-space:nowrap">0.1 ms</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.1.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.AirIfDelayUl</code></span></td><td>Mean uplink delay on the air interface</td><td><span style="white-space:nowrap">0.1 ms</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.1.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.RlcSduDelayDl</code></span></td><td>Mean time of a packet in the base station</td><td><span style="white-space:nowrap">0.1 ms</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.3.3.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.RlcDelayUl</code></span></td><td>Mean time from the first to the last part of a packet</td><td><span style="white-space:nowrap">0.1 ms</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.1.4</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.PdcpPacketDropRateDl</code></span></td><td>Packets that were thrown away before they were sent</td><td><span style="white-space:nowrap">per million</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.3.2.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.PacketLossRateUl</code></span></td><td>Packets that never arrived</td><td><span style="white-space:nowrap">per million</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.3.1.1</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Phones</b>, 8 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>DRB.MeanActiveUeDl</code></span></td><td>Mean number of phones with downlink data</td><td><span style="white-space:nowrap">0.1</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.23.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.MaxActiveUeDl</code></span></td><td>Largest number of phones with downlink data</td><td><span style="white-space:nowrap">phones</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.23.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.MeanActiveUeUl</code></span></td><td>Mean number of phones with uplink data</td><td><span style="white-space:nowrap">0.1</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.23.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DRB.MaxActiveUeUl</code></span></td><td>Largest number of phones with uplink data</td><td><span style="white-space:nowrap">phones</span></td><td>phones, slices, 5QI</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.23.4</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnMean</code></span></td><td>Mean number of connected phones</td><td><span style="white-space:nowrap">phones</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.4.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnMax</code></span></td><td>Largest number of connected phones</td><td><span style="white-space:nowrap">phones</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.4.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.InactiveConnMean</code></span></td><td>Mean number of suspended connections</td><td><span style="white-space:nowrap">phones</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.4.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.InactiveConnMax</code></span></td><td>Largest number of suspended connections</td><td><span style="white-space:nowrap">phones</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.4.4</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Transport blocks</b>, 31 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrDlInitial</code></span></td><td>New downlink transport blocks</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.IntialErrNbrDl</code></span></td><td>New downlink transport blocks that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrDlInitial.Qpsk</code></span></td><td>New downlink transport blocks with Qpsk</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.IntialErrNbrDl.Qpsk</code></span></td><td>New downlink transport blocks with Qpsk that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrDlInitial.16Qam</code></span></td><td>New downlink transport blocks with 16Qam</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.IntialErrNbrDl.16Qam</code></span></td><td>New downlink transport blocks with 16Qam that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrDlInitial.64Qam</code></span></td><td>New downlink transport blocks with 64Qam</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.IntialErrNbrDl.64Qam</code></span></td><td>New downlink transport blocks with 64Qam that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrDlInitial.256Qam</code></span></td><td>New downlink transport blocks with 256Qam</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.IntialErrNbrDl.256Qam</code></span></td><td>New downlink transport blocks with 256Qam that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrDl.1</code></span></td><td>Downlink: all transport blocks, repeated ones too</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrTotNbrDl.1</code></span></td><td>Downlink: all transport blocks that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.4</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ResidualErrNbrDl</code></span></td><td>Downlink: transport blocks that HARQ gave up</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.5</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>CARR.PDSCHMCSDist</code></span></td><td>Resource blocks of downlink transport blocks by rank, MCS table and MCS</td><td><span style="white-space:nowrap">PRB</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.12.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrUlInit</code></span></td><td>New uplink transport blocks</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrNbrUlInitial</code></span></td><td>New uplink transport blocks that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrUlInit.Qpsk</code></span></td><td>New uplink transport blocks with Qpsk</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrNbrUlInitial.Qpsk</code></span></td><td>New uplink transport blocks with Qpsk that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrUlInit.16Qam</code></span></td><td>New uplink transport blocks with 16Qam</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrNbrUlInitial.16Qam</code></span></td><td>New uplink transport blocks with 16Qam that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrUlInit.64Qam</code></span></td><td>New uplink transport blocks with 64Qam</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrNbrUlInitial.64Qam</code></span></td><td>New uplink transport blocks with 64Qam that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrUlInit.256Qam</code></span></td><td>New uplink transport blocks with 256Qam</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrNbrUlInitial.256Qam</code></span></td><td>New uplink transport blocks with 256Qam that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.TotNbrUl.1</code></span></td><td>Uplink: all transport blocks, repeated ones too</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.8</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ErrTotNbrUl.1</code></span></td><td>Uplink: all transport blocks that failed</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.9</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TB.ResidualErrNbrUl</code></span></td><td>Uplink: transport blocks that HARQ gave up</td><td><span style="white-space:nowrap">blocks</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.7.10</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>CARR.PUSCHMCSDist</code></span></td><td>Resource blocks of uplink transport blocks by rank, MCS table and MCS</td><td><span style="white-space:nowrap">PRB</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.12.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>ScheduledTxTimeDl</code></span></td><td>Time of the downlink slots with a transport block</td><td><span style="white-space:nowrap">µs</span></td><td>phones</td><td><span style="white-space:nowrap">TS 104 300, 7.10.10.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>FailedTxTimeDl</code></span></td><td>Time of the downlink slots with a transport block that failed</td><td><span style="white-space:nowrap">µs</span></td><td>phones</td><td><span style="white-space:nowrap">TS 104 300, 7.10.10.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>ScheduledReTxTimeDl</code></span></td><td>Time of the downlink slots with a repeated transport block</td><td><span style="white-space:nowrap">µs</span></td><td>phones</td><td><span style="white-space:nowrap">TS 104 300, 7.10.10.3</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Signal</b>, 2 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>L1M.DL-SS-RSRP.SSB</code></span></td><td>Mean reported RSRP of the cell</td><td><span style="white-space:nowrap">0 to 126</span></td><td>phones</td><td><span style="white-space:nowrap">TS 104 300, 7.10.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>L1M.DL-SS-SINR.SSB</code></span></td><td>Mean reported SINR of the cell</td><td><span style="white-space:nowrap">0 to 127</span></td><td>phones</td><td><span style="white-space:nowrap">TS 104 300, 7.10.8</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Connections</b>, 24 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabAtt.sum</code></span></td><td>Requests for a connection</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabAtt.mo-Data</code></span></td><td>Requests for a connection, cause mo-Data</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabAtt.mt-Access</code></span></td><td>Requests for a connection, cause mt-Access</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabSucc.sum</code></span></td><td>Connections set up</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabSucc.mo-Data</code></span></td><td>Connections set up, cause mo-Data</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabSucc.mt-Access</code></span></td><td>Connections set up, cause mt-Access</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeAtt</code></span></td><td>Requests to resume a connection</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeAtt.mo-Data</code></span></td><td>Requests to resume a connection, cause mo-Data</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeAtt.mt-Access</code></span></td><td>Requests to resume a connection, cause mt-Access</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeSucc</code></span></td><td>Connections resumed</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeSucc.mo-Data</code></span></td><td>Connections resumed, cause mo-Data</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeSucc.mt-Access</code></span></td><td>Connections resumed, cause mt-Access</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeSuccByFallback.mo-Data</code></span></td><td>New connections after such a request, cause mo-Data</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeSuccByFallback.mt-Access</code></span></td><td>New connections after such a request, cause mt-Access</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeFallbackToSetupAtt.mo-Data</code></span></td><td>Such requests answered with a new setup, cause mo-Data</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ResumeFallbackToSetupAtt.mt-Access</code></span></td><td>Such requests answered with a new setup, cause mt-Access</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.18.6</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ConnEstabFailCause.NoReply</code></span></td><td>Connections whose setup was not completed</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.RelWithoutSuspendConfig</code></span></td><td>Connections released without being suspended</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.15.4</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ReEstabAtt</code></span></td><td>Requests to re-establish a connection</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.17.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ReEstabSuccWithUeContext</code></span></td><td>Connections re-established</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.17.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ReEstabSuccWithoutUeContext</code></span></td><td>New connections after such a request</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.17.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RRC.ReEstabFallbackToSetupAtt</code></span></td><td>Such requests answered with a new setup</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.17.4</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RACH.PreambleDedCell</code></span></td><td>Received random access preambles per second, dedicated</td><td><span style="white-space:nowrap">1/s</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.20.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RACH.PreambleACell</code></span></td><td>Received random access preambles per second, randomly chosen</td><td><span style="white-space:nowrap">1/s</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.20.1</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Handovers</b>, 15 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoPrepInterReq</code></span></td><td>Handovers asked for at another base station</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoPrepInterSucc</code></span></td><td>Handovers another base station agreed to</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoResAlloInterReq</code></span></td><td>Handovers another base station asked for</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.4</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoResAlloInterSucc</code></span></td><td>Handovers of another base station agreed to</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.5</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterReq</code></span></td><td>Handovers ordered to another base station</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.7</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterSucc</code></span></td><td>Handovers completed to another base station</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.8</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterFail.RrcReestabReq</code></span></td><td>Phones that came back during such a handover</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.9</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterFail.HoExeSupTimer</code></span></td><td>Phones that were lost during such a handover</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.9</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterFail.RetrUeCtxtReq</code></span></td><td>Phones that turned up elsewhere during such a handover</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.1.9</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeIntraReq</code></span></td><td>Handovers ordered inside the base station</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.2.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeIntraSucc</code></span></td><td>Handovers completed inside the base station</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.2.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeIntraFreqReq</code></span></td><td>Handovers ordered on the same carrier</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.5.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeIntraFreqSucc</code></span></td><td>Handovers completed on the same carrier</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.5.2</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterFreqReq</code></span></td><td>Handovers ordered to another carrier</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.5.3</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>MM.HoExeInterFreqSucc</code></span></td><td>Handovers completed to another carrier</td><td><span style="white-space:nowrap">events</span></td><td>phones</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.6.5.4</span></td></tr>
+</tbody></table></div></details>
+<details><summary><b>Power</b>, 2 measurements</summary>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Name</th><th>What it is</th><th>Unit</th><th>Also for</th><th>Definition</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>PEE.AvgPower</code></span></td><td>Mean power</td><td><span style="white-space:nowrap">W</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.19.2.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>PEE.Energy</code></span></td><td>Energy</td><td><span style="white-space:nowrap">kWh</span></td><td>cells only</td><td><span style="white-space:nowrap">TS 28.552, 5.1.1.19.3</span></td></tr>
+</tbody></table></div></details>
+<p>Worth knowing:</p>
+<ul>
+<li><code>DRB.UEThpDl</code> is measured over bursts, as the standard wants, and is 0 while every burst fits in one slot. For the traffic of a slice use <code>DRB.MacSduTransmittedVolumeDL</code>.</li>
+<li><code>RRU.PrbDl</code> is a percentage, rounded down; <code>RRU.PrbUsedDl</code> is a number of blocks, rounded to the nearest.</li>
+<li><code>PEE.AvgPower</code> needs <code>Meter(watts=...)</code>, the power of one unit of the model of TR 38.864.</li>
+<li>Sixteen tests compare the meter with values worked out by hand: one packet, a repeated block, a handover that fails, a cell that sleeps.</li>
+</ul>
+<h2 id="slices">Network slices</h2>
+<p><code>Slice(sst, sd)</code> is the identifier of TS 23.003. A flow or an application names its slice next to its 5QI, <code>qos=(9, Slice(2, 7))</code>, and <code>slices={slice: RrmPolicyRatio(minimum, maximum, dedicated)}</code> divides the resource blocks of every cell in percent, as the management model of TS 28.541 describes it:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Share</th><th>Meaning</th></tr></thead><tbody>
+  <tr><td><code>minimum</code></td><td>The slice gets this much when it needs it; others may use what it leaves</td></tr>
+  <tr><td><code>dedicated</code></td><td>The part of the minimum that stays empty when the slice does not need it</td></tr>
+  <tr><td><code>maximum</code></td><td>The slice never gets more</td></tr>
+</tbody></table></div>
+<p>The scheduler divides what is left as if there were no slices, and picks the phones inside a slice. Over time a slice uses its share to the group of resource blocks, also when the share of one slot is not a whole number of groups. An xApp changes the shares with <code>set_shares</code> while the network runs.</p>
+<h2 id="carriers">Several carriers, sleep and interference</h2>
+<p>These came with v4.4 and work without a controller, too. <code>DriveTest([network_a, network_b])</code> has a network on every carrier; phones measure the others, and event A5 hands them over when their own carrier gets weak (<code>ControlConfig(a5_dbm=...)</code>). <code>DriveTest.sleep(cell)</code> switches a cell off, for example in the <code>actions</code> of the test. With <code>mutual=True</code> the cells disturb each other as much as they send, instead of a fixed <code>load</code>.</p>
+<pre><code>import numpy as np
+from propagon.stack import Download, DriveTest, NrCell, RadioTrace
+
+cells = [NrCell(pci=i + 1, identity=10 + i, prbs=24,
+                fc=3.5e9 + i * 50e6) for i in range(2)]
+way = RadioTrace(np.tile([-80.0, -86.0], (400, 1)))    # dBm, 10 ms
+test = DriveTest(cells, apps=[Download(start=1.0)], n_users=1,
+                 duration=4.0, traces=[way], load=0.0,
+                 actions=[(2.5, lambda drv: test.sleep(0))])
+r = test.run()                                         # cell 0 goes off
+[int(r.serving[0, k]) for k in (200, 399)]             # [0, 1]</code></pre>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Not in KPM: labels for minimum, maximum and average, ranges of labels, and conditions on RSRQ, CQI, the uplink level and the aggregate bit rate.</li>
+<li>Measuring another carrier costs a phone nothing: there are no measurement gaps. Phones without a connection choose the strongest cell, without priorities between carriers.</li>
+<li>Uplink interference does not follow the traffic. Uplink shares of slices steer the grants, not what a phone sends in them.</li>
+<li>A phone whose cell goes off without a warning loses its connection and comes back in another cell. The <code>switch</code> of an xApp hands the phones over first.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#xapp-demo">Write an xApp</a>, <a href="../../stack/#promise-demo">Three promises</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/66_oran_xapps.py"><code>examples/66_oran_xapps.py</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.meter/"><code>propagon.stack.meter</code></a>, <a href="../api/propagon.stack.slices/"><code>propagon.stack.slices</code></a>, <a href="../api/propagon.oran.kpm/"><code>propagon.oran.kpm</code></a>, <a href="../api/propagon.stack.drive/"><code>propagon.stack.drive</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-measurements.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-oran/"><span>Previous</span>O-RAN and xApps</a><a class="next" href="../stack-xapps/"><span>Next</span>Ready-made xApps</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#ask">Asking for them from an xApp</a><a href="#all">All measurements</a><a href="#slices">Network slices</a><a href="#carriers">Several carriers, sleep and interference</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<p class="crumb-mod"><code>from propagon.stack import internet</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/internet.py">propagon/stack/internet.py</a></p>
+<p>Between the base station and the servers: the core network, the Internet, and the hosts at both ends.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#EventClock"><code>EventClock</code></a></td><td>class · Simulated time without a radio: runs actions in the order of their times.</td></tr>
+<tr><td><a href="#Internet"><code>Internet</code></a></td><td>class · The way from the base station to a server and back.</td></tr>
+<tr><td><a href="#Wire"><code>Wire</code></a></td><td>class · One direction of a path through the network.</td></tr>
+<tr><td><a href="#Host"><code>Host</code></a></td><td>class · A computer on the network with one address: its sockets.</td></tr>
+<tr><td><a href="#Gateway"><code>Gateway</code></a></td><td>class · Joins apps to the protocol stacks: at one end the sockets of the phones, at the other the core network, the Internet, the servers and the name server of the operator.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="EventClock" class="api-h"><span class="k">class</span>EventClock</h2>
+<div class="api-sig"><b>EventClock</b>()</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/internet.py#L24">source</a></p>
+<p>Simulated time without a radio: runs actions in the order of their times.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EventClock.at">at</h3>
+<div class="api-sig"><b>at</b>(time: float, action)</div>
+<p>Call <code>action</code> at <code>time</code> (s).</p>
+<h3 class="api-m" id="EventClock.run">run</h3>
+<div class="api-sig"><b>run</b>(until: float = math.inf)</div>
+<p>Run until <code>until</code> or until nothing is left to do.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Internet" class="api-h"><span class="k">class</span>Internet</h2>
+<div class="api-sig"><b>Internet</b>(
+    distance_km: float = 500.0,
+    core_delay: float = 0.005,
+    jitter: float = 0.0,
+    loss: float = 0.0,
+    rate: float = math.inf,
+    queue: float = math.inf,
+    mark: float = math.inf
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/internet.py#L48">source</a></p>
+<p>The way from the base station to a server and back.</p>
+<p><code>distance_km</code>: from the core network to the server, as the crow flies; 0 for a server at the edge of the network. Cables are longer (<code>cable_km</code>), and light in glass needs 5 us per km (ITU-T G.114). <code>core_delay</code>: between the base station and the exit of the core network (s); 3GPP plans with 1 to 20 ms, by service (TS 23.501 Table 5.7.4-1). <code>jitter</code>, <code>loss</code>, <code>rate</code>, <code>queue</code> and <code>mark</code>: of every direction, as for <a href="#Wire"><code>Wire</code></a>. Routers and servers take no time of their own.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Internet.cable_km"><span class="k">property</span>cable_km</h3>
+<p>Length of the route (ITU-T G.826 Clause 7.2.1): 1.5 times the distance, 1.25 times from 1200 km on.</p>
+<h3 class="api-m" id="Internet.delay"><span class="k">property</span>delay</h3>
+<p>One way (s).</p>
+<h3 class="api-m" id="Internet.wire">wire</h3>
+<div class="api-sig"><b>wire</b>(clock, deliver, seed=0) -&gt; 'Wire'</div>
+<p>One direction of the way.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Wire" class="api-h"><span class="k">class</span>Wire</h2>
+<div class="api-sig"><b>Wire</b>(
+    clock,
+    deliver,
+    delay: float = 0.0,
+    jitter: float = 0.0,
+    loss: float = 0.0,
+    rate: float = math.inf,
+    queue: float = math.inf,
+    mark: float = math.inf,
+    seed=0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/internet.py#L84">source</a></p>
+<p>One direction of a path through the network.</p>
+<p><code>deliver</code>: called with every packet that arrives; <code>delay</code> (s); <code>jitter</code>: mean of an exponentially distributed extra delay (s), which never changes the order of the packets; <code>loss</code>: probability; <code>rate</code>: of the narrowest link (bit/s), with a queue of <code>queue</code> bytes in front of it, from which packets drop when it is full; <code>mark</code>: packets that would wait longer than this (s) are marked instead, if they allow it (ECN).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Wire.waiting"><span class="k">property</span>waiting</h3>
+<p>Time a packet would wait now for the narrowest link (s).</p>
+<h3 class="api-m" id="Wire.send">send</h3>
+<div class="api-sig"><b>send</b>(packet: bytes)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Host" class="api-h"><span class="k">class</span>Host</h2>
+<div class="api-sig"><b>Host</b>(clock, address, output=None, config: TcpConfig | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/internet.py#L130">source</a></p>
+<p>A computer on the network with one address: its sockets.</p>
+<p><code>output</code>: called with every packet it sends.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Host.port">port</h3>
+<div class="api-sig"><b>port</b>() -&gt; int</div>
+<p>A free port.</p>
+<h3 class="api-m" id="Host.connect">connect</h3>
+<div class="api-sig"><b>connect</b>(address, port: int, config: TcpConfig | None = None, **callbacks) -&gt; TcpEndpoint</div>
+<p>Open a TCP connection; <code>callbacks</code>: <code>on_open</code>, <code>on_data</code> and <code>on_close</code> of <a href="{{docs}}api/propagon.stack.tcp/#TcpEndpoint"><code>TcpEndpoint</code></a>.</p>
+<h3 class="api-m" id="Host.listen">listen</h3>
+<div class="api-sig"><b>listen</b>(port: int, accept, config: TcpConfig | None = None)</div>
+<p>Take connections on <code>port</code>: <code>accept</code> is called with every new <a href="{{docs}}api/propagon.stack.tcp/#TcpEndpoint"><code>TcpEndpoint</code></a> and sets its callbacks.</p>
+<h3 class="api-m" id="Host.send_udp">send_udp</h3>
+<div class="api-sig"><b>send_udp</b>(port: int, address, peer_port: int, data: bytes, **ip)</div>
+<p>Send a datagram from <code>port</code>.</p>
+<h3 class="api-m" id="Host.ping">ping</h3>
+<div class="api-sig"><b>ping</b>(address, ident: int, number: int, size: int = 56)</div>
+<p>Send an ICMP echo request; the answers go to <code>on_echo</code>, which is called with (identifier, number).</p>
+<h3 class="api-m" id="Host.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(packet: bytes)</div>
+<p>A packet for this host has arrived.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Gateway" class="api-h"><span class="k">class</span>Gateway</h2>
+<div class="api-sig"><b>Gateway</b>(driver, apps, flows, internet: Internet | None = None, capture=())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/internet.py#L206">source</a></p>
+<p>Joins apps to the protocol stacks: at one end the sockets of the phones, at the other the core network, the Internet, the servers and the name server of the operator.</p>
+<p><code>driver</code>: the <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a>; <code>apps</code>: the <a href="{{docs}}api/propagon.stack.apps/#App"><code>propagon.stack.App</code></a> objects, of which it runs copies; <code>flows</code>: the traffic flow of every app; <code>internet</code>: the way to the servers of apps that do not bring their own; <code>capture</code>: users whose IP packets are kept in <code>log</code> as (time, <code>"phone"</code> or <code>"server"</code>, packet), as seen by a capture at either end. <code>apps</code> maps names to the running copies, <code>bytes</code> counts what the stacks delivered.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Gateway.delivered">delivered</h3>
+<div class="api-sig"><b>delivered</b>(d: str, packet: bytes)</div>
+<p>The radio network has delivered a packet of an app.</p>
+<h3 class="api-m" id="Gateway.dropped">dropped</h3>
+<div class="api-sig"><b>dropped</b>(packet: bytes)</div>
+<p>The radio network has given up a packet of an app.</p>
+<h3 class="api-m" id="Gateway.wires">wires</h3>
+<div class="api-sig"><b>wires</b>(name: str) -&gt; tuple[Wire, Wire]</div>
+<p>The way of an app to its server and back.</p>
+<h3 class="api-m" id="Gateway.finish">finish</h3>
+<div class="api-sig"><b>finish</b>(t_end: float)</div>
+<p>The simulation has ended.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

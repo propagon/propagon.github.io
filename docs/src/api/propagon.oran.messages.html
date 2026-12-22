@@ -1,0 +1,90 @@
+<p class="crumb-mod"><code>from propagon.oran import messages</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py">propagon/oran/messages.py</a></p>
+<p>The messages of the O-RAN E2 interface as bytes: E2AP v04.00 (ETSI TS 104 039 V4.0.0), the elements that all E2 service models share (ETSI TS 104 040 V4.0.0) and the measurement model E2SM-KPM v06.00 (ETSI TS 104 300 V6.0.0), encoded in the aligned packed encoding rules.</p>
+<p>A message is a name and a dict of its elements:</p>
+<pre><code class="language-python">data = e2ap_encode("RICsubscriptionDeleteRequest",
+                   {"RICrequestID": dict(ricRequestorID=1, ricInstanceID=0), "RANfunctionID": 2})
+e2ap_decode(data)          # E2apMessage(name=..., elements={...})</code></pre>
+<p>What belongs to a service model travels inside as bytes, made by <a href="#e2sm_encode"><code>e2sm_encode</code></a>. How values are written is described in <a href="{{docs}}api/propagon.stack.asn1/"><code>propagon.stack.asn1</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#E2apMessage"><code>E2apMessage</code></a></td><td>class · A message of E2AP.</td></tr>
+<tr><td><a href="#e2ap_asn1"><code>e2ap_asn1</code></a></td><td>The codec for E2AP v04.00 (loaded once).</td></tr>
+<tr><td><a href="#e2sm_asn1"><code>e2sm_asn1</code></a></td><td>The codec for the common elements of the service models and for E2SM-KPM v06.00 (loaded once).</td></tr>
+<tr><td><a href="#e2ap_encode"><code>e2ap_encode</code></a></td><td>A message of E2AP v04.00.</td></tr>
+<tr><td><a href="#e2ap_decode"><code>e2ap_decode</code></a></td><td>The message in data. Elements that this version does not know are kept as unknown&lt;id&gt; with their criticality and bytes.</td></tr>
+<tr><td><a href="#e2ap_describe"><code>e2ap_describe</code></a></td><td>The definition of an E2AP message or element as text.</td></tr>
+<tr><td><a href="#e2sm_encode"><code>e2sm_encode</code></a></td><td>Encode value as the type name of the common elements or of E2SM-KPM, for example "E2SM-KPM-ActionDefinition".</td></tr>
+<tr><td><a href="#e2sm_decode"><code>e2sm_decode</code></a></td><td>The value in data, an encoding of the type name.</td></tr>
+<tr><td><a href="#e2sm_describe"><code>e2sm_describe</code></a></td><td>The definition of a type of the service models as text.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="E2apMessage" class="api-h"><span class="k">class</span>E2apMessage</h2>
+<div class="api-sig"><b>E2apMessage</b>(name: str, elements: dict = dict())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L57">source</a></p>
+<p>A message of E2AP.</p>
+<p class="api-sec">Attributes</p>
+<p>name: str Its name, such as <code>"RICindication"</code>. elements: dict Name of an element (without <code>id-</code>) -&gt; value.</p>
+<div class="api-meth">
+<h3 class="api-m" id="E2apMessage.procedure"><span class="k">property</span>procedure</h3>
+<p>The elementary procedure that the message belongs to.</p>
+<h3 class="api-m" id="E2apMessage.kind"><span class="k">property</span>kind</h3>
+<p><code>initiatingMessage</code>, <code>successfulOutcome</code> or <code>unsuccessfulOutcome</code>.</p>
+<h3 class="api-m" id="E2apMessage.encode">encode</h3>
+<div class="api-sig"><b>encode</b>() -&gt; bytes</div>
+<p>The message as bytes.</p>
+<h3 class="api-m" id="E2apMessage.get">get</h3>
+<div class="api-sig"><b>get</b>(name: str, default=None)</div>
+<p>An element, or <code>default</code> when it isn't there.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="e2ap_asn1" class="api-h"><span class="k">def</span>e2ap_asn1</h2>
+<div class="api-sig"><b>e2ap_asn1</b>() -&gt; Asn1</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L37">source</a></p>
+<p>The codec for E2AP v04.00 (loaded once).</p>
+</div>
+<div class="api-obj">
+<h2 id="e2sm_asn1" class="api-h"><span class="k">def</span>e2sm_asn1</h2>
+<div class="api-sig"><b>e2sm_asn1</b>() -&gt; Asn1</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L43">source</a></p>
+<p>The codec for the common elements of the service models and for E2SM-KPM v06.00 (loaded once).</p>
+</div>
+<div class="api-obj">
+<h2 id="e2ap_encode" class="api-h"><span class="k">def</span>e2ap_encode</h2>
+<div class="api-sig"><b>e2ap_encode</b>(name: str, elements: dict) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L93">source</a></p>
+<p>A message of E2AP v04.00.</p>
+<p class="api-sec">Parameters</p>
+<p>name: str Its name in ETSI TS 104 039 Clause 9.3, such as <code>"E2setupRequest"</code>. elements: dict Its elements; a mandatory one that is missing is an error.</p>
+</div>
+<div class="api-obj">
+<h2 id="e2ap_decode" class="api-h"><span class="k">def</span>e2ap_decode</h2>
+<div class="api-sig"><b>e2ap_decode</b>(data: bytes) -&gt; E2apMessage</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L110">source</a></p>
+<p>The message in <code>data</code>. Elements that this version does not know are kept as <code>unknown&lt;id&gt;</code> with their criticality and bytes.</p>
+</div>
+<div class="api-obj">
+<h2 id="e2ap_describe" class="api-h"><span class="k">def</span>e2ap_describe</h2>
+<div class="api-sig"><b>e2ap_describe</b>(name: str, depth: int = 1) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L121">source</a></p>
+<p>The definition of an E2AP message or element as text.</p>
+</div>
+<div class="api-obj">
+<h2 id="e2sm_encode" class="api-h"><span class="k">def</span>e2sm_encode</h2>
+<div class="api-sig"><b>e2sm_encode</b>(name: str, value) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L126">source</a></p>
+<p>Encode <code>value</code> as the type <code>name</code> of the common elements or of E2SM-KPM, for example <code>"E2SM-KPM-ActionDefinition"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="e2sm_decode" class="api-h"><span class="k">def</span>e2sm_decode</h2>
+<div class="api-sig"><b>e2sm_decode</b>(name: str, data: bytes)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L132">source</a></p>
+<p>The value in <code>data</code>, an encoding of the type <code>name</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="e2sm_describe" class="api-h"><span class="k">def</span>e2sm_describe</h2>
+<div class="api-sig"><b>e2sm_describe</b>(name: str, depth: int = 1) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L137">source</a></p>
+<p>The definition of a type of the service models as text.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

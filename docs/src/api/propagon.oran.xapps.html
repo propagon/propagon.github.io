@@ -1,0 +1,200 @@
+<p class="crumb-mod"><code>from propagon.oran import xapps</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py">propagon/oran/xapps.py</a></p>
+<p>Ready-made xApps for a <code>propagon.oran.Ric</code>: they collect measurements, share out load, keep what was promised to network slices, save energy and follow the operator's wishes for the cells of phones.</p>
+<p>They are simple rules with their thresholds as arguments, meant as references to compare your own xApp with and as examples of how to write one.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Monitor"><code>Monitor</code></a></td><td>class · Collects measurements and does nothing else.</td></tr>
+<tr><td><a href="#SliceAssurance"><code>SliceAssurance</code></a></td><td>class · Keeps the guaranteed downlink throughput of network slices, also when channels change: it measures how much data a resource block carries for every slice and adjusts their guaranteed shares.</td></tr>
+<tr><td><a href="#TrafficSteering"><code>TrafficSteering</code></a></td><td>class · Follows the operator's wishes for the cells of phones: A1 policies of the type ORAN_TrafficSteeringPreference_4.0.1 for a phone or for the phones that use a slice.</td></tr>
+<tr><td><a href="#LoadBalancer"><code>LoadBalancer</code></a></td><td>class · Moves phones from full cells to neighbours with room.</td></tr>
+<tr><td><a href="#EnergySaver"><code>EnergySaver</code></a></td><td>class · Switches cells off while others can carry their load.</td></tr>
+<tr><td><a href="#share_out"><code>share_out</code></a></td><td>Divide the resources of a cell between slices that need more than there is.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Monitor" class="api-h"><span class="k">class</span>Monitor</h2>
+<div class="api-sig"><b>Monitor</b>(measurements, every: float = 1.0, phones=None)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.ric/#XApp"><code>XApp</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py#L23">source</a></p>
+<p>Collects measurements and does nothing else.</p>
+<p><code>measurements</code>: names or name -&gt; labels as in <code>propagon.oran.KpmAction</code>, for every cell; <code>every</code>: seconds between two values; <code>phones</code>: numbers of phones, or <code>"all"</code> that are connected: values for each of them instead of the whole cell. <code>reports</code> has all <code>propagon.oran.KpmReport</code> objects.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Monitor.start">start</h3>
+<div class="api-sig"><b>start</b>()</div>
+<p>A simulation begins: set up your variables here.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.start"><code>XApp.start</code></a>.</p>
+<h3 class="api-m" id="Monitor.on_node">on_node</h3>
+<div class="api-sig"><b>on_node</b>(node)</div>
+<p>A base station has connected: the place to subscribe.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_node"><code>XApp.on_node</code></a>.</p>
+<h3 class="api-m" id="Monitor.on_report">on_report</h3>
+<div class="api-sig"><b>on_report</b>(report)</div>
+<p>Measurements have arrived, see <code>measure</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_report"><code>XApp.on_report</code></a>.</p>
+<h3 class="api-m" id="Monitor.series">series</h3>
+<div class="api-sig"><b>series</b>(name: str, cell: int | None = None, phone: int | None = None, **label) -&gt; tuple</div>
+<p>(end times in s, values) of a measurement in a cell, or of a phone in whatever cell it was; <code>label</code>: fields of <code>propagon.oran.Label</code>. A missing value is NaN.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SliceAssurance" class="api-h"><span class="k">class</span>SliceAssurance</h2>
+<div class="api-sig"><b>SliceAssurance</b>(
+    targets: dict | None = None,
+    rule: str = 'soft',
+    every: float = 0.1,
+    margin: float = 0.05,
+    memory: float = 5.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.ric/#XApp"><code>XApp</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py#L101">source</a></p>
+<p>Keeps the guaranteed downlink throughput of network slices, also when channels change: it measures how much data a resource block carries for every slice and adjusts their guaranteed shares.</p>
+<p><code>targets</code>: <a href="{{docs}}api/propagon.stack.slices/#Slice"><code>propagon.stack.Slice</code></a> -&gt; bit/s for the whole slice; A1 policies of the type <code>ORAN_SliceSLATarget_3.0.0</code> add targets, a maximum and a priority (its inverse is the weight). <code>rule</code>: what to do when the resources are not enough, see <a href="#share_out"><code>share_out</code></a>; <code>every</code>: length of a control period (s); <code>margin</code>: resources on top of the estimate; <code>memory</code>: how many periods it takes the estimate to follow. A slice in several cells gets its target in all of them together, divided by the number of its active phones.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SliceAssurance.start">start</h3>
+<div class="api-sig"><b>start</b>()</div>
+<p>A simulation begins: set up your variables here.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.start"><code>XApp.start</code></a>.</p>
+<h3 class="api-m" id="SliceAssurance.on_policy">on_policy</h3>
+<div class="api-sig"><b>on_policy</b>(policies)</div>
+<p>The A1 policies of your types (<code>propagon.oran.Policy</code>), at the start and after every change. Say with <code>enforce</code> whether you can follow them.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_policy"><code>XApp.on_policy</code></a>.</p>
+<h3 class="api-m" id="SliceAssurance.on_node">on_node</h3>
+<div class="api-sig"><b>on_node</b>(node)</div>
+<p>A base station has connected: the place to subscribe.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_node"><code>XApp.on_node</code></a>.</p>
+<h3 class="api-m" id="SliceAssurance.on_report">on_report</h3>
+<div class="api-sig"><b>on_report</b>(r)</div>
+<p>Measurements have arrived, see <code>measure</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_report"><code>XApp.on_report</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TrafficSteering" class="api-h"><span class="k">class</span>TrafficSteering</h2>
+<div class="api-sig"><b>TrafficSteering</b>(floor_dbm: float = -105.0, every: float = 0.5)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.ric/#XApp"><code>XApp</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py#L205">source</a></p>
+<p>Follows the operator's wishes for the cells of phones: A1 policies of the type <code>ORAN_TrafficSteeringPreference_4.0.1</code> for a phone or for the phones that use a slice. The base stations get them as rules for handovers; a connected phone in the wrong cell is sent to a better one that it hears with at least <code>floor_dbm</code>. A policy counts as enforced while no connected phone is in a cell that it should not use.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TrafficSteering.start">start</h3>
+<div class="api-sig"><b>start</b>()</div>
+<p>A simulation begins: set up your variables here.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.start"><code>XApp.start</code></a>.</p>
+<h3 class="api-m" id="TrafficSteering.on_policy">on_policy</h3>
+<div class="api-sig"><b>on_policy</b>(policies)</div>
+<p>The A1 policies of your types (<code>propagon.oran.Policy</code>), at the start and after every change. Say with <code>enforce</code> whether you can follow them.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_policy"><code>XApp.on_policy</code></a>.</p>
+<h3 class="api-m" id="TrafficSteering.on_node">on_node</h3>
+<div class="api-sig"><b>on_node</b>(node)</div>
+<p>A base station has connected: the place to subscribe.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_node"><code>XApp.on_node</code></a>.</p>
+<h3 class="api-m" id="TrafficSteering.on_lost">on_lost</h3>
+<div class="api-sig"><b>on_lost</b>(node)</div>
+<p>The connection to a base station is lost, and with it all subscriptions there.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_lost"><code>XApp.on_lost</code></a>.</p>
+<h3 class="api-m" id="TrafficSteering.on_phones">on_phones</h3>
+<div class="api-sig"><b>on_phones</b>(node)</div>
+<p><code>phones</code> has news from this base station, see <code>watch_phones</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_phones"><code>XApp.on_phones</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LoadBalancer" class="api-h"><span class="k">class</span>LoadBalancer</h2>
+<div class="api-sig"><b>LoadBalancer</b>(
+    high: float = 0.9,
+    low: float = 0.5,
+    patience: float = 5.0,
+    margin_db: float = 3.0,
+    floor_dbm: float = -105.0,
+    every: float = 1.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.ric/#XApp"><code>XApp</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py#L290">source</a></p>
+<p>Moves phones from full cells to neighbours with room.</p>
+<p>When the resource blocks of a cell are used above <code>high</code> for <code>patience</code> seconds and a phone there hears a cell that is used below <code>low</code> with at least <code>floor_dbm</code>, the phone with the best such cell is sent there, one per cell and period. With the resource blocks that the phone uses, the other cell must stay less used than the full one is now. A cell on the same carrier may be weaker than the present one by <code>margin_db</code> at most. So that phones do not come straight back, the xApp decides about their next handovers, too: not into a full cell while they are fine where they are.</p>
+<p>A1 policies of the type <code>ORAN_LoadBalancing_1.0.2</code> set the limit for a cell and the cells that shall help it. <code>every</code>: length of a period (s).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LoadBalancer.start">start</h3>
+<div class="api-sig"><b>start</b>()</div>
+<p>A simulation begins: set up your variables here.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.start"><code>XApp.start</code></a>.</p>
+<h3 class="api-m" id="LoadBalancer.on_policy">on_policy</h3>
+<div class="api-sig"><b>on_policy</b>(policies)</div>
+<p>The A1 policies of your types (<code>propagon.oran.Policy</code>), at the start and after every change. Say with <code>enforce</code> whether you can follow them.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_policy"><code>XApp.on_policy</code></a>.</p>
+<h3 class="api-m" id="LoadBalancer.on_node">on_node</h3>
+<div class="api-sig"><b>on_node</b>(node)</div>
+<p>A base station has connected: the place to subscribe.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_node"><code>XApp.on_node</code></a>.</p>
+<h3 class="api-m" id="LoadBalancer.limit">limit</h3>
+<div class="api-sig"><b>limit</b>(cell: int) -&gt; float</div>
+<p>A cell above this use of resource blocks is full (0 to 1).</p>
+<h3 class="api-m" id="LoadBalancer.on_report">on_report</h3>
+<div class="api-sig"><b>on_report</b>(report)</div>
+<p>Measurements have arrived, see <code>measure</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_report"><code>XApp.on_report</code></a>.</p>
+<h3 class="api-m" id="LoadBalancer.on_handover">on_handover</h3>
+<div class="api-sig"><b>on_handover</b>(phone, cell, candidates)</div>
+<p>A base station asks where to send a phone, see <code>ask_handovers</code>. <code>candidates</code>: (cell, RSRP in dBm), best first. Return a cell, False (it stays) or None (no opinion).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_handover"><code>XApp.on_handover</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EnergySaver" class="api-h"><span class="k">class</span>EnergySaver</h2>
+<div class="api-sig"><b>EnergySaver</b>(
+    coverage=None,
+    sleep_below: float = 0.1,
+    wake_above: float = 0.6,
+    patience: float = 5.0,
+    stay_on: float = 10.0,
+    floor_dbm: float = -105.0,
+    every: float = 1.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.ric/#XApp"><code>XApp</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py#L391">source</a></p>
+<p>Switches cells off while others can carry their load.</p>
+<p>A cell goes to sleep when it has used less than <code>sleep_below</code> of its resource blocks for <code>patience</code> seconds, all its phones hear another cell that is on with at least <code>floor_dbm</code>, and all its neighbours stay below <code>wake_above</code> with the additional load. As soon as a cell is used above <code>wake_above</code>, a neighbour is switched on again and then stays on for <code>stay_on</code> seconds. Neighbours are the cells of the same base station and those that phones have heard together.</p>
+<p><code>coverage</code>: physical cell identities that never sleep, because phones without a connection need them; default: the cells on the lowest carrier, and all cells when there is only one. A1 policies of the type <code>ORAN_EnergySaving_2.0.0</code> say which cells take part, which must stay on and how much load is allowed; whether a saving in percent is reached is only known when the base stations report their power (<a href="{{docs}}api/propagon.stack.meter/#Meter"><code>propagon.stack.Meter</code></a> with <code>watts</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="EnergySaver.start">start</h3>
+<div class="api-sig"><b>start</b>()</div>
+<p>A simulation begins: set up your variables here.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.start"><code>XApp.start</code></a>.</p>
+<h3 class="api-m" id="EnergySaver.on_policy">on_policy</h3>
+<div class="api-sig"><b>on_policy</b>(policies)</div>
+<p>The A1 policies of your types (<code>propagon.oran.Policy</code>), at the start and after every change. Say with <code>enforce</code> whether you can follow them.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_policy"><code>XApp.on_policy</code></a>.</p>
+<h3 class="api-m" id="EnergySaver.on_phones">on_phones</h3>
+<div class="api-sig"><b>on_phones</b>(node)</div>
+<p><code>phones</code> has news from this base station, see <code>watch_phones</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_phones"><code>XApp.on_phones</code></a>.</p>
+<h3 class="api-m" id="EnergySaver.neighbours">neighbours</h3>
+<div class="api-sig"><b>neighbours</b>(cell: int) -&gt; set</div>
+<p>Cells that can help each other with <code>cell</code>.</p>
+<h3 class="api-m" id="EnergySaver.on_node">on_node</h3>
+<div class="api-sig"><b>on_node</b>(node)</div>
+<p>A base station has connected: the place to subscribe.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_node"><code>XApp.on_node</code></a>.</p>
+<h3 class="api-m" id="EnergySaver.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>() -&gt; set</div>
+<p>The cells that never sleep.</p>
+<h3 class="api-m" id="EnergySaver.on_report">on_report</h3>
+<div class="api-sig"><b>on_report</b>(report)</div>
+<p>Measurements have arrived, see <code>measure</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_report"><code>XApp.on_report</code></a>.</p>
+<h3 class="api-m" id="EnergySaver.on_outcome">on_outcome</h3>
+<div class="api-sig"><b>on_outcome</b>(a)</div>
+<p>One of your actions has ended.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.ric/#XApp.on_outcome"><code>XApp.on_outcome</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="share_out" class="api-h"><span class="k">def</span>share_out</h2>
+<div class="api-sig"><b>share_out</b>(
+    need: dict,
+    rate: dict,
+    weight: dict | None = None,
+    total: float = 1.0,
+    rule: str = 'soft'
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/xapps.py#L61">source</a></p>
+<p>Divide the resources of a cell between slices that need more than there is.</p>
+<p class="api-sec">Parameters</p>
+<p>need: dict Slice -&gt; resources that it needs for its target. rate: dict Slice -&gt; throughput for one unit of resources. weight: dict, optional Slice -&gt; importance. Default: all the same. total: float What there is. rule: str <code>"soft"</code>: the throughput that is missing in total, weighted, gets as small as possible; <code>"strict"</code>: the slices whose targets are met in full have the largest total weight, the others get the rest.</p>
+<p class="api-sec">Returns</p>
+<p>dict Slice -&gt; its part of the resources, at most what it needs.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

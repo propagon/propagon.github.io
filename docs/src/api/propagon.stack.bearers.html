@@ -1,0 +1,169 @@
+<p class="crumb-mod"><code>from propagon.stack import bearers</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py">propagon/stack/bearers.py</a></p>
+<p>Radio bearers and the two protocol ends of a user.</p>
+<p><a href="#bearer_for"><code>bearer_for</code></a> turns a standardized 5QI into a radio bearer: RLC mode, timers and logical channel settings. 3GPP leaves this mapping to the network, so the rules here are Propagon's own; pass a <a href="#BearerConfig"><code>BearerConfig</code></a> to use others. <a href="#UserStack"><code>UserStack</code></a> holds the network and the UE end of all bearers of one user and turns IP packets into transport blocks and back.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BearerConfig"><code>BearerConfig</code></a></td><td>class · A data radio bearer. qos: its 5QI characteristics (pdb_s and per drive the statistics and the QoS scheduler); priority, pbr (bytes/s), bsd (s) and group: logical channel settings; slice: the network slice (Slice) of its …</td></tr>
+<tr><td><a href="#RadioBearer"><code>RadioBearer</code></a></td><td>class · A radio bearer as RRC configures it at both ends. kind: "SRB" or "DRB"; identity; lcid; rlc and pdcp settings; logical channel priority, pbr (bytes/s), bsd (s) and group; flows: QoS flow identifiers (DRB); session: PDU …</td></tr>
+<tr><td><a href="#UserStack"><code>UserStack</code></a></td><td>class · The protocol entities of one user at the network and at the UE.</td></tr>
+<tr><td><a href="#radio_bearers"><code>radio_bearers</code></a></td><td>The data radio bearers for a list of BearerConfig: DRB i + 1 on logical channel 4 + i, with priorities from 4 on and logical channel groups from 1 on in the order of the 5QI priority levels unless a bearer sets its own.</td></tr>
+<tr><td><a href="#bearer_for"><code>bearer_for</code></a></td><td>Radio bearer for a 5QI (Propagon's own rules).</td></tr>
+<tr><td><a href="#ip_packets"><code>ip_packets</code></a></td><td>Split n_bytes of traffic into IP packets of at most mtu bytes (their headers are part of n_bytes). Packets of 32 bytes or more are IPv4/UDP datagrams.</td></tr>
+<tr><td><a href="#ip_tag"><code>ip_tag</code></a></td><td>The tag of a packet made by ip_packets.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BearerConfig" class="api-h"><span class="k">class</span>BearerConfig</h2>
+<div class="api-sig"><b>BearerConfig</b>(
+    qos: FiveQI,
+    rlc: RlcConfig,
+    pdcp: PdcpConfig,
+    priority: int | None = None,
+    pbr: float = 0.0,
+    bsd: float = 0.1,
+    group: int | None = None,
+    slice: Slice = Slice()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L29">source</a></p>
+<p>A data radio bearer. <code>qos</code>: its 5QI characteristics (<code>pdb_s</code> and <code>per</code> drive the statistics and the QoS scheduler); <code>priority</code>, <code>pbr</code> (bytes/s), <code>bsd</code> (s) and <code>group</code>: logical channel settings; <code>slice</code>: the network slice (<a href="{{docs}}api/propagon.stack.slices/#Slice"><code>Slice</code></a>) of its PDU session. The bearer's LCID is given by <a href="#UserStack"><code>UserStack</code></a> (4 for the first).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BearerConfig.mode"><span class="k">property</span>mode</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RadioBearer" class="api-h"><span class="k">class</span>RadioBearer</h2>
+<div class="api-sig"><b>RadioBearer</b>(
+    kind: str,
+    identity: int,
+    lcid: int,
+    rlc: RlcConfig,
+    pdcp: PdcpConfig,
+    priority: int = 8,
+    pbr: float = math.inf,
+    bsd: float = 0.1,
+    group: int = 0,
+    flows: tuple = (),
+    session: int = 1,
+    sdap: bool = True,
+    ciphered: bool = True,
+    integrity: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L50">source</a></p>
+<p>A radio bearer as RRC configures it at both ends. <code>kind</code>: <code>"SRB"</code> or <code>"DRB"</code>; <code>identity</code>; <code>lcid</code>; <code>rlc</code> and <code>pdcp</code> settings; logical channel <code>priority</code>, <code>pbr</code> (bytes/s), <code>bsd</code> (s) and <code>group</code>; <code>flows</code>: QoS flow identifiers (DRB); <code>session</code>: PDU session; <code>sdap</code>: SDAP headers are present; <code>ciphered</code> and <code>integrity</code>: the user data of a DRB are ciphered and integrity protected (signalling bearers always are, once security is active).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RadioBearer.name"><span class="k">property</span>name</h3>
+<p><code>"SRB1"</code>, <code>"DRB2"</code> ...</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UserStack" class="api-h"><span class="k">class</span>UserStack</h2>
+<div class="api-sig"><b>UserStack</b>(
+    bearers,
+    flow_bearer=None,
+    mac: UeMacConfig | None = None,
+    deliver=None,
+    sdap: bool = True,
+    connect: bool = True,
+    control=None,
+    element=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L164">source</a></p>
+<p>The protocol entities of one user at the network and at the UE.</p>
+<p><code>bearers</code>: list of <a href="#BearerConfig"><code>BearerConfig</code></a>; flow i has the QoS flow identifier i + 1 and by default its own bearer i; <code>flow_bearer</code> maps several flows to one bearer. <code>sdap</code>: bearers carry the one-byte SDAP header. <code>deliver</code>: called with (direction, packet, time) for every IP packet that leaves the stack at the other end. Directions are <code>"DL"</code> and <code>"UL"</code>.</p>
+<p>With <code>connect=False</code> the user starts without bearers. Connection control then sets up each end on its own (<a href="{{docs}}api/propagon.link.ris/#configure"><code>configure</code></a>, <code>release</code>); an end is named by the direction in which it transmits, <code>"DL"</code> for the network and <code>"UL"</code> for the phone. <code>control</code> is called with (direction, logical channel, message, time) for messages that arrive on the common control channel (0) and the signalling bearers (1 to 3), <code>element</code> with (direction, LCID, body, time) for MAC control elements other than buffer status reports.</p>
+<div class="api-meth">
+<h3 class="api-m" id="UserStack.configure">configure</h3>
+<div class="api-sig"><b>configure</b>(end: str, b: RadioBearer, security: Security | None = None, on_failure=None)</div>
+<p>Set up a bearer at one <code>end</code>. <code>on_failure</code>: called when an SDU reached the largest number of RLC retransmissions.</p>
+<h3 class="api-m" id="UserStack.release">release</h3>
+<div class="api-sig"><b>release</b>(end: str, lcids=None, now: float = 0.0)</div>
+<p>Remove bearers (default: all) and the common control channel at one <code>end</code>; what they hold is lost.</p>
+<h3 class="api-m" id="UserStack.pause">pause</h3>
+<div class="api-sig"><b>pause</b>(end: str, keep=())</div>
+<p>Suspend the bearers of one <code>end</code>, except the logical channels in <code>keep</code> and the common one: they take data but send nothing.</p>
+<h3 class="api-m" id="UserStack.resume">resume</h3>
+<div class="api-sig"><b>resume</b>(end: str, lcids=None)</div>
+<p>Let suspended bearers (default: all) go on.</p>
+<h3 class="api-m" id="UserStack.renew">renew</h3>
+<div class="api-sig"><b>renew</b>(end: str, lcid: int, security: Security | None, now: float)</div>
+<p>Re-establish RLC and PDCP of a bearer at one <code>end</code> with new keys. An acknowledged data bearer reports at once what it has.</p>
+<h3 class="api-m" id="UserStack.suspend">suspend</h3>
+<div class="api-sig"><b>suspend</b>(end: str, now: float)</div>
+<p>The connection goes to sleep: suspend every bearer and keep the packets that were not sent.</p>
+<h3 class="api-m" id="UserStack.common">common</h3>
+<div class="api-sig"><b>common</b>(message: bytes)</div>
+<p>Queue a downlink message on the common control channel (SRB0, transparent mode).</p>
+<h3 class="api-m" id="UserStack.quiet">quiet</h3>
+<div class="api-sig"><b>quiet</b>()</div>
+<p>Forget what waits outside the bearers: downlink control elements and messages on the common control channel.</p>
+<h3 class="api-m" id="UserStack.send">send</h3>
+<div class="api-sig"><b>send</b>(d: str, flow: int, packet: bytes, now: float)</div>
+<p>An IP packet of <code>flow</code> enters the stack in direction <code>d</code>.</p>
+<h3 class="api-m" id="UserStack.signalling">signalling</h3>
+<div class="api-sig"><b>signalling</b>(d: str) -&gt; bool</div>
+<p>Does signalling wait for its transmission in direction <code>d</code>?</p>
+<h3 class="api-m" id="UserStack.demand">demand</h3>
+<div class="api-sig"><b>demand</b>(d: str, now: float) -&gt; int</div>
+<p>Transport block bytes that would empty the buffers of <code>d</code>.</p>
+<h3 class="api-m" id="UserStack.waiting">waiting</h3>
+<div class="api-sig"><b>waiting</b>(d: str, now: float) -&gt; dict</div>
+<p>Like <code>demand</code>, by network slice; None: signalling.</p>
+<h3 class="api-m" id="UserStack.build">build</h3>
+<div class="api-sig"><b>build</b>(d: str, size: int, now: float, first=(), parts=None) -&gt; tuple[bytes, int]</div>
+<p>(MAC PDU of <code>size</code> bytes, bytes of it that are not padding). <code>first</code>: control elements that must be in an uplink PDU; <code>parts</code>: slice -&gt; share of a downlink PDU that it may fill.</p>
+<h3 class="api-m" id="UserStack.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(d: str, pdu: bytes, now: float) -&gt; dict | None</div>
+<p>A MAC PDU of direction <code>d</code> arrived at the other end; returns the buffer sizes of a BSR in it (LCG -&gt; bytes), or None.</p>
+<h3 class="api-m" id="UserStack.tick">tick</h3>
+<div class="api-sig"><b>tick</b>(now: float)</div>
+<p>Let every expired timer act; call once per slot.</p>
+<h3 class="api-m" id="UserStack.idle">idle</h3>
+<div class="api-sig"><b>idle</b>() -&gt; bool</div>
+<p>Nothing is buffered and no timer runs, so <code>tick</code> would do nothing.</p>
+<h3 class="api-m" id="UserStack.head_delay">head_delay</h3>
+<div class="api-sig"><b>head_delay</b>(d: str, now: float) -&gt; list</div>
+<p>(bearer, waiting time of its oldest packet) for every data bearer with waiting data in direction <code>d</code>.</p>
+<h3 class="api-m" id="UserStack.totals">totals</h3>
+<div class="api-sig"><b>totals</b>() -&gt; dict</div>
+<p>Statistics summed over the bearers: <code>rlc</code> and <code>pdcp</code> by transmitting direction, <code>mac</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="radio_bearers" class="api-h"><span class="k">def</span>radio_bearers</h2>
+<div class="api-sig"><b>radio_bearers</b>(bearers, flow_bearer=None, sdap: bool = True) -&gt; list[RadioBearer]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L79">source</a></p>
+<p>The data radio bearers for a list of <a href="#BearerConfig"><code>BearerConfig</code></a>: DRB i + 1 on logical channel 4 + i, with priorities from 4 on and logical channel groups from 1 on in the order of the 5QI priority levels unless a bearer sets its own. Every slice is a PDU session with logical channel groups of its own. <code>flow_bearer</code>: bearer index of every traffic flow (flow f has the QoS flow identifier f + 1); default one bearer per flow.</p>
+</div>
+<div class="api-obj">
+<h2 id="bearer_for" class="api-h"><span class="k">def</span>bearer_for</h2>
+<div class="api-sig"><b>bearer_for</b>(
+    qi: int | FiveQI,
+    harq_s: float = 0.01,
+    queue: QueueConfig | None = None,
+    slice: Slice | None = None,
+    **rlc_kw
+) -&gt; BearerConfig</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L98">source</a></p>
+<p>Radio bearer for a 5QI (Propagon's own rules).</p>
+<p>Acknowledged mode (18-bit SN) when the 5QI asks for an error rate of 1e-6 or less and leaves at least 50 ms for it; otherwise unacknowledged mode, whose packets are discarded at the delay budget. <code>harq_s</code>: longest time HARQ needs for one transport block; t-Reassembly must outlast it, and the other timers follow: t-Reassembly 2x, t-StatusProhibit 1x, t-PollRetransmit 4x, t-Reordering 2x (UM) or 30x (AM: a packet that RLC still repeats when it expires would be thrown away). GBR flows get an infinite prioritised bit rate, the others 8 kbyte/s. <code>queue</code>: limit and management of the queue at the transmitting end, by default it takes everything; <code>slice</code>: its network slice; <code>rlc_kw</code> replaces RLC parameters.</p>
+</div>
+<div class="api-obj">
+<h2 id="ip_packets" class="api-h"><span class="k">def</span>ip_packets</h2>
+<div class="api-sig"><b>ip_packets</b>(
+    n_bytes: int,
+    tag: int,
+    mtu: int = 1500,
+    user: int = 0,
+    flow: int = 0,
+    uplink: bool = False
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L134">source</a></p>
+<p>Split <code>n_bytes</code> of traffic into IP packets of at most <code>mtu</code> bytes (their headers are part of <code>n_bytes</code>). Packets of 32 bytes or more are IPv4/UDP datagrams. The last four bytes of packet i carry <code>tag + i</code>, which <a href="#ip_tag"><code>ip_tag</code></a> reads back.</p>
+</div>
+<div class="api-obj">
+<h2 id="ip_tag" class="api-h"><span class="k">def</span>ip_tag</h2>
+<div class="api-sig"><b>ip_tag</b>(packet: bytes) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bearers.py#L155">source</a></p>
+<p>The tag of a packet made by <a href="#ip_packets"><code>ip_packets</code></a>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.stack.random_access · Propagon docs</title>
+<meta name="description" content="Random access of 5G NR: how a phone without uplink resources reaches a cell. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="api" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">API</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">random_access</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>96</i></summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<span class="dtopic">Simulation and channels</span>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.backend/">backend</a>
+<span class="dtopic">Scenarios and path loss</span>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.d2d/">scenarios.d2d</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.m2135/">scenarios.m2135</a>
+<a href="../../api/propagon.scenarios.m2412/">scenarios.m2412</a>
+<a href="../../api/propagon.scenarios.measured_uma/">scenarios.measured_uma</a>
+<a href="../../api/propagon.scenarios.mmmagic/">scenarios.mmmagic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scenarios.winner2/">scenarios.winner2</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.tcsl_track/">tcsl_track</a>
+<a href="../../api/propagon.cost2100/">cost2100</a>
+<span class="dtopic">Terrain and planning models</span>
+<a href="../../api/propagon.itu/">itu</a>
+<a href="../../api/propagon.itu.clutter/">itu.clutter</a>
+<a href="../../api/propagon.itu.p1546/">itu.p1546</a>
+<a href="../../api/propagon.itu.p528/">itu.p528</a>
+<a href="../../api/propagon.itu.path_profile/">itu.path_profile</a>
+<a href="../../api/propagon.itu.terrestrial/">itu.terrestrial</a>
+<a href="../../api/propagon.longley_rice/">longley_rice</a>
+<a href="../../api/propagon.empirical/">empirical</a>
+<a href="../../api/propagon.dominant/">dominant</a>
+<a href="../../api/propagon.tunnel/">tunnel</a>
+<a href="../../api/propagon.trains/">trains</a>
+<span class="dtopic">Clusters and spatial consistency</span>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<span class="dtopic">Antennas and geometry</span>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<span class="dtopic">Ray tracing</span>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<span class="dtopic">Scenes and maps</span>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<span class="dtopic">Radio maps and coverage</span>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<span class="dtopic">RIS and large arrays</span>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+<span class="dtopic">Satellites</span>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.lms/">lms</a>
+<span class="dtopic">Sensing and radar</span>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.radar/">radar</a>
+<span class="dtopic">Metrics and calibration</span>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<span class="dtopic">Import and export</span>
+<a href="../../api/propagon.interop/">interop</a>
+<a href="../../api/propagon.interop.aodt/">interop.aodt</a>
+<a href="../../api/propagon.interop.base/">interop.base</a>
+<a href="../../api/propagon.interop.detect/">interop.detect</a>
+<a href="../../api/propagon.interop.insite/">interop.insite</a>
+<a href="../../api/propagon.interop.mat73/">interop.mat73</a>
+<a href="../../api/propagon.interop.matlab_5g/">interop.matlab_5g</a>
+<a href="../../api/propagon.interop.matlab_rays/">interop.matlab_rays</a>
+<a href="../../api/propagon.interop.neoradium/">interop.neoradium</a>
+<a href="../../api/propagon.interop.sionna/">interop.sionna</a>
+<a href="../../api/propagon.interop.sionna_phy/">interop.sionna_phy</a>
+<a href="../../api/propagon.interop.usd/">interop.usd</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.builders/">builders</a>
+<a href="../../api/propagon.matfile/">matfile</a>
+<a href="../../api/propagon.plotting/">plotting</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>9</i></summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.bayes/">bayes</a>
+<a href="../../api/propagon.ai.calibration/">calibration</a>
+<a href="../../api/propagon.ai.csi/">csi</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+<a href="../../api/propagon.ai.hub/">hub</a>
+<a href="../../api/propagon.ai.radiomap/">radiomap</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.multimodal</code></span><i>7</i></summary>
+<a href="../../api/propagon.multimodal/">propagon.multimodal</a>
+<a href="../../api/propagon.multimodal.bodies/">bodies</a>
+<a href="../../api/propagon.multimodal.catalog/">catalog</a>
+<a href="../../api/propagon.multimodal.sensors/">sensors</a>
+<a href="../../api/propagon.multimodal.sequence/">sequence</a>
+<a href="../../api/propagon.multimodal.streets/">streets</a>
+<a href="../../api/propagon.multimodal.traffic/">traffic</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.benchmarks</code></span><i>5</i></summary>
+<a href="../../api/propagon.benchmarks/">propagon.benchmarks</a>
+<a href="../../api/propagon.benchmarks.cli/">cli</a>
+<a href="../../api/propagon.benchmarks.core/">core</a>
+<a href="../../api/propagon.benchmarks.entries/">entries</a>
+<a href="../../api/propagon.benchmarks.reference/">reference</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.link</code></span><i>50</i></summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<span class="dtopic">Links and channels</span>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<span class="dtopic">Modulation and waveforms</span>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+<a href="../../api/propagon.link.multicarrier/">multicarrier</a>
+<a href="../../api/propagon.link.widecarrier/">widecarrier</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<span class="dtopic">Channel coding</span>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<span class="dtopic">Reference signals</span>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<span class="dtopic">Receivers</span>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<span class="dtopic">MIMO, beams and adaptation</span>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<span class="dtopic">Multiple access</span>
+<a href="../../api/propagon.link.noma/">noma</a>
+<a href="../../api/propagon.link.scma/">scma</a>
+<a href="../../api/propagon.link.ratesplitting/">ratesplitting</a>
+<span class="dtopic">Hardware, satellites and RIS</span>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.link.engine</code></span><i>20</i></summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<span class="dtopic">Links and channels</span>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<span class="dtopic">Modulation and waveforms</span>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<span class="dtopic">Channel coding</span>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<span class="dtopic">Receivers</span>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.system</code></span><i>33</i></summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<span class="dtopic">Networks and users</span>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<span class="dtopic">RAN features</span>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<span class="dtopic">Planning, energy and AI</span>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+<span class="dtopic">Evaluations and export</span>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+</details>
+<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>32</i></summary>
+<a href="../../api/propagon.stack/">propagon.stack</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.stack.network/">network</a>
+<a href="../../api/propagon.stack.bench/">bench</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.driver/">driver</a>
+<a href="../../api/propagon.stack.latency/">latency</a>
+<a href="../../api/propagon.stack.meter/">meter</a>
+<a href="../../api/propagon.stack.slices/">slices</a>
+<span class="dtopic">Protocols</span>
+<a href="../../api/propagon.stack.sdap/">sdap</a>
+<a href="../../api/propagon.stack.pdcp/">pdcp</a>
+<a href="../../api/propagon.stack.rlc/">rlc</a>
+<a href="../../api/propagon.stack.mac/">mac</a>
+<a href="../../api/propagon.stack.bearers/">bearers</a>
+<a href="../../api/propagon.stack.security/">security</a>
+<span class="dtopic">Connection control</span>
+<a href="../../api/propagon.stack.connection/">connection</a>
+<a href="../../api/propagon.stack.control/">control</a>
+<a href="../../api/propagon.stack.random_access/" aria-current="page">random_access</a>
+<a href="../../api/propagon.stack.drx/">drx</a>
+<a href="../../api/propagon.stack.rach_load/">rach_load</a>
+<span class="dtopic">Internet and applications</span>
+<a href="../../api/propagon.stack.apps/">apps</a>
+<a href="../../api/propagon.stack.internet/">internet</a>
+<a href="../../api/propagon.stack.tcp/">tcp</a>
+<a href="../../api/propagon.stack.congestion/">congestion</a>
+<a href="../../api/propagon.stack.aqm/">aqm</a>
+<a href="../../api/propagon.stack.quality/">quality</a>
+<a href="../../api/propagon.stack.ip/">ip</a>
+<a href="../../api/propagon.stack.payloads/">payloads</a>
+<span class="dtopic">Messages, tables and captures</span>
+<a href="../../api/propagon.stack.rrc/">rrc</a>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.asn1c/">asn1c</a>
+<a href="../../api/propagon.stack.tables/">tables</a>
+<a href="../../api/propagon.stack.pcap/">pcap</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.oran</code></span><i>10</i></summary>
+<a href="../../api/propagon.oran/">propagon.oran</a>
+<span class="dtopic">Controller and xApps</span>
+<a href="../../api/propagon.oran.ric/">ric</a>
+<a href="../../api/propagon.oran.xapps/">xapps</a>
+<a href="../../api/propagon.oran.a1/">a1</a>
+<span class="dtopic">The E2 interface</span>
+<a href="../../api/propagon.oran.e2node/">e2node</a>
+<a href="../../api/propagon.oran.kpm/">kpm</a>
+<a href="../../api/propagon.oran.control/">control</a>
+<a href="../../api/propagon.oran.messages/">messages</a>
+<a href="../../api/propagon.oran.common/">common</a>
+<a href="../../api/propagon.oran.capture/">capture</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Connection control</p>
+<h1 class="mod">propagon.stack.random_access</h1>
+<p class="crumb-mod"><code>from propagon.stack import random_access</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py">propagon/stack/random_access.py</a></p>
+<p>Random access of 5G NR: how a phone without uplink resources reaches a cell.</p>
+<ul><li><a href="#PrachConfig"><code>PrachConfig</code></a> and <a href="#PrachOccasions"><code>PrachOccasions</code></a>: when preambles may be sent (random access configurations of TS 38.211 V19.6.0 Clause 6.3.3.2, validity in TDD and the mapping of beams to occasions of TS 38.213 V19.6.0 Clause 8.1);</li><li><a href="#encode_rar"><code>encode_rar</code></a> / <a href="#decode_rar"><code>decode_rar</code></a>: the random access response, byte for byte (TS 38.321 V19.5.0 Clauses 6.1.5, 6.2.2 and 6.2.3, uplink grant of TS 38.213 Table 8.2-1);</li><li><a href="#RandomAccess"><code>RandomAccess</code></a>: the procedure in the phone, contention based and contention free (TS 38.321 Clause 5.1).</li></ul>
+<p>The many-user study is in <a href="../../api/propagon.stack.rach_load/"><code>propagon.stack.rach_load</code></a>. Not implemented: the two-step procedure, msg1 repetition, supplementary uplink and subcarrier spacings of 480 and 960 kHz.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PrachConfig"><code>PrachConfig</code></a></td><td>class · A random access configuration. index: prach-ConfigurationIndex; table: "paired" (FDD, FR1), "unpaired" (TDD, FR1) or "fr2", which select Table 6.3.3.2-2, -3 or -4 of TS 38.211; scs_khz: subcarrier spacing of the short …</td></tr>
+<tr><td><a href="#Occasion"><code>Occasion</code></a></td><td>class · A PRACH occasion: start and end (s), first symbol s_id, slot in the frame t_id, frequency index f_id and the beams (ssb: SS/PBCH block indexes) it serves.</td></tr>
+<tr><td><a href="#PrachOccasions"><code>PrachOccasions</code></a></td><td>class · The valid PRACH occasions of a cell in time order.</td></tr>
+<tr><td><a href="#RarGrant"><code>RarGrant</code></a></td><td>class · Uplink grant of a random access response (TS 38.213 Table 8.2-1, licensed spectrum): hopping flag, frequency allocation (14 bits), row of the time allocation table (4 bits), MCS index (4 bits), TPC command (3 bits: -6 …</td></tr>
+<tr><td><a href="#Rar"><code>Rar</code></a></td><td>class · One response: preamble index (RAPID), timing advance command ta (12 bits), grant and temporary C-RNTI tc_rnti.</td></tr>
+<tr><td><a href="#RaConfig"><code>RaConfig</code></a></td><td>class · Parameters of the procedure (names of RACH-ConfigCommon). prach; preambles: contention-based preambles per occasion and beam; target_power_dbm: preambleReceivedTargetPower; ramping_db: powerRampingStep; …</td></tr>
+<tr><td><a href="#RandomAccess"><code>RandomAccess</code></a></td><td>class · One random access procedure of a phone (TS 38.321 Clause 5.1).</td></tr>
+<tr><td><a href="#ra_rnti"><code>ra_rnti</code></a></td><td>RA-RNTI of a PRACH occasion (TS 38.321 Clause 5.1.3): first symbol s_id (0 to 13), first slot t_id in the system frame (0 to 79), frequency index f_id (0 to 7).</td></tr>
+<tr><td><a href="#prach_for"><code>prach_for</code></a></td><td>The first random access configuration of the 3GPP table with one of the formats (in that order) and one starting time per every_s in the uplink symbols ul of a TDD period (None: paired spectrum, where format 0 is …</td></tr>
+<tr><td><a href="#encode_rar"><code>encode_rar</code></a></td><td>MAC PDU of a random access response: an optional backoff indicator (index into Table 7.2-1), then one subPDU per Rar, padded to size bytes.</td></tr>
+<tr><td><a href="#decode_rar"><code>decode_rar</code></a></td><td>(responses, backoff index or None) of a random access response.</td></tr>
+<tr><td><a href="#msg3_offsets"><code>msg3_offsets</code></a></td><td>(row, slots from the response to Msg3) of the default PUSCH time allocations that fill a slot: K2 + Delta of TS 38.214 Tables 6.1.2.1.1-2, -4 and -5. row is the value of the grant's time field.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PrachConfig" class="api-h"><span class="k">class</span>PrachConfig</h2>
+<div class="api-sig"><b>PrachConfig</b>(
+    index: int = 162,
+    table: str = 'unpaired',
+    scs_khz: float = 30,
+    fdm: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L45">source</a></p>
+<p>A random access configuration. <code>index</code>: prach-ConfigurationIndex; <code>table</code>: <code>"paired"</code> (FDD, FR1), <code>"unpaired"</code> (TDD, FR1) or <code>"fr2"</code>, which select Table 6.3.3.2-2, -3 or -4 of TS 38.211; <code>scs_khz</code>: subcarrier spacing of the short preamble formats (msg1-SubcarrierSpacing: 15 or 30 in FR1, 60 or 120 in FR2; the long formats 0 to 3 have their own); <code>fdm</code>: occasions side by side in frequency (msg1-FDM: 1, 2, 4 or 8).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PrachConfig.row"><span class="k">property</span>row</h3>
+<p>The table row: <code>format</code>, <code>x</code> and <code>y</code> (frames with n mod x in y), <code>subframes</code> (60 kHz slots in FR2), <code>start</code> symbol, PRACH <code>slots</code> per subframe, occasions <code>per_slot</code>, <code>duration</code> in symbols (0 for the long formats).</p>
+<h3 class="api-m" id="PrachConfig.format"><span class="k">property</span>format</h3>
+
+<h3 class="api-m" id="PrachConfig.long"><span class="k">property</span>long</h3>
+<p>Long preambles (839 symbols of 1.25 or 5 kHz).</p>
+<h3 class="api-m" id="PrachConfig.duration"><span class="k">property</span>duration</h3>
+<p>Length of one preamble with its cyclic prefix (s).</p>
+<h3 class="api-m" id="PrachConfig.delta_preamble_db">delta_preamble_db</h3>
+<div class="api-sig"><b>delta_preamble_db</b>() -&gt; float</div>
+<p>DELTA_PREAMBLE of TS 38.321 Tables 7.3-1 and 7.3-2 (dB).</p>
+<h3 class="api-m" id="PrachConfig.frame">frame</h3>
+<div class="api-sig"><b>frame</b>(sfn: int) -&gt; list</div>
+<p>The occasions of system frame <code>sfn</code> (<a href="#Occasion"><code>Occasion</code></a>, times from the start of the frame), before the TDD check.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Occasion" class="api-h"><span class="k">class</span>Occasion</h2>
+<div class="api-sig"><b>Occasion</b>(
+    start: float,
+    end: float,
+    s_id: int,
+    t_id: int,
+    f_id: int = 0,
+    ssb: tuple = (0,)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L123">source</a></p>
+<p>A PRACH occasion: <code>start</code> and <code>end</code> (s), first symbol <code>s_id</code>, slot in the frame <code>t_id</code>, frequency index <code>f_id</code> and the beams (<code>ssb</code>: SS/PBCH block indexes) it serves.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Occasion.rnti"><span class="k">property</span>rnti</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PrachOccasions" class="api-h"><span class="k">class</span>PrachOccasions</h2>
+<div class="api-sig"><b>PrachOccasions</b>(
+    config: PrachConfig,
+    ul=None,
+    symbol_s: float | None = None,
+    n_ssb: int = 1,
+    ssb_per_occasion: float = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L139">source</a></p>
+<p>The valid PRACH occasions of a cell in time order.</p>
+<p><code>ul</code> and <code>symbol_s</code>: mask of the uplink symbols of a TDD period (<a href="../../api/propagon.stack.latency/#tdd_masks"><code>propagon.stack.tdd_masks</code></a>) and the length of its symbols; an occasion outside them is not valid. <code>n_ssb</code>: beams of the cell; <code>ssb_per_occasion</code> (1/8 to 16): ssb-perRACH-Occasion. A phone uses the occasions of its beam.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PrachOccasions.next">next</h3>
+<div class="api-sig"><b>next</b>(t: float, ssb: int = 0) -&gt; list</div>
+<p>The occasions (one per frequency index) of beam <code>ssb</code> that start first at time <code>t</code> or later.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RarGrant" class="api-h"><span class="k">class</span>RarGrant</h2>
+<div class="api-sig"><b>RarGrant</b>(
+    hopping: int = 0,
+    frequency: int = 0,
+    time: int = 0,
+    mcs: int = 0,
+    tpc: int = 3,
+    csi: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L229">source</a></p>
+<p>Uplink grant of a random access response (TS 38.213 Table 8.2-1, licensed spectrum): hopping flag, frequency allocation (14 bits), row of the time allocation table (4 bits), MCS index (4 bits), TPC command (3 bits: -6 dB to 8 dB in steps of 2 dB) and CSI request.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RarGrant.pack">pack</h3>
+<div class="api-sig"><b>pack</b>() -&gt; int</div>
+
+<h3 class="api-m" id="RarGrant.unpack"><span class="k">classmethod</span>unpack</h3>
+<div class="api-sig"><b>unpack</b>(v: int) -&gt; 'RarGrant'</div>
+
+<h3 class="api-m" id="RarGrant.for_bytes"><span class="k">classmethod</span>for_bytes</h3>
+<div class="api-sig"><b>for_bytes</b>(
+    n_bytes: int,
+    prbs: int,
+    time: int = 0,
+    mcs: int = 0,
+    start: int = 0
+) -&gt; 'RarGrant'</div>
+<p>The smallest grant for <code>n_bytes</code> in a bandwidth part of <code>prbs</code> resource blocks, from block <code>start</code> on (type 1 allocation, at most half of the blocks and one); a higher MCS than <code>mcs</code> only when this is not enough.</p>
+<h3 class="api-m" id="RarGrant.bytes">bytes</h3>
+<div class="api-sig"><b>bytes</b>(prbs: int) -&gt; int</div>
+<p>Transport block size of Msg3 in bytes: a whole slot with three DM-RS symbols (the default before a phone has a configuration).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Rar" class="api-h"><span class="k">class</span>Rar</h2>
+<div class="api-sig"><b>Rar</b>(preamble: int, ta: int = 0, grant: RarGrant = RarGrant(), tc_rnti: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L281">source</a></p>
+<p>One response: <code>preamble</code> index (RAPID), timing advance command <code>ta</code> (12 bits), <code>grant</code> and temporary C-RNTI <code>tc_rnti</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="RaConfig" class="api-h"><span class="k">class</span>RaConfig</h2>
+<div class="api-sig"><b>RaConfig</b>(
+    prach: PrachConfig = PrachConfig(),
+    preambles: int = 64,
+    target_power_dbm: float = -104.0,
+    ramping_db: float = 2.0,
+    max_transmissions: int = 10,
+    window: int = 20,
+    contention_timer: float = 0.064
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L338">source</a></p>
+<p>Parameters of the procedure (names of RACH-ConfigCommon). <code>prach</code>; <code>preambles</code>: contention-based preambles per occasion and beam; <code>target_power_dbm</code>: preambleReceivedTargetPower; <code>ramping_db</code>: powerRampingStep; <code>max_transmissions</code>: preambleTransMax; <code>window</code>: ra-ResponseWindow (slots); <code>contention_timer</code>: ra-ContentionResolutionTimer (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="RandomAccess" class="api-h"><span class="k">class</span>RandomAccess</h2>
+<div class="api-sig"><b>RandomAccess</b>(
+    config: RaConfig,
+    slot_s: float,
+    now: float = 0.0,
+    rng=None,
+    preamble: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L354">source</a></p>
+<p>One random access procedure of a phone (TS 38.321 Clause 5.1).</p>
+<p><code>slot_s</code>: slot length of the cell; <code>preamble</code>: a dedicated preamble makes it contention free. The caller moves it through its states:</p>
+<ul><li><code>"select"</code>: a preamble may go out in an occasion from time <code>ready</code> on: <code>transmit</code>;</li><li><code>"response"</code>: waits for a response until <code>deadline</code>: <code>response</code>;</li><li><code>"msg3"</code>: has a grant; <code>msg3_sent</code> starts the contention resolution timer;</li><li><code>"contention"</code>: until <code>deadline</code>: <code>resolved</code> or <code>collided</code>;</li><li><code>"done"</code>.</li></ul>
+<p><code>tick</code> lets the timers act. After <code>max_transmissions</code> preambles <code>problem</code> is set once and the procedure goes on, as in the standard: RRC decides what happens.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RandomAccess.transmit">transmit</h3>
+<div class="api-sig"><b>transmit</b>(occasions, beam: int = 0) -&gt; tuple[Occasion, int]</div>
+<p>Send a preamble in one of <code>occasions</code> (equal start, chosen at random as Clause 5.1.2 asks); returns (occasion, preamble index).</p>
+<h3 class="api-m" id="RandomAccess.target_power_dbm">target_power_dbm</h3>
+<div class="api-sig"><b>target_power_dbm</b>() -&gt; float</div>
+<p>PREAMBLE_RECEIVED_TARGET_POWER of the last preamble (dBm).</p>
+<h3 class="api-m" id="RandomAccess.response">response</h3>
+<div class="api-sig"><b>response</b>(pdu: bytes, rnti: int, now: float) -&gt; Rar | None</div>
+<p>A random access response with RA-RNTI <code>rnti</code>; returns the part meant for this phone, or None.</p>
+<h3 class="api-m" id="RandomAccess.msg3_sent">msg3_sent</h3>
+<div class="api-sig"><b>msg3_sent</b>(end: float)</div>
+<p>Msg3 (or a retransmission of it) ended at <code>end</code>: the contention resolution timer starts again.</p>
+<h3 class="api-m" id="RandomAccess.resolved">resolved</h3>
+<div class="api-sig"><b>resolved</b>()</div>
+<p>Msg4 carried this phone's identity, or its C-RNTI got a grant.</p>
+<h3 class="api-m" id="RandomAccess.collided">collided</h3>
+<div class="api-sig"><b>collided</b>(now: float)</div>
+<p>Msg4 was for another phone that used the same preamble.</p>
+<h3 class="api-m" id="RandomAccess.tick">tick</h3>
+<div class="api-sig"><b>tick</b>(now: float)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ra_rnti" class="api-h"><span class="k">def</span>ra_rnti</h2>
+<div class="api-sig"><b>ra_rnti</b>(s_id: int, t_id: int, f_id: int = 0, ul_carrier_id: int = 0) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L37">source</a></p>
+<p>RA-RNTI of a PRACH occasion (TS 38.321 Clause 5.1.3): first symbol <code>s_id</code> (0 to 13), first slot <code>t_id</code> in the system frame (0 to 79), frequency index <code>f_id</code> (0 to 7).</p>
+</div>
+<div class="api-obj">
+<h2 id="prach_for" class="api-h"><span class="k">def</span>prach_for</h2>
+<div class="api-sig"><b>prach_for</b>(
+    ul=None,
+    scs_khz: float = 30,
+    every_s: float = 0.005,
+    fr2: bool = False,
+    formats=('B4', 'C2', 'A3', 'A2', 'A1')
+) -&gt; PrachConfig</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L204">source</a></p>
+<p>The first random access configuration of the 3GPP table with one of the <code>formats</code> (in that order) and one starting time per <code>every_s</code> in the uplink symbols <code>ul</code> of a TDD period (None: paired spectrum, where format 0 is taken). <code>scs_khz</code>: subcarrier spacing of the cell.</p>
+</div>
+<div class="api-obj">
+<h2 id="encode_rar" class="api-h"><span class="k">def</span>encode_rar</h2>
+<div class="api-sig"><b>encode_rar</b>(responses, backoff: int | None = None, size: int | None = None) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L290">source</a></p>
+<p>MAC PDU of a random access response: an optional backoff indicator (index into Table 7.2-1), then one subPDU per <a href="#Rar"><code>Rar</code></a>, padded to <code>size</code> bytes.</p>
+</div>
+<div class="api-obj">
+<h2 id="decode_rar" class="api-h"><span class="k">def</span>decode_rar</h2>
+<div class="api-sig"><b>decode_rar</b>(pdu: bytes) -&gt; tuple[list, int | None]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L306">source</a></p>
+<p>(responses, backoff index or None) of a random access response.</p>
+</div>
+<div class="api-obj">
+<h2 id="msg3_offsets" class="api-h"><span class="k">def</span>msg3_offsets</h2>
+<div class="api-sig"><b>msg3_offsets</b>(scs_khz: float) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L324">source</a></p>
+<p>(row, slots from the response to Msg3) of the default PUSCH time allocations that fill a slot: K2 + Delta of TS 38.214 Tables 6.1.2.1.1-2, -4 and -5. <code>row</code> is the value of the grant's time field.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.control/"><span>Previous</span>control</a><a class="next" href="../../api/propagon.stack.drx/"><span>Next</span>drx</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#PrachConfig">PrachConfig</a><a href="#Occasion">Occasion</a><a href="#PrachOccasions">PrachOccasions</a><a href="#RarGrant">RarGrant</a><a href="#Rar">Rar</a><a href="#RaConfig">RaConfig</a><a href="#RandomAccess">RandomAccess</a><a href="#ra_rnti">ra_rnti</a><a href="#prach_for">prach_for</a><a href="#encode_rar">encode_rar</a><a href="#decode_rar">decode_rar</a><a href="#msg3_offsets">msg3_offsets</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

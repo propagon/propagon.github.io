@@ -1,0 +1,100 @@
+<p class="crumb-mod"><code>from propagon.oran import control</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py">propagon/oran/control.py</a></p>
+<p>Propagon's control model for the E2 interface: which phone is where and what it hears (REPORT), the target cell of a handover (INSERT and POLICY), handovers, slice shares, cells that sleep and cell offsets (CONTROL), and the state of cells (QUERY).</p>
+<p>The O-RAN ALLIANCE's own models for this (E2SM-RC and E2SM-CCC) are not among the documents that ETSI publishes, so this one is written for Propagon. Its messages are defined in <code>propagon/oran/data/propagon_control.asn</code>; <a href="#control_asn1"><code>control_asn1</code></a> is the codec.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CellInfo"><code>CellInfo</code></a></td><td>class · A cell as the controller knows it. identity: 36 bits; pci: physical cell identity; carrier: NR-ARFCN; prbs: resource blocks; on: it is switched on; node: identity of its base station.</td></tr>
+<tr><td><a href="#PhoneInfo"><code>PhoneInfo</code></a></td><td>class · A connected phone as the controller knows it. cell: identity of its cell; levels: identity of a cell -&gt; (RSRP in dBm, age in s), as the phone has reported last; slices: those in which it has had data; time: of this …</td></tr>
+<tr><td><a href="#Preference"><code>Preference</code></a></td><td>class · A policy for the target cells of handovers. kind: "shall" (only these), "prefer" (these first, in this order), "avoid" (these last) or "forbid" (never these); cells: their 36-bit identities; phones and slice: only for …</td></tr>
+<tr><td><a href="#ControlModel"><code>ControlModel</code></a></td><td>class · The function "Propagon control" of a base station.</td></tr>
+<tr><td><a href="#control_asn1"><code>control_asn1</code></a></td><td>The codec of the control model.</td></tr>
+<tr><td><a href="#control_order"><code>control_order</code></a></td><td>The header and the message of a control request. Cells are given by their 36-bit identities.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CellInfo" class="api-h"><span class="k">class</span>CellInfo</h2>
+<div class="api-sig"><b>CellInfo</b>(
+    identity: int,
+    pci: int,
+    carrier: int,
+    prbs: int,
+    on: bool = True,
+    node: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py#L37">source</a></p>
+<p>A cell as the controller knows it. <code>identity</code>: 36 bits; <code>pci</code>: physical cell identity; <code>carrier</code>: NR-ARFCN; <code>prbs</code>: resource blocks; <code>on</code>: it is switched on; <code>node</code>: identity of its base station.</p>
+</div>
+<div class="api-obj">
+<h2 id="PhoneInfo" class="api-h"><span class="k">class</span>PhoneInfo</h2>
+<div class="api-sig"><b>PhoneInfo</b>(cell: int, levels: dict = dict(), slices: list = list(), time: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py#L50">source</a></p>
+<p>A connected phone as the controller knows it. <code>cell</code>: identity of its cell; <code>levels</code>: identity of a cell -&gt; (RSRP in dBm, age in s), as the phone has reported last; <code>slices</code>: those in which it has had data; <code>time</code>: of this information (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="Preference" class="api-h"><span class="k">class</span>Preference</h2>
+<div class="api-sig"><b>Preference</b>(
+    kind: str,
+    cells: list,
+    phones: list | None = None,
+    slice: Slice | int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py#L62">source</a></p>
+<p>A policy for the target cells of handovers. <code>kind</code>: <code>"shall"</code> (only these), <code>"prefer"</code> (these first, in this order), <code>"avoid"</code> (these last) or <code>"forbid"</code> (never these); <code>cells</code>: their 36-bit identities; <code>phones</code> and <code>slice</code>: only for these phones, or for those that have had data in this slice (a <a href="{{docs}}api/propagon.stack.slices/#Slice"><code>Slice</code></a> or a service type).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Preference.encode">encode</h3>
+<div class="api-sig"><b>encode</b>() -&gt; bytes</div>
+<p>The action definition as bytes.</p>
+<h3 class="api-m" id="Preference.read"><span class="k">classmethod</span>read</h3>
+<div class="api-sig"><b>read</b>(v: dict) -&gt; 'Preference'</div>
+<p>From a decoded Preference.</p>
+<h3 class="api-m" id="Preference.sort">sort</h3>
+<div class="api-sig"><b>sort</b>(cells: list) -&gt; list</div>
+<p><code>cells</code> (<a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>propagon.stack.NrCell</code></a>, best first) under this policy.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ControlModel" class="api-h"><span class="k">class</span>ControlModel</h2>
+<div class="api-sig"><b>ControlModel</b>(patience: float = 2.0, floor_dbm: float = -115.0)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel"><code>ServiceModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py#L186">source</a></p>
+<p>The function "Propagon control" of a base station.</p>
+<p><code>patience</code>: a cell that is told to sleep has this long to hand over its phones (s), else it stays on; <code>floor_dbm</code>: it hands a phone only to a cell that the phone hears at least this well.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ControlModel.attach">attach</h3>
+<div class="api-sig"><b>attach</b>(node)</div>
+<p>The base station starts.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.attach"><code>ServiceModel.attach</code></a>.</p>
+<h3 class="api-m" id="ControlModel.definition">definition</h3>
+<div class="api-sig"><b>definition</b>() -&gt; bytes</div>
+<p>The RAN function definition, which the controller gets first.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.definition"><code>ServiceModel.definition</code></a>.</p>
+<h3 class="api-m" id="ControlModel.subscribe">subscribe</h3>
+<div class="api-sig"><b>subscribe</b>(s: NodeSubscription) -&gt; dict</div>
+<p>Begin to serve a subscription. Returns the actions that are refused: {identity: <a href="{{docs}}api/propagon.oran.common/#Refused"><code>Refused</code></a>}.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.subscribe"><code>ServiceModel.subscribe</code></a>.</p>
+<h3 class="api-m" id="ControlModel.unsubscribe">unsubscribe</h3>
+<div class="api-sig"><b>unsubscribe</b>(s: NodeSubscription)</div>
+<p>The subscription <code>s</code> has ended (<code>s.open</code> is False).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.unsubscribe"><code>ServiceModel.unsubscribe</code></a>.</p>
+<h3 class="api-m" id="ControlModel.control">control</h3>
+<div class="api-sig"><b>control</b>(header: bytes, message: bytes, call: bytes | None, done)</div>
+<p>Carry out a control request. <code>call</code>: the call process that it answers; <code>done(outcome)</code> (bytes or None) has to be called when it has been carried out, <code>done(refused=...)</code> when that failed.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.control"><code>ServiceModel.control</code></a>.</p>
+<h3 class="api-m" id="ControlModel.query">query</h3>
+<div class="api-sig"><b>query</b>(header: bytes, definition: bytes) -&gt; bytes</div>
+<p>The answer to a query.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.query"><code>ServiceModel.query</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="control_asn1" class="api-h"><span class="k">def</span>control_asn1</h2>
+<div class="api-sig"><b>control_asn1</b>() -&gt; Asn1</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py#L30">source</a></p>
+<p>The codec of the control model.</p>
+</div>
+<div class="api-obj">
+<h2 id="control_order" class="api-h"><span class="k">def</span>control_order</h2>
+<div class="api-sig"><b>control_order</b>(kind: str, **v) -&gt; tuple[bytes, bytes]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/control.py#L118">source</a></p>
+<p>The header and the message of a control request. Cells are given by their 36-bit identities.</p>
+<ul><li><code>"handover"</code>: <code>phone</code>, <code>target</code></li><li><code>"shares"</code>: <code>cell</code>, <code>direction</code> (<code>"DL"</code> or <code>"UL"</code>), <code>shares</code> (<a href="{{docs}}api/propagon.stack.slices/#Slice"><code>propagon.stack.Slice</code></a> -&gt; <a href="{{docs}}api/propagon.stack.slices/#RrmPolicyRatio"><code>propagon.stack.RrmPolicyRatio</code></a> or None)</li><li><code>"power"</code>: <code>cell</code>, <code>on</code></li><li><code>"offset"</code>: <code>cell</code>, <code>neighbour</code>, <code>offset</code> (dB)</li><li><code>"answer"</code> to a question about a handover: <code>target</code>, None: the phone stays</li></ul>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

@@ -24,6 +24,10 @@ class Scheduler:
     #: largest number of users per cell and slot (PDCCH limit), None = no limit
     max_users: int | None = None
 
+    def begin(self, direction: str):
+        """Called once per slot before the cells are scheduled in
+        ``direction`` (``"DL"`` or ``"UL"``)."""
+
     def allocate(self, users, rate, avg, last, need, free, cap=None):
         """``users`` (n,) candidate user indices; ``rate`` (n, K) estimated
         bits per RBG; ``avg`` (n,) average throughput (bit per slot);

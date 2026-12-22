@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>O-RAN and xApps · Propagon docs</title>
+<meta name="description" content="Write control programs (xApps) that watch and steer the simulated network through the E2 interface: first example, methods, messages, policies and conflicts (4.4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">O-RAN and xApps</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/" aria-current="page">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>O-RAN and xApps</h1> <span class="added">Added in v4.4</span>
+<p class="lead-s">An xApp is a small program that watches the base stations of a network and gives them orders, through the E2 interface of O-RAN. Here you write one in a few lines of Python and see what it does to a network with real protocols, radio channels and applications. Every message is encoded as in a real network and takes time on its way.</p>
+<h2 id="example">Your first xApp</h2>
+<p>Two people wear video glasses that need more than their fair part of the cell, because four phones next to them download files. The xApp gives the glasses more resources while their packets wait too long, and slowly less when they do not:</p>
+<pre><code>from propagon.oran import Label, Ric, XApp
+from propagon.stack import (Download, ProtocolBench, RrmPolicyRatio,
+                            Slice)
+from propagon.system import XRTraffic
+
+GLASSES, PUBLIC = Slice(2, 1), Slice(1, 1)
+DELAY = "DRB.RlcSduDelayDl"            # in units of 0.1 ms
+
+class KeepDelay(XApp):
+    def on_node(self, node):           # a base station has connected
+        self.share = 0
+        self.measure({DELAY: [Label(slice=GLASSES)]}, every=0.1,
+                     cell=node.cells[0].pci)
+
+    def on_report(self, report):       # its measurements, every 100 ms
+        delay = report.get(DELAY, slice=GLASSES)
+        if delay is None:
+            return
+        if delay &gt; 100:                # more than 10 ms
+            self.share = min(self.share + 10, 100)
+        else:
+            self.share = max(self.share - 1, 0)
+        self.set_shares(report.cell, {
+            GLASSES: RrmPolicyRatio(minimum=self.share)})
+
+video = XRTraffic("VR", rate_mbps=20).arrivals(2, 6.0, seed=1)
+files = [Download(user=u, qos=(9, PUBLIC)) for u in range(2, 6)]
+ric = Ric([KeepDelay()])
+r = ProtocolBench(video.named("video"), dict(video=(2, GLASSES)),
+                  n_users=6, duration=6.0, dl_bits=3000.0,
+                  apps=files, ric=ric).run()
+
+r.flows(warmup=1.0)["video"]           # delivered, delays
+ric.actions                            # orders and their outcomes
+ric.traffic()                          # messages and bytes on E2</code></pre>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th></th><th>Pictures that arrive complete</th><th>Half of them within</th><th>The four downloads together</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">Without the xApp</span></td><td>0.3 %</td><td><span style="white-space:nowrap"></span></td><td><span style="white-space:nowrap">44.2 Mbit/s</span></td></tr>
+  <tr><td><span style="white-space:nowrap">With the xApp</span></td><td>100 %</td><td><span style="white-space:nowrap">8.5 ms</span></td><td><span style="white-space:nowrap">27.0 Mbit/s</span></td></tr>
+</tbody></table></div>
+<p>In the first second the xApp raises the share step by step until the queue is empty, then it looks for the smallest share that is enough, about 60 % of the cell. You can change its rules and run it in the <a href="../../stack/#xapp-demo">demo</a>.</p>
+<p><code>Ric</code> is the controller, in the words of O-RAN the near-real-time RAN intelligent controller. It works with <code>ProtocolBench</code>, one cell with a simple radio, and with <a href="../stack-handover/"><code>DriveTest</code></a>, many cells with phones that move. <code>qos=(9, PUBLIC)</code> is a 5QI and a <a href="../stack-measurements/#slices">network slice</a>.</p>
+<h2 id="write">Writing an xApp</h2>
+<p>Override the methods that you need. Cells are named by their physical cell identity, phones by the number of the user.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Called when</th><th>Method</th></tr></thead><tbody>
+  <tr><td>The simulation begins</td><td><code>start()</code></td></tr>
+  <tr><td>A base station has connected, or is lost</td><td><code>on_node(node)</code>, <code>on_lost(node)</code></td></tr>
+  <tr><td>Measurements have arrived</td><td><code>on_report(report)</code></td></tr>
+  <tr><td>There is news about phones</td><td><code>on_phones(node)</code></td></tr>
+  <tr><td>A base station asks where to send a phone</td><td><code>on_handover(phone, cell, candidates)</code>: return a cell, <code>False</code> (it stays) or <code>None</code> (no opinion)</td></tr>
+  <tr><td>The operator's policies change</td><td><code>on_policy(policies)</code></td></tr>
+  <tr><td>One of your orders has an outcome</td><td><code>on_outcome(action)</code></td></tr>
+</tbody></table></div>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>You can ask for</th><th>Method</th></tr></thead><tbody>
+  <tr><td><a href="../stack-measurements/#ask">Measurements</a> of a cell, a base station, phones or slices</td><td><code>measure(names, every, cell=...)</code>; <code>collect(report)</code> waits for all cells</td></tr>
+  <tr><td>The phones and the levels that they report</td><td><code>watch_phones(node)</code>, then <code>self.phones</code></td></tr>
+  <tr><td>A question before every handover</td><td><code>ask_handovers(node)</code></td></tr>
+  <tr><td>Standing rules for the targets of handovers</td><td><code>prefer(node, Preference("avoid", [cell], phones=[3]))</code></td></tr>
+  <tr><td>A handover</td><td><code>hand_over(phone, cell)</code></td></tr>
+  <tr><td>Shares of slices in a cell</td><td><code>set_shares(cell, {slice: RrmPolicyRatio(30, 80)})</code></td></tr>
+  <tr><td>A cell that sleeps or wakes up</td><td><code>switch(cell, on)</code></td></tr>
+  <tr><td>An earlier or later handover between two cells</td><td><code>set_offset(cell, neighbour, dB)</code></td></tr>
+  <tr><td>The state of the cells</td><td><code>ask_cells(node, done)</code></td></tr>
+  <tr><td>Your own timers</td><td><code>after(seconds, action)</code>, <code>every(seconds, action)</code></td></tr>
+</tbody></table></div>
+<p>Every order returns an <code>Action</code> with its time, its outcome and, if it was refused, the reason.</p>
+<h2 id="e2">What travels over E2</h2>
+<p>The first messages of the example:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Time</th><th>To</th><th>Message</th><th>Size</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">0 ms</span></td><td><span style="white-space:nowrap">Controller</span></td><td>E2 set-up request, with the names of all measurements</td><td><span style="white-space:nowrap">17,444 bytes</span></td></tr>
+  <tr><td><span style="white-space:nowrap">3 ms</span></td><td><span style="white-space:nowrap">Base station</span></td><td>Set-up response</td><td><span style="white-space:nowrap">64 bytes</span></td></tr>
+  <tr><td><span style="white-space:nowrap">3 ms</span></td><td><span style="white-space:nowrap">Base station</span></td><td>Subscription request: the delay of one slice, every 100 ms</td><td><span style="white-space:nowrap">84 bytes</span></td></tr>
+  <tr><td><span style="white-space:nowrap">5 ms</span></td><td><span style="white-space:nowrap">Controller</span></td><td>Subscription response</td><td><span style="white-space:nowrap">33 bytes</span></td></tr>
+  <tr><td><span style="white-space:nowrap">105 ms</span></td><td><span style="white-space:nowrap">Controller</span></td><td>Indication with the first report</td><td><span style="white-space:nowrap">105 bytes</span></td></tr>
+  <tr><td><span style="white-space:nowrap">108 ms</span></td><td><span style="white-space:nowrap">Base station</span></td><td>Control request with new shares</td><td><span style="white-space:nowrap">59 bytes</span></td></tr>
+  <tr><td><span style="white-space:nowrap">110 ms</span></td><td><span style="white-space:nowrap">Controller</span></td><td>Control acknowledge</td><td><span style="white-space:nowrap">36 bytes</span></td></tr>
+</tbody></table></div>
+<p>So the loop costs 200 bytes every 100 ms, and an order arrives 5 ms after the measurement ended. <code>Ric(xapps, delay=0.002, processing=0.001)</code> sets the delay of the transport network and the time that the controller takes for a message. O-RAN gives this controller the loops from 10 ms to 1 s; <a href="../stack-xapps/#speed">what the difference means</a>.</p>
+<p>Each site of a simulation is one base station with one E2 connection. <code>ric.log</code> has every message with its times and bytes, <code>E2Record.message</code> decodes one, and <code>write_e2_pcap</code> writes them for <a href="../stack-checks/#e2">Wireshark</a>. <code>ric.disconnect()</code> and <code>ric.reconnect()</code> in the <code>actions</code> of a simulation show what an xApp does when it loses a base station.</p>
+<h2 id="parts">What it contains</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Part</th><th>Document</th><th>What it does here</th></tr></thead><tbody>
+  <tr><td>Messages of E2: <code>e2ap_encode</code>, <code>e2ap_decode</code></td><td>E2AP v04.00 (ETSI TS 104 039)</td><td>All types of the protocol, in aligned PER</td></tr>
+  <tr><td>The base station's end: <code>E2Node</code></td><td>ETSI TS 104 038, TS 104 039</td><td>Set-up, subscriptions with report, insert and policy actions, control, query, reset, configuration update, errors</td></tr>
+  <tr><td>Measurements: <code>KpmModel</code>, <code>Meter</code></td><td>E2SM-KPM v06.00 (ETSI TS 104 300), TS 28.552, TS 38.314</td><td><a href="../stack-measurements/">106 counters</a> in all six report styles, for cells, phones, slices and 5QI</td></tr>
+  <tr><td>Control: <code>ControlModel</code></td><td>Propagon's own model</td><td>Phones and what they hear, handovers, shares of slices, cells that sleep, offsets between cells</td></tr>
+  <tr><td>The controller: <code>Ric</code>, <code>XApp</code></td><td>ETSI TS 104 301</td><td>Merges subscriptions, keeps what is known, sorts out direct conflicts</td></tr>
+  <tr><td>Policies: <code>Policy</code></td><td>A1 type definitions (ETSI TS 103 988)</td><td>Nine types, checked against the JSON schemas of the standard</td></tr>
+</tbody></table></div>
+<p>The O-RAN ALLIANCE has its own service models for control (E2SM-RC, E2SM-CCC), but ETSI does not publish them, so Propagon has one of its own. It uses the services of E2AP as they are meant, and an xApp that works with the methods above does not see the difference. An xApp for a real base station needs the model of that station. You can add a service model: a subclass of <code>ServiceModel</code>, given to <code>Ric(models=[...])</code>.</p>
+<h2 id="policies">Policies of the operator</h2>
+<p>The operator says what it wants, not how: an A1 policy is a JSON object with a scope and a goal. <code>slice_policy</code>, <code>steering_policy</code>, <code>load_policy</code> and <code>energy_policy</code> write the four types that the <a href="../stack-xapps/">ready-made xApps</a> follow; <code>Policy(type, body)</code> takes any of the nine types and checks it.</p>
+<pre><code>from propagon.oran import Ric, SliceAssurance, slice_policy
+from propagon.stack import Slice
+
+p = slice_policy(Slice(1, 7), guaranteed_dl=15e6)
+p.body                                 # the JSON object of the standard
+ric = Ric([SliceAssurance()], policies=[p])      # from the start
+# or while the simulation runs: ric.put_policy(p), ric.delete_policy(p.id)
+p.status                               # enforced or not, and why
+p.history                              # every change with its time</code></pre>
+<h2 id="conflicts">When xApps want different things</h2>
+<p>An order that touches the same phone, cell or share as a fresh order of another xApp is refused before it leaves the controller, for <code>hold</code> seconds (2 s), unless the later xApp has a higher <code>priority</code>. The refused order says who was first. A cell that one xApp has switched on is there for all of them at once, but nobody can switch it off again for that time. O-RAN calls this direct conflict mitigation. Conflicts that only show in their effect are yours to find, for example a balancer that fills the cell which an energy saver would like to empty. That is a good reason to simulate.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The controller is part of the simulation. A connection to a real controller outside of it is planned with the real-time emulation (v4.6).</li>
+<li>E2 works with <code>ProtocolBench</code> and <code>DriveTest</code>, not with <code>StackSimulation</code>.</li>
+<li>Not implemented in E2AP: changing a subscription, start and end times, updates of the functions, several transport links, removal of the interface. Such a request gets an error indication, as the standard wants.</li>
+<li>The controller has no security, no management interfaces, and no check whether an order has done good. For example, an offset between two cells needs its opposite in the other direction, otherwise phones go back and forth.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#xapp-demo">Write an xApp</a>, <a href="../../stack/#promise-demo">Three promises</a>, <a href="../../stack/#energy-demo">Cells that sleep</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/66_oran_xapps.py"><code>examples/66_oran_xapps.py</code></a>, steps 1 and 2</li>
+<li>API reference: <a href="../api/propagon.oran.ric/"><code>propagon.oran.ric</code></a>, <a href="../api/propagon.oran.a1/"><code>propagon.oran.a1</code></a>, <a href="../api/propagon.oran.control/"><code>propagon.oran.control</code></a>, <a href="../api/propagon.oran.e2node/"><code>propagon.oran.e2node</code></a>, <a href="../api/propagon.oran.messages/"><code>propagon.oran.messages</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-oran.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-quality/"><span>Previous</span>Quality for people</a><a class="next" href="../stack-measurements/"><span>Next</span>Measurements and slices</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Your first xApp</a><a href="#write">Writing an xApp</a><a href="#e2">What travels over E2</a><a href="#parts">What it contains</a><a href="#policies">Policies of the operator</a><a href="#conflicts">When xApps want different things</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+<p class="crumb-mod"><code>from propagon.stack import random_access</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py">propagon/stack/random_access.py</a></p>
+<p>Random access of 5G NR: how a phone without uplink resources reaches a cell.</p>
+<ul><li><a href="#PrachConfig"><code>PrachConfig</code></a> and <a href="#PrachOccasions"><code>PrachOccasions</code></a>: when preambles may be sent (random access configurations of TS 38.211 V19.6.0 Clause 6.3.3.2, validity in TDD and the mapping of beams to occasions of TS 38.213 V19.6.0 Clause 8.1);</li><li><a href="#encode_rar"><code>encode_rar</code></a> / <a href="#decode_rar"><code>decode_rar</code></a>: the random access response, byte for byte (TS 38.321 V19.5.0 Clauses 6.1.5, 6.2.2 and 6.2.3, uplink grant of TS 38.213 Table 8.2-1);</li><li><a href="#RandomAccess"><code>RandomAccess</code></a>: the procedure in the phone, contention based and contention free (TS 38.321 Clause 5.1).</li></ul>
+<p>The many-user study is in <a href="{{docs}}api/propagon.stack.rach_load/"><code>propagon.stack.rach_load</code></a>. Not implemented: the two-step procedure, msg1 repetition, supplementary uplink and subcarrier spacings of 480 and 960 kHz.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PrachConfig"><code>PrachConfig</code></a></td><td>class · A random access configuration. index: prach-ConfigurationIndex; table: "paired" (FDD, FR1), "unpaired" (TDD, FR1) or "fr2", which select Table 6.3.3.2-2, -3 or -4 of TS 38.211; scs_khz: subcarrier spacing of the short …</td></tr>
+<tr><td><a href="#Occasion"><code>Occasion</code></a></td><td>class · A PRACH occasion: start and end (s), first symbol s_id, slot in the frame t_id, frequency index f_id and the beams (ssb: SS/PBCH block indexes) it serves.</td></tr>
+<tr><td><a href="#PrachOccasions"><code>PrachOccasions</code></a></td><td>class · The valid PRACH occasions of a cell in time order.</td></tr>
+<tr><td><a href="#RarGrant"><code>RarGrant</code></a></td><td>class · Uplink grant of a random access response (TS 38.213 Table 8.2-1, licensed spectrum): hopping flag, frequency allocation (14 bits), row of the time allocation table (4 bits), MCS index (4 bits), TPC command (3 bits: -6 …</td></tr>
+<tr><td><a href="#Rar"><code>Rar</code></a></td><td>class · One response: preamble index (RAPID), timing advance command ta (12 bits), grant and temporary C-RNTI tc_rnti.</td></tr>
+<tr><td><a href="#RaConfig"><code>RaConfig</code></a></td><td>class · Parameters of the procedure (names of RACH-ConfigCommon). prach; preambles: contention-based preambles per occasion and beam; target_power_dbm: preambleReceivedTargetPower; ramping_db: powerRampingStep; …</td></tr>
+<tr><td><a href="#RandomAccess"><code>RandomAccess</code></a></td><td>class · One random access procedure of a phone (TS 38.321 Clause 5.1).</td></tr>
+<tr><td><a href="#ra_rnti"><code>ra_rnti</code></a></td><td>RA-RNTI of a PRACH occasion (TS 38.321 Clause 5.1.3): first symbol s_id (0 to 13), first slot t_id in the system frame (0 to 79), frequency index f_id (0 to 7).</td></tr>
+<tr><td><a href="#prach_for"><code>prach_for</code></a></td><td>The first random access configuration of the 3GPP table with one of the formats (in that order) and one starting time per every_s in the uplink symbols ul of a TDD period (None: paired spectrum, where format 0 is …</td></tr>
+<tr><td><a href="#encode_rar"><code>encode_rar</code></a></td><td>MAC PDU of a random access response: an optional backoff indicator (index into Table 7.2-1), then one subPDU per Rar, padded to size bytes.</td></tr>
+<tr><td><a href="#decode_rar"><code>decode_rar</code></a></td><td>(responses, backoff index or None) of a random access response.</td></tr>
+<tr><td><a href="#msg3_offsets"><code>msg3_offsets</code></a></td><td>(row, slots from the response to Msg3) of the default PUSCH time allocations that fill a slot: K2 + Delta of TS 38.214 Tables 6.1.2.1.1-2, -4 and -5. row is the value of the grant's time field.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PrachConfig" class="api-h"><span class="k">class</span>PrachConfig</h2>
+<div class="api-sig"><b>PrachConfig</b>(
+    index: int = 162,
+    table: str = 'unpaired',
+    scs_khz: float = 30,
+    fdm: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L45">source</a></p>
+<p>A random access configuration. <code>index</code>: prach-ConfigurationIndex; <code>table</code>: <code>"paired"</code> (FDD, FR1), <code>"unpaired"</code> (TDD, FR1) or <code>"fr2"</code>, which select Table 6.3.3.2-2, -3 or -4 of TS 38.211; <code>scs_khz</code>: subcarrier spacing of the short preamble formats (msg1-SubcarrierSpacing: 15 or 30 in FR1, 60 or 120 in FR2; the long formats 0 to 3 have their own); <code>fdm</code>: occasions side by side in frequency (msg1-FDM: 1, 2, 4 or 8).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PrachConfig.row"><span class="k">property</span>row</h3>
+<p>The table row: <code>format</code>, <code>x</code> and <code>y</code> (frames with n mod x in y), <code>subframes</code> (60 kHz slots in FR2), <code>start</code> symbol, PRACH <code>slots</code> per subframe, occasions <code>per_slot</code>, <code>duration</code> in symbols (0 for the long formats).</p>
+<h3 class="api-m" id="PrachConfig.format"><span class="k">property</span>format</h3>
+
+<h3 class="api-m" id="PrachConfig.long"><span class="k">property</span>long</h3>
+<p>Long preambles (839 symbols of 1.25 or 5 kHz).</p>
+<h3 class="api-m" id="PrachConfig.duration"><span class="k">property</span>duration</h3>
+<p>Length of one preamble with its cyclic prefix (s).</p>
+<h3 class="api-m" id="PrachConfig.delta_preamble_db">delta_preamble_db</h3>
+<div class="api-sig"><b>delta_preamble_db</b>() -&gt; float</div>
+<p>DELTA_PREAMBLE of TS 38.321 Tables 7.3-1 and 7.3-2 (dB).</p>
+<h3 class="api-m" id="PrachConfig.frame">frame</h3>
+<div class="api-sig"><b>frame</b>(sfn: int) -&gt; list</div>
+<p>The occasions of system frame <code>sfn</code> (<a href="#Occasion"><code>Occasion</code></a>, times from the start of the frame), before the TDD check.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Occasion" class="api-h"><span class="k">class</span>Occasion</h2>
+<div class="api-sig"><b>Occasion</b>(
+    start: float,
+    end: float,
+    s_id: int,
+    t_id: int,
+    f_id: int = 0,
+    ssb: tuple = (0,)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L123">source</a></p>
+<p>A PRACH occasion: <code>start</code> and <code>end</code> (s), first symbol <code>s_id</code>, slot in the frame <code>t_id</code>, frequency index <code>f_id</code> and the beams (<code>ssb</code>: SS/PBCH block indexes) it serves.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Occasion.rnti"><span class="k">property</span>rnti</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PrachOccasions" class="api-h"><span class="k">class</span>PrachOccasions</h2>
+<div class="api-sig"><b>PrachOccasions</b>(
+    config: PrachConfig,
+    ul=None,
+    symbol_s: float | None = None,
+    n_ssb: int = 1,
+    ssb_per_occasion: float = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L139">source</a></p>
+<p>The valid PRACH occasions of a cell in time order.</p>
+<p><code>ul</code> and <code>symbol_s</code>: mask of the uplink symbols of a TDD period (<a href="{{docs}}api/propagon.stack.latency/#tdd_masks"><code>propagon.stack.tdd_masks</code></a>) and the length of its symbols; an occasion outside them is not valid. <code>n_ssb</code>: beams of the cell; <code>ssb_per_occasion</code> (1/8 to 16): ssb-perRACH-Occasion. A phone uses the occasions of its beam.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PrachOccasions.next">next</h3>
+<div class="api-sig"><b>next</b>(t: float, ssb: int = 0) -&gt; list</div>
+<p>The occasions (one per frequency index) of beam <code>ssb</code> that start first at time <code>t</code> or later.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RarGrant" class="api-h"><span class="k">class</span>RarGrant</h2>
+<div class="api-sig"><b>RarGrant</b>(
+    hopping: int = 0,
+    frequency: int = 0,
+    time: int = 0,
+    mcs: int = 0,
+    tpc: int = 3,
+    csi: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L229">source</a></p>
+<p>Uplink grant of a random access response (TS 38.213 Table 8.2-1, licensed spectrum): hopping flag, frequency allocation (14 bits), row of the time allocation table (4 bits), MCS index (4 bits), TPC command (3 bits: -6 dB to 8 dB in steps of 2 dB) and CSI request.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RarGrant.pack">pack</h3>
+<div class="api-sig"><b>pack</b>() -&gt; int</div>
+
+<h3 class="api-m" id="RarGrant.unpack"><span class="k">classmethod</span>unpack</h3>
+<div class="api-sig"><b>unpack</b>(v: int) -&gt; 'RarGrant'</div>
+
+<h3 class="api-m" id="RarGrant.for_bytes"><span class="k">classmethod</span>for_bytes</h3>
+<div class="api-sig"><b>for_bytes</b>(
+    n_bytes: int,
+    prbs: int,
+    time: int = 0,
+    mcs: int = 0,
+    start: int = 0
+) -&gt; 'RarGrant'</div>
+<p>The smallest grant for <code>n_bytes</code> in a bandwidth part of <code>prbs</code> resource blocks, from block <code>start</code> on (type 1 allocation, at most half of the blocks and one); a higher MCS than <code>mcs</code> only when this is not enough.</p>
+<h3 class="api-m" id="RarGrant.bytes">bytes</h3>
+<div class="api-sig"><b>bytes</b>(prbs: int) -&gt; int</div>
+<p>Transport block size of Msg3 in bytes: a whole slot with three DM-RS symbols (the default before a phone has a configuration).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Rar" class="api-h"><span class="k">class</span>Rar</h2>
+<div class="api-sig"><b>Rar</b>(preamble: int, ta: int = 0, grant: RarGrant = RarGrant(), tc_rnti: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L281">source</a></p>
+<p>One response: <code>preamble</code> index (RAPID), timing advance command <code>ta</code> (12 bits), <code>grant</code> and temporary C-RNTI <code>tc_rnti</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="RaConfig" class="api-h"><span class="k">class</span>RaConfig</h2>
+<div class="api-sig"><b>RaConfig</b>(
+    prach: PrachConfig = PrachConfig(),
+    preambles: int = 64,
+    target_power_dbm: float = -104.0,
+    ramping_db: float = 2.0,
+    max_transmissions: int = 10,
+    window: int = 20,
+    contention_timer: float = 0.064
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L338">source</a></p>
+<p>Parameters of the procedure (names of RACH-ConfigCommon). <code>prach</code>; <code>preambles</code>: contention-based preambles per occasion and beam; <code>target_power_dbm</code>: preambleReceivedTargetPower; <code>ramping_db</code>: powerRampingStep; <code>max_transmissions</code>: preambleTransMax; <code>window</code>: ra-ResponseWindow (slots); <code>contention_timer</code>: ra-ContentionResolutionTimer (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="RandomAccess" class="api-h"><span class="k">class</span>RandomAccess</h2>
+<div class="api-sig"><b>RandomAccess</b>(
+    config: RaConfig,
+    slot_s: float,
+    now: float = 0.0,
+    rng=None,
+    preamble: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L354">source</a></p>
+<p>One random access procedure of a phone (TS 38.321 Clause 5.1).</p>
+<p><code>slot_s</code>: slot length of the cell; <code>preamble</code>: a dedicated preamble makes it contention free. The caller moves it through its states:</p>
+<ul><li><code>"select"</code>: a preamble may go out in an occasion from time <code>ready</code> on: <code>transmit</code>;</li><li><code>"response"</code>: waits for a response until <code>deadline</code>: <code>response</code>;</li><li><code>"msg3"</code>: has a grant; <code>msg3_sent</code> starts the contention resolution timer;</li><li><code>"contention"</code>: until <code>deadline</code>: <code>resolved</code> or <code>collided</code>;</li><li><code>"done"</code>.</li></ul>
+<p><code>tick</code> lets the timers act. After <code>max_transmissions</code> preambles <code>problem</code> is set once and the procedure goes on, as in the standard: RRC decides what happens.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RandomAccess.transmit">transmit</h3>
+<div class="api-sig"><b>transmit</b>(occasions, beam: int = 0) -&gt; tuple[Occasion, int]</div>
+<p>Send a preamble in one of <code>occasions</code> (equal start, chosen at random as Clause 5.1.2 asks); returns (occasion, preamble index).</p>
+<h3 class="api-m" id="RandomAccess.target_power_dbm">target_power_dbm</h3>
+<div class="api-sig"><b>target_power_dbm</b>() -&gt; float</div>
+<p>PREAMBLE_RECEIVED_TARGET_POWER of the last preamble (dBm).</p>
+<h3 class="api-m" id="RandomAccess.response">response</h3>
+<div class="api-sig"><b>response</b>(pdu: bytes, rnti: int, now: float) -&gt; Rar | None</div>
+<p>A random access response with RA-RNTI <code>rnti</code>; returns the part meant for this phone, or None.</p>
+<h3 class="api-m" id="RandomAccess.msg3_sent">msg3_sent</h3>
+<div class="api-sig"><b>msg3_sent</b>(end: float)</div>
+<p>Msg3 (or a retransmission of it) ended at <code>end</code>: the contention resolution timer starts again.</p>
+<h3 class="api-m" id="RandomAccess.resolved">resolved</h3>
+<div class="api-sig"><b>resolved</b>()</div>
+<p>Msg4 carried this phone's identity, or its C-RNTI got a grant.</p>
+<h3 class="api-m" id="RandomAccess.collided">collided</h3>
+<div class="api-sig"><b>collided</b>(now: float)</div>
+<p>Msg4 was for another phone that used the same preamble.</p>
+<h3 class="api-m" id="RandomAccess.tick">tick</h3>
+<div class="api-sig"><b>tick</b>(now: float)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ra_rnti" class="api-h"><span class="k">def</span>ra_rnti</h2>
+<div class="api-sig"><b>ra_rnti</b>(s_id: int, t_id: int, f_id: int = 0, ul_carrier_id: int = 0) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L37">source</a></p>
+<p>RA-RNTI of a PRACH occasion (TS 38.321 Clause 5.1.3): first symbol <code>s_id</code> (0 to 13), first slot <code>t_id</code> in the system frame (0 to 79), frequency index <code>f_id</code> (0 to 7).</p>
+</div>
+<div class="api-obj">
+<h2 id="prach_for" class="api-h"><span class="k">def</span>prach_for</h2>
+<div class="api-sig"><b>prach_for</b>(
+    ul=None,
+    scs_khz: float = 30,
+    every_s: float = 0.005,
+    fr2: bool = False,
+    formats=('B4', 'C2', 'A3', 'A2', 'A1')
+) -&gt; PrachConfig</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L204">source</a></p>
+<p>The first random access configuration of the 3GPP table with one of the <code>formats</code> (in that order) and one starting time per <code>every_s</code> in the uplink symbols <code>ul</code> of a TDD period (None: paired spectrum, where format 0 is taken). <code>scs_khz</code>: subcarrier spacing of the cell.</p>
+</div>
+<div class="api-obj">
+<h2 id="encode_rar" class="api-h"><span class="k">def</span>encode_rar</h2>
+<div class="api-sig"><b>encode_rar</b>(responses, backoff: int | None = None, size: int | None = None) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L290">source</a></p>
+<p>MAC PDU of a random access response: an optional backoff indicator (index into Table 7.2-1), then one subPDU per <a href="#Rar"><code>Rar</code></a>, padded to <code>size</code> bytes.</p>
+</div>
+<div class="api-obj">
+<h2 id="decode_rar" class="api-h"><span class="k">def</span>decode_rar</h2>
+<div class="api-sig"><b>decode_rar</b>(pdu: bytes) -&gt; tuple[list, int | None]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L306">source</a></p>
+<p>(responses, backoff index or None) of a random access response.</p>
+</div>
+<div class="api-obj">
+<h2 id="msg3_offsets" class="api-h"><span class="k">def</span>msg3_offsets</h2>
+<div class="api-sig"><b>msg3_offsets</b>(scs_khz: float) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L324">source</a></p>
+<p>(row, slots from the response to Msg3) of the default PUSCH time allocations that fill a slot: K2 + Delta of TS 38.214 Tables 6.1.2.1.1-2, -4 and -5. <code>row</code> is the value of the grant's time field.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

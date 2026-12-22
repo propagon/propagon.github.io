@@ -100,6 +100,10 @@ TUTORIALS = [
     ("v3-2", "core", "3.2", "Results from other ray tracers", ["examples/60_interop.py"], "ray-tracer-files", "demos/#interop"),
     ("v3-3", "core", "3.3", "Channels in other link simulators", ["examples/61_link_tools.py"], "link-tools", "demos/#bridges"),
     ("v4-0", "core", "4.0", "Look inside a dataset and compare decoders", ["examples/62_inside_datasets_and_links.py"], "cross-tool-validation", "demos/#crosstool"),
+    ("v4-1", "core", "4.1", "The network stack, layer 2", ["examples/63_network_stack.py"], "stack", "stack/#packet-demo"),
+    ("v4-2", "core", "4.2", "Connection control", ["examples/64_connection_control.py"], "stack-connection", "stack/#connect-demo"),
+    ("v4-3", "core", "4.3", "The internet and applications", ["examples/65_internet_and_applications.py"], "stack-internet", "stack/#web-demo"),
+    ("v4-4", "core", "4.4", "O-RAN: xApps that steer the network", ["examples/66_oran_xapps.py"], "stack-oran", "stack/#xapp-demo"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),
@@ -331,13 +335,18 @@ def changelog(src, line, release):
     f, _ = CHANGELOGS[line]
     text = (src / f).read_text()
     pre = {"core": "", "link": "Link ", "system": "System "}[line]
-    pat = re.compile(r"^## " + re.escape(pre + release) + r"(?:\.0)?(?: |$).*$", re.M)
-    m = pat.search(text)
-    if not m:
+    pat = re.compile(re.escape(pre + release) + r"(?:\.0)?(?: |$)")
+    for block in re.split(r"^## ", text, flags=re.M)[1:]:
+        head, _, sec = block.partition("\n")
+        # a release of several parts has a line like "Layer 2 (4.1):" before each of them
+        parts = re.split(r"^(\S.*) \((\d+\.\d+)\):$", sec, flags=re.M)[1:]
+        mine = [f"{name}.\n" + what.strip().split("\n\n")[0] for name, n, what in zip(parts[::3], parts[1::3], parts[2::3])
+                if n == release]
+        if mine or pat.match(head):
+            sec = mine[0] if mine else sec
+            break
+    else:
         return "", ""
-    rest = text[m.end():]
-    nxt = re.search(r"^## ", rest, re.M)
-    sec = rest[:nxt.start()] if nxt else rest
     items, cur = [], None
     paras = []
     for ln in sec.splitlines():
@@ -356,8 +365,9 @@ def changelog(src, line, release):
         shown = items[:10]
         out.append("<ul>" + "".join(f"<li>{md_inline(' '.join(x))}</li>" for x in shown) + "</ul>")
         if len(items) > len(shown):
-            out.append(f"<p>And {len(items) - len(shown)} more changes in the release notes.</p>")
-    return "\n".join(out), m.group(0)[3:].strip()
+            more = len(items) - len(shown)
+            out.append(f"<p>And {more} more change{'s' * (more > 1)} in the release notes.</p>")
+    return "\n".join(out), head.strip()
 
 
 def api_links(code_all, xref):

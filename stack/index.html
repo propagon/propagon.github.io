@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Network stack · Propagon</title>
+<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, hand a call over to the next cell, open a web page over TCP and write an O-RAN xApp that steers the cell, running in your browser. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+<style>
+.jny{overflow-x:auto}
+.jny .row{display:grid;grid-template-columns:64px 190px minmax(0,1fr);gap:0 16px;align-items:start;padding:7px 0;border-bottom:1px solid #15191e}
+.jny .t{font:13px/22px "JetBrains Mono",monospace;color:var(--mute);text-align:right}
+.jny .lad{height:22px;width:190px}
+.jny .lad text{font:11px Barlow,sans-serif;fill:var(--mute)}
+.jny .what{font-size:15px;line-height:22px;color:#d5dae1}
+.jny .hd{color:var(--mute);font-size:12px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.jny .gap .what,.jny .gap .t{color:#6b7480}
+.jny details{margin:0}
+.jny summary{cursor:pointer;list-style-position:outside}
+.jny .chips{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 2px}
+.jny .chip{background:#11151a;border-top:3px solid var(--c);padding:3px 7px 4px;font:12px/1.35 "JetBrains Mono",monospace;color:#d5dae1}
+.jny .chip small{display:block;font:11px Barlow,sans-serif;color:var(--mute)}
+.jny table{border-collapse:collapse;margin:8px 0 6px;width:100%}
+.jny td{font:12.5px/1.5 "JetBrains Mono",monospace;padding:3px 14px 3px 0;color:#c9cfd6;vertical-align:top;border-bottom:1px solid #15191e}
+.jny td:last-child{font:14px/1.45 Barlow,sans-serif}
+.jny td i{display:inline-block;width:9px;height:9px;background:var(--c);margin-right:7px}
+.jny .bad{color:#fff}
+.jny .short{display:none}
+.jny b{font-weight:500;color:#f2f4f7;overflow-wrap:anywhere}
+.jny .sz{color:var(--mute);font:12.5px "JetBrains Mono",monospace;margin-left:8px;white-space:nowrap}
+.jny .nt{display:block;color:var(--mute);font-size:14px;line-height:20px}
+.jny .hexs{font:12.5px/1.55 "JetBrains Mono",monospace;color:#c9cfd6;margin:8px 0 6px;overflow-wrap:anywhere}
+.jny pre{font:12.5px/1.5 "JetBrains Mono",monospace;color:#9aa3ae;background:#06080a;border:1px solid #15191e;margin:4px 0 8px;padding:10px 12px;max-height:320px;overflow:auto}
+.long-t .row{grid-template-columns:72px 190px minmax(0,1fr)}
+.phz{--side:250px;display:flex;align-items:center;gap:12px;margin:10px 0;color:var(--mute);font-size:14px}
+.phz .n{flex:0 0 132px}
+.phz.on .n,.phz.on .v{color:#f2f4f7}
+.phz .pb{display:flex;gap:2px;height:26px}
+.phz .pb span{display:flex;align-items:center;justify-content:center;font:12.5px "JetBrains Mono",monospace;color:#0a0c0f;min-width:0;overflow:hidden}
+.phz .pb span:last-child{border-radius:0 4px 4px 0}
+.phz .v{font:13px "JetBrains Mono",monospace;white-space:nowrap}
+@media(max-width:760px){
+.jny .row{grid-template-columns:44px 74px minmax(0,1fr);gap:0 8px}
+.jny .lad{width:74px}
+.jny .t{font-size:11.5px}
+.jny .hd{font-size:10.5px;letter-spacing:.06em}
+.jny .hd .long{display:none}
+.jny summary{list-style-position:inside}
+.jny .hd .short{display:inline}
+.jny table,.jny tbody{display:block}
+.jny tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;border-bottom:1px solid #15191e;padding:5px 0}
+.jny td{display:block;border:0;padding:0}
+.jny td:last-child{grid-column:1/-1;order:3}
+.jny .hex{grid-column:1/-1;order:4;color:var(--mute);overflow-wrap:anywhere}
+.long-t .row{grid-template-columns:48px 74px minmax(0,1fr);gap:0 8px}
+.jny .nt{font-size:13.5px}
+.long-t pre,.long-t .hexs{margin-left:-138px}
+.jny:not(.long-t) pre,.jny:not(.long-t) .hexs{margin-left:-134px}
+.phz{--side:0px;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:14px 0}
+.phz .n{flex:0 0 auto}
+.phz .pb{order:3;flex:0 0 auto}
+.phz::after{content:"";flex:1 0 0;order:4}
+}
+.cmp{margin:16px 0;color:var(--mute);font-size:15px}
+.cmp .n{display:flex;justify-content:space-between;gap:12px}
+.cmp .v{font:13px/22px "JetBrains Mono",monospace;white-space:nowrap}
+.cmp .b{height:12px;margin-top:5px;background:#338ced;border-radius:0 4px 4px 0;min-width:2px}
+.cmp.on,.cmp.on .v{color:#f2f4f7}
+.cmp.on .b{background:#c9ced6}
+.code{display:block;width:100%;box-sizing:border-box;background:#06080a;color:#e4e8ed;border:1px solid #ffffff40;padding:14px 16px;font:13.5px/1.6 "JetBrains Mono",monospace;resize:vertical;white-space:pre;overflow:auto;tab-size:4}
+.wrong{border-left:3px solid #eb6263;color:#fff;background:#11151a;margin:14px 0 0;padding:10px 14px;overflow-wrap:anywhere}
+.wrong code{display:block;color:#c9cfd6;margin-top:4px;white-space:pre-wrap}
+.says{font:12.5px/1.6 "JetBrains Mono",monospace;color:#c9cfd6;margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="site" data-page="stack" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../releases/" data-nav="releases">Releases</a><a href="../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Network stack</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Phase 6 · v4.1 to v4.4</span>
+  <h1 style="margin-top:12px">Network stack</h1>
+  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. A controller can watch the base stations and steer them, with programs that you write. It ships inside the <code>propagon</code> package as <code>propagon.stack</code> and <code>propagon.oran</code>. The demos below run the real Python package in your browser.</p>
+
+  <h2 style="margin-top:56px" id="status">Phase 6 · full network stack</h2>
+  <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+    <thead><tr><th>Release</th><th>Status</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><a href="../docs/stack/" style="text-decoration:underline">Layer 2</a></td><td><span class="pill done">Done · v4.1</span></td><td>SDAP, PDCP, RLC and MAC written from the 3GPP specifications: headers, segmentation, retransmissions, ciphering, buffer status reports, scheduling requests and priorities. They run over one cell with a simple radio or over a whole simulated network, in both directions. Checked with 3GPP's own test sequences, against the latency tables of TR 37.910 and with Wireshark as an independent decoder.</td></tr>
+      <tr><td><a href="../docs/stack-connection/" style="text-decoration:underline">Connection control</a></td><td><span class="pill done">Done · v4.2</span></td><td>The RRC layer with all messages of TS 38.331 in the bits of the air interface: system information, paging, random access, connection setup, security, release and suspension, handover, lost links and sleep cycles (DRX) with the battery they save. Phones start without a connection, in one cell or on their way through a network. Compared with the numbers of four 3GPP reports, 19 conformance test cases, an independent ASN.1 encoder and Wireshark.</td></tr>
+      <tr><td><a href="../docs/stack-internet/" style="text-decoration:underline">Internet and applications</a></td><td><span class="pill done">Done · v4.3</span></td><td>Web pages, video, calls, games and downloads on the phones, packet by packet over IP, UDP and TCP (CUBIC, BBR, Reno, L4S), with queues at the base station that can be kept short and the way through the core network and the internet to a server. Calls, web pages and games get the scores of ITU-T. Compared with the Linux kernel, which also talks to Propagon's TCP, with the tables of RFC 8312, the delay series of TS 26.114 and Wireshark.</td></tr>
+      <tr><td><a href="../docs/stack-oran/" style="text-decoration:underline">O-RAN and xApps</a></td><td><span class="pill done">Done · v4.4</span></td><td>A controller for the simulated network with the E2 interface of O-RAN: control programs (xApps) get 106 measurements as 3GPP defines them and order handovers, shares of network slices and cells that sleep. Five ready-made xApps, policies of the operator (A1), and a base class for your own. Compared with two independent encoders, with Wireshark and with experiments on two published test beds.</td></tr>
+      <tr><td>Edge, sidelink and dual connectivity</td><td><span class="pill plan">Planned · v4.5</span></td><td>Edge servers, direct links between devices, split bearers and packet duplication.</td></tr>
+      <tr><td>Real-time emulation</td><td><span class="pill plan">Planned · v4.6</span></td><td>Real applications send their traffic through the simulated network, live.</td></tr>
+      <tr><td>Co-simulation</td><td><span class="pill plan">Planned · v5.0</span></td><td>Live runs together with ns-3 and OMNeT++.</td></tr>
+    </tbody></table></div>
+
+  <div class="dl-cards" style="margin-top:32px">
+    <a class="dl-card" href="../docs/stack/"><span>Docs</span>Start here</a>
+    <a class="dl-card" href="../docs/stack-protocols/"><span>Docs</span>Protocols and bearers</a>
+    <a class="dl-card" href="../docs/stack-latency/"><span>Docs</span>Latency and scheduling</a>
+    <a class="dl-card" href="../docs/stack-connection/"><span>Docs</span>Connecting a phone</a>
+    <a class="dl-card" href="../docs/stack-sleep/"><span>Docs</span>Sleep and battery</a>
+    <a class="dl-card" href="../docs/stack-handover/"><span>Docs</span>Handover and drive tests</a>
+    <a class="dl-card" href="../docs/stack-internet/"><span>Docs</span>Internet and applications</a>
+    <a class="dl-card" href="../docs/stack-tcp/"><span>Docs</span>TCP and queues</a>
+    <a class="dl-card" href="../docs/stack-quality/"><span>Docs</span>Quality for people</a>
+    <a class="dl-card" href="../docs/stack-oran/"><span>Docs</span>O-RAN and xApps</a>
+    <a class="dl-card" href="../docs/stack-measurements/"><span>Docs</span>Measurements and slices</a>
+    <a class="dl-card" href="../docs/stack-xapps/"><span>Docs</span>Ready-made xApps</a>
+    <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
+  </div>
+
+  <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
+  <section class="demo" id="packet-demo" data-name="Follow a packet">
+    <div class="demo-head"><div><span class="cap">v4.1 · Layer 2</span><h2 style="margin-top:8px">Follow a packet</h2>
+      <p>A few IP packets cross the radio in transport blocks of the size you pick. Every line is one event, every coloured piece is a real part of the transport block with its bytes. Lose a block and see how the protocols react: the bearer for web traffic asks for the missing bytes, the bearer for voice gives the packet up and moves on.</p></div></div>
+    <div class="controls">
+      <label>Direction<select id="pk-dir"><option value="UL" selected>User to network</option><option value="DL">Network to user</option></select></label>
+      <label>Traffic<select id="pk-qi"><option value="9" selected>Web and files (5QI 9)</option><option value="1">Voice (5QI 1)</option><option value="80">Augmented reality (5QI 80)</option></select></label>
+      <label>Packets<input id="pk-n" type="number" value="2" min="1" max="6" step="1"></label>
+      <label>Packet size (bytes)<input id="pk-size" type="number" value="300" min="40" max="1500" step="10"></label>
+      <label>Transport block (bytes)<input id="pk-tb" type="number" value="250" min="50" max="3000" step="10"></label>
+      <label>Lose<select id="pk-lose"><option value="0">Nothing</option><option value="1">Block 1</option><option value="2" selected>Block 2</option><option value="3">Block 3</option></select></label>
+      <button class="btn" type="button" id="pk-run">Run</button>
+    </div>
+    <div class="kpis" id="pk-kpi"></div>
+    <div class="card"><h4>From the first packet to the last byte (pieces are not to scale)</h4><div class="jny" id="pk-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="pk-src"></p>
+  </section>
+
+  <section class="demo" id="latency-demo" data-name="Latency of a packet" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.1 · Latency</span><h2 style="margin-top:8px">How long does a packet take?</h2>
+      <p>One small packet at a random moment, no other traffic. The white line is the analysis that 3GPP used for IMT-2020 (TR 37.910); the blue line is the simulated stack, packet by packet. On a TDD carrier most of the time is spent waiting for a slot of the right direction. Choose scheduling requests to see what asking for uplink resources costs.</p></div></div>
+    <div class="controls">
+      <label>Direction<select id="la-dir"><option value="UL" selected>User to network</option><option value="DL">Network to user</option></select></label>
+      <label>Slot pattern<select id="la-pat"><option>FDD</option><option selected>DDDSU</option><option>DSUUD</option><option value="DUDU">DU</option></select></label>
+      <label>Subcarrier spacing<select id="la-scs"><option value="15">15 kHz</option><option value="30" selected>30 kHz</option><option value="60">60 kHz</option></select></label>
+      <label>Transmission length<select id="la-sym"><option value="14" selected>Slot (14 symbols)</option><option value="7">7 symbols</option><option value="4">4 symbols</option><option value="2">2 symbols</option></select></label>
+      <label>Device<select id="la-cap"><option value="1" selected>Normal processing</option><option value="2">Fast processing</option></select></label>
+      <label>First transmission lost<select id="la-p"><option value="0" selected>Never</option><option value="0.1">10 %</option></select></label>
+      <label>Uplink access<select id="la-acc"><option value="configured" selected>Resources always ready</option><option value="dynamic">Scheduling requests</option></select></label>
+      <button class="btn" type="button" id="la-run">Run</button>
+    </div>
+    <div class="kpis" id="la-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Share of packets delivered within a time</h4><div id="la-c1"></div></div>
+      <div class="card"><h4>Latency against the moment the packet arrives</h4><div id="la-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="la-src"></p>
+  </section>
+
+  <section class="demo" id="deadline-demo" data-name="Deadlines under load" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.1 · Quality of service</span><h2 style="margin-top:8px">Deadlines in a loaded cell</h2>
+      <p>Headsets stream video that must arrive within 10 ms and send their head position back, while the same users download files. The same packets run twice: with a scheduler that only shares the cell fairly, and with one that knows how long each packet has waited and how long it may wait. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Headsets<input id="qs-n" type="number" value="10" min="1" max="20" step="1"></label>
+      <label>Video per headset (Mbit/s)<input id="qs-vid" type="number" value="15" min="5" max="45" step="1"></label>
+      <label>File downloads per user and s<input id="qs-files" type="number" value="4" min="0" max="8" step="0.5"></label>
+      <label>Blocks lost at first try<select id="qs-bler"><option value="0.01">1 %</option><option value="0.1" selected>10 %</option><option value="0.3">30 %</option></select></label>
+      <label>Seed<input id="qs-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="qs-run">Run</button>
+    </div>
+    <div class="kpis" id="qs-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Latency of the video frames</h4><div id="qs-c1"></div></div>
+      <div class="card"><h4>Both schedulers</h4><div class="seglist" style="max-height:none"><table id="qs-tab"></table></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="qs-src"></p>
+  </section>
+
+  <section class="demo" id="connect-demo" data-name="Connect a phone" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Connections</span><h2 style="margin-top:8px">Connect a phone</h2>
+      <p>A phone that nobody uses has no connection. When a packet comes, the network calls the phone, the phone asks for access with a preamble, and both agree on channels, security and bearers before the packet can go. These are the real messages, with their bytes and every field. A suspended phone keeps its settings and comes back much faster.</p></div></div>
+    <div class="controls">
+      <label>What starts it<select id="cn-dir"><option value="DL" selected>A packet for the phone</option><option value="UL">A packet from the phone</option></select></label>
+      <label>The phone was<select id="cn-state"><option value="idle" selected>Idle</option><option value="suspended">Suspended</option></select></label>
+      <label>Listens for calls every<select id="cn-pag"><option value="0.32">0.32 s</option><option value="0.64">0.64 s</option><option value="1.28" selected>1.28 s</option><option value="2.56">2.56 s</option></select></label>
+      <label>Slot pattern<select id="cn-pat"><option selected>DDDSU</option><option>DSUUD</option><option>FDD</option></select></label>
+      <label>Preambles lost<select id="cn-lose"><option value="0" selected>None</option><option value="1">1</option><option value="2">2</option></select></label>
+      <label>Seed<input id="cn-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="cn-run">Run</button>
+    </div>
+    <div class="kpis" id="cn-kpi"></div>
+    <div class="card"><h4>Where the time goes, without the wait for the call</h4><div id="cn-c2"></div></div>
+    <div class="card" style="margin-top:28px"><h4>Every message</h4><div class="jny long-t" id="cn-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="cn-src"></p>
+  </section>
+
+  <section class="demo" id="access-demo" data-name="Crowded access" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Random access</span><h2 style="margin-top:8px">Everybody at once</h2>
+      <p>Power comes back in a city and thousands of meters call the network within ten seconds. All of them share a few dozen preambles. When two devices choose the same one, both have to try again, and the retries cause more collisions. Access barring sends some of the devices away for a few seconds before they may try. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Devices<input id="ra-n" type="number" value="30000" min="1000" max="50000" step="1000"></label>
+      <label>Cell<select id="ra-net"><option value="nr" selected>5G, 30 kHz, DDDSU</option><option value="lte">LTE, as in the 3GPP study</option></select></label>
+      <label>Access barring<select id="ra-bar"><option value="0">Off</option><option value="0.75">1 of 4 waits</option><option value="0.5" selected>Half of them wait</option><option value="0.25">3 of 4 wait</option></select></label>
+      <label>Seed<input id="ra-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="ra-run">Run</button>
+    </div>
+    <div class="kpis" id="ra-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Who has a connection</h4><div id="ra-c1"></div></div>
+      <div class="card"><h4>How often preambles collide</h4><div id="ra-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="ra-src"></p>
+  </section>
+
+  <section class="demo" id="sleep-demo" data-name="Sleep against delay" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Battery</span><h2 style="margin-top:8px">Sleep against delay</h2>
+      <p>Listening costs a phone a third of the power of receiving data, even when nothing comes. With sleep cycles (DRX) it wakes up only now and then, and packets wait for it. Release 18 added cycles as long as one video frame: set the wake-up right and every frame arrives in time; move it by a few milliseconds and frames come late.</p></div></div>
+    <div class="controls">
+      <label>Data<select id="dz-app"><option value="video" selected>Video, 60 frames per second</option><option value="voice">Voice</option><option value="chat">Chat, a message every 2 s</option></select></label>
+      <label>Sleep cycle<select id="dz-len"><option value="none">Always awake</option><option value="10">10 ms</option><option value="frame" selected>One video frame, 16.7 ms</option><option value="20">20 ms</option><option value="40">40 ms</option><option value="80">80 ms</option><option value="160">160 ms</option><option value="320">320 ms</option></select></label>
+      <label>Wakes up at (ms)<input id="dz-start" type="number" value="6" min="0" max="319" step="1"></label>
+      <label>Listens for<select id="dz-on"><option value="2">2 ms</option><option value="4">4 ms</option><option value="6">6 ms</option><option value="8">8 ms</option><option value="10" selected>10 ms</option></select></label>
+      <label>After data, for<select id="dz-stay"><option value="2">2 ms</option><option value="4" selected>4 ms</option><option value="10">10 ms</option><option value="20">20 ms</option><option value="50">50 ms</option><option value="100">100 ms</option></select></label>
+      <label>Seed<input id="dz-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="dz-run">Run</button>
+    </div>
+    <div class="kpis" id="dz-kpi"></div>
+    <div class="card"><h4>What the phone does</h4><div id="dz-c1"></div></div>
+    <div class="grid2" style="margin-top:28px">
+      <div class="card"><h4>Delay of the packets</h4><div id="dz-c2"></div></div>
+      <div class="card"><h4>The whole run</h4><div class="seglist" style="max-height:none"><table id="dz-tab"></table></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="dz-src"></p>
+  </section>
+
+  <section class="demo" id="handover-demo" data-name="Handover during a call" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Moving</span><h2 style="margin-top:8px">Handover during a call</h2>
+      <p>A phone in a car or a train leaves one cell and enters the next. It reports when the new cell is stronger, and the network answers with a handover command over the link that is getting worse. At 500 km/h, or when the network waits too long, the command never arrives: the link breaks and the phone has to find back by itself. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Speed<select id="hv-v"><option value="30">30 km/h</option><option value="50">50 km/h</option><option value="90" selected>90 km/h</option><option value="120">120 km/h</option><option value="250">250 km/h</option><option value="500">500 km/h</option></select></label>
+      <label>Report when stronger by (dB)<input id="hv-off" type="number" value="3" min="0" max="15" step="0.5"></label>
+      <label>for at least<select id="hv-ttt"><option value="0">0 ms</option><option value="40">40 ms</option><option value="80">80 ms</option><option value="160" selected>160 ms</option><option value="320">320 ms</option><option value="640">640 ms</option><option value="1280">1,280 ms</option></select></label>
+      <label>Shadow fading<select id="hv-sf"><option value="0" selected>None</option><option value="3">3 dB</option><option value="6">6 dB</option></select></label>
+      <label>Preamble in the new cell<select id="hv-pre"><option value="own" selected>Reserved for the phone</option><option value="shared">Shared with all phones</option></select></label>
+      <label>Seed<input id="hv-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="hv-run">Run</button>
+    </div>
+    <div class="kpis" id="hv-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>What the phone measures</h4><div id="hv-c1"></div></div>
+      <div class="card"><h4>Delay of the voice packets around the first change</h4><div id="hv-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>What was said</h4><div class="jny" id="hv-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="hv-src"></p>
+  </section>
+
+  <section class="demo" id="web-demo" data-name="Open a web page" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.3 · Web</span><h2 style="margin-top:8px">Open a web page</h2>
+      <p>A click, and then a lot of waiting: the phone asks for the address, opens a connection, agrees on keys, asks for the page and then for everything in it. Every step is a round trip to the server, so it takes more than a fast cell to make a page fast. A run takes a few seconds.</p></div></div>
+    <div class="controls">
+      <label>Page<select id="wb-page"><option value="small">Small, 5 files, 50 kB</option><option value="usual" selected>Medium, 20 files, 430 kB</option><option value="heavy">Heavy, 60 files, 2.5 MB</option></select></label>
+      <label>Speed of the cell<select id="wb-mbps"><option value="5">5 Mbit/s</option><option value="20">20 Mbit/s</option><option value="50" selected>50 Mbit/s</option><option value="200">200 Mbit/s</option></select></label>
+      <label>Distance to the server<select id="wb-km"><option value="0">At the core network</option><option value="500" selected>500 km</option><option value="2000">2,000 km</option><option value="8000">8,000 km</option></select></label>
+      <label>Protocol<select id="wb-http"><option value="2" selected>HTTP/2</option><option value="1">HTTP/1.1</option></select></label>
+      <label>The phone is<select id="wb-from"><option value="on" selected>Connected to the network</option><option value="idle">Idle, no radio connection</option></select></label>
+      <button class="btn" type="button" id="wb-run">Run</button>
+    </div>
+    <div class="kpis" id="wb-kpi"></div>
+    <div class="card"><h4>File by file</h4><div id="wb-c1"></div></div>
+    <div class="grid2" style="margin-top:28px">
+      <div class="card"><h4>What reaches the phone</h4><div id="wb-c2"></div></div>
+      <div class="card"><h4>What would make it faster?</h4><div id="wb-c3"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="wb-src"></p>
+  </section>
+
+  <section class="demo" id="queue-demo" data-name="A call next to a download" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.3 · Queues</span><h2 style="margin-top:8px">A call next to a download</h2>
+      <p>After three seconds a download starts on the same phone. TCP sends faster than the radio until something stops it, the queue at the base station grows, and the packets of the call wait in it. A bearer of its own protects the call. So does a queue that is kept short, or a sender that does not fill it. A run takes 5 to 10 s.</p></div></div>
+    <div class="controls">
+      <label>Next to the download<select id="bb-app"><option value="call" selected>A call</option><option value="game">A game in the cloud</option></select></label>
+      <label>TCP of the download<select id="bb-cc"><option value="cubic" selected>CUBIC, the usual one</option><option value="reno">Reno</option><option value="bbr">BBR</option><option value="l4s">L4S</option></select></label>
+      <label>Queue at the base station<select id="bb-queue"><option value="none" selected>No limit</option><option value="limit">At most 100 ms of data</option><option value="codel">CoDel, 5 ms</option><option value="l4s">Marks for L4S</option></select></label>
+      <label>Bearers<select id="bb-own"><option value="same" selected>One for both</option><option value="own">One for each</option></select></label>
+      <label>Speed of the cell<select id="bb-mbps"><option value="5">5 Mbit/s</option><option value="10" selected>10 Mbit/s</option><option value="20">20 Mbit/s</option></select></label>
+      <label>Distance to the server<select id="bb-km"><option value="0">At the core network</option><option value="500" selected>500 km</option><option value="2000">2,000 km</option><option value="8000">8,000 km</option></select></label>
+      <label>Seed<input id="bb-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="bb-run">Run</button>
+    </div>
+    <div class="kpis" id="bb-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>How long the packets take</h4><div id="bb-c1"></div></div>
+      <div class="card"><h4>How much of the download is on the way</h4><div id="bb-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="bb-src"></p>
+  </section>
+
+  <section class="demo" id="video-demo" data-name="Video through a dead spot" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.3 · Video</span><h2 style="margin-top:8px">Video through a dead spot</h2>
+      <p>A phone plays a video while the train passes a tunnel. As long as there is video in store, nobody notices. How much should the phone load ahead, and what happens when the signal is only weak? Then the phone goes on with a lower quality. A run takes 5 to 30 s, the longest with a weak signal.</p></div></div>
+    <div class="controls">
+      <label>Signal in the dead spot<select id="vd-dip"><option value="20">A little less, by 20 dB</option><option value="38">Weak, by 38 dB</option><option value="60" selected>Gone, by 60 dB</option></select></label>
+      <label>It lasts<select id="vd-len"><option value="5">5 s</option><option value="15" selected>15 s</option><option value="25">25 s</option></select></label>
+      <label>Video in store<select id="vd-ahead"><option value="8">8 s</option><option value="15" selected>15 s</option><option value="30">30 s</option></select></label>
+      <label>Length of a piece<select id="vd-seg"><option value="2">2 s</option><option value="4" selected>4 s</option></select></label>
+      <label>Seed<input id="vd-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="vd-run">Run</button>
+    </div>
+    <div class="kpis" id="vd-kpi"></div>
+    <div class="card"><h4>From the signal to the screen</h4><div id="vd-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="vd-src"></p>
+  </section>
+
+  <section class="demo" id="xapp-demo" data-name="Write your own xApp" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.4 · O-RAN</span><h2 style="margin-top:8px">Write your own xApp</h2>
+      <p>Two people wear video glasses in a cell where others download files, and hardly a picture arrives in time. An xApp is a small program at the controller of the network: it gets measurements from the base station and sends orders back. This one reserves a part of the cell for the glasses and keeps it as small as possible. Change it, or write another one, and run it. Your code stays in your browser. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Begin with<select id="xa-pre"><option value="delay" selected>Keep the delay low</option><option value="fixed">A fixed share</option><option value="ready">A ready-made xApp</option><option value="look">Only look</option></select></label>
+      <label>Downloads<input id="xa-files" type="number" value="4" min="0" max="8" step="1"></label>
+      <label>Video per person<select id="xa-mbps"><option value="4">4 Mbit/s</option><option value="8" selected>8 Mbit/s</option><option value="10">10 Mbit/s</option></select></label>
+      <label>Way to the controller<select id="xa-delay"><option value="0.5">0.5 ms</option><option value="2" selected>2 ms</option><option value="10">10 ms</option><option value="50">50 ms</option><option value="250">250 ms</option></select></label>
+      <button class="btn" type="button" id="xa-run">Run</button>
+    </div>
+    <textarea class="code" id="xa-code" aria-label="Your xApp, in Python" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="23"></textarea>
+    <p class="wrong" id="xa-err" role="alert" hidden></p>
+    <div class="kpis" id="xa-kpi" style="margin-top:22px"></div>
+    <div class="grid2">
+      <div class="card"><h4>How long every picture takes (at the top: lost)</h4><div id="xa-c1"></div></div>
+      <div class="card"><h4>Which part of the cell the glasses use</h4><div id="xa-c2"></div></div>
+    </div>
+    <div class="card" id="xa-says" style="margin-top:28px" hidden><h4>What your xApp prints</h4><pre class="says" id="xa-out" tabindex="0"></pre></div>
+    <div class="card" style="margin-top:28px"><h4>What base station and controller say to each other</h4><div class="jny long-t" id="xa-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="xa-src"></p>
+  </section>
+
+  <section class="demo" id="promise-demo" data-name="Three promises" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.4 · Network slices</span><h2 style="margin-top:8px">Three promises, one cell</h2>
+      <p>Three customers have a network slice each, with a speed that the operator has promised. Together it is more than the cell can carry. An xApp sets the share of every slice and can follow one of two rules: miss as few bits as possible, or keep as many promises as possible. After three seconds the first customer walks behind a wall. A run takes about 15 s.</p></div></div>
+    <div class="controls">
+      <label>Customer 1 (Mbit/s)<input id="pr-a" type="number" value="15" min="0" max="25" step="1"></label>
+      <label>Customer 2 (Mbit/s)<input id="pr-b" type="number" value="10" min="0" max="25" step="1"></label>
+      <label>Customer 3 (Mbit/s)<input id="pr-c" type="number" value="5" min="0" max="25" step="1"></label>
+      <label>When the cell is too small<select id="pr-rule"><option value="soft">Miss as few bits as possible</option><option value="strict" selected>Keep as many promises as possible</option><option value="none">No xApp, the same for all</option></select></label>
+      <label>The xApp decides every<select id="pr-every"><option value="0.05">50 ms</option><option value="0.1" selected>100 ms</option><option value="0.2">200 ms</option><option value="0.5">500 ms</option><option value="1">1 s</option></select></label>
+      <label>After 3 s<select id="pr-event"><option value="wall" selected>Customer 1 walks behind a wall</option><option value="stop">Customer 1 needs nothing more</option><option value="none">Nothing changes</option></select></label>
+      <button class="btn" type="button" id="pr-run">Run</button>
+    </div>
+    <div class="kpis" id="pr-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>What the customers get (dashed: promised)</h4><div id="pr-c1"></div></div>
+      <div class="card"><h4>How much of the cell they use</h4><div id="pr-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>Promised and kept</h4><div class="seglist" style="max-height:none"><table id="pr-tab"></table></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="pr-src"></p>
+  </section>
+
+  <section class="demo" id="energy-demo" data-name="Cells that sleep" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.4 · Energy</span><h2 style="margin-top:8px">Cells that sleep</h2>
+      <p>A base station has three cells on three carriers, and at a quiet hour one of them would be enough. One xApp sends cells to sleep and wakes them up, another one moves phones out of a full cell. After four seconds a rush begins. With both, nobody notices. Try it without the second one: the cells wake up, but the phones stay where it is full. The first run takes about 30 s, the next ones half of that.</p></div></div>
+    <div class="controls">
+      <label>Video calls at first<input id="es-few" type="number" value="4" min="0" max="6" step="1"></label>
+      <label>Calls that join after 4 s<input id="es-more" type="number" value="14" min="0" max="18" step="1"></label>
+      <label>xApps<select id="es-apps"><option value="both" selected>Energy saver and load balancer</option><option value="saver">Energy saver alone</option></select></label>
+      <label>A cell may sleep below<select id="es-low"><option value="10">10 % load</option><option value="20">20 % load</option><option value="30" selected>30 % load</option><option value="50">50 % load</option></select></label>
+      <label>Another one wakes up above<select id="es-high"><option value="50">50 % load</option><option value="60" selected>60 % load</option><option value="75">75 % load</option><option value="90">90 % load</option></select></label>
+      <button class="btn" type="button" id="es-run">Run</button>
+    </div>
+    <div class="kpis" id="es-kpi"></div>
+    <div class="card"><h4>Load of the cells and power of the base station</h4><div id="es-c1"></div></div>
+    <div class="card" style="margin-top:28px"><h4>What the xApps do</h4><div class="seglist" style="max-height:none"><table id="es-tab"></table></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="es-src"></p>
+  </section>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js"></script>
+<script src="../assets/runtime.js"></script>
+<script src="stack.js"></script>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>

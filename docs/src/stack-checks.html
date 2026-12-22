@@ -1,0 +1,111 @@
+<p class="lead-s">How the protocols were checked, and how to look at a simulation in Wireshark, the program that engineers use for captures from real networks.</p>
+<h2 id="example">Open a run in Wireshark</h2>
+<pre><code>from propagon.stack import (ProtocolBench, wireshark_options,
+                            write_pcap)
+from propagon.system import FTPModel3
+
+traffic = FTPModel3(20.0, 2e4).arrivals(1, 0.5).named("files")
+r = ProtocolBench(traffic, dict(files=9), duration=0.5,
+                  stack=dict(record=True, sdap=False)).run()
+write_pcap("run.pcap", r.driver)       # number of transport blocks written
+print("wireshark run.pcap", *(f"'{o}'" for o in wireshark_options(r.driver)))</code></pre>
+<p>The capture holds every transport block with its time, user and direction. The options tell Wireshark which protocols run on which logical channel, so it shows the MAC, RLC and PDCP fields and the IP packets inside. <code>record=[0, 3]</code> keeps only some users. Use <code>sdap=False</code> to see the IP packets, because Wireshark does not look behind SDAP headers in such a capture.</p>
+<p>The connection messages of a run, with the broadcast of its cells, go into a file of their own that opens without any options:</p>
+<pre><code>from propagon.stack import ControlConfig, write_rrc_pcap
+from propagon.system import PeriodicTraffic
+
+chat = PeriodicTraffic(5000, 1000).arrivals(1, 20.0, seed=1)
+r = ProtocolBench(chat.named("chat"), dict(chat=9), duration=20.0,
+                  control=ControlConfig(inactivity=2.0)).run()
+write_rrc_pcap("connections.pcap", r.driver)     # messages written</code></pre>
+<p>What the applications send and receive is ordinary internet traffic. <code>place</code> chooses where to listen, at the phone or at the server:</p>
+<pre><code>from propagon.stack import Call, WebPage, write_ip_pcap
+
+r = ProtocolBench(apps=[WebPage(), Call()], duration=4.0,
+                  stack=dict(capture=True)).run()
+write_ip_pcap("phone.pcap", r.driver)            # packets written
+write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
+<p>The messages between base stations and an <a href="../stack-oran/">O-RAN controller</a> go into a file that needs no options either:</p>
+<pre><code>from propagon.oran import EnergySaver, Monitor, Ric, write_e2_pcap
+
+ric = Ric([Monitor("RRU.PrbDl", every=0.5), EnergySaver()])
+r = ProtocolBench(apps=[Call()], duration=4.0, ric=ric).run()
+write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
+<h2 id="wireshark">An independent decoder</h2>
+<p>Wireshark was written by other people from the same specifications, so it makes a good judge. <code>tools/check_wireshark.py</code> simulates lossy traffic on acknowledged and unacknowledged bearers in both directions, lets <code>tshark</code> decode the capture and compares every field:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+  <tr><td>Transport blocks</td><td>1,928</td></tr>
+  <tr><td>Header values compared (channels, lengths, buffer reports, numbers, offsets, polls, status reports)</td><td>22,813</td></tr>
+  <tr><td>Differences</td><td>0</td></tr>
+  <tr><td>Malformed frames</td><td>0</td></tr>
+  <tr><td>IP packets put together by Wireshark in a capture without losses</td><td>2,082 of 2,082, checksums right</td></tr>
+</tbody></table></div>
+<h2 id="connections">Connections in Wireshark</h2>
+<p>A second run follows two phones for 20 s through setup, sleep, paging, resumption, two handovers and two lost links. Wireshark reads the messages alone and also has to find them in the radio blocks, check their integrity codes with the keys of the run and decipher them:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+  <tr><td>Connection messages and broadcasts compared</td><td>59</td></tr>
+  <tr><td>Values in them</td><td>1,478</td></tr>
+  <tr><td>Differences</td><td>0</td></tr>
+  <tr><td>Messages that arrived and that Wireshark found in the radio blocks</td><td>44 of 44</td></tr>
+  <tr><td>Sets of keys under which the integrity codes are right</td><td>8 of 8</td></tr>
+  <tr><td>IP packets that arrived and that Wireshark put together</td><td>216 of 216</td></tr>
+  <tr><td>The same with ciphering (128-NEA2), messages and packets under the first keys of each phone</td><td>20 of 20 and 77 of 77</td></tr>
+</tbody></table></div>
+<p>Two messages carry no valid integrity code, as they must: <code>RRCSetupComplete</code> is sent before security starts.</p>
+<h2 id="applications">Applications in Wireshark</h2>
+<p>A third run has web pages, a video, a call, a game, a download, an upload and echo requests, with losses, congestion marks and a full queue. Wireshark reads the captures of the phones and of the servers:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+  <tr><td>IP packets</td><td>9,995</td></tr>
+  <tr><td>Header values compared (addresses, numbers, flags, options, marks, media time stamps)</td><td>139,178</td></tr>
+  <tr><td>Differences</td><td>0</td></tr>
+  <tr><td>Wrong checksums and malformed frames</td><td>0</td></tr>
+  <tr><td>Blocks of selective acknowledgements among them</td><td>548</td></tr>
+</tbody></table></div>
+<h2 id="e2">E2 messages in Wireshark</h2>
+<p>A fourth run has two base stations, four phones and all ready-made xApps, and one xApp that asks for everything and for wrong things. Wireshark 4.6 reads the capture:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+  <tr><td>E2 messages, of 18 kinds</td><td>1,089</td></tr>
+  <tr><td>Values compared</td><td>60,279</td></tr>
+  <tr><td>Differences</td><td>0</td></tr>
+  <tr><td>Wrong checksums</td><td>0</td></tr>
+</tbody></table></div>
+<p>Wireshark knows the measurement model up to version 3. Versions before 4.6 call reports with the real numbers 0 or 1 malformed, and all versions call the set-up malformed, because the messages of another interface inside it are empty here.</p>
+<h2 id="linux">The Linux kernel</h2>
+<p>Propagon's TCP exchanges files with the TCP of the Linux kernel through a virtual network card, over a path that loses and reorders packets: 8 transfers, every byte right. And the same 12 transfers between two kernels and in the simulator have the same speed, at most 3 % apart. The windows over the time are on <a href="../stack-tcp/#linux">TCP and queues</a>.</p>
+<h2 id="encoder">An independent encoder</h2>
+<p>The messages of TS 38.331 are packed bit by bit after rules of their own (ASN.1, unaligned PER). <code>tools/check_rrc_codec.py</code> fills 2,818 types with 56,360 random values and encodes them with Propagon and with pycrate, a compiler that reads the specification independently. All 716,511 bytes are the same.</p>
+<p>The messages of O-RAN use the aligned variant of these rules. <code>tools/check_e2_codec.py</code> compares 17,000 random values of all 425 types with pycrate and asn1tools: each has the same bytes as in at least one of them, or is read back by pycrate as the same value. Policies of the operator are JSON; the 26 examples of the standard and 4,404 copies with one mistake each get the same verdict as from the validator <code>jsonschema</code>.</p>
+<h2 id="conformance">3GPP's test sequences</h2>
+<p>TS 38.523-1 describes, message by message, how a real phone is tested. Propagon's tests replay these sequences and check every reply:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Clause</th><th>What it tests</th></tr></thead><tbody>
+  <tr><td>7.1.1.3.2</td><td>Priorities of logical channels</td></tr>
+  <tr><td>7.1.1.3.4, 7.1.1.3.5</td><td>Regular and padding buffer status reports</td></tr>
+  <tr><td>7.1.2.2.4, 7.1.2.2.5</td><td>Unacknowledged mode: segments, window and reassembly timer</td></tr>
+  <tr><td>7.1.2.3.5, 7.1.2.3.6, 7.1.2.3.7</td><td>Acknowledged mode: windows, polling, status reports</td></tr>
+  <tr><td>7.1.2.3.9, 7.1.2.3.10</td><td>Acknowledged mode: reassembly, retransmission in smaller pieces</td></tr>
+  <tr><td>7.1.3.5.1, 7.1.3.5.4</td><td>PDCP: discard timer, reordering</td></tr>
+  <tr><td>7.1.1.1.1, 7.1.1.1.2, 7.1.1.1.6</td><td>Random access: shared and reserved preambles, contention, backoff</td></tr>
+  <tr><td>7.1.1.5.1 to 7.1.1.5.5</td><td>Sleep cycles: long and short, commands, retransmissions</td></tr>
+  <tr><td>7.1.1.10.1, 8.1.1.1.1, 8.1.1.2.1</td><td>Data inactivity, paging, a setup that gets no answer</td></tr>
+  <tr><td>8.1.1.4.2, 8.1.3.1.2</td><td>Resumption, measurement event A3</td></tr>
+  <tr><td>8.1.4.1.2, 8.1.4.1.5, 8.1.4.1.6</td><td>Handover: success, failure, and the way back after it</td></tr>
+  <tr><td>8.1.5.6.1, 8.1.5.6.3, 8.1.5.8.1</td><td>Radio link failure, processing times of a phone</td></tr>
+</tbody></table></div>
+<h2 id="more">More checks</h2>
+<ul>
+<li>Two published experiments with xApps on OpenAirInterface test beds are repeated (<a href="../stack-xapps/#published">results</a>), and 16 tests compare the performance counters with values worked out by hand.</li>
+<li>Ciphering and integrity protection give the results of the test sets in TS 33.401, Annex C.</li>
+<li>Over links that lose, repeat and reorder blocks at random, acknowledged mode delivers every packet exactly once and unacknowledged mode never delivers a damaged one. Random bytes never crash a receiver.</li>
+<li>Latency agrees with 3GPP's evaluation and with a count by hand (<a href="../stack-latency/">Latency and scheduling</a>). Setup times, crowded cells, battery and handovers are compared with four more reports (<a href="../stack-connection/#setup-time">connecting</a>, <a href="../stack-sleep/#power">sleep</a>, <a href="../stack-handover/#model">handover</a>).</li>
+<li>The TCP replays the examples of RFC 2018 (selective acknowledgements), RFC 6937 (proportional rate reduction) and RFC 8289 (CoDel), and the windows of CUBIC agree with the tables of RFC 8312 (<a href="../stack-tcp/#published">numbers</a>).</li>
+<li>The playout buffer of calls meets the requirements of TS 26.114 on its six recorded delay series, and the quality scores agree with the values that ITU-T publishes (<a href="../stack-quality/">Quality for people</a>).</li>
+<li>The key derivation of TS 33.501 gives published test vectors, and phone and network hold the same keys after every handover, resumption and re-establishment.</li>
+<li>With the stack switched off, the network simulation gives bit for bit the results it gave before.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/63_network_stack.py"><code>examples/63_network_stack.py</code></a>, step 7, and <a href="https://github.com/propagon/propagon/blob/main/examples/64_connection_control.py"><code>examples/64_connection_control.py</code></a>, step 9, <a href="https://github.com/propagon/propagon/blob/main/examples/66_oran_xapps.py"><code>examples/66_oran_xapps.py</code></a>, step 2</li>
+<li>The checks themselves: <a href="https://github.com/propagon/propagon/blob/main/tools/check_wireshark.py"><code>tools/check_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_linux_tcp.py"><code>tools/check_linux_tcp.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_jitter_buffer.py"><code>tools/check_jitter_buffer.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_wireshark.py"><code>tools/check_e2_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_codec.py"><code>tools/check_e2_codec.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_oran_experiments.py"><code>tools/check_oran_experiments.py</code></a></li>
+<li>Results as a file: <a href="https://github.com/propagon/propagon/blob/main/docs/stack-wireshark.json"><code>docs/stack-wireshark.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-rrc-codec.json"><code>docs/stack-rrc-codec.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-e2-checks.json"><code>docs/stack-e2-checks.json</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.pcap/"><code>propagon.stack.pcap</code></a>, <a href="../api/propagon.oran.capture/"><code>propagon.oran.capture</code></a>, <a href="../api/propagon.stack.tables/"><code>propagon.stack.tables</code></a></li>
+</ul>

@@ -1,0 +1,52 @@
+<p class="crumb-mod"><code>from propagon.stack import sdap</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/sdap.py">propagon/stack/sdap.py</a></p>
+<p>Service data adaptation protocol (TS 37.324 V19.0.0): QoS flow to data radio bearer mapping, the one-byte SDAP headers, reflective mapping and end markers.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SdapEntity"><code>SdapEntity</code></a></td><td>class · SDAP entity of one PDU session at one end.</td></tr>
+<tr><td><a href="#sdap_dl_header"><code>sdap_dl_header</code></a></td><td>Downlink header RDI | RQI | QFI (Figure 6.2.2.2-1).</td></tr>
+<tr><td><a href="#sdap_ul_header"><code>sdap_ul_header</code></a></td><td>Uplink header D/C = 1 | R | QFI (Figure 6.2.2.3-1).</td></tr>
+<tr><td><a href="#end_marker"><code>end_marker</code></a></td><td>End-marker control PDU D/C = 0 | R | QFI (Figure 6.2.3-1).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SdapEntity" class="api-h"><span class="k">class</span>SdapEntity</h2>
+<div class="api-sig"><b>SdapEntity</b>(mapping=None, default=None, headers=True, uplink: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sdap.py#L30">source</a></p>
+<p>SDAP entity of one PDU session at one end.</p>
+<p><code>mapping</code>: QFI -&gt; bearer; <code>default</code>: bearer of flows without a rule; <code>headers</code>: bearers with an SDAP header (a set, or True for all); <code>uplink</code>: this end is the UE. <code>pack</code> returns (bearer, PDU) and <code>unpack</code> (QFI, SDU). End markers wait in <code>markers</code> as (bearer, PDU); NAS indications (RQI) in <code>rqi</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SdapEntity.has_header">has_header</h3>
+<div class="api-sig"><b>has_header</b>(bearer) -&gt; bool</div>
+
+<h3 class="api-m" id="SdapEntity.bearer">bearer</h3>
+<div class="api-sig"><b>bearer</b>(qfi: int)</div>
+<p>The bearer that carries a flow.</p>
+<h3 class="api-m" id="SdapEntity.pack">pack</h3>
+<div class="api-sig"><b>pack</b>(qfi: int, sdu: bytes, rdi: bool = False, rqi: bool = False) -&gt; tuple</div>
+<p>(bearer, SDAP PDU) of an SDU; <code>rdi</code> / <code>rqi</code> ask for reflective mapping (downlink only).</p>
+<h3 class="api-m" id="SdapEntity.unpack">unpack</h3>
+<div class="api-sig"><b>unpack</b>(bearer, pdu: bytes) -&gt; tuple</div>
+<p>(QFI, SDU) of a received PDU; the QFI is None without a header, the SDU None for an end marker.</p>
+<h3 class="api-m" id="SdapEntity.remap">remap</h3>
+<div class="api-sig"><b>remap</b>(qfi: int, bearer)</div>
+<p>Store an uplink mapping rule (Clauses 5.3.1 and 5.3.2); an end marker goes out on the bearer the flow leaves.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="sdap_dl_header" class="api-h"><span class="k">def</span>sdap_dl_header</h2>
+<div class="api-sig"><b>sdap_dl_header</b>(qfi: int, rdi: bool = False, rqi: bool = False) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sdap.py#L15">source</a></p>
+<p>Downlink header RDI | RQI | QFI (Figure 6.2.2.2-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="sdap_ul_header" class="api-h"><span class="k">def</span>sdap_ul_header</h2>
+<div class="api-sig"><b>sdap_ul_header</b>(qfi: int) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sdap.py#L20">source</a></p>
+<p>Uplink header D/C = 1 | R | QFI (Figure 6.2.2.3-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="end_marker" class="api-h"><span class="k">def</span>end_marker</h2>
+<div class="api-sig"><b>end_marker</b>(qfi: int) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sdap.py#L25">source</a></p>
+<p>End-marker control PDU D/C = 0 | R | QFI (Figure 6.2.3-1).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

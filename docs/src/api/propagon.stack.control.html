@@ -1,0 +1,319 @@
+<p class="crumb-mod"><code>from propagon.stack import control</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py">propagon/stack/control.py</a></p>
+<p>Phones that start without a connection, on a simulated radio.</p>
+<p><a href="#ConnectionDriver"><code>ConnectionDriver</code></a> is a <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>propagon.stack.StackDriver</code></a> whose users have to reach the network first. A packet for or from a phone starts what happens in a real network: paging in the phone's paging occasion, random access in the next PRACH occasion, the messages of <a href="{{docs}}api/propagon.stack.connection/"><code>propagon.stack.connection</code></a> over the simulated radio, and the packet at last. Between packets the phone sleeps as its configuration says, and the network ends connections that are not used.</p>
+<p><a href="#Link"><code>Link</code></a> joins the two ends of one user's connection control with the radio; <a href="#RadioCell"><code>RadioCell</code></a> holds what a cell broadcasts, its random access and its paging occasions. The resources that broadcast, random access responses, Msg3 and paging take are not taken from the data.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Signal"><code>Signal</code></a></td><td>class · An RRC message on its way. user; direction; logical channel ("CCCH", "DCCH", "PCCH"); name and data (bytes) of the message; sent: when it was handed to the lower layers, received: when the other end had it (s, None: …</td></tr>
+<tr><td><a href="#Connection"><code>Connection</code></a></td><td>class · One attempt of a phone to get a connection, and what became of it; times in seconds, None: did not happen.</td></tr>
+<tr><td><a href="#Move"><code>Move</code></a></td><td>class · A connection that went on after its radio link had ended. user; kind: "handover" or "reestablishment"; source and target: physical cell identities (target None: no cell found); left: when the phone stopped to listen to …</td></tr>
+<tr><td><a href="#RadioCell"><code>RadioCell</code></a></td><td>class · A cell of the simulated radio. cell: its NrCell; heard: the same cell as phones read it from its broadcast, whose two messages are mib and sib1; closed: it accepts no handovers.</td></tr>
+<tr><td><a href="#Link"><code>Link</code></a></td><td>class · One phone between the two ends of its connection control and the radio: phone (PhoneRrc) and network (NetworkRrc).</td></tr>
+<tr><td><a href="#ConnectionDriver"><code>ConnectionDriver</code></a></td><td>class · Protocol stacks with connection control. control: ControlConfig; seed: random access, detection and phone identities; the other parameters as for StackDriver.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Signal" class="api-h"><span class="k">class</span>Signal</h2>
+<div class="api-sig"><b>Signal</b>(
+    user: int,
+    direction: str,
+    channel: str,
+    name: str,
+    data: bytes,
+    sent: float,
+    received: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L42">source</a></p>
+<p>An RRC message on its way. <code>user</code>; <code>direction</code>; logical <code>channel</code> (<code>"CCCH"</code>, <code>"DCCH"</code>, <code>"PCCH"</code>); <code>name</code> and <code>data</code> (bytes) of the message; <code>sent</code>: when it was handed to the lower layers, <code>received</code>: when the other end had it (s, None: never).</p>
+</div>
+<div class="api-obj">
+<h2 id="Connection" class="api-h"><span class="k">class</span>Connection</h2>
+<div class="api-sig"><b>Connection</b>(
+    user: int,
+    kind: str,
+    asked: float,
+    preambles: int = 0,
+    connected: float | None = None,
+    first: float | None = None,
+    ended: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L57">source</a></p>
+<p>One attempt of a phone to get a connection, and what became of it; times in seconds, None: did not happen. <code>user</code>; <code>kind</code>: <code>"setup"</code> or <code>"resume"</code>; <code>asked</code>: when the phone started its random access; <code>preambles</code>: how many it sent; <code>connected</code>: when it was in connected mode; <code>first</code>: the first user packet at one of the two ends; <code>ended</code>: when the phone left connected mode or gave up.</p>
+</div>
+<div class="api-obj">
+<h2 id="Move" class="api-h"><span class="k">class</span>Move</h2>
+<div class="api-sig"><b>Move</b>(
+    user: int,
+    kind: str,
+    source: int,
+    target: int | None,
+    left: float,
+    arrived: float | None = None,
+    last: float | None = None,
+    first: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L74">source</a></p>
+<p>A connection that went on after its radio link had ended. <code>user</code>; <code>kind</code>: <code>"handover"</code> or <code>"reestablishment"</code>; <code>source</code> and <code>target</code>: physical cell identities (<code>target</code> None: no cell found); <code>left</code>: when the phone stopped to listen to the source cell (s); <code>arrived</code>: when its random access in the target cell succeeded, or None; <code>last</code> and <code>first</code>: the last user packet that one end got before and the first one after that, or None.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Move.interruption"><span class="k">property</span>interruption</h3>
+<p>Time without a radio link (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RadioCell" class="api-h"><span class="k">class</span>RadioCell</h2>
+<div class="api-sig"><b>RadioCell</b>(driver: 'ConnectionDriver', index: int, cell: NrCell)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L97">source</a></p>
+<p>A cell of the simulated radio. <code>cell</code>: its <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a>; <code>heard</code>: the same cell as phones read it from its broadcast, whose two messages are <code>mib</code> and <code>sib1</code>; <code>closed</code>: it accepts no handovers.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RadioCell.rnti">rnti</h3>
+<div class="api-sig"><b>rnti</b>() -&gt; int</div>
+<p>A free C-RNTI.</p>
+<h3 class="api-m" id="RadioCell.downlink_slot">downlink_slot</h3>
+<div class="api-sig"><b>downlink_slot</b>(t: float) -&gt; int</div>
+<p>The first downlink slot that starts at <code>t</code> or later.</p>
+<h3 class="api-m" id="RadioCell.granted_slot">granted_slot</h3>
+<div class="api-sig"><b>granted_slot</b>(t: float) -&gt; int</div>
+<p>The first uplink slot whose grant goes out at <code>t</code> or later.</p>
+<h3 class="api-m" id="RadioCell.feedback">feedback</h3>
+<div class="api-sig"><b>feedback</b>(t: float) -&gt; float</div>
+<p>End of the HARQ feedback for a downlink block that ended at <code>t</code>: one symbol, after the processing time N1.</p>
+<h3 class="api-m" id="RadioCell.preamble">preamble</h3>
+<div class="api-sig"><b>preamble</b>(link: 'Link', ra: RandomAccess, occasion)</div>
+<p>A phone sends its preamble in <code>occasion</code>. The cell looks at all preambles of the occasion once, N2 symbols after its end.</p>
+<h3 class="api-m" id="RadioCell.paging_slot">paging_slot</h3>
+<div class="api-sig"><b>paging_slot</b>(tmsi: int, cycle: float | None, t: float) -&gt; int</div>
+<p>First slot from time <code>t</code> on with the paging occasion of a phone (TS 38.304 Clause 7.1); <code>cycle</code>: the phone's own cycle (s).</p>
+<h3 class="api-m" id="RadioCell.call">call</h3>
+<div class="api-sig"><b>call</b>(n: int, link: 'Link')</div>
+<p>Page a phone in slot <code>n</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Link" class="api-h"><span class="k">class</span>Link</h2>
+<div class="api-sig"><b>Link</b>(driver: 'ConnectionDriver', u: int, bearers, tmsi: int, k_amf: bytes)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L244">source</a></p>
+<p>One phone between the two ends of its connection control and the radio: <code>phone</code> (<a href="{{docs}}api/propagon.stack.connection/#PhoneRrc"><code>PhoneRrc</code></a>) and <code>network</code> (<a href="{{docs}}api/propagon.stack.connection/#NetworkRrc"><code>NetworkRrc</code></a>).</p>
+<p><code>tuned</code>: the cell in which the phone listens to an identity of its own; <code>served</code>: the cell in which the network schedules the phone; data flow when both are the same. <code>states</code>: (time, state) of the phone; <code>signals</code>: its messages (<a href="#Signal"><code>Signal</code></a>); <code>held</code>: packets that wait for a connection.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Link.now"><span class="k">property</span>now</h3>
+
+<h3 class="api-m" id="Link.after">after</h3>
+<div class="api-sig"><b>after</b>(seconds: float, action)</div>
+<p>Call <code>action</code> in <code>seconds</code>.</p>
+<h3 class="api-m" id="Link.advance">advance</h3>
+<div class="api-sig"><b>advance</b>(n: int)</div>
+<p>Record up to slot <code>n</code> whether the phone listens to the control channel.</p>
+<h3 class="api-m" id="Link.heard">heard</h3>
+<div class="api-sig"><b>heard</b>(n: int) -&gt; bool</div>
+<p>Did (or does) the phone listen to the control channel in slot <code>n</code>, not later than the present one?</p>
+<h3 class="api-m" id="Link.mark">mark</h3>
+<div class="api-sig"><b>mark</b>(n: int, what: int)</div>
+<p>The phone does <code>what</code> in slot <code>n</code> (a bit of the activity).</p>
+<h3 class="api-m" id="Link.sleep">sleep</h3>
+<div class="api-sig"><b>sleep</b>(config)</div>
+<p>Sleep cycles from now on (None: always awake while connected).</p>
+<h3 class="api-m" id="Link.detach">detach</h3>
+<div class="api-sig"><b>detach</b>()</div>
+<p>The phone leaves its cell and resets its MAC (TS 38.321 Clause 5.12). A network that does not know about it notices soon.</p>
+<h3 class="api-m" id="Link.serve">serve</h3>
+<div class="api-sig"><b>serve</b>(cell: NrCell)</div>
+<p>The network schedules the phone in <code>cell</code>.</p>
+<h3 class="api-m" id="Link.silence">silence</h3>
+<div class="api-sig"><b>silence</b>()</div>
+<p>The network stops to schedule the phone.</p>
+<h3 class="api-m" id="Link.leave">leave</h3>
+<div class="api-sig"><b>leave</b>()</div>
+<p>The network has ended the connection.</p>
+<h3 class="api-m" id="Link.entered">entered</h3>
+<div class="api-sig"><b>entered</b>(side: str, state: str)</div>
+<p>One end has changed its state.</p>
+<h3 class="api-m" id="Link.begins_anew">begins_anew</h3>
+<div class="api-sig"><b>begins_anew</b>()</div>
+<p>The network sets up a new connection because it does not know the one that the phone wanted to go on with.</p>
+<h3 class="api-m" id="Link.enters">enters</h3>
+<div class="api-sig"><b>enters</b>(d: str, flow: int, packet: bytes, arrival: float)</div>
+<p>An IP packet arrives at the sending end.</p>
+<h3 class="api-m" id="Link.open">open</h3>
+<div class="api-sig"><b>open</b>(end: str)</div>
+<p>The data bearers of one end are ready.</p>
+<h3 class="api-m" id="Link.close">close</h3>
+<div class="api-sig"><b>close</b>(end: str)</div>
+<p>New packets wait from now on.</p>
+<h3 class="api-m" id="Link.take_back">take_back</h3>
+<div class="api-sig"><b>take_back</b>(end: str)</div>
+<p>Packets that wait in the bearers of one end wait for the next connection instead.</p>
+<h3 class="api-m" id="Link.waits">waits</h3>
+<div class="api-sig"><b>waits</b>(end: str) -&gt; bool</div>
+<p>Do packets wait for a connection at one end? Suspended bearers may hold some, too.</p>
+<h3 class="api-m" id="Link.wake">wake</h3>
+<div class="api-sig"><b>wake</b>()</div>
+<p>The phone may try to connect (again).</p>
+<h3 class="api-m" id="Link.count">count</h3>
+<div class="api-sig"><b>count</b>(name: str, cell: NrCell)</div>
+<p>One more event <code>name</code> in a cell, for a <a href="{{docs}}api/propagon.stack.meter/#Meter"><code>Meter</code></a>.</p>
+<h3 class="api-m" id="Link.send">send</h3>
+<div class="api-sig"><b>send</b>(side: str, name: str, message: bytes)</div>
+<p>Send a message on SRB1.</p>
+<h3 class="api-m" id="Link.control">control</h3>
+<div class="api-sig"><b>control</b>(d: str, lcid: int, message: bytes, now: float)</div>
+<p>A message has arrived.</p>
+<h3 class="api-m" id="Link.grant_after">grant_after</h3>
+<div class="api-sig"><b>grant_after</b>(seconds: float)</div>
+<p>The network knows when the phone must have its answer ready and grants the uplink then, without waiting for a request.</p>
+<h3 class="api-m" id="Link.access">access</h3>
+<div class="api-sig"><b>access</b>(name: str, message: bytes)</div>
+<p>Random access with a message for the common control channel.</p>
+<h3 class="api-m" id="Link.join">join</h3>
+<div class="api-sig"><b>join</b>(target: NrCell, preamble: int | None)</div>
+<p>Random access in the target cell of a handover.</p>
+<h3 class="api-m" id="Link.rekeyed">rekeyed</h3>
+<div class="api-sig"><b>rekeyed</b>()</div>
+<p>The phone has new keys. They go with its number in the capture, because Wireshark knows one set of keys per number.</p>
+<h3 class="api-m" id="Link.may_send">may_send</h3>
+<div class="api-sig"><b>may_send</b>(cell: RadioCell, ra: RandomAccess, r: Rar, n: int, alone: bool)</div>
+<p>A random access response gave the phone the uplink slot <code>n</code>; <code>alone</code>: no other phone uses the same grant.</p>
+<h3 class="api-m" id="Link.leaves">leaves</h3>
+<div class="api-sig"><b>leaves</b>(kind: str, target: int | None)</div>
+<p>The phone leaves its cell for another one, or has lost it.</p>
+<h3 class="api-m" id="Link.got">got</h3>
+<div class="api-sig"><b>got</b>(now: float)</div>
+<p>A user packet has arrived at one of the two ends.</p>
+<h3 class="api-m" id="Link.element">element</h3>
+<div class="api-sig"><b>element</b>(d: str, lcid: int, body: bytes, now: float)</div>
+<p>A MAC control element has arrived.</p>
+<h3 class="api-m" id="Link.granted">granted</h3>
+<div class="api-sig"><b>granted</b>()</div>
+<p>The phone got a grant for new data under its own identity.</p>
+<h3 class="api-m" id="Link.answer">answer</h3>
+<div class="api-sig"><b>answer</b>(request: bytes, name: str | None = None, message: bytes | None = None)</div>
+<p>Msg4: tell the phone that its <code>request</code> won, with a message on the common control channel.</p>
+<h3 class="api-m" id="Link.lost">lost</h3>
+<div class="api-sig"><b>lost</b>(d: str)</div>
+<p>HARQ gave up a block. Nothing below repeats Msg4, so it is sent again until the phone has it.</p>
+<h3 class="api-m" id="Link.takes">takes</h3>
+<div class="api-sig"><b>takes</b>(pdu: bytes) -&gt; bool</div>
+<p>Does the phone take a downlink PDU? While it waits for Msg4 only one that names it (TS 38.321 Clause 5.1.5).</p>
+<h3 class="api-m" id="Link.cell">cell</h3>
+<div class="api-sig"><b>cell</b>(pci: int) -&gt; NrCell | None</div>
+<p>The neighbour with this identity.</p>
+<h3 class="api-m" id="Link.carrier">carrier</h3>
+<div class="api-sig"><b>carrier</b>(pci: int) -&gt; int | None</div>
+<p>NR-ARFCN of a cell.</p>
+<h3 class="api-m" id="Link.others">others</h3>
+<div class="api-sig"><b>others</b>(cell: NrCell) -&gt; list</div>
+<p>Cells on other carriers than <code>cell</code>.</p>
+<h3 class="api-m" id="Link.offsets">offsets</h3>
+<div class="api-sig"><b>offsets</b>(cell: NrCell) -&gt; dict</div>
+<p>Cell individual offsets for phones in <code>cell</code>: physical cell identity -&gt; dB, 0 for cells that only have one elsewhere.</p>
+<h3 class="api-m" id="Link.report_period">report_period</h3>
+<div class="api-sig"><b>report_period</b>(cell: NrCell) -&gt; float | None</div>
+<p>How often phones in <code>cell</code> report all cells that they hear (s), None: never. <code>driver.reporting</code> can ask for it, or for more.</p>
+<h3 class="api-m" id="Link.admits">admits</h3>
+<div class="api-sig"><b>admits</b>(cell: NrCell) -&gt; bool</div>
+<p>Does a cell accept handovers? Not while it is being closed.</p>
+<h3 class="api-m" id="Link.choose">choose</h3>
+<div class="api-sig"><b>choose</b>(cells: list, go)</div>
+<p>The network has to choose one of <code>cells</code>, best first, for the phone and to call <code>go</code> with it. <code>driver.adviser</code> may do this in its place.</p>
+<h3 class="api-m" id="Link.reserve">reserve</h3>
+<div class="api-sig"><b>reserve</b>(target: NrCell, dedicated: bool) -&gt; tuple[int, int | None]</div>
+<p>An identity in the target cell and, if there is one left, a preamble for this phone alone.</p>
+<h3 class="api-m" id="Link.settled">settled</h3>
+<div class="api-sig"><b>settled</b>()</div>
+<p>The handover is complete.</p>
+<h3 class="api-m" id="Link.search">search</h3>
+<div class="api-sig"><b>search</b>(found)</div>
+<p>Look for a cell after a failure; <code>found</code> is called with it. The time is what TS 38.133 Clause 6.2.1 allows for a known cell.</p>
+<h3 class="api-m" id="Link.best">best</h3>
+<div class="api-sig"><b>best</b>() -&gt; NrCell</div>
+<p>The best cell for a phone without a connection, as it reads its broadcast.</p>
+<h3 class="api-m" id="Link.cycle"><span class="k">property</span>cycle</h3>
+<p>The phone's own paging cycle while it is suspended (s).</p>
+<h3 class="api-m" id="Link.identity">identity</h3>
+<div class="api-sig"><b>identity</b>() -&gt; dict</div>
+<p>What the network calls the phone by.</p>
+<h3 class="api-m" id="Link.page">page</h3>
+<div class="api-sig"><b>page</b>()</div>
+<p>Data wait in the network for a phone without a connection: call it in its paging occasions until it answers.</p>
+<h3 class="api-m" id="Link.requested">requested</h3>
+<div class="api-sig"><b>requested</b>()</div>
+<p>The phone sent a scheduling request in this slot.</p>
+<h3 class="api-m" id="Link.new_block">new_block</h3>
+<div class="api-sig"><b>new_block</b>(d: str)</div>
+<p>A block with new data was scheduled for this slot.</p>
+<h3 class="api-m" id="Link.built">built</h3>
+<div class="api-sig"><b>built</b>()</div>
+<p>The phone has filled an uplink block; a buffer status report in it cancels a scheduling request.</p>
+<h3 class="api-m" id="Link.transmitted">transmitted</h3>
+<div class="api-sig"><b>transmitted</b>(d: str, harq: int, t_end: float, ok: bool)</div>
+<p>A block was sent (again) and ended at <code>t_end</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ConnectionDriver" class="api-h"><span class="k">class</span>ConnectionDriver</h2>
+<div class="api-sig"><b>ConnectionDriver</b>(
+    traffic,
+    flows: dict,
+    n_users: int,
+    control: ControlConfig | None = None,
+    seed=0,
+    **kw
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L881">source</a></p>
+<p>Protocol stacks with connection control. <code>control</code>: <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a>; <code>seed</code>: random access, detection and phone identities; the other parameters as for <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a>.</p>
+<p>The radio gives <code>cells</code>, a list of <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a>; optionally <code>camp(user)</code>: index of the best cell for a phone without a connection, <code>level(user, cell index)</code>: its RSRP (dBm), <code>beam(user, cell index)</code> and <code>chance(user, cell index, what, **how)</code>: probability that a <code>"preamble"</code> (<code>power</code>: its target power, dBm), a <code>"response"</code>, a <code>"msg3"</code> (<code>grant</code>: its <a href="{{docs}}api/propagon.stack.random_access/#RarGrant"><code>RarGrant</code></a>, <code>tries</code>: how often it was sent) or a <code>"paging"</code> message gets through. <code>links</code> has a <a href="#Link"><code>Link</code></a> for every user, <code>activity</code> (users, slots) what its phone does in every slot, in the bits of <a href="{{docs}}api/propagon.stack.drx/#PowerModel"><code>propagon.stack.PowerModel</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ConnectionDriver.attach">attach</h3>
+<div class="api-sig"><b>attach</b>(radio) -&gt; dict</div>
+<p>Connect to a radio; called by it before the first slot. The radio gives a <code>clock</code> (<a href="{{docs}}api/propagon.stack.driver/#SlotClock"><code>SlotClock</code></a>) and <code>serving</code> (cell per user), or the frames of a <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.driver/#StackDriver.attach"><code>StackDriver.attach</code></a>.</p>
+<h3 class="api-m" id="ConnectionDriver.cell">cell</h3>
+<div class="api-sig"><b>cell</b>(pci: int) -&gt; RadioCell | None</div>
+
+<h3 class="api-m" id="ConnectionDriver.camp">camp</h3>
+<div class="api-sig"><b>camp</b>(u: int) -&gt; int</div>
+
+<h3 class="api-m" id="ConnectionDriver.level">level</h3>
+<div class="api-sig"><b>level</b>(u: int, pci: int) -&gt; float</div>
+
+<h3 class="api-m" id="ConnectionDriver.beam">beam</h3>
+<div class="api-sig"><b>beam</b>(u: int, cell: RadioCell) -&gt; int</div>
+
+<h3 class="api-m" id="ConnectionDriver.happens">happens</h3>
+<div class="api-sig"><b>happens</b>(u: int, cell: RadioCell, what: str, **how) -&gt; bool</div>
+<p>Does a message outside the data channel get through?</p>
+<h3 class="api-m" id="ConnectionDriver.lead">lead</h3>
+<div class="api-sig"><b>lead</b>(u: int) -&gt; int</div>
+<p>Slots between the present uplink slot of a user and its grant.</p>
+<h3 class="api-m" id="ConnectionDriver.activity_of">activity_of</h3>
+<div class="api-sig"><b>activity_of</b>(u: int, n: int) -&gt; np.ndarray</div>
+<p>The activity record of a user, long enough for slot <code>n</code>.</p>
+<h3 class="api-m" id="ConnectionDriver.listening_slots">listening_slots</h3>
+<div class="api-sig"><b>listening_slots</b>(u: int, a: int, b: int) -&gt; np.ndarray</div>
+<p>PDCCH for the downlink slots among the slots <code>a</code> to <code>b</code> - 1.</p>
+<h3 class="api-m" id="ConnectionDriver.record_pdu">record_pdu</h3>
+<div class="api-sig"><b>record_pdu</b>(n: int, d: str, u, harq: int, pdu: bytes, kind: int, rnti: int)</div>
+<p>Keep a PDU outside the data channel for the capture. <code>kind</code>: 0 none, 1 P-RNTI, 2 RA-RNTI, 3 C-RNTI, 4 SI-RNTI; <code>u</code> None: for everybody.</p>
+<h3 class="api-m" id="ConnectionDriver.new_id">new_id</h3>
+<div class="api-sig"><b>new_id</b>(u: int) -&gt; int</div>
+<p>A new number for user <code>u</code> in the capture.</p>
+<h3 class="api-m" id="ConnectionDriver.finish">finish</h3>
+<div class="api-sig"><b>finish</b>(t_end: float)</div>
+<p>Deliver what was decoded by <code>t_end</code>; call after the last slot.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.driver/#StackDriver.finish"><code>StackDriver.finish</code></a>.</p>
+<h3 class="api-m" id="ConnectionDriver.power">power</h3>
+<div class="api-sig"><b>power</b>(u: int, model: PowerModel | None = None) -&gt; PowerResult</div>
+<p>Relative power of phone <code>u</code> over the run.</p>
+<h3 class="api-m" id="ConnectionDriver.signals">signals</h3>
+<div class="api-sig"><b>signals</b>(u: int | None = None) -&gt; list[Signal]</div>
+<p>The RRC messages of one user or of all, in the order of sending.</p>
+<h3 class="api-m" id="ConnectionDriver.connections">connections</h3>
+<div class="api-sig"><b>connections</b>(u: int | None = None) -&gt; list[Connection]</div>
+<p>All attempts to connect.</p>
+<h3 class="api-m" id="ConnectionDriver.moves">moves</h3>
+<div class="api-sig"><b>moves</b>(u: int | None = None) -&gt; list[Move]</div>
+<p>All handovers and re-establishments.</p>
+<h3 class="api-m" id="ConnectionDriver.failures">failures</h3>
+<div class="api-sig"><b>failures</b>(u: int | None = None) -&gt; list[tuple]</div>
+<p>(time, user, cause) of everything that went wrong in the phones: an expired timer (<code>"T300"</code>, <code>"T301"</code>, <code>"T310"</code>, <code>"T311"</code>, <code>"T319"</code>), <code>"handoverFailure"</code> (T304), <code>"RLC"</code> (no acknowledgement), <code>"random access"</code>, <code>"integrity"</code> or <code>"no data"</code>.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

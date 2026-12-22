@@ -24,6 +24,9 @@ methodologies:
 * :class:`PeriodicTraffic` - fixed-size periodic packets, for example the
   XR UL pose/control stream (Table 5.2-1: 100 bytes every 4 ms, PDB 10 ms)
   or the audio/data stream of multi-stream option 2 (Table 5.1.2.2-1).
+* :class:`VoIPTraffic` - telephone speech (R1-070674, used by TR 38.840 and
+  the LTE and NR evaluations): talk spurts with a packet every 20 ms and
+  pauses with a noise description every 160 ms.
 
 ``model.arrivals(n_ues, duration, seed)`` returns a :class:`Packets` table
 sorted by time. Packet sizes are in bits, times and delay budgets in seconds.
@@ -93,6 +96,15 @@ class Packets:
         p = self._subset(fl[self.flow] if len(self) else np.zeros(0, bool))
         p.direction = direction
         return p
+
+    def named(self, name: str, direction: str | None = None) -> "Packets":
+        """The same packets as one flow called ``name``, in the link direction
+        ``direction`` (default: the one they have). Network simulations report
+        and the protocol stack configures flows by name."""
+        d = direction or self.direction
+        if d not in ("DL", "UL"):
+            raise ValueError(f"a flow has the direction 'DL' or 'UL', not {d!r}")
+        return Packets(self.ue, self.t, self.bits, self.pdb, np.zeros(len(self), int), [name], d)
 
     @staticmethod
     def concat(parts) -> "Packets":
@@ -327,6 +339,40 @@ class PeriodicTraffic(TrafficModel):
 
     def offered_bps_per_ue(self):
         return self.size_bytes * 8.0 / (self.period_ms / 1e3)
+
+
+@dataclass
+class VoIPTraffic(TrafficModel):
+    """Speech with the AMR codec at 12.2 kbit/s (R1-070674): in a talk spurt
+    a packet of ``speech_bytes`` every 20 ms, in a pause a silence
+    descriptor of ``sid_bytes`` every 160 ms. After every frame the state
+    changes with probability ``change`` in either direction, which gives 2 s
+    of each on average. ``pdb_ms``: packet delay budget (5QI 1)."""
+    change: float = 0.01
+    speech_bytes: float = 40.0
+    sid_bytes: float = 15.0
+    pdb_ms: float = 100.0
+    direction: str = "DL"
+    name: str = "VoIP"
+
+    def arrivals(self, n_ues, duration, seed=0, rng=None, **kw):
+        rng = rng or np.random.default_rng(seed)
+        n_k = int(np.ceil(duration / 0.020)) + 1
+        phase = rng.uniform(0.0, 0.020, n_ues)
+        flips = rng.random((n_ues, n_k)) < self.change
+        flips[:, 0] = rng.random(n_ues) < 0.5                          # talking or silent at the start
+        k = np.arange(n_k)
+        silent = np.cumsum(flips, axis=1) % 2 == 1
+        since = k - np.maximum.accumulate(np.where(flips | (k == 0), k, 0), axis=1)
+        t = phase[:, None] + 0.020 * k
+        keep = (t < duration) & (~silent | (since % 8 == 0))
+        ue = np.repeat(np.arange(n_ues), n_k).reshape(t.shape)
+        m = int(keep.sum())
+        return Packets(ue[keep], t[keep], np.where(silent, self.sid_bytes, self.speech_bytes)[keep] * 8.0,
+                       np.full(m, self.pdb_ms / 1e3), np.zeros(m, int), [self.name], self.direction).sort()
+
+    def offered_bps_per_ue(self):
+        return 0.5 * 8 * (self.speech_bytes / 0.020 + self.sid_bytes / 0.160)
 
 
 def mixed_arrivals(models, n_ues: int, duration: float, seed: int | None = 0, groups=None, **kw) -> Packets:

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Protocols and bearers · Propagon docs</title>
+<meta name="description" content="SDAP, PDCP, RLC and MAC entities, radio bearers for every 5QI, buffer reports and scheduling requests (4.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Protocols and bearers</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/" aria-current="page">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Protocols and bearers</h1> <span class="added">Added in v4.1</span>
+<p class="lead-s">Every protocol entity of <a href="../stack/">the network stack</a> exchanges the bytes that 3GPP specifies and can be used alone. This page lists what each one does, how Propagon chooses radio bearers and how the uplink works.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.stack import (RlcAM, RlcConfig, UserStack, bearer_for,
+                            decode_mac_pdu, ip_packets)
+
+# both ends of all bearers of one user
+user = UserStack([bearer_for(9)],
+                 deliver=lambda way, packet, now: print(way, len(packet)))
+packet, = ip_packets(300, tag=1, uplink=True)
+user.send("UL", 0, packet, now=0.0)
+user.tick(0.0)                         # timers and triggers, once per slot
+user.ue_mac.scheduling_request(0.0)    # True: the user asks for resources
+pdu, used = user.build("UL", 400, now=0.001)   # a transport block, 400 bytes
+decode_mac_pdu(pdu, uplink=True)       # SDUs, control elements, padding
+user.receive("UL", pdu, now=0.002)     # prints: UL 300
+
+# or one entity alone: a packet in three pieces, the second is lost
+tx, rx = RlcAM(RlcConfig("AM", 12)), RlcAM(RlcConfig("AM", 12))
+tx.submit(bytes(1000))
+first, lost, last = (tx.pull(n, now=0.0) for n in (400, 400, 400))
+rx.receive(first, 0.0), rx.receive(last, 0.0)
+rx.tick(0.035)                         # t-Reassembly expires
+tx.receive(rx.pull(100, 0.035), 0.035)     # status report: 398 to 793 missing
+sdu, = rx.receive(tx.pull(1000, 0.036), 0.036)     # the packet is complete</code></pre>
+<h2 id="entities">The entities</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Protocol</th><th>Classes and functions</th><th>Implemented</th></tr></thead><tbody>
+  <tr><td>SDAP, TS 37.324</td><td><code>SdapEntity</code></td><td>Downlink and uplink headers, mapping rules, reflective mapping, end markers</td></tr>
+  <tr><td>PDCP, TS 38.323</td><td><code>PdcpEntity</code>, <code>PdcpConfig</code>, <code>Security</code></td><td>12 and 18-bit numbers, discard timer, reordering, delivery out of order, duplicate detection, status report, data recovery, ciphering (128-NEA2) and integrity (128-NIA2), signalling bearers</td></tr>
+  <tr><td>RLC, TS 38.322</td><td><code>RlcTM</code>, <code>RlcUM</code>, <code>RlcAM</code>, <code>RlcConfig</code></td><td>Transparent, unacknowledged (6 or 12 bits) and acknowledged mode (12 or 18 bits): segmentation, reassembly, polling, status reports down to byte ranges, segments cut again for a retransmission</td></tr>
+  <tr><td>MAC, TS 38.321</td><td><code>UeMac</code>, <code>prioritize</code>, <code>encode_mac_pdu</code>, <code>decode_mac_pdu</code>, <code>encode_bsr</code></td><td>Transport blocks with subheaders, control elements and padding; priorities with prioritised bit rates; short, long and truncated buffer status reports; scheduling requests</td></tr>
+</tbody></table></div>
+<p>Times are in seconds. An entity never waits by itself: <code>tick(now)</code> lets expired timers act and is called once per slot.</p>
+<h2 id="bearers">Radio bearers</h2>
+<p>3GPP defines the classes of service (5QI, TS 23.501) but leaves the bearer settings to the network. <code>bearer_for(5qi)</code> uses Propagon's own rules:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Traffic</th><th>Bearer</th></tr></thead><tbody>
+  <tr><td>Error rate of 10<sup>-6</sup> or less and at least 50 ms of time: web, files and buffered video (5QI 4, 6, 8, 9, 10), signalling (5, 69), mission-critical data (70), live uplink streaming (71, 73, 74)</td><td>Acknowledged mode, 18-bit numbers. Nothing is lost, late packets are repaired</td></tr>
+  <tr><td>Everything else: voice, live video, gaming, XR, automation</td><td>Unacknowledged mode, 12-bit numbers. Packets are thrown away at their delay budget</td></tr>
+  <tr><td>Guaranteed bit rate</td><td>Served before the others, without a limit</td></tr>
+  <tr><td>Priority</td><td>In the order of the default priority of the 5QIs</td></tr>
+</tbody></table></div>
+<p>The timers follow from the longest time HARQ takes (<code>harq_s</code>, 10 ms). One of them deserves care: PDCP's reordering timer has to outlast the RLC retransmissions of an acknowledged bearer. If it does not, PDCP moves on and throws the repaired packet away.</p>
+<pre><code>from dataclasses import replace
+from propagon.stack import Security, StackSimulation, UeMacConfig
+
+b = bearer_for(9, t_poll_retransmit=0.02)      # change RLC settings by name
+keys = Security(key_enc, key_int, bearer=0)    # 16 bytes each
+b = replace(b, pdcp=replace(b.pdcp, security=keys))
+StackSimulation(lb, traffic, dict(video=80, files=b), radio=radio,
+                stack=dict(sr_period=20,
+                           mac=UeMacConfig(periodic_bsr_timer=0.005)))</code></pre>
+<h2 id="uplink">How the uplink works</h2>
+<p>The scheduler never looks into a user's buffer. It works with what the user has told it (<code>UplinkView</code>):</p>
+<ul>
+<li>New data trigger a buffer status report. Without a grant to carry it the user waits for its next scheduling request occasion, by default every 10 slots.</li>
+<li>The network answers with a small grant (<code>sr_grant</code>, 200 bytes). The report in it gives the real size, and full grants follow.</li>
+<li>A user that sends regularly keeps its reports up to date and needs few requests. The report has coarse steps and leaves out headers, so the network adds 3 %.</li>
+<li>If a transport block arrives full and without a report, a small grant follows. Otherwise the user would stay silent until a timer expires, 80 ms later.</li>
+</ul>
+<p><code>stack=dict(grant="configured")</code> gives every user its uplink resources without asking, which is the best case for latency.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#packet-demo">Follow a packet</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/63_network_stack.py"><code>examples/63_network_stack.py</code></a>, step 1</li>
+<li>API reference: <a href="../api/propagon.stack.rlc/"><code>propagon.stack.rlc</code></a>, <a href="../api/propagon.stack.pdcp/"><code>propagon.stack.pdcp</code></a>, <a href="../api/propagon.stack.sdap/"><code>propagon.stack.sdap</code></a>, <a href="../api/propagon.stack.mac/"><code>propagon.stack.mac</code></a>, <a href="../api/propagon.stack.bearers/"><code>propagon.stack.bearers</code></a>, <a href="../api/propagon.stack.security/"><code>propagon.stack.security</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-protocols.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack/"><span>Previous</span>Overview</a><a class="next" href="../stack-latency/"><span>Next</span>Latency and scheduling</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#entities">The entities</a><a href="#bearers">Radio bearers</a><a href="#uplink">How the uplink works</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

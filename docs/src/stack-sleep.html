@@ -1,0 +1,70 @@
+<p class="lead-s">Listening for data costs a phone a third of the power of receiving it, even when nothing comes. Sleep cycles (DRX) save it and let packets wait. This page shows how to simulate them, what a phone consumes, and how the settings trade battery against delay.</p>
+<h2 id="example">Example</h2>
+<p><code>sleep_study</code> looks at one phone alone in its cell and runs in a fraction of a second. <code>ControlConfig(drx=...)</code> gives the same sleep cycles to phones with the whole protocol stack:</p>
+<pre><code>import numpy as np
+from propagon.stack import (ControlConfig, DrxConfig, ProtocolBench,
+                            idle_study, sleep_study)
+from propagon.system import VoIPTraffic
+
+voice = VoIPTraffic().arrivals(1, 60.0, seed=1)
+drx = DrxConfig(cycle=0.040, on_duration=0.004, inactivity=0.010)
+r = sleep_study(drx, voice.t, 60.0, voice.bits / 8)    # one phone alone
+r.power, r.share                       # deep sleep = 1; time in every state
+np.nanmean(r.delay)                    # mean delay in seconds
+sleep_study(None, voice.t, 60.0, voice.bits / 8).power     # always awake
+idle_study(cycle=1.28).power           # no connection, waits for calls
+
+# the same settings in a phone with the whole protocol stack
+b = ProtocolBench(voice.named("voice"), dict(voice=1), duration=60.0,
+                  control=ControlConfig(drx=drx)).run()
+b.power(0).power, b.flows()["voice"]["p95_ms"]</code></pre>
+<h2 id="cycles">How a phone sleeps</h2>
+<p><code>DrxConfig</code> has the timers of TS 38.321, Clause 5.7. The base station follows them, too, and sends only when the phone listens.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Setting</th><th>Meaning</th></tr></thead><tbody>
+  <tr><td><code>cycle</code></td><td>Time from one wake-up to the next: 10 ms to 10.24 s, or one video frame such as <code>1/60</code> (Release 18)</td></tr>
+  <tr><td><code>on_duration</code></td><td>How long the phone listens at each wake-up</td></tr>
+  <tr><td><code>start</code>, <code>slot_offset</code></td><td>When in the cycle it wakes up</td></tr>
+  <tr><td><code>inactivity</code></td><td>How long it stays awake after new data</td></tr>
+  <tr><td><code>short_cycle</code>, <code>short_cycles</code></td><td>A shorter cycle for some time after the last data</td></tr>
+  <tr><td><code>rtt_dl</code>, <code>retransmission_dl</code> and the same for the uplink</td><td>When it listens for a retransmission</td></tr>
+</tbody></table></div>
+<p>A phone also stays awake while it waits for a grant or a random access response. Without a connection it wakes up once per paging cycle.</p>
+<h2 id="power">What a phone consumes</h2>
+<p><code>PowerModel</code> gives every slot the relative power of 3GPP's study TR 38.840: deep sleep 1, light sleep 20, micro sleep 45, listening to the control channel 100, receiving data 300. A deeper sleep needs more time and energy to fall asleep and wake up, so each gap gets the cheapest sleep that fits.</p>
+<p>The calibration of the report, with files and voice, with and without sleep: all 20 values lie inside the range of the 14 companies. Share of the time with sleep:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Traffic</th><th>State</th><th>Companies, median</th><th>Companies, range</th><th>Propagon</th></tr></thead><tbody>
+  <tr><td>Files, cycle of 160 ms</td><td>listens to the control channel</td><td>34.98 %</td><td><span style="white-space:nowrap">32.85 to 38.20 %</span></td><td>35.27 %</td></tr>
+  <tr><td>Files, cycle of 160 ms</td><td>deep sleep</td><td>64.63 %</td><td><span style="white-space:nowrap">61.60 to 66.80 %</span></td><td>64.31 %</td></tr>
+  <tr><td>Voice, cycle of 40 ms</td><td>listens to the control channel</td><td>20.36 %</td><td><span style="white-space:nowrap">14.43 to 32.40 %</span></td><td>21.64 %</td></tr>
+  <tr><td>Voice, cycle of 40 ms</td><td>deep sleep</td><td>77.54 %</td><td><span style="white-space:nowrap">39.60 to 85.16 %</span></td><td>76.63 %</td></tr>
+</tbody></table></div>
+<h2 id="video">Sleep between video frames</h2>
+<p>60 frames per second with 30 Mbit/s, 15 ms for every frame, arrival times that vary by up to 4 ms:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Sleep cycle</th><th>Frames in time</th><th>Median delay</th><th>Relative power</th></tr></thead><tbody>
+  <tr><td>none</td><td>100 %</td><td>5.3 ms</td><td>137</td></tr>
+  <tr><td>40 ms</td><td>54.8 %</td><td>9.0 ms</td><td>87</td></tr>
+  <tr><td>10 ms</td><td>96.8 %</td><td>6.4 ms</td><td>123</td></tr>
+  <tr><td>one frame (1/60 s), wakes up with the frame</td><td>100 %</td><td>5.3 ms</td><td>126</td></tr>
+  <tr><td>one frame (1/60 s), wakes up too late</td><td>75.3 %</td><td>9.7 ms</td><td>117</td></tr>
+</tbody></table></div>
+<p>Cycles of whole milliseconds drift against the frames. A cycle of one frame keeps every frame in time, if it starts right. It saves only 8 % here: the phone has to be awake for the 8 ms in which a frame may arrive, and receiving the video costs most of the power.</p>
+<h2 id="stay">How long to stay connected</h2>
+<p>A message every 8 seconds. After the last one the phone stays connected for some time, then the network suspends it:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Connected for</th><th>Sleep cycles</th><th>Mean delay</th><th>RRC messages in 4 minutes</th><th>Relative power</th></tr></thead><tbody>
+  <tr><td>0.5 s</td><td>yes</td><td>512 ms</td><td>178</td><td>4.8</td></tr>
+  <tr><td>5 s</td><td>yes</td><td>235 ms</td><td>85</td><td>6.8</td></tr>
+  <tr><td>20 s</td><td>yes</td><td>155 ms</td><td>42</td><td>8.9</td></tr>
+  <tr><td>5 s</td><td>no</td><td>187 ms</td><td>86</td><td>44.2</td></tr>
+</tbody></table></div>
+<p>Without sleep cycles a connection of 5 s costs more than six times the power. With them, the phone can stay connected much longer, which saves messages and delay.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Not implemented: wake-up signals, the secondary DRX group, and measurement gaps.</li>
+<li>The power model is relative and covers the radio of the phone, for one carrier of 100 MHz below 6 GHz or in millimetre wave bands. It says nothing about the screen or the processor.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#sleep-demo">Sleep against delay</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/64_connection_control.py"><code>examples/64_connection_control.py</code></a>, steps 4 to 6</li>
+<li>API reference: <a href="../api/propagon.stack.drx/"><code>propagon.stack.drx</code></a>, <a href="../api/propagon.stack.connection/"><code>propagon.stack.connection</code></a></li>
+</ul>

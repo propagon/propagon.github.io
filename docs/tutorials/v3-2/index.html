@@ -32,19 +32,19 @@
 <div class="here-menu" id="here-menu" hidden></div>
 </header>
 <main class="page dpage" data-docs-base="../../">
-<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v3.2 · Results from other ray tracers</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
-<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
 <details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>54</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>58</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -99,6 +99,10 @@
 <a href="../../tutorials/v3-2/" aria-current="page">v3.2 · Results from other ray tracers</a>
 <a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
 <a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -148,7 +152,11 @@
 <pre><code class="language-shell">pip install -U propagon[interop]</code></pre>
 <p>The code below ran in 2 s on a 4-core CPU without a GPU, with Propagon 2.13.1; every output on this page is what it printed.</p>
 </div>
-
+<h2 id="release">What v3.2 added</h2>
+<p>Import and export of ray-tracing results.</p>
+<ul><li>New package <code>propagon.interop</code> (<code>pip install propagon[interop]</code> for SciPy, PyArrow and OpenUSD): scenes, devices and paths of other ray tracers as a <code>propagon.atlas.Scenario</code>, and back. Every importer writes what it assumed or left out to <code>meta["import_report"]</code>.</li><li>Sionna RT: <code>save_sionna</code> (inside Sionna's environment), <code>load_sionna</code>, <code>to_sionna</code> (arrays named, shaped and coded like Sionna's <code>Paths</code>). Full 2x2 field matrices from <code>"VH"</code> or <code>"cross"</code> arrays.</li><li>Wireless InSite: <code>load_insite</code> (<code>.p2m</code> paths, <code>.xml</code>, <code>.setup</code>, <code>.txrx</code>), <code>load_insite_scene</code> (<code>.city</code>, <code>.ter</code>, <code>.flp</code>, <code>.object</code>), <code>save_insite</code>.</li><li>NVIDIA Aerial Omniverse Digital Twin: <code>load_aodt</code>, <code>save_aodt</code> (Parquet result tables), with length unit, radiated power, polarizations and wall crossings.</li><li>MATLAB ray tracing: <code>load_matlab</code>, <code>save_matlab</code> and two MATLAB functions (<code>matlab_tools</code>) that turn <code>comm.Ray</code> objects into a MAT-file and back; Cartesian and geographic sites.</li><li>OpenUSD scenes: <code>load_usd</code>, <code>save_usd</code>.</li><li><code>interop.compare_paths</code> pairs two sets of paths by delay and arrival direction; <code>interop.regenerate</code> traces an imported scene again and compares.</li><li>Checked with live Sionna RT 2.2.1 (<code>tools/compare_interop.py</code>, <code>docs/interop-benchmark.json</code>): all 318 line-of-sight and reflected paths of a city and of Sionna's street canyon found again, at most 0.023 dB apart per path. Diffracted paths pair up (2,839 of 2,840) but their strengths differ by 3.5 dB (median), as before: the tools use different formulas for lossy edges.</li><li>Checked with MATLAB R2026b's own ray tracer in a Propagon city: 95 of 96 line-of-sight and reflected paths the same with its SBR method, less than 1e-6 dB apart; the missing one meets a wall 3 cm above the ground. Its image method returned 58, none of them with a ground reflection. 231 of 247 diffracted and direct paths the same (positions and delays compared). In the other direction <code>comm.Ray</code> objects made from Propagon's paths keep all 96 paths, and MATLAB's <code>raypl</code> computes the same loss (0.0001 dB). <code>save_matlab</code> stores the material of each reflecting surface, which current MATLAB releases require.</li><li>InSite and AODT were checked by round trips of files written by Propagon (1,815 of 1,815 paths) and their documentation, not with the tools themselves; the InSite path reader also read a real result file.</li></ul>
+<p>And 1 more change in the release notes.</p>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
 <h2 id="step-1">Set up</h2>
 <p>Import Propagon and make what the later steps share.</p>
 <pre><code class="language-python">from pathlib import Path
@@ -246,7 +254,7 @@ saved 105 kB</pre>
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v3-1/"><span>Previous</span>v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a><a class="next" href="../../tutorials/v3-3/"><span>Next</span>v3.3 · Channels in other link simulators</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#step-1">Set up</a><a href="#step-2">2. A scenario traced by Propagon</a><a href="#step-3">3. Wireless InSite</a><a href="#step-4">4. Aerial Omniverse Digital Twin</a><a href="#step-5">5. MATLAB</a><a href="#step-6">6. Sionna RT</a><a href="#step-7">7. Trace the imported scene again</a><a href="#step-8">8. An import is a normal scenario</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v3.2 added</a><a href="#step-1">Set up</a><a href="#step-2">2. A scenario traced by Propagon</a><a href="#step-3">3. Wireless InSite</a><a href="#step-4">4. Aerial Omniverse Digital Twin</a><a href="#step-5">5. MATLAB</a><a href="#step-6">6. Sionna RT</a><a href="#step-7">7. Trace the imported scene again</a><a href="#step-8">8. An import is a normal scenario</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
 </div>
 </main>
 <footer class="site">

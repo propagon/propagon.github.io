@@ -1,0 +1,97 @@
+<p class="crumb-mod"><code>from propagon.stack import security</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py">propagon/stack/security.py</a></p>
+<p>Security of the access stratum.</p>
+<ul><li>128-NEA2 ciphering and 128-NIA2 integrity protection (TS 33.501 Annex D, which reuses 128-EEA2 / 128-EIA2 of TS 33.401 Annex B): AES-128 in counter mode and AES-128 CMAC;</li><li>the keys: <a href="#KeyChain"><code>KeyChain</code></a> derives the key of every cell that a phone moves to, and the keys of the radio bearers from it (TS 33.501 V19.7.0 Clause 6.9.2 and Annexes A.8 to A.11).</li></ul>
+<p>Pure Python and NumPy, for simulation and for checking byte streams; it is not hardened against timing attacks and must not protect real traffic.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#KeyChain"><code>KeyChain</code></a></td><td>class · The keys of one end of a connection (TS 33.501 Clause 6.9.2.1.1).</td></tr>
+<tr><td><a href="#aes128_encrypt"><code>aes128_encrypt</code></a></td><td>AES-128 of many 16-byte blocks at once: (n, 16) uint8 in and out.</td></tr>
+<tr><td><a href="#nea2"><code>nea2</code></a></td><td>128-NEA2 ciphering or deciphering of data (the same operation). bits: length when the data are not a whole number of bytes; the result then has ceil(bits / 8) bytes and its unused low bits are zero.</td></tr>
+<tr><td><a href="#nia2"><code>nia2</code></a></td><td>128-NIA2 message authentication code (4 bytes): AES-CMAC over COUNT | BEARER | DIRECTION | 26 zero bits | message. bits: message length when it is not a whole number of bytes.</td></tr>
+<tr><td><a href="#kdf"><code>kdf</code></a></td><td>Key derivation function of TS 33.501 Annex A: HMAC-SHA-256 over the code FC of the clause ("A.8" ...) and every parameter followed by its length in two octets.</td></tr>
+<tr><td><a href="#algorithm_key"><code>algorithm_key</code></a></td><td>128-bit key for one use ("RRC-enc", "RRC-int", "UP-enc" or "UP-int"; from the key of the core network also "NAS-enc" or "NAS-int") with algorithm 1 to 3, here 2 for AES (Annex A.8).</td></tr>
+<tr><td><a href="#gnb_key"><code>gnb_key</code></a></td><td>Initial K_gNB from the key of the core network and the uplink NAS COUNT of the message that asked for the connection (Annex A.9).</td></tr>
+<tr><td><a href="#next_hop"><code>next_hop</code></a></td><td>The next hop key NH after sync: the initial K_gNB or the previous NH (Annex A.10).</td></tr>
+<tr><td><a href="#target_key"><code>target_key</code></a></td><td>K_gNB for the cell with identity pci and SS/PBCH block at arfcn, from the current K_gNB or a fresh NH (Annex A.11).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="KeyChain" class="api-h"><span class="k">class</span>KeyChain</h2>
+<div class="api-sig"><b>KeyChain</b>(k_amf: bytes = bytes(range(32)), nas_count: int = 0, fresh: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L175">source</a></p>
+<p>The keys of one end of a connection (TS 33.501 Clause 6.9.2.1.1).</p>
+<p><code>k_amf</code>: 256-bit key shared by phone and core network; <code>nas_count</code>: uplink NAS COUNT at the start. <code>k_gnb</code> is the key in use, <code>ncc</code> its next hop chaining counter (3 bits). <code>fresh</code>: the network holds a next hop key that was not used yet; it gets one when the core network has switched the path after a handover.</p>
+<div class="api-meth">
+<h3 class="api-m" id="KeyChain.offer">offer</h3>
+<div class="api-sig"><b>offer</b>() -&gt; int</div>
+<p>The counter value for the next key: of the unused next hop key if there is one, else the current value.</p>
+<h3 class="api-m" id="KeyChain.move">move</h3>
+<div class="api-sig"><b>move</b>(ncc: int, pci: int, arfcn: int) -&gt; None</div>
+<p>Take the key for another cell (or the same one again): from the current key when <code>ncc</code> is the current value, else from the next hop key with that value.</p>
+<h3 class="api-m" id="KeyChain.key">key</h3>
+<div class="api-sig"><b>key</b>(use: str) -&gt; bytes</div>
+<p>Key of the radio bearers, see <a href="#algorithm_key"><code>algorithm_key</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="aes128_encrypt" class="api-h"><span class="k">def</span>aes128_encrypt</h2>
+<div class="api-sig"><b>aes128_encrypt</b>(key: bytes, blocks) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L65">source</a></p>
+<p>AES-128 of many 16-byte blocks at once: (n, 16) uint8 in and out.</p>
+</div>
+<div class="api-obj">
+<h2 id="nea2" class="api-h"><span class="k">def</span>nea2</h2>
+<div class="api-sig"><b>nea2</b>(
+    key: bytes,
+    count: int,
+    bearer: int,
+    direction: int,
+    data: bytes,
+    bits: int | None = None
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L86">source</a></p>
+<p>128-NEA2 ciphering or deciphering of <code>data</code> (the same operation). <code>bits</code>: length when the data are not a whole number of bytes; the result then has <code>ceil(bits / 8)</code> bytes and its unused low bits are zero.</p>
+</div>
+<div class="api-obj">
+<h2 id="nia2" class="api-h"><span class="k">def</span>nia2</h2>
+<div class="api-sig"><b>nia2</b>(
+    key: bytes,
+    count: int,
+    bearer: int,
+    direction: int,
+    data: bytes,
+    bits: int | None = None
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L113">source</a></p>
+<p>128-NIA2 message authentication code (4 bytes): AES-CMAC over COUNT | BEARER | DIRECTION | 26 zero bits | message. <code>bits</code>: message length when it is not a whole number of bytes.</p>
+</div>
+<div class="api-obj">
+<h2 id="kdf" class="api-h"><span class="k">def</span>kdf</h2>
+<div class="api-sig"><b>kdf</b>(key: bytes, clause: str, *parameters: bytes) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L140">source</a></p>
+<p>Key derivation function of TS 33.501 Annex A: HMAC-SHA-256 over the code FC of the <code>clause</code> (<code>"A.8"</code> ...) and every parameter followed by its length in two octets.</p>
+</div>
+<div class="api-obj">
+<h2 id="algorithm_key" class="api-h"><span class="k">def</span>algorithm_key</h2>
+<div class="api-sig"><b>algorithm_key</b>(k_gnb: bytes, use: str, algorithm: int = 2) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L148">source</a></p>
+<p>128-bit key for one <code>use</code> (<code>"RRC-enc"</code>, <code>"RRC-int"</code>, <code>"UP-enc"</code> or <code>"UP-int"</code>; from the key of the core network also <code>"NAS-enc"</code> or <code>"NAS-int"</code>) with <code>algorithm</code> 1 to 3, here 2 for AES (Annex A.8).</p>
+</div>
+<div class="api-obj">
+<h2 id="gnb_key" class="api-h"><span class="k">def</span>gnb_key</h2>
+<div class="api-sig"><b>gnb_key</b>(k_amf: bytes, nas_count: int = 0) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L156">source</a></p>
+<p>Initial K_gNB from the key of the core network and the uplink NAS COUNT of the message that asked for the connection (Annex A.9).</p>
+</div>
+<div class="api-obj">
+<h2 id="next_hop" class="api-h"><span class="k">def</span>next_hop</h2>
+<div class="api-sig"><b>next_hop</b>(k_amf: bytes, sync: bytes) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L162">source</a></p>
+<p>The next hop key NH after <code>sync</code>: the initial K_gNB or the previous NH (Annex A.10).</p>
+</div>
+<div class="api-obj">
+<h2 id="target_key" class="api-h"><span class="k">def</span>target_key</h2>
+<div class="api-sig"><b>target_key</b>(key: bytes, pci: int, arfcn: int) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/security.py#L168">source</a></p>
+<p>K_gNB for the cell with identity <code>pci</code> and SS/PBCH block at <code>arfcn</code>, from the current K_gNB or a fresh NH (Annex A.11).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>
