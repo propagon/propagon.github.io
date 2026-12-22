@@ -1,5 +1,5 @@
 // Downloads the buildings around a point from OpenStreetMap, through public Overpass servers.
-// The second and third server are asked only when the one before is busy or does not answer.
+// The second and third server are asked only when the one before is busy or does not answer. Busy often lasts seconds, so a second round follows.
 export const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 async function ask(url, query, seconds) {
@@ -17,7 +17,8 @@ async function ask(url, query, seconds) {
 /** The map text, or an Error whose message can be shown; `tried` lists what each server said. */
 export async function download(query, seconds = 25) {
   const tried = [];
-  for (const url of SERVERS) {
+  for (const [i, url] of [...SERVERS, ...SERVERS].entries()) {
+    if (i === SERVERS.length) { if (!tried.some(t => t.busy)) break; await new Promise(r => setTimeout(r, 3000)); }
     const a = await ask(url, query, seconds);
     if (a.text) return { text: a.text, server: new URL(url).host, tried };
     tried.push({ server: new URL(url).host, ...a });
