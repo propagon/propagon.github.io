@@ -1803,6 +1803,69 @@ def generative(scenario="UMa", fc_ghz=30.0, n=1500, seed=1, compare=True):
     return out
 
 
+def neural_map(city_seed=7, tx_kind="rooftop", layout="random", compare=True, seed=1):
+    """v2.18 neural radio maps: the bundled network predicts a 256 x 256 m path-gain
+    map from the building map; with compare, the ray tracer it learned from traces
+    the same map for the error map and timings. The city is generated, and the
+    model never saw it (training cities used seeds 0-1279)."""
+    import time
+    from propagon import ai
+    from propagon import scene as S
+    from propagon.ai import radiomap as R
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    m = ai.neural_radio_map()
+    cs = int(np.clip(city_seed, 0, 10 ** 6)) + 1_000_000
+    if layout == "grid":
+        sc = S.city_grid(n_x=3, n_y=3, block=60, street=24, height=(12, 40), seed=cs)
+    else:
+        sc = R.random_city(seed=cs)
+    rng = np.random.default_rng(int(seed))
+    tx = None
+    for _ in range(200):
+        t = R.random_tx(sc, rng)
+        if (tx_kind == "rooftop") == (t[2] > 12.5 and R._inside2d(sc, t[None, :2])[0]):
+            tx = t
+            break
+    tx = tx if tx is not None else R.random_tx(sc, rng)
+    t_load = time.time() - t0
+    p = m.predict(sc, tx)
+    out = dict(version=pg.__version__, x=_f(p["x"], 1), y=_f(p["y"], 1), tx=_f(tx, 1),
+               ms_net=round((p["t_features"] + p["t_network"]) * 1e3), ms_load=round(t_load * 1e3),
+               n_buildings=len(sc.buildings), info={k: v for k, v in m.info.items() if k != "evaluation"},
+               eval=m.info.get("evaluation", {}))
+
+    def grid(z, nd=1):
+        return [[None if not np.isfinite(v) else round(float(v), nd) for v in row] for row in z]
+    g_nn = np.where(p["no_path"], np.nan, p["gain_db"])
+    out["g_nn"] = grid(g_nn)
+    out["p_path"] = grid(p["p_path"], 2)
+    out["polys"] = [[_f(bd.footprint[:, 0], 1) + [round(float(bd.footprint[0, 0]), 1)],
+                     _f(bd.footprint[:, 1], 1) + [round(float(bd.footprint[0, 1]), 1)]] for bd in sc.buildings]
+    if compare:
+        t1 = time.time()
+        _, g_rt = R.traced_excess(sc, tx, p["x"], p["y"], m.fc)
+        out["ms_rt"] = round((time.time() - t1) * 1e3)
+        out["g_rt"] = grid(g_rt)
+        ok = np.isfinite(g_rt)
+        los = p["features"][..., 2] > 0.5
+        e = p["gain_db"] - g_rt
+        out["err"] = grid(np.where(ok, e, np.nan))
+        for nm, k in (("all", ok), ("los", ok & los), ("nlos", ok & ~los)):
+            out["rmse_" + nm] = round(float(np.sqrt(np.mean(e[k] ** 2))), 1) if k.any() else None
+            out["med_" + nm] = round(float(np.median(np.abs(e[k]))), 1) if k.any() else None
+        outdoor = np.isfinite(p["gain_db"])
+        nop = ~ok & outdoor
+        out["nopath_share"] = round(float(nop.sum() / max(outdoor.sum(), 1)), 3)
+        out["nopath_found"] = round(float(p["no_path"][nop].mean()), 2) if nop.any() else None
+        d = np.hypot(*(np.meshgrid(p["x"], p["y"]) - tx[:2, None, None]))
+        sel = ok & (np.arange(ok.size).reshape(ok.shape) % 3 == 0)
+        out["scatter"] = dict(d=_f(d[sel], 1), rt=_f(g_rt[sel], 1), nn=_f(p["gain_db"][sel], 1),
+                              los=[bool(v) for v in los[sel]])
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
+
+
 def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compare=True, seed=1):
     """2.4 ray-tracing engine: the same city traced with the 2.3 brute-force tests and
     the 2.4 BVH engine (same paths, timing), then all sites in one trace_many call

@@ -70,4 +70,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.16.0"
+__version__ = "2.18.0"

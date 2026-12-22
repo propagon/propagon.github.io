@@ -306,6 +306,30 @@ runner('gc-run', async () => {
   lineChart($('gc-c4'), { xLabel: 'Distance (m)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, series: [{ name: 'LOS samples', x: L.LOS.d, y: L.LOS.loss, scatter: true }, { name: 'NLOS samples', x: L.NLOS.d, y: L.NLOS.loss, scatter: true, color: '#e76624' }, { name: 'LOS path loss (38.901)', x: L.LOS.dl, y: L.LOS.pl, color: '#5fd3a5' }, { name: 'NLOS path loss (38.901)', x: L.NLOS.dl, y: L.NLOS.pl, dash: true, color: '#ffffff' }] });
 });
 
+runner('nm-run', async () => {
+  const cmp = $('nm-cmp').value === '1';
+  const r = await pgCall('neural_map', { city_seed: num('nm-city'), layout: $('nm-lay').value, tx_kind: $('nm-tx').value, compare: cmp, seed: num('nm-seed') });
+  const k = [[r.ms_net + ' ms', 'network, 64 x 64 map']];
+  if (cmp) k.push([r.ms_rt + ' ms', 'ray tracer, same map'], [r.rmse_los + ' dB', 'RMSE, line of sight'], [r.med_nlos + ' dB', 'median error, NLOS'], [r.rmse_nlos + ' dB', 'RMSE, NLOS'], [Math.round(100 * r.nopath_share) + ' %', 'cells with no traced path'], [r.nopath_found === null ? 'none' : Math.round(100 * r.nopath_found) + ' %', 'of those flagged by the network']);
+  k.push([r.n_buildings, 'buildings'], ['v' + r.version, 'Propagon']);
+  kpi('nm-kpi', k);
+  const pts = { x: [r.tx[0]], y: [r.tx[1]], name: 'transmitter' };
+  const hm = (id, z, unit, extra) => heatmap($(id), Object.assign({ z, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit, polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 380 }, extra || {}));
+  const mx = Math.max(...[].concat(...r.g_nn).filter(v => v !== null), ...(cmp ? [].concat(...r.g_rt).filter(v => v !== null) : []));
+  const scale = { hi: Math.ceil(mx), lo: -150 };
+  hm('nm-c1', r.g_nn, 'dB', scale);
+  if (!cmp) { ['nm-c2', 'nm-c3', 'nm-c4'].forEach(id => { $(id).innerHTML = '<p style="color:var(--mute)">Turn on "compare with the ray tracer" to trace the same map.</p>'; }); return; }
+  hm('nm-c2', r.g_rt, 'dB', scale);
+  hm('nm-c3', r.err, 'dB', { nullLabel: 'inside a building or no traced path', hi: 30, lo: -30 });
+  const S = r.scatter, L = i => S.los[i], N = i => !S.los[i];
+  const sub = (a, f) => a.filter((_, i) => f(i));
+  lineChart($('nm-c4'), { xLabel: 'Distance from the transmitter (m)', yLabel: 'Path gain (dB)', unit: 'dB', series: [
+    { name: 'ray tracer, NLOS', x: sub(S.d, N), y: sub(S.rt, N), scatter: true, color: '#e76624' },
+    { name: 'network, NLOS', x: sub(S.d, N), y: sub(S.nn, N), scatter: true, color: '#ffffff' },
+    { name: 'ray tracer, LOS', x: sub(S.d, L), y: sub(S.rt, L), scatter: true, color: '#5fd3a5' },
+    { name: 'network, LOS', x: sub(S.d, L), y: sub(S.nn, L), scatter: true, color: '#9fc5ff' }] });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
