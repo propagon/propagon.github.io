@@ -14,6 +14,7 @@ import struct
 from collections import deque
 from dataclasses import dataclass, replace
 
+from .aqm import QueueConfig
 from .mac import LCID, LogicalChannel, UeMac, UeMacConfig, decode_bsr, decode_mac_pdu, encode_mac_pdu, prioritize
 from .pdcp import PdcpConfig, PdcpEntity, Security
 from .rlc import RlcConfig, RlcTM, make_rlc
@@ -87,7 +88,7 @@ def radio_bearers(bearers, flow_bearer=None, sdap: bool = True) -> list[RadioBea
         tuple(f + 1 for f, k in enumerate(fb) if k == i), sdap=sdap, ciphered=False) for i, b in enumerate(bearers)]
 
 
-def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, **rlc_kw) -> BearerConfig:
+def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, queue: QueueConfig | None = None, **rlc_kw) -> BearerConfig:
     """Radio bearer for a 5QI (Propagon's own rules).
 
     Acknowledged mode (18-bit SN) when the 5QI asks for an error rate of
@@ -97,8 +98,9 @@ def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, **rlc_kw) -> BearerConfi
     outlast it, and the other timers follow: t-Reassembly 2x, t-StatusProhibit
     1x, t-PollRetransmit 4x, t-Reordering 2x (UM) or 30x (AM: a packet
     that RLC still repeats when it expires would be thrown away). GBR flows
-    get an infinite prioritised bit rate, the others 8 kbyte/s. ``rlc_kw``
-    replaces RLC parameters."""
+    get an infinite prioritised bit rate, the others 8 kbyte/s. ``queue``:
+    limit and management of the queue at the transmitting end, by default it
+    takes everything; ``rlc_kw`` replaces RLC parameters."""
     q = qi if isinstance(qi, FiveQI) else five_qi(qi)
     if q.per <= 1.01e-6 and q.pdb_s >= 0.05:
         rlc = RlcConfig("AM", 18, t_reassembly=2 * harq_s, t_poll_retransmit=4 * harq_s, t_status_prohibit=harq_s,
@@ -107,6 +109,7 @@ def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, **rlc_kw) -> BearerConfi
     else:
         rlc = RlcConfig("UM", 12, t_reassembly=2 * harq_s)
         pdcp = PdcpConfig(12, discard_timer=q.pdb_s, t_reordering=2 * harq_s)
+    pdcp.queue = queue
     return BearerConfig(q, replace(rlc, **rlc_kw), pdcp, pbr=math.inf if q.gbr else 8000.0)
 
 
@@ -202,7 +205,8 @@ class UserStack:
         self.pdcp[end][b.lcid], self.rlc[end][b.lcid] = p, r
         self.channels[end].append(LogicalChannel(b.lcid, r, b.group, b.priority, b.pbr, b.bsd))
         if b.kind == "DRB":
-            p.on_discard = self._discarded
+            head = int(b.sdap)
+            p.on_discard = lambda sdu, now: self._discarded(sdu[head:], now)
             s = self.sdap[end]
             s.mapping.update({q: b.lcid for q in b.flows})
             if b.sdap:

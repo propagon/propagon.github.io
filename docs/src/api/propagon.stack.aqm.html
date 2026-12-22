@@ -1,0 +1,37 @@
+<p class="crumb-mod"><code>from propagon.stack import aqm</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/aqm.py">propagon/stack/aqm.py</a></p>
+<p>Queues of the radio bearers.</p>
+<p>The base station's queue is where the packets of a download wait for the radio. Without a limit it takes everything a sender offers, and every other packet of the bearer waits behind it. <a href="#QueueConfig"><code>QueueConfig</code></a> gives a bearer a limit and an active queue management:</p>
+<ul><li><code>"codel"</code>: CoDel (RFC 8289) drops packets from the head of the queue when they have waited too long for too long;</li><li><code>"l4s"</code>: packets of senders that understand it are marked instead, the more the longer the queue is (RFC 9332 Section 4, native L4S marking; TS 38.300 Clause 16.16 for the base station).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#QueueConfig"><code>QueueConfig</code></a></td><td>class · The queue of a bearer at its transmitting end. limit: bytes that may wait, more are dropped; aqm: None, "codel" or "l4s".</td></tr>
+<tr><td><a href="#BearerQueue"><code>BearerQueue</code></a></td><td>class · The state of a QueueConfig; the PDCP entity asks it about every packet. header: bytes in front of the IP header (SDAP).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="QueueConfig" class="api-h"><span class="k">class</span>QueueConfig</h2>
+<div class="api-sig"><b>QueueConfig</b>(
+    limit: float = math.inf,
+    aqm: str | None = None,
+    target: float = 0.005,
+    interval: float = 0.1,
+    ramp: tuple = (0.005, 0.015)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/aqm.py#L27">source</a></p>
+<p>The queue of a bearer at its transmitting end. <code>limit</code>: bytes that may wait, more are dropped; <code>aqm</code>: None, <code>"codel"</code> or <code>"l4s"</code>.</p>
+<p>CoDel: a packet may wait <code>target</code> seconds; when all packets of an <code>interval</code> (s) have waited longer it drops one, then more and more often. Packets that allow marks (ECN) are marked instead. L4S: packets of senders that ask for it are marked with a probability that rises from 0 to 1 between the two waiting times <code>ramp</code> (s); the others are treated as in CoDel.</p>
+</div>
+<div class="api-obj">
+<h2 id="BearerQueue" class="api-h"><span class="k">class</span>BearerQueue</h2>
+<div class="api-sig"><b>BearerQueue</b>(config: QueueConfig, header: int = 0, seed: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/aqm.py#L48">source</a></p>
+<p>The state of a <a href="#QueueConfig"><code>QueueConfig</code></a>; the PDCP entity asks it about every packet. <code>header</code>: bytes in front of the IP header (SDAP).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BearerQueue.admit">admit</h3>
+<div class="api-sig"><b>admit</b>(size: int, queued: int) -&gt; bool</div>
+<p>Is there room for a packet?</p>
+<h3 class="api-m" id="BearerQueue.judge">judge</h3>
+<div class="api-sig"><b>judge</b>(sdu: bytes, arrival: float, now: float, queued: int) -&gt; bytes | None</div>
+<p>A packet reaches the head of the queue: the packet, perhaps with a mark, or None to drop it.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (fd8cfe4) by <code>tools/build_api.py</code>.</p>

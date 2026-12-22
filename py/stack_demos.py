@@ -667,3 +667,130 @@ def moving(speed=90, offset=3.0, ttt=160, shadow=0.0, dedicated=True, seed=1):
                 zoom=[round(lo, 3), round(hi, 3)], moves=moves, events=ev, packets=late, lost=lost, total=total, worst_ms=round(worst, 1),
                 failures=[[round(a, 3), why] for a, _, why in r.failures()], ms=round(1e3 * (time.time() - t0)),
                 version=propagon.__version__)
+
+
+# ------------------------------------------------- web pages, downloads, video
+_PAGES = {"small": (10_000, [8_000] * 5), "usual": (30_000, [20_000] * 20), "heavy": (80_000, [40_000] * 60)}
+
+
+def _cell(apps, seconds, mbps, **kw):
+    """One cell (30 kHz, DDDSU) that carries ``mbps`` Mbit/s in the downlink
+    and half of it in the uplink; 10 % of the blocks fail at first."""
+    bits = mbps * 1e6 * 0.5e-3 / 17 / (53 / 70) * 1.11                # 17 groups, 53 of 70 symbols, 1.11 transmissions
+    return st.ProtocolBench(apps=apps, duration=seconds, dl_bits=bits, ul_bits=bits / 2, scheduler="qos", **kw).run()
+
+
+def _page(page, http, km, mbps, idle=False, twice=False, capture=False):
+    main, objects = _PAGES[page]
+    way = st.Internet(km)
+    seconds = 3.0 + 3 * 8 * (main + sum(objects)) / (mbps * 1e6) + 40 * (0.02 + 2 * way.delay)
+    app = st.WebPage(main=main, objects=objects, http=int(http), pages=2 if twice else 1, reading=0.3, start=0.5)
+    r = _cell([app], seconds, mbps, internet=way, control=st.ControlConfig() if idle else None, stack=dict(capture=capture))
+    return r, r.apps["web"]
+
+
+def webpage(page="usual", http=2, km=500, mbps=50, idle=False):
+    """One web page, object by object, and what would make it faster."""
+    t0 = time.time()
+    km, mbps, http = float(km), float(mbps), int(http)
+    r, w = _page(page, http, km, mbps, idle, capture=True)
+    ms = lambda v: None if v is None else round(1e3 * v, 1)           # noqa: E731
+    rows = [dict(name=x["object"], size=x["size"], **{k: ms(x[k]) for k in (
+        "wanted", "found", "open", "secure", "request", "first", "done")}) for x in w.rows]
+    log = [(t - w.start, p) for t, where, p in r.driver.gateway.log if where == "phone"]
+    phone = w.phone.address
+    down = [(t, len(p)) for t, p in log if st.read_packet(p).dst == phone]
+    t, size = np.array([x for x, _ in down]), np.cumsum([n for _, n in down])
+    grid = np.linspace(0, w.load_time, 160)
+    got = np.r_[0, size][np.searchsorted(t, grid, "right")] / 1e3
+    others = [("As set", w.load_time)]
+    for name, how in (("The server at the edge of the network", dict(km=0)), ("A cell ten times as fast", dict(mbps=10 * mbps)),
+                      ("HTTP/1.1, up to six connections" if http == 2 else "HTTP/2, one connection", dict(http=3 - http)),
+                      ("The next page of this site", dict(twice=True)), ("The phone was connected", dict(idle=False))):
+        if (name.startswith("The server") and km == 0) or (name.startswith("The phone") and not idle):
+            continue
+        q = _page(**{**dict(page=page, http=http, km=km, mbps=mbps, idle=idle), **how})[1]
+        others.append((name, q.loads[-1]))
+    trip = [x["open"] - x["found"] for x in w.rows if x["open"] is not None and x["found"] is not None]
+    return dict(rows=rows, load_ms=ms(w.load_time), mos=round(w.mos, 2), connections=len(w.sessions),
+                packets=[len(down), len(log) - len(down)], kbytes=round(float(size[-1]) / 1e3), trip_ms=ms(trip[0]) if trip else None,
+                kb=dict(t=_f(1e3 * grid, 1), y=_f(got, 1)), others=[dict(name=n, ms=ms(v)) for n, v in others],
+                parsing_ms=ms(w.parsing), ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+def sharing(beside="call", control="cubic", queue="none", bearer="same", mbps=20, km=500, seed=1):
+    """A call or a game, and a download that starts after two seconds in the
+    same cell."""
+    t0 = time.time()
+    begin, seconds, mbps, seed = 3.0, 10.0, float(mbps), int(seed)
+    b = {"none": None, "limit": st.QueueConfig(limit=int(mbps * 1e6 / 8 * 0.1)), "codel": st.QueueConfig(aqm="codel"),
+         "l4s": st.QueueConfig(aqm="l4s")}[queue]
+    b = st.bearer_for(9, queue=b)
+    own = {"call": 1, "game": 7}[beside] if bearer == "own" else b
+    app = (st.Call(qos=own, seed=seed) if beside == "call" else st.Game(qos=own, rate=0.3e6 * mbps, seed=seed))
+    r = _cell([app, st.Download(qos=b, start=begin, tcp=st.TcpConfig(control, trace=True))], seconds, mbps,
+              internet=st.Internet(float(km)), seed=seed)
+    a, d = r.apps[beside], r.apps["download"]
+    if beside == "call":
+        h = a.heard("DL")
+        sent, delay, late = h["sent"], h["arrived"] - h["sent"], h["late"] | np.isnan(h["arrived"])
+        play = h["planned"] - h["sent"]
+        ways = {k: a.quality("DL", *k) for k in ((0.0, begin), (begin, seconds))}
+        q = [dict(mos=round(x["mos"], 2), ms=round(1e3 * x["delay"]), bad=round(100 * (x["late"] + x["lost"]), 1)) for x in ways.values()]
+    else:
+        f = [x for x in a.frames if x[0] < seconds - 1.0]
+        sent = np.array([x[0] for x in f])
+        done = np.array([np.nan if x[2] is None else x[2] for x in f], float)
+        delay, late, play = done - sent, np.array([not x[3] for x in f]), None
+        ways = {k: a.quality(*k) for k in ((0.3, begin), (begin, seconds))}
+        q = [dict(mos=round(x["mos"], 2), ms=round(1e3 * (x["up"] + x["down"])), bad=round(100 * (1 - min(x["shown"] / 60, 1)), 1))
+             for x in ways.values()]
+    tr = d.sender.trace
+    t = np.array([x[0] for x in tr])
+    grid = np.linspace(begin, seconds, 240)
+    k = np.clip(np.searchsorted(t, grid, "right") - 1, 0, None)
+    flight = np.array([x[2] for x in tr], float)[k] * d.sender.mss / 1e3
+    least = d.sender.min_rtt
+    edges, rate = d.rate(0.25)
+    return dict(sent=_f(sent, 3), delay=_f(1e3 * delay, 1), late=[bool(x) for x in late],
+                play=None if play is None else _f(1e3 * play, 1), quality=q, begin=begin, seconds=seconds,
+                flight=dict(t=_f(grid, 3), y=_f(np.where(grid < t[0], np.nan, flight), 1)),
+                pipe=round(d.goodput(seconds - 4, seconds) / 8 * least / 1e3, 1), speed=dict(t=_f(edges, 3), y=_f(rate / 1e6, 2)),
+                mbps=round(d.goodput(begin + 1, seconds) / 1e6, 1), again=d.sender.stats["retransmissions"],
+                ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+_VIDEO = (0.4e6, 0.8e6, 1.5e6, 3e6, 5e6)
+
+
+def streaming(dip=60, lasts=15, ahead=15, segment=4, control="cubic", seed=1):
+    """A video on a phone that passes a place with poor signal: 10 MHz at
+    800 MHz, one cell."""
+    t0 = time.time()
+    dip, lasts, begin, fall = float(dip), float(lasts), 10.0, 3.0
+    seconds = begin + 2 * fall + lasts + 9.0
+    t = np.arange(round(100 * seconds)) / 100
+    level = -85.0 - dip * np.clip(np.minimum(t - begin, begin + 2 * fall + lasts - t) / fall, 0, 1)
+    cell = st.NrCell(pci=10, identity=0x100, fc=0.8e9, scs_khz=15, pattern="FDD", prbs=52)
+    r = st.DriveTest([cell], duration=seconds, traces=[st.RadioTrace(level[:, None])], seed=int(seed),
+                     apps=[st.Video(ahead=float(ahead), segment=float(segment), enough=float(segment), ladder=_VIDEO,
+                                    tcp=st.TcpConfig(control))], control=st.ControlConfig(inactivity=math.inf)).run()
+    v = r.apps["video"]
+    grid = np.linspace(0, seconds, 300)
+    # what is on the screen: (from, to, quality), the stops between them
+    shown, at, left = [], 0, float(segment)
+    for a, b in v.plays:
+        now, b = a, min(b, seconds)
+        while now < b - 1e-9 and at < len(v.segments):
+            n = min(left, b - now)
+            shown.append([round(now, 2), round(now + n, 2), _VIDEO.index(v.segments[at]["rate"])])
+            now, left = now + n, left - n
+            if left < 1e-9:
+                at, left = at + 1, float(segment)
+    return dict(loads=[[round(s["asked"], 2), round(s["done"], 2), _VIDEO.index(s["rate"]), round(s["speed"] / 1e6, 1)] for s in v.segments],
+                shown=shown, stalls=[[round(a, 2), round(a + n, 2)] for a, n in v.stalls], startup=None if v.startup is None else round(v.startup, 2),
+                stalled=round(sum(n for _, n in v.stalls), 1), rate=round(v.average_rate / 1e6, 2), switches=v.switches,
+                ladder=[x / 1e6 for x in _VIDEO], seconds=seconds, level=dict(t=_f(t[::10], 1), y=_f(level[::10], 1)),
+                store=dict(t=_f(grid, 2), y=_f(np.maximum(v.buffer(grid), 0), 2)), moves=len(r.moves()),
+                again=sum(s.server.stats["retransmissions"] for s in v.sessions.values() if s.server is not None),
+                ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)

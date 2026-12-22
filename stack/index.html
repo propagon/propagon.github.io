@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon</title>
-<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, trade sleep against delay and hand a call over to the next cell, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, hand a call over to the next cell, open a web page over TCP and share the cell with a download, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -71,6 +71,12 @@
 .phz .pb{order:3;flex:0 0 auto}
 .phz::after{content:"";flex:1 0 0;order:4}
 }
+.cmp{margin:16px 0;color:var(--mute);font-size:15px}
+.cmp .n{display:flex;justify-content:space-between;gap:12px}
+.cmp .v{font:13px/22px "JetBrains Mono",monospace;white-space:nowrap}
+.cmp .b{height:12px;margin-top:5px;background:#338ced;border-radius:0 4px 4px 0;min-width:2px}
+.cmp.on,.cmp.on .v{color:#f2f4f7}
+.cmp.on .b{background:#c9ced6}
 </style>
 </head>
 <body>
@@ -88,9 +94,9 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Phase 6 · v4.1 to v4.2</span>
+  <span class="cap">Phase 6 · v4.1 to v4.3</span>
   <h1 style="margin-top:12px">Network stack</h1>
-  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard. It ships inside the <code>propagon</code> package as <code>propagon.stack</code>. The demos below run the real Python package in your browser.</p>
+  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. It ships inside the <code>propagon</code> package as <code>propagon.stack</code>. The demos below run the real Python package in your browser.</p>
 
   <h2 style="margin-top:56px" id="status">Phase 6 · full network stack</h2>
   <div class="status" style="overflow-x:auto;margin-top:16px"><table>
@@ -98,7 +104,7 @@
     <tbody>
       <tr><td><a href="../docs/stack/" style="text-decoration:underline">Layer 2</a></td><td><span class="pill done">Done · v4.1</span></td><td>SDAP, PDCP, RLC and MAC written from the 3GPP specifications: headers, segmentation, retransmissions, ciphering, buffer status reports, scheduling requests and priorities. They run over one cell with a simple radio or over a whole simulated network, in both directions. Checked with 3GPP's own test sequences, against the latency tables of TR 37.910 and with Wireshark as an independent decoder.</td></tr>
       <tr><td><a href="../docs/stack-connection/" style="text-decoration:underline">Connection control</a></td><td><span class="pill done">Done · v4.2</span></td><td>The RRC layer with all messages of TS 38.331 in the bits of the air interface: system information, paging, random access, connection setup, security, release and suspension, handover, lost links and sleep cycles (DRX) with the battery they save. Phones start without a connection, in one cell or on their way through a network. Compared with the numbers of four 3GPP reports, 19 conformance test cases, an independent ASN.1 encoder and Wireshark.</td></tr>
-      <tr><td>Internet and applications</td><td><span class="pill plan">Planned · v4.3</span></td><td>TCP with modern congestion control, UDP, web, video, XR and voice applications, and the delay of the core network.</td></tr>
+      <tr><td><a href="../docs/stack-internet/" style="text-decoration:underline">Internet and applications</a></td><td><span class="pill done">Done · v4.3</span></td><td>Web pages, video, calls, games and downloads on the phones, packet by packet over IP, UDP and TCP (CUBIC, BBR, Reno, L4S), with queues at the base station that can be kept short and the way through the core network and the internet to a server. Calls, web pages and games get the scores of ITU-T. Compared with the Linux kernel, which also talks to Propagon's TCP, with the tables of RFC 8312, the delay series of TS 26.114 and Wireshark.</td></tr>
       <tr><td>O-RAN</td><td><span class="pill plan">Planned · v4.4</span></td><td>The E2 interface, so that xApps can watch and steer the simulated network.</td></tr>
       <tr><td>Edge, sidelink and dual connectivity</td><td><span class="pill plan">Planned · v4.5</span></td><td>Edge servers, direct links between devices, split bearers and packet duplication.</td></tr>
       <tr><td>Real-time emulation</td><td><span class="pill plan">Planned · v4.6</span></td><td>Real applications send their traffic through the simulated network, live.</td></tr>
@@ -112,6 +118,9 @@
     <a class="dl-card" href="../docs/stack-connection/"><span>Docs</span>Connecting a phone</a>
     <a class="dl-card" href="../docs/stack-sleep/"><span>Docs</span>Sleep and battery</a>
     <a class="dl-card" href="../docs/stack-handover/"><span>Docs</span>Handover and drive tests</a>
+    <a class="dl-card" href="../docs/stack-internet/"><span>Docs</span>Internet and applications</a>
+    <a class="dl-card" href="../docs/stack-tcp/"><span>Docs</span>TCP and queues</a>
+    <a class="dl-card" href="../docs/stack-quality/"><span>Docs</span>Quality for people</a>
     <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
   </div>
 
@@ -249,6 +258,63 @@
     </div>
     <div class="card" style="margin-top:28px"><h4>What was said</h4><div class="jny" id="hv-list"></div></div>
     <p style="color:var(--mute);margin-top:12px" id="hv-src"></p>
+  </section>
+
+  <section class="demo" id="web-demo" data-name="Open a web page" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.3 · Web</span><h2 style="margin-top:8px">Open a web page</h2>
+      <p>A click, and then a lot of waiting: the phone asks for the address, opens a connection, agrees on keys, asks for the page and then for everything in it. Every step is a round trip to the server, so it takes more than a fast cell to make a page fast. A run takes a few seconds.</p></div></div>
+    <div class="controls">
+      <label>Page<select id="wb-page"><option value="small">Small, 5 files, 50 kB</option><option value="usual" selected>Medium, 20 files, 430 kB</option><option value="heavy">Heavy, 60 files, 2.5 MB</option></select></label>
+      <label>Speed of the cell<select id="wb-mbps"><option value="5">5 Mbit/s</option><option value="20">20 Mbit/s</option><option value="50" selected>50 Mbit/s</option><option value="200">200 Mbit/s</option></select></label>
+      <label>Distance to the server<select id="wb-km"><option value="0">At the core network</option><option value="500" selected>500 km</option><option value="2000">2,000 km</option><option value="8000">8,000 km</option></select></label>
+      <label>Protocol<select id="wb-http"><option value="2" selected>HTTP/2</option><option value="1">HTTP/1.1</option></select></label>
+      <label>The phone is<select id="wb-from"><option value="on" selected>Connected to the network</option><option value="idle">Idle, no radio connection</option></select></label>
+      <button class="btn" type="button" id="wb-run">Run</button>
+    </div>
+    <div class="kpis" id="wb-kpi"></div>
+    <div class="card"><h4>File by file</h4><div id="wb-c1"></div></div>
+    <div class="grid2" style="margin-top:28px">
+      <div class="card"><h4>What reaches the phone</h4><div id="wb-c2"></div></div>
+      <div class="card"><h4>What would make it faster?</h4><div id="wb-c3"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="wb-src"></p>
+  </section>
+
+  <section class="demo" id="queue-demo" data-name="A call next to a download" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.3 · Queues</span><h2 style="margin-top:8px">A call next to a download</h2>
+      <p>After three seconds a download starts on the same phone. TCP sends faster than the radio until something stops it, the queue at the base station grows, and the packets of the call wait in it. A bearer of its own protects the call. So does a queue that is kept short, or a sender that does not fill it. A run takes 5 to 10 s.</p></div></div>
+    <div class="controls">
+      <label>Next to the download<select id="bb-app"><option value="call" selected>A call</option><option value="game">A game in the cloud</option></select></label>
+      <label>TCP of the download<select id="bb-cc"><option value="cubic" selected>CUBIC, the usual one</option><option value="reno">Reno</option><option value="bbr">BBR</option><option value="l4s">L4S</option></select></label>
+      <label>Queue at the base station<select id="bb-queue"><option value="none" selected>No limit</option><option value="limit">At most 100 ms of data</option><option value="codel">CoDel, 5 ms</option><option value="l4s">Marks for L4S</option></select></label>
+      <label>Bearers<select id="bb-own"><option value="same" selected>One for both</option><option value="own">One for each</option></select></label>
+      <label>Speed of the cell<select id="bb-mbps"><option value="5">5 Mbit/s</option><option value="10" selected>10 Mbit/s</option><option value="20">20 Mbit/s</option></select></label>
+      <label>Distance to the server<select id="bb-km"><option value="0">At the core network</option><option value="500" selected>500 km</option><option value="2000">2,000 km</option><option value="8000">8,000 km</option></select></label>
+      <label>Seed<input id="bb-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="bb-run">Run</button>
+    </div>
+    <div class="kpis" id="bb-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>How long the packets take</h4><div id="bb-c1"></div></div>
+      <div class="card"><h4>How much of the download is on the way</h4><div id="bb-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="bb-src"></p>
+  </section>
+
+  <section class="demo" id="video-demo" data-name="Video through a dead spot" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.3 · Video</span><h2 style="margin-top:8px">Video through a dead spot</h2>
+      <p>A phone plays a video while the train passes a tunnel. As long as there is video in store, nobody notices. How much should the phone load ahead, and what happens when the signal is only weak? Then the phone goes on with a lower quality. A run takes 5 to 30 s, the longest with a weak signal.</p></div></div>
+    <div class="controls">
+      <label>Signal in the dead spot<select id="vd-dip"><option value="20">A little less, by 20 dB</option><option value="38">Weak, by 38 dB</option><option value="60" selected>Gone, by 60 dB</option></select></label>
+      <label>It lasts<select id="vd-len"><option value="5">5 s</option><option value="15" selected>15 s</option><option value="25">25 s</option></select></label>
+      <label>Video in store<select id="vd-ahead"><option value="8">8 s</option><option value="15" selected>15 s</option><option value="30">30 s</option></select></label>
+      <label>Length of a piece<select id="vd-seg"><option value="2">2 s</option><option value="4" selected>4 s</option></select></label>
+      <label>Seed<input id="vd-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="vd-run">Run</button>
+    </div>
+    <div class="kpis" id="vd-kpi"></div>
+    <div class="card"><h4>From the signal to the screen</h4><div id="vd-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="vd-src"></p>
   </section>
 </div>
 </main>

@@ -1,0 +1,127 @@
+<p class="crumb-mod"><code>from propagon.stack import ip</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py">propagon/stack/ip.py</a></p>
+<p>IP packets as on the wire: IPv4 (RFC 791), UDP (RFC 768), TCP (RFC 9293) and the ICMP echo (RFC 792).</p>
+<p>Addresses are 32-bit integers inside the simulator; <a href="#ip_address"><code>ip_address</code></a> and <a href="#ip_text"><code>ip_text</code></a> convert them. Packets are <code>bytes</code>, with valid checksums, so that a capture can be read by any network tool.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#IpPacket"><code>IpPacket</code></a></td><td>class · The fields of a packet that read_packet has read. ecn: the ECN field; for TCP: seq, ack, flags, window as in the header and the options mss, scale, sack_ok, stamps and sack; for ICMP, sport holds type and code, seq the …</td></tr>
+<tr><td><a href="#ip_address"><code>ip_address</code></a></td><td>"198.18.0.1" as an integer.</td></tr>
+<tr><td><a href="#ip_text"><code>ip_text</code></a></td><td>An integer address in the usual form with four numbers.</td></tr>
+<tr><td><a href="#checksum"><code>checksum</code></a></td><td>The Internet checksum (RFC 1071): the ones' complement of the ones' complement sum of the 16-bit words of data and of start. The sum is the remainder of the whole number divided by 65535.</td></tr>
+<tr><td><a href="#ipv4_packet"><code>ipv4_packet</code></a></td><td>An IPv4 packet that must not be fragmented. ecn: the ECN field; dscp: the class of service.</td></tr>
+<tr><td><a href="#udp_packet"><code>udp_packet</code></a></td><td>An IPv4/UDP datagram; ip: arguments of ipv4_packet.</td></tr>
+<tr><td><a href="#icmp_echo"><code>icmp_echo</code></a></td><td>The packet that ping sends, or the answer to it.</td></tr>
+<tr><td><a href="#tcp_packet"><code>tcp_packet</code></a></td><td>An IPv4/TCP segment. window: the field in the header, not scaled. Options: mss (bytes), scale (window scale), sack_ok (SACK permitted), stamps = (TSval, TSecr), sack: blocks (first, after the last) of sequence numbers.</td></tr>
+<tr><td><a href="#read_packet"><code>read_packet</code></a></td><td>The fields of an IPv4 packet with UDP, TCP or ICMP in it. With check the checksums are verified (valid). Raises ValueError for anything else.</td></tr>
+<tr><td><a href="#mark_congestion"><code>mark_congestion</code></a></td><td>The packet with the codepoint "congestion experienced" in its ECN field, as a router sets it instead of dropping the packet.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="IpPacket" class="api-h"><span class="k">class</span>IpPacket</h2>
+<div class="api-sig"><b>IpPacket</b>(
+    src: int,
+    dst: int,
+    protocol: int,
+    ecn: int,
+    sport: int = 0,
+    dport: int = 0,
+    payload: bytes = b'',
+    seq: int = 0,
+    ack: int = 0,
+    flags: int = 0,
+    window: int = 0,
+    mss: int | None = None,
+    scale: int | None = None,
+    sack_ok: bool = False,
+    stamps: tuple | None = None,
+    sack: tuple = (),
+    valid: bool = True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L106">source</a></p>
+<p>The fields of a packet that <a href="#read_packet"><code>read_packet</code></a> has read. <code>ecn</code>: the ECN field; for TCP: <code>seq</code>, <code>ack</code>, <code>flags</code>, <code>window</code> as in the header and the options <code>mss</code>, <code>scale</code>, <code>sack_ok</code>, <code>stamps</code> and <code>sack</code>; for ICMP, <code>sport</code> holds type and code, <code>seq</code> the number of the echo and <code>dport</code> its identifier.</p>
+</div>
+<div class="api-obj">
+<h2 id="ip_address" class="api-h"><span class="k">def</span>ip_address</h2>
+<div class="api-sig"><b>ip_address</b>(text: str | int) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L26">source</a></p>
+<p><code>"198.18.0.1"</code> as an integer.</p>
+</div>
+<div class="api-obj">
+<h2 id="ip_text" class="api-h"><span class="k">def</span>ip_text</h2>
+<div class="api-sig"><b>ip_text</b>(address: int) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L36">source</a></p>
+<p>An integer address in the usual form with four numbers.</p>
+</div>
+<div class="api-obj">
+<h2 id="checksum" class="api-h"><span class="k">def</span>checksum</h2>
+<div class="api-sig"><b>checksum</b>(data: bytes, start: int = 0) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L41">source</a></p>
+<p>The Internet checksum (RFC 1071): the ones' complement of the ones' complement sum of the 16-bit words of <code>data</code> and of <code>start</code>. The sum is the remainder of the whole number divided by 65535.</p>
+</div>
+<div class="api-obj">
+<h2 id="ipv4_packet" class="api-h"><span class="k">def</span>ipv4_packet</h2>
+<div class="api-sig"><b>ipv4_packet</b>(
+    src: int,
+    dst: int,
+    protocol: int,
+    payload: bytes,
+    ident: int = 0,
+    ecn: int = 0,
+    dscp: int = 0,
+    ttl: int = 64
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L49">source</a></p>
+<p>An IPv4 packet that must not be fragmented. <code>ecn</code>: the ECN field; <code>dscp</code>: the class of service.</p>
+</div>
+<div class="api-obj">
+<h2 id="udp_packet" class="api-h"><span class="k">def</span>udp_packet</h2>
+<div class="api-sig"><b>udp_packet</b>(src: int, sport: int, dst: int, dport: int, payload: bytes, **ip) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L61">source</a></p>
+<p>An IPv4/UDP datagram; <code>ip</code>: arguments of <a href="#ipv4_packet"><code>ipv4_packet</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="icmp_echo" class="api-h"><span class="k">def</span>icmp_echo</h2>
+<div class="api-sig"><b>icmp_echo</b>(
+    src: int,
+    dst: int,
+    ident: int,
+    number: int,
+    payload: bytes = bytes(56),
+    reply: bool = False
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L68">source</a></p>
+<p>The packet that <code>ping</code> sends, or the answer to it.</p>
+</div>
+<div class="api-obj">
+<h2 id="tcp_packet" class="api-h"><span class="k">def</span>tcp_packet</h2>
+<div class="api-sig"><b>tcp_packet</b>(
+    src: int,
+    sport: int,
+    dst: int,
+    dport: int,
+    seq: int,
+    ack: int,
+    flags: int,
+    window: int,
+    payload: bytes = b'',
+    mss: int | None = None,
+    scale: int | None = None,
+    sack_ok: bool = False,
+    stamps: tuple | None = None,
+    sack=(),
+    **ip
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L75">source</a></p>
+<p>An IPv4/TCP segment. <code>window</code>: the field in the header, not scaled. Options: <code>mss</code> (bytes), <code>scale</code> (window scale), <code>sack_ok</code> (SACK permitted), <code>stamps</code> = (TSval, TSecr), <code>sack</code>: blocks (first, after the last) of sequence numbers. <code>ip</code>: arguments of <a href="#ipv4_packet"><code>ipv4_packet</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_packet" class="api-h"><span class="k">def</span>read_packet</h2>
+<div class="api-sig"><b>read_packet</b>(packet: bytes, check: bool = False) -&gt; IpPacket</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L131">source</a></p>
+<p>The fields of an IPv4 packet with UDP, TCP or ICMP in it. With <code>check</code> the checksums are verified (<code>valid</code>). Raises <code>ValueError</code> for anything else.</p>
+</div>
+<div class="api-obj">
+<h2 id="mark_congestion" class="api-h"><span class="k">def</span>mark_congestion</h2>
+<div class="api-sig"><b>mark_congestion</b>(packet: bytes) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/ip.py#L192">source</a></p>
+<p>The packet with the codepoint "congestion experienced" in its ECN field, as a router sets it instead of dropping the packet.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (fd8cfe4) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,73 @@
+<p class="crumb-mod"><code>from propagon.stack import tcp</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/tcp.py">propagon/stack/tcp.py</a></p>
+<p>TCP (RFC 9293), one end of a connection, segment by segment.</p>
+<p><a href="#TcpEndpoint"><code>TcpEndpoint</code></a> exchanges real IPv4/TCP packets with its peer: another endpoint in the simulation, or a real one (<code>tools/check_linux_tcp.py</code> lets it talk to the Linux kernel). It has what the stacks of today's phones and servers have:</p>
+<ul><li>options: maximum segment size, window scale and time stamps (RFC 7323), selective acknowledgements (RFC 2018) with duplicate reports (RFC 2883);</li><li>loss detection by time and tail loss probes (RACK-TLP, RFC 8985), the retransmission timer of RFC 6298, proportional rate reduction (RFC 6937);</li><li>undoing a reduction that was a mistake, because the packets were only late (the time stamps or the duplicate reports tell, as in RFC 3522 and RFC 3708);</li><li>pacing, delivery rate measurements, and congestion marks: classic (RFC 3168) or for every packet (RFC 8257);</li><li>the congestion control of <a href="{{docs}}api/propagon.stack.congestion/"><code>propagon.stack.congestion</code></a>.</li></ul>
+<p>Not implemented: urgent data, keep-alive, fast open, authentication, simultaneous open, and the accurate ECN feedback of RFC 9768.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TcpConfig"><code>TcpConfig</code></a></td><td>class · Settings of a connection end; the defaults are those of Linux.</td></tr>
+<tr><td><a href="#TcpEndpoint"><code>TcpEndpoint</code></a></td><td>class · One end of a TCP connection.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TcpConfig" class="api-h"><span class="k">class</span>TcpConfig</h2>
+<div class="api-sig"><b>TcpConfig</b>(
+    congestion: object = 'cubic',
+    options: dict = dict(),
+    mss: int = 1460,
+    receive_buffer: int = 6 &lt;&lt; 20,
+    initial_window: int = 10,
+    min_rto: float = 0.2,
+    max_rto: float = 120.0,
+    first_rto: float = 1.0,
+    ack_every: int = 2,
+    ack_delay: float = 0.04,
+    quick_acks: int = 16,
+    ecn: bool = False,
+    trace: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/tcp.py#L40">source</a></p>
+<p>Settings of a connection end; the defaults are those of Linux.</p>
+<p><code>congestion</code>: name, class or factory of the congestion control and <code>options</code> its arguments; <code>mss</code>: largest segment this end wants to receive, headers not counted (bytes); <code>receive_buffer</code> (bytes); <code>initial_window</code>: segments (RFC 6928); <code>min_rto</code>: the variance term of the retransmission timeout is at least this (s), <code>max_rto</code>: its largest value; <code>first_rto</code>: before the first measurement; <code>ack_every</code>: segments per acknowledgement, which waits at most <code>ack_delay</code> (s); the first <code>quick_acks</code> segments are acknowledged at once; <code>ecn</code>: offer explicit congestion notification even if the congestion control does not ask for it; <code>trace</code>: keep the history of the window.</p>
+</div>
+<div class="api-obj">
+<h2 id="TcpEndpoint" class="api-h"><span class="k">class</span>TcpEndpoint</h2>
+<div class="api-sig"><b>TcpEndpoint</b>(
+    clock,
+    output,
+    local: tuple,
+    remote: tuple,
+    config: TcpConfig | None = None,
+    on_open=None,
+    on_data=None,
+    on_close=None,
+    number: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/tcp.py#L116">source</a></p>
+<p>One end of a TCP connection.</p>
+<p><code>clock</code>: has the time <code>now</code> (s) and <code>at(time, action)</code>; <code>output</code>: called with every packet to send; <code>local</code> and <code>remote</code>: (address, port), the address as text or as a number. <code>on_open()</code>, <code>on_data(bytes)</code> and <code>on_close()</code> tell the application that the connection is open, that data arrived in order, and that the peer has closed its direction. <code>number</code>: initial sequence number.</p>
+<p>The application calls <code>connect</code> or <code>listen</code>, <code>write</code> and <code>close</code>; the network calls <code>receive</code>. <code>stats</code> counts what happened; <code>srtt</code>, <code>min_rtt</code>, <code>cc.cwnd</code> and <code>delivered</code> can be read at any time.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TcpEndpoint.listen">listen</h3>
+<div class="api-sig"><b>listen</b>()</div>
+<p>Wait for a connection request.</p>
+<h3 class="api-m" id="TcpEndpoint.connect">connect</h3>
+<div class="api-sig"><b>connect</b>()</div>
+<p>Ask the peer for a connection.</p>
+<h3 class="api-m" id="TcpEndpoint.write">write</h3>
+<div class="api-sig"><b>write</b>(*data)</div>
+<p>Send <code>data</code>: bytes, or a number of bytes that are zero. Several pieces follow each other without a gap.</p>
+<h3 class="api-m" id="TcpEndpoint.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>No more data after what was written. A connection that is not open yet is given up (RFC 9293 Section 3.10.4).</p>
+<h3 class="api-m" id="TcpEndpoint.unsent"><span class="k">property</span>unsent</h3>
+<p>Bytes that were written and not sent yet.</p>
+<h3 class="api-m" id="TcpEndpoint.acknowledged"><span class="k">property</span>acknowledged</h3>
+<p>Bytes of the application that the peer has confirmed.</p>
+<h3 class="api-m" id="TcpEndpoint.in_flight"><span class="k">property</span>in_flight</h3>
+<p>Segments on the way.</p>
+<h3 class="api-m" id="TcpEndpoint.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(p: IpPacket)</div>
+<p>A packet for this connection has arrived.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (fd8cfe4) by <code>tools/build_api.py</code>.</p>

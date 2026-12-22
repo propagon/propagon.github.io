@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Quality for people · Propagon docs</title>
+<meta name="description" content="Scores from 1 to 5 for calls, web pages and games after ITU-T, playout buffers, and what a download does to a call (4.3). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Quality for people</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/" aria-current="page">Quality for people</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Quality for people</h1> <span class="added">Added in v4.3</span>
+<p class="lead-s">Megabits and milliseconds say little about what people hear and see. The models of ITU-T turn them into a mean opinion score from 1 (bad) to 5 (excellent). Propagon applies them to what the simulated applications really received.</p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon.stack import (JitterBuffer, call_quality, gaming_quality,
+                            web_quality)
+
+call_quality(delay=0.150)["mos"]               # 150 ms, nothing lost
+call_quality(0.150, loss=0.02)["mos"]          # 2 % of the speech lost
+call_quality(0.150, codec="AMR 12.2", scale="FB")["mos"]
+web_quality(1.0)                               # a page after one second
+gaming_quality(20e6, delay=0.050)["mos"]       # 20 Mbit/s, 50 ms
+
+# playout buffer: when is each packet played, and which come too late?
+sent = 0.02 * np.arange(500)
+arrived = sent + np.random.default_rng(1).gamma(4.0, 0.01, 500)
+planned = JitterBuffer().play(sent, arrived)
+np.mean(arrived &gt; planned), np.mean(planned - arrived)</code></pre>
+<p>In a simulation the applications do this themselves: <code>r.apps["call"].quality("DL")</code>, <code>r.apps["web"].mos</code>, <code>r.apps["game"].quality()</code>.</p>
+<h2 id="models">The models</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Function</th><th>Model</th><th>Needs</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>call_quality</code></span></td><td>E-model: ITU-T G.107 (narrowband), G.107.1 (wideband), G.107.2 (full band), with the codec values of G.113</td><td>Delay from mouth to ear, lost speech, codec (AMR, AMR-WB, EVS)</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>web_quality</code></span></td><td>ITU-T G.1030</td><td>Time until the page is there, and the longest time that users expect (6 s)</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>gaming_quality</code></span></td><td>ITU-T G.1072</td><td>Bit rate of the video, round trip, pictures that were shown</td></tr>
+</tbody></table></div>
+<h2 id="neighbour">A call and a game next to a download</h2>
+<p>A phone in a cell with 30 Mbit/s makes a call and plays a game with 10 Mbit/s, and then it also loads a file over TCP with CUBIC (with L4S in the last row):</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Case</th><th>Call, mouth to ear</th><th>Speech too late</th><th>Score of the call</th><th>Game, round trip</th><th>Score of the game</th></tr></thead><tbody>
+  <tr><td>Alone</td><td><span style="white-space:nowrap">68 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">31 ms</span></td><td>3.8</td></tr>
+  <tr><td>Download on a bearer of its own</td><td><span style="white-space:nowrap">68 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">28 ms</span></td><td>3.8</td></tr>
+  <tr><td>All on one bearer</td><td><span style="white-space:nowrap">295 ms</span></td><td><span style="white-space:nowrap">12.3 %</span></td><td>1.8</td><td><span style="white-space:nowrap">353 ms</span></td><td>1.6</td></tr>
+  <tr><td>One bearer, queue kept short by CoDel</td><td><span style="white-space:nowrap">93 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">35 ms</span></td><td>3.6</td></tr>
+  <tr><td>One bearer, L4S</td><td><span style="white-space:nowrap">78 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">32 ms</span></td><td>3.8</td></tr>
+</tbody></table></div>
+<p>In one queue with a download the call becomes useless. A bearer of its own solves this, if the network knows that the call is urgent. A <a href="../stack-tcp/#queue">short queue</a> solves it without that knowledge. The <a href="../../stack/#queue-demo">demo</a> shows packet by packet why.</p>
+<h2 id="distance">How far away may the server be?</h2>
+<p>A call and a game with 20 Mbit/s in a cell with 60 Mbit/s:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Server</th><th>Call, mouth to ear</th><th>Score of the call</th><th>Game, round trip</th><th>Score of the game</th></tr></thead><tbody>
+  <tr><td>At the core network</td><td><span style="white-space:nowrap">66 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">23 ms</span></td><td>4.1</td></tr>
+  <tr><td>500 km</td><td><span style="white-space:nowrap">69 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">31 ms</span></td><td>4.1</td></tr>
+  <tr><td>2,000 km</td><td><span style="white-space:nowrap">79 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">48 ms</span></td><td>4.0</td></tr>
+  <tr><td>5,000 km</td><td><span style="white-space:nowrap">97 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">86 ms</span></td><td>3.8</td></tr>
+  <tr><td>10,000 km</td><td><span style="white-space:nowrap">129 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">148 ms</span></td><td>3.2</td></tr>
+  <tr><td>15,000 km</td><td><span style="white-space:nowrap">159 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">210 ms</span></td><td>2.7</td></tr>
+</tbody></table></div>
+<p>A call has room for the other side of the Earth. The score of a game falls with the distance and has lost almost a point at 10,000 km.</p>
+<h2 id="calls">Calls and their playout buffer</h2>
+<p>Packets of a call arrive at uneven times, so the phone keeps each one for a moment before it plays it. Too short, and speech is lost; too long, and the two talk at the same time. <code>JitterBuffer</code> follows the delays of the last 250 packets, so that 0.5 % of them would have come too late, with a margin of 4 ms.</p>
+<p>TS 26.114 says what such a buffer must achieve on six recorded delay series: lose less than 1 % of the packets, and keep 90 % of them at most 60 ms longer than a reference that knows the future. Propagon's buffer meets both on all six:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Delay series</th><th>Lost by the buffer</th><th>Within the limit</th><th>Mean time in the buffer</th><th>Reference</th></tr></thead><tbody>
+  <tr><td>1</td><td>0.08 %</td><td>100 %</td><td>23.5 ms</td><td>27.6 ms</td></tr>
+  <tr><td>2</td><td>0.69 %</td><td>100 %</td><td>47.3 ms</td><td>55.8 ms</td></tr>
+  <tr><td>3</td><td>0.40 %</td><td>100 %</td><td>35.6 ms</td><td>40.2 ms</td></tr>
+  <tr><td>4</td><td>0.84 %</td><td>100 %</td><td>55.3 ms</td><td>64.0 ms</td></tr>
+  <tr><td>5</td><td>0.63 %</td><td>99.9 %</td><td>93.1 ms</td><td>97.8 ms</td></tr>
+  <tr><td>6</td><td>0.80 %</td><td>95.2 %</td><td>38.8 ms</td><td>48.0 ms</td></tr>
+</tbody></table></div>
+<h2 id="web">Web pages</h2>
+<p>G.1030 works out one example by hand: 26 ms for the name, 73 ms round trip, 1 Mbit over a link of 3 Mbit/s. The Recommendation gets 0.553 s, the simulation of the same page 0.565 s. With the 6 s that users expect at most, a page after half a second gets 4.2, after one second 3.3 and after two seconds 2.4.</p>
+<h2 id="games">Games</h2>
+<p>The defaults of <code>gaming_quality</code> are the default mode of G.1072: a fast game with complex pictures, 1080p and 60 pictures per second. For other games set <code>complexity</code>, <code>frames</code> and <code>speed</code>. The Recommendation gives an error of about 0.5 points against tests with people.</p>
+<h2 id="video">Video</h2>
+<p>For streaming there is no score, on purpose: the standard model, ITU-T P.1203, comes with patent notices. <code>Video</code> reports the measures of TS 26.247 instead: time until the video starts, stalls, bit rates and their changes. They are the input of any such model.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Scores are averages over people and over the services of the experiments behind them. Use them to compare cases, not to promise a value.</li>
+<li>G.1072 was made for video with H.264 up to 1080p. G.1030 is about a page that people wait for.</li>
+<li>The E-model knows many more impairments, such as echo and noise. All of them keep their default values here.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#queue-demo">A call next to a download</a>, <a href="../../stack/#web-demo">Open a web page</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/62_internet_and_applications.py"><code>examples/62_internet_and_applications.py</code></a>, steps 5 and 6</li>
+<li>API reference: <a href="../api/propagon.stack.quality/"><code>propagon.stack.quality</code></a>, <a href="../api/propagon.stack.apps/"><code>propagon.stack.apps</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-quality.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-tcp/"><span>Previous</span>TCP and queues</a><a class="next" href="../stack-checks/"><span>Next</span>Checks and Wireshark</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#models">The models</a><a href="#neighbour">A call and a game next to a download</a><a href="#distance">How far away may the server be?</a><a href="#calls">Calls and their playout buffer</a><a href="#web">Web pages</a><a href="#games">Games</a><a href="#video">Video</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

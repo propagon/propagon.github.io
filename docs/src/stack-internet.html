@@ -1,0 +1,132 @@
+<p class="lead-s">The phones of <a href="../stack/">the network stack</a> can do what real phones do: open web pages, stream videos, make calls, play games in the cloud, load files. Every packet is a real IP packet that crosses the 5G protocols, the simulated radio, the core network and the internet to a server and back.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.stack import (Call, Download, Internet, ProtocolBench,
+                            Video, WebPage, write_ip_pcap)
+
+# a phone opens a web page, 2,000 km from the server
+page = WebPage(main=30_000, objects=[20_000] * 20)
+r = ProtocolBench(apps=[page], duration=3.0,
+                  internet=Internet(distance_km=2000),
+                  stack=dict(capture=True)).run()
+web = r.apps["web"]
+web.load_time, web.mos               # seconds; score from 1 to 5
+for x in web.rows[:3]:               # every file, step by step
+    print(x["object"], x["request"], x["first"], x["done"])
+write_ip_pcap("page.pcap", r.driver)           # for Wireshark
+
+# two phones: a call next to a download, and a video
+r = ProtocolBench(apps=[Call(), Download(), Video(user=1)], n_users=2,
+                  duration=5.0, scheduler="qos").run()
+r.apps["call"].quality("DL")         # delay, lost speech, score
+r.apps["download"].goodput()         # bit/s
+r.apps["video"].summary()            # start, stalls, bit rate</code></pre>
+<p>Applications work on <code>ProtocolBench</code>, in <a href="../stack-handover/"><code>DriveTest</code></a> with phones that move, and in the network simulation, side by side with traffic tables if you like. The results are in <code>r.apps</code>, by name or by kind.</p>
+<h2 id="apps">The applications</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Class</th><th>What it does</th><th>Results</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>WebPage</code></span></td><td>Looks up the name, opens a TCP connection with TLS 1.3, loads the page and the files in it with HTTP/2 or HTTP/1.1</td><td><code>load_time</code>, <code>rows</code>, <code>mos</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>Video</code></span></td><td>Loads a video piece by piece, each in the best quality that the connection carries, and keeps some of it in store</td><td><code>startup</code>, <code>stalls</code>, <code>segments</code>, <code>buffer(t)</code>, <code>average_rate</code>, <code>switches</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>Call</code></span></td><td>Two people talk and pause over RTP; the listener has a playout buffer</td><td><code>quality("DL")</code>, <code>heard("DL")</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>Game</code></span></td><td>The server sends 60 pictures per second, the phone sends what the player does</td><td><code>quality()</code>, <code>frames</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>Download</code>,</span><br><span style="white-space:nowrap"><code>Upload</code></span></td><td>One file over TCP</td><td><code>goodput()</code>, <code>finished</code>, <code>rate()</code>, <code>sender.stats</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>Ping</code></span></td><td>Echo requests</td><td><code>rtt</code></td></tr>
+</tbody></table></div>
+<p>Each application has a <code>user</code>, a <code>start</code>, a <code>qos</code> (5QI or <a href="../stack-protocols/#bearers">bearer</a>) and can have its own <code>internet</code> and <code>tcp</code>. Applications with the same <code>qos</code> share a bearer and its <a href="../stack-tcp/#queue">queue</a>. By default a call uses 5QI 1, a game 5QI 7 and everything else 5QI 9. Without <code>objects</code>, web pages come from the web model of the 3GPP evaluations (R1-070674); its pages of 56 kB on average are small for today.</p>
+<h2 id="page">A web page, step by step</h2>
+<p>A page of 30 kB with 20 files of 20 kB, 500 km from the server, in a cell with 50 Mbit/s: the name takes 18 ms, the connection is open after 44 ms and encrypted after 71 ms, and the page is there after 130 ms. The browser takes 130 ms to read it, then it asks for the files. The last byte arrives after 434 ms, or after 489 ms if the phone had no radio connection yet.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Server</th><th>HTTP/2</th><th>HTTP/1.1</th><th>Score, HTTP/2</th></tr></thead><tbody>
+  <tr><td>At the core network</td><td><span style="white-space:nowrap">364 ms</span></td><td><span style="white-space:nowrap">381 ms</span></td><td>4.6</td></tr>
+  <tr><td>500 km</td><td><span style="white-space:nowrap">434 ms</span></td><td><span style="white-space:nowrap">452 ms</span></td><td>4.4</td></tr>
+  <tr><td>2,000 km</td><td><span style="white-space:nowrap">521 ms</span></td><td><span style="white-space:nowrap">632 ms</span></td><td>4.2</td></tr>
+  <tr><td>8,000 km</td><td><span style="white-space:nowrap">1,121 ms</span></td><td><span style="white-space:nowrap">1,382 ms</span></td><td>3.2</td></tr>
+</tbody></table></div>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Speed of the cell</th><th>Time, 500 km, HTTP/2</th><th>Score</th></tr></thead><tbody>
+  <tr><td>2 Mbit/s</td><td>2,252 ms</td><td>2.3</td></tr>
+  <tr><td>5 Mbit/s</td><td>1,028 ms</td><td>3.3</td></tr>
+  <tr><td>20 Mbit/s</td><td>474 ms</td><td>4.3</td></tr>
+  <tr><td>100 Mbit/s</td><td>368 ms</td><td>4.6</td></tr>
+  <tr><td>400 Mbit/s</td><td>358 ms</td><td>4.6</td></tr>
+</tbody></table></div>
+<p>Above 100 Mbit/s a faster cell hardly helps: what remains are round trips. The <a href="../../stack/#web-demo">demo</a> shows them file by file. The score is that of <a href="../stack-quality/#web">ITU-T G.1030</a>.</p>
+<h2 id="network">A network of 21 cells</h2>
+<p>All 63 phones of an urban macro network (4 GHz, three phones per cell) open the page in the same moment:</p>
+<pre><code>from propagon.stack import StackSimulation, WebPage
+from propagon.system.duplex_sim import FrameConfig, sbfd_scenario
+
+radio = sbfd_scenario("UMa-FR1", per_cell=3)
+lb = radio.pop("lb")                 # 21 cells, 63 phones
+pages = [WebPage(user=u, start=0.1, main=30_000,
+                 objects=[20_000] * 20) for u in range(63)]
+r = StackSimulation(lb, apps=pages, n_slots=1500,
+                    frame=FrameConfig.tdd(), radio=radio).run()
+sorted(a.load_time for a in r.apps.values())      # seconds, 63 phones</code></pre>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Frame</th><th>Fastest 5 %</th><th>Median</th><th>Slowest 5 %</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">TDD, DDDSU</span></td><td>346 ms</td><td>418 ms</td><td>496 ms</td></tr>
+  <tr><td><span style="white-space:nowrap">Subband full duplex, XXXXU</span></td><td>344 ms</td><td>402 ms</td><td>477 ms</td></tr>
+</tbody></table></div>
+<p>Subband full duplex has uplink in every slot, so requests and acknowledgements wait a little less.</p>
+<h2 id="video">A video through a dead spot</h2>
+<p>A phone in a cell with 10 MHz at 800 MHz. The signal falls for 5 s, stays low for 15 s and comes back. The video has six qualities from 0.4 to 8 Mbit/s:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Signal falls by</th><th>Video in store</th><th>Picture stands still</th><th>Mean bit rate</th><th>Changes of the quality</th></tr></thead><tbody>
+  <tr><td>38 dB</td><td>8 s</td><td>3.8 s, 2 times</td><td>3.5 Mbit/s</td><td>5</td></tr>
+  <tr><td>38 dB</td><td>15 s</td><td>0.3 s</td><td>5.3 Mbit/s</td><td>8</td></tr>
+  <tr><td>38 dB</td><td>30 s</td><td>never</td><td>6.7 Mbit/s</td><td>4</td></tr>
+  <tr><td>60 dB</td><td>8 s</td><td>16.8 s</td><td>2.8 Mbit/s</td><td>2</td></tr>
+  <tr><td>60 dB</td><td>30 s</td><td>never</td><td>6.5 Mbit/s</td><td>4</td></tr>
+</tbody></table></div>
+<p>With a weak signal the phone goes on in a lower quality. Without any signal only the store helps. Try it in the <a href="../../stack/#video-demo">demo</a>.</p>
+<h2 id="moving">In a car</h2>
+<p>A call and a download while the phone changes its cell, and while it loses its link because the network waits too long:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Case</th><th>Interruption</th><th>Speech lost</th><th>Score of the call</th><th>Download</th></tr></thead><tbody>
+  <tr><td>Handover</td><td>48 ms</td><td>0.0 %</td><td>4.3</td><td>143 Mbit/s</td></tr>
+  <tr><td>Link lost</td><td>294 ms</td><td>6.4 %</td><td>3.0</td><td>75 Mbit/s</td></tr>
+</tbody></table></div>
+<h2 id="internet">The way to the server</h2>
+<p><code>Internet(distance_km=500, core_delay=0.005, jitter=0, loss=0, rate=inf)</code> describes one way from the base station to a server. The delay has two parts:</p>
+<ul>
+<li><b>Core network.</b> TS 23.501 plans with 1 to 20 ms, by service; the default is 5 ms.</li>
+<li><b>Cable.</b> It is 1.5 times as long as the distance up to 1,000 km and 1.25 times above 1,200 km (ITU-T G.826), and it takes 5 µs per kilometre (ITU-T G.114).</li>
+</ul>
+<p>So a server at 500 km is 8.75 ms away in each direction. <code>Internet(0, core_delay=0)</code> is a server at the base station. <code>rate</code> and <code>queue</code> put a narrow link on the way, <code>loss</code> and <code>jitter</code> make it a bad one. Packets are at most 1,358 bytes long, because the core network puts them into a tunnel (TS 23.501, Clause 5.6.10.4).</p>
+<h2 id="own">An application of your own</h2>
+<p>An application is a class with a method <code>begin</code>. It gets a phone, a server and a clock, and does the rest itself:</p>
+<pre><code>from dataclasses import dataclass
+from propagon.stack import App, ProtocolBench
+
+@dataclass(kw_only=True)
+class Sensor(App):
+    """Sends a reading over UDP every ten seconds."""
+    kind = "sensor"
+
+    def begin(self):
+        self.sent, self.answers = [], []
+        self.server.udp[7000] = self.reply
+        self.phone.udp[7000] = lambda address, port, data: (
+            self.answers.append(self.now))
+        self.reading()
+
+    def reply(self, address, port, data):
+        self.server.send_udp(7000, address, port, b"ok")
+
+    def reading(self):
+        self.sent.append(self.now)
+        self.phone.send_udp(7000, self.server.address, 7000, bytes(40))
+        self.later(10.0, self.reading)
+
+r = ProtocolBench(apps=[Sensor(start=1.0)], duration=60.0).run()
+s = r.apps["sensor"]
+[round(1e3 * (b - a), 1) for a, b in zip(s.sent, s.answers)]     # ms</code></pre>
+<p><code>self.phone.connect(...)</code> and <code>self.server.listen(...)</code> open <a href="../stack-tcp/">TCP connections</a> in the same way.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Not simulated: QUIC and HTTP/3, IPv6, header compression, registration and session set-up in the core network, calls between two phones of the simulation.</li>
+<li>Servers take no time to answer, unless you set <code>thinking</code>. The name server belongs to the operator and always knows the answer.</li>
+<li>Some sizes are assumptions: 3,000 bytes for a certificate, 400 for a request, 2,000 for the list of the pieces of a video. The rule that picks the quality of a video is Propagon's own.</li>
+<li>TLS has its real messages, records and sizes, but no real keys.</li>
+<li>Every packet is computed. On one core of a cloud computer a second of a download takes 0.5 s at 30 Mbit/s and 1.1 s at 100 Mbit/s, a second of a call 0.02 s.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#web-demo">Open a web page</a>, <a href="../../stack/#video-demo">Video through a dead spot</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/62_internet_and_applications.py"><code>examples/62_internet_and_applications.py</code></a>, steps 1, 2 and 7 to 9</li>
+<li>API reference: <a href="../api/propagon.stack.apps/"><code>propagon.stack.apps</code></a>, <a href="../api/propagon.stack.internet/"><code>propagon.stack.internet</code></a>, <a href="../api/propagon.stack.payloads/"><code>propagon.stack.payloads</code></a>, <a href="../api/propagon.stack.ip/"><code>propagon.stack.ip</code></a></li>
+</ul>

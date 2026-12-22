@@ -15,14 +15,17 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..system.scheduler import make_scheduler
+from ..system.scheduler import MaxRate, ProportionalFair, RoundRobin, make_scheduler
 from .connection import ControlConfig
 from .control import ConnectionDriver
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult
+from .internet import Internet
 from .latency import _PATTERNS, processing_symbols, tdd_masks
 from .rrc import NrCell
 
 __all__ = ["ProtocolBench"]
+
+_BUILT_IN = (ProportionalFair, RoundRobin, MaxRate, QosScheduler)
 
 
 @dataclass(eq=False)
@@ -110,6 +113,21 @@ class SlotRadio:
         """Is the block, sent for the ``block.tx``-th time, decoded?"""
         raise NotImplementedError
 
+    def _share(self, d: str, cand, rate, avg: dict, last: dict, need, free: int, n: int) -> list:
+        """(user, number of groups) of the new blocks of a cell with ``free``
+        groups in slot ``n``. ``rate``: bits per group of every candidate."""
+        cap = self._limits(d, cand, n)
+        if len(cand) == 1 and type(self.sched) in _BUILT_IN:          # nobody to share with: the same result, faster
+            r, left, k = float(rate[0]), float(need[cand[0]]), 0
+            most = free if cap is None else min(free, max(int(cap[0]), 1))
+            while left > 0 and k < most:
+                left -= r
+                k += 1
+            return [(int(cand[0]), k)]
+        alloc = self.sched.allocate(cand, np.repeat(rate[:, None], self.rbgs, 1), avg[d][cand], last[d][cand],
+                                    need[cand], np.arange(self.rbgs) < free, cap)
+        return [(int(cand[i]), int(np.sum(alloc == i))) for i in np.unique(alloc[alloc >= 0])]
+
     # -- run ----------------------------------------------------------------------
     def _loop(self, drv, n_cells: int = 1) -> dict:
         """All slots; returns the share of the groups used by direction."""
@@ -149,10 +167,7 @@ class SlotRadio:
                     cand, rate = cand[rate > 0], rate[rate > 0]
                     if not (cand.size and free[c]):
                         continue
-                    alloc = self.sched.allocate(cand, np.repeat(rate[:, None], K, 1), avg[d][cand], last[d][cand],
-                                                need[cand], np.arange(K) < free[c], self._limits(d, cand, n))
-                    for i in np.unique(alloc[alloc >= 0]):
-                        u, k = int(cand[i]), int(np.sum(alloc == i))
+                    for u, k in self._share(d, cand, rate, avg, last, need, int(free[c]), n):
                         tbs, how = self._size(d, u, k, need[u], n, share)
                         segs, bits = buf[d].fill(u, tbs, need)
                         now.append(_Block(u, k, segs, bits, how))
@@ -197,13 +212,15 @@ class ProtocolBench(SlotRadio):
     retransmission; ``capability``: UE processing capability, which sets all
     processing times as in :mod:`propagon.stack.latency`; ``scheduler``:
     ``"pf"``, ``"rr"``, ``"max-rate"``, ``"qos"`` or a scheduler;
+    ``apps``: applications on the phones (:mod:`propagon.stack.apps`), which
+    can replace the traffic; ``internet``: the way to their servers;
     ``stack``: further arguments of :class:`StackDriver`.
 
     With ``control`` (:class:`ControlConfig`) the users are phones that start
     without a connection (:class:`ConnectionDriver`); ``cell``: the
     :class:`NrCell` they find, by default one with this pattern."""
-    traffic: object
-    flows: dict
+    traffic: object = None
+    flows: dict | None = None
     n_users: int = 1
     duration: float = 1.0
     pattern: str = "DDDSU"
@@ -221,6 +238,8 @@ class ProtocolBench(SlotRadio):
     stack: dict = field(default_factory=dict)
     control: ControlConfig | None = None
     cell: NrCell | None = None
+    apps: list = field(default_factory=list)
+    internet: Internet | None = None
 
     def __post_init__(self):
         self._timing()
@@ -250,7 +269,7 @@ class ProtocolBench(SlotRadio):
         U = self.n_users
         self._rate = {"DL": np.broadcast_to(np.asarray(self.dl_bits, float), (U,)),
                       "UL": np.broadcast_to(np.asarray(self.ul_bits, float), (U,))}
-        kw = {**self._delays(), **self.stack}
+        kw = {**self._delays(), "apps": self.apps, "internet": self.internet, **self.stack}
         drv = (StackDriver(self.traffic, self.flows, U, **kw) if self.control is None
                else ConnectionDriver(self.traffic, self.flows, U, self.control, self.seed, **kw))
         use = self._loop(drv)

@@ -7,7 +7,9 @@ network simulation :class:`propagon.system.DuplexSimulation` or the simple
 transmit buffers, one per link direction; behind them every transport block
 is a real MAC PDU. Uplink data are scheduled only after the network learns
 about them from scheduling requests and buffer status reports, and RLC
-status reports travel on the opposite link.
+status reports travel on the opposite link. Apps
+(:mod:`propagon.stack.apps`) can take the place of the traffic table, or run
+next to it.
 """
 from __future__ import annotations
 
@@ -18,7 +20,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..system.scheduler import ProportionalFair
+from ..system.traffic import Packets
 from .bearers import BearerConfig, UserStack, bearer_for, ip_packets, ip_tag
+from .internet import Gateway, Internet
 from .mac import UeMacConfig, UplinkView
 
 __all__ = ["StackDriver", "SlotClock", "StackResult", "QosScheduler", "flow_statistics"]
@@ -97,10 +101,15 @@ class _Side:
 
 
 class StackDriver:
-    """Protocol stacks of ``n_users`` users fed by ``traffic``.
+    """Protocol stacks of ``n_users`` users fed by ``traffic`` (a table of
+    packets, or None) and by ``apps``.
 
     ``flows``: traffic flow name -> 5QI, :class:`FiveQI` or
-    :class:`BearerConfig`; flows with the same value share a bearer.
+    :class:`BearerConfig`; flows with the same value share a bearer, and so
+    do apps (:class:`propagon.stack.App`) with the same ``qos``.
+    ``internet``: the way to the servers of the apps (:class:`Internet`);
+    ``capture``: users whose apps' IP packets are kept for
+    :func:`propagon.stack.write_ip_pcap` (True: all).
     ``mtu``: largest IP packet (bytes). Times in seconds: ``tx_delay``
     from the arrival of a packet until it can enter a transport block,
     ``rx_delay`` from the end of a transport block until it is decoded,
@@ -113,12 +122,13 @@ class StackDriver:
     ``record``: users whose MAC PDUs are kept in ``log`` for
     :func:`propagon.stack.write_pcap` (True: all)."""
 
-    def __init__(self, traffic, flows: dict, n_users: int, mtu: int = 1500, tx_delay: float = 0.0,
+    def __init__(self, traffic, flows: dict | None, n_users: int, mtu: int = 1500, tx_delay: float = 0.0,
                  rx_delay: float = 0.0, sched_delay: float = 0.0, k2: int = 1, sr_period: int = 10,
                  mac: UeMacConfig | None = None, grant: str = "dynamic", sr_grant: int = 200, harq_s: float = 0.010,
-                 sdap: bool = True, record=()):
+                 sdap: bool = True, record=(), apps=(), internet: Internet | None = None, capture=()):
         if grant not in ("dynamic", "configured"):
             raise ValueError("grant is 'dynamic' or 'configured'")
+        traffic, flows, apps = Packets.empty() if traffic is None else traffic, flows or {}, list(apps)
         missing = [n for n in traffic.names if n not in flows]
         if missing:
             raise ValueError(f"no 5QI or bearer for the flows {missing}")
@@ -129,13 +139,16 @@ class StackDriver:
         self.bearers: list[BearerConfig] = []
         keys: list = []
         self.flow_bearer = []
-        for name in pk.names:
-            v = flows[name]
-            k = id(v) if isinstance(v, BearerConfig) else v
-            if k not in keys:
-                keys.append(k)
+
+        def key(v):
+            return id(v) if isinstance(v, BearerConfig) else v
+        wanted = {key(a.qos): a.qos for a in apps}                    # the apps with the same QoS are one flow
+        for v in [flows[name] for name in pk.names] + list(wanted.values()):
+            if key(v) not in keys:
+                keys.append(key(v))
                 self.bearers.append(v if isinstance(v, BearerConfig) else bearer_for(v, harq_s))
-            self.flow_bearer.append(keys.index(k))
+            self.flow_bearer.append(keys.index(key(v)))
+        app_flows = [len(pk.names) + list(wanted).index(key(a.qos)) for a in apps]
         self.stacks = [self._make_stack(u, mac, sdap) for u in range(self.n_users)]
         for s in self.stacks:
             s.on_discard = self._discard
@@ -170,6 +183,7 @@ class StackDriver:
         self.clock: SlotClock | None = None
         self.group = np.zeros(self.n_users, int)
         self.now, self.n = 0.0, 0
+        self.gateway = Gateway(self, apps, app_flows, internet, capture) if apps else None
 
     def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:
         return UserStack(self.bearers, self.flow_bearer, mac, self._deliver, sdap)
@@ -178,7 +192,7 @@ class StackDriver:
         """Call ``action`` at the first slot that starts at ``time`` (s) or
         later; ``now`` is ``time`` for it."""
         self._count += 1
-        heapq.heappush(self._air, (time, self._count, None, 0, action, None))
+        heapq.heappush(self._air, (max(time, self.now), self._count, None, 0, action, None))
 
     # -- radio side -----------------------------------------------------------
     def attach(self, radio) -> dict:
@@ -264,6 +278,11 @@ class StackDriver:
     def _enters(self, u: int, d: str, flow: int, packet: bytes, arrival: float):
         self.stacks[u].send(d, flow, packet, arrival)
 
+    def _app_packet(self, u: int, d: str, flow: int, packet: bytes, arrival: float):
+        """A packet of an app is ready for transmission."""
+        self._busy.add(u)
+        self._enters(u, d, flow, packet, arrival)
+
     def _uplink_slot(self, t: float):
         ul, ck = self.side["UL"].unsent, self.clock
         p = self.n % ck.ul.shape[1]
@@ -343,26 +362,34 @@ class StackDriver:
 
     # -- packets --------------------------------------------------------------
     def _deliver(self, d: str, packet: bytes, now: float):
+        if self.gateway is not None and len(packet) >= 28 and packet[12 if d == "DL" else 16] == 198:
+            return self.gateway.delivered(d, packet)
         k = ip_tag(packet)
         i = self.of_ip[k]
         if self.ip_done[k] == self.ip_done[k]:                        # again, after a connection was resumed
             self.duplicates += 1
-            return
+            return None
         self.ip_done[k] = now
         self.got_bytes[i] += len(packet)
         self.left[i] -= 1
         if self.left[i] == 0:
             self.done[i] = now
+        return None
 
-    def _discard(self, sdu: bytes, now: float):
-        k = ip_tag(sdu)
+    def _discard(self, packet: bytes, now: float):
+        if self.gateway is not None and len(packet) >= 28 and 198 in (packet[12], packet[16]):
+            return self.gateway.dropped(packet)
+        k = ip_tag(packet)
         i = self.of_ip[k]
         if not self.dropped[i] and np.isnan(self.ip_done[k]):
             self.dropped[i], self.drop_t[i] = True, now
+        return None
 
     def finish(self, t_end: float):
         """Deliver what was decoded by ``t_end``; call after the last slot."""
         self._until(t_end)
+        if self.gateway is not None:
+            self.gateway.finish(t_end)
 
     def packets(self, d: str) -> dict:
         """The packets of one direction, in the form of
@@ -508,9 +535,16 @@ class StackResult:
         for d in ("DL", "UL"):
             pad = t["dl_padding_bytes"] if d == "DL" else t["ue_padding_bytes"]
             total, user = t[d.lower() + "_bytes"], self.driver.packets(d)["acked_bits"].sum() / 8
+            if self.driver.gateway is not None:
+                user += self.driver.gateway.bytes[d]
             if user:
                 out[d] = dict(headers=float((total - pad) / user - 1), padding=float(pad / user))
         return out
+
+    @property
+    def apps(self) -> dict:
+        """The apps that ran, with their results, by name."""
+        return {} if self.driver.gateway is None else self.driver.gateway.apps
 
     # -- connection control
     def _control(self):
@@ -549,4 +583,5 @@ class StackResult:
     def summary(self) -> dict:
         t = self.driver.totals()
         keep = {k: t[k] for k in ("rlc_dl", "rlc_ul", "pdcp_dl", "pdcp_ul", "mac", "lost_blocks")}
-        return dict(duration_s=self.duration, flows=self.flows(), use=self.use, overhead=self.overhead(), **keep)
+        return dict(duration_s=self.duration, flows=self.flows(), apps={k: a.summary() for k, a in self.apps.items()},
+                    use=self.use, overhead=self.overhead(), **keep)

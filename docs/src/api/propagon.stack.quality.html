@@ -1,0 +1,102 @@
+<p class="crumb-mod"><code>from propagon.stack import quality</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py">propagon/stack/quality.py</a></p>
+<p>How good a connection is for the people who use it.</p>
+<p>Models of the ITU-T turn what the network does (delay, loss, bit rate, waiting time) into a mean opinion score (MOS), the average mark that a group of people would give: 5 excellent, 4 good, 3 fair, 2 poor, 1 bad.</p>
+<ul><li><a href="#call_quality"><code>call_quality</code></a>: telephone calls, the E-model (G.107 for narrowband, G.107.1 for wideband and G.107.2 for fullband speech) with the codec values of G.113;</li><li><a href="#web_quality"><code>web_quality</code></a>: waiting for a web page (G.1030);</li><li><a href="#gaming_quality"><code>gaming_quality</code></a>: games that run in the cloud (G.1072).</li></ul>
+<p><a href="#JitterBuffer"><code>JitterBuffer</code></a> decides when a phone plays the frames of a call.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Codec"><code>Codec</code></a></td><td>class · A speech codec. rate (bit/s); band: "NB" (300-3400 Hz), "WB" (50-7000 Hz) or "FB" (fullband scale); ie, bpl and brf: equipment impairment, robustness against lost packets and against bursts of losses (G.113; None: not …</td></tr>
+<tr><td><a href="#JitterBuffer"><code>JitterBuffer</code></a></td><td>class · When a phone plays the frames of a call (Propagon's own rule; it meets the requirements of TS 26.114 Clause 8.2.3).</td></tr>
+<tr><td><a href="#call_quality"><code>call_quality</code></a></td><td>Quality of a conversation by the E-model: r, the rating, and mos.</td></tr>
+<tr><td><a href="#burst_ratio"><code>burst_ratio</code></a></td><td>Mean length of the bursts in a series of lost (True) and received packets over the length expected if they were lost independently (G.107 Clause 7.5).</td></tr>
+<tr><td><a href="#web_quality"><code>web_quality</code></a></td><td>MOS of a web page that took waiting seconds, from the click to the end of the download (G.1030 Eq. II-9).</td></tr>
+<tr><td><a href="#gaming_quality"><code>gaming_quality</code></a></td><td>Quality of a game in the cloud (G.1072 with Corrigendum 1): r, the rating from 0 to 100, and mos.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Codec" class="api-h"><span class="k">class</span>Codec</h2>
+<div class="api-sig"><b>Codec</b>(
+    name: str,
+    rate: float,
+    band: str,
+    ie: float,
+    bpl: float,
+    brf: float | None = None,
+    frame: float = 0.02,
+    look_ahead: float = 0.0,
+    payload: int = 0,
+    sid: int = 7
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py#L31">source</a></p>
+<p>A speech codec. <code>rate</code> (bit/s); <code>band</code>: <code>"NB"</code> (300-3400 Hz), <code>"WB"</code> (50-7000 Hz) or <code>"FB"</code> (fullband scale); <code>ie</code>, <code>bpl</code> and <code>brf</code>: equipment impairment, robustness against lost packets and against bursts of losses (G.113; None: not known); <code>frame</code> and <code>look_ahead</code> (s); <code>payload</code> and <code>sid</code>: bytes in an RTP packet with speech and with a description of the silence.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Codec.delay"><span class="k">property</span>delay</h3>
+<p>Time (s) that coding takes: two frames and the look-ahead (G.114 Clause A.2.3), one of them until the packet is complete.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="JitterBuffer" class="api-h"><span class="k">class</span>JitterBuffer</h2>
+<div class="api-sig"><b>JitterBuffer</b>(
+    window: int = 250,
+    late: float = 0.005,
+    margin: float = 0.004,
+    stretch: float = 0.02,
+    squeeze: float = 0.001,
+    first: float = 0.06
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py#L179">source</a></p>
+<p>When a phone plays the frames of a call (Propagon's own rule; it meets the requirements of TS 26.114 Clause 8.2.3).</p>
+<p>The delay between sending and playing follows the delays of the last <code>window</code> frames, so that a share of <code>late</code> of them would have come too late, with a <code>margin</code> (s) on top. Per frame it may grow by <code>stretch</code> and shrink by <code>squeeze</code> seconds. The first frame waits <code>first</code> seconds.</p>
+<div class="api-meth">
+<h3 class="api-m" id="JitterBuffer.play">play</h3>
+<div class="api-sig"><b>play</b>(sent, arrived) -&gt; np.ndarray</div>
+<p>Playing times (s) of frames that were sent at <code>sent</code> (rising) and arrived at <code>arrived</code> (NaN: lost). A frame that arrives after its playing time is too late. NaN before the first frame has arrived.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="call_quality" class="api-h"><span class="k">def</span>call_quality</h2>
+<div class="api-sig"><b>call_quality</b>(
+    delay: float,
+    loss: float = 0.0,
+    codec: str | Codec = 'EVS 13.2',
+    burst: float = 1.0,
+    users: str = 'default',
+    scale: str | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py#L80">source</a></p>
+<p>Quality of a conversation by the E-model: <code>r</code>, the rating, and <code>mos</code>.</p>
+<p><code>delay</code>: from mouth to ear (s), without echo; <code>loss</code>: share of the speech packets that are missing when they should be played; <code>codec</code>: a name in <code>CODECS</code> or a <a href="#Codec"><code>Codec</code></a>; <code>burst</code>: burst ratio of the losses (<a href="#burst_ratio"><code>burst_ratio</code></a>), used where G.113 has a value for the codec; <code>users</code>: sensitivity to delay, <code>"default"</code>, <code>"medium"</code> or <code>"low"</code>; <code>scale</code>: rate on the scale of another band. A telephone call that is good among telephone calls is not good among calls with full audio bandwidth, so compare codecs on the same scale (<code>"FB"</code>). All other parameters of the model have their default values.</p>
+</div>
+<div class="api-obj">
+<h2 id="burst_ratio" class="api-h"><span class="k">def</span>burst_ratio</h2>
+<div class="api-sig"><b>burst_ratio</b>(lost) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py#L112">source</a></p>
+<p>Mean length of the bursts in a series of lost (True) and received packets over the length expected if they were lost independently (G.107 Clause 7.5).</p>
+</div>
+<div class="api-obj">
+<h2 id="web_quality" class="api-h"><span class="k">def</span>web_quality</h2>
+<div class="api-sig"><b>web_quality</b>(waiting: float, longest: float = 6.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py#L123">source</a></p>
+<p>MOS of a web page that took <code>waiting</code> seconds, from the click to the end of the download (G.1030 Eq. II-9). <code>longest</code>: the time after which the user would give up, 6 s with a fast connection, 15 s with a medium and 60 s with a slow one in the experiments behind the model.</p>
+</div>
+<div class="api-obj">
+<h2 id="gaming_quality" class="api-h"><span class="k">def</span>gaming_quality</h2>
+<div class="api-sig"><b>gaming_quality</b>(
+    rate: float,
+    delay: float,
+    frame_rate: float = 60,
+    shown: float | None = None,
+    loss: float = 0.0,
+    size: tuple = (1920, 1080),
+    complexity: str = 'high',
+    frames: str = 'high',
+    speed: str = 'high'
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/quality.py#L145">source</a></p>
+<p>Quality of a game in the cloud (G.1072 with Corrigendum 1): <code>r</code>, the rating from 0 to 100, and <code>mos</code>.</p>
+<p><code>rate</code>: of the video (bit/s); <code>delay</code>: of the network, there and back (s); <code>frame_rate</code>: of the encoder; <code>shown</code>: complete frames per second that arrive. Without it the model estimates them from <code>loss</code>, the share of lost packets. The player repeats the last frame when one is damaged. <code>size</code>: pixels; <code>complexity</code> of the pictures, sensitivity to missing <code>frames</code> and to delay (<code>speed</code>): <code>"low"</code>, <code>"high"</code> or, for the complexity, <code>"medium"</code>; the defaults are the default mode of the model, for games that ask most of a network.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CODECS"><td><code>CODECS</code></td><td><code>_codecs()</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (fd8cfe4) by <code>tools/build_api.py</code>.</p>

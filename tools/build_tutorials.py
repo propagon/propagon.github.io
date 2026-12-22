@@ -94,6 +94,7 @@ TUTORIALS = [
     ("v2-21", "core", "2.21", "Compare every channel model on one link", ["examples/47_every_channel_model.py"], "other-models", "demos/#allmodels"),
     ("v4-1", "core", "4.1", "The network stack, layer 2", ["examples/60_network_stack.py"], "stack", "stack/#packet-demo"),
     ("v4-2", "core", "4.2", "Connection control", ["examples/61_connection_control.py"], "stack-connection", "stack/#connect-demo"),
+    ("v4-3", "core", "4.3", "The internet and applications", ["examples/62_internet_and_applications.py"], "stack-internet", "stack/#web-demo"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),

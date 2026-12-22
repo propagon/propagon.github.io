@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 let stackReady = null, tableReady = null;
 // the RRC messages of TS 38.331 (160 KB compressed) load with the first demo that needs them
-const WITH_RRC = new Set(['connect', 'sleeping', 'moving']);
+const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming']);
 async function loadMessages(py) {
   const file = 'propagon/stack/data/rrc_asn1.json', r = await fetch(new URL('../py/' + file, location.href));
   if (!r.ok) throw new Error('could not load the message table');
@@ -12,7 +12,7 @@ async function loadMessages(py) {
 }
 async function stackCall(fn, kwargs) {
   const py = await window.propagonRuntime();
-  if (WITH_RRC.has(fn)) { tableReady = tableReady || loadMessages(py); try { await tableReady; } catch (e) { tableReady = null; throw e; } }
+  if (WITH_RRC.has(fn) || kwargs.idle) { tableReady = tableReady || loadMessages(py); try { await tableReady; } catch (e) { tableReady = null; throw e; } }
   if (!stackReady) stackReady = py.runPython('import stack_demos; 1');
   py.globals.set('_kw', py.toPy(kwargs));
   return JSON.parse(py.runPython(`import json; json.dumps(stack_demos.${fn}(**_kw))`));
@@ -274,4 +274,102 @@ runner('hv-run', async () => {
   $('hv-list').innerHTML = HEAD('s', 'open a message to see its bytes and fields') + (r.events.length ? r.events.map(e => row(e.t.toFixed(2), Object.assign({}, e, { kind: e.dir == null ? 'phone' : e.lost ? 'lost' : 'message',
     bad: /lost$/.test(e.text), text: e.text + (e.lost ? ', not received' : '') }), false)).join('') : pause('The phone stays in its cell'));
   $('hv-src').textContent = `Two sites 500 m apart, road at 30 m from them, path loss of TR 38.901 UMa without line of sight at 3.5 GHz; every other cell transmits half of the time. A voice packet of 160 bytes goes each way every 20 ms. Event A3 with the settings above; the phone filters what it measures as in TS 38.331. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- open a web page ----
+// a figure is drawn in real pixels, so that its labels stay readable on a phone
+const width = host => Math.max(300, Math.min(1180, host.clientWidth || 1180));
+function ticks(span, n) {
+  const raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(q => q * mag).find(q => q >= raw), out = [];
+  for (let v = 0; v <= span + 1e-6; v += st) out.push(+v.toFixed(6));
+  return out;
+}
+const many = v => Math.round(v).toLocaleString('en-US');
+const STEP = [['Looks up the name', '#338ced', 'wanted', 'found'], ['Opens the connection', '#e76624', 'found', 'open'], ['Agrees on keys', '#00a888', 'open', 'secure'],
+  ['Waits for the server', '#d28e05', 'request', 'first'], ['Receives', '#e24d8b', 'first', 'done']];
+const QUEUED = ['Waits for a free connection', '#4a525c'], READS = ['The browser reads the page', '#9aa3ae'];
+function waterfall(host, r) {
+  const n = r.rows.length, W = width(host), h = n > 30 ? 9 : 17, l = W < 600 ? 58 : 74, right = 14, top = 6, H = top + n * h + 44, X = v => l + v / r.load_ms * (W - l - right);
+  const queued = r.rows.some(x => x.request - x.wanted > 1 && x.found == null && x.open == null);
+  let s = '';
+  for (const v of ticks(r.load_ms, W < 600 ? 4 : 9)) s += `<path d="M${X(v)} ${top}V${top + n * h}" class="grid"/><text x="${X(v)}" y="${top + n * h + 17}" text-anchor="middle" class="tick">${many(v)}</text>`;
+  r.rows.forEach((x, i) => {
+    const y = top + i * h, hh = h > 12 ? 11 : 6, parts = STEP.filter(p => x[p[2]] != null && x[p[3]] != null && x[p[3]] > x[p[2]]);
+    const from = x.secure == null && x.found == null ? x.wanted : x.secure;
+    if (from != null && x.request - from > 0.5) parts.push([...QUEUED, null, null, from, x.request]);
+    if (x.name === 'page' && n > 1) parts.push([...READS, null, null, x.done, Math.min(x.done + r.parsing_ms, r.load_ms)]);
+    const tip = `${x.name}, ${many(x.size)} bytes: asked at ${x.request} ms, first byte at ${x.first} ms, complete at ${x.done} ms`;
+    s += `<g><title>${tip}</title><rect x="0" y="${y}" width="${W}" height="${h}" fill="transparent"/>` + parts.map(p => { const a = p[4] == null ? x[p[2]] : p[4], b = p[5] == null ? x[p[3]] : p[5];
+      return `<rect x="${X(a).toFixed(1)}" y="${y + (h - hh) / 2}" width="${Math.max(X(b) - X(a) - 0.6, 0.8).toFixed(1)}" height="${hh}" fill="${p[1]}"/>`; }).join('') + '</g>';
+    if (h > 12 || i % 5 === 0) s += `<text x="${l - 8}" y="${y + h / 2 + 4}" text-anchor="end" class="tick">${x.name === 'page' ? 'Page' : x.name.replace('object', 'File')}</text>`;
+  });
+  host.innerHTML = '<div class="legend">' + STEP.map(([t, c]) => `<span><i style="background:${c};height:10px"></i>${t}</span>`).join('') + `<span><i style="background:${READS[1]};height:10px"></i>${READS[0]}</span>` + (queued ? `<span><i style="background:${QUEUED[1]};height:10px"></i>${QUEUED[0]}</span>` : '') + '</div>' +
+    `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="When every file of the page is asked for and received">${s}<path d="M${l} ${top + n * h}H${W - right}" class="axis"/><text x="${(l + W - right) / 2}" y="${H - 6}" text-anchor="middle" class="lab">Time since the click (ms)</text></svg>`;
+}
+const compare = (host, rows, unit) => { const top = Math.max(...rows.map(x => x.ms));
+  host.innerHTML = rows.map((x, i) => `<div class="cmp${i ? '' : ' on'}"><div class="n"><span>${x.name}</span><span class="v">${many(x.ms)} ${unit}</span></div><div class="b" style="width:${(100 * x.ms / top).toFixed(1)}%"></div></div>`).join(''); };
+runner('wb-run', async () => {
+  const idle = $('wb-from').value === 'idle', http = num('wb-http');
+  const r = await stackCall('webpage', { page: $('wb-page').value, http, km: num('wb-km'), mbps: num('wb-mbps'), idle });
+  kpi('wb-kpi', [[many(r.load_ms) + ' ms', 'from the click to the last byte'], [r.mos.toFixed(1), 'score from 1 to 5 (ITU-T G.1030)'], [r.rows.length + ' files', `over ${plural(r.connections, 'connection')}`],
+    [many(r.kbytes) + ' kB', `in ${many(r.packets[0])} packets, ${many(r.packets[1])} go back`]]);
+  waterfall($('wb-c1'), r);
+  lineChart($('wb-c2'), { xLabel: 'Time since the click (ms)', yLabel: 'Received (kB)', unit: 'kB', xRange: [0, r.load_ms], yRange: [0, r.kbytes * 1.04], series: [{ name: 'Received', x: r.kb.t, y: r.kb.y, color: '#338ced' }] });
+  compare($('wb-c3'), r.others, 'ms');
+  $('wb-src').textContent = `Every bar is made of real packets: DNS, TCP with CUBIC, TLS 1.3 records and ${http === 2 ? 'HTTP/2 over one connection' : 'HTTP/1.1 over up to six connections'}, through the 5G protocols of a TDD cell (30 kHz, DDDSU) where one block in ten is sent again. The browser needs ${r.parsing_ms} ms to read the page before it asks for the files in it. The certificate (3,000 bytes) and the requests (400 bytes) are assumptions. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- share a cell with a download ----
+const bbSync = () => { if ($('bb-cc').value === 'l4s') $('bb-queue').value = 'l4s'; };
+$('bb-cc').addEventListener('change', bbSync);
+runner('bb-run', async () => {
+  const who = $('bb-app').value, r = await stackCall('sharing', { beside: who, control: $('bb-cc').value, queue: $('bb-queue').value, bearer: $('bb-own').value, mbps: num('bb-mbps'), km: num('bb-km'), seed: num('bb-seed') });
+  const [a, b] = r.quality, call = who === 'call', name = call ? 'call' : 'game';
+  kpi('bb-kpi', [[`${a.mos.toFixed(1)} → ${b.mos.toFixed(1)}`, `score of the ${name}, alone and with the download`], [`${many(a.ms)} → ${many(b.ms)} ms`, call ? 'from mouth to ear' : 'round trip, from the key to the picture'],
+    [b.bad.toFixed(1) + ' %', call ? 'of the speech lost or too late' : 'of the pictures not shown'], [r.mbps.toFixed(1) + ' Mbit/s', 'speed of the download']]);
+  const seen = r.delay.filter(v => v != null), top = Math.max(60, ...seen, ...(r.play || []).filter(v => v != null)) * 1.08, pick = f => r.delay.map((v, i) => f(i) ? v : NaN);
+  const s = [{ name: call ? 'Packets of the call' : 'Pictures of the game', x: r.sent, y: pick(i => !r.late[i]), scatter: true, color: '#338ced' }];
+  if (r.late.some(Boolean)) s.push({ name: (call ? 'Too late to be heard' : 'Too late to be shown') + (r.late.some((v, i) => v && r.delay[i] == null) ? ', or lost (at the top)' : ''), x: r.sent,
+    y: r.delay.map((v, i) => r.late[i] ? (v == null ? top * 0.985 : v) : NaN), scatter: true, color: '#eb6263' });
+  if (r.play) s.push({ name: 'The phone plays it', x: r.sent, y: r.play.map(v => v == null ? NaN : v), color: '#f2f4f7' });
+  s.push({ name: 'The download starts', x: [r.begin, r.begin], y: [0, top], dash: true, color: '#9aa3ae' });
+  lineChart($('bb-c1'), { xLabel: 'Time at which the server sends (s)', yLabel: 'Delay to the phone (ms)', unit: 'ms', xRange: [0, r.seconds], yRange: [0, top], directLabels: false, series: s });
+  const fl = r.flight.y.map(v => v == null ? NaN : v), most = Math.max(r.pipe * 1.5, ...fl.filter(isFinite)) * 1.08;
+  lineChart($('bb-c2'), { xLabel: 'Time (s)', yLabel: 'Data of the download on the way (kB)', unit: 'kB', xRange: [r.begin, r.seconds], yRange: [0, most], directLabels: false,
+    series: [{ name: 'Sent and not yet acknowledged', x: r.flight.t, y: fl, color: '#e76624' }, { name: `Fits on the way without a queue, ${many(r.pipe)} kB`, x: [r.begin, r.seconds], y: [r.pipe, r.pipe], dash: true, color: '#9aa3ae' }] });
+  $('bb-src').textContent = (call ? 'A call with the EVS codec at super-wideband quality; the phone keeps a playout buffer that adapts to the delays. ' : `A game with ${(0.3 * num('bb-mbps')).toFixed(0)} Mbit/s and 60 pictures per second; the score follows ITU-T G.1072. `) +
+    `The way to the server takes ${num('bb-km') ? 'as long as over a distance of ' + many(num('bb-km')) + ' km' : 'no longer than the core network'}. ${plural(r.again, 'packet')} of the download sent again. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- a video through a dead spot ----
+const SHADE = ['#2b5c94', '#3a7cc7', '#5b9fe8', '#93c2f3', '#cfe4fb'];   // one hue, brighter with the bit rate
+function film(host, r) {
+  const W = width(host), l = W < 600 ? 44 : 58, right = 14, X = v => l + v / r.seconds * (W - l - right), lab = (y, t) => `<text x="0" y="${y}" class="tick" style="fill:#c9ced6">${t}</text>`;
+  const curve = (ys, xs, lo, hi, y0, y1) => ys.map((v, i) => `${X(xs[i]).toFixed(1)},${(y1 - (v - lo) / (hi - lo) * (y1 - y0)).toFixed(1)}`).join(' ');
+  const lo = Math.min(...r.level.y) - 5, hi = Math.max(...r.level.y) + 5, most = Math.max(...r.store.y, 8) * 1.05, rate = q => `${r.ladder[q]} Mbit/s`;
+  let s = lab(12, 'Received power (dBm)'), y;
+  for (const v of [-90, -110, -130]) if (v > lo && v < hi) { y = 86 - (v - lo) / (hi - lo) * 62; s += `<path d="M${l} ${y}H${W - right}" class="grid"/><text x="${l - 6}" y="${y + 4}" text-anchor="end" class="tick">${v}</text>`; }
+  s += `<polyline points="${curve(r.level.y, r.level.t, lo, hi, 24, 86)}" fill="none" stroke="#f2f4f7" stroke-width="2"/>`;
+  s += lab(116, 'Arrives');
+  s += r.loads.map(([a, b, q, v]) => `<rect x="${X(a).toFixed(1)}" y="124" width="${Math.max(X(Math.min(b, r.seconds)) - X(a), 1.5).toFixed(1)}" height="12" fill="${SHADE[q]}"><title>${rate(q)}, asked at ${a} s, there at ${b} s, ${v} Mbit/s on the way</title></rect>`).join('');
+  s += lab(162, 'On the screen');
+  const bars = []; for (const [a, b, q] of r.shown) { const p = bars[bars.length - 1]; if (p && p[2] === q && a - p[1] < 0.02) p[1] = b; else bars.push([a, b, q]); }
+  s += bars.map(([a, b, q]) => { const w = X(b) - X(a) - 1, text = w > 74 ? rate(q) : w > 24 ? r.ladder[q] : ''; return `<g><rect x="${X(a).toFixed(1)}" y="170" width="${Math.max(w, 1).toFixed(1)}" height="30" fill="${SHADE[q]}"><title>${rate(q)}, ${a} to ${b} s</title></rect>` +
+    `<text x="${(X(a) + w / 2).toFixed(1)}" y="189" text-anchor="middle" style="font:13px Barlow,sans-serif;fill:${q < 2 ? '#fff' : '#0a0c0f'}">${text}</text></g>`; }).join('');
+  s += r.stalls.map(([a, b]) => { const w = X(Math.min(b, r.seconds)) - X(a); return `<g><rect x="${X(a).toFixed(1)}" y="170" width="${w.toFixed(1)}" height="30" fill="none" stroke="#eb6263" stroke-width="2"><title>The picture stands still from ${a} to ${b} s</title></rect>` + (w > 84 ? `<text x="${X(a) + w / 2}" y="189" text-anchor="middle" style="font:13px Barlow,sans-serif;fill:#fff">Stands still</text>` : '') + '</g>'; }).join('');
+  s += lab(226, 'Video in store (s)');
+  for (const v of ticks(most, 3)) if (v < most) { y = 300 - v / most * 64; s += `<path d="M${l} ${y}H${W - right}" class="grid"/><text x="${l - 6}" y="${y + 4}" text-anchor="end" class="tick">${v}</text>`; }
+  s += `<polygon points="${X(0)},300 ${curve(r.store.y, r.store.t, 0, most, 236, 300)} ${X(r.seconds)},300" fill="#00a888" fill-opacity="0.25"/><polyline points="${curve(r.store.y, r.store.t, 0, most, 236, 300)}" fill="none" stroke="#00a888" stroke-width="2"/>`;
+  for (const v of ticks(r.seconds, W < 600 ? 4 : 9)) s += `<path d="M${X(v)} 300v5" class="axis"/><text x="${X(v)}" y="318" text-anchor="middle" class="tick">${v}</text>`;
+  const used = [...new Set(r.loads.map(x => x[2]))].sort();
+  host.innerHTML = '<div class="legend">' + used.map(q => `<span><i style="background:${SHADE[q]};height:10px"></i>${rate(q)}</span>`).join('') + '</div>' +
+    `<svg class="chart" viewBox="0 0 ${W} 340" role="img" aria-label="Received power, loaded and shown video and the store of the phone over ${r.seconds} s">${s}<path d="M${l} 300H${W - right}" class="axis"/><text x="${(l + W - right) / 2}" y="336" text-anchor="middle" class="lab">Time (s)</text></svg>`;
+}
+runner('vd-run', async () => {
+  const r = await stackCall('streaming', { dip: num('vd-dip'), lasts: num('vd-len'), ahead: num('vd-ahead'), segment: num('vd-seg'), seed: num('vd-seed') });
+  kpi('vd-kpi', [[r.stalled ? r.stalled.toFixed(1) + ' s' : 'Never', r.stalled ? `the picture stands still, ${r.stalls.length === 1 ? 'once' : r.stalls.length + ' times'}` : 'stands the picture still'], [r.rate.toFixed(1) + ' Mbit/s', 'mean bit rate of the video'],
+    [r.switches, r.switches === 1 ? 'change of the quality' : 'changes of the quality'], [r.startup == null ? 'n/a' : r.startup.toFixed(2) + ' s', 'until the video starts']]);
+  film($('vd-c1'), r);
+  $('vd-src').textContent = `One cell with 10 MHz at 800 MHz, ${r.level.y[0].toFixed(0)} dBm in the open. The video comes in pieces of ${num('vd-seg')} s with ${r.ladder.join(', ')} Mbit/s; the phone picks the next piece from the speed of the last ones and stops loading when its store is full. ` +
+    (r.moves ? 'The phone lost its link in the dead spot and found back to the cell by itself. ' : '') + `Everything runs over TCP with CUBIC, TLS and HTTP/2. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
 });

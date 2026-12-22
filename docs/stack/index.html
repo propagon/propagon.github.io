@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon docs</title>
-<meta name="description" content="Real 5G protocols over a simulated radio: what happens to a packet, one cell or a whole network, results and limits (4.1 and 4.2). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="Real 5G protocols over a simulated radio: what happens to a packet, one cell or a whole network, results and limits (4.1 to 4.3). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -48,6 +48,9 @@
 <a href="../stack-connection/">Connecting a phone</a>
 <a href="../stack-sleep/">Sleep and battery</a>
 <a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
 <a href="../stack-checks/">Checks and Wireshark</a>
 </div>
 </aside>
@@ -56,7 +59,7 @@
 <h1>Network stack</h1> <span class="added">Added in v4.1</span>
 <p class="lead-s">The network stack puts the protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It is <code>propagon.stack</code>, part of the <code>propagon</code> package.</p>
 <h2 id="layers">What it contains</h2>
-<p>Layer 2 of the user plane (version 4.1) and connection control (version 4.2), written from the 3GPP specifications:</p>
+<p>Layer 2 of the user plane (version 4.1), connection control (version 4.2) and the internet with its applications (version 4.3), written from the specifications of 3GPP and the IETF:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Layer</th><th>Specification</th><th>What it does</th></tr></thead><tbody>
   <tr><td>SDAP</td><td>TS 37.324</td><td>Maps traffic flows to radio bearers</td></tr>
   <tr><td>PDCP</td><td>TS 38.323</td><td>Numbers, protects and orders the packets; throws away what is too old</td></tr>
@@ -65,8 +68,10 @@
   <tr><td>RRC</td><td>TS 38.331</td><td>Connects, secures and configures phones, suspends them and moves them to other cells</td></tr>
   <tr><td>Random access</td><td>TS 38.321, TS 38.211</td><td>Brings a phone without uplink resources into a cell</td></tr>
   <tr><td>Paging and sleep</td><td>TS 38.304, TS 38.321</td><td>Let a phone sleep most of the time and still find it</td></tr>
+  <tr><td>IP, UDP, TCP</td><td>RFC 791, 768, 9293, 8985, 8312</td><td>Carry the packets of the applications to a server and back, as fast as the path allows</td></tr>
+  <tr><td>Applications</td><td>RFC 1035, 8446, 3550</td><td>Open web pages, stream videos, make calls, play games, load files</td></tr>
 </tbody></table></div>
-<p>Later releases of <a href="../../#stack-plan">Phase 6</a> add TCP and applications with a core network, O-RAN, edge computing, sidelink, real-time emulation and co-simulation.</p>
+<p>Later releases of <a href="../../#stack-plan">Phase 6</a> add O-RAN, edge computing, sidelink, real-time emulation and co-simulation.</p>
 <h2 id="example">Example</h2>
 <p><b>One cell, simple radio.</b> <code>ProtocolBench</code> has slots, a scheduler and HARQ but no channel: every user has a fixed rate and transport blocks fail at random. It runs in seconds and has known answers.</p>
 <pre><code>import numpy as np
@@ -98,6 +103,8 @@ r.flows(warmup=0.2)
 r.radio.summary()               # the network simulation below the stack</code></pre>
 <p>The traffic is the table of <a href="../system-traffic/">Propagon System's traffic models</a>. The second argument gives every flow its 5QI, the 3GPP number for a class of service; Propagon builds a fitting radio bearer from it (<a href="../stack-protocols/#bearers">rules</a>).</p>
 <p><b>Phones that connect, sleep and move.</b> With <code>control=ControlConfig()</code> the users of <code>ProtocolBench</code> are phones that <a href="../stack-connection/">start without a connection</a> and <a href="../stack-sleep/">sleep between packets</a>. <code>DriveTest</code> sends them <a href="../stack-handover/">through a network</a>, from cell to cell.</p>
+<p><b>Phones with applications.</b> <code>apps=[WebPage(), Call(), Video()]</code> gives them <a href="../stack-internet/">web pages, calls and videos</a> in place of a traffic table, over a <a href="../stack-tcp/">TCP that was compared with Linux</a>, and with <a href="../stack-quality/">scores for what people hear and see</a>.</p>
+<p><b>Phones with applications.</b> <code>apps=[WebPage(), Call(), Video()]</code> gives them <a href="../stack-internet/">web pages, calls and videos</a> in place of a traffic table, over a <a href="../stack-tcp/">TCP that was compared with Linux</a>, and with <a href="../stack-quality/">scores for what people hear and see</a>.</p>
 <h2 id="packet">What happens to a packet</h2>
 <ol>
 <li>It is cut into IP packets with real IPv4 and UDP headers. A tag in the last bytes lets the statistics follow every packet by its content.</li>
@@ -123,7 +130,8 @@ r.radio.summary()               # the network simulation below the stack</code><
 <p>"Ideal buffers" is the network simulation alone: one queue per user, no headers, no uplink requests, and bits that HARQ loses return to the queue at once. The stack costs time, most of all in the uplink, where users have to ask first. But its bearers have priorities: with one queue per user a head position waits behind a file upload (402 of the 425 late ones on TDD did). Headers take 1.7 % of the downlink and 4.9 % of the uplink bytes on TDD, padding 0.7 % and 7.4 %.</p>
 <h2 id="limits">Limits</h2>
 <ul>
-<li><code>StackSimulation</code> has no connection control: its users are connected from the start and stay in their cell. The core network's delay and TCP come with v4.3.</li>
+<li><code>StackSimulation</code> has no connection control: its users are connected from the start and stay in their cell.</li>
+<li>The latency of traffic tables is that of the radio network. <a href="../stack-internet/#internet">Applications</a> have a core network and a way to their servers.</li>
 <li>Not implemented: header compression, duplication and split bearers, PDU sets, power headroom reports, the newest RLC timers of Release 19 and the exact timing of configured grants.</li>
 <li>Scheduling requests always arrive. Assignments and grants can get lost only in <code>DriveTest</code>.</li>
 <li>The network simulation has TDD, subband full duplex and dynamic TDD; FDD is in <code>ProtocolBench</code>.</li>
@@ -131,7 +139,7 @@ r.radio.summary()               # the network simulation below the stack</code><
 </ul>
 <h2 id="try">Try it</h2>
 <ul>
-<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a></li>
+<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a>, <a href="../../stack/#web-demo">Open a web page</a></li>
 <li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_network_stack.py"><code>examples/60_network_stack.py</code></a></li>
 <li>API reference: <a href="../api/propagon.stack.network/"><code>propagon.stack.network</code></a>, <a href="../api/propagon.stack.bench/"><code>propagon.stack.bench</code></a>, <a href="../api/propagon.stack.driver/"><code>propagon.stack.driver</code></a></li>
 </ul>

@@ -1,0 +1,74 @@
+<p class="lead-s">Megabits and milliseconds say little about what people hear and see. The models of ITU-T turn them into a mean opinion score from 1 (bad) to 5 (excellent). Propagon applies them to what the simulated applications really received.</p>
+<h2 id="example">Example</h2>
+<pre><code>import numpy as np
+from propagon.stack import (JitterBuffer, call_quality, gaming_quality,
+                            web_quality)
+
+call_quality(delay=0.150)["mos"]               # 150 ms, nothing lost
+call_quality(0.150, loss=0.02)["mos"]          # 2 % of the speech lost
+call_quality(0.150, codec="AMR 12.2", scale="FB")["mos"]
+web_quality(1.0)                               # a page after one second
+gaming_quality(20e6, delay=0.050)["mos"]       # 20 Mbit/s, 50 ms
+
+# playout buffer: when is each packet played, and which come too late?
+sent = 0.02 * np.arange(500)
+arrived = sent + np.random.default_rng(1).gamma(4.0, 0.01, 500)
+planned = JitterBuffer().play(sent, arrived)
+np.mean(arrived &gt; planned), np.mean(planned - arrived)</code></pre>
+<p>In a simulation the applications do this themselves: <code>r.apps["call"].quality("DL")</code>, <code>r.apps["web"].mos</code>, <code>r.apps["game"].quality()</code>.</p>
+<h2 id="models">The models</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Function</th><th>Model</th><th>Needs</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>call_quality</code></span></td><td>E-model: ITU-T G.107 (narrowband), G.107.1 (wideband), G.107.2 (full band), with the codec values of G.113</td><td>Delay from mouth to ear, lost speech, codec (AMR, AMR-WB, EVS)</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>web_quality</code></span></td><td>ITU-T G.1030</td><td>Time until the page is there, and the longest time that users expect (6 s)</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>gaming_quality</code></span></td><td>ITU-T G.1072</td><td>Bit rate of the video, round trip, pictures that were shown</td></tr>
+</tbody></table></div>
+<h2 id="neighbour">A call and a game next to a download</h2>
+<p>A phone in a cell with 30 Mbit/s makes a call and plays a game with 10 Mbit/s, and then it also loads a file over TCP with CUBIC (with L4S in the last row):</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Case</th><th>Call, mouth to ear</th><th>Speech too late</th><th>Score of the call</th><th>Game, round trip</th><th>Score of the game</th></tr></thead><tbody>
+  <tr><td>Alone</td><td><span style="white-space:nowrap">68 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">31 ms</span></td><td>3.8</td></tr>
+  <tr><td>Download on a bearer of its own</td><td><span style="white-space:nowrap">68 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">28 ms</span></td><td>3.8</td></tr>
+  <tr><td>All on one bearer</td><td><span style="white-space:nowrap">295 ms</span></td><td><span style="white-space:nowrap">12.3 %</span></td><td>1.8</td><td><span style="white-space:nowrap">353 ms</span></td><td>1.6</td></tr>
+  <tr><td>One bearer, queue kept short by CoDel</td><td><span style="white-space:nowrap">93 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">35 ms</span></td><td>3.6</td></tr>
+  <tr><td>One bearer, L4S</td><td><span style="white-space:nowrap">78 ms</span></td><td><span style="white-space:nowrap">0.0 %</span></td><td>4.3</td><td><span style="white-space:nowrap">32 ms</span></td><td>3.8</td></tr>
+</tbody></table></div>
+<p>In one queue with a download the call becomes useless. A bearer of its own solves this, if the network knows that the call is urgent. A <a href="../stack-tcp/#queue">short queue</a> solves it without that knowledge. The <a href="../../stack/#queue-demo">demo</a> shows packet by packet why.</p>
+<h2 id="distance">How far away may the server be?</h2>
+<p>A call and a game with 20 Mbit/s in a cell with 60 Mbit/s:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Server</th><th>Call, mouth to ear</th><th>Score of the call</th><th>Game, round trip</th><th>Score of the game</th></tr></thead><tbody>
+  <tr><td>At the core network</td><td><span style="white-space:nowrap">66 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">23 ms</span></td><td>4.1</td></tr>
+  <tr><td>500 km</td><td><span style="white-space:nowrap">69 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">31 ms</span></td><td>4.1</td></tr>
+  <tr><td>2,000 km</td><td><span style="white-space:nowrap">79 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">48 ms</span></td><td>4.0</td></tr>
+  <tr><td>5,000 km</td><td><span style="white-space:nowrap">97 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">86 ms</span></td><td>3.8</td></tr>
+  <tr><td>10,000 km</td><td><span style="white-space:nowrap">129 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">148 ms</span></td><td>3.2</td></tr>
+  <tr><td>15,000 km</td><td><span style="white-space:nowrap">159 ms</span></td><td>4.3</td><td><span style="white-space:nowrap">210 ms</span></td><td>2.7</td></tr>
+</tbody></table></div>
+<p>A call has room for the other side of the Earth. The score of a game falls with the distance and has lost almost a point at 10,000 km.</p>
+<h2 id="calls">Calls and their playout buffer</h2>
+<p>Packets of a call arrive at uneven times, so the phone keeps each one for a moment before it plays it. Too short, and speech is lost; too long, and the two talk at the same time. <code>JitterBuffer</code> follows the delays of the last 250 packets, so that 0.5 % of them would have come too late, with a margin of 4 ms.</p>
+<p>TS 26.114 says what such a buffer must achieve on six recorded delay series: lose less than 1 % of the packets, and keep 90 % of them at most 60 ms longer than a reference that knows the future. Propagon's buffer meets both on all six:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Delay series</th><th>Lost by the buffer</th><th>Within the limit</th><th>Mean time in the buffer</th><th>Reference</th></tr></thead><tbody>
+  <tr><td>1</td><td>0.08 %</td><td>100 %</td><td>23.5 ms</td><td>27.6 ms</td></tr>
+  <tr><td>2</td><td>0.69 %</td><td>100 %</td><td>47.3 ms</td><td>55.8 ms</td></tr>
+  <tr><td>3</td><td>0.40 %</td><td>100 %</td><td>35.6 ms</td><td>40.2 ms</td></tr>
+  <tr><td>4</td><td>0.84 %</td><td>100 %</td><td>55.3 ms</td><td>64.0 ms</td></tr>
+  <tr><td>5</td><td>0.63 %</td><td>99.9 %</td><td>93.1 ms</td><td>97.8 ms</td></tr>
+  <tr><td>6</td><td>0.80 %</td><td>95.2 %</td><td>38.8 ms</td><td>48.0 ms</td></tr>
+</tbody></table></div>
+<h2 id="web">Web pages</h2>
+<p>G.1030 works out one example by hand: 26 ms for the name, 73 ms round trip, 1 Mbit over a link of 3 Mbit/s. The Recommendation gets 0.553 s, the simulation of the same page 0.565 s. With the 6 s that users expect at most, a page after half a second gets 4.2, after one second 3.3 and after two seconds 2.4.</p>
+<h2 id="games">Games</h2>
+<p>The defaults of <code>gaming_quality</code> are the default mode of G.1072: a fast game with complex pictures, 1080p and 60 pictures per second. For other games set <code>complexity</code>, <code>frames</code> and <code>speed</code>. The Recommendation gives an error of about 0.5 points against tests with people.</p>
+<h2 id="video">Video</h2>
+<p>For streaming there is no score, on purpose: the standard model, ITU-T P.1203, comes with patent notices. <code>Video</code> reports the measures of TS 26.247 instead: time until the video starts, stalls, bit rates and their changes. They are the input of any such model.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Scores are averages over people and over the services of the experiments behind them. Use them to compare cases, not to promise a value.</li>
+<li>G.1072 was made for video with H.264 up to 1080p. G.1030 is about a page that people wait for.</li>
+<li>The E-model knows many more impairments, such as echo and noise. All of them keep their default values here.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#queue-demo">A call next to a download</a>, <a href="../../stack/#web-demo">Open a web page</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/62_internet_and_applications.py"><code>examples/62_internet_and_applications.py</code></a>, steps 5 and 6</li>
+<li>API reference: <a href="../api/propagon.stack.quality/"><code>propagon.stack.quality</code></a>, <a href="../api/propagon.stack.apps/"><code>propagon.stack.apps</code></a></li>
+</ul>

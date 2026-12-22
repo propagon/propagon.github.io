@@ -15,6 +15,7 @@ import math
 from collections import deque
 from dataclasses import dataclass, replace
 
+from .aqm import BearerQueue, QueueConfig
 from .security import nea2, nia2
 
 __all__ = ["PdcpConfig", "Security", "PdcpEntity"]
@@ -41,7 +42,8 @@ class PdcpConfig:
     (``inf`` = never; ``t_reordering = 0`` delivers at once);
     ``out_of_order``: outOfOrderDelivery; ``srb``: signalling bearer (12-bit
     SN, always a MAC-I, no D/C bit); ``sdap_header``: bytes of SDAP header
-    that are left out of the ciphering."""
+    that are left out of the ciphering; ``queue``: limit and management of
+    the queue in front of the transmitter (:class:`QueueConfig`)."""
     sn_bits: int = 18
     discard_timer: float = math.inf
     t_reordering: float = 0.1
@@ -49,6 +51,7 @@ class PdcpConfig:
     srb: bool = False
     security: Security | None = None
     sdap_header: int = 0
+    queue: QueueConfig | None = None
 
     def __post_init__(self):
         if self.srb:
@@ -72,6 +75,7 @@ class PdcpEntity:
         # transmitter
         self.queue: deque = deque()                                   # (SDU, arrival time)
         self.queued = 0
+        self.manager = None if config.queue is None else BearerQueue(config.queue, config.sdap_header)
         self.control: deque = deque()                                 # control and recovered PDUs go first
         self.tx_next = 0
         self.unacked: dict[int, bytes] = {}                           # COUNT -> PDU
@@ -168,17 +172,23 @@ class PdcpEntity:
         """An SDU from the upper layer; its discardTimer starts."""
         if len(sdu) > MAX_SDU:
             raise ValueError(f"a PDCP SDU has at most {MAX_SDU} bytes")
+        if self.manager is not None and not self.manager.admit(len(sdu), self.queued):
+            return self._dropped(sdu, now)
         self.queue.append((sdu, now))
         self.queued += len(sdu)
+        return None
+
+    def _dropped(self, sdu: bytes, now: float):
+        self.stats["discarded"] += 1
+        if self.on_discard is not None:
+            self.on_discard(sdu, now)
 
     def _drop_expired(self, now: float):
         q, wait = self.queue, self.cfg.discard_timer
         while q and now >= q[0][1] + wait - 1e-9:
             sdu, _ = q.popleft()
             self.queued -= len(sdu)
-            self.stats["discarded"] += 1
-            if self.on_discard is not None:
-                self.on_discard(sdu, now)
+            self._dropped(sdu, now)
 
     def head_time(self) -> float | None:
         """Arrival time of the oldest SDU that waits, or None."""
@@ -201,10 +211,18 @@ class PdcpEntity:
         self._drop_expired(now)
         if self.control:
             return self.control.popleft()
-        if not self.queue or self._blocked():
-            return None
-        sdu, _ = self.queue.popleft()
-        self.queued -= len(sdu)
+        while True:
+            if not self.queue or self._blocked():
+                return None
+            sdu, arrival = self.queue.popleft()
+            self.queued -= len(sdu)
+            if self.manager is None:
+                break
+            out = self.manager.judge(sdu, arrival, now, self.queued)
+            if out is not None:
+                sdu = out
+                break
+            self._dropped(sdu, now)
         count = self.tx_next
         self.tx_next += 1
         pdu = self._build(count, sdu)
