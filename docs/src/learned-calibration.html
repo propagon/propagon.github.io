@@ -1,0 +1,69 @@
+<p><code>propagon.ai.calibration</code> fits model parameters to measurements and returns how sure it is. A few measurements never pin down one exact permittivity or path-loss exponent. The result is therefore the range of values that agree with the data, and predictions made from it come with intervals. Everything runs in NumPy; thickness, roughness and scattering of scene materials need PyTorch.</p>
+<pre><code>from propagon import ai
+
+# wall materials of a ray-traced scene, from measured multipath powers
+post = ai.infer_materials(rt, measurements, ["concrete", "itu-glass"], observable="paths")
+print(post.summary())                       # median, 90 % interval, how much the data narrowed it
+post.apply(rt)                              # the scene now uses the fitted materials
+post.predict(rt, tx, rx)["low"]             # path gain at a new place, with an interval
+
+# path loss of many sites, with the links that were too weak to measure
+pl = ai.infer_pathloss(distance, loss_db, site=names, censored=below_floor)
+pl.site("roof-3")["exponent"]               # (median, low, high)
+pl.predict([200, 400], site=None)           # a site that was never measured
+
+# a 3GPP scenario table updated with measured delay spreads (log10 seconds)
+table = ai.infer_table(base, {"DS": log10_ds}, fc=6e9).parameters()</code></pre>
+      <h2>What you can fit</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Function</th><th>Measurements</th><th>Fitted</th></tr></thead>
+        <tbody>
+          <tr><td><code>infer_materials</code></td><td>Path gains or multipath powers of links in a known scene</td><td>Permittivity and conductivity per material; thickness, roughness and scattering with PyTorch</td></tr>
+          <tr><td><code>infer_reflections</code></td><td>Reflection losses at known angles, one or more carriers</td><td>Permittivity, conductivity, roughness</td></tr>
+          <tr><td><code>infer_pathloss</code></td><td>Loss or received power against distance</td><td>Intercept, exponent and shadow fading per site and over all sites, weights of extra predictors, decorrelation distance</td></tr>
+          <tr><td><code>infer_table</code></td><td>Delay spreads, angular spreads, K-factors, XPR</td><td>Mean and spread of a scenario table, starting from the 3GPP values</td></tr>
+          <tr><td><code>fit_posterior</code></td><td>Your own log-likelihood with its gradient</td><td>Your own parameters</td></tr>
+        </tbody></table></div>
+      <h2>How it works</h2>
+      <ul>
+        <li><strong>Prior.</strong> Each parameter starts from a range that is plausible before measuring, for example the ITU-R or 3GPP value within a factor of about 1.6. Pass <code>priors=</code> to change it.</li>
+        <li><strong>Gradient descent.</strong> <code>method="gradient"</code> finds the most probable values and a Gaussian approximation around them, usually in well under a second.</li>
+        <li><strong>Bayesian inference.</strong> <code>method="hmc"</code> (default) draws samples of all parameters together with Hamiltonian Monte Carlo, using exact gradients. It checks its own convergence and warns when the result should not be trusted.</li>
+        <li><strong>Weak links.</strong> A link below the noise floor still says that the loss was higher than a limit. With <code>censored=</code> the fit uses that. Leaving these links out makes the exponent too small. In example 46 the true mean is 3.2: the fit gives 3.4 with the weak links and 2.6 without them.</li>
+        <li><strong>Many sites.</strong> Every site has its own law, and all laws come from one common distribution that is fitted too. A site with three links borrows from the rest.</li>
+        <li><strong>What the data could not tell.</strong> <code>post.learned("glass.sigma")</code> is the share by which the data narrowed the prior. Near 0 % means the value is still your assumption.</li>
+      </ul>
+      <h2>Checked on real measurements</h2>
+      <p><strong>A campus at 462.7 MHz.</strong> 25 fixed receivers of the POWDER testbed at the University of Utah, about 40 % of the links below the noise floor. Tested on the split that comes with the dataset, mean of five random draws:</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Links per receiver</th><th>RMS error</th><th>Least squares</th><th>Test links in the 90 % interval</th></tr></thead>
+        <tbody>
+          <tr><td>3</td><td>7.4 dB</td><td>10.9 dB</td><td>95 %</td></tr>
+          <tr><td>5</td><td>7.0 dB</td><td>9.9 dB</td><td>94 %</td></tr>
+          <tr><td>10</td><td>6.5 dB</td><td>8.3 dB</td><td>94 %</td></tr>
+          <tr><td>20</td><td>6.4 dB</td><td>7.0 dB</td><td>93 %</td></tr>
+          <tr><td>50</td><td>6.3 dB</td><td>6.8 dB</td><td>94 %</td></tr>
+        </tbody></table></div>
+      <p>A receiver with no measurement of its own is predicted within 7.3 dB from the other 24. These errors count a link below the floor as measured at the floor. On the links above the floor alone, least squares is slightly better from 20 links on (7.2 against 7.6 dB with 50), because it is fitted to exactly those links.</p>
+      <p><strong>A glass wall at 234 and 318 GHz.</strong> 22 reflections measured in a hall of the University of Oulu give a relative permittivity of 5.6, with a 90 % interval of 4.5 to 7.2. The glass of ITU-R P.2040 has 6.6 at 234 GHz and 5.8 at 318 GHz, both inside. The conductivity stays unknown. The dataset does not name its reflectors: we picked the reflections off the glass from their angles, and assumed vertical polarization and one thick pane.</p>
+      <h2>Checked on known answers</h2>
+      <p>We drew parameters at random, simulated measurements with them, and fitted those. Over 500 such fits, this is how often the true value was inside the interval:</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Case (100 fits each)</th><th>50 % interval</th><th>90 % interval</th></tr></thead>
+        <tbody>
+          <tr><td>Materials from link gains</td><td>50 %</td><td>89 %</td></tr>
+          <tr><td>Materials from path powers</td><td>49 %</td><td>89 %</td></tr>
+          <tr><td>Path loss of 6 sites, 20 % of the links below the floor</td><td>54 %</td><td>92 %</td></tr>
+          <tr><td>Path loss with correlated shadowing</td><td>52 %</td><td>92 %</td></tr>
+          <tr><td>Scenario table</td><td>52 %</td><td>92 %</td></tr>
+        </tbody></table></div>
+      <p>In 14 of the 100 fits from path powers, the short chains used here gave a convergence warning; the other cases gave none. An independent sampler (emcee) returns the same medians and intervals on a material fit.</p>
+      <h2>Limits</h2>
+      <ul>
+        <li>Fit materials only when the positions and buildings are right. Use <a href="../measurement-calibration/">measurement calibration</a> for the positions first.</li>
+        <li>One path gain per link says little about a permittivity, because many paths add up. The powers of the single paths say much more.</li>
+        <li>Very precise path powers can leave a posterior that is hard to sample. The fit then warns; use more draws, and do not trust the intervals while the warning stays.</li>
+        <li>From single path powers, the NumPy engine uses the line of sight and the reflections. Diffracted and scattered paths need <code>engine="full"</code>.</li>
+        <li>Material fits have been checked on simulated scenes and on one real wall, not yet on a full measured scene.</li>
+      </ul>
+      <p>See the <a href="../../demos/#learncal">learned calibration demo</a> and example 46. Data: POWDER RSS dataset, Mitchell et al., doi:10.5281/zenodo.10962857; Lafir et al., doi:10.5281/zenodo.22924163; both CC BY 4.0.</p>

@@ -1,0 +1,73 @@
+<p class="crumb-mod"><code>from propagon.benchmarks import reference</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py">propagon/benchmarks/reference.py</a></p>
+<p>Reference methods for every benchmark task, from simple rules to small trained networks.</p>
+<p><a href="#run_baseline"><code>run_baseline</code></a> fits a method on the <code>train</code> split (where it needs one) and returns its predictions for <code>test</code> or <code>shift</code>, ready for <a href="{{docs}}api/propagon.benchmarks.core/#score"><code>propagon.benchmarks.score</code></a>. Everything runs in NumPy except <code>radio-map / network-real</code>, which trains with PyTorch.</p>
+<pre><code class="language-python">&gt;&gt;&gt; from propagon import benchmarks as bench
+&gt;&gt;&gt; bench.baselines("positioning")
+&gt;&gt;&gt; pred = bench.run_baseline("positioning", "fingerprint-knn", "test")</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#KLTCodec"><code>KLTCodec</code></a></td><td>class · Transform coding: phases aligned over the subbands, principal components of the training set and uniform quantisers whose bits follow the component variances.</td></tr>
+<tr><td><a href="#NetworkCodec"><code>NetworkCodec</code></a></td><td>class · A CSICompressor with its report written out as bits: the beam group, the L beams and the M - 1 weaker delays relative to the strongest one (4 bits each, beams and delays in the order of their power), then two bits per …</td></tr>
+<tr><td><a href="#baselines"><code>baselines</code></a></td><td>The reference methods of a task: {method: {"title", "trained"}}.</td></tr>
+<tr><td><a href="#run_baseline"><code>run_baseline</code></a></td><td>Predictions of one reference method on split. train replaces the training split.</td></tr>
+<tr><td><a href="#map_inputs"><code>map_inputs</code></a></td><td>The eight input channels of NeuralRadioMap from the rasters of the task, (N, n, n, 8), on the task's grid or resampled to cell metres.</td></tr>
+<tr><td><a href="#first_path"><code>first_path</code></a></td><td>First tap above threshold times the noise power and rel times the peak, refined between samples with its neighbours: delay in taps and the tap's power.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="KLTCodec" class="api-h"><span class="k">class</span>KLTCodec</h2>
+<div class="api-sig"><b>KLTCodec</b>(w_train, budget: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L252">source</a></p>
+<p>Transform coding: phases aligned over the subbands, principal components of the training set and uniform quantisers whose bits follow the component variances. <code>encode</code> returns the payload bits, <code>decode</code> rebuilds the directions from them alone.</p>
+<div class="api-meth">
+<h3 class="api-m" id="KLTCodec.encode">encode</h3>
+<div class="api-sig"><b>encode</b>(w)</div>
+<p>Payload bits (N, budget) of the directions <code>w</code> (N, 14, 32).</p>
+<h3 class="api-m" id="KLTCodec.decode">decode</h3>
+<div class="api-sig"><b>decode</b>(bits)</div>
+<p>Directions (N, 14, 32) from the payload bits.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NetworkCodec" class="api-h"><span class="k">class</span>NetworkCodec</h2>
+<div class="api-sig"><b>NetworkCodec</b>(model)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L323">source</a></p>
+<p>A <a href="{{docs}}api/propagon.ai.csi/#CSICompressor"><code>propagon.ai.CSICompressor</code></a> with its report written out as bits: the beam group, the <code>L</code> beams and the <code>M</code> - 1 weaker delays relative to the strongest one (4 bits each, beams and delays in the order of their power), then two bits per latent value.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NetworkCodec.encode">encode</h3>
+<div class="api-sig"><b>encode</b>(w)</div>
+<p>Payload bits (N, 4 (L + M) + 2 x latent values) of the directions <code>w</code> (N, 14, 32).</p>
+<h3 class="api-m" id="NetworkCodec.decode">decode</h3>
+<div class="api-sig"><b>decode</b>(bits)</div>
+<p>Directions (N, 14, 32) from the payload bits.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="baselines" class="api-h"><span class="k">def</span>baselines</h2>
+<div class="api-sig"><b>baselines</b>(name: str) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L30">source</a></p>
+<p>The reference methods of a task: <code>{method: {"title", "trained"}}</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_baseline" class="api-h"><span class="k">def</span>run_baseline</h2>
+<div class="api-sig"><b>run_baseline</b>(
+    name: str,
+    method: str,
+    split: str | Split = 'test',
+    train: Split | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L36">source</a></p>
+<p>Predictions of one reference method on <code>split</code>. <code>train</code> replaces the training split.</p>
+</div>
+<div class="api-obj">
+<h2 id="map_inputs" class="api-h"><span class="k">def</span>map_inputs</h2>
+<div class="api-sig"><b>map_inputs</b>(s, cell=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L128">source</a></p>
+<p>The eight input channels of <a href="{{docs}}api/propagon.ai.radiomap/#NeuralRadioMap"><code>propagon.ai.NeuralRadioMap</code></a> from the rasters of the task, (N, n, n, 8), on the task's grid or resampled to <code>cell</code> metres.</p>
+</div>
+<div class="api-obj">
+<h2 id="first_path" class="api-h"><span class="k">def</span>first_path</h2>
+<div class="api-sig"><b>first_path</b>(cir, threshold=20.0, rel=0.1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/reference.py#L584">source</a></p>
+<p>First tap above <code>threshold</code> times the noise power and <code>rel</code> times the peak, refined between samples with its neighbours: delay in taps and the tap's power.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

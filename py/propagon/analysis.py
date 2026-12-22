@@ -213,6 +213,75 @@ def _steering(array, dirs, orientation, fc):
     return ft * ph, fp * ph
 
 
+def phase_difference(array, threshold_db: float = 20.0) -> np.ndarray:
+    """Largest phase step in degrees between neighbouring samples of every element
+    pattern of a :class:`~propagon.arrayant.PatternArray`.
+
+    Samples weaker than ``threshold_db`` below the element's peak are ignored. Steps
+    above roughly 15 degrees call for spherical instead of linear interpolation
+    (``interpolation="slerp"``) or a finer grid."""
+    P = np.stack([array.e_theta, array.e_phi])
+    pw = np.abs(P) ** 2
+    floor = pw.sum(0).max(axis=(1, 2)) * 10 ** (-threshold_db / 10)
+    ok = pw >= floor[None, :, None, None]
+    out = np.zeros(P.shape[1])
+    wrap = np.isclose((array.azimuth[0] + 2 * np.pi - array.azimuth[-1]),
+                      np.median(np.diff(array.azimuth))) if array.azimuth.size > 2 else False
+    for ax in (2, 3):
+        a, b = P, np.roll(P, -1, ax)
+        m = ok & np.roll(ok, -1, ax)
+        if ax == 2 or not wrap:
+            m[(slice(None),) * ax + (-1,)] = False
+        step = np.where(m, np.abs(np.angle(a * np.conj(b))), 0.0)
+        out = np.maximum(out, step.max(axis=(0, 2, 3)))
+    return np.rad2deg(out)
+
+
+def sphere_test_array(fc: float | None = None, n: int = 28, res_deg: float = 2.0):
+    """Probe antenna that separates directions and polarizations of single paths.
+
+    ``n`` directional elements at one point look in ``n`` nearly equidistant directions, each
+    with the power pattern ``((1 + cos psi) / 2)^4`` and once per polarization (``n`` vertical, then
+    ``n`` horizontal elements), so paths of any polarization can be located. Use it as
+    transmit or receive array and hand the channel to :func:`estimate_angles` and
+    :func:`estimate_xpr`. Returns a :class:`~propagon.arrayant.PatternArray` with ``2 n`` elements."""
+    from .arrayant import PatternArray, _grid
+    el, az = _grid(res_deg)
+    E, A = np.meshgrid(el, az, indexing="ij")
+    u = np.stack([np.cos(E) * np.cos(A), np.cos(E) * np.sin(A), np.sin(E)], -1)
+    g = ((1 + np.clip(u @ pack_sphere(n)[0].T, -1, 1)) / 2) ** 2
+    g = np.moveaxis(g, -1, 0).astype(complex)
+    return PatternArray(np.concatenate([g, 0 * g]), np.concatenate([0 * g, g]), el, az, fc=fc,
+                        positions=np.zeros((2 * n, 3)), name="sphere-test")
+
+
+def estimate_xpr(channel, array, angles: dict | None = None, orientation=(0.0, 0.0, 0.0),
+                 side: str = "rx", snapshot: int = 0) -> dict:
+    """Polarization of every path, from the coefficients of a multi-element array.
+
+    With the path directions of :func:`estimate_angles` (computed when ``angles`` is
+    ``None``) the vertical and horizontal field components are fitted by least squares.
+    Returns per path the linear ratio ``vertical / horizontal`` and the circular ratio
+    ``right / left`` in dB, and the two complex ``components``."""
+    ang = estimate_angles(channel, array, orientation, side, snapshot) if angles is None else angles
+    c = channel.coeff[snapshot]
+    if side == "rx":
+        h = c[:, np.argmax(np.sum(np.abs(c) ** 2, axis=(0, 2))), :]
+    else:
+        h = c[np.argmax(np.sum(np.abs(c) ** 2, axis=(1, 2))), :, :]
+    az, el = np.deg2rad(ang["azimuth"]), np.deg2rad(ang["elevation"])
+    d = np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], -1)
+    ft, fp = _steering(array, d, orientation, channel.fc)
+    comp = np.zeros((h.shape[-1], 2), complex)
+    for i in range(h.shape[-1]):
+        comp[i] = np.linalg.lstsq(np.stack([ft[i], fp[i]], 1), h[:, i], rcond=None)[0]
+
+    def db(a, b):
+        return 10 * np.log10(np.maximum(np.abs(a) ** 2, 1e-60) / np.maximum(np.abs(b) ** 2, 1e-60))
+    v, w = comp[:, 0], comp[:, 1]
+    return dict(linear=db(v, w), circular=db(v + 1j * w, v - 1j * w), components=comp)
+
+
 def estimate_angles(channel, array, orientation=(0.0, 0.0, 0.0), side: str = "rx",
                     snapshot: int = 0, n_grid: int = 4000, refine: int = 3) -> dict:
     """Angles of every path of ``channel`` estimated from its coefficients.
@@ -236,7 +305,7 @@ def estimate_angles(channel, array, orientation=(0.0, 0.0, 0.0), side: str = "rx
 
     gref = [None]
 
-    def score(dirs, hp):
+    def score(dirs, hp, prefer_gain=True):
         at, ap = _steering(array, dirs, orientation, fc)
         # best combination of the two polarization responses (least squares)
         G = np.stack([at, ap], -1)                               # (D, E, 2)
@@ -249,6 +318,8 @@ def estimate_angles(channel, array, orientation=(0.0, 0.0, 0.0), side: str = "rx
             np.sum(np.abs(fit) ** 2, 1) * np.sum(np.abs(hp) ** 2) + 1e-300)
         # mirror-symmetric arrays: among equally good directions prefer the one
         # where the elements have more gain (front side of directional elements)
+        if not prefer_gain:
+            return corr
         g = np.real(np.einsum("dei,dei->d", np.conj(G), G))
         if gref[0] is None:
             gref[0] = max(g.max(), 1e-300)    # set on the coarse grid, then fixed
@@ -258,17 +329,17 @@ def estimate_angles(channel, array, orientation=(0.0, 0.0, 0.0), side: str = "rx
     R = _as_rotation(orientation)
 
     def refine_from(best, hp):
-        sc = score(best[None], hp)[0]
+        sc = score(best[None], hp, False)[0]
         step = np.sqrt(4 * np.pi / n_grid)
         for _ in range(refine):
             loc, _, _ = pack_sphere(400)
             cand = best[None] + step * loc
             cand /= np.linalg.norm(cand, axis=1, keepdims=True)
-            s2 = score(cand, hp)
+            s2 = score(cand, hp, False)
             if s2.max() > sc:
                 best, sc = cand[np.argmax(s2)], s2.max()
             step /= 4
-        return best, sc
+        return best, score(best[None], hp)[0]
 
     az, el, q = [], [], []
     for p in range(h.shape[-1]):

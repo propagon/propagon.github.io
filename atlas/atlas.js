@@ -63,7 +63,9 @@
     sel = name; drawDots(); table();
     const s = all.find(x => x.name === name), d = $('a-detail');
     d.hidden = false;
-    const los = Object.entries(s.los_share || {}).map(([k, v]) => `${k.replace('GHz', ' GHz')}: ${pct(v)}`).join(', ');
+    const le = Object.entries(s.los_share || {}).filter(([, v]) => v != null);
+    const los = le.length && le.every(([, v]) => Math.abs(v - le[0][1]) < 1e-9) ? `${pct(le[0][1])} of users (the same at every carrier)`
+      : le.map(([k, v]) => `${k.replace('GHz', ' GHz')}: ${pct(v)}`).join(', ');
     d.innerHTML = `<div><span class="cap">${esc(envName(s.environment))} · ${esc(s.continent)}</span><h3>${esc(s.city)}, ${esc(s.country)}</h3>
       <dl><dt>Name</dt><dd><code>${esc(s.name)}</code></dd><dt>Centre</dt><dd>${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</dd>
       <dt>Area</dt><dd>${s.radius_m ? (2 * s.radius_m) + ' m square' : ''}</dd><dt>Buildings</dt><dd>${s.n_buildings ?? ''} (${s.n_triangles ?? ''} triangles)</dd>

@@ -40,13 +40,13 @@
     zod_offset: float = 0.0,
     extra: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L28">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L31">source</a></p>
 <p>Scenario parameters for one link state (LOS, NLOS or O2I).</p>
 </div>
 <div class="api-obj">
 <h2 id="Scenario" class="api-h"><span class="k">class</span>Scenario</h2>
 <div class="api-sig"><b>Scenario</b>(...)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L64">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L67">source</a></p>
 <p>Base class. Subclasses fill in the 38.901 tables.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Scenario.los_probability">los_probability</h3>
@@ -59,12 +59,15 @@
 <h3 class="api-m" id="Scenario.params">params</h3>
 <div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs) -&gt; LinkParams</div>
 <p>The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state <code>"LOS"</code>, <code>"NLOS"</code> or <code>"O2I"</code> and the carrier <code>fc</code> in GHz.</p>
+<h3 class="api-m" id="Scenario.link_params">link_params</h3>
+<div class="api-sig"><b>link_params</b>(state, fc, d2d, h_ut, h_bs, outdoor_los: bool = False) -&gt; LinkParams</div>
+<p><a href="{{docs}}api/propagon.params/"><code>params</code></a> for a link whose outdoor part is LOS or not. In UMa and UMi, the ZSD and the ZOD offset of O2I links are "the same parameters that are used for outdoor links, depending on the LOS condition of the outdoor link part" (TR 38.901 Table 7.5-6 Note 5).</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="UMa" class="api-h"><span class="k">class</span>UMa</h2>
 <div class="api-sig"><b>UMa</b>(release: int = 19)</div>
-<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L195">source</a></p>
+<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L211">source</a></p>
 <p>Urban macro. <code>release=19</code> (default) uses the Rel-19 7-24 GHz update of Table 7.5-6 part 1; <code>release=18</code> the earlier tables.</p>
 <div class="api-meth">
 <h3 class="api-m" id="UMa.los_probability">los_probability</h3>
@@ -87,7 +90,7 @@
 <div class="api-obj">
 <h2 id="UMi" class="api-h"><span class="k">class</span>UMi</h2>
 <div class="api-sig"><b>UMi</b>(release: int = 19)</div>
-<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L312">source</a></p>
+<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L329">source</a></p>
 <p>Urban micro, street canyon. <code>release</code> as for <a href="#UMa"><code>UMa</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="UMi.los_probability">los_probability</h3>
@@ -108,7 +111,7 @@
 <div class="api-obj">
 <h2 id="RMa" class="api-h"><span class="k">class</span>RMa</h2>
 <div class="api-sig"><b>RMa</b>(...)</div>
-<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L399">source</a></p>
+<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L417">source</a></p>
 <p>Rural macro. Path loss valid to 30 GHz; the LSP table is specified up to 7 GHz (Table 7.4.1-1 note 2, Table 7.5-6 part 2).</p>
 <div class="api-meth">
 <h3 class="api-m" id="RMa.los_probability">los_probability</h3>
@@ -129,7 +132,7 @@
 <div class="api-obj">
 <h2 id="InH" class="api-h"><span class="k">class</span>InH</h2>
 <div class="api-sig"><b>InH</b>(variant: str = 'mixed', release: int = 19)</div>
-<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L488">source</a></p>
+<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L506">source</a></p>
 <p>Indoor hotspot office. <code>variant</code> is <code>"mixed"</code> or <code>"open"</code> (LOS probability).</p>
 <div class="api-meth">
 <h3 class="api-m" id="InH.los_probability">los_probability</h3>
@@ -156,7 +159,7 @@
     clutter_size=None,
     clutter_height=None
 )</div>
-<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L559">source</a></p>
+<p class="api-bases">Bases: <a href="#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L606">source</a></p>
 <p>Indoor factory.</p>
 <p><code>variant</code> selects the sub-scenario: <code>"SL"</code> (sparse clutter, low BS), <code>"DL"</code> (dense clutter, low BS), <code>"SH"</code> (sparse, high BS), <code>"DH"</code> (dense, high BS) or <code>"HH"</code> (BS and UE above the clutter, always LOS). <code>hall</code> is (length, width, height) in metres; the default is the small 120 x 60 x 10 m hall of TR 38.901 Table 7.8-7, which that table uses for InF-SL and InF-DH (InF-DL and InF-SH calibrate in the 300 x 150 x 10 m hall, <code>hall=(300, 150, 10)</code>). <code>clutter_density</code> (r), <code>clutter_size</code> (d_clutter) and <code>clutter_height</code> (h_c) default to the Table 7.8-7 values for the variant.</p>
 <div class="api-meth">
@@ -178,7 +181,7 @@
 <div class="api-obj">
 <h2 id="SMa" class="api-h"><span class="k">class</span>SMa</h2>
 <div class="api-sig"><b>SMa</b>(vegetation: str = 'none', building_height: float = 10.0, street_width: float = 10.0)</div>
-<p class="api-bases">Bases: <a href="#RMa"><code>RMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L666">source</a></p>
+<p class="api-bases">Bases: <a href="#RMa"><code>RMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L713">source</a></p>
 <p>Suburban macro (TR 38.901 Rel-19).</p>
 <p><code>vegetation</code> is <code>"none"</code>, <code>"sparse"</code> or <code>"dense"</code> (r_vegetation = 0 %, 10 % or 20 % in the LOS probability). <code>building_height</code> (h) and <code>street_width</code> (W) default to the 10 m of Table 7.4.1-1. The LSP table is specified up to 24 GHz and the path loss up to 37 GHz.</p>
 <p>Note: unlike RMa, Table 7.4.1-1 gives the SMa NLOS path loss without a max() against the LOS path loss; that is implemented as written.</p>
@@ -204,26 +207,26 @@
 <div class="api-obj">
 <h2 id="material_loss" class="api-h"><span class="k">def</span>material_loss</h2>
 <div class="api-sig"><b>material_loss</b>(material: str, fc, release: int = 19)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L107">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L122">source</a></p>
 <p>Penetration loss of one material in dB (Table 7.4.3-1), <code>fc</code> in GHz.</p>
 </div>
 <div class="api-obj">
 <h2 id="o2i_loss" class="api-h"><span class="k">def</span>o2i_loss</h2>
 <div class="api-sig"><b>o2i_loss</b>(fc, high_loss, d2d_in, rng, release: int = 19, model=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L135">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L150">source</a></p>
 <p>Building penetration + indoor loss in dB for each user (Sec. 7.4.3.1).</p>
 <p><code>model</code> is <code>"low"</code>, <code>"high"</code> or <code>"low-A"</code> (array or scalar); when omitted <code>high_loss</code> picks between the low- and high-loss models.</p>
 </div>
 <div class="api-obj">
 <h2 id="car_loss" class="api-h"><span class="k">def</span>car_loss</h2>
 <div class="api-sig"><b>car_loss</b>(rng, metallized: bool = False, size=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L160">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L175">source</a></p>
 <p>O2I car penetration loss in dB (Sec. 7.4.3.2): N(9, 5^2), or N(20, 5^2) for metallized windows.</p>
 </div>
 <div class="api-obj">
 <h2 id="get_scenario" class="api-h"><span class="k">def</span>get_scenario</h2>
 <div class="api-sig"><b>get_scenario</b>(name, release: int | None = None) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L787">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr38901.py#L834">source</a></p>
 <p>Scenario object from its name. <code>release</code> (18 or 19) applies to the scenarios whose tables changed in Rel-19 (UMa, UMi, InH).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -233,4 +236,4 @@
 <tr id="O2I_MODELS"><td><code>O2I_MODELS</code></td><td><code>{'low': ((('glass', 0.3), ('concrete', 0.7)), 4.4), 'high': ((('irr_glass', 0.7), ('con...</code></td></tr>
 <tr id="SCENARIOS"><td><code>SCENARIOS</code></td><td><code>{'UMa': UMa, 'UMi': UMi, 'UMi-StreetCanyon': UMi, 'RMa': RMa, 'InH': InH, 'InH-Office':...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (e327c7e) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

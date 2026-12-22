@@ -24,7 +24,7 @@
   <a class="logo" href="../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../#thz" data-nav="tech">Technology</a><a href="../#progress" data-nav="progress">Progress</a><a href="../#next" data-nav="next">Roadmap</a><a href="../demos/" data-nav="demos">Demos</a><a href="../docs/" data-nav="docs">Docs</a><a href="../#cite" data-nav="pubs">Publications</a>
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../demos/" data-nav="demos">Demos</a><a href="../#progress" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Scenario library</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -33,6 +33,10 @@
 </header>
 <main class="page atlas">
 <section class="ahero">
+  <video class="afilm" id="a-film" autoplay muted loop playsinline preload="metadata" poster="../assets/video/chicago-traffic.jpg" aria-label="Cars and buses moving along Michigan Avenue in Chicago at dusk. Radio paths traced by Propagon follow four of them from a base station.">
+    <source media="(max-width:760px)" src="../assets/video/chicago-traffic-720.mp4" type="video/mp4">
+    <source src="../assets/video/chicago-traffic-1080.mp4" type="video/mp4">
+  </video>
   <div class="wrap">
     <span class="cap">Scenario library</span>
     <h1>Real cities, traced by Propagon</h1>
@@ -42,6 +46,11 @@ atlas.search(continent="Africa", carrier=28)     # find scenarios
 sc = atlas.load("nairobi-cbd")                   # download once, check, open
 ds = atlas.generate(sc, "params.toml")           # channels for your arrays and OFDM</code></pre>
     <div class="astats" id="a-stats"></div>
+    <div class="afoot">
+      <span class="akey"><i class="k0"></i>Line of sight<i class="k1"></i>Reflection<i class="k2"></i>Diffraction</span>
+      <span>Michigan Avenue, Chicago, 28 GHz. Every frame is traced by Propagon. <a href="../docs/moving-scenes/#film">How it was made</a></span>
+      <button type="button" id="a-film-btn" aria-controls="a-film">Pause video</button>
+    </div>
   </div>
 </section>
 <section class="abody">
@@ -68,6 +77,16 @@ ds = atlas.generate(sc, "params.toml")           # channels for your arrays and 
   </div>
 </footer>
 <script src="atlas.js"></script>
+<script>
+(() => {   // background film: pause button, still picture for people who ask for less motion
+  const v = document.getElementById('a-film'), b = document.getElementById('a-film-btn');
+  const show = () => { b.textContent = v.paused ? 'Play video' : 'Pause video'; };
+  b.addEventListener('click', () => { if (v.paused) v.play().catch(show); else v.pause(); });
+  v.addEventListener('play', show); v.addEventListener('pause', show);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.autoplay = false; v.pause(); }
+  show();
+})();
+</script>
 <script src="../assets/chrome.js"></script>
 </body>
 </html>

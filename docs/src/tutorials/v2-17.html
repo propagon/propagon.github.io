@@ -1,0 +1,82 @@
+<p class="lead-s">Editable builders: stop between the statistics and the channel, and change what you need.</p>
+<p>Runs on the CPU with NumPy in a few seconds.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 2.17.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.17 added</h2>
+<ul><li><code>pg.Builder</code>: the parameters of every link in stages (large-scale parameters, clusters, scatterer positions, channels). Read, change or reuse a stage before generating the next; an unedited builder gives the same channels as <code>Simulation.run</code>. <code>copy</code>, <code>split</code>, <code>with_arrays</code>, <code>set_values</code>; <code>Layout.builders()</code> makes one per scenario.</li><li><code>Builder.add_paths(scenario)</code> combines the paths of two scenarios on one link, with rules for the direct path and the ground reflection. <code>Builder.add_clusters(...)</code> places clusters relative to the map, a terminal, its heading or the direct line, with power relative to free space, the transmit power or the path loss.</li><li><code>Simulation(link_consistency="both")</code>: LOS state, large-scale parameters and (with <code>ssf_consistency</code>) clusters are functions of both positions, so nearby transmitters see similar links. <b>Changed:</b> this is now the default when the transmitter moves, so dual-mobility channels with the same seed differ from 2.16; <code>link_consistency="rx"</code> restores them.</li><li>Long tracks: <code>run(transition="paired")</code> replaces clusters one at a time with a partner of similar power; <code>merge_segments</code> does the same for separate channels; <code>Simulation.stream</code> yields the track piece by piece with two segments in memory.</li><li><code>Simulation(k_profile=True)</code> follows the K-factor along the track; <code>sf_profile</code> returns shadow fading, K-factor and loss at every snapshot.</li><li><code>Simulation(element_delays=True)</code>: a delay per antenna pair (<code>Channel.element_delays</code>), used by <code>frequency_response</code> and <code>impulse_response</code> (beam squint of large arrays).</li><li><code>Simulation(spread_matching=True)</code>: every link meets its drawn delay and angular spreads, for any scenario. XPR correlations of parameter tables now take effect (per-link XPR).</li><li><code>Track.street(street_length="berlin")</code>: way from crossing to crossing measured on 7,475 streets of the Overture Maps road network (<code>tools/measure_street_lengths.py</code>).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg</code></pre>
+<h2 id="step-2">2. A builder generates the parameters of every link in stages</h2>
+<pre><code class="language-python">sim = pg.Simulation("UMi", fc=3.5e9, seed=7, spread_matching=True)
+tx = pg.Transmitter([0.0, 0.0, 10.0])
+users = [pg.Receiver(position=[60.0 + 20.0 * k, 30.0, 1.5], name=f"user {k}") for k in range(4)]
+b = pg.Builder(sim, tx, users).generate("large_scale")
+print(b)
+print("delay spread [ns]:", np.round(b.values("DS") * 1e9), " states:", [x.large_scale["state"] for x in b])</code></pre>
+<pre class="out">&lt;Builder UMi, 1 tx, 4 rx, 4 links, stage 'large_scale'&gt;
+delay spread [ns]: [217. 103. 111. 256.]  states: ['NLOS', 'NLOS', 'NLOS', 'NLOS']</pre>
+<h2 id="step-3">3. Change a stage</h2>
+<p>The later ones follow (fast fading moves each channel a little off 100 ns)</p>
+<pre><code class="language-python">b.set_values("DS", 100e-9)
+print("after the edit [ns]:", [round(row[0].rms_delay_spread() * 1e9) for row in b.channels()])</code></pre>
+<pre class="out">after the edit [ns]: [105, 78, 79, 86]</pre>
+<h2 id="step-4">4. Add a cluster at a place on the map</h2>
+<p>Every user sees the same building.</p>
+<pre><code class="language-python">wall = [40.0, 60.0, 8.0]
+c = b.copy().add_clusters(wall, power_db=-6.0, radius=2.0)
+for x in c:
+    ch = x.channel()
+    extra = (ch.delays[0, -1] - x.distance / pg.SPEED_OF_LIGHT) * 1e9
+    print(f"{x.rx.name}: echo of the wall {extra:4.0f} ns after the direct path, from {ch.path_info['aoa'][-1]:4.0f} deg")</code></pre>
+<pre class="out">user 0: echo of the wall  137 ns after the direct path, from  124 deg
+user 1: echo of the wall  122 ns after the direct path, from  143 deg
+user 2: echo of the wall  116 ns after the direct path, from  153 deg
+user 3: echo of the wall  113 ns after the direct path, from  159 deg</pre>
+<h2 id="step-5">5. Combine two scenarios on one link</h2>
+<pre><code class="language-python">d = pg.Builder(sim, tx, users[0]).generate()
+n = d[0].clusters.n_clusters
+d.add_paths("UMa_NLOS")
+print(f"clusters: {n} of UMi, {d[0].clusters.n_clusters - n} added from UMa")</code></pre>
+<pre class="out">clusters: 19 of UMi, 20 added from UMa</pre>
+<h2 id="step-6">6. Two transmitters 2 m apart</h2>
+<p>Similar links only with consistency at both ends.</p>
+<pre><code class="language-python">rx = pg.Receiver(position=[120.0, 40.0, 1.5])
+for mode in ("rx", "both"):
+    s = pg.Simulation("UMi", fc=3.5e9, seed=7, link_consistency=mode)
+    sf = [s.large_scale(pg.Transmitter([x, 0.0, 10.0]), rx, force_state="NLOS")["lsp"]["SF"]
+          for x in (0.0, 2.0)]
+    print(f"link_consistency={mode!r:6}: shadow fading {sf[0]:5.1f} and {sf[1]:5.1f} dB")</code></pre>
+<pre class="out">link_consistency='rx'  : shadow fading -13.9 and  -7.0 dB
+link_consistency='both': shadow fading  -3.1 and  -7.0 dB</pre>
+<h2 id="step-7">7. A long drive through Berlin-like streets, piece by piece, with clusters that</h2>
+<p>A long drive through Berlin-like streets, piece by piece, with clusters that die and appear</p>
+<pre><code class="language-python">drive = pg.Track.street(length=400.0, street_length="berlin", spacing=0.5, speed=10.0, rng=2,
+                        start=(30.0, 20.0, 1.5))
+for piece in sim.stream(tx, pg.Receiver(drive), segment_length=40.0, transition="paired"):
+    print(f"{piece.times[0]:5.1f} s: {piece.state:4s} {piece.n_paths} paths, "
+          f"{np.mean(piece.received_power_db()):6.1f} dB")</code></pre>
+<pre class="out">  0.0 s: NLOS 23 paths,  -95.1 dB
+  4.0 s: NLOS 46 paths, -107.6 dB
+  8.0 s: NLOS 46 paths, -111.7 dB
+ 12.0 s: NLOS 46 paths, -118.3 dB
+ 16.0 s: NLOS 46 paths, -108.0 dB
+ 20.0 s: LOS  40 paths,  -90.3 dB
+ 24.0 s: NLOS 40 paths, -101.2 dB
+ 28.0 s: LOS  40 paths,  -98.9 dB
+ 32.0 s: NLOS 40 paths, -105.9 dB
+ 36.0 s: NLOS 46 paths, -118.1 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}builders/">Builders</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#builders">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/43_builders.py"><code>examples/43_builders.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-17.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.builders/#Builder"><code>pg.Builder</code></a> <a href="{{docs}}api/propagon.layout/#Track.street"><code>pg.Track.street</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a></p>

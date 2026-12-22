@@ -1,0 +1,57 @@
+<p class="crumb-mod"><code>from propagon import matfile</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/matfile.py">propagon/matfile.py</a></p>
+<p>MATLAB <code>.mat</code> files in pure NumPy: channels for MATLAB and Octave, read completely or in part.</p>
+<p><a href="#savemat"><code>savemat</code></a> and <a href="#loadmat"><code>loadmat</code></a> write and read the documented MAT-file Level 5 format (<code>save -v7</code> and <code>-v6</code> in MATLAB): numeric and logical arrays, text, cell arrays and structs. <a href="#save_channels"><code>save_channels</code></a> stores one or many <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> objects, and <a href="#load_channels"><code>load_channels</code></a> reads back all of them or only some links, antennas, snapshots or parameters. The file is mapped into memory, so a partial read touches only the bytes it needs.</p>
+<p>Each link is a struct <code>ch_&lt;row&gt;_&lt;column&gt;</code> (row: receiver, column: transmitter, both counted from 1) with MATLAB-friendly dimensions:</p>
+<p>=================  ==================================================== <code>coeff</code>          <code>[n_rx, n_tx, n_path, n_snapshot]</code> complex <code>delay</code>          <code>[n_path, n_snapshot]</code> seconds, or</p>
+<blockquote><p><code>[n_rx, n_tx, n_path, n_snapshot]</code> per antenna pair</p></blockquote>
+<p><code>time</code>           <code>[1, n_snapshot]</code> seconds <code>rx_position</code>    <code>[3, n_snapshot]</code> metres <code>tx_position</code>    <code>[3, 1]</code> or <code>[3, n_snapshot]</code> metres <code>loss_db</code>        <code>[1, n_snapshot]</code> or scalar <code>par</code>            struct with the large-scale parameters and path angles =================  ====================================================</p>
+<p>plus <code>fc</code>, <code>name</code>, <code>state</code>, <code>los</code> and <code>version</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#savemat"><code>savemat</code></a></td><td>Write variables (name -&gt; array, number, text, list or dict) to a MAT-file.</td></tr>
+<tr><td><a href="#loadmat"><code>loadmat</code></a></td><td>Variables of a Level 5 MAT-file (names: only these). Arrays keep MATLAB's two or more dimensions, text becomes str, cell arrays lists and structs dicts.</td></tr>
+<tr><td><a href="#save_channels"><code>save_channels</code></a></td><td>Write channels to a MAT-file: one Channel, a list, a nested list [rx][tx] or the dict returned by get_channels.</td></tr>
+<tr><td><a href="#channel_dims"><code>channel_dims</code></a></td><td>Size of every stored link without reading any coefficients: {(row, column): (n_rx, n_tx, n_path, n_snapshot)}.</td></tr>
+<tr><td><a href="#load_channels"><code>load_channels</code></a></td><td>Channels of a file written by save_channels: {(row, column): Channel}.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="savemat" class="api-h"><span class="k">def</span>savemat</h2>
+<div class="api-sig"><b>savemat</b>(path, variables: dict, compress: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/matfile.py#L106">source</a></p>
+<p>Write <code>variables</code> (name -&gt; array, number, text, list or dict) to a MAT-file.</p>
+<p>1-D arrays become row vectors, lists cell arrays and dicts structs. <code>compress</code> makes smaller files (MATLAB <code>-v7</code>) that cannot be read in part without decompressing whole variables.</p>
+</div>
+<div class="api-obj">
+<h2 id="loadmat" class="api-h"><span class="k">def</span>loadmat</h2>
+<div class="api-sig"><b>loadmat</b>(path, names=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/matfile.py#L243">source</a></p>
+<p>Variables of a Level 5 MAT-file (<code>names</code>: only these). Arrays keep MATLAB's two or more dimensions, text becomes <code>str</code>, cell arrays lists and structs dicts.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_channels" class="api-h"><span class="k">def</span>save_channels</h2>
+<div class="api-sig"><b>save_channels</b>(path, channels, compress: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/matfile.py#L284">source</a></p>
+<p>Write channels to a MAT-file: one <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>, a list, a nested list <code>[rx][tx]</code> or the dict returned by <a href="{{docs}}api/propagon.network/#Layout.get_channels"><code>Layout.get_channels</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="channel_dims" class="api-h"><span class="k">def</span>channel_dims</h2>
+<div class="api-sig"><b>channel_dims</b>(path) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/matfile.py#L297">source</a></p>
+<p>Size of every stored link without reading any coefficients: <code>{(row, column): (n_rx, n_tx, n_path, n_snapshot)}</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_channels" class="api-h"><span class="k">def</span>load_channels</h2>
+<div class="api-sig"><b>load_channels</b>(
+    path,
+    rows=None,
+    columns=None,
+    rx=None,
+    tx=None,
+    snapshots=None,
+    params_only: bool = False
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/matfile.py#L311">source</a></p>
+<p>Channels of a file written by <a href="#save_channels"><code>save_channels</code></a>: <code>{(row, column): Channel}</code>.</p>
+<p><code>rows</code> (receivers) and <code>columns</code> (transmitters) pick links, counted from 1 as in the file; <code>rx</code>, <code>tx</code> and <code>snapshots</code> (indices or slices from 0) pick antennas and snapshots of every link. <code>params_only</code> returns the stored parameters (dicts) and leaves coefficients and delays on disk.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

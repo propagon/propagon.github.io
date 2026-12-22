@@ -1,4 +1,4 @@
-/* Docs pages: copy buttons, tabs, mobile menu, "on this page" highlight; the sidebar search box opens the site search. */
+/* Docs pages: copy buttons, tabs, mobile menu, "on this page" highlight, the filter above the sidebar. */
 (() => {
   const main = document.querySelector('main.dpage');
   if (!main) return;
@@ -70,17 +70,43 @@
     let raf = 0;
     const spy = () => {
       raf = 0; let k = 0;
-      heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 140) k = i; });
+      heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 170) k = i; });
       tocLinks.forEach((a, i) => a.classList.toggle('on', i === k));
     };
     addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(spy); }, { passive: true });
     spy();
   }
 
-  // Search: the sidebar box opens the site search (assets/search.js) with what was typed
+  // Filter: the box above the sidebar narrows this section's menu; Enter opens the first match
   const input = main.querySelector('.dsearch input');
   if (!input) return;
-  const go = () => { if (window.propagonSearch) { window.propagonSearch(input.value); input.value = ''; input.blur(); } };
-  input.addEventListener('focus', go);
-  input.addEventListener('input', go);
+  const none = side.querySelector('.dnone');
+  const groups = [...side.querySelectorAll('.dgroup')];
+  const wasOpen = new Map(groups.map(g => [g, g.open]));
+  let first = null;
+  const filter = () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    first = null;
+    for (const g of groups) {
+      const title = (g.querySelector('summary, p')?.textContent || '').toLowerCase();
+      let any = false, topic = null;
+      for (const el of g.children) {
+        if (el.matches('.dtopic')) { topic = el; el.hidden = words.length > 0; continue; }
+        if (!el.matches('a')) continue;
+        const text = `${el.textContent} ${topic ? topic.textContent : ''} ${title}`.toLowerCase();
+        const hit = words.every(w => text.includes(w));
+        el.hidden = !hit;
+        if (hit) { any = true; if (topic) topic.hidden = false; if (words.length) first ||= el; }
+      }
+      g.hidden = !any;
+      if (g.matches('details')) g.open = words.length ? any : wasOpen.get(g);
+    }
+    none.hidden = !words.length || !!first;
+  };
+  input.addEventListener('input', filter);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && first) location.href = first.href;
+    if (e.key === 'Escape' && input.value) { e.stopPropagation(); input.value = ''; filter(); }
+  });
+  none.querySelector('button').addEventListener('click', () => { if (window.propagonSearch) window.propagonSearch(input.value); });
 })();

@@ -1,0 +1,131 @@
+<p class="crumb-mod"><code>from propagon.ai import bayes</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py">propagon/ai/bayes.py</a></p>
+<p>Bayesian inference for calibration problems, in NumPy.</p>
+<p>The pieces that <a href="{{docs}}api/propagon.ai.calibration/"><code>propagon.ai.calibration</code></a> is built on, usable for any model with a log-likelihood and its gradient:</p>
+<ul><li><b>Priors</b> <a href="#Normal"><code>Normal</code></a>, <a href="#LogNormal"><code>LogNormal</code></a> and <a href="#Uniform"><code>Uniform</code></a>. Each maps an unbounded variable <code>u</code> to the parameter, so every fit runs without bounds and positive parameters stay positive.</li><li><a href="#Problem"><code>Problem</code></a>: named parameters, their priors and a function that returns the log-likelihood and its gradient.</li><li><a href="#fit"><code>fit</code></a> in two flavours. <code>method="gradient"</code> climbs to the most probable parameters by gradient descent (BFGS) and takes the uncertainty from the curvature there (Laplace approximation): fast, right when the posterior is close to Gaussian. <code>method="hmc"</code> draws samples of the full posterior by Hamiltonian Monte Carlo (Neal, "MCMC using Hamiltonian dynamics", 2011), with the step size tuned by dual averaging (Hoffman and Gelman, "The No-U-Turn Sampler", 2014) and random trajectory lengths: exact up to sampling error, also when parameters trade off against each other along a curved ridge.</li><li><a href="#Posterior"><code>Posterior</code></a>: samples, medians, credible intervals, correlations, and the convergence checks split R-hat and effective sample size (Gelman et al., "Bayesian Data Analysis", 3rd ed., Sec. 11.4-11.5).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Normal"><code>Normal</code></a></td><td>class · Normal prior with mean and standard deviation sd.</td></tr>
+<tr><td><a href="#LogNormal"><code>LogNormal</code></a></td><td>class · Log-normal prior: median median, and a spread factor (&gt; 1), so that 68 % of the prior lies between median / factor and median * factor.</td></tr>
+<tr><td><a href="#Uniform"><code>Uniform</code></a></td><td>class · Uniform prior between low and high.</td></tr>
+<tr><td><a href="#Flat"><code>Flat</code></a></td><td>class · No prior of its own: the parameter gets its prior inside the likelihood function (e.g. the level of one site, whose distribution over the sites is fitted too). centre and scale only set where and how finely to look.</td></tr>
+<tr><td><a href="#Problem"><code>Problem</code></a></td><td>class · Parameters with priors and a likelihood.</td></tr>
+<tr><td><a href="#Posterior"><code>Posterior</code></a></td><td>class · Result of fit.</td></tr>
+<tr><td><a href="#check_gradient"><code>check_gradient</code></a></td><td>Largest difference between the gradient of problem and central finite differences at u, relative to the largest gradient entry.</td></tr>
+<tr><td><a href="#fit"><code>fit</code></a></td><td>Posterior of problem.</td></tr>
+<tr><td><a href="#log_ndtr"><code>log_ndtr</code></a></td><td>Logarithm of the standard normal distribution function and its derivative, accurate far into the lower tail (rational form of erfc, Press et al., "Numerical Recipes", Sec. 6.2; relative error below 1.2e-7).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Normal" class="api-h"><span class="k">class</span>Normal</h2>
+<div class="api-sig"><b>Normal</b>(mean: float, sd: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L38">source</a></p>
+<p>Normal prior with <code>mean</code> and standard deviation <code>sd</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="LogNormal" class="api-h"><span class="k">class</span>LogNormal</h2>
+<div class="api-sig"><b>LogNormal</b>(median: float, factor: float, shift: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L52">source</a></p>
+<p>Log-normal prior: median <code>median</code>, and a spread <code>factor</code> (&gt; 1), so that 68 % of the prior lies between <code>median / factor</code> and <code>median * factor</code>. With <code>shift</code> the parameter minus <code>shift</code> is log-normal (<code>shift=1</code> keeps a relative permittivity above 1).</p>
+</div>
+<div class="api-obj">
+<h2 id="Uniform" class="api-h"><span class="k">class</span>Uniform</h2>
+<div class="api-sig"><b>Uniform</b>(low: float, high: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L70">source</a></p>
+<p>Uniform prior between <code>low</code> and <code>high</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="Flat" class="api-h"><span class="k">class</span>Flat</h2>
+<div class="api-sig"><b>Flat</b>(centre: float, scale: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L84">source</a></p>
+<p>No prior of its own: the parameter gets its prior inside the likelihood function (e.g. the level of one site, whose distribution over the sites is fitted too). <code>centre</code> and <code>scale</code> only set where and how finely to look.</p>
+</div>
+<div class="api-obj">
+<h2 id="Problem" class="api-h"><span class="k">class</span>Problem</h2>
+<div class="api-sig"><b>Problem</b>(priors: dict, loglike)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L98">source</a></p>
+<p>Parameters with priors and a likelihood.</p>
+<p><code>priors</code>: <code>{name: prior}</code>. <code>loglike(theta)</code> takes the parameter vector in that order and returns <code>(log-likelihood, gradient)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Problem.values">values</h3>
+<div class="api-sig"><b>values</b>(u)</div>
+<p>Parameters of the unbounded <code>u</code> (..., n).</p>
+<h3 class="api-m" id="Problem.unbounded">unbounded</h3>
+<div class="api-sig"><b>unbounded</b>(theta)</div>
+<p>Inverse of <code>values</code>.</p>
+<h3 class="api-m" id="Problem.logpost">logpost</h3>
+<div class="api-sig"><b>logpost</b>(u)</div>
+<p>Log posterior density over <code>u</code> (up to a constant) and its gradient.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Posterior" class="api-h"><span class="k">class</span>Posterior</h2>
+<div class="api-sig"><b>Posterior</b>(
+    names,
+    samples,
+    map_,
+    method,
+    problem=None,
+    history=(),
+    accept=np.nan,
+    divergences=0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L297">source</a></p>
+<p>Result of <a href="#fit"><code>fit</code></a>.</p>
+<p><code>samples</code> (chains, draws, parameters) in natural units, <code>names</code>, <code>map</code> the most probable parameters, <code>method</code>, <code>rhat</code> and <code>ess</code> per parameter (HMC), <code>divergences</code> and <code>history</code> (log posterior during the gradient descent). <code>post["name"]</code> gives the pooled draws of a parameter.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Posterior.draws"><span class="k">property</span>draws</h3>
+<p>All draws pooled <code>(chains * draws, parameters)</code>.</p>
+<h3 class="api-m" id="Posterior.median">median</h3>
+<div class="api-sig"><b>median</b>(name) -&gt; float</div>
+
+<h3 class="api-m" id="Posterior.interval">interval</h3>
+<div class="api-sig"><b>interval</b>(name, level: float = 0.9) -&gt; tuple</div>
+<p>Central credible interval that holds the parameter with probability <code>level</code>.</p>
+<h3 class="api-m" id="Posterior.correlation">correlation</h3>
+<div class="api-sig"><b>correlation</b>(a, b) -&gt; float</div>
+<p>Posterior correlation of two parameters (near +-1: the data cannot tell them apart).</p>
+<h3 class="api-m" id="Posterior.learned">learned</h3>
+<div class="api-sig"><b>learned</b>(name) -&gt; float</div>
+<p>How much the data narrowed a parameter: 1 minus the ratio of the posterior to the prior standard deviation of its unbounded variable (0: the measurements say nothing about it, 1: known exactly).</p>
+<h3 class="api-m" id="Posterior.converged"><span class="k">property</span>converged</h3>
+<p>R-hat below 1.05 and 100 effective draws for every parameter, under 1 % divergences.</p>
+<h3 class="api-m" id="Posterior.table">table</h3>
+<div class="api-sig"><b>table</b>(level: float = 0.9, names=None) -&gt; list</div>
+<p>Rows <code>dict(name, median, low, high, map[, rhat, ess])</code>.</p>
+<h3 class="api-m" id="Posterior.summary">summary</h3>
+<div class="api-sig"><b>summary</b>(level: float = 0.9, names=None) -&gt; str</div>
+<p>A printable table of <a href="{{docs}}api/propagon.ai.hub/#table"><code>table</code></a>.</p>
+<h3 class="api-m" id="Posterior.save">save</h3>
+<div class="api-sig"><b>save</b>(path, max_draws: int = 1000)</div>
+<p>Write names, most probable values and up to <code>max_draws</code> draws to JSON.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="check_gradient" class="api-h"><span class="k">def</span>check_gradient</h2>
+<div class="api-sig"><b>check_gradient</b>(problem: Problem, u=None, step: float = 1e-05) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L154">source</a></p>
+<p>Largest difference between the gradient of <code>problem</code> and central finite differences at <code>u</code>, relative to the largest gradient entry.</p>
+</div>
+<div class="api-obj">
+<h2 id="fit" class="api-h"><span class="k">def</span>fit</h2>
+<div class="api-sig"><b>fit</b>(
+    problem: Problem,
+    method: str = 'hmc',
+    start=None,
+    chains: int = 4,
+    draws: int = 1000,
+    warmup: int = 500,
+    seed: int = 0,
+    n_starts: int = 1,
+    init: Posterior | None = None
+) -&gt; Posterior</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L389">source</a></p>
+<p>Posterior of <code>problem</code>.</p>
+<p><code>method="gradient"</code>: gradient descent to the most probable parameters and a Gaussian around them. <code>method="hmc"</code>: the same start, then <code>chains</code> independent chains with <code>warmup</code> tuning steps and <code>draws</code> kept draws each; a warning is given if they do not agree. <code>start</code> (parameter values) defaults to the prior medians; <code>n_starts &gt; 1</code> also climbs from random prior draws and keeps the best. <code>init</code>: start the chains from the draws of this posterior (the same parameters, e.g. from a <code>"gradient"</code> fit of the problem written in another way) and skip the gradient descent.</p>
+</div>
+<div class="api-obj">
+<h2 id="log_ndtr" class="api-h"><span class="k">def</span>log_ndtr</h2>
+<div class="api-sig"><b>log_ndtr</b>(z)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/bayes.py#L479">source</a></p>
+<p>Logarithm of the standard normal distribution function and its derivative, accurate far into the lower tail (rational form of erfc, Press et al., "Numerical Recipes", Sec. 6.2; relative error below 1.2e-7).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

@@ -41,7 +41,7 @@ _C_THETA = {2: 0.430, 3: 0.594, 4: 0.697, 6: 0.788, 7: 0.847, 8: 0.889, 10: 0.95
 # of each angle at the cluster spread (checked in tests/test_consistency.py).
 LAPLACIAN_DECAY = 0.59
 
-SUBPATH_METHODS = ("legacy", "laplacian", "wideband")
+SUBPATH_METHODS = ("legacy", "laplacian", "wideband", "mmmagic")
 
 
 def ray_offsets(M: int) -> np.ndarray:
@@ -141,7 +141,13 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     ``"wideband"`` (TR 38.901 Sec. 7.6.2.2: uniform offsets, a delay per ray,
     unequal ray powers; ``wideband`` gives ``bandwidth``, ``d_h``, ``d_v``,
     ``wavelength`` and optionally ``m_max`` for the ray count of eq. 7.6-8).
+    ``"mmmagic"`` (mmMAGIC D2.2 Sec. 4.5.3) draws exponential delays per ray with
+    the cluster delay spread, ray powers that decay with them, and Laplacian angle
+    offsets of equal probability area.
     Default: the table's ``SubpathMethod`` or ``"legacy"``.
+
+    Scenarios with ``extra["matched"]`` use the path generation of mmMAGIC D2.2
+    Secs. 4.5.1-4.5.2 (see :func:`_matched_steps`) in place of Steps 5-7.
 
     ``polarization``: ``"3gpp"`` (Sec. 7.5 step 10: four random phases and the
     per-ray XPR) or ``"geometric"`` (Jones-calculus model: a rotation by
@@ -163,8 +169,6 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     """
     N = p.n_clusters
     method = (subpath_method or (p.extra or {}).get("subpath_method") or "legacy").lower()
-    if method == "mmmagic":
-        raise NotImplementedError("the mmMAGIC sub-path model arrives with the mmMAGIC scenarios (v1.8)")
     if method not in SUBPATH_METHODS:
         raise ValueError(f"subpath_method must be one of {SUBPATH_METHODS}")
     M = p.n_rays
@@ -192,17 +196,27 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
 
         def draw(fn, *shape):
             return fn((n,) + shape)
+    elif (p.extra or {}).get("matched"):
+        tau, pw, aoa_c, aod_c, zoa_c, zod_c, order = _matched_steps(p, lsp, los, k_lin, los_angles,
+                                                                    rng, N)
+        n = N
+
+        def draw(fn, *shape):
+            v = fn((n,) + shape)
+            return v[order] if full_draws else v
     else:
         # Step 5: delays
         x = rng.random(N)
-        tau = -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
+        t_max = (p.extra or {}).get("uniform_delays")   # WINNER II B1 NLOS: tau ~ U(0, t_max)
+        tau = x * t_max if t_max else -p.r_tau * ds * np.log(np.maximum(x, 1e-12))
         order = np.argsort(tau, kind="stable")   # variables stay with their cluster when sorted
         tau = np.sort(tau - tau.min())
 
         # Step 6: powers
         z = rng.standard_normal(N)
         z = (z[order] if full_draws else z) * p.zeta
-        pw = np.exp(-tau * (p.r_tau - 1) / (p.r_tau * ds)) * 10 ** (-z / 10)
+        decay = 1.0 / ds if t_max else (p.r_tau - 1) / (p.r_tau * ds)   # WINNER II (4.6) / (4.5)
+        pw = np.exp(-tau * decay) * 10 ** (-z / 10)
         pw = pw / pw.sum()
         if los:
             p_ang = pw / (k_lin + 1)
@@ -230,13 +244,20 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
         # Step 7: angles
         c_phi = _table((p.extra or {}).get("c_phi_table") or _C_PHI, N)
         c_theta = _table((p.extra or {}).get("c_theta_table") or _C_THETA, N)
+        lap_az = bool((p.extra or {}).get("laplacian_azimuth"))     # ITU-R M.2135 InH
+        gauss_ze = bool((p.extra or {}).get("gaussian_zenith"))     # WINNER II step 7b
         if los:
-            c_phi *= 1.1035 - 0.028 * k_db - 0.002 * k_db ** 2 + 0.0001 * k_db ** 3
-            c_theta *= 1.3086 + 0.0339 * k_db - 0.0077 * k_db ** 2 + 0.0002 * k_db ** 3
+            q = (p.extra or {}).get("c_phi_los") or (1.1035, -0.028, -0.002, 0.0001)
+            c_phi *= q[0] + q[1] * k_db + q[2] * k_db ** 2 + q[3] * k_db ** 3
+            q = (p.extra or {}).get("c_theta_los") or (1.3086, 0.0339, -0.0077, 0.0002)
+            c_theta *= q[0] + q[1] * k_db + q[2] * k_db ** 2 + q[3] * k_db ** 3
         rel = np.maximum(p_ang / p_ang.max(), 1e-12)
 
         def azimuth(spread, centre):
-            phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
+            if lap_az:
+                phi_p = -spread * np.log(rel) / c_phi
+            else:
+                phi_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
             xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
             ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
             a = xs * phi_p + ys
@@ -245,7 +266,10 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
             return a + centre
 
         def zenith(spread, centre, offset=0.0):
-            th_p = -spread * np.log(rel) / c_theta
+            if gauss_ze:
+                th_p = 2 * (spread / 1.4) * np.sqrt(-np.log(rel)) / c_phi
+            else:
+                th_p = -spread * np.log(rel) / c_theta
             xs = draw(lambda sh: rng.choice([-1.0, 1.0], size=sh))
             ys = draw(lambda sh: rng.standard_normal(sh)) * spread / 7
             a = xs * th_p + ys
@@ -265,7 +289,11 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     if c_zsd is None:
         c_zsd = 3.0 / 8.0 * 10 ** p.mu["ZSD"]
     scales = (p.c_asa, p.c_asd, p.c_zsa, c_zsd)
-    if method == "wideband":   # TR 38.901 eq. (7.6-5): alpha ~ U(-2, 2) per ray and angle
+    if method == "mmmagic":    # D2.2 eqs. (4-29)/(4-31): equal-area Laplacian, random coupling
+        q = (np.arange(M) + 0.5) / M
+        base = np.where(q < 0.5, np.log(2 * q), -np.log(2 * (1 - q))) / np.sqrt(2.0)
+        alpha = [base[np.argsort(draw(lambda sh: rng.random(sh), M), axis=1)] * c for c in scales]
+    elif method == "wideband":   # TR 38.901 eq. (7.6-5): alpha ~ U(-2, 2) per ray and angle
         alpha = [draw(lambda sh: rng.uniform(-2.0, 2.0, size=sh), M) * c for c in scales]
     else:
         base = offsets * (np.sqrt(2.0) if method == "laplacian" else 1.0)
@@ -289,6 +317,15 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
         w = np.exp(-t1 / p.c_ds)
         for a, c in zip(alpha, scales):
             w = w * np.exp(-np.sqrt(2.0) * np.abs(a) / max(c, 1e-9))
+        weights = w / w.sum(axis=1, keepdims=True)
+        group = np.arange(n * M).reshape(n, M)
+        gid = n * M
+    elif method == "mmmagic":  # D2.2 eqs. (4-23) to (4-27), with r_mu = r_tau of the table
+        r_mu = max(p.r_tau, 1.0 + 1e-6)
+        t1 = -r_mu * p.c_ds * np.log(np.maximum(draw(lambda sh: rng.random(sh), M), 1e-12))
+        t1 = t1 - t1.min(axis=1, keepdims=True)
+        ray_delays = ray_delays + t1
+        w = np.exp(-t1 * (r_mu - 1) / (r_mu * p.c_ds))
         weights = w / w.sum(axis=1, keepdims=True)
         group = np.arange(n * M).reshape(n, M)
         gid = n * M
@@ -333,6 +370,72 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
     return ClusterSet(delays=tau, powers=pw, ray_delays=ray_delays, ray_group=group,
                       aod=aod, aoa=aoa, zod=zod, zoa=zoa, xpr=xpr, phases=phases,
                       k_factor=k_lin, n_paths=gid, eta=eta, ray_weights=weights, jones=jones)
+
+
+def _scaled_angles(sigma, unit, bias, centre, power, los, zenith):
+    """Path angles [deg] scaled until their power-weighted spread is ``sigma``
+    (mmMAGIC D2.2 eqs. 4-14 to 4-22; angles pushed off the circle move to 180 deg
+    +- 90 deg). The report iterates on the scale; here it is searched, which also settles
+    for links with few paths. The largest reachable spread is set by the power of the
+    strongest path; the closest angles are returned."""
+    phi = sigma * np.asarray(unit, dtype=float)
+    if los:
+        phi[0] = 0.0
+    far = 180.0 + 90.0 * np.asarray(bias, dtype=float)
+
+    def place(g):
+        a = np.asarray(g)[:, None] * phi
+        if zenith:              # mirrored at the poles
+            return fold_zenith_deg(a + centre) - centre
+        return wrap_deg(np.where(np.abs(a) < 180.0, a, far))
+
+    def error(a):
+        if not zenith:
+            mean = np.rad2deg(np.angle(np.exp(1j * np.deg2rad(a)) @ power))
+            a = wrap_deg(a - mean[:, None])
+        return np.abs(np.sqrt(np.maximum(a ** 2 @ power - (a @ power) ** 2, 0.0)) - sigma)
+
+    g = np.geomspace(0.05, 50.0, 200)
+    best = g[np.argmin(error(place(g)))]
+    for _ in range(2):          # refine around the best scale
+        step = g[1] / g[0]
+        g = best * np.geomspace(1 / step, step, 41)
+        best = g[np.argmin(error(place(g)))]
+    return place(np.array([best]))[0] + centre
+
+
+def _matched_steps(p, lsp, los, k_lin, los_angles, rng, N):
+    """Path delays, powers and angles whose spreads equal the drawn large-scale
+    parameters (mmMAGIC D2.2 Secs. 4.5.1 and 4.5.2).
+
+    With line of sight, path 1 is the direct path alone (no scattered power) and the K factor
+    sets its share; the delays are then scaled so that the delay spread with the
+    direct path is the drawn one, and the angles so that the angular spreads are.
+    Returns the per-path values and the delay order of the random draws."""
+    ds = lsp["DS"]
+    tau = -p.r_tau * ds * np.log(np.maximum(rng.random(N), 1e-12))
+    order = np.argsort(tau, kind="stable")
+    tau = np.sort(tau - tau.min())
+    z = rng.standard_normal(N)[order] * p.zeta
+    pw = np.exp(-tau * (p.r_tau - 1) / (p.r_tau * ds)) * 10 ** (-z / 10)
+    los = bool(los) and N > 1
+    if los:
+        pw[0] = 0.0
+    pw = pw / pw.sum()
+    tot = pw.copy()
+    if los:
+        tot = pw / (k_lin + 1.0)
+        tot[0] = k_lin / (k_lin + 1.0)
+    rms = np.sqrt(max(tot @ tau ** 2 - (tot @ tau) ** 2, 0.0))
+    if rms > 0:
+        tau = tau * ds / rms
+    out = []
+    for name, key in (("ASA", "aoa"), ("ASD", "aod"), ("ZSA", "zoa"), ("ZSD", "zod")):
+        unit = rng.standard_normal(N)[order]
+        bias = rng.standard_normal(N)[order]
+        centre = los_angles[key] + (p.zod_offset if key == "zod" and not los else 0.0)
+        out.append(_scaled_angles(lsp[name], unit, bias, centre, tot, los, name[0] == "Z"))
+    return (tau, pw, *out, order)
 
 
 ALT_R = 1.5   # proportionality factor r of TR 38.901 Sec. 7.6.5.1

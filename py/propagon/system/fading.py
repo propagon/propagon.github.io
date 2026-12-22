@@ -210,7 +210,8 @@ def site_rays(lb: LinkBudget, u: int, s: int, rng, release: int = 19, geo: dict 
     st = "O2I" if indoor else ("LOS" if los else "NLOS")
     if sc.indoor and st == "O2I":
         st = "NLOS"
-    p = sc.params(st, f, float(geo["d2d"][u, c0]), float(ues.height[u]), cell.height)
+    p = sc.link_params(st, f, float(geo["d2d"][u, c0]), float(ues.height[u]), cell.height,
+                       outdoor_los=bool(lb.los[u, c0]))
     x = lb.lsp_z[u, c0]
     lsp = {}
     for nm in LSP_NAMES[2:]:

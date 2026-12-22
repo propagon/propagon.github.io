@@ -1,0 +1,436 @@
+<p class="crumb-mod"><code>from propagon.link import multicarrier</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py">propagon/link/multicarrier.py</a></p>
+<p>Filtered and windowed multicarrier waveforms: CP-OFDM, WOLA, UFMC, filtered OFDM, FBMC-OQAM, GFDM.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<p>The waveforms of <a href="{{docs}}api/propagon.link.waveforms/"><code>waveforms</code></a> differ in the domain that carries the symbols; those of this module differ in how each subcarrier is shaped in time and frequency, which decides how much a signal leaks into its neighbours. Each one carries <code>n_sym x n_sc</code> complex symbols on <code>n_sc</code> contiguous subcarriers (of <code>nfft</code>, spacing <code>scs</code>) at the sample rate <code>nfft scs</code>:</p>
+<ul><li><a href="#CPOFDM"><code>CPOFDM</code></a> - rectangular symbols with a cyclic prefix;</li><li><a href="#WOLA"><code>WOLA</code></a> - CP-OFDM with raised-cosine symbol edges at the transmitter (overlapping the next symbol) and weighted overlap-and-add at the receiver;</li><li><a href="#UFMC"><code>UFMC</code></a> - no prefix; every sub-band of 12 subcarriers passes a Dolph-Chebyshev filter of <code>n_cp + 1</code> taps; the receiver takes a zero-padded <code>2 nfft</code> FFT;</li><li><a href="#FilteredOFDM"><code>FilteredOFDM</code></a> - CP-OFDM whose whole band passes a Hann-windowed sinc filter of half a symbol, at the transmitter and again (matched) at the receiver;</li><li><a href="#FBMC"><code>FBMC</code></a> - offset QAM on a filter bank (PHYDYAS or Hermite prototype), no prefix, orthogonal in the real field only;</li><li><a href="#GFDM"><code>GFDM</code></a> - blocks of <code>n_sub_sym</code> circularly filtered sub-symbols with one prefix per block, received with a matched, zero-forcing or MMSE filter bank.</li></ul>
+<p>Every one is linear, <code>s = T x</code>, and received with a linear filter, <code>x' = W r</code> (the real part for FBMC). <a href="#MultiCarrier.matrix"><code>MultiCarrier.matrix</code></a> gives <code>T</code>, and <a href="#link_matrices"><code>link_matrices</code></a> the exact end-to-end gain, interference and noise of every symbol through any Propagon channel, so signal-to-interference ratios are computed, not estimated. All waveforms are scaled to the same transmit power per subcarrier (<code>n_sc / nfft</code> per sample, counted at the symbol spacing), so a prefix costs energy as well as time; <code>SNR</code> is that power over the noise in the occupied band.</p>
+<p>Sources:</p>
+<ul><li>FBMC: M. Bellanger et al., "FBMC physical layer: a primer", PHYDYAS project, 2010 (prototype with overlapping factor 4); R. Haas, J.-C. Belfiore, "A time-frequency well-localized pulse for multiple carrier transmission", Wireless Personal Commun. 5, 1997 (Hermite prototype).</li><li>UFMC: V. Vakilian, T. Wild, F. Schaich, S. ten Brink, J.-F. Frigon, "Universal-filtered multi-carrier technique for wireless systems beyond LTE", IEEE Globecom Workshops 2013.</li><li>Filtered OFDM: J. Abdoli, M. Jia, J. Ma, "Filtered OFDM: a new waveform for future wireless systems", IEEE SPAWC 2015.</li><li>GFDM: N. Michailow et al., "Generalized frequency division multiplexing for 5th generation cellular networks", IEEE Trans. Commun. 62(9), 2014.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MultiCarrier"><code>MultiCarrier</code></a></td><td>class · n_sym x n_sc symbols on subcarriers first .. first + n_sc - 1 (0 is the carrier).</td></tr>
+<tr><td><a href="#CPOFDM"><code>CPOFDM</code></a></td><td>class · OFDM with a cyclic prefix of n_cp samples (default NR's 7 %).</td></tr>
+<tr><td><a href="#WOLA"><code>WOLA</code></a></td><td>class · Windowed OFDM: weighted overlap-and-add at both ends.</td></tr>
+<tr><td><a href="#UFMC"><code>UFMC</code></a></td><td>class · Universal filtered multicarrier: sub-bands of sub_band subcarriers, each filtered.</td></tr>
+<tr><td><a href="#FilteredOFDM"><code>FilteredOFDM</code></a></td><td>class · Filtered OFDM: CP-OFDM through one band-pass filter, matched-filtered at the receiver.</td></tr>
+<tr><td><a href="#FBMC"><code>FBMC</code></a></td><td>class · FBMC with offset QAM: real symbols at twice the rate on a well-localised filter bank.</td></tr>
+<tr><td><a href="#GFDM"><code>GFDM</code></a></td><td>class · Generalised frequency division multiplexing: blocks of n_sub_sym circular sub-symbols.</td></tr>
+<tr><td><a href="#LinkMatrices"><code>LinkMatrices</code></a></td><td>class · Exact statistics of every symbol after a linear receiver (see link_matrices).</td></tr>
+<tr><td><a href="#MultiCarrierResult"><code>MultiCarrierResult</code></a></td><td>class · Coded performance of one waveform (see run_multicarrier).</td></tr>
+<tr><td><a href="#chebyshev_window"><code>chebyshev_window</code></a></td><td>Dolph-Chebyshev window of n samples with side lobes at -attenuation_db (peak 1).</td></tr>
+<tr><td><a href="#prototype_filter"><code>prototype_filter</code></a></td><td>FBMC prototype filter sampled at nfft samples per 1 / scs, unit energy.</td></tr>
+<tr><td><a href="#multicarrier"><code>multicarrier</code></a></td><td>A waveform by name (MC_KINDS); "fbmc-hermite" and "fbmc-phydyas" pick the prototype.</td></tr>
+<tr><td><a href="#spectrum"><code>spectrum</code></a></td><td>Exact power spectral density for independent unit-energy symbols: (f, psd_db).</td></tr>
+<tr><td><a href="#leakage"><code>leakage</code></a></td><td>Power (dB, relative to the same width in band) that leaks into width subcarriers which start guard subcarriers beyond the upper band edge.</td></tr>
+<tr><td><a href="#guard_band"><code>guard_band</code></a></td><td>Distance (Hz) from the band edge beyond which the spectrum stays below limit_db.</td></tr>
+<tr><td><a href="#multicarrier_papr"><code>multicarrier_papr</code></a></td><td>CCDF of the instantaneous power over the mean power: (levels_db, P(power &gt; level)).</td></tr>
+<tr><td><a href="#apply_channel"><code>apply_channel</code></a></td><td>Pass the columns of S (n_samples, m) through channel (first receive antenna).</td></tr>
+<tr><td><a href="#link_matrices"><code>link_matrices</code></a></td><td>Gain, inter-symbol plus inter-carrier interference and noise of each symbol, exactly.</td></tr>
+<tr><td><a href="#neighbour_interference"><code>neighbour_interference</code></a></td><td>Interference power (n_sym, n_sc) of an unsynchronised neighbour, per victim symbol.</td></tr>
+<tr><td><a href="#doppler_sir"><code>doppler_sir</code></a></td><td>Signal-to-interference ratio (dB) of rectangular-pulse OFDM in a flat Jakes channel.</td></tr>
+<tr><td><a href="#run_multicarrier"><code>run_multicarrier</code></a></td><td>LDPC-coded block error rate and throughput of several waveforms on the same channel drops.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MultiCarrier" class="api-h"><span class="k">class</span>MultiCarrier</h2>
+<div class="api-sig"><b>MultiCarrier</b>(
+    n_sc: int = 24,
+    n_sym: int = 14,
+    scs: float = 15000.0,
+    nfft: int = 128,
+    n_cp: int | None = None,
+    first: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L111">source</a></p>
+<p><code>n_sym x n_sc</code> symbols on subcarriers <code>first .. first + n_sc - 1</code> (0 is the carrier).</p>
+<p><code>first</code> defaults to a centred band. Subclasses give <code>_modulate</code> and <code>receiver</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MultiCarrier.sample_rate"><span class="k">property</span>sample_rate</h3>
+
+<h3 class="api-m" id="MultiCarrier.n"><span class="k">property</span>n</h3>
+<p>Complex symbols per frame.</p>
+<h3 class="api-m" id="MultiCarrier.spacing"><span class="k">property</span>spacing</h3>
+<p>Samples per complex symbol and subcarrier in a long transmission.</p>
+<h3 class="api-m" id="MultiCarrier.n_samples"><span class="k">property</span>n_samples</h3>
+<p>Samples of an isolated frame, filter tails included.</p>
+<h3 class="api-m" id="MultiCarrier.efficiency"><span class="k">property</span>efficiency</h3>
+<p>Symbols per unit of time and bandwidth in a long transmission (1 = no overhead).</p>
+<h3 class="api-m" id="MultiCarrier.burst_efficiency"><span class="k">property</span>burst_efficiency</h3>
+<p>The same for one isolated frame: filter tails count.</p>
+<h3 class="api-m" id="MultiCarrier.subcarriers"><span class="k">property</span>subcarriers</h3>
+
+<h3 class="api-m" id="MultiCarrier.frequencies"><span class="k">property</span>frequencies</h3>
+<p>Subcarrier frequencies (Hz).</p>
+<h3 class="api-m" id="MultiCarrier.describe">describe</h3>
+<div class="api-sig"><b>describe</b>() -&gt; str</div>
+
+<h3 class="api-m" id="MultiCarrier.modulate">modulate</h3>
+<div class="api-sig"><b>modulate</b>(x) -&gt; np.ndarray</div>
+<p>Samples <code>(..., n_samples)</code> of symbols <code>(..., n_sym, n_sc)</code> or <code>(..., n)</code>.</p>
+<h3 class="api-m" id="MultiCarrier.matrix">matrix</h3>
+<div class="api-sig"><b>matrix</b>() -&gt; np.ndarray</div>
+<p><code>T (n_samples, n)</code> with <code>s = T x</code>; for FBMC <code>(n_samples, 2 n)</code> on the stacked real and imaginary parts of <code>x</code>.</p>
+<h3 class="api-m" id="MultiCarrier.analysis">analysis</h3>
+<div class="api-sig"><b>analysis</b>() -&gt; np.ndarray</div>
+<p>The receive filter bank <code>R (n, n_samples)</code> before equalisation (FBMC: <code>(2 n, ...)</code>).</p>
+<h3 class="api-m" id="MultiCarrier.receiver">receiver</h3>
+<div class="api-sig"><b>receiver</b>(C, n0: float = 0.0) -&gt; np.ndarray</div>
+<p>Equalising receive filters <code>W</code> for the received pulses <code>C = G T</code>: the filter bank and one complex tap per symbol (the diagonal gain).</p>
+<h3 class="api-m" id="MultiCarrier.demodulate">demodulate</h3>
+<div class="api-sig"><b>demodulate</b>(r) -&gt; np.ndarray</div>
+<p>Symbols <code>(..., n_sym, n_sc)</code> from samples, for an ideal channel.</p>
+<h3 class="api-m" id="MultiCarrier.symbols">symbols</h3>
+<div class="api-sig"><b>symbols</b>(v) -&gt; np.ndarray</div>
+<p>Filter outputs as complex symbols <code>(..., n_sym, n_sc)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CPOFDM" class="api-h"><span class="k">class</span>CPOFDM</h2>
+<div class="api-sig"><b>CPOFDM</b>(...)</div>
+<p class="api-bases">Bases: <a href="#MultiCarrier"><code>MultiCarrier</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L242">source</a></p>
+<p>OFDM with a cyclic prefix of <code>n_cp</code> samples (default NR's 7 %).</p>
+<div class="api-meth">
+<h3 class="api-m" id="CPOFDM.analysis">analysis</h3>
+<div class="api-sig"><b>analysis</b>()</div>
+<p>The receive filter bank <code>R (n, n_samples)</code> before equalisation (FBMC: <code>(2 n, ...)</code>).</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.analysis"><code>MultiCarrier.analysis</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WOLA" class="api-h"><span class="k">class</span>WOLA</h2>
+<div class="api-sig"><b>WOLA</b>(
+    n_sc=24,
+    n_sym=14,
+    scs=15000.0,
+    nfft=128,
+    n_cp=None,
+    first=None,
+    w_tx: int | None = None,
+    w_rx: int | None = None
+)</div>
+<p class="api-bases">Bases: <a href="#CPOFDM"><code>CPOFDM</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L280">source</a></p>
+<p>Windowed OFDM: weighted overlap-and-add at both ends.</p>
+<p>The transmitter extends each symbol and shapes its edges with raised-cosine ramps of <code>w_tx</code> samples that overlap the neighbouring symbols; the receiver windows <code>nfft + w_rx</code> samples with ramps of <code>w_rx</code> and folds them onto one FFT. Both are taken out of the prefix, so <code>n_cp - w_tx - w_rx</code> samples are left for the delay spread. Defaults: a third of the CP each.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WOLA.describe">describe</h3>
+<div class="api-sig"><b>describe</b>()</div>
+
+<h3 class="api-m" id="WOLA.n_samples"><span class="k">property</span>n_samples</h3>
+<p>Samples of an isolated frame, filter tails included.</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.n_samples"><code>MultiCarrier.n_samples</code></a>.</p>
+<h3 class="api-m" id="WOLA.analysis">analysis</h3>
+<div class="api-sig"><b>analysis</b>()</div>
+<p>The receive filter bank <code>R (n, n_samples)</code> before equalisation (FBMC: <code>(2 n, ...)</code>).</p>
+<p class="api-inh">Description from <a href="#CPOFDM.analysis"><code>CPOFDM.analysis</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UFMC" class="api-h"><span class="k">class</span>UFMC</h2>
+<div class="api-sig"><b>UFMC</b>(
+    n_sc=24,
+    n_sym=14,
+    scs=15000.0,
+    nfft=128,
+    n_cp=None,
+    first=None,
+    sub_band: int = 12,
+    attenuation_db: float = 40.0
+)</div>
+<p class="api-bases">Bases: <a href="#CPOFDM"><code>CPOFDM</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L326">source</a></p>
+<p>Universal filtered multicarrier: sub-bands of <code>sub_band</code> subcarriers, each filtered.</p>
+<p><code>n_cp</code> is the filter length minus one: a symbol lasts <code>nfft + n_cp</code> samples like CP-OFDM's, but the interval is filled by the filter tails, not by a prefix. The Dolph-Chebyshev filter has <code>attenuation_db</code> side lobes; each subcarrier is pre-scaled so that its gain is flat. The receiver is an FFT of the whole symbol interval (zero padded to <code>2 nfft</code>, every other bin).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UFMC.describe">describe</h3>
+<div class="api-sig"><b>describe</b>()</div>
+
+<h3 class="api-m" id="UFMC.analysis">analysis</h3>
+<div class="api-sig"><b>analysis</b>()</div>
+<p>The receive filter bank <code>R (n, n_samples)</code> before equalisation (FBMC: <code>(2 n, ...)</code>).</p>
+<p class="api-inh">Description from <a href="#CPOFDM.analysis"><code>CPOFDM.analysis</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FilteredOFDM" class="api-h"><span class="k">class</span>FilteredOFDM</h2>
+<div class="api-sig"><b>FilteredOFDM</b>(
+    n_sc=24,
+    n_sym=14,
+    scs=15000.0,
+    nfft=128,
+    n_cp=None,
+    first=None,
+    taps: int | None = None,
+    tone_offset: float = 2.5
+)</div>
+<p class="api-bases">Bases: <a href="#CPOFDM"><code>CPOFDM</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L369">source</a></p>
+<p>Filtered OFDM: CP-OFDM through one band-pass filter, matched-filtered at the receiver.</p>
+<p>The filter is a sinc as wide as the band plus <code>tone_offset</code> subcarriers on each side, cut to <code>taps</code> samples (default <code>nfft / 2 + 1</code>, half a symbol) by a Hann window. Its tails run into the neighbouring symbols; most of their energy stays inside the prefix.</p>
+<div class="api-meth">
+<h3 class="api-m" id="FilteredOFDM.describe">describe</h3>
+<div class="api-sig"><b>describe</b>()</div>
+
+<h3 class="api-m" id="FilteredOFDM.n_samples"><span class="k">property</span>n_samples</h3>
+<p>Samples of an isolated frame, filter tails included.</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.n_samples"><code>MultiCarrier.n_samples</code></a>.</p>
+<h3 class="api-m" id="FilteredOFDM.filter">filter</h3>
+<div class="api-sig"><b>filter</b>() -&gt; np.ndarray</div>
+<p>Filter taps, unit gain in the middle of the band.</p>
+<h3 class="api-m" id="FilteredOFDM.analysis">analysis</h3>
+<div class="api-sig"><b>analysis</b>()</div>
+<p>The receive filter bank <code>R (n, n_samples)</code> before equalisation (FBMC: <code>(2 n, ...)</code>).</p>
+<p class="api-inh">Description from <a href="#CPOFDM.analysis"><code>CPOFDM.analysis</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FBMC" class="api-h"><span class="k">class</span>FBMC</h2>
+<div class="api-sig"><b>FBMC</b>(
+    n_sc=24,
+    n_sym=14,
+    scs=15000.0,
+    nfft=128,
+    n_cp=None,
+    first=None,
+    prototype: str = 'phydyas',
+    overlap: int | None = None
+)</div>
+<p class="api-bases">Bases: <a href="#MultiCarrier"><code>MultiCarrier</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L425">source</a></p>
+<p>FBMC with offset QAM: real symbols at twice the rate on a well-localised filter bank.</p>
+<p>The real part of each QAM symbol goes on one half-symbol and the imaginary part on the next, <code>nfft / 2</code> samples later, with phases <code>(pi/2)(l + k)</code>. No prefix: the time-frequency efficiency is one for long transmissions, minus the filter tails of an isolated frame. <code>prototype</code> is <code>"phydyas"</code> (best containment in frequency) or <code>"hermite"</code> (more robust to delay and Doppler).</p>
+<div class="api-meth">
+<h3 class="api-m" id="FBMC.describe">describe</h3>
+<div class="api-sig"><b>describe</b>()</div>
+
+<h3 class="api-m" id="FBMC.n_samples"><span class="k">property</span>n_samples</h3>
+<p>Samples of an isolated frame, filter tails included.</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.n_samples"><code>MultiCarrier.n_samples</code></a>.</p>
+<h3 class="api-m" id="FBMC.analysis">analysis</h3>
+<div class="api-sig"><b>analysis</b>()</div>
+<p>The receive filter bank <code>R (n, n_samples)</code> before equalisation (FBMC: <code>(2 n, ...)</code>).</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.analysis"><code>MultiCarrier.analysis</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="GFDM" class="api-h"><span class="k">class</span>GFDM</h2>
+<div class="api-sig"><b>GFDM</b>(
+    n_sc=24,
+    n_sym=14,
+    scs=15000.0,
+    nfft=128,
+    n_cp=None,
+    first=None,
+    n_sub_sym: int = 7,
+    rolloff: float = 0.3,
+    pulse: str = 'rc',
+    detector: str = 'zf'
+)</div>
+<p class="api-bases">Bases: <a href="#CPOFDM"><code>CPOFDM</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L474">source</a></p>
+<p>Generalised frequency division multiplexing: blocks of <code>n_sub_sym</code> circular sub-symbols.</p>
+<p><code>n_sym</code> counts sub-symbols and must be a multiple of <code>n_sub_sym</code>. Each subcarrier is filtered with a (root) raised cosine of <code>rolloff</code>, circular over the block, and each block of <code>n_sub_sym nfft</code> samples gets one prefix. Subcarriers are not orthogonal: the receiver (<code>detector</code>) equalises the block in frequency, then applies the matched (<code>"mf"</code>), zero-forcing (<code>"zf"</code>) or MMSE (<code>"mmse"</code>) inverse of the filter bank.</p>
+<div class="api-meth">
+<h3 class="api-m" id="GFDM.describe">describe</h3>
+<div class="api-sig"><b>describe</b>()</div>
+
+<h3 class="api-m" id="GFDM.n_blocks"><span class="k">property</span>n_blocks</h3>
+
+<h3 class="api-m" id="GFDM.spacing"><span class="k">property</span>spacing</h3>
+<p>Samples per complex symbol and subcarrier in a long transmission.</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.spacing"><code>MultiCarrier.spacing</code></a>.</p>
+<h3 class="api-m" id="GFDM.n_samples"><span class="k">property</span>n_samples</h3>
+<p>Samples of an isolated frame, filter tails included.</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.n_samples"><code>MultiCarrier.n_samples</code></a>.</p>
+<h3 class="api-m" id="GFDM.block_matrix">block_matrix</h3>
+<div class="api-sig"><b>block_matrix</b>() -&gt; np.ndarray</div>
+<p>The filter bank <code>A (n_sub_sym nfft, n_sub_sym n_sc)</code> of one block, without prefix.</p>
+<h3 class="api-m" id="GFDM.noise_enhancement">noise_enhancement</h3>
+<div class="api-sig"><b>noise_enhancement</b>() -&gt; float</div>
+<p>Noise power of the zero-forcing outputs relative to orthogonal symbols (1 = none).</p>
+<h3 class="api-m" id="GFDM.receiver">receiver</h3>
+<div class="api-sig"><b>receiver</b>(C, n0: float = 0.0)</div>
+<p>Equalising receive filters <code>W</code> for the received pulses <code>C = G T</code>: the filter bank and one complex tap per symbol (the diagonal gain).</p>
+<p class="api-inh">Description from <a href="#MultiCarrier.receiver"><code>MultiCarrier.receiver</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LinkMatrices" class="api-h"><span class="k">class</span>LinkMatrices</h2>
+<div class="api-sig"><b>LinkMatrices</b>(
+    waveform: MultiCarrier,
+    W: np.ndarray,
+    gain: np.ndarray,
+    interference: np.ndarray,
+    noise: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L684">source</a></p>
+<p>Exact statistics of every symbol after a linear receiver (see <a href="#link_matrices"><code>link_matrices</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LinkMatrices.sinr">sinr</h3>
+<div class="api-sig"><b>sinr</b>(n0: float = 0.0, extra=0.0) -&gt; np.ndarray</div>
+<p>SINR of each symbol <code>(n_sym, n_sc)</code>; <code>extra</code> is interference power from elsewhere.</p>
+<h3 class="api-m" id="LinkMatrices.sir_db"><span class="k">property</span>sir_db</h3>
+<p>Mean signal-to-interference ratio of the frame without noise (dB).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MultiCarrierResult" class="api-h"><span class="k">class</span>MultiCarrierResult</h2>
+<div class="api-sig"><b>MultiCarrierResult</b>(
+    name: str,
+    waveform: MultiCarrier,
+    snr_db: np.ndarray,
+    bler: np.ndarray,
+    ber: np.ndarray,
+    sinr_db: np.ndarray,
+    throughput: np.ndarray,
+    tbs: int,
+    frames: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L767">source</a></p>
+<p>Coded performance of one waveform (see <a href="#run_multicarrier"><code>run_multicarrier</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="MultiCarrierResult.peak_throughput"><span class="k">property</span>peak_throughput</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="chebyshev_window" class="api-h"><span class="k">def</span>chebyshev_window</h2>
+<div class="api-sig"><b>chebyshev_window</b>(n: int, attenuation_db: float = 40.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L57">source</a></p>
+<p>Dolph-Chebyshev window of <code>n</code> samples with side lobes at <code>-attenuation_db</code> (peak 1).</p>
+</div>
+<div class="api-obj">
+<h2 id="prototype_filter" class="api-h"><span class="k">def</span>prototype_filter</h2>
+<div class="api-sig"><b>prototype_filter</b>(
+    kind: str = 'phydyas',
+    nfft: int = 64,
+    overlap: int | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L78">source</a></p>
+<p>FBMC prototype filter sampled at <code>nfft</code> samples per <code>1 / scs</code>, unit energy.</p>
+<p><code>"phydyas"</code> (<code>overlap</code> 4, <code>4 nfft</code> samples, the best frequency containment) or <code>"hermite"</code> (well localised in time and frequency; <code>overlap</code> defaults to 4). Symmetric about sample <code>overlap nfft / 2</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="multicarrier" class="api-h"><span class="k">def</span>multicarrier</h2>
+<div class="api-sig"><b>multicarrier</b>(
+    kind: str,
+    n_sc: int = 24,
+    n_sym: int = 14,
+    scs: float = 15000.0,
+    nfft: int = 128,
+    n_cp: int | None = None,
+    first: int | None = None,
+    **kw
+) -&gt; MultiCarrier</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L572">source</a></p>
+<p>A waveform by name (<code>MC_KINDS</code>); <code>"fbmc-hermite"</code> and <code>"fbmc-phydyas"</code> pick the prototype.</p>
+</div>
+<div class="api-obj">
+<h2 id="spectrum" class="api-h"><span class="k">def</span>spectrum</h2>
+<div class="api-sig"><b>spectrum</b>(waveform: MultiCarrier, resolution: int = 16)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L587">source</a></p>
+<p>Exact power spectral density for independent unit-energy symbols: <code>(f, psd_db)</code>.</p>
+<p><code>f</code> in Hz, <code>resolution</code> points per subcarrier; 0 dB is the mean over the occupied band. The frame is isolated, so its edges count.</p>
+</div>
+<div class="api-obj">
+<h2 id="leakage" class="api-h"><span class="k">def</span>leakage</h2>
+<div class="api-sig"><b>leakage</b>(
+    waveform: MultiCarrier,
+    guard: float = 1.0,
+    width: int = 12,
+    resolution: int = 16
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L611">source</a></p>
+<p>Power (dB, relative to the same width in band) that leaks into <code>width</code> subcarriers which start <code>guard</code> subcarriers beyond the upper band edge.</p>
+</div>
+<div class="api-obj">
+<h2 id="guard_band" class="api-h"><span class="k">def</span>guard_band</h2>
+<div class="api-sig"><b>guard_band</b>(
+    waveform: MultiCarrier,
+    limit_db: float = -45.0,
+    resolution: int = 16
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L623">source</a></p>
+<p>Distance (Hz) from the band edge beyond which the spectrum stays below <code>limit_db</code>.</p>
+<p>Returns <code>inf</code> when it never does inside the sampled bandwidth.</p>
+</div>
+<div class="api-obj">
+<h2 id="multicarrier_papr" class="api-h"><span class="k">def</span>multicarrier_papr</h2>
+<div class="api-sig"><b>multicarrier_papr</b>(
+    waveform: MultiCarrier,
+    scheme: str = 'qpsk',
+    n_frames: int = 200,
+    levels_db=None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L638">source</a></p>
+<p>CCDF of the instantaneous power over the mean power: <code>(levels_db, P(power &gt; level))</code>.</p>
+<p>Counted per sample of the frame (filter tails left out); use <code>nfft &gt;= 4 n_sc</code> so that peaks between samples show.</p>
+</div>
+<div class="api-obj">
+<h2 id="apply_channel" class="api-h"><span class="k">def</span>apply_channel</h2>
+<div class="api-sig"><b>apply_channel</b>(
+    waveform: MultiCarrier,
+    channel,
+    S,
+    start_time: float = 0.0,
+    guard: int = 16
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L657">source</a></p>
+<p>Pass the columns of <code>S (n_samples, m)</code> through <code>channel</code> (first receive antenna).</p>
+<p><code>channel</code> is <code>None</code> (ideal), a <a href="{{docs}}api/propagon.link.waveforms/#DDPaths"><code>DDPaths</code></a>, any Propagon channel or a <code>(taps, guard)</code> pair from <a href="{{docs}}api/propagon.link.waveforms/#frame_taps"><code>frame_taps</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="link_matrices" class="api-h"><span class="k">def</span>link_matrices</h2>
+<div class="api-sig"><b>link_matrices</b>(
+    waveform: MultiCarrier,
+    channel=None,
+    n0: float = 0.0,
+    start_time: float = 0.0,
+    guard: int = 16
+) -&gt; LinkMatrices</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L710">source</a></p>
+<p>Gain, inter-symbol plus inter-carrier interference and noise of each symbol, exactly.</p>
+<p>The receiver knows the channel and uses the waveform's own equaliser (one tap per symbol; per DFT bin of the block for GFDM). <code>n0</code> only matters to GFDM's MMSE detector.</p>
+</div>
+<div class="api-obj">
+<h2 id="neighbour_interference" class="api-h"><span class="k">def</span>neighbour_interference</h2>
+<div class="api-sig"><b>neighbour_interference</b>(
+    victim: MultiCarrier,
+    aggressor: MultiCarrier,
+    offset: int = 0,
+    power_db: float = 0.0,
+    W=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L722">source</a></p>
+<p>Interference power <code>(n_sym, n_sc)</code> of an unsynchronised neighbour, per victim symbol.</p>
+<p><code>aggressor</code> transmits on its own subcarriers (another numerology is fine: the sample rates must match), <code>offset</code> samples late and <code>power_db</code> stronger per hertz, and is assumed to go on before and after the victim's frame. <code>W</code> are the victim's receive filters (default: ideal channel). Unit-energy victim symbols, so <code>1 / result</code> is the SIR.</p>
+</div>
+<div class="api-obj">
+<h2 id="doppler_sir" class="api-h"><span class="k">def</span>doppler_sir</h2>
+<div class="api-sig"><b>doppler_sir</b>(scs: float, max_doppler: float, n: int = 2000) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L753">source</a></p>
+<p>Signal-to-interference ratio (dB) of rectangular-pulse OFDM in a flat Jakes channel.</p>
+<p><code>sigma^2 = 1 - int_-1^1 (1 - |x|) J0(2 pi f_d T x) dx</code> with <code>T = 1 / scs</code> (many subcarriers): the closed form that checks <a href="#link_matrices"><code>link_matrices</code></a> under Doppler.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_multicarrier" class="api-h"><span class="k">def</span>run_multicarrier</h2>
+<div class="api-sig"><b>run_multicarrier</b>(
+    waveforms,
+    channel=None,
+    snr_db=(0, 5, 10, 15, 20),
+    mcs=None,
+    scheme: str = 'qpsk',
+    code_rate=0.5,
+    table: str = 'qam64',
+    n_frames: int = 20,
+    neighbour=None,
+    max_iter: int = 20,
+    rng=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/multicarrier.py#L785">source</a></p>
+<p>LDPC-coded block error rate and throughput of several waveforms on the same channel drops.</p>
+<p><code>waveforms</code> is a list (or dict name -&gt; waveform) of <a href="#MultiCarrier"><code>MultiCarrier</code></a> with one sample rate. <code>channel</code> is <code>None</code> (AWGN), a source <code>(times, rng) -&gt; channel</code> such as <a href="{{docs}}api/propagon.link.waveforms/#tdl_channel"><code>tdl_channel</code></a>, or a fixed channel. <code>neighbour</code> optionally adds unsynchronised users: a function <code>(waveform, rng) -&gt; [(aggressor, offset, power_db), ...]</code>; their signals are sent and received sample by sample (over their own independent flat Rayleigh channels when <code>channel</code> is given). The receiver knows the channel, uses each waveform's own equaliser and the exact SINR of every symbol, neighbours included. Throughput counts the prefixes at the symbol spacing of a long transmission; <code>burst_efficiency</code> of the waveform tells what an isolated frame loses to filter tails.</p>
+<p>Returns <code>{name: MultiCarrierResult}</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="MC_KINDS"><td><code>MC_KINDS</code></td><td><code>('cp-ofdm', 'wola', 'ufmc', 'f-ofdm', 'fbmc', 'gfdm')</code></td></tr>
+<tr id="PHYDYAS"><td><code>PHYDYAS</code></td><td><code>(1.0, 0.97195983, 1 / math.sqrt(2), 0.23514695)</code></td></tr>
+<tr id="HERMITE"><td><code>HERMITE</code></td><td><code>{0: 1.412692577, 4: -0.0030145, 8: -8.8041e-06, 12: -2.2611e-09, 16: -4.457e-15, 20: 1....</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,118 @@
+<p class="crumb-mod"><code>from propagon.link import ratesplitting</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py">propagon/link/ratesplitting.py</a></p>
+<p>Downlink multiple access with several antennas: rate splitting (RSMA), SDMA, NOMA and their limits.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<p>A transmitter with <code>n_tx</code> antennas serves <code>K</code> single-antenna users, <code>y_k = h_k^H x + w_k</code> with unit noise. One-layer rate splitting sends a common stream, decoded first by every user and then cancelled, and one private stream per user:</p>
+<pre><code class="language-python">x = p_c s_c + sum_k p_k s_k
+R_c &lt;= min_k log2(1 + |h_k^H p_c|^2 / (1 + sum_j |h_k^H p_j|^2))
+R_k  = log2(1 + |h_k^H p_k|^2 / (1 + sum_{j != k} |h_k^H p_j|^2))</code></pre>
+<p>The common rate is shared between the users as they like. SDMA (linear multi-user precoding) is the case without a common stream; two-user NOMA (superposition coding with successive cancellation) the case where one user gets nothing but the common stream. <a href="#optimize_precoders"><code>optimize_precoders</code></a> maximises the weighted sum rate for any of them, with perfect channel knowledge at the transmitter or on average over channel errors; <a href="#dpc_sum_rate"><code>dpc_sum_rate</code></a> is the capacity (dirty-paper coding) that bounds them all.</p>
+<p>Sources: Y. Mao, B. Clerckx, V. O. K. Li, "Rate-splitting multiple access for downlink communication systems: bridging, generalizing, and outperforming SDMA and NOMA", EURASIP J. Wireless Commun. Netw. 2018:133 (arXiv:1710.11018), whose two-user regions check the optimiser; H. Joudeh, B. Clerckx, "Sum-rate maximization for linearly precoded downlink multiuser MISO systems with partial CSIT: a rate-splitting approach", IEEE Trans. Commun. 64(11), 2016 (channel errors, degrees of freedom); N. Jindal et al., "Sum power iterative water-filling for multi-antenna Gaussian broadcast channels", IEEE Trans. Inf. Theory 51(4), 2005 (the dual uplink of the capacity).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PrecoderResult"><code>PrecoderResult</code></a></td><td>class · Precoders and rates (bits per second per hertz) of one downlink.</td></tr>
+<tr><td><a href="#RSMALinkResult"><code>RSMALinkResult</code></a></td><td>class · Coded downlink of run_precoded_downlink.</td></tr>
+<tr><td><a href="#stream_rates"><code>stream_rates</code></a></td><td>Common and private rates (R_c (..., K), R_p (..., K)) for channels H (..., K, n_tx) (rows h_k^H) and precoders P (n_tx, 1 + K); R_c is what each user could decode of the common stream.</td></tr>
+<tr><td><a href="#optimize_precoders"><code>optimize_precoders</code></a></td><td>Precoders of the largest weighted sum rate for one downlink.</td></tr>
+<tr><td><a href="#rate_region"><code>rate_region</code></a></td><td>Corner points (n, 2) of a two-user rate region, from weighted sums with weights swept from one user to the other; the region is their convex hull (time sharing) with the axes.</td></tr>
+<tr><td><a href="#simple_rate_splitting"><code>simple_rate_splitting</code></a></td><td>The closed-form precoders of the degrees-of-freedom argument: private streams zero-forced on the estimate with power power^alpha, the rest on a common stream towards all users.</td></tr>
+<tr><td><a href="#dpc_sum_rate"><code>dpc_sum_rate</code></a></td><td>Sum capacity of the broadcast channel (dirty-paper coding), from its dual uplink: max log2 det(I + sum_k q_k h_k h_k^H) over uplink powers q of sum power.</td></tr>
+<tr><td><a href="#run_precoded_downlink"><code>run_precoded_downlink</code></a></td><td>Send LDPC-coded QAM streams through precoders P (n_tx, 1 + K) and decode them as each user would.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PrecoderResult" class="api-h"><span class="k">class</span>PrecoderResult</h2>
+<div class="api-sig"><b>PrecoderResult</b>(
+    scheme: str,
+    precoders: np.ndarray,
+    common_rate: float,
+    private_rates: np.ndarray,
+    user_rates: np.ndarray,
+    order: tuple | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L38">source</a></p>
+<p>Precoders and rates (bits per second per hertz) of one downlink.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PrecoderResult.sum_rate"><span class="k">property</span>sum_rate</h3>
+
+<h3 class="api-m" id="PrecoderResult.common_power"><span class="k">property</span>common_power</h3>
+<p>Fraction of the transmit power on the common stream.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RSMALinkResult" class="api-h"><span class="k">class</span>RSMALinkResult</h2>
+<div class="api-sig"><b>RSMALinkResult</b>(
+    throughput: float,
+    bler_common: float,
+    bler_private: np.ndarray,
+    spectral_efficiency: float,
+    mcs: list
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L244">source</a></p>
+<p>Coded downlink of <a href="#run_precoded_downlink"><code>run_precoded_downlink</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="stream_rates" class="api-h"><span class="k">def</span>stream_rates</h2>
+<div class="api-sig"><b>stream_rates</b>(H, P)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L59">source</a></p>
+<p>Common and private rates <code>(R_c (..., K), R_p (..., K))</code> for channels <code>H (..., K, n_tx)</code> (rows <code>h_k^H</code>) and precoders <code>P (n_tx, 1 + K)</code>; <code>R_c</code> is what each user could decode of the common stream.</p>
+</div>
+<div class="api-obj">
+<h2 id="optimize_precoders" class="api-h"><span class="k">def</span>optimize_precoders</h2>
+<div class="api-sig"><b>optimize_precoders</b>(
+    H,
+    power: float,
+    scheme: str = 'rsma',
+    weights=None,
+    samples=None,
+    n_iter: int = 150,
+    starts: int = 2,
+    rng=None
+) -&gt; PrecoderResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L136">source</a></p>
+<p>Precoders of the largest weighted sum rate for one downlink.</p>
+<p><code>H (K, n_tx)</code> has rows <code>h_k^H</code> (noise power 1), <code>power</code> is the transmit power. <code>samples (S, K, n_tx)</code> are channels consistent with an imperfect estimate <code>H</code>: the precoders then maximise the average rates over them (the common stream must be decodable by every user on average). <code>scheme</code> is <code>"rsma"</code>, <code>"sdma"</code>, <code>"noma"</code> (two users, best decoding order) or <code>"oma"</code> (the best single user). <code>starts</code> random starting points are added to the structured ones; RSMA also starts from the SDMA and NOMA solutions, so it never returns less than either.</p>
+</div>
+<div class="api-obj">
+<h2 id="rate_region" class="api-h"><span class="k">def</span>rate_region</h2>
+<div class="api-sig"><b>rate_region</b>(
+    H,
+    power: float,
+    scheme: str = 'rsma',
+    n_points: int = 11,
+    **kw
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L206">source</a></p>
+<p>Corner points <code>(n, 2)</code> of a two-user rate region, from weighted sums with weights swept from one user to the other; the region is their convex hull (time sharing) with the axes.</p>
+</div>
+<div class="api-obj">
+<h2 id="simple_rate_splitting" class="api-h"><span class="k">def</span>simple_rate_splitting</h2>
+<div class="api-sig"><b>simple_rate_splitting</b>(H_est, power: float, alpha: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L213">source</a></p>
+<p>The closed-form precoders of the degrees-of-freedom argument: private streams zero-forced on the estimate with power <code>power^alpha</code>, the rest on a common stream towards all users.</p>
+</div>
+<div class="api-obj">
+<h2 id="dpc_sum_rate" class="api-h"><span class="k">def</span>dpc_sum_rate</h2>
+<div class="api-sig"><b>dpc_sum_rate</b>(H, power: float, n_iter: int = 500) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L228">source</a></p>
+<p>Sum capacity of the broadcast channel (dirty-paper coding), from its dual uplink: <code>max log2 det(I + sum_k q_k h_k h_k^H)</code> over uplink powers <code>q</code> of sum <code>power</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_precoded_downlink" class="api-h"><span class="k">def</span>run_precoded_downlink</h2>
+<div class="api-sig"><b>run_precoded_downlink</b>(
+    H,
+    P,
+    n_symbols: int = 1200,
+    n_blocks: int = 20,
+    margin_db: float = 2.0,
+    H_design=None,
+    max_iter: int = 25,
+    rng=None
+) -&gt; RSMALinkResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ratesplitting.py#L254">source</a></p>
+<p>Send LDPC-coded QAM streams through precoders <code>P (n_tx, 1 + K)</code> and decode them as each user would.</p>
+<p>Every stream gets the highest entry of the 64QAM MCS table whose Shannon rate is <code>margin_db</code> below its SINR (on <code>H_design</code>, the transmitter's view; default <code>H</code>); the common stream is set by its worst user. Each user decodes the common block, re-encodes and cancels it (nothing is cancelled if decoding fails), then decodes its private block. <code>H</code> is <code>(K, n_tx)</code>, or <code>(n_blocks, K, n_tx)</code> for a new channel in each block.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SCHEMES"><td><code>SCHEMES</code></td><td><code>('rsma', 'sdma', 'noma', 'oma')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

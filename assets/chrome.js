@@ -1,6 +1,6 @@
-/* Top bar: marks the current page or section in the desktop links and, on phones,
-   shows it as a label in the middle of the bar. Swipe the bar left or right to move
-   to the next or previous section; the label follows the page as you scroll. */
+/* Top bar: drop-down menus (assets/menu.js, written by tools/build_menu.py from docs/menu.json),
+   and the mark on the current page or section. On phones the bar shows where you are: tap it
+   for the menus, swipe it left or right to move to the next or previous section. */
 (() => {
   const header = document.querySelector('header.site');
   if (!header) return;
@@ -11,20 +11,25 @@
   // Site sections in swipe order. Hash links live on the home page.
   const items = [
     { k: 'home', label: 'Home', href: '#top' },
+    { k: 'overview', label: 'Overview', href: 'overview/' },
     { k: 'tech', label: 'Technology', href: '#thz' },
     { k: 'progress', label: 'Progress', href: '#progress' },
     { k: 'next', label: 'Roadmap', href: '#next' },
-    { k: 'demos', label: 'Demos', href: 'demos/' },
     { k: 'docs', label: 'Docs', href: 'docs/' },
+    { k: 'api', label: 'API', href: 'docs/api/' },
+    { k: 'atlas', label: 'Atlas', href: 'atlas/' },
+    { k: 'demos', label: 'Demos', href: 'demos/' },
     { k: 'pubs', label: 'Publications', href: '#cite' },
   ];
   const url = it => it.href.startsWith('#') ? (onHome ? it.href : base + (it.k === 'home' ? '' : it.href)) : base + it.href;
-  // Extra labels for places that are not swipe stops.
-  const extra = { join: { label: 'Get started', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' }, app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' } };
-
-  extra.system = { label: 'Propagon System', at: 'next' };
-  extra.forum = { label: 'Forum', at: 'docs' };   // the forum page (/forum/)   // the Propagon System page (/system/)
-  extra.atlas = { label: 'Scenario library', at: 'docs' };   // the scenario library page (/atlas/)
+  // Other places: their label and the swipe stop they sit at.
+  const extra = {
+    join: { label: 'Get started', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' },
+    app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' }, system: { label: 'Propagon System', at: 'demos' },
+    forum: { label: 'Forum', at: 'pubs' }, atlasdocs: { label: 'Atlas docs', at: 'atlas' },
+  };
+  // The top-bar menu each swipe stop belongs to, where the names differ.
+  const menuOf = { tech: 'project', progress: 'project', next: 'project', pubs: 'project' };
   const links = [...header.querySelectorAll('.links a[data-nav]')];
   const btn = header.querySelector('.here-btn');
   const title = header.querySelector('.here-t');
@@ -34,17 +39,17 @@
   const menu = header.querySelector('.here-menu');
 
   if (dots) dots.innerHTML = items.map(() => '<i></i>').join('');
-  if (menu) menu.innerHTML = items.map(it => `<a href="${url(it)}" data-nav="${it.k}">${it.label}</a>`).join('');
-
+  const markMenu = key => {
+    for (const a of links) if (a.dataset.nav === key) a.setAttribute('aria-current', onHome ? 'location' : 'page'); else a.removeAttribute('aria-current');
+    if (menu) for (const d of menu.querySelectorAll('[data-nav]')) d.toggleAttribute('data-cur', d.dataset.nav === key);
+  };
   let cur = null, curSub = null;
   const set = (k, s = '') => {
     if (k === cur && s === curSub) return;
     cur = k; curSub = s;
     const ex = extra[k];
     const navKey = ex ? ex.at : k;
-    for (const a of links) a.toggleAttribute('aria-current', a.dataset.nav === navKey);
-    if (links.some(a => a.dataset.nav === navKey)) links.find(a => a.dataset.nav === navKey).setAttribute('aria-current', onHome ? 'location' : 'page');
-    if (menu) for (const a of menu.children) a.toggleAttribute('aria-current', a.dataset.nav === navKey);
+    markMenu(menuOf[navKey] || navKey);
     if (lbl) lbl.textContent = ex ? ex.label : (items.find(i => i.k === k) || items[0]).label;
     if (sub) sub.textContent = s;
     if (dots) [...dots.children].forEach((d, i) => d.classList.toggle('on', items[i].k === navKey));
@@ -133,7 +138,7 @@
   // A swipe that ends on a link should not also follow it
   bar.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
 
-  // Tap the label to open the section list
+  // Tap the label to open the menus
   if (btn && menu) {
     const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
     btn.addEventListener('click', () => {
@@ -142,9 +147,80 @@
       btn.setAttribute('aria-expanded', String(open));
     });
     menu.addEventListener('click', e => { if (e.target.closest('a')) close(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); btn.focus(); } });
     document.addEventListener('click', e => { if (!header.contains(e.target)) close(); });
   }
+
+  // Drop-down menus
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const to = h => h.startsWith('http') ? h : onHome && h.startsWith('#') ? h : base + h;
+  const item = l => `<a href="${esc(to(l.href))}"${l.more ? ' class="more"' : ''}>${l.code ? `<code>${esc(l.label)}</code>` : esc(l.label)}${l.href.startsWith('http') ? ' ↗' : ''}${l.note ? `<small>${esc(l.note)}</small>` : ''}</a>`;
+  const build = data => {
+    if (menu) {
+      const now = menuOf[extra[cur] ? extra[cur].at : cur] || (extra[cur] ? extra[cur].at : cur);
+      menu.innerHTML = `<a class="mhome" href="${onHome ? '#top' : base}">Home</a>` + data.map(m => !m.columns.length ? `<a class="mhome" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''} href="${esc(to(m.href))}">${esc(m.label)}</a>` :
+        `<details name="site-menu" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''}><summary>${esc(m.label)}</summary>${m.home ? `<a class="mall" href="${esc(to(m.href))}">${esc(m.home)}</a>` : ''}` +
+        m.columns.map(c => `<p>${esc(c.title)}</p><div>${c.links.map(item).join('')}</div>`).join('') +
+        (m.row ? `<p>More</p><div>${m.row.map(item).join('')}</div>` : '') + '</details>').join('');
+    }
+    let open = null, timer = 0, pinned = false;
+    const close = () => {
+      clearTimeout(timer);
+      if (open) { open.panel.hidden = true; open.link.setAttribute('aria-expanded', 'false'); }
+      open = null; pinned = false;
+      header.classList.remove('menu-open');
+    };
+    const show = d => {
+      clearTimeout(timer);
+      if (open === d) return;
+      close();
+      open = d;
+      d.panel.hidden = false;
+      d.link.setAttribute('aria-expanded', 'true');
+      header.classList.add('menu-open');
+    };
+    const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+    data.forEach(m => {
+      const link = links.find(a => a.dataset.nav === m.key);
+      if (!link || !m.columns.length) return;
+      const panel = document.createElement('div');
+      panel.className = 'mega';
+      panel.id = 'menu-' + m.key;
+      panel.hidden = true;
+      panel.innerHTML = '<div class="mega-in">' +
+        (m.home ? `<a class="mega-home" href="${esc(to(m.href))}">${esc(m.home)}</a>` : '') +
+        `<div class="mega-cols">${m.columns.map(c => `<div${c.wide ? ' class="wide"' : ''}><p>${esc(c.title)}</p>${c.links.map(item).join('')}</div>`).join('')}</div>` +
+        (m.row ? `<div class="mega-row">${m.row.map(item).join('')}</div>` : '') + '</div>';
+      link.after(panel);                                 // next in tab order
+      const d = { link, panel };
+      link.classList.add('has-menu');
+      link.setAttribute('role', 'button');
+      link.setAttribute('aria-expanded', 'false');
+      link.setAttribute('aria-controls', panel.id);
+      const mouse = e => e.pointerType === 'mouse';
+      link.addEventListener('pointerenter', e => { if (mouse(e)) later(() => show(d), open ? 120 : 60); });
+      link.addEventListener('pointerleave', e => { if (mouse(e) && !pinned) later(close, 250); });
+      panel.addEventListener('pointerenter', e => { if (mouse(e)) clearTimeout(timer); });
+      panel.addEventListener('pointerleave', e => { if (mouse(e) && !pinned) later(close, 250); });
+      link.addEventListener('click', e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return; // open the page itself in a new tab
+        e.preventDefault();
+        if (open === d && pinned) close(); else { show(d); pinned = true; }
+      });
+      link.addEventListener('keydown', e => {
+        if (e.key === ' ') { e.preventDefault(); link.click(); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); show(d); pinned = true; panel.querySelector('a').focus(); }
+      });
+      panel.addEventListener('click', e => { if (e.target.closest('a')) close(); });
+    });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && open) { const l = open.link; close(); l.focus(); } });
+    document.addEventListener('click', e => { if (open && !header.contains(e.target)) close(); });
+    header.addEventListener('focusin', e => { if (open && !open.panel.contains(e.target) && e.target !== open.link) close(); });
+  };
+  const src = document.createElement('script');
+  src.src = base + 'assets/menu.js';
+  src.onload = () => build(window.PROPAGON_MENU);
+  document.head.appendChild(src);
 
   // Keyboard: arrow keys on the label move between sections
   if (btn) btn.addEventListener('keydown', e => {
@@ -180,4 +256,30 @@
   for (const el of document.querySelectorAll('[data-redirects]')) {
     try { const m = JSON.parse(el.dataset.redirects); if (m[h]) { location.replace(m[h]); return; } } catch { /* ignore */ }
   }
+})();
+
+/* Long demo pages: a list of all demos at the top, from each demo's data-name or its small label. */
+(() => {
+  const demos = [...document.querySelectorAll('main section.demo[id]')].filter(d => d.querySelector('.controls, button'));
+  if (demos.length < 6) return;
+  const nav = document.createElement('nav');
+  nav.className = 'demo-index';
+  nav.setAttribute('aria-label', 'Demos on this page');
+  const p = document.createElement('p');
+  p.textContent = `${demos.length} demos on this page`;
+  const list = document.createElement('div');
+  for (const d of demos) {
+    // "Link 2.0 · Module 2 · Beam management · Link 1.2" -> "Beam management"
+    const cap = (d.querySelector('.cap')?.textContent || '').split(' · ').map(t => t.trim())
+      .filter(t => !/^(module|release|quadriga parity|matching|roadmap)\b|^(link |system |v)?\d[\d.]*( to v[\d.]+)?$/i.test(t));
+    const a = document.createElement('a');
+    a.href = '#' + d.id;
+    const name = (cap[0] || '').replace(/, (v[\d.]+|TR .*)$/, '');
+    a.textContent = d.dataset.name || (name ? name[0].toUpperCase() + name.slice(1) : d.querySelector('h2').textContent);
+    a.title = d.querySelector('h2').textContent;
+    list.appendChild(a);
+  }
+  nav.append(p, list);
+  const first = document.querySelector('main .status-line');
+  if (first) first.after(nav); else demos[0].before(nav);
 })();

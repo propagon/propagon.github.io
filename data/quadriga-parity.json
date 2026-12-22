@@ -3,15 +3,15 @@
  "sections": [
   {
    "section": "1. Simulation parameters (`qd_simulation_parameters`)",
-   "present": 10,
-   "partial": 1,
+   "present": 11,
+   "partial": 0,
    "missing": 0,
    "total": 11,
    "items": [
     {
      "feature": "`center_frequency` (scalar or vector for multi-frequency)",
-     "status": "partial",
-     "note": "`Simulation(fc=)` scalar; vector via `run_multifrequency`"
+     "status": "present",
+     "note": "`Simulation(fc=[...])` and `Layout(fc=[...])` give one channel per carrier (v2.19)"
     },
     {
      "feature": "`sample_density`, `samples_per_meter` (spatial sampling theorem)",
@@ -67,9 +67,9 @@
   },
   {
    "section": "2. Antennas (`qd_arrayant`)",
-   "present": 32,
-   "partial": 2,
-   "missing": 1,
+   "present": 35,
+   "partial": 0,
+   "missing": 0,
    "total": 35,
    "items": [
     {
@@ -169,8 +169,8 @@
     },
     {
      "feature": "testarray (sphere-sampling array for angle/XPR estimation)",
-     "status": "partial",
-     "note": "(v1.9 `analysis.estimate_angles` works with any array; no dedicated sphere test array)"
+     "status": "present",
+     "note": "(v2.19 `analysis.sphere_test_array`, `estimate_angles`, `estimate_xpr`)"
     },
     {
      "feature": "ula2 / ula4 / ula8",
@@ -219,8 +219,8 @@
     },
     {
      "feature": "`calc_phase_diff`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "(v2.19 `analysis.phase_difference`)"
     },
     {
      "feature": "`calc_element_position` (phase-centre estimation from measured patterns)",
@@ -239,8 +239,8 @@
     },
     {
      "feature": "`visualize`, `beam_explorer` (interactive MRT beam plot)",
-     "status": "partial",
-     "note": "(web antenna demo with pattern cuts and beam steering, v1.6)"
+     "status": "present",
+     "note": "(v2.19 `plotting.plot_pattern`, `plotting.beam_explorer`)"
     },
     {
      "feature": "`copy`, `single`, `double`",
@@ -251,8 +251,8 @@
   },
   {
    "section": "3. Tracks (`qd_track`)",
-   "present": 19,
-   "partial": 1,
+   "present": 20,
+   "partial": 0,
    "missing": 0,
    "total": 20,
    "items": [
@@ -273,8 +273,8 @@
     },
     {
      "feature": "`generate('street')` (Berlin street-length statistics, turns, curve radius)",
-     "status": "partial",
-     "note": "`Track.street`: street lengths, turn probability, curve radius (own default statistics, not the Berlin fit) (v1.7)"
+     "status": "present",
+     "note": "`Track.street(street_length=\"berlin\")`: crossing-to-crossing lengths measured on the open map of Berlin (v2.17), turn probability, curve radius"
     },
     {
      "feature": "`movement_profile` (time vs distance, variable speed, stops)",
@@ -360,9 +360,9 @@
   },
   {
    "section": "4. Layouts (`qd_layout`)",
-   "present": 9,
-   "partial": 4,
-   "missing": 3,
+   "present": 16,
+   "partial": 0,
+   "missing": 0,
    "total": 16,
    "items": [
     {
@@ -382,8 +382,8 @@
     },
     {
      "feature": "`set_scenario` (LOS probability per link, indoor fraction, spatially consistent LOS with SC_lambda_rx/tx, Indoor Mixed/Open office)",
-     "status": "partial",
-     "note": "Propagon draws LOS per link, SC LOS field, `indoor=` per receiver"
+     "status": "present",
+     "note": "`Layout.set_scenario(indoor_fraction=, los_corr_dist=)`, `Layout.los_states` (v2.19)"
     },
     {
      "feature": "`set_pairing('all' / 'power' threshold)`",
@@ -392,8 +392,8 @@
     },
     {
      "feature": "`power_map` ('quick', 'sf', 'detailed', 'phase'; per-TX maps, TX power)",
-     "status": "partial",
-     "note": "quick / sf / detailed per TX with TX power (v1.7); no 'phase' map"
+     "status": "present",
+     "note": "`Layout.power_map` incl. `kind=\"phase\"` (v2.19)"
     },
     {
      "feature": "`get_channels` (full pipeline, multi-freq, merge, interpolation to sample rate)",
@@ -402,18 +402,18 @@
     },
     {
      "feature": "`get_channels_seg` (streaming, cached, per segment/frequency)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Simulation.stream` yields one piece per segment (v2.17)"
     },
     {
      "feature": "`init_builder` (builder per scenario \u00d7 TX, split_tx)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`pg.Builder`, `Layout.builders(split_tx=)` (v2.17)"
     },
     {
      "feature": "`gen_o2i_loss` ('3GPP 38.901' / 'mmMAGIC', low-loss fraction, SC lambda, max indoor dist, per-BS option)",
-     "status": "partial",
-     "note": "38.901 O2I incl. Rel-19 low-loss A and car loss; no mmMAGIC model, no spatially consistent low/high-loss choice"
+     "status": "present",
+     "note": "`Simulation(o2i_low_loss=, o2i_corr_dist=, o2i_shared=, o2i_max_depth=)` (v2.19); mmMAGIC D2.2 model (v2.16)"
     },
     {
      "feature": "`set_satellite_pos` (lat, el, az, height \u2192 TX position)",
@@ -422,8 +422,8 @@
     },
     {
      "feature": "`kml2layout` / `layout2kml` (Google Earth, segments, embedded antennas)",
-     "status": "partial",
-     "note": "`Layout.from_kml` / `to_kml` with segments (v1.7); antennas not embedded"
+     "status": "present",
+     "note": "`Layout.from_kml` / `to_kml(antennas=True)`, external QDANT files, pairing (v2.19)"
     },
     {
      "feature": "`update_rate`, `ReferenceCoord` (WGS84 origin)",
@@ -432,8 +432,8 @@
     },
     {
      "feature": "`visualize`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`plotting.plot_layout` (v2.19)"
     },
     {
      "feature": "`no_links`, `dual_mobility` flags",
@@ -449,9 +449,9 @@
   },
   {
    "section": "5. Meshes and site geometry (`qd_mesh`, `qext`)",
-   "present": 14,
-   "partial": 0,
-   "missing": 3,
+   "present": 16,
+   "partial": 1,
+   "missing": 0,
    "total": 17,
    "items": [
     {
@@ -476,8 +476,8 @@
     },
     {
      "feature": "`read_par` / `write_par` (RtOpteriX)",
-     "status": "missing",
-     "note": "low priority"
+     "status": "partial",
+     "note": "meshes with materials move through Mitsuba XML, glTF, OBJ, PLY and STL (v2.9); the `.par` format of the closed RtOpteriX engine has no public description"
     },
     {
      "feature": "`write_obj`",
@@ -506,8 +506,8 @@
     },
     {
      "feature": "`visualize`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`plotting.plot_scene` (v2.19), 3-D viewer `propagon.show` (v2.9)"
     },
     {
      "feature": "`has_gpu` / GPU ray-mesh intersection",
@@ -536,15 +536,15 @@
     },
     {
      "feature": "`qf.RToptix2mat` (import external RT results)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`read_paths_csv`: path lists of any ray tracer to channels (v2.19)"
     }
    ]
   },
   {
    "section": "6. Satellites (`qd_satellite`)",
-   "present": 14,
-   "partial": 1,
+   "present": 15,
+   "partial": 0,
    "missing": 0,
    "total": 15,
    "items": [
@@ -600,8 +600,8 @@
     },
     {
      "feature": "`visualize_earth`, `visualize_lonlat` (ground track), `visualize_orbit`",
-     "status": "partial",
-     "note": "`ground_track`, `ecef` give the data; no plotting (v1.9)"
+     "status": "present",
+     "note": "`plotting.plot_earth`, `plot_ground_track`, `plot_orbit` (v2.19)"
     },
     {
      "feature": "`orbit_period`",
@@ -627,15 +627,15 @@
   },
   {
    "section": "7. Channel builder (`qd_builder`)",
-   "present": 22,
-   "partial": 9,
-   "missing": 4,
+   "present": 35,
+   "partial": 0,
+   "missing": 0,
    "total": 35,
    "items": [
     {
      "feature": "Builder per scenario holding SCENPAR, SOS, LSF, SSF, scatterers",
-     "status": "partial",
-     "note": "internal to `Simulation._segment`; not user-editable"
+     "status": "present",
+     "note": "`pg.Builder`: every `Link` holds `large_scale`, `clusters`, `scatterers`; the simulation holds the fields (v2.17)"
     },
     {
      "feature": "`scenpar` / `plpar` editable parameter tables",
@@ -644,8 +644,8 @@
     },
     {
      "feature": "`gen_parameters(usage 0-5)` (staged LSF/SSF/scatterer generation, reuse)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Builder.generate(stage)` keeps existing stages, `discard`, `redo=`, and each stage can be recomputed from the next (v2.17)"
     },
     {
      "feature": "`gen_lsf_parameters`",
@@ -674,13 +674,13 @@
     },
     {
      "feature": "`add_paths` (combine several scenarios' paths in one link; 7 LOS/NLOS/GR combination rules)",
-     "status": "partial",
-     "note": "`pg.add_paths(*channels, weights=)`; no GR rules yet (GR in v1.5)"
+     "status": "present",
+     "note": "`Builder.add_paths(scenario)` with one direct and one ground path (v2.17)"
     },
     {
      "feature": "`add_sdc` (semi-deterministic clusters; 9 position refs, 3 power refs, radius, sub-paths)",
-     "status": "partial",
-     "note": "`scatterer_channel` + `add_paths`; no position/power reference modes or SDC sub-paths"
+     "status": "present",
+     "note": "`Builder.add_clusters`: 9 position and 3 power references, radius, rays per cluster, XPR (v2.17)"
     },
     {
      "feature": "`check_los` (LOS/GR detection states \u22122..3)",
@@ -689,8 +689,8 @@
     },
     {
      "feature": "`check_dual_mobility`",
-     "status": "partial",
-     "note": "implicit"
+     "status": "present",
+     "note": "`Builder.dual_mobility` (v2.17)"
     },
     {
      "feature": "`get_los_channels` (fast LOS-only preview, 'coeff'/'raw', TX mask)",
@@ -709,18 +709,18 @@
     },
     {
      "feature": "`get_sf_profile` (SF and KF along a track)",
-     "status": "partial",
-     "note": "SF evaluated per snapshot; KF not"
+     "status": "present",
+     "note": "`Simulation.sf_profile`; `k_profile=True` applies the K-factor along the track (v2.17)"
     },
     {
      "feature": "`get_angles`, `get_distances`",
-     "status": "partial",
-     "note": "internal"
+     "status": "present",
+     "note": "`Link.angles`, `Link.distance` (v2.17)"
     },
     {
      "feature": "`init_sos(usage)` (persisted random generators \u2192 reproducible)",
-     "status": "partial",
-     "note": "`seed` + position hashing"
+     "status": "present",
+     "note": "fields are seeded, kept by the simulation and shared by its builders (v2.17)"
     },
     {
      "feature": "`split_multi_freq`",
@@ -729,8 +729,8 @@
     },
     {
      "feature": "`split_rx`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`Builder.split(\"rx\")` (v2.17)"
     },
     {
      "feature": "`gen_cdl_model` (TDL/CDL generator, delay/angle scaling, spatial filtering)",
@@ -749,8 +749,8 @@
     },
     {
      "feature": "`visualize_clusters`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`plotting.plot_clusters` (v2.19)"
     },
     {
      "feature": "LSF properties `ds, kf, sf, asD, asA, esD, esA, xpr` per RX position",
@@ -789,8 +789,8 @@
     },
     {
      "feature": "`fbs_pos`, `lbs_pos` exposed",
-     "status": "partial",
-     "note": "internal"
+     "status": "present",
+     "note": "`Link.scatterers`, editable (v2.17)"
     },
     {
      "feature": "per-cluster delay offsets SOS (`clst_dl_sos`)",
@@ -799,20 +799,20 @@
     },
     {
      "feature": "`dual_mobility` builders (spatially consistent across TX positions)",
-     "status": "partial",
-     "note": "SSF draws use reciprocal 6-D fields when the TX moves (v1.4); LSP fields still RX-only"
+     "status": "present",
+     "note": "LOS state, LSPs and SSF use reciprocal fields of both positions (v2.17)"
     },
     {
      "feature": "`split_tx` (spatial consistency across TXs of the same scenario)",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`link_consistency=\"both\"`, `Builder.split(\"tx\")` (v2.17)"
     }
    ]
   },
   {
    "section": "8. Random generators (`qd_sos`)",
-   "present": 8,
-   "partial": 3,
+   "present": 11,
+   "partial": 0,
    "missing": 0,
    "total": 11,
    "items": [
@@ -833,8 +833,8 @@
     },
     {
      "feature": "Optimized SOS coefficients (`generate`, MSE fit, `acf_approx`, `calc_mse`)",
-     "status": "partial",
-     "note": "stratified spectral sampling + least-squares spectrum fit for non-closed-form ACFs; `SoS.acf_approx`; no saved coefficient files"
+     "status": "present",
+     "note": "stratified spectral sampling + least-squares spectrum fit; `SoS.acf_approx`, `calc_mse` (v2.19), `save` / `load`"
     },
     {
      "feature": "`rand` (uniform), `randi` (integer), `randn`",
@@ -853,8 +853,8 @@
     },
     {
      "feature": "`acf_estimate`, `acf_2d`, `acfi`",
-     "status": "partial",
-     "note": "`SoS.acf_estimate`, `target_acf`; no 2-D ACF image"
+     "status": "present",
+     "note": "`SoS.acf_estimate`, `target_acf`, `acf_2d` (v2.19)"
     },
     {
      "feature": "`save` / `load` coefficients",
@@ -863,8 +863,8 @@
     },
     {
      "feature": "`map` (evaluate on grid)",
-     "status": "partial",
-     "note": "field callable on arrays"
+     "status": "present",
+     "note": "`SoS.map`"
     },
     {
      "feature": "`init(use_same)` re-randomize phases",
@@ -875,15 +875,15 @@
   },
   {
    "section": "9. Channel output (`qd_channel`)",
-   "present": 15,
-   "partial": 2,
+   "present": 17,
+   "partial": 0,
    "missing": 0,
    "total": 17,
    "items": [
     {
      "feature": "`coeff [rx, tx, path, snap]`, `delay` (shared or per-antenna `individual_delays`)",
-     "status": "partial",
-     "note": "`(T, rx, tx, P)`; delays shared per path only"
+     "status": "present",
+     "note": "`(T, rx, tx, P)`; `element_delays=True` adds a delay per antenna pair (v2.17)"
     },
     {
      "feature": "`tx_position`, `rx_position` per snapshot, `center_frequency`, `name`, `par`",
@@ -907,8 +907,8 @@
     },
     {
      "feature": "`merge(overlap, optimize)` (birth/death of clusters, power-matched coupling)",
-     "status": "partial",
-     "note": "built into `run`; not a standalone, overlap fixed per run, no power-matched pairing"
+     "status": "present",
+     "note": "`merge_segments(channels, overlap, transition=\"paired\")` (v2.17)"
     },
     {
      "feature": "`quantize_delays` (two-tap fractional delays, max taps, fix_taps modes)",
@@ -969,8 +969,8 @@
   },
   {
    "section": "10. Helper functions (`qf`)",
-   "present": 11,
-   "partial": 2,
+   "present": 13,
+   "partial": 0,
    "missing": 0,
    "total": 13,
    "items": [
@@ -981,8 +981,8 @@
     },
     {
      "feature": "`calc_angular_spreads` (wrapped, power-weighted, quantize)",
-     "status": "partial",
-     "note": "(`metrics.circular_angle_spread`)"
+     "status": "present",
+     "note": "(`metrics.circular_angle_spread(quantize_deg=)`, v2.19)"
     },
     {
      "feature": "`calc_angular_spreads_sphere` (spherical wrapping, bank angle)",
@@ -991,8 +991,8 @@
     },
     {
      "feature": "`calc_delay_spread` (threshold, granularity)",
-     "status": "partial",
-     "note": "(`metrics.rms_delay_spread`)"
+     "status": "present",
+     "note": "(`metrics.rms_delay_spread(threshold_db=, granularity=)`, v2.19)"
     },
     {
      "feature": "`calc_xpr` (linear/circular XPR and CPR from Jones matrix)",
@@ -1043,9 +1043,9 @@
   },
   {
    "section": "11. Parameter table and path-loss models",
-   "present": 11,
-   "partial": 3,
-   "missing": 1,
+   "present": 14,
+   "partial": 1,
+   "missing": 0,
    "total": 15,
    "items": [
     {
@@ -1065,13 +1065,13 @@
     },
     {
      "feature": "28 inter-parameter correlations incl. XPR",
-     "status": "partial",
-     "note": "21 (no XPR)"
+     "status": "present",
+     "note": "28; XPR correlations of parameter tables give a per-link XPR (v2.17)"
     },
     {
      "feature": "Cluster parameters: NumClusters, NumSubPaths, `SubpathMethod` (legacy/Laplacian/mmMAGIC), r_DS, `LNS_ksi`, per-cluster DS (+\u03b3, min), per-cluster AS/ES",
-     "status": "partial",
-     "note": "any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); frequency-dependent per-cluster DS (`PerClusterDS_gamma`); mmMAGIC sub-paths pending (mmMAGIC D2.2 not obtainable: 5g-mmmagic.eu is parked)"
+     "status": "present",
+     "note": "any NumSubPaths; legacy/Laplacian/3GPP wideband (7.6.2.2) (v1.4); frequency-dependent per-cluster DS (`PerClusterDS_gamma`); mmMAGIC sub-paths `subpath_method=\"mmmagic\"` (v2.16)"
     },
     {
      "feature": "`SC_lambda` (SSF spatial consistency)",
@@ -1110,8 +1110,8 @@
     },
     {
      "feature": "PL model `winner_los`, `winner_nlos`, `winner_pathloss`",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`propagon.pathloss` (v2.16)"
     },
     {
      "feature": "`.conf` read (shortnames, validity check) / write (`write_conf_file`)",
@@ -1121,15 +1121,15 @@
     {
      "feature": "`LOS_scatter_radius`, `PL_SF` overrides",
      "status": "partial",
-     "note": "`PL_SF` and per-region `PL_sig*` (v1.3); scatter radius with P2"
+     "note": "`PL_SF` and per-region `PL_sig*` (v1.3); the scatter radius is read but not used: the manual does not define it"
     }
    ]
   },
   {
    "section": "12. Scenario library",
-   "present": 17,
-   "partial": 3,
-   "missing": 7,
+   "present": 22,
+   "partial": 5,
+   "missing": 0,
    "total": 27,
    "items": [
     {
@@ -1185,32 +1185,32 @@
     {
      "feature": "5G-ALLSTAR NTN DenseUrban/Urban/Suburban/Rural (LOS/NLOS)",
      "status": "partial",
-     "note": "TR 38.811 (Propagon has the 38.811 tables, all bands) + 5G-ALLSTAR D3.1"
+     "note": "TR 38.811 tables in all bands and the arXiv 2010.01002 fit; D3.1 itself not obtained"
     },
     {
      "feature": "QuaDRiGa NTN DenseUrban/Urban/Suburban/Rural",
-     "status": "partial",
-     "note": "arXiv 2010.01002 (Jaeckel et al.) + TR 38.811"
+     "status": "present",
+     "note": "`\"Jaeckel2020_NTN_...\"` (v2.16, arXiv 2010.01002 Tables III/IV)"
     },
     {
      "feature": "mmMAGIC Indoor (LOS/NLOS)",
-     "status": "missing",
-     "note": "mmMAGIC D2.2"
+     "status": "present",
+     "note": "`\"mmMAGIC-Indoor\"` (v2.16, mmMAGIC D2.2 Table 4.2)"
     },
     {
      "feature": "mmMAGIC UMi (LOS/NLOS/O2I)",
-     "status": "missing",
-     "note": "mmMAGIC D2.2"
+     "status": "present",
+     "note": "`\"mmMAGIC-UMi\"` (v2.16, mmMAGIC D2.2 Table 4.2)"
     },
     {
      "feature": "WINNER A1 Indoor, B1 UMi, B4 UMi\u2192indoor, C1 SMa, C2 UMa, C4 UMa\u2192indoor",
-     "status": "missing",
-     "note": "WINNER II D1.1.2 V1.2"
+     "status": "present",
+     "note": "`\"WINNER-A1\"` ... `\"WINNER-D1\"` (v2.16, WINNER II D1.1.2 V1.2)"
     },
     {
      "feature": "MIMOSA land-mobile-satellite (10-45\u00b0, 16-25\u00b0, 25-35\u00b0, 35-45\u00b0)",
-     "status": "missing",
-     "note": "MIMOSA TN8.2 / Eberlein 2013 / Burkhardt EuCAP'14"
+     "status": "partial",
+     "note": "land-mobile-satellite fading of ITU-R P.681 (`LandMobileSatellite`, v2.16) instead; the MIMOSA report is not public"
     },
     {
      "feature": "QuaDRiGa Industrial (LOS/NLOS, 2-6 GHz, dual mobility)",
@@ -1219,18 +1219,18 @@
     },
     {
      "feature": "QuaDRiGa UD2D urban device-to-device",
-     "status": "missing",
-     "note": "Raschkowski ACSSC'16 + 38.901"
+     "status": "partial",
+     "note": "`\"D2D-Urban\"` of 3GPP TR 36.843 (v2.16) instead; the ACSSC'16 paper is not open"
     },
     {
      "feature": "BERLIN UMa, UMi Campus, UMi Square",
-     "status": "missing",
-     "note": "Jaeckel PhD 2017, Narandzic EuCAP'11"
+     "status": "partial",
+     "note": "`\"Berlin-UMa\"` (v2.16, Jaeckel PhD 2017); the two UMi tables have no open source"
     },
     {
      "feature": "DRESDEN UMa",
-     "status": "missing",
-     "note": "Jaeckel PhD 2017"
+     "status": "present",
+     "note": "`\"Dresden-UMa\"` (v2.16, Jaeckel PhD 2017 Tables 4.2/4.3)"
     },
     {
      "feature": "Freespace, LOSonly, TwoRayGR, Null",
@@ -1271,8 +1271,8 @@
   },
   {
    "section": "13. Model physics (manual chapter 3)",
-   "present": 17,
-   "partial": 5,
+   "present": 22,
+   "partial": 0,
    "missing": 0,
    "total": 22,
    "items": [
@@ -1313,18 +1313,18 @@
     },
     {
      "feature": "3.3.3 Path powers incl. LNS_ksi",
-     "status": "partial",
-     "note": "3GPP \u03b6"
+     "status": "present",
+     "note": "per-cluster shadowing \u03b6"
     },
     {
      "feature": "3.3.4 Exact DS/AS/KF application so channel statistics match targets (Table 25 limits)",
-     "status": "partial",
-     "note": "3GPP scaling (C_DS, C_\u03c6...)"
+     "status": "present",
+     "note": "`spread_matching=True` (v2.17)"
     },
     {
      "feature": "3.3.5 Sub-paths: 3GPP offsets / Laplacian / mmMAGIC",
-     "status": "partial",
-     "note": "legacy, Laplacian, 3GPP wideband (v1.4); mmMAGIC pending (source not obtainable)"
+     "status": "present",
+     "note": "legacy, Laplacian, 3GPP wideband (v1.4), mmMAGIC (v2.16)"
     },
     {
      "feature": "3.4 Drifting with single- and multi-bounce scatterers (angle-matched FBS/LBS)",
@@ -1353,13 +1353,13 @@
     },
     {
      "feature": "3.7 Path gain, SF and KF along the track (KF profile too)",
-     "status": "partial",
-     "note": "SF along track; KF fixed per segment"
+     "status": "present",
+     "note": "SF and, with `k_profile=True`, KF along the track (v2.17)"
     },
     {
      "feature": "3.8 Segment transitions (birth/death with power-matched cluster pairing)",
-     "status": "partial",
-     "note": "sin\u00b2/cos\u00b2 cross-fade in two banks, no pairing"
+     "status": "present",
+     "note": "`run(transition=\"paired\")` (v2.17)"
     },
     {
      "feature": "3.9 Ground reflection (Fresnel coefficient, ITU-R P.527 / frequency-dependent \u03b5, elevation, polarization, SC \u03b5)",
@@ -1390,8 +1390,8 @@
   },
   {
    "section": "14. Data exchange formats",
-   "present": 3,
-   "partial": 3,
+   "present": 5,
+   "partial": 1,
    "missing": 0,
    "total": 6,
    "items": [
@@ -1402,8 +1402,8 @@
     },
     {
      "feature": "KML layout format (TX placemarks, RX paths, segment placemarks, embedded antennas, ExtendedData)",
-     "status": "partial",
-     "note": "(v1.7, antennas not embedded)"
+     "status": "present",
+     "note": "(v2.19, antennas embedded)"
     },
     {
      "feature": "`.conf` scenario parameter files (read/write)",
@@ -1412,13 +1412,13 @@
     },
     {
      "feature": "MAT channel files (partial load)",
-     "status": "partial",
-     "note": "(`.npz` save only)"
+     "status": "present",
+     "note": "(v2.19 `save_channels`, `load_channels` with links, antennas, snapshots or parameters only)"
     },
     {
      "feature": "OBJ/STL/PAR meshes",
      "status": "partial",
-     "note": "(OBJ, PLY)"
+     "note": "(OBJ, STL, PLY, glTF, Mitsuba XML; `.par` has no public description)"
     },
     {
      "feature": "TLE satellite elements",
@@ -1429,9 +1429,9 @@
   },
   {
    "section": "15. Tutorials and calibration",
-   "present": 15,
-   "partial": 3,
-   "missing": 1,
+   "present": 19,
+   "partial": 0,
+   "missing": 0,
    "total": 19,
    "items": [
     {
@@ -1441,8 +1441,8 @@
     },
     {
      "feature": "T3 antenna orientation effects",
-     "status": "partial",
-     "note": ""
+     "status": "present",
+     "note": "`examples/44_drive_plots_matlab.py`"
     },
     {
      "feature": "T4 drifting phases and delays",
@@ -1461,8 +1461,8 @@
     },
     {
      "feature": "T7 network setup and parameter generation (LSP maps)",
-     "status": "partial",
-     "note": "`lsp_map` (v1.4); network layouts in v1.7"
+     "status": "present",
+     "note": "`lsp_map`, `plotting.plot_map`, `examples/44_drive_plots_matlab.py` (v2.19)"
     },
     {
      "feature": "T8 time evolution and scenario transitions",
@@ -1476,8 +1476,8 @@
     },
     {
      "feature": "T10 resimulating a measured scenario",
-     "status": "missing",
-     "note": ""
+     "status": "present",
+     "note": "`examples/44_drive_plots_matlab.py` (v2.19)"
     },
     {
      "feature": "T11 multi-frequency",
@@ -1521,8 +1521,8 @@
     },
     {
      "feature": "38.901 full calibration (7.8.2)",
-     "status": "partial",
-     "note": "spreads \u2705; largest/smallest singular-value CDFs missing"
+     "status": "present",
+     "note": "`calibration.run_full_calibration`: spreads and singular values against 15-19 companies (v2.19)"
     },
     {
      "feature": "38.821 NTN calibration",
@@ -1533,10 +1533,10 @@
   }
  ],
  "total": {
-  "present": 217,
-  "partial": 42,
-  "missing": 20,
+  "present": 271,
+  "partial": 8,
+  "missing": 0,
   "total": 279,
-  "score": 85.3
+  "score": 98.6
  }
 }

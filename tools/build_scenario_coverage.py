@@ -41,7 +41,7 @@ train, test = data.split(test=0.2)
 
 seq = mm.make_dataset("vision/crossing", n=10)           # 10 moments with camera, LiDAR and channels</code></pre>
 <p>Choose the carrier (<code>fc</code>), the bandwidth, the number of subcarriers and the arrays at both ends; otherwise the values in the table and a 4 by 4 cross-polarized panel are used. The <code>vision/</code> scenes are described in <a href="../multimodal/">Camera, LiDAR and traffic</a>.</p>
-<p>A model that joins Propagon later joins the catalog by itself. Not in the table yet: COST 2100, METIS, WINNER II, mmMAGIC and the remaining IMT-2020 scenarios, which are part of <a href="../../#close-plan">Phase 3</a> of the roadmap.</p>"""]
+<p>A model that joins Propagon later joins the catalog too. METIS is not in the table: its parameter tables could not be obtained. Models that give a path loss only, such as the ITU-R terrain models, are on the page <a href="../other-models/">Other channel models</a>.</p>"""]
     for source, es in groups.items():
         out.append(f'<h2 id="{re.sub("[^a-z0-9]+", "-", source.lower()).strip("-")}">{esc(source)}</h2>')
         out.append('<div class="status plan" style="overflow-x:auto"><table>\n  <thead><tr><th>Scenario</th><th>What</th><th>Kind</th>'

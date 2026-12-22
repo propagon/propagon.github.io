@@ -45,10 +45,11 @@ fresh trace.
 from __future__ import annotations
 
 import copy
-import json
+from pathlib import Path
 
 import numpy as np
 
+from ..config import _parse
 from ..geometry import SPEED_OF_LIGHT
 
 DEFAULTS = {
@@ -62,6 +63,16 @@ DEFAULTS = {
 }
 
 
+def merge_section(p: dict, sec: str, vals):
+    """Update section ``sec`` of the parameters ``p``. An array given by its ``kind``
+    replaces the previous one, except for its orientation."""
+    if not isinstance(vals, dict):
+        raise ValueError(f"parameter section {sec!r} must be a table")
+    if sec in ("tx_array", "rx_array") and vals.get("kind") is not None:
+        p[sec] = {"orientation": p.get(sec, {}).get("orientation", "stored")}
+    p.setdefault(sec, {}).update(vals)
+
+
 def read_params(params=None, **overrides) -> dict:
     """Merge a parameter file (path to TOML/JSON/YAML, or dict) with the defaults.
     ``overrides`` like ``ofdm={"subcarriers": 128}`` update single sections."""
@@ -70,12 +81,9 @@ def read_params(params=None, **overrides) -> dict:
     if isinstance(params, dict):
         src = params
     elif params is not None:
-        from ..config import load_config
-        src = load_config(params) if not str(params).endswith(".json") else json.load(open(params))
+        src = _parse(Path(params).read_text(encoding="utf-8"), Path(params).suffix.lower())
     for sec, vals in list(src.items()) + list(overrides.items()):
-        if not isinstance(vals, dict):
-            raise ValueError(f"parameter section {sec!r} must be a table")
-        p.setdefault(sec, {}).update(vals)
+        merge_section(p, sec, vals)
     return p
 
 
@@ -85,9 +93,8 @@ def make_array(spec: dict, fc: float):
     s = {k: v for k, v in spec.items() if k != "orientation"}
     if "kind" in s:
         from ..arrayant import generate
-        kind = s.pop("kind")
         s.setdefault("fc", fc)
-        return generate(kind, **s)
+        return generate(s.pop("kind"), **s).with_fc(fc)
     if "spacing" in s:
         sp = s.pop("spacing")
         s.setdefault("v_spacing", sp)
@@ -108,9 +115,9 @@ def _index(spec, n):
 
 def _orientations(spec, devices, other, idx):
     """``(len(idx), 3)`` orientations from a parameter value."""
-    if spec in (None, "stored"):
+    if spec is None or isinstance(spec, str) and spec == "stored":
         return devices.orientations[idx]
-    if spec == "toward_center":
+    if isinstance(spec, str) and spec == "toward_center":
         c = other.positions.mean(0)
         d = c[None] - devices.positions[idx]
         bearing = np.degrees(np.arctan2(d[:, 1], d[:, 0]))

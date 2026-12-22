@@ -30,20 +30,45 @@ COLAB = "https://colab.research.google.com/github/propagon/propagon.github.io/bl
 EXAMPLES = "https://github.com/propagon/propagon/blob/main/examples/"
 
 def load_nav():
-    """docs/nav.json with its {"include": file} groups replaced by the groups in that file."""
+    """docs/nav.json with its {"include": file} groups replaced by the groups in that file.
+
+    Every group gets a "section" (an id from nav["sections"], default "guides"), and the API
+    modules are ordered by the topics of docs/api-topics.json: p["topic"] is the topic's name."""
     nav = json.loads((DOCS / "nav.json").read_text())
     groups = []
     for g in nav["groups"]:
         if "include" in g:
             f = DOCS / g["include"]
             if f.exists():
-                groups += json.loads(f.read_text())["groups"]
+                groups += [{**x, "section": g.get("section", "guides")} for x in json.loads(f.read_text())["groups"]]
             else:
                 print(f"warning: {g['include']} missing, its pages are left out")
         else:
-            groups.append(g)
+            groups.append({**g, "section": g.get("section", "guides")})
+    topics = json.loads((DOCS / "api-topics.json").read_text())
+    for g in groups:
+        if g["section"] == "api":
+            order_by_topic(g, topics.get(g["title"].split("· ")[-1]))
     nav["groups"] = groups
     return nav
+
+
+def order_by_topic(group, topics):
+    """Sort the modules of one API group by topic; modules in no topic go last, under "More modules"."""
+    if not topics:
+        return
+    rank = {name: (i, j, title) for i, (title, names) in enumerate(topics) for j, name in enumerate(names)}
+    package = group["title"].split("· ")[-1]
+    keyed = []
+    for k, p in enumerate(group["pages"]):
+        short = p.get("short", p["title"])
+        if p["slug"] in ("api", "api/genindex", "api/" + package):
+            keyed.append(((-1, 0, k), p))
+            continue
+        i, j, title = rank.get(short) or rank.get(short.split(".")[0] + ".*") or (len(topics), 0, "More modules")
+        p["topic"] = title
+        keyed.append(((i, j, k), p))
+    group["pages"] = [p for _, p in sorted(keyed, key=lambda x: x[0])]
 
 
 def strip(s):
@@ -181,6 +206,11 @@ def main():
         if heads:
             r["hd"] = " ".join(heads)
         recs.append(r)
+
+    # The overview page
+    ov = (ROOT / "overview" / "index.html").read_text()
+    recs.append({"k": "section", "t": "What is Propagon? · Overview", "u": "overview/", "s": "Overview",
+                 "d": strip(re.search(r'<p class="lead">(.*?)</p>', ov, re.S)[1]), "c": "", "x": prose(ov[ov.index("<main"):])[:900]})
 
     # Docs pages
     used = set()

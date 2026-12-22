@@ -2207,3 +2207,156 @@ runner('ee-run', async () => {
   else if (w === 'fibre') eeFibre(r);
   else eeConst(r);
 });
+
+// --- Link 3.5: waveforms (#mc) and multiple access (#ma) ----------------------------------------
+const MC_COL = { 'cp-ofdm': '#9aa3ae', wola: '#ffffff', ufmc: '#fbb315', 'f-ofdm': '#e76624', gfdm: '#b38cff', 'fbmc-hermite': '#338ced', 'fbmc-phydyas': '#00a888' };
+const viewSwitch = (pre, live) => {
+  const show = () => { const w = $(pre + '-what').value;
+    document.querySelectorAll(`[data-${pre}]`).forEach(e => e.style.display = e.dataset[pre].split(' ').includes(w) ? '' : 'none');
+    $(pre + '-run').textContent = live(w) ? 'Run' : 'Show'; };
+  $(pre + '-what').addEventListener('change', () => { show(); if (!live($(pre + '-what').value)) $(pre + '-run').click(); });
+  show();
+};
+viewSwitch('mc', () => true);
+viewSwitch('ma', w => w !== 'companies');
+
+function mcSpectrum(r) {
+  const by = Object.fromEntries(r.rows.map(x => [x.id, x]));
+  kpi('mc-kpi', [[by['cp-ofdm'].leak + ' dB', 'CP-OFDM, leakage one subcarrier away'], [by['f-ofdm'].leak + ' dB', 'filtered OFDM'], [by['fbmc-phydyas'].leak + ' dB', 'FBMC (PHYDYAS)'],
+    [by['fbmc-phydyas'].guard + ' kHz', 'guard band FBMC needs for −45 dB'], ['Link ' + r.version, 'Propagon Link']]);
+  $('mc-t1').textContent = 'Power spectral density (0 dB inside the band)';
+  lineChart($('mc-c1'), { xLabel: 'Frequency from the centre (subcarriers; the band ends at 12)', yLabel: 'dB', yRange: [-120, 5], directLabels: false,
+    series: r.rows.map(x => ({ name: x.name, x: x.f, y: x.psd, color: MC_COL[x.id] })) });
+  $('mc-t2').textContent = 'The same, close to the band edge';
+  const near = r.rows.map(x => { const k = x.f.map((f, i) => i).filter(i => x.f[i] >= 10 && x.f[i] <= 20); return { name: x.name, x: k.map(i => x.f[i]), y: k.map(i => x.psd[i]), color: MC_COL[x.id] }; });
+  lineChart($('mc-c2'), { xLabel: 'Frequency from the centre (subcarriers)', yLabel: 'dB', yRange: [-80, 5], directLabels: false, series: near });
+  $('mc-note').textContent = 'CP-OFDM cuts its symbols off abruptly, so its spectrum falls slowly. WOLA rounds the symbol edges, UFMC filters blocks of 12 subcarriers, filtered OFDM the whole band, and FBMC every subcarrier with a pulse four symbols long. FBMC needs no prefix, but an isolated frame loses the tails of that pulse: over 14 symbols that costs 20 %, more than the prefix it saves, so it pays only in long transmissions. GFDM has sharp subcarriers but abrupt block edges, so its spectrum has a floor.';
+  $('mc-tab').innerHTML = ntTable(['Waveform', 'Efficiency, long transmission', 'Efficiency, one 14-symbol frame', 'Leakage one subcarrier away', 'Guard band for −45 dB'],
+    r.rows.map(x => [x.name, x.eff.toFixed(3), x.burst.toFixed(3), x.leak + ' dB', x.guard == null ? 'not reached' : x.guard + ' kHz']));
+}
+
+function mcNeighbour(r) {
+  const at = (id, i) => r.rows.find(x => x.id === id).i[i];
+  kpi('mc-kpi', [[at('cp-ofdm', 1) + ' dB', 'CP-OFDM, interference over signal, 15 kHz guard'], [at('f-ofdm', 1) + ' dB', 'filtered OFDM'], [at('fbmc-phydyas', 1) + ' dB', 'FBMC (PHYDYAS)'], [r.ms + ' ms', 'run time']]);
+  $('mc-t1').textContent = `Interference from a ${r.scs2} kHz neighbour into a 15 kHz user`;
+  lineChart($('mc-c1'), { xLabel: 'Guard band (kHz)', yLabel: 'Interference over signal (dB)', yRange: [Math.min(-60, r.power - 70), Math.max(5, r.power)], directLabels: false,
+    series: r.rows.map(x => ({ name: x.name, x: r.guard, y: x.i, color: MC_COL[x.id], markers: true })) });
+  $('mc-t2').textContent = 'Best SINR a user can get, guard of 15 kHz (no noise)';
+  const cap = r.rows.map(x => Math.min(60, -x.i[1]));
+  lineChart($('mc-c2'), { xLabel: 'Waveform, in the order of the table', yLabel: 'dB', yRange: [0, 62], directLabels: false, series: r.rows.map((x, i) => ({ name: x.name, x: [i + 1], y: [cap[i]], color: MC_COL[x.id], stems: true })), xRange: [0, 8] });
+  $('mc-note').textContent = `Both users send the same waveform; the neighbour's symbols start a third of a symbol later and arrive ${r.power} dB stronger. The value is the exact mean over the user's 24 subcarriers, so the one next to the neighbour suffers more. Two CP-OFDM numerologies are never orthogonal to each other, whatever the guard band; filtering is what lets them share a carrier.`;
+  $('mc-tab').innerHTML = ntTable(['Waveform', ...r.guard.map(g => g + ' kHz guard')], r.rows.map(x => [x.name, ...x.i.map(v => v.toFixed(1) + ' dB')]));
+}
+
+function mcCoded(r) {
+  const ok = x => { const i = x.bler.findIndex(b => b <= 0.1); return i < 0 ? 'never' : r.snr[i] + ' dB'; };
+  kpi('mc-kpi', [...r.rows.map(x => [ok(x), `${x.name}: SNR for at most 10 % BLER`]), [r.ms + ' ms', 'run time']]);
+  $('mc-t1').textContent = `Block error rate, 64QAM rate 1/2, ${r.frames} frames per point`;
+  lineChart($('mc-c1'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yRange: [-0.03, 1.05], directLabels: false, series: r.rows.map(x => ({ name: x.name, x: r.snr, y: x.bler, color: MC_COL[x.id], markers: true })) });
+  $('mc-t2').textContent = 'Mean SINR after the receiver';
+  lineChart($('mc-c2'), { xLabel: 'SNR (dB)', yLabel: 'SINR (dB)', directLabels: false, series: r.rows.map(x => ({ name: x.name, x: r.snr, y: x.sinr, color: MC_COL[x.id], markers: true })) });
+  $('mc-note').textContent = `The neighbour is ${r.power} dB stronger, one 15 kHz subcarrier away, and starts at a random time in every frame, as an uplink user without timing advance would. Its leakage hits the subcarriers at the edge of the band, and once they are lost more SNR does not help. Synchronised and alone, all of them perform alike. A few frames per point show the trend, not a precise error rate.`;
+  $('mc-tab').innerHTML = ntTable(['SNR (dB)', ...r.rows.map(x => x.name + ', bit/s/Hz')], r.snr.map((s, i) => [s, ...r.rows.map(x => x.tp[i].toFixed(2))]));
+}
+
+function mcSpacing(r) {
+  const x = r.rows.map(q => q.scs), b = r.best;
+  kpi('mc-kpi', [[b.scs + ' kHz', 'best subcarrier spacing here'], [b.se + ' bit/s/Hz', 'at that spacing, 25 dB SNR'], [r.n_rb, 'resource blocks (NR stops at 275)'], [b.nfft, 'FFT points']]);
+  $('mc-t1').textContent = 'What each spacing loses (signal over interference)';
+  lineChart($('mc-c1'), { xLabel: 'Subcarrier spacing (kHz)', yLabel: 'dB', xLog: true, yRange: [0, 62], directLabels: false, series: [
+    { name: 'phase noise', x, y: r.rows.map(q => q.pn), color: '#e76624', markers: true }, { name: 'delay spread', x, y: r.rows.map(q => q.delay), color: '#338ced', markers: true },
+    { name: 'Doppler', x, y: r.rows.map(q => q.doppler), color: '#00a888', markers: true }] });
+  $('mc-t2').textContent = 'Spectral efficiency, prefix included';
+  lineChart($('mc-c2'), { xLabel: 'Subcarrier spacing (kHz)', yLabel: 'bit/s/Hz', xLog: true, directLabels: false, series: [{ name: 'at 25 dB SNR', x, y: r.rows.map(q => q.se), color: '#338ced', markers: true }] });
+  $('mc-note').textContent = 'Narrow subcarriers suffer from Doppler and oscillator phase noise (TR 38.803 example 2 at both ends, common phase error corrected); wide ones have short prefixes, so late paths spill into the next symbol. NR stops at 960 kHz; Propagon runs any spacing, bandwidth and FFT size. Values above 60 dB are drawn at 60. The efficiency is log2(1 + SINR) less the prefix, a guide rather than a throughput.';
+  $('mc-tab').innerHTML = ntTable(['Spacing', 'FFT points', 'Phase noise', 'Delay spread', 'Doppler', 'Efficiency'], r.rows.map(q => [q.scs + ' kHz', q.nfft, q.pn + ' dB', q.delay + ' dB', q.doppler + ' dB', q.se + ' bit/s/Hz']));
+}
+
+runner('mc-run', async () => {
+  const w = $('mc-what').value;
+  const r = await linkCall('filtered', { what: w, scs2: num('mc-scs'), power: num('mc-power'), frames: num('mc-frames'), seed: num('mc-seed'),
+    fc_ghz: num('mc-fc'), bw_ghz: num('mc-bw'), speed: num('mc-v'), ds: num('mc-ds') });
+  ({ spectrum: mcSpectrum, neighbour: mcNeighbour, coded: mcCoded, spacing: mcSpacing })[w](r);
+});
+
+let MA = null;
+const maData = async () => MA || (MA = await (await fetch('noma.json', { cache: 'no-cache' })).json());
+
+function maUplink(r) {
+  const o = r.ours, req = v => v == null ? 'not reached' : v.toFixed(1) + ' dB', floor = 0.5 / (r.slots * r.users);
+  kpi('ma-kpi', [[req(o['mmse-ic'].req), 'SNR for 10 % BLER, with cancellation'], [req(o.mmse.req), 'without cancellation'], [`${r.ref.low} to ${r.ref.high} dB`, `the ${r.curves.length} company curves`], [r.ms + ' ms', 'run time']]);
+  $('ma-t1').textContent = `${r.users} users of ${r.tbs / 8} bytes on 6 resource blocks`;
+  const x0 = r.snr[0], x1 = r.snr[r.snr.length - 1];
+  const S = r.curves.map(([s, b], i) => { const k = s.map((_, j) => j).filter(j => s[j] >= x0 && s[j] <= x1 && b[j] > 0); return { name: i ? '' : '3GPP companies', x: k.map(j => s[j]), y: k.map(j => b[j]), color: '#5b6470', hideLegend: i > 0 }; }).filter(s => s.x.length > 1);
+  if (S.length) { S[0].name = '3GPP companies'; S[0].hideLegend = false; }
+  lineChart($('ma-c1'), { xLabel: 'SNR per receive antenna and user (dB)', yLabel: 'BLER', yLog: true, xRange: [x0, x1], yRange: [Math.max(1e-3, floor), 1], directLabels: false,
+    series: [...S, { name: 'Propagon, MMSE with cancellation', ...irPos(r.snr, o['mmse-ic'].bler), color: '#00a888', markers: true }] });
+  $('ma-t2').textContent = 'With and without interference cancellation';
+  lineChart($('ma-c2'), { xLabel: 'SNR (dB)', yLabel: 'BLER', yLog: true, yRange: [Math.max(1e-3, floor), 1], directLabels: false, series: [
+    { name: 'MMSE only', ...irPos(r.snr, o.mmse.bler), color: '#e76624', markers: true }, { name: 'MMSE with cancellation', ...irPos(r.snr, o['mmse-ic'].bler), color: '#00a888', markers: true }] });
+  $('ma-note').textContent = `Every user sends its block on all six resource blocks at 700 MHz, two receive antennas, ideal channel estimation. With spreading factor ${r.sf} each symbol is repeated over ${r.sf} subcarrier(s) with the user's own sequence and the code rate is ${r.rate}. The receiver decodes everyone, removes the blocks whose CRC passes and tries the rest again. ${r.slots} slots per point give ${r.slots * r.users} blocks, so expect a few tenths of a dB of scatter; "All 3GPP cases" uses more slots.`;
+  $('ma-tab').innerHTML = ntTable(['SNR (dB)', ...r.snr], [['With cancellation', ...o['mmse-ic'].bler.map(v => v.toFixed(3))], ['Without', ...o.mmse.bler.map(v => v.toFixed(3))]]);
+}
+
+async function maCompanies() {
+  const d = await maData(), best = {};
+  d.results.forEach(q => { const k = q.case + '/' + q.users; if (q.required_snr_db != null && (!best[k] || q.required_snr_db < best[k].required_snr_db)) best[k] = q; });
+  const B = Object.values(best), y = B.map((_, i) => i + 1), dif = B.map(q => q.required_snr_db - q.companies.median);
+  kpi('ma-kpi', [[`${B.filter(q => q.required_snr_db <= q.companies.high).length} of ${B.length}`, 'cases at or below the highest company value'], [`${dif.filter(v => v <= 0).length} of ${B.length}`, 'cases at or below the company median'],
+    [dif.reduce((a, b) => a + b, 0) / B.length < 0 ? (dif.reduce((a, b) => a + b, 0) / B.length).toFixed(2) + ' dB' : '+' + (dif.reduce((a, b) => a + b, 0) / B.length).toFixed(2) + ' dB', 'mean difference to the median'], [d.slots, 'slots per point']]);
+  const bars = B.map((q, i) => ({ name: i ? '' : 'range of the companies', x: [i + 1, i + 1], y: [q.companies.low, q.companies.high], color: '#5b6470', hideLegend: i > 0 }));
+  $('ma-t1').textContent = 'SNR for 10 % block errors, by case';
+  lineChart($('ma-c1'), { xLabel: 'Row of the table', yLabel: 'SNR (dB)', xRange: [0.5, B.length + 0.5], directLabels: false, series: [...bars,
+    { name: 'company median', x: y, y: B.map(q => q.companies.median), color: '#fbb315', scatter: true }, { name: 'Propagon', x: y, y: B.map(q => q.required_snr_db), color: '#00a888', scatter: true }] });
+  $('ma-t2').textContent = 'Propagon minus the company median';
+  lineChart($('ma-c2'), { xLabel: 'Row of the table', yLabel: 'dB', xRange: [0.5, B.length + 0.5], directLabels: false, series: [{ name: 'Propagon', x: y, y: dif, color: '#00a888', markers: true }, { name: 'median', x: [0.5, B.length + 0.5], y: [0, 0], color: '#9aa3ae', dash: true }] });
+  $('ma-note').textContent = `3GPP TR 38.812 collects block error curves from many companies, each with its own sequences and receiver. Propagon runs one receiver (MMSE with hard cancellation) at spreading factors 1, 2 and 4, and the best is shown. ${d.source}.`;
+  $('ma-tab').innerHTML = ntTable(['Row', 'Case', 'Users', 'Best spreading factor', 'Propagon', 'Companies, lowest', 'Median', 'Highest', 'Curves'],
+    B.map((q, i) => [i + 1, q.case, q.users, q.sf, q.required_snr_db.toFixed(2) + ' dB', q.companies.low.toFixed(2) + ' dB', q.companies.median.toFixed(2) + ' dB', q.companies.high.toFixed(2) + ' dB', q.n_companies]));
+}
+
+function maDownlink(r) {
+  kpi('ma-kpi', [[r.point[1] + ' bit/s/Hz', 'near user with NOMA'], [r.oma_near + ' bit/s/Hz', 'near user when the band is split'], [r.point[0] + ' bit/s/Hz', 'far user in both cases'], [Math.round(100 * r.share) + ' %', 'of the power for the far user']]);
+  $('ma-t1').textContent = 'Rates two users can have at once';
+  lineChart($('ma-c1'), { xLabel: 'Far user (bit/s/Hz)', yLabel: 'Near user (bit/s/Hz)', directLabels: false, series: [{ name: 'NOMA', x: r.noma.far, y: r.noma.near, color: '#00a888' },
+    { name: 'band split', x: r.oma.far, y: r.oma.near, color: '#9aa3ae', dash: true }, { name: 'your power split', x: [r.point[0]], y: [r.point[1]], color: '#fbb315', scatter: true }] });
+  $('ma-t2').textContent = 'Uncoded bit error rate, QPSK on QPSK (exact)';
+  lineChart($('ma-c2'), { xLabel: "Near user's SNR (dB)", yLabel: 'BER', yLog: true, yRange: [1e-5, 1], directLabels: false, series: [{ name: 'near user', ...irPos(r.ber.snr, r.ber.near), color: '#00a888' }, { name: 'far user', ...irPos(r.ber.snr, r.ber.far), color: '#e76624' }] });
+  $('ma-note').textContent = 'The far user decodes its signal and treats the other as noise; the near user, who receives everything more strongly, decodes and removes the far signal first. The gain grows with the SNR gap between the users and vanishes when they are equal.';
+  $('ma-tab').innerHTML = '';
+}
+
+async function maScma(r) {
+  const pre = (await maData()).scma;   // union bounds and distances: 16.8 million codeword pairs, computed beforehand
+  r.rows.forEach(x => { x.dmin = pre[x.id].dmin; x.bound = $('ma-fad').value === 'awgn' ? pre[x.id].bound : null; });
+  const nm = { 'huang-b': 'codebook B', 'huang-c': 'codebook C' }, col = { 'huang-b': '#e76624', 'huang-c': '#338ced' };
+  kpi('ma-kpi', [[Math.round(100 * r.load) + ' %', 'load: 6 users on 4 resources'], ...r.rows.map(x => [x.dmin, 'minimum distance, ' + nm[x.id]]), [r.ms + ' ms', 'run time']]);
+  $('ma-t1').textContent = 'Bit error rate after message passing';
+  const S = []; r.rows.forEach(x => { S.push({ name: nm[x.id], ...irPos(r.eb, x.ber), color: col[x.id], markers: true }); if (x.bound) S.push({ name: nm[x.id] + ', union bound', x: r.eb, y: x.bound, color: col[x.id], dash: true }); });
+  lineChart($('ma-c1'), { xLabel: 'Eb/N0 (dB)', yLabel: 'BER', yLog: true, yRange: [Math.max(1e-6, 1 / (r.words * 12)), 1], directLabels: false, series: S });
+  $('ma-t2').textContent = 'What one resource receives (codebook C, three users overlapping)';
+  lineChart($('ma-c2'), { xLabel: 'In-phase', yLabel: 'Quadrature', directLabels: false, series: [{ name: 'superposed points', x: r.points.x, y: r.points.y, scatter: true, color: '#338ced' }] });
+  $('ma-note').textContent = 'Each user sends on two of the four resources only, so three users meet on each resource and the receiver can pass messages between users and resources instead of trying all 4,096 combinations. The codebooks are the two of Huang, Su and Su (2022); their minimum distances and error rates agree with the paper. The union bound limits the errors of a maximum-likelihood receiver and is tight at high SNR; message passing on codebook B ends slightly above it, because the factor graph has loops.';
+  $('ma-tab').innerHTML = ntTable(['Eb/N0 (dB)', ...r.eb], r.rows.flatMap(x => [[nm[x.id], ...x.ber.map(v => v.toExponential(1))], ...(x.bound ? [[nm[x.id] + ', bound', ...x.bound.map(v => v.toExponential(1))]] : [])]));
+}
+
+function maSplit(r) {
+  const col = { rsma: '#00a888', sdma: '#338ced', noma: '#e76624' }, nm = { rsma: 'rate splitting', sdma: 'SDMA', noma: 'NOMA' };
+  const mx = s => { const g = r.region[s]; return Math.max(...g.r1.map((v, i) => v + g.r2[i])).toFixed(2); };
+  kpi('ma-kpi', [...['rsma', 'sdma', 'noma'].map(s => [mx(s) + ' bit/s/Hz', 'best sum rate, ' + nm[s]]), [r.single, 'one user alone'], [r.ms + ' ms', 'run time']]);
+  $('ma-t1').textContent = 'Rate region of the two users at your angle';
+  lineChart($('ma-c1'), { xLabel: 'User 1 (bit/s/Hz)', yLabel: 'User 2 (bit/s/Hz)', directLabels: false, series: ['noma', 'sdma', 'rsma'].map(s => ({ name: nm[s], x: r.region[s].r1, y: r.region[s].r2, color: col[s], markers: true })) });
+  $('ma-t2').textContent = 'Sum rate against the angle between the users';
+  lineChart($('ma-c2'), { xLabel: 'Phase step between the users (degrees)', yLabel: 'bit/s/Hz', directLabels: false, series: [{ name: 'capacity', x: r.ang, y: r.sum.cap, color: '#9aa3ae', dash: true }, ...['noma', 'sdma', 'rsma'].map(s => ({ name: nm[s], x: r.ang, y: r.sum[s], color: col[s], markers: true }))] });
+  $('ma-note').textContent = 'Users at similar angles are hard to separate with beams, so SDMA wastes power on nulls. Rate splitting puts part of the data in a common stream that both decode and remove first; when the users are far apart that stream shrinks to nothing and it becomes SDMA. Points are optimised precoders (a good local optimum, since the problem is not convex), and the line between them is time sharing. The angle is the phase step between neighbouring antennas.';
+  $('ma-tab').innerHTML = ntTable(['Phase step', 'Rate splitting', 'SDMA', 'NOMA', 'Capacity', 'Power on the common stream'], r.ang.map((a, i) => [a + '°', r.sum.rsma[i], r.sum.sdma[i], r.sum.noma[i], r.sum.cap[i], Math.round(100 * r.common[i]) + ' %']));
+}
+
+runner('ma-run', async () => {
+  const w = $('ma-what').value;
+  if (w === 'companies') return maCompanies();
+  const [cs, us] = $('ma-set').value.split(',').map(Number);
+  const r = await linkCall('access', { what: w, case: cs, users: us, sf: num('ma-sf'), slots: num('ma-slots'), near: num('ma-near'), far: num('ma-far'), share: num('ma-share'),
+    channel: $('ma-fad').value, words: num('ma-words'), deg: num('ma-deg'), snr: num('ma-snr'), ant: num('ma-ant'), seed: num('ma-seed') });
+  await ({ uplink: maUplink, downlink: maDownlink, scma: maScma, split: maSplit })[w](r);
+});

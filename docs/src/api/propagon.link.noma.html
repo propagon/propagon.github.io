@@ -1,0 +1,169 @@
+<p class="crumb-mod"><code>from propagon.link import noma</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py">propagon/link/noma.py</a></p>
+<p>Power-domain NOMA for the downlink and grant-free NOMA for the uplink (3GPP TR 38.812).</p>
+<p>Powered by JuliaSpace LLC.</p>
+<p>Downlink: two users share the same resources with different powers. The far (weak) user decodes its own signal and treats the other as noise; the near (strong) user first removes the far user's signal (successive interference cancellation). <a href="#noma_rates"><code>noma_rates</code></a> and <a href="#oma_rates"><code>oma_rates</code></a> give the achievable rates, <a href="#superposition_ber"><code>superposition_ber</code></a> the exact error rates of superposed QPSK, <a href="#run_downlink_noma"><code>run_downlink_noma</code></a> the coded link.</p>
+<p>Uplink: many users send small blocks on the same resource blocks, each symbol spread over <code>sf</code> resource elements with a user-specific sequence, and the receiver separates them jointly over the spreading sequence and its antennas (MMSE) while cancelling the blocks it has decoded ("MMSE-hard IC" in clause 6.1 of TR 38.812). <a href="#run_uplink_noma"><code>run_uplink_noma</code></a> simulates it with the assumptions of Table A.1-1; the enclosed spreadsheet of the TR holds the error curves of the 3GPP companies for the same cases (<a href="#noma_cases"><code>noma_cases</code></a>, <a href="#company_results"><code>company_results</code></a>).</p>
+<p>Sources: 3GPP TR 38.812 V16.0.0; Y. Saito et al., "Non-orthogonal multiple access (NOMA) for cellular future radio access", IEEE VTC Spring 2013.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DownlinkNOMAResult"><code>DownlinkNOMAResult</code></a></td><td>class · Block error rates of run_downlink_noma.</td></tr>
+<tr><td><a href="#NOMACase"><code>NOMACase</code></a></td><td>class · One link-level case of TR 38.812 Table 8.2-1.</td></tr>
+<tr><td><a href="#UplinkNOMAResult"><code>UplinkNOMAResult</code></a></td><td>class · Block error rates of run_uplink_noma.</td></tr>
+<tr><td><a href="#noma_rates"><code>noma_rates</code></a></td><td>Rates (near, far) in bits per second per hertz with a fraction far_power of the power on the far user. The near user cancels the far user's signal, which it can always decode when its SNR is higher.</td></tr>
+<tr><td><a href="#oma_rates"><code>oma_rates</code></a></td><td>Rates (near, far) when the band is divided: far_share of it for the far user, with power_share of the power (default: the same share, a flat power spectrum).</td></tr>
+<tr><td><a href="#superposition_ber"><code>superposition_ber</code></a></td><td>Exact uncoded bit error rates (near, far) of QPSK superposed on QPSK in AWGN.</td></tr>
+<tr><td><a href="#run_downlink_noma"><code>run_downlink_noma</code></a></td><td>Two LDPC-coded blocks superposed in power: the near user decodes, re-encodes and cancels the far block before its own.</td></tr>
+<tr><td><a href="#spreading_sequences"><code>spreading_sequences</code></a></td><td>Unit-norm spreading sequences (n_users, sf).</td></tr>
+<tr><td><a href="#total_squared_correlation"><code>total_squared_correlation</code></a></td><td>sum_ij |s_i^H s_j|^2; the Welch bound is n_users^2 / sf for n_users &gt;= sf.</td></tr>
+<tr><td><a href="#noma_cases"><code>noma_cases</code></a></td><td>The equal-SNR, CP-OFDM cases 1 to 5 of TR 38.812 (mMTC, 700 MHz, 2 receive antennas, 6 resource blocks).</td></tr>
+<tr><td><a href="#company_results"><code>company_results</code></a></td><td>The companies' curves of a case with ideal channel estimation, from the spreadsheet enclosed in TR 38.812.</td></tr>
+<tr><td><a href="#required_snr"><code>required_snr</code></a></td><td>SNR where a falling BLER curve crosses target (log-linear interpolation), or None.</td></tr>
+<tr><td><a href="#run_uplink_noma"><code>run_uplink_noma</code></a></td><td>Uplink NOMA of TR 38.812: n_users superposed in n_prb resource blocks of one slot.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DownlinkNOMAResult" class="api-h"><span class="k">class</span>DownlinkNOMAResult</h2>
+<div class="api-sig"><b>DownlinkNOMAResult</b>(
+    bler_near: float,
+    bler_far: float,
+    bler_far_at_near: float,
+    rate_near: float,
+    rate_far: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L78">source</a></p>
+<p>Block error rates of <a href="#run_downlink_noma"><code>run_downlink_noma</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DownlinkNOMAResult.throughput"><span class="k">property</span>throughput</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NOMACase" class="api-h"><span class="k">class</span>NOMACase</h2>
+<div class="api-sig"><b>NOMACase</b>(
+    number: int,
+    scenario: str,
+    fc: float,
+    n_rx: int,
+    model: str,
+    delay_spread: float,
+    tbs: int,
+    n_users: tuple,
+    n_prb: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L182">source</a></p>
+<p>One link-level case of TR 38.812 Table 8.2-1.</p>
+</div>
+<div class="api-obj">
+<h2 id="UplinkNOMAResult" class="api-h"><span class="k">class</span>UplinkNOMAResult</h2>
+<div class="api-sig"><b>UplinkNOMAResult</b>(
+    snr_db: np.ndarray,
+    bler: np.ndarray,
+    n_users: int,
+    sf: int,
+    code_rate: float,
+    receiver: str,
+    n_blocks: np.ndarray,
+    iterations: np.ndarray,
+    spectral_efficiency: float = 0.0,
+    snr_at_10pct: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L229">source</a></p>
+<p>Block error rates of <a href="#run_uplink_noma"><code>run_uplink_noma</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="noma_rates" class="api-h"><span class="k">def</span>noma_rates</h2>
+<div class="api-sig"><b>noma_rates</b>(snr_near_db, snr_far_db, far_power)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L40">source</a></p>
+<p>Rates <code>(near, far)</code> in bits per second per hertz with a fraction <code>far_power</code> of the power on the far user. The near user cancels the far user's signal, which it can always decode when its SNR is higher.</p>
+</div>
+<div class="api-obj">
+<h2 id="oma_rates" class="api-h"><span class="k">def</span>oma_rates</h2>
+<div class="api-sig"><b>oma_rates</b>(snr_near_db, snr_far_db, far_share, power_share=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L50">source</a></p>
+<p>Rates <code>(near, far)</code> when the band is divided: <code>far_share</code> of it for the far user, with <code>power_share</code> of the power (default: the same share, a flat power spectrum).</p>
+</div>
+<div class="api-obj">
+<h2 id="superposition_ber" class="api-h"><span class="k">def</span>superposition_ber</h2>
+<div class="api-sig"><b>superposition_ber</b>(snr_near_db, snr_far_db, far_power: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L62">source</a></p>
+<p>Exact uncoded bit error rates <code>(near, far)</code> of QPSK superposed on QPSK in AWGN.</p>
+<p>The far user slices the sum; the near user slices the far symbol, subtracts it (right or wrong) and slices its own. <code>far_power</code> must exceed one half.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_downlink_noma" class="api-h"><span class="k">def</span>run_downlink_noma</h2>
+<div class="api-sig"><b>run_downlink_noma</b>(
+    snr_near_db: float,
+    snr_far_db: float,
+    far_power: float,
+    near=('16qam', 0.5),
+    far=('qpsk', 0.5),
+    n_symbols: int = 1200,
+    n_blocks: int = 50,
+    channel: str = 'awgn',
+    max_iter: int = 20,
+    rng=None
+) -&gt; DownlinkNOMAResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L92">source</a></p>
+<p>Two LDPC-coded blocks superposed in power: the near user decodes, re-encodes and cancels the far block before its own. <code>near</code> / <code>far</code> are <code>(scheme, code rate)</code>; <code>channel</code> is <code>"awgn"</code> or <code>"rayleigh"</code> (one gain per block and user, known to the receiver).</p>
+</div>
+<div class="api-obj">
+<h2 id="spreading_sequences" class="api-h"><span class="k">def</span>spreading_sequences</h2>
+<div class="api-sig"><b>spreading_sequences</b>(kind: str = 'wbe', sf: int = 4, n_users: int = 12) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L141">source</a></p>
+<p>Unit-norm spreading sequences <code>(n_users, sf)</code>.</p>
+<ul><li><code>"wbe"</code>: the Welch-bound-equality sets of TR 38.812 Tables A.4.1-1 to -4 (<code>sf</code> 4 with 8 or 12 users, <code>sf</code> 6 with 12 or 18; the 6 x 18 set as printed misses the bound by 13 %);</li><li><code>"chirp"</code>: a closed form that meets the same bound for any <code>n_users &gt;= sf</code>: a perfect (Zadoff-Chu) sequence of length <code>sf</code> on <code>sf</code> rows of the <code>n_users</code>-point DFT;</li><li><code>"musa"</code>: the pool of 64 QPSK-valued sequences of Table A.4.3-3 (<code>sf</code> 4);</li><li><code>"none"</code>: no spreading (<code>sf</code> 1), users told apart by their scrambling and channels only.</li></ul>
+</div>
+<div class="api-obj">
+<h2 id="total_squared_correlation" class="api-h"><span class="k">def</span>total_squared_correlation</h2>
+<div class="api-sig"><b>total_squared_correlation</b>(S) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L175">source</a></p>
+<p><code>sum_ij |s_i^H s_j|^2</code>; the Welch bound is <code>n_users^2 / sf</code> for <code>n_users &gt;= sf</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="noma_cases" class="api-h"><span class="k">def</span>noma_cases</h2>
+<div class="api-sig"><b>noma_cases</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L196">source</a></p>
+<p>The equal-SNR, CP-OFDM cases 1 to 5 of TR 38.812 (mMTC, 700 MHz, 2 receive antennas, 6 resource blocks).</p>
+</div>
+<div class="api-obj">
+<h2 id="company_results" class="api-h"><span class="k">def</span>company_results</h2>
+<div class="api-sig"><b>company_results</b>(case: int, n_users: int, target: float = 0.1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L202">source</a></p>
+<p>The companies' curves of a case with ideal channel estimation, from the spreadsheet enclosed in TR 38.812.</p>
+<p><code>curves</code> maps a source and scheme to <code>(snr_db, bler)</code>; <code>required_snr_db</code> the SNR at BLER <code>target</code> (interpolated in the logarithm of the BLER), with its <code>median</code>, <code>low</code> and <code>high</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="required_snr" class="api-h"><span class="k">def</span>required_snr</h2>
+<div class="api-sig"><b>required_snr</b>(snr_db, bler, target: float = 0.1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L217">source</a></p>
+<p>SNR where a falling BLER curve crosses <code>target</code> (log-linear interpolation), or None.</p>
+</div>
+<div class="api-obj">
+<h2 id="run_uplink_noma" class="api-h"><span class="k">def</span>run_uplink_noma</h2>
+<div class="api-sig"><b>run_uplink_noma</b>(
+    n_users: int = 12,
+    tbs: int = 160,
+    snr_db=(-8, -6, -4, -2),
+    spreading='chirp',
+    sf: int = 4,
+    scheme: str = 'qpsk',
+    receiver: str = 'mmse-ic',
+    model: str = 'C',
+    delay_spread: float = 3e-07,
+    n_rx: int = 2,
+    n_prb: int = 6,
+    fc: float = 700000000.0,
+    speed: float = 3 / 3.6,
+    scs_khz: float = 15,
+    n_slots: int = 50,
+    snr_spread_db: float = 0.0,
+    max_iter: int = 25,
+    max_rounds: int | None = None,
+    target_errors: int | None = None,
+    rng=None
+) -&gt; UplinkNOMAResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/noma.py#L244">source</a></p>
+<p>Uplink NOMA of TR 38.812: <code>n_users</code> superposed in <code>n_prb</code> resource blocks of one slot.</p>
+<p>Each user sends a transport block of <code>tbs</code> bits (CRC, LDPC and rate matching of TS 38.212) with <code>scheme</code> symbols, each spread over <code>sf</code> neighbouring subcarriers (<code>spreading</code>: a kind for <a href="#spreading_sequences"><code>spreading_sequences</code></a>, or an <code>(n_users, sf)</code> array), on 12 of 14 symbols (DM-RS overhead 1/7). Users have independent TDL channels (<code>model</code> of TR 38.901, <code>None</code> for AWGN with a random phase per antenna), known to the receiver, and a mean SNR per receive antenna of <code>snr_db</code>, plus a uniform offset in <code>+- snr_spread_db</code> in 1 dB steps.</p>
+<p><code>receiver</code>: <code>"mmse"</code> (joint over the sequence and the antennas, no cancellation), <code>"mmse-ic"</code> (hard cancellation: decode every remaining user, cancel those whose CRC passes, repeat until nothing new decodes) or <code>"single"</code> (one user alone in the band: the interference-free bound).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.1.0 (10fc531) by <code>tools/build_api.py</code>.</p>

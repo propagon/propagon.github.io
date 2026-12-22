@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .antenna import AntennaArray
+from .geometry import SPEED_OF_LIGHT
 from .layout import Receiver, Track, Transmitter, hex_sites
 
 __all__ = ["Layout", "geodetic_to_enu", "enu_to_geodetic"]
@@ -75,13 +76,14 @@ class Layout:
     ``scenario`` is one name for all links, a list with one name per receiver,
     or a matrix ``[n_rx][n_tx]``. ``pairing`` (``n_rx x n_tx`` booleans) marks
     the links to simulate (all by default). ``reference`` is the WGS84
-    ``(lat, lon, height)`` of the local origin, used for KML files.
+    ``(lat, lon, height)`` of the local origin, used for KML files. ``fc`` is the
+    carrier frequency in Hz, or a list of several (maps use the first one).
     """
 
     tx: list = field(default_factory=list)
     rx: list = field(default_factory=list)
     scenario: object = "UMa"
-    fc: float = 3.5e9
+    fc: float | list = 3.5e9
     pairing: np.ndarray | None = None
     reference: tuple = (52.5163, 13.3777, 0.0)
     name: str = "Layout"
@@ -110,6 +112,45 @@ class Layout:
             row = sc[i]
             return row[j] if isinstance(row, (list, tuple)) else row
         return sc
+
+    def set_scenario(self, scenario, rx=None, tx=None, indoor_fraction: float | None = None,
+                     los_corr_dist: float | None = None, rng=None) -> np.ndarray:
+        """Assign ``scenario`` to the links between the receivers ``rx`` and the transmitters
+        ``tx`` (indices; default: all).
+
+        ``indoor_fraction`` puts this share of the receivers ``rx`` indoors at random.
+        ``los_corr_dist`` replaces the scenario's correlation distance of the LOS state in
+        metres (a small value makes the states of neighbours independent). The LOS states
+        follow the scenario's LOS probability; :meth:`los_states` shows them. Returns
+        the indoor flag of every receiver."""
+        from .scenarios.tr38901 import get_scenario
+        ri = range(self.n_rx) if rx is None else [int(i) for i in np.atleast_1d(rx)]
+        ti = range(self.n_tx) if tx is None else [int(j) for j in np.atleast_1d(tx)]
+        if los_corr_dist is not None:
+            import copy as _c
+            scenario = _c.copy(get_scenario(scenario))
+            scenario.los_corr_dist = max(float(los_corr_dist), 1e-3)
+        table = [[self.link_scenario(i, j) for j in range(self.n_tx)] for i in range(self.n_rx)]
+        for i in ri:
+            for j in ti:
+                table[i][j] = scenario
+        self.scenario = table
+        if indoor_fraction is not None:
+            rng = np.random.default_rng(rng)
+            for i in ri:
+                self.rx[i].indoor = bool(rng.random() < indoor_fraction)
+        return np.array([bool(r.indoor) for r in self.rx])
+
+    def los_states(self, **sim_kw) -> np.ndarray:
+        """State (``"LOS"``, ``"NLOS"`` or ``"O2I"``) of every link at the start of its track, as
+        :meth:`get_channels` with the same arguments draws it; empty for unpaired links."""
+        out = np.full((self.n_rx, self.n_tx), "", dtype=object)
+        for i, r in enumerate(self.rx):
+            for j, t in enumerate(self.tx):
+                if self.pairing[i, j]:
+                    sim = self._sim(self.link_scenario(i, j), sim_kw)
+                    out[i, j] = sim.large_scale(t, r)["state"]
+        return out
 
     def copy(self) -> "Layout":
         import copy as _c
@@ -230,26 +271,33 @@ class Layout:
         d = rx.track.positions[0] - t.position
         th = np.rad2deg(np.arccos(np.clip(d[2] / np.linalg.norm(d), -1, 1)))
         ph = np.rad2deg(np.arctan2(d[1], d[0]))
-        g = float(np.max(array_gain_db(t.array.with_fc(self.fc), th, ph, t.orientation)))
+        g = float(np.max(array_gain_db(t.array.with_fc(s.fc), th, ph, t.orientation)))
         if kind == "detailed":
-            return float(s.run(t, rx).received_power_db()[0])
+            ch = s.run(t, rx)
+            return float((ch[0] if isinstance(ch, list) else ch).received_power_db()[0])
         ls = s.large_scale(t, rx)
         key = "pathloss_db" if kind == "quick" else "loss_db"   # quick: no shadow fading
         return g - float(np.ravel(ls[key])[0])
 
     def power_map(self, x, y, z: float = 1.5, kind: str = "quick", tx_power_dbm: float = 0.0,
-                  sim_kw: dict | None = None, scenario=None):
+                  sim_kw: dict | None = None, scenario=None, port=0):
         """Received power [dBm] over a grid for every transmitter, shape
         ``(n_tx, len(y), len(x))``. ``kind``: ``"quick"`` (path loss and the
         transmit antenna gain towards the point), ``"sf"`` (plus spatially
         consistent shadow fading), ``"detailed"`` (full channel, all paths and
-        both antenna patterns)."""
-        if kind not in ("quick", "sf", "detailed"):
-            raise ValueError("kind must be 'quick', 'sf' or 'detailed'")
+        both antenna patterns). ``"phase"`` returns complex amplitudes in sqrt(mW)
+        instead: the power of ``"quick"`` with the phase of the direct path, for a vertically
+        polarized receiver, so that maps of several transmitters can be added
+        coherently. ``port`` is the driven transmit port, or a vector of port weights."""
+        if kind not in ("quick", "sf", "detailed", "phase"):
+            raise ValueError("kind must be 'quick', 'sf', 'detailed' or 'phase'")
         sc = scenario if scenario is not None else self.link_scenario(0, 0)
         sim = self._sim(sc, sim_kw or {})
         X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
         pts = np.stack([X.ravel(), Y.ravel(), np.full(X.size, float(z))], 1)
+        if kind == "phase":
+            amp = np.stack([self._map_amplitude(t, pts, sim, port) for t in self.tx])
+            return 10 ** (tx_power_dbm / 20) * amp.reshape(self.n_tx, len(y), len(x))
         out = np.zeros((self.n_tx, X.size))
         for j, t in enumerate(self.tx):
             if kind == "detailed":
@@ -258,11 +306,33 @@ class Layout:
                 out[j] = self._map_power(t, pts, sim, kind)
         return tx_power_dbm + out.reshape(self.n_tx, len(y), len(x))
 
+    def _map_amplitude(self, t: Transmitter, pts, sim, port):
+        """Complex received amplitude of the direct path for many points."""
+        arr = t.array.with_fc(sim.fc)
+        d = pts - t.position
+        r = np.linalg.norm(d, axis=1)
+        u = d / r[:, None]
+        k0 = 2 * np.pi * sim.fc / SPEED_OF_LIGHT
+        field = arr.field_gcs(u, t.orientation)[0] * np.exp(
+            1j * k0 * u @ arr.positions_gcs(t.orientation).T)
+        W = arr.port_weights()
+        W = np.eye(field.shape[-1]) if W is None else W
+        w = W[:, int(port)] if np.ndim(port) == 0 else W @ np.asarray(port)
+        return 10 ** (-self._map_loss(t, pts, sim, "quick") / 20) * (field @ w) * np.exp(-1j * k0 * r)
+
     def _map_power(self, t: Transmitter, pts, sim, kind):
-        """Vectorised quick/sf power for many points: per-point LOS state from the
+        """Vectorised quick/sf power for many points."""
+        from .antenna import array_gain_db
+        d = pts - t.position
+        th = np.rad2deg(np.arccos(np.clip(d[:, 2] / np.linalg.norm(d, axis=1), -1, 1)))
+        ph = np.rad2deg(np.arctan2(d[:, 1], d[:, 0]))
+        return array_gain_db(t.array.with_fc(sim.fc), th, ph, t.orientation) - \
+            self._map_loss(t, pts, sim, kind)
+
+    def _map_loss(self, t: Transmitter, pts, sim, kind):
+        """Path loss in dB (with shadow fading for ``"sf"``) for many points: per-point LOS state from the
         scenario's LOS probability and the spatially consistent LOS field, path
         loss (and shadow fading) from one large-scale call per state."""
-        from .antenna import array_gain_db
         from .simulation import _norm_cdf
         sc_obj = sim.scenario
         d = pts - t.position
@@ -280,14 +350,12 @@ class Layout:
             r = Receiver(track=Track(pts[idx]))
             ls = sim.large_scale(t, r, force_state=state)
             loss[idx] = np.broadcast_to(np.asarray(ls[key], float), idx.shape)
-        th = np.rad2deg(np.arccos(np.clip(d[:, 2] / np.linalg.norm(d, axis=1), -1, 1)))
-        ph = np.rad2deg(np.arctan2(d[:, 1], d[:, 0]))
-        gain = array_gain_db(t.array.with_fc(self.fc), th, ph, t.orientation)
-        return gain - loss
+        return loss
 
     # ----------------------------------------------------------- channels
     def get_channels(self, progress: bool = False, **sim_kw) -> dict:
-        """Channels of all paired links: ``{(rx_name, tx_name): Channel}``.
+        """Channels of all paired links: ``{(rx_name, tx_name): Channel}`` (lists with one
+        channel per carrier when ``fc`` holds several frequencies).
         Keyword arguments go to :class:`~propagon.simulation.Simulation`."""
         out = {}
         for i, r in enumerate(self.rx):
@@ -296,27 +364,62 @@ class Layout:
                     continue
                 sim = self._sim(self.link_scenario(i, j), sim_kw)
                 ch = sim.run(t, r)
-                ch.name = f"{t.name}_{r.name}"
+                for c in ch if isinstance(ch, list) else [ch]:
+                    c.name = f"{t.name}_{r.name}"
                 out[(r.name, t.name)] = ch
                 if progress:
-                    print(f"{len(out)}/{self.n_links} {ch.name}")
+                    print(f"{len(out)}/{self.n_links} {t.name}_{r.name}")
         return out
 
+    def builders(self, split_tx: bool = False, segment_length: float | None = 20.0,
+                 overlap: float = 0.5, transition: str = "crossfade", **sim_kw) -> list:
+        """Editable :class:`~propagon.builders.Builder` objects for all paired links, one per
+        scenario (and per transmitter with ``split_tx``). Links of one builder share
+        their random fields. Other keyword arguments go to :class:`~propagon.Simulation`."""
+        from .builders import Builder
+        groups = {}
+        for i in range(len(self.rx)):
+            for j in range(len(self.tx)):
+                if self.pairing[i, j]:
+                    sc = self.link_scenario(i, j)
+                    key = (sc if isinstance(sc, str) else id(sc), j if split_tx else 0)
+                    groups.setdefault(key, (sc, []))[1].append((j, i))
+        return [Builder(self._sim(sc, sim_kw), self.tx, self.rx, pairs, segment_length, overlap,
+                        transition) for sc, pairs in groups.values()]
+
     # ----------------------------------------------------------- KML I/O
-    def to_kml(self, path, antennas: bool = False):
+    def to_kml(self, path, antennas: bool = False, res_deg: float = 1.0):
         """Write the layout as KML (placemarks for transmitters, receiver
-        tracks and segment starts)."""
+        tracks and segment starts; pairing when not all links are used).
+
+        ``antennas`` embeds the antenna patterns, sampled every ``res_deg`` degrees, as
+        QDANT elements in the document, and each placemark refers to its antenna
+        by number, so :meth:`from_kml` restores them."""
         ET.register_namespace("", KML_NS)
         k = lambda t: f"{{{KML_NS}}}{t}"   # noqa: E731
         root = ET.Element(k("kml"))
         doc = ET.SubElement(root, k("Document"))
         ET.SubElement(doc, k("name")).text = f"{self.name}.kml"
+        ant_id = {}
+        if antennas:
+            from .arrayant import PatternArray, add_qdant_elements, from_array
+            lib, seen = [], {}
+            for dev in [*self.tx, *self.rx]:
+                key = id(dev.array) if isinstance(dev.array, PatternArray) else repr(dev.array)
+                if key not in seen:
+                    lib.append(dev.array if isinstance(dev.array, PatternArray)
+                               else from_array(dev.array, float(np.ravel(self.fc)[0]), res_deg))
+                    seen[key] = len(lib)
+                ant_id[id(dev)] = seen[key]
+            add_qdant_elements(ET.SubElement(doc, k("ExtendedData")), lib)
         fol = ET.SubElement(doc, k("Folder"))
         ET.SubElement(fol, k("name")).text = self.name
         ext = ET.SubElement(fol, k("ExtendedData"))
-        for nm, val in (("CenterFrequency", f"{self.fc:.12g}"),
+        for nm, val in (("CenterFrequency", ",".join(f"{f:.12g}" for f in np.ravel(self.fc))),
                         ("ReferenceCoord", ",".join(f"{v:.9g}" for v in self.reference)),
-                        ("UpdateRate", "" if self.update_rate is None else f"{self.update_rate:g}")):
+                        ("UpdateRate", "" if self.update_rate is None else f"{self.update_rate:g}"),
+                        ("Pairing", "" if self.pairing.all() else " ".join(
+                            f"{j + 1},{i + 1}" for i, j in np.argwhere(self.pairing)))):
             if val:
                 d = ET.SubElement(ext, k("Data"), name=nm)
                 ET.SubElement(d, k("value")).text = val
@@ -339,11 +442,14 @@ class Layout:
 
         for t in self.tx:
             placemark(f"tx_{t.name.replace('_', '-')}", t.position,
-                      data={"Orientation": ",".join(f"{v:g}" for v in t.orientation)})
+                      data={"Orientation": ",".join(f"{v:g}" for v in t.orientation)}
+                      | ({"Antenna": f":{ant_id[id(t)]}"} if antennas else {}))
         for i, r in enumerate(self.rx):
             tr = r.track
             line = tr.n_snapshots > 1
-            data = {"Time": f"{tr.times[-1]:g}"} if line else None
+            data = {"Time": f"{tr.times[-1]:g}"} if line else {}
+            if antennas:
+                data["Antenna"] = f":{ant_id[id(r)]}"
             placemark(f"rx_{r.name.replace('_', '-')}", tr.positions if line else tr.positions[0],
                       line, data)
             segs = tr.segments or [dict(index=0, scenario=None, state=None)]
@@ -363,14 +469,39 @@ class Layout:
         position. Scenario names ending in ``_LOS``/``_NLOS`` force the state."""
         root = ET.parse(path).getroot()
         loc = lambda e: e.tag.rsplit("}", 1)[-1]   # noqa: E731
-        fc, ref = 3.5e9, reference
+        fc, ref, pairs = 3.5e9, reference, None
+        lib = {}
+        if any(loc(e) == "arrayant" for e in root.iter()):
+            from .arrayant import read_qdant
+            ids = [int(e.get("id", n + 1)) for n, e in enumerate(
+                e for e in root.iter() if loc(e) == "arrayant")]
+            lib = dict(zip(ids, read_qdant(root)[0]))
+        files = {}
+
+        def antenna(data):
+            """Array of a placemark: ``":2"`` is embedded, ``"file.qdant:2"`` stands next to the KML
+            file; lists hold one array per carrier and the first is used."""
+            ref_ = (data.get("Antenna") or "").split(",")[0].strip()
+            if not ref_:
+                return {}
+            file, _, num = ref_.rpartition(":") if ":" in ref_ else (ref_, "", "1")
+            if not file:
+                return {"array": lib[int(num)]}
+            from pathlib import Path
+            from .arrayant import read_qdant
+            if file not in files:
+                files[file] = read_qdant(Path(path).parent / Path(file).name)[0]
+            return {"array": files[file][int(num) - 1]}
         for d in root.iter():
             if loc(d) == "Data":
                 v = next((x.text for x in d if loc(x) == "value"), None)
                 if d.get("name") == "CenterFrequency" and v:
-                    fc = float(v)
+                    fc = [float(a) for a in v.split(",")]
+                    fc = fc[0] if len(fc) == 1 else fc
                 if d.get("name") == "ReferenceCoord" and v and ref is None:
                     ref = tuple(float(a) for a in v.split(","))
+                if d.get("name") == "Pairing" and v:
+                    pairs = [tuple(int(a) for a in s.split(",")) for s in v.split()]
         pms = []
         for pm in root.iter():
             if loc(pm) != "Placemark":
@@ -393,7 +524,7 @@ class Layout:
             if name.startswith("tx_"):
                 ori = tuple(float(v) for v in data.get("Orientation", "0,0,0").split(",")) \
                     if data.get("Orientation") else (0.0, 0.0, 0.0)
-                txs.append(Transmitter(P[0], orientation=ori, name=name[3:]))
+                txs.append(Transmitter(P[0], orientation=ori, name=name[3:], **antenna(data)))
             elif name.startswith("rx_"):
                 if len(P) > 1:
                     tr = Track.from_waypoints(P, spacing=spacing)
@@ -401,7 +532,7 @@ class Layout:
                         tr.set_speed(tr.length / max(float(data["Time"]), 1e-12))
                 else:
                     tr = Track.static(P[0])
-                rxs.append(Receiver(track=tr, name=name[3:]))
+                rxs.append(Receiver(track=tr, name=name[3:], **antenna(data)))
             elif name.startswith("seg_"):
                 segs.append((name[4:].split(":"), P[0]))
         scen = []
@@ -423,6 +554,10 @@ class Layout:
                         r.track.add_segment(idx, sc if sc != row[0] else None, st)
             scen.append(row or ["UMa"] * len(txs))
         lay = cls(tx=txs, rx=rxs, scenario=scen, fc=fc, reference=ref)
+        if pairs:
+            lay.pairing = np.zeros((len(rxs), len(txs)), bool)
+            for j, i in pairs:
+                lay.pairing[i - 1, j - 1] = True
         return lay
 
 
