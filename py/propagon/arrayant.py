@@ -864,9 +864,16 @@ def _rows(M):
 def write_qdant(path, arrays, layout=None):
     """Write arrays to a QDANT XML file (fields as magnitude in dB and phase
     in degrees; elevation rows from -90 to 90 deg)."""
-    arrays = arrays if isinstance(arrays, (list, tuple)) else [arrays]
     ET.register_namespace("", QDANT_NS)
     root = ET.Element(f"{{{QDANT_NS}}}qdant")
+    add_qdant_elements(root, arrays, layout)
+    ET.ElementTree(root).write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def add_qdant_elements(root, arrays, layout=None):
+    """Append the ``layout`` and ``arrayant`` elements of a QDANT file to the XML element
+    ``root`` (also used to embed antennas in KML files)."""
+    arrays = arrays if isinstance(arrays, (list, tuple)) else [arrays]
     lay = ET.SubElement(root, f"{{{QDANT_NS}}}layout")
     lay.text = " ".join(str(i + 1) for i in range(len(arrays))) if layout is None else layout
     for i, a in enumerate(arrays):
@@ -893,7 +900,6 @@ def write_qdant(path, arrays, layout=None):
                 sub(comp + "Mag", _rows(20 * np.log10(np.maximum(np.abs(P), 1e-30))), el=str(e + 1))
                 if np.any(np.abs(np.angle(P)) > 0):
                     sub(comp + "Phase", _rows(np.rad2deg(np.angle(P))), el=str(e + 1))
-    ET.ElementTree(root).write(path, encoding="UTF-8", xml_declaration=True)
 
 
 def _local(tag):
@@ -907,8 +913,9 @@ def _floats(text):
 def read_qdant(path):
     """Read a QDANT XML file; returns ``(arrays, layout)`` where ``arrays`` is
     a list of :class:`PatternArray` in file order and ``layout`` the layout
-    text (or ``None``). Magnitudes below -300 dB count as zero."""
-    root = ET.parse(path).getroot()
+    text (or ``None``). Magnitudes below -300 dB count as zero. ``path`` may also be an
+    XML element that contains the antennas."""
+    root = path if isinstance(path, ET.Element) else ET.parse(path).getroot()
     layout, out = None, []
     for node in root.iter():
         if _local(node.tag) == "layout":

@@ -16,7 +16,10 @@ Frequencies are in GHz and distances in metres inside this module.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import functools
+import json
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 import numpy as np
 
@@ -76,6 +79,7 @@ class Scenario:
     d_in_max = 25.0     # O2I indoor distance range [m] (Sec. 7.4.3.1)
     o2i_models = ("low", "high")
     cluster_range: dict = {}  # Table 7.6.15-1 (number-of-clusters variability)
+    o2i_zsd_by_los = False    # O2I links take the ZSD and ZOD offset of their outdoor LOS state
 
     def los_probability(self, d2d_out, h_ut, h_bs=None):
         """LOS probability for outdoor 2D distances ``d2d_out`` (m) and UT heights ``h_ut`` (m)
@@ -94,6 +98,17 @@ class Scenario:
         """The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state
         ``"LOS"``, ``"NLOS"`` or ``"O2I"`` and the carrier ``fc`` in GHz."""
         raise NotImplementedError
+
+    def link_params(self, state, fc, d2d, h_ut, h_bs, outdoor_los: bool = False) -> LinkParams:
+        """:meth:`params` for a link whose outdoor part is LOS or not. In UMa and UMi, the ZSD
+        and the ZOD offset of O2I links are "the same parameters that are used for outdoor links,
+        depending on the LOS condition of the outdoor link part" (TR 38.901 Table 7.5-6 Note 5)."""
+        p = self.params(state, fc, d2d, h_ut, h_bs)
+        if state != "O2I" or not outdoor_los or not self.o2i_zsd_by_los:
+            return p
+        q = self.params("LOS", fc, d2d, h_ut, h_bs)
+        return replace(p, mu={**p.mu, "ZSD": q.mu["ZSD"]}, sigma={**p.sigma, "ZSD": q.sigma["ZSD"]},
+                       zod_offset=q.zod_offset)
 
     def __repr__(self):
         return f"<Scenario {self.name}>"
@@ -187,8 +202,9 @@ def _uma_umi_o2i(zsd_mu, zsd_sigma, zod_offset, asd=(1.25, 0.42), c_asd=5.0):
 
 
 def _check_release(release):
-    if release not in (18, 19):
-        raise ValueError("release must be 18 (TR 38.901 V14-V18 tables) or 19")
+    if release not in (14, 18, 19):
+        raise ValueError("release must be 14 (TR 38.900 V14.0.0, the tables of the 2016 calibration), "
+                         "18 (TR 38.901 V14-V18 tables) or 19")
     return release
 
 
@@ -197,6 +213,7 @@ class UMa(Scenario):
     Table 7.5-6 part 1; ``release=18`` the earlier tables."""
 
     name = "UMa"
+    o2i_zsd_by_los = True
     h_bs_default = 25.0
     los_corr_dist = 50.0
     r_min_scatterer = 10.0
@@ -313,6 +330,7 @@ class UMi(Scenario):
     """Urban micro, street canyon. ``release`` as for :class:`UMa`."""
 
     name = "UMi"
+    o2i_zsd_by_los = True
     h_bs_default = 10.0
     los_corr_dist = 50.0
     r_min_scatterer = 5.0
@@ -519,6 +537,8 @@ class InH(Scenario):
     def params(self, state, fc, d2d, h_ut, h_bs):
         f = max(fc, 6.0)
         l1 = _lg(1 + f)
+        if self.release == 14:
+            return _inh_38900(state, l1)
         if state == "LOS":
             return LinkParams(
                 state="LOS",
@@ -549,6 +569,33 @@ class InH(Scenario):
             r_tau=3.0, xpr_mu=10.0, xpr_sigma=4.0, n_clusters=19, n_rays=20,
             c_ds=3.91e-9, c_asd=5.0, c_asa=11.0, c_zsa=9.0, zeta=3.0, zod_offset=0.0,
         )
+
+
+@functools.lru_cache(maxsize=None)
+def _inh_38900_table():
+    path = Path(__file__).parent.parent / "data" / "tr38900_inh.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _inh_38900(state, l1) -> LinkParams:
+    """Indoor office of TR 38.900 V14.0.0 (Tables 7.5-6 Part-2 and 7.5-10), which the 2016
+    calibration campaign used: 8 LOS clusters, a lower K-factor and wider LOS arrival angles."""
+    t = _inh_38900_table()["LOS" if state == "LOS" else "NLOS"]
+
+    def v(x, missing=0.0):
+        return missing if x is None else x[0] * l1 + x[1]
+    los = state == "LOS"
+    mu = {k: v(x, -np.inf) for k, x in t["mu"].items()}
+    sigma = {k: v(x) for k, x in t["sigma"].items()}
+    sigma["SF"] = 3.0 if los else 8.03
+    corr = _corr(**{k.lower().replace("/", "_"): v(x) for k, x in t["corr"].items()})
+    return LinkParams(
+        state="LOS" if los else "NLOS", mu=mu, sigma=sigma, corr=corr,
+        corr_dist={k: v(x, 4.0) for k, x in t["corr_dist"].items()},
+        r_tau=v(t["r_tau"]), xpr_mu=v(t["xpr_mu"]), xpr_sigma=v(t["xpr_sigma"]),
+        n_clusters=int(v(t["n_clusters"])), n_rays=int(v(t["n_rays"])), c_ds=3.91e-9,
+        c_asd=v(t["c_asd"]), c_asa=v(t["c_asa"]), c_zsa=v(t["c_zsa"]), zeta=v(t["zeta"]),
+        zod_offset=0.0)
 
 
 # --------------------------------------------------------------------------- #

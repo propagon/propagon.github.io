@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">scenarios.tr36873</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.17.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.19.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>68</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>70</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -121,10 +121,11 @@
 <a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
 <span class="dtopic">More modules</span>
 <a href="../../api/propagon.builders/">builders</a>
+<a href="../../api/propagon.matfile/">matfile</a>
+<a href="../../api/propagon.plotting/">plotting</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>6</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>5</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
-<a href="../../api/propagon.ai.csi/">csi</a>
 <a href="../../api/propagon.ai.datasets/">datasets</a>
 <a href="../../api/propagon.ai.diff/">diff</a>
 <a href="../../api/propagon.ai.generative/">generative</a>
@@ -273,7 +274,7 @@
 <p>3GPP TR 36.873 V12.7.0 3D channel model: 3D-UMa and 3D-UMi.</p>
 <p>The LTE-era 3D model that preceded TR 38.901 (6 GHz and below). It shares the 38.901 procedure; the differences are the tables, which are read from <code>data/tr36873_tables.json</code> (extracted by <code>tools/extract_v2x_3d_tables.py</code>):</p>
 <ul><li>path loss (Table 7.2-1): 3D-UMa NLOS uses the ITU-R M.2135 macro formula with street width <code>W</code> and building height <code>h</code>; 3D-UMi NLOS <code>36.7 log10(d3D) + 22.7 + 26 log10(fc) - 0.3 (h_UT - 1.5)</code></li><li>LOS probability (Table 7.2-2): the same laws as 38.901 UMa / UMi</li><li>O2I (Sec. 7.2.3): PL_tw = 20 dB, PL_in = 0.5 d_2D-in, d_2D-in ~ U(0, 25 m), sigma_SF = 7 dB</li><li>LSPs (Table 7.3-6), ZSD and ZOD offset (Tables 7.3-7 / 7.3-8), the AOA/AOD and ZOA/ZOD scaling factors (Tables 7.3-2 / 7.3-4) and fixed sub-cluster delays of 0, 5 and 10 ns (Table 7.3-5).</li></ul>
-<p>O2I links use the NLOS ZSD/ZOD-offset values (the outdoor part is assumed NLOS). Frequencies are in GHz inside this module.</p>
+<p>O2I links take the ZSD and ZOD offset of their outdoor LOS state (Table 7.3-7 Note 2). Frequencies are in GHz inside this module.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#UMa3D"><code>UMa3D</code></a></td><td>class · TR 36.873 3D-UMa. street_width W and building_height h (m) enter the NLOS path loss (defaults 20 m, 20 m; valid 5-50 m).</td></tr>
@@ -283,7 +284,7 @@
 <div class="api-obj">
 <h2 id="UMa3D" class="api-h"><span class="k">class</span>UMa3D</h2>
 <div class="api-sig"><b>UMa3D</b>(street_width: float = 20.0, building_height: float = 20.0)</div>
-<p class="api-bases">Bases: <code>_O2I36873</code>, <a href="../../api/propagon.scenarios.tr38901/#UMa"><code>UMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L78">source</a></p>
+<p class="api-bases">Bases: <code>_O2I36873</code>, <a href="../../api/propagon.scenarios.tr38901/#UMa"><code>UMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L77">source</a></p>
 <p>TR 36.873 3D-UMa. <code>street_width</code> W and <code>building_height</code> h (m) enter the NLOS path loss (defaults 20 m, 20 m; valid 5-50 m).</p>
 <div class="api-meth">
 <h3 class="api-m" id="UMa3D.pathloss">pathloss</h3>
@@ -299,7 +300,7 @@
 <div class="api-obj">
 <h2 id="UMi3D" class="api-h"><span class="k">class</span>UMi3D</h2>
 <div class="api-sig"><b>UMi3D</b>()</div>
-<p class="api-bases">Bases: <code>_O2I36873</code>, <a href="../../api/propagon.scenarios.tr38901/#UMi"><code>UMi</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L118">source</a></p>
+<p class="api-bases">Bases: <code>_O2I36873</code>, <a href="../../api/propagon.scenarios.tr38901/#UMi"><code>UMi</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L117">source</a></p>
 <p>TR 36.873 3D-UMi (hexagonal layout).</p>
 <div class="api-meth">
 <h3 class="api-m" id="UMi3D.pathloss">pathloss</h3>
@@ -316,14 +317,14 @@
 <div class="api-obj">
 <h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
 <div class="api-sig"><b>tables</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L32">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py#L31">source</a></p>
 <p>The TR 36.873 (3D-UMa and 3D-UMi) parameter tables bundled with Propagon.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="SCENARIOS_36873"><td><code>SCENARIOS_36873</code></td><td><code>{'3D-UMa': UMa3D, '3D-UMi': UMi3D}</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (25d6cd6) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (becc5ba) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/tr36873.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.scenarios.tr36777/"><span>Previous</span>scenarios.tr36777</a><a class="next" href="../../api/propagon.scenarios.tr37885/"><span>Next</span>scenarios.tr37885</a></nav>

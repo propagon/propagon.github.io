@@ -287,4 +287,6 @@ def bundled_scenario(family: str, los_probability=None, **kw) -> GenericScenario
     meta = dict(h_bs_default=600e3, r_min_scatterer=5.0) if "_NTN_" in family else \
         dict(_FAMILY_META.get(short, {}))
     meta.update(kw)
-    return GenericScenario(tabs, los_probability=los_probability, name=family, **meta)
+    sc = GenericScenario(tabs, los_probability=los_probability, name=family, **meta)
+    sc.o2i_zsd_by_los = "O2I" in tabs and "38.901" in family     # Table 7.5-6 Note 5
+    return sc

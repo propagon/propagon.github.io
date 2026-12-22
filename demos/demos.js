@@ -515,6 +515,51 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+let drMat = null;
+runner('rv-run', async () => {
+  const r = await pgCall('replay_drive', { route: $('rv-r').value, height: num('rv-h'), scenario: $('rv-m').value, seed: num('rv-s') });
+  kpi('rv-kpi', [[r.p_los == null ? '-' : r.p_los + ' dB', 'median power with direct view'], [r.p_nlos == null ? '-' : r.p_nlos + ' dB', 'median power without'],
+    [r.n, 'snapshots, ' + r.paths + ' paths'], [r.kb + ' kB', 'MATLAB file'], ['v' + r.version, 'Propagon']]);
+  heatmap($('rv-c1'), { z: r.pdp, x: r.delay, y: r.d, xLabel: 'Delay (µs)', yLabel: 'Distance (m)', unit: 'dB', nullLabel: 'more than 55 dB down' });
+  const lo = Math.min(...r.total) - 3, hi = Math.max(...r.total) + 3;
+  lineChart($('rv-c2'), { xLabel: 'Distance (m)', yLabel: 'Received power (dB)', unit: 'dB', yRange: [lo, hi], directLabels: false,
+    areas: r.stretches.filter(s => s.state === 'LOS').map((s, i) => ({ x: [s.a, s.b, s.b, s.a], y: [lo, lo, hi, hi], color: '#13a688', name: i ? '' : 'direct view' })),
+    series: [{ name: 'received power', x: r.d, y: r.total, color: '#338ced' }] });
+  drMat = r.mat; $('rv-dl').disabled = false;
+});
+$('rv-dl').addEventListener('click', () => {
+  if (!drMat) return;
+  const u8 = Uint8Array.from(atob(drMat), c => c.charCodeAt(0));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([u8], { type: 'application/octet-stream' }));
+  a.download = 'propagon-drive.mat'; a.click(); URL.revokeObjectURL(a.href);
+});
+
+runner('bx-run', async () => {
+  const az = num('bx-a'), el = num('bx-e');
+  const r = await pgCall('steer_beam', { rows: num('bx-m'), cols: num('bx-n'), azimuth: az, elevation: el, spacing: num('bx-d') });
+  kpi('bx-kpi', [[r.at + ' dBi', 'gain towards the target'], [r.peak + ' dBi', 'largest gain anywhere'], [r.peak_az + '° / ' + r.peak_el + '°', 'azimuth and elevation of the largest gain'], ['v' + r.version, 'Propagon']]);
+  heatmap($('bx-c1'), { z: r.map, x: r.az, y: r.el, xLabel: 'Azimuth (deg)', yLabel: 'Elevation (deg)', unit: 'dBi' });
+  lineChart($('bx-c2'), { xLabel: 'Azimuth (deg)', yLabel: 'Gain (dBi)', unit: 'dBi', directLabels: false,
+    series: [{ name: 'gain', x: r.fine, y: r.cut, color: '#338ced' }, { name: 'target', x: [az, az], y: [Math.min(...r.cut), r.peak], dash: true, color: '#e76624' }] });
+});
+
+runner('fx-run', async () => {
+  const cfg = $('fx-c').value;
+  const r = await pgCall('fast_fading_calibration', { scenario: $('fx-s').value, config: cfg, n_ue: num('fx-n') });
+  const names = { sv_max: ['Largest singular value', 'dB'], sv_min: ['Smallest singular value', 'dB'], asa: ['Azimuth spread of arrival', 'deg'], zsd: ['Zenith spread of departure', 'deg'] };
+  const show = cfg === '2' ? ['sv_max', 'sv_min'] : ['asa', 'zsd'], mid = r.percent.indexOf(50);
+  kpi('fx-kpi', [...show.map(m => [r.metrics[m].ours[mid] + ' ' + names[m][1], names[m][0].toLowerCase() + ', median; companies ' + r.metrics[m].median[mid]]),
+    [r.metrics[show[0]].companies, 'companies in the band'], [r.users, 'users'], ['v' + r.version, 'Propagon']]);
+  show.forEach((m, i) => {
+    const d = r.metrics[m], q = r.percent.map(v => v / 100);
+    $('fx-t' + (i + 1)).textContent = names[m][0] + ' (CDF)';
+    lineChart($('fx-c' + (i + 1)), { xLabel: names[m][0] + ' (' + names[m][1] + ')', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false,
+      areas: [{ x: d.low.concat([...d.high].reverse()), y: q.concat([...q].reverse()), color: '#e76624', name: 'middle 80 % of the companies' }],
+      series: [{ name: 'Propagon', x: d.ours, y: q, color: '#338ced' }, { name: 'company median', x: d.median, y: q, dash: true, color: '#e76624' }] });
+  });
+});
+
 runner('bu-run', async () => {
   const on = $('bu-e').value === '1', ex = num('bu-x'), ey = num('bu-y');
   const r = await pgCall('builder_studio', { ds_ns: num('bu-ds'), echo: on, echo_x: ex, echo_y: ey, echo_db: num('bu-p'), seed: num('bu-s') });
