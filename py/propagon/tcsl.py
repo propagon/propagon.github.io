@@ -21,7 +21,12 @@ citation, in ``data/tcsl_params.json``):
 * indoor office (InH) procedure and parameters at 28 and 140 GHz: Ju, Xing,
   Kanhere and Rappaport, arXiv:2103.17127 (Tables IV-V);
 * omnidirectional CI path loss at 6.75, 16.95, 28, 73 and 142 GHz for UMi
-  (arXiv:2410.17539 Table III) and InH (arXiv:2405.01358 Table III).
+  (arXiv:2410.17539 Table III) and InH (arXiv:2405.01358 Table III);
+* urban and rural macro cells (UMa, RMa) and factories (InF): arXiv:2305.01828
+  Tables 1-3, UMa path loss from 2 GHz (arXiv:1603.04404 Table III) and rural path loss
+  with the base station height (arXiv:1703.10300);
+* moving users (:meth:`TCSLModel.channel`) and loss into buildings:
+  arXiv:1908.09762 Sec. III.
 
 Frequency handling (Propagon's choices, documented in ``docs/model.md``):
 path-loss exponent and shadow-fading deviation are interpolated linearly in
@@ -76,22 +81,28 @@ def _interp_logf(f_ghz, fs, vals):
     return float(np.interp(lf, np.log10(fs), vals))
 
 
-def ci_path_loss(d, fc, scenario="UMi", los=True, shadow=True, rng=None):
+def ci_path_loss(d, fc, scenario="UMi", los=True, shadow=True, rng=None, h_bs: float = 35.0):
     """Omnidirectional close-in path loss (dB), 1 m free-space reference:
     ``PL = 20 log10(4 pi / lambda) + 10 n log10(d) + X_sigma``.
 
     ``n`` and ``sigma`` are interpolated in log-frequency from the measured
-    bands (6.75-142 GHz). Returns ``(pl_db, n, sigma)``."""
+    bands (6.75-142 GHz; UMa 2-142 GHz, RMa 73 GHz, InF 142 GHz). In RMa the exponent
+    falls with the base station height ``h_bs`` (m, 10-150). Returns ``(pl_db, n, sigma)``."""
     t = tables()["pathloss"][scenario]
     f = fc / 1e9
     st = "LOS" if los else "NLOS"
     if f < 0.5 or f > 150:
         warnings.warn(f"{f:g} GHz is outside 0.5-150 GHz", ExtrapolationWarning, stacklevel=2)
-    elif f < t["f_ghz"][0]:
+    elif f < t["f_ghz"][0] and len(t["f_ghz"]) > 1:
         warnings.warn(f"{f:g} GHz is below the lowest measured band ({t['f_ghz'][0]} GHz): "
                       "path-loss exponent held at that band", ExtrapolationWarning, stacklevel=2)
-    n = _interp_logf(f, t["f_ghz"], t[st]["n"])
-    s = _interp_logf(f, t["f_ghz"], t[st]["sigma"])
+    if t.get("form") == "CIH":               # arXiv:1703.10300 eqs. (15)-(16)
+        if not 10.0 <= h_bs <= 150.0:
+            raise ValueError("the rural path loss holds for base stations 10 to 150 m high")
+        n, s = t[st]["n"] * (1 - t[st]["slope"] * (h_bs - t["h_ref"]) / t["h_ref"]), t[st]["sigma"]
+    else:
+        n = _interp_logf(f, t["f_ghz"], t[st]["n"])
+        s = _interp_logf(f, t["f_ghz"], t[st]["sigma"])
     d = np.maximum(np.asarray(d, float), 1.0)
     pl = 20 * np.log10(4 * np.pi / wavelength(fc)) + 10 * n * np.log10(d)
     if shadow:
@@ -100,13 +111,43 @@ def ci_path_loss(d, fc, scenario="UMi", los=True, shadow=True, rng=None):
     return pl, n, s
 
 
+def o2i_loss_db(fc, building: str = "low", shadow: bool = False, rng=None):
+    """Loss into a building (dB): ``10 log10(A + B f^2)`` with ``f`` in GHz, for
+    ``building`` ``"low"`` (standard glass, wood: A = 5, B = 0.03, 4 dB deviation) or
+    ``"high"`` (coated glass, concrete: A = 10, B = 5, 6 dB). arXiv:1908.09762 eq. (15)."""
+    try:
+        a, b, s = {"low": (5.0, 0.03, 4.0), "high": (10.0, 5.0, 6.0)}[building]
+    except KeyError:
+        raise ValueError("building must be 'low' or 'high'") from None
+    loss = 10 * np.log10(a + b * (np.asarray(fc, dtype=float) / 1e9) ** 2)
+    return loss + (s * np.random.default_rng(rng).standard_normal(np.shape(loss)) if shadow else 0.0)
+
+
+def los_probability_squared(d2d, scenario: str = "UMi", h_ut: float = 1.5):
+    """LOS probability fitted to 28 and 73 GHz street measurements: the square of the
+    usual law, with (22 m, 100 m) in UMi and (20 m, 160 m) in UMa (arXiv:2305.01828
+    eqs. (1)-(2)). It falls faster than TR 38.901 beyond a few hundred metres."""
+    try:
+        d1, d2 = {"UMi": (22.0, 100.0), "UMa": (20.0, 160.0)}[scenario]
+    except KeyError:
+        raise ValueError("the squared law exists for UMi and UMa") from None
+    d = np.maximum(np.asarray(d2d, dtype=float), 1e-3)
+    p = np.minimum(d1 / d, 1) * (1 - np.exp(-d / d2)) + np.exp(-d / d2)
+    if scenario == "UMa" and h_ut > 13:      # height term C of TR 38.901 Table 7.4.2-1
+        c = ((np.minimum(h_ut, 23.0) - 13) / 10) ** 1.5
+        p = p * (1 + c * 1.25 * (d / 100) ** 3 * np.exp(-d / 150) * (d > 18))
+    return np.minimum(p, 1.0) ** 2
+
+
 def delay_scale(scenario: str, fc: float, los: bool) -> float:
     """Propagon frequency adaptation: ratio of the measured mean
     omnidirectional RMS delay spread at ``fc`` (log-frequency interpolation of
     the measured 6.75-142 GHz values, held outside) to the one at the band of
     the temporal parameter set. Multiplying all delays by it keeps cluster
     and subpath powers and scales the delay spread to the measured trend."""
-    t = tables()["measured_omni_ds_ns"][scenario]
+    t = tables()["measured_omni_ds_ns"].get(scenario)
+    if t is None:                            # UMa, RMa, InF: the published sets as they are
+        return 1.0
     st = "LOS" if los else "NLOS"
     band = parameter_set(scenario, fc, los)["f_ghz"]
     ds = lambda f: np.exp(_interp_logf(f, t["f_ghz"], np.log(t[st])))  # noqa: E731
@@ -264,8 +305,9 @@ def horn_gain(daz, del_, hpbw_az, hpbw_el, efficiency=0.7):
 class TCSLModel:
     """Measurement-based TCSL channel generator.
 
-    ``scenario``: ``"UMi"`` (outdoor street, 28/73 GHz temporal-spatial sets)
-    or ``"InH"`` (indoor office, 28/140 GHz sets). ``bandwidth``: RF bandwidth
+    ``scenario``: ``"UMi"`` (outdoor street, 28/73 GHz temporal-spatial sets),
+    ``"InH"`` (indoor office, 28/140 GHz sets), ``"UMa"`` and ``"RMa"`` (macro cells,
+    28/140 GHz sets) or ``"InF"`` (factory, 142 GHz set). ``bandwidth``: RF bandwidth
     in Hz; sets the outdoor intra-cluster delay resolution (the papers use
     400 MHz; Propagon accepts up to 1 GHz). ``atmosphere``: add P.676 gaseous
     absorption. ``params``: dict overriding fields of the parameter set.
@@ -278,13 +320,26 @@ class TCSLModel:
     (default ``True``) also multiplies all delays by
     :func:`ds_calibration_factor`, so the median omnidirectional delay spread
     of each set equals the median that its paper reports; ``False`` keeps the
-    published procedure unscaled."""
+    published procedure unscaled. ``h_bs``: base station height (m), for the
+    rural path loss. ``los_model``: ``"3gpp"`` or ``"squared"``
+    (:func:`los_probability_squared`, UMi and UMa). ``building``: ``"low"`` or
+    ``"high"`` adds the loss into a building (:func:`o2i_loss_db`)."""
 
     def __init__(self, scenario: str = "UMi", bandwidth: float = 400e6, atmosphere: bool = False,
                  params: dict | None = None, apply_threshold: bool = True, align_los: bool = True,
-                 delay_scaling: str = "measured", ds_calibration: bool = True, seed=None):
-        if scenario not in ("UMi", "InH"):
-            raise ValueError("scenario must be 'UMi' or 'InH'")
+                 delay_scaling: str = "measured", ds_calibration: bool = True, seed=None,
+                 h_bs: float | None = None, los_model: str = "3gpp", building: str | None = None):
+        if scenario not in ("UMi", "InH", "UMa", "RMa", "InF"):
+            raise ValueError("scenario must be 'UMi', 'UMa', 'RMa', 'InH' or 'InF'")
+        if los_model not in ("3gpp", "squared"):
+            raise ValueError("los_model must be '3gpp' or 'squared'")
+        if los_model == "squared":
+            los_probability_squared(10.0, scenario)
+        if building is not None:
+            o2i_loss_db(1e9, building)
+        self.h_bs = float({"UMi": 10.0, "UMa": 25.0, "RMa": 35.0, "InH": 3.0, "InF": 8.0}[scenario]
+                          if h_bs is None else h_bs)
+        self.los_model, self.building = los_model, building
         if not 0 < bandwidth <= 1e9:
             raise ValueError("bandwidth must be in (0, 1 GHz]")
         self.scenario, self.bandwidth, self.atmosphere = scenario, bandwidth, atmosphere
@@ -294,11 +349,18 @@ class TCSLModel:
             raise ValueError("delay_scaling must be 'measured' or 'none'")
         self.delay_scaling = delay_scaling
         self.ds_calibration = bool(ds_calibration)
+        self.seed = seed
         self.rng = np.random.default_rng(seed)
+        from .random_fields import FieldBank
+        self.fields = FieldBank(int(self.rng.integers(2 ** 31)) if seed is None else seed)
 
     # ------------------------------------------------------------------ #
     def los_probability(self, d2d, h_ut=1.5):
+        if self.los_model == "squared":
+            return los_probability_squared(d2d, self.scenario, h_ut)
         from .scenarios import get_scenario
+        if self.scenario == "InF":           # the measurements do not name a sub-scenario
+            return np.mean([get_scenario("InF-" + k).los_probability(d2d, h_ut) for k in ("SL", "DL", "SH", "DH")], 0)
         return get_scenario(self.scenario).los_probability(d2d, h_ut)
 
     def params(self, fc, los):
@@ -307,19 +369,23 @@ class TCSLModel:
         return p
 
     def generate(self, d: float, fc: float, los: bool | None = None, h_ut: float = 1.5,
-                 rng=None) -> TCSLChannel:
+                 rng=None, path_loss_db: float | None = None) -> TCSLChannel:
         """One channel for a TX-RX separation ``d`` (metres) at ``fc`` (Hz).
+        ``path_loss_db`` replaces the drawn path loss.
         ``los=None`` draws the state from the TR 38.901 LOS probability of the
         scenario."""
         rng = self.rng if rng is None else np.random.default_rng(rng)
         if los is None:
             los = bool(rng.random() < float(self.los_probability(d, h_ut)))
         p = self.params(fc, los)
-        pl, _, _ = ci_path_loss(d, fc, self.scenario, los, shadow=True, rng=rng)
-        pl = float(pl)
-        if self.atmosphere:
-            from .absorption import gaseous_loss_db
-            pl += float(gaseous_loss_db(fc / 1e9, d))
+        if path_loss_db is None:
+            pl, _, _ = ci_path_loss(d, fc, self.scenario, los, shadow=True, rng=rng, h_bs=self.h_bs)
+            pl = float(pl) + (float(o2i_loss_db(fc, self.building, True, rng)) if self.building else 0.0)
+            if self.atmosphere:
+                from .absorption import gaseous_loss_db
+                pl += float(gaseous_loss_db(fc / 1e9, d))
+        else:
+            pl = float(path_loss_db)
         if p["form"] == "outdoor":
             tau, rho, cl = self._temporal_outdoor(p, rng)
         else:
@@ -342,7 +408,9 @@ class TCSLModel:
         p["delay_scale"] = sc
         delay_ns = (tau[cl] + rho) * sc
         # spatial lobes (Step 11-12 / Step 8-10)
-        if p["form"] == "outdoor":
+        if p.get("lobes") == "poisson+1":
+            Ld, La = 1 + int(rng.poisson(p["mu_aod_lobes"])), 1 + int(rng.poisson(p["mu_aoa_lobes"]))
+        elif p["form"] == "outdoor":
             Ld = int(min(p["L_max"], max(1, rng.poisson(p["mu_aod_lobes"]))))
             La = int(min(p["L_max"], max(1, rng.poisson(p["mu_aoa_lobes"]))))
         else:
@@ -361,7 +429,7 @@ class TCSLModel:
         j = rng.integers(0, La, S)
         aod = az_d[i] + rng.normal(0, p["s_az_aod"], S)
         eod = el_d[i] + rng.normal(0, p["s_el_aod"], S)
-        if p["form"] == "outdoor":      # Laplace AOA azimuth offsets, eq. (37)
+        if p["form"] == "outdoor" and "lobes" not in p:      # Laplace AOA azimuth offsets, eq. (37)
             aoa = az_a[j] + rng.laplace(0, p["s_az_aoa"] / np.sqrt(2), S)
         else:
             aoa = az_a[j] + rng.normal(0, p["s_az_aoa"], S)
@@ -387,16 +455,35 @@ class TCSLModel:
                            aod=f((aod + 180) % 360 - 180), eod=f(eod),
                            aoa=f((aoa + 180) % 360 - 180), eoa=f(eoa), params=p)
 
+    def channel(self, tx, rx, fc: float, segment_length: float = 12.5, transition: float = 0.3,
+                los=None, xpr_db: float | None = None, rng=None):
+        """Channel of a moving user, as a :class:`~propagon.Channel` over the track of ``rx``
+        (a :class:`~propagon.Receiver`) from the fixed ``tx`` (a :class:`~propagon.Transmitter`).
+
+        Shadow fading and the LOS state come from maps shared by all users of the base
+        station. Each ``segment_length`` (10 to 15 m) of the track draws its own clusters,
+        whose paths follow the exact geometry of their reflections; over the
+        ``transition`` share around each boundary the clusters are exchanged one at a
+        time. ``los`` forces the state. The small-scale paths of two users are
+        independent, also when the users stand close together. See :mod:`propagon.tcsl_track`."""
+        from .tcsl_track import track_channel
+        return track_channel(self, tx, rx, fc, segment_length, transition, los, xpr_db, rng)
+
     # ------------------------------------------------------------------ #
     def _temporal_outdoor(self, p, rng):
-        """arXiv:1510.03081 Steps 3-6 (delays in ns)."""
+        """arXiv:1510.03081 Steps 3-6; sets above 100 GHz arXiv:2305.01828 Table 3 (delays in ns)."""
         N = int(rng.integers(1, p["N_max"] + 1))
-        M = rng.integers(1, p["M_max"] + 1, N)
+        if "M_max" in p:
+            M = rng.integers(1, p["M_max"] + 1, N)
+        else:
+            M = np.floor(rng.exponential(p["mu_s"], N)).astype(int) + 1
         bb_ns = 1e9 / self.bandwidth                     # delay resolution 1/B (ns)
         rho, cl = [], []
         for n in range(N):
-            X = rng.uniform(0, p["X_max"])
-            rho.append((bb_ns * np.arange(M[n])) ** (1 + X))
+            if "X_max" in p:
+                rho.append((bb_ns * np.arange(M[n])) ** (1 + rng.uniform(0, p["X_max"])))
+            else:
+                rho.append(np.r_[0.0, np.sort(rng.exponential(p["mu_rho"], M[n] - 1))])
             cl.append(np.full(M[n], n))
         tpp = rng.exponential(p["mu_tau"], N)
         dt = np.sort(tpp) - tpp.min()
@@ -412,12 +499,16 @@ class TCSLModel:
         if p["tau_dist"] == "logn":
             # logn(mu, sigma) of the table: parameters of ln(tau) (ns)
             tpp = rng.lognormal(p["tau_mean"], p["tau_std"], N)
+        elif p["tau_dist"] == "gamma":       # InF, arXiv:2305.01828 Table 3
+            tpp = rng.gamma(p["tau_shape"], p["tau_scale"], N)
         else:
             tpp = rng.exponential(p["tau_mean"], N)
         dt = np.sort(tpp) - tpp.min()
         rho, cl = [], []
         for n in range(N):
-            rho.append(np.concatenate([[0.0], np.sort(rng.exponential(p["mu_rho"], M[n] - 1))]))
+            r = (rng.gamma(p["rho_shape"], p["rho_scale"], M[n] - 1) if "rho_shape" in p
+                 else rng.exponential(p["mu_rho"], M[n] - 1))
+            rho.append(np.concatenate([[0.0], np.sort(r)]))
             cl.append(np.full(M[n], n))
         tau = np.zeros(N)
         for n in range(1, N):

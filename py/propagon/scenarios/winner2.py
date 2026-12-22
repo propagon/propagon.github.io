@@ -132,7 +132,7 @@ class Winner2(Scenario):
             ex["uniform_delays"] = 800e-9
         return link_params_2d(s, state, (s["mu"]["XPR"], s["sigma"]["XPR"]), ex)
 
-    def draw_d_in(self, rng, dmax=25.0):
+    def draw_d_in(self, rng, dmax=25.0, fc=None):
         return float(rng.uniform(0.0, dmax))
 
 

@@ -2708,3 +2708,82 @@ def fast_fading_calibration(scenario="UMa", config=2, metric="sv_max", n_ue=150,
         out[m] = dict(ours=_f(r.percentiles(m), 2), median=_f(ref["median"], 2), low=_f(ref["low"], 2), high=_f(ref["high"], 2),
                       companies=int(ref["companies"]))
     return dict(version=pg.__version__, percent=[float(q) for q in PERCENTILES], metrics=out, users=int(n_ue))
+
+
+def hill_link(height=90.0, at=8.0, fc_mhz=900.0, h_tx=30.0, h_rx=1.5, clutter="none"):
+    """2.21: terrain models of ITU-R and NTIA behind a hill, along a 20 km route."""
+    from propagon import empirical, itu
+    warnings.simplefilter("ignore")
+    fc, h_tx, h_rx = float(fc_mhz) * 1e6, float(h_tx), float(h_rx)
+    x = np.linspace(0.0, 20.0, 201)
+    ground = 100.0 + float(height) * np.exp(-((x - float(at)) / 1.5) ** 2) + 8.0 * np.sin(1.3 * x)
+    ends = np.arange(20, 201, 4)
+    cover = 0.0 if clutter == "none" else clutter
+    out = {k: [] for k in ("ITU-R P.1812", "Longley-Rice", "Free space")}
+    for n in ends:
+        p = pg.PathProfile(x[:n + 1], ground[:n + 1], clutter=cover)
+        d = x[n] * 1000.0
+        out["ITU-R P.1812"].append(float(itu.p1812(p, fc, h_tx=h_tx, h_rx=h_rx).loss))
+        out["Longley-Rice"].append(float(pg.longley_rice(p, fc, h_tx=h_tx, h_rx=h_rx).loss))
+        out["Free space"].append(20 * np.log10(4 * np.pi * d * fc / pg.SPEED_OF_LIGHT))
+    hata = empirical.extended_hata(x[ends] * 1000.0, fc, h_tx, h_rx, area="suburban")
+    ray = np.linspace(ground[0] + h_tx, ground[-1] + h_rx, x.size)
+    return dict(version=pg.__version__, x=_f(x, 2), ground=_f(ground, 1), ray=_f(ray, 1), d=_f(x[ends], 2),
+                loss={**{k: _f(v, 1) for k, v in out.items()}, "Extended Hata": _f(hata, 1)},
+                blocked=bool(np.any(ground[1:-1] > ray[1:-1])))
+
+
+def street_walk(scenario="UMi", fc_ghz=28.0, length=60.0, los="draw", building="none", seed=7):
+    """2.21: a user walks through the measurement-based model."""
+    warnings.simplefilter("ignore")
+    start = {"UMi": (60.0, 10.0), "UMa": (120.0, 100.0), "RMa": (400.0, 35.0), "InF": (15.0, 8.0)}[scenario]
+    step = 0.25
+    tr = pg.Track.linear(start=[start[0], 0.0, 1.5], heading=90.0, distance=float(length), spacing=step, speed=1.5)
+    m = pg.TCSLModel(scenario, seed=int(seed), h_bs=start[1], building=None if building == "none" else building)
+    ch = m.channel(pg.Transmitter([0.0, 0.0, start[1]]), pg.Receiver(track=tr), float(fc_ghz) * 1e9,
+                   los={"draw": None, "LOS": True, "NLOS": False}[los])
+    p = np.abs(ch.coeff[:, 0, 0]) ** 2
+    d0 = np.linalg.norm(ch.rx_positions - ch.tx_position, axis=1) / pg.SPEED_OF_LIGHT
+    excess = (ch.delays - d0[:, None]) * 1e9
+    top = float(np.percentile(excess[p > p.max(1, keepdims=True) * 1e-2], 98))
+    bins = np.linspace(0.0, max(top, 20.0), 81)
+    pdp = np.zeros((len(p), 80))
+    k = np.digitize(excess, bins) - 1
+    for i in range(len(p)):
+        ok = (k[i] >= 0) & (k[i] < 80)
+        np.add.at(pdp[i], k[i][ok], p[i][ok])
+    db = 10 * np.log10(pdp / pdp.max(1, keepdims=True) + 1e-30)       # relative to the strongest path of each place
+    mean = (p * ch.delays).sum(1) / p.sum(1)
+    ds = np.sqrt(np.maximum((p * ch.delays ** 2).sum(1) / p.sum(1) - mean ** 2, 0)) * 1e9
+    s = tr.distances
+    at = [0.0] + [0.5 * (s[a["stop"] - 1] + s[b["start"]]) for a, b in zip(ch.segments, ch.segments[1:])] + [s[-1]]
+    return dict(version=pg.__version__, d=_f(s, 2), delay=_f(bins[:-1] + 0.5 * bins[1], 1),
+                pdp=[[None if v < -30 else round(float(v), 1) for v in row] for row in db],
+                loss=_f(ch.loss_db, 1), ds=_f(ds, 1), median_ds=round(float(np.median(ds)), 1),
+                segments=[dict(a=round(float(a), 1), b=round(float(b), 1), state=q["state"])
+                          for q, a, b in zip(ch.segments, at, at[1:])])
+
+
+def cost_walk(parameters="indoor-los", length=5.0, gain=True, seed=2):
+    """2.21: COST 2100 clusters seen by a walking user."""
+    warnings.simplefilter("ignore")
+    indoor = parameters.startswith("indoor")
+    size = 6.0 if indoor else 60.0
+    x0, bs = (5.0, [0.0, 0.0, 2.0]) if indoor else (70.0, [0.0, 0.0, 10.0])
+    walk = float(length) * (1.0 if indoor else 10.0)
+    m = pg.COST2100Model(parameters, fc=2.6e9, bs=bs, seed=int(seed), mpc_gain=bool(gain),
+                         area=((x0 - size / 2, x0 + size / 2), (-size, size)))
+    tr = pg.Track.linear(start=[x0, -walk / 2, 1.5], heading=90.0, distance=walk, n_snapshots=81, speed=1.0)
+    q = tr.positions
+    seen = m.visible(q)
+    ch = m.channel(pg.Receiver(track=tr))
+    p = np.abs(ch.coeff[:, 0, 0]) ** 2
+    ids = np.asarray(ch.path_info["cluster"])
+    share = np.stack([p[:, ids == i].sum(1) for i in np.unique(ids[ids >= 0])], 1) / p.sum(1, keepdims=True)
+    order = np.argsort(-share.max(0))[:12]
+    order = order[np.argsort(np.argmax(share[:, order], 0))]
+    db = 10 * np.log10(np.maximum(share[:, order], 1e-9))
+    keep = [int((seen[0] & seen[i]).sum()) for i in range(len(q))]
+    return dict(version=pg.__version__, d=_f(tr.distances, 2), visible=seen.sum(1).astype(int).tolist(), kept=keep,
+                clusters=list(range(1, len(order) + 1)), mean=round(float(m.visible_clusters), 1),
+                share=[[None if v < -40 else round(float(v), 1) for v in r] for r in db], paths=int(ch.n_paths))
