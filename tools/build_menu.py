@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # hand-written pages and the menu each one belongs to
 PAGES = {"index.html": None, "demos/index.html": "demos", "link/index.html": "demos", "system/index.html": "demos",
-         "app/index.html": "demos", "atlas/index.html": "atlas", "forum/index.html": "project", "parity/index.html": "project"}
+         "app/index.html": "demos", "atlas/index.html": "atlas", "benchmarks/index.html": "demos",
+         "forum/index.html": "project", "parity/index.html": "project"}
 
 
 def menus():
