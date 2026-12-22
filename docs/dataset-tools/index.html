@@ -52,7 +52,7 @@
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a><span>/</span><a href="../scenario-library/">Atlas</a></p>
 <h1>Dataset tools</h1>
-<p>Version 2.12 adds tools to pick users, filter paths, merge datasets, add motion, and look at the results. They work on the <code>Dataset</code> returned by <code>atlas.generate</code>.</p>
+<p>Version 2.12 adds tools to pick users, filter paths, merge datasets, add motion, and look at the results. They work on the <code>Dataset</code> returned by <code>atlas.generate</code>. Version 4.0 adds <a href="#inspect">more ways to look inside</a>. The <a href="../generator-checklist/">Dataset-generator checklist</a> compares all of this with other generators.</p>
 <pre><code>ds = atlas.generate(sc, params)
 
 ds.sample(500)                         # evenly spaced users
@@ -78,14 +78,35 @@ ds.save("d.npz"); atlas.load_dataset("d.npz"); ds.to_torch()</code></pre>
   <li><strong>Selecting users</strong> keeps the channels, paths and per-link summaries of the chosen users together. <code>sample</code> can weight by received power or by line of sight, which gives training sets that are not dominated by users in deep shadow.</li>
   <li><strong>Path filters</strong> act on the stored paths and recompute the channels exactly: path kind, number of interactions, path gain, the strongest few per link, and a field of view at the base station or the user (azimuth and elevation windows).</li>
   <li><strong>Motion.</strong> Doppler shifts from moving objects come with the scenario when it was traced with them (<a href="../moving-scenes/">Moving scenes</a>). <code>with_velocity</code> adds the motion of the base stations and users to any scenario. <code>time_series</code> turns each path by its Doppler shift and moves its delay, which is exact over short times; for long tracks, trace a route set.</li>
-  <li><strong>Merging</strong> joins users from parts of a grid or from several receiver sets for the same transmitters, carrier and channel shape.</li>
+  <li><strong>Merging</strong> joins users from parts of a grid or from several receiver sets for the same transmitters, carrier and channel shape. Datasets of different places can be joined too, for example to train on both.</li>
   <li><strong>Statistics and plots.</strong> <code>stats()</code> gives the share of active and line-of-sight users, paths per link, path gain percentiles, median delay spread and paths by kind. The plots use matplotlib.</li>
+</ul>
+<h2 id="inspect">Look inside a dataset</h2>
+<p>New in version 4.0:</p>
+<pre><code>ds.link_paths(rx=10)                 # one user's paths, strongest first: kind, gain, delay, angles, Doppler, points
+ds.look_at([0, 0, 1.5])              # point the base stations at a place; channels are recomputed
+ds.late_power()                      # share of each link's power beyond one OFDM symbol
+
+road = ds.along([[-100, -20], [100, -20]], width=3)
+t = road.path_tracks()               # where each path starts and ends along the road
+t["length_m"], t["gain_db"]
+
+ds.gain_map(values="delay_spread")   # any quantity as a map, also your own, one value per user
+ds.plot_coverage(values="n_paths", label="paths")
+ds.to_csv("users.csv")               # one row per user, with latitude and longitude for real places</code></pre>
+<p>These work on the scenario itself:</p>
+<pre><code>sc.scene_stats()                               # buildings, heights, footprints, relief
+sc.set_object_velocities({"bus": (0, 8, 0)})   # a new speed for an object, without a new trace
+sc.objects_at([[12.0, 4.5, 3.0]])              # what is there: "bus", "building 3", "ground" or ""</code></pre>
+<ul>
+  <li><strong>Path tracks</strong> follow a path from user to user along a route. A path goes on if the next user has one with the same interactions, whose length and points moved no more than the step between the users allows.</li>
+  <li><strong>New speeds</strong> change only the Doppler shifts. The paths stay as they were traced, so the result equals a new trace of the same scene with those speeds.</li>
 </ul>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/dataset-tools.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../dataset-generator/"><span>Previous</span>Dataset generator</a><a class="next" href="../city-pipeline/"><span>Next</span>City pipeline</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#inspect">Look inside a dataset</a></nav>
 </div>
 </main>
 <footer class="site">

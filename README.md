@@ -59,4 +59,7 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
   real Propagon package from `py/` (a copy of `propagon/` from github.com/propagon/propagon
   plus `py/demos.py`). After a simulator release, copy the package into `py/propagon/` and
   update `py/manifest.json`.
+- Two docs pages are built from data files of the simulator: `python3 tools/build_cross_tool.py --src
+  ../propagon` ("Four tools, one scenario", also the script behind the demo `#crosstool`) and
+  `python3 tools/build_generator_checklist.py --src ../propagon`.
 - `assets/`: shared stylesheet, chart helpers and the Pyodide loader.

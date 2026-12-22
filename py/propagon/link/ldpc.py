@@ -233,17 +233,23 @@ MAX_BATCH_MESSAGES = 1 << 22
 
 
 def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, algorithm: str = "bp",
-                alpha: float = 0.75, beta: float = 0.5, early_stop: bool = True) -> LDPCResult:
-    """Layered LDPC decoding of rate-recovered LLRs ``llr`` (..., N) of ``d``.
+                alpha: float = 0.75, beta: float = 0.5, early_stop: bool = True,
+                schedule: str = "layered") -> LDPCResult:
+    """LDPC decoding of rate-recovered LLRs ``llr`` (..., N) of ``d``.
 
     ``algorithm``: ``"bp"`` exact sum-product (tanh rule, default), ``"nms"`` normalised
     min-sum (factor ``alpha``), ``"oms"`` offset min-sum (``beta``) or ``"ms"`` plain min-sum.
+    ``schedule="layered"`` takes the parity checks row by row, each with the results of the rows
+    before it; ``"flooding"`` updates all checks at once, as Sionna and MATLAB do by default,
+    which takes more iterations to converge.
     Rows whose parity bits were never transmitted are skipped (they cannot change the
     result).  A block stops when all its parity checks hold (``early_stop``).  Blocks are
     decoded together, in batches of at most :data:`MAX_BATCH_MESSAGES` messages.
     """
     if algorithm not in ("bp", "nms", "oms", "ms"):
         raise ValueError("algorithm must be 'bp', 'nms', 'oms' or 'ms'")
+    if schedule not in ("layered", "flooding"):
+        raise ValueError("schedule must be 'layered' or 'flooding'")
     g = _graph(bg, Z)
     y = np.asarray(llr, dtype=np.float64)
     if y.shape[-1] != g.N:
@@ -251,7 +257,7 @@ def ldpc_decode(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20, alg
     lead = y.shape[:-1]
     y = y.reshape(-1, g.N)
     step = max(1, MAX_BATCH_MESSAGES // (int(g.row_ptr[-1]) * Z))
-    parts = [_decode_batch(y[i:i + step], g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop)
+    parts = [_decode_batch(y[i:i + step], g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop, schedule)
              for i in range(0, max(y.shape[0], 1), step)]
     out = np.concatenate([p[0] for p in parts], axis=0)
     iters = np.concatenate([p[1] for p in parts])
@@ -300,7 +306,7 @@ def ldpc_observable(llr, bg: int, Z: int, n_filler: int = 0, max_iter: int = 20)
     return known[:g.K].T.reshape(lead + (g.K,))
 
 
-def _decode_batch(y, g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop):
+def _decode_batch(y, g, Z, n_filler, max_iter, algorithm, alpha, beta, early_stop, schedule="layered"):
     """Decode one batch ``y`` (n, N): a-posteriori LLRs (n, K), iterations (n,), converged (n,)."""
     n = y.shape[0]
     dtype = np.float64 if algorithm == "bp" else np.float32
@@ -318,14 +324,21 @@ def _decode_batch(y, g, Z, n_filler, max_iter, algorithm, alpha, beta, early_sto
     out = np.empty((g.K, n), dtype)
     iters = np.full(n, max_iter, np.int32)
     conv = np.zeros(n, bool)
+    flooding = schedule == "flooding"
+    ch = L                                         # flooding: the channel's LLRs
     for it in range(1, max_iter + 1):
+        new = ch.copy() if flooding else L
         for i in range(n_rows):
             e0, e1 = ptr[i], ptr[i + 1]
             idx = g.var_idx[e0:e1]
             Q = L[idx] - R[e0:e1]
             Rn = _check_update(Q, algorithm, alpha, beta)
-            L[idx] = Q + Rn
+            if flooding:
+                new[idx] += Rn
+            else:
+                L[idx] = Q + Rn
             R[e0:e1] = Rn
+        L = new
         if not early_stop and it < max_iter:
             continue
         hard = (L < 0).view(np.int8)
@@ -341,6 +354,7 @@ def _decode_batch(y, g, Z, n_filler, max_iter, algorithm, alpha, beta, early_sto
             conv[active[ok]] = True
             keep = ~ok
             active, L, R = active[keep], L[:, keep], R[:, :, keep]
+            ch = ch[:, keep] if flooding else L
             if active.size == 0:
                 break
     return out.T, iters, conv

@@ -1,5 +1,5 @@
 // Wires the demo controls to Python functions in py/demos.py.
-const { lineChart, heatmap, scene3d } = window.PGCharts;
+const { lineChart, heatmap, tileMap, tileLegend, scene3d } = window.PGCharts;
 const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 
@@ -714,4 +714,49 @@ runner('rp-run', async () => {
   heatmap($('rp-c2'), Object.assign({ z: z2, lo: 0, hi: K - 1, palette: pal, categories: cats, points: sitePts }, opts));
   lineChart($('rp-c3'), { xLabel: 'Received power (dBm)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: r.n_beams + ' beams', x: r.cdf.x, y: r.cdf.y }, { name: 'one element', x: r.cdf_single.x, y: r.cdf_single.y, dash: true, color: '#e76624' }] });
   heatmap($('rp-c4'), { z: r.wall.g, x: r.wall.u, y: r.wall.z, xLabel: 'Along the facade (m)', yLabel: 'Height (m)', unit: 'dBm', nullLabel: 'no path', height: 260 });
+});
+
+// v4.0: the browser repeats Propagon's part of the four-tool comparison and compares it block by block
+let xtData = null;
+const xtLoad = async () => xtData || (xtData = await (await fetch('../data/cross-tool.json')).json());
+$('xt-l').addEventListener('change', async () => {
+  const snr = (await xtLoad()).links[$('xt-l').value].snr_db;
+  $('xt-s').innerHTML = snr.map((s, i) => `<option${i === Math.floor(snr.length / 2) ? ' selected' : ''}>${s}</option>`).join('');
+});
+runner('xt-run', async () => {
+  const d = await xtLoad(), link = Number($('xt-l').value), snr = num('xt-s'), decoder = $('xt-d').value;
+  const R = d.links[link].results, at = d.links[link].snr_db.indexOf(snr);
+  const r = await pgCall('cross_tool', { link, snr, decoder, per_user: Number($('xt-n').value) });
+  const [suffix, kind] = { ok: ['', 'layered'], okfl: ['_flooding', 'flooding'], okms: ['_min_sum', 'min-sum'] }[decoder];
+  const users = r.los.length, per = r.per_user, n = r.blocks.length, here = Array(users * per).fill(null);
+  r.blocks.forEach((b, i) => { here[b] = r.ok[i]; });
+  const bits = hex => [...hex].flatMap(h => [8, 4, 2, 1].map(b => (parseInt(h, 16) & b ? 1 : 0)));     // one bit per block, 1 = received
+  const tools = [['propagon', 'Propagon on GitHub', 'blocks' + suffix], ['sionna', 'Sionna', 'blocks'], ['matlab', 'MATLAB', 'blocks'], ['neoradium', 'NeoRadium', 'blocks']].map(([id, name, key]) => {
+    const got = bits(R[id][key][at]);
+    return { id, name, got, same: r.blocks.filter((b, i) => got[b] === r.ok[i]).length, received: r.blocks.filter(b => got[b]).length,
+      equal: R[id].coded_bits_sha256 === r.sha, decoder: id === 'propagon' ? kind : id === 'neoradium' ? 'min-sum' : 'flooding' };
+  });
+  const T = Object.fromEntries(tools.map(t => [t.id, t])), received = r.ok.reduce((a, b) => a + b, 0);
+  kpi('xt-kpi', [...tools.map(t => [`${t.same} of ${n}`, 'same as ' + t.name]), [T.sionna.equal && T.matlab.equal ? 'identical' : 'different', 'coded bits here, in Sionna and in MATLAB'],
+    [r.seconds.reduce((a, b) => a + b, 0).toFixed(1) + ' s', 'in your browser'], ['v' + r.version, 'Propagon']]);
+  const kinds = [{ name: 'lost', color: '#414954' }, { name: 'received', color: '#338ced' }, { name: 'received only in your browser', color: '#e76624', mark: 'dot' }, { name: 'received only in the other tool', color: '#00a888', mark: 'ring' }];
+  $('xt-lg').innerHTML = tileLegend(kinds);
+  const word = v => (v == null ? 'not sent here' : v ? 'received' : 'lost'), row = (a, u) => a.slice(u * per, (u + 1) * per), sum = a => a.reduce((x, y) => x + (y || 0), 0);
+  const map = (id, name, got) => tileMap($(id), { title: `Blocks received and lost: ${name}`, kinds, colLabel: 'Block', split: { after: sum(r.los), names: ['Users in view', 'Users out of view'] },
+    z: r.los.map((_, u) => row(here, u).map((h, c) => (h == null || !got ? h : h === got[u * per + c] ? h : h ? 2 : 3))),
+    tip: (u, c) => `<b>User ${u + 1}, block ${c + 1}</b><div>Your browser: ${word(here[u * per + c])}</div>` + (got ? `<div>${name}: ${word(got[u * per + c])}</div>` : ''),
+    table: got ? { cols: ['User', 'Your browser', name, 'Different'], rows: r.los.map((_, u) => { const a = row(here, u), b = row(got, u).filter((_, c) => a[c] != null), h = a.filter(v => v != null); return [u + 1, sum(h), sum(b), h.filter((v, c) => v !== b[c]).length]; }) }
+      : { cols: ['User', 'In view', 'Blocks sent', 'Received'], rows: r.los.map((l, u) => [u + 1, l ? 'yes' : 'no', row(here, u).filter(v => v != null).length, sum(row(here, u))]) } });
+  map('xt-c1', 'your browser', null); map('xt-c2', 'Sionna', T.sionna.got); map('xt-c3', 'MATLAB', T.matlab.got); map('xt-c4', 'NeoRadium', T.neoradium.got);
+  const x = d.links[link].snr_db, pad = 0.04 * (x[x.length - 1] - x[0]), P = R.propagon;
+  lineChart($('xt-c5'), { title: 'Block error rate over SNR', yLog: true, yRange: [0.002, 1], xRange: [x[0] - pad, x[x.length - 1] + pad], xLabel: 'SNR per receive antenna (dB)', yLabel: 'Block error rate', series: [
+    ['Propagon, layered', P.bler, '#338ced'], ['Propagon, flooding', P.bler_flooding, '#e76624'], ['Propagon, min-sum', P.bler_min_sum, '#00a888'],
+    ['Sionna', R.sionna.bler, '#e76624', 'ring'], ['MATLAB', R.matlab.bler, '#e76624', 'square'], ['NeoRadium', R.neoradium.bler, '#00a888', 'triangle'],
+    ['your browser', x.map((_, i) => (i === at ? 1 - received / n : null)), '#ffffff', 'halo']
+  ].map(([name, y, color, shape]) => ({ name, x, raw: y.map(v => (v == null ? NaN : v)), y: y.map(v => (v > 0 ? v : NaN)), color, shape, scatter: !!shape })) });
+  $('xt-tb').innerHTML = '<table><thead><tr><th>Tool</th><th>Decoder</th><th>Received</th><th>Same as here</th><th>Same bits</th></tr></thead><tbody>' +
+    `<tr><td>Your browser</td><td>${kind}</td><td>${received}</td><td></td><td></td></tr>` +
+    tools.map(t => `<tr><td>${t.name}</td><td>${t.decoder}</td><td>${t.received}</td><td>${t.same}</td><td>${t.equal ? 'yes' : 'no'}</td></tr>`).join('') + '</tbody></table>' +
+    `<p>Numbers are blocks out of ${n}. The last column compares a fingerprint (SHA-256) of the first four coded blocks, here ${r.sha.slice(0, 8)}…</p><p>Published run of ${d.date}: ` +
+    ['propagon', 'sionna', 'matlab', 'neoradium'].map(t => d.tools[t].name + ' ' + d.tools[t].version).join(', ') + '.</p>';
 });

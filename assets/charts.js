@@ -25,6 +25,17 @@ function tableView(host, cols, rows) {
   d.appendChild(t); host.appendChild(d);
 }
 
+// Marks of scatter series with a shape: ring, halo (around other marks), square or triangle. Returns [tag, attributes].
+function mark(shape, x, y, c) {
+  if (shape === 'halo') return ['circle', { cx: x, cy: y, r: 12, fill: 'none', stroke: c, 'stroke-width': 2 }];
+  if (shape === 'ring') return ['circle', { cx: x, cy: y, r: 7, fill: '#0a0c0f', stroke: c, 'stroke-width': 2 }];
+  if (shape === 'square') return ['rect', { x: x - 3.5, y: y - 3.5, width: 7, height: 7, fill: c }];
+  return ['path', { d: `M${x} ${y - 7.5}L${x + 7} ${y + 5}H${x - 7}Z`, fill: c, stroke: '#0a0c0f', 'stroke-width': 1.5 }];
+}
+const swatch = (s, c) => { const [t, a] = mark(s.shape, 9, 9, c); if (s.shape === 'halo') a.r = 8; return `<svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle;margin-right:5px" aria-hidden="true"><${t} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}/></svg>`; };
+
+// A series may bring "raw", the values for the tooltip and the table where "y" has gaps, and a scatter
+// series a "shape" (ring, halo, square, triangle). refs: [{y, name}] draws dashed reference lines.
 function lineChart(host, o) {
   host.innerHTML = '';
   const W = 640, H = 340, m = { l: 58, r: 96, t: 16, b: 46 };
@@ -47,6 +58,8 @@ function lineChart(host, o) {
   el('text', { x: 14, y: (m.t + H - m.b) / 2, transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})`, 'text-anchor': 'middle', class: 'lab' }, g).textContent = o.yLabel || '';
   areas.forEach(a => el('polygon', { points: a.x.map((x, j) => `${X(Math.max(x0, Math.min(x1, x))).toFixed(1)},${Y(Math.max(y0, Math.min(y1, a.y[j]))).toFixed(1)}`).join(' '),
     fill: a.color || '#9aa3ae', 'fill-opacity': a.opacity || 0.22, stroke: 'none' }, svg));
+  (o.refs || []).forEach(q => { el('line', { x1: m.l, x2: W - m.r, y1: Y(q.y), y2: Y(q.y), stroke: '#9aa3ae', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, svg);
+    el('text', { x: W - m.r + 8, y: Y(q.y) + 4, class: 'lab' }, svg).textContent = q.name; });
   const ends = [];
   o.series.forEach((s, i) => {
     const c = s.color || PG_COLORS[i % PG_COLORS.length];
@@ -54,7 +67,8 @@ function lineChart(host, o) {
     s.x.forEach((x, j) => { if (isFinite(s.y[j])) runs[runs.length - 1].push(`${X(x).toFixed(1)},${Y(Math.max(y0, Math.min(y1, s.y[j]))).toFixed(1)}`); else if (runs[runs.length - 1].length) runs.push([]); });
     if (s.stems) s.x.forEach((x, j) => el('line', { x1: X(x), x2: X(x), y1: H - m.b, y2: Y(Math.max(y0, s.y[j])), stroke: c, 'stroke-width': 2 }, svg));
     else if (!s.scatter) runs.filter(r => r.length).forEach(r => el('polyline', { points: r.join(' '), fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-dasharray': s.dash ? '6 4' : '', 'stroke-linejoin': 'round' }, svg));
-    if (s.markers || s.stems || s.scatter) s.x.forEach((x, j) => { if (isFinite(s.y[j]) && s.y[j] >= y0) el('circle', { cx: X(x), cy: Y(Math.min(y1, s.y[j])), r: s.scatter ? 2.5 : 4, fill: c, 'fill-opacity': s.scatter ? 0.7 : 1, stroke: s.scatter ? 'none' : '#0a0c0f', 'stroke-width': 2 }, svg); });
+    if (s.shape) s.x.forEach((x, j) => { if (isFinite(s.y[j]) && s.y[j] >= y0) { const [t, a] = mark(s.shape, X(x), Y(Math.min(y1, s.y[j])), c); el(t, a, svg); } });
+    else if (s.markers || s.stems || s.scatter) s.x.forEach((x, j) => { if (isFinite(s.y[j]) && s.y[j] >= y0) el('circle', { cx: X(x), cy: Y(Math.min(y1, s.y[j])), r: s.scatter ? 2.5 : 4, fill: c, 'fill-opacity': s.scatter ? 0.7 : 1, stroke: s.scatter ? 'none' : '#0a0c0f', 'stroke-width': 2 }, svg); });
     let j = s.x.length - 1; while (j > 0 && !isFinite(s.y[j])) j--; if (isFinite(s.y[j])) ends.push({ y: Y(Math.max(y0, Math.min(y1, s.y[j]))), name: s.name, c });
   });
   if (o.directLabels !== false && o.series.length > 1 && o.series.length <= 4) {  // direct labels at line ends, de-overlapped (directLabels: false = legend only)
@@ -63,7 +77,7 @@ function lineChart(host, o) {
   }
   if (o.series.length + areas.length > 1) {
     const lg = document.createElement('div'); lg.className = 'legend';
-    lg.innerHTML = o.series.map((s, i) => s.hideLegend ? '' : `<span><i style="background:${s.color || PG_COLORS[i]};${s.dash ? 'background:repeating-linear-gradient(90deg,' + (s.color || PG_COLORS[i]) + ' 0 6px,transparent 6px 10px)' : ''}"></i>${s.name}</span>`).join('')
+    lg.innerHTML = o.series.map((s, i) => s.hideLegend ? '' : s.shape ? `<span>${swatch(s, s.color || PG_COLORS[i])}${s.name}</span>` : `<span><i style="background:${s.color || PG_COLORS[i]};${s.dash ? 'background:repeating-linear-gradient(90deg,' + (s.color || PG_COLORS[i]) + ' 0 6px,transparent 6px 10px)' : ''}"></i>${s.name}</span>`).join('')
       + areas.filter(a => a.name !== '').map(a => `<span><i style="background:${a.color || '#9aa3ae'};opacity:0.5;height:10px"></i>${a.name || ''}</span>`).join('');
     host.insertBefore(lg, svg);
   }
@@ -77,7 +91,7 @@ function lineChart(host, o) {
     const xv = s0.x[best]; cross.setAttribute('x1', X(xv)); cross.setAttribute('x2', X(xv)); cross.setAttribute('visibility', 'visible');
     tip.innerHTML = `<b>${o.xLabel ? o.xLabel.split(' (')[0] : 'x'}: ${fmt(xv)}</b>` + o.series.map((s, i) => {
       let k = 0, kd = 1e9; s.x.forEach((x, j) => { const d = Math.abs(x - xv); if (d < kd) { kd = d; k = j; } });
-      return `<div><i style="background:${s.color || PG_COLORS[i]}"></i>${s.name}: ${fmt(s.y[k])}${o.unit ? ' ' + o.unit : ''}</div>`;
+      return `<div>${s.shape ? swatch(s, s.color || PG_COLORS[i]) : `<i style="background:${s.color || PG_COLORS[i]}"></i>`}${s.name}: ${fmt((s.raw || s.y)[k])}${o.unit ? ' ' + o.unit : ''}</div>`;
     }).join('');
     tip.style.display = 'block'; const hx = (ev.clientX - host.getBoundingClientRect().left);
     tip.style.left = Math.min(hx + 14, host.clientWidth - 190) + 'px'; tip.style.top = '40px';
@@ -85,7 +99,7 @@ function lineChart(host, o) {
   hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; });
   const cols = [o.xLabel || 'x', ...o.series.map(s => s.name)];
   const s0 = o.series[0], every = Math.max(1, Math.floor(s0.x.length / 40));
-  const at = (s, x, j) => { const k = s === s0 || s.x === s0.x ? j : s.x.indexOf(x); return k >= 0 && isFinite(s.y[k]) ? s.y[k] : null; };   // same x only
+  const at = (s, x, j) => { const k = s === s0 || s.x === s0.x ? j : s.x.indexOf(x); const v = (s.raw || s.y)[k]; return k >= 0 && isFinite(v) ? v : null; };   // same x only
   tableView(host, cols, s0.x.map((x, j) => [x, j]).filter(([, j]) => j % every === 0).map(([x, j]) => [x, ...o.series.map(s => at(s, x, j))]));
 }
 
@@ -141,6 +155,34 @@ function heatmap(host, o) {
   const every = Math.max(1, Math.floor(o.y.length / 20));
   tableView(host, [o.yLabel + ' \\ ' + o.xLabel, ...o.x.filter((_, j) => j % 8 === 0).map(fmt)],
     o.y.map((y, r) => [y, ...o.z[r].filter((_, j) => j % 8 === 0)]).filter((_, r) => r % every === 0));
+}
+
+// Tiles of a few kinds: one row per user, one column per block, say. o.z holds the kind of every tile (null:
+// left out), o.kinds [{name, color, mark: 'dot' | 'ring'}], o.split {after, names} parts the rows in two groups,
+// o.tip(row, column) gives the tooltip and o.table {cols, rows} the data table.
+const tileMark = (k, x, y, a) => !k.mark ? '' : `<circle cx="${x + a / 2}" cy="${y + a / 2}" r="${a / 4.5}" ${k.mark === 'dot' ? 'fill="#0a0c0f"' : 'fill="none" stroke="#0a0c0f" stroke-width="2"'}/>`;
+const tileLegend = kinds => kinds.map(k => `<span><svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:7px" aria-hidden="true"><rect width="14" height="14" rx="2" fill="${k.color}"/>${tileMark(k, 0, 0, 14)}</svg>${k.name}</span>`).join('');
+function tileMap(host, o) {
+  host.innerHTML = ''; host.style.position = 'relative';
+  const A = 16, P = 19, m = { l: 48, t: 4, b: 42 }, nr = o.z.length, nc = o.z[0].length, cut = o.split ? o.split.after : nr, gap = o.split ? 12 : 0;
+  const X = c => m.l + c * P, Y = r => m.t + r * P + (r >= cut ? gap : 0), W = m.l + nc * P + 4, H = Y(nr - 1) + P + m.b;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': o.title || '' }, host);
+  const text = (x, y, t, cls, turn, anchor) => el('text', { x, y, class: cls, 'text-anchor': anchor || 'middle', ...(turn ? { transform: `rotate(-90 ${x} ${y})` } : {}) }, svg).textContent = t;
+  o.z.forEach((row, r) => row.forEach((v, c) => { const k = v == null ? null : o.kinds[v], g = el('g', {}, svg);
+    g.innerHTML = k ? `<rect x="${X(c)}" y="${Y(r)}" width="${A}" height="${A}" rx="2" fill="${k.color}"/>${tileMark(k, X(c), Y(r), A)}`
+      : `<rect x="${X(c) + 0.5}" y="${Y(r) + 0.5}" width="${A - 1}" height="${A - 1}" rx="2" fill="none" stroke="#ffffff26"/>`; }));
+  const marked = n => [...new Set([1, ...Array.from({ length: n }, (_, i) => i + 1).filter(i => i % (n > 12 ? 5 : 4) === 0), n])];
+  marked(nr).forEach(i => text(m.l - 7, Y(i - 1) + 12, i, 'tick', false, 'end'));
+  marked(nc).forEach(i => text(X(i - 1) + A / 2, H - m.b + 13, i, 'tick'));
+  text(m.l + nc * P / 2, H - 6, o.colLabel, 'lab');
+  if (o.split) { text(13, (Y(0) + Y(cut - 1) + P) / 2, o.split.names[0], 'lab', true); text(13, (Y(cut) + Y(nr - 1) + P) / 2, o.split.names[1], 'lab', true); }
+  const tip = document.createElement('div'); tip.className = 'tip'; host.appendChild(tip);
+  svg.addEventListener('mousemove', ev => { const b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) * W / b.width, y = (ev.clientY - b.top) * H / b.height;
+    const c = Math.floor((x - m.l) / P), r = o.z.findIndex((_, i) => y >= Y(i) && y < Y(i) + P);
+    if (c < 0 || c >= nc || r < 0) { tip.style.display = 'none'; return; }
+    tip.innerHTML = o.tip(r, c); tip.style.display = 'block'; tip.style.left = Math.max(0, Math.min(ev.clientX - b.left + 14, b.width - 170)) + 'px'; tip.style.top = (ev.clientY - b.top + 14) + 'px'; });
+  svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  tableView(host, o.table.cols, o.table.rows);
 }
 
 // Extruded-building 3D view on a canvas: drag to rotate, wheel to zoom.
@@ -237,5 +279,5 @@ function scene3d(host, o) {
   draw();
 }
 
-window.PGCharts = { lineChart, heatmap, scene3d, PG_COLORS };
+window.PGCharts = { lineChart, heatmap, tileMap, tileLegend, scene3d, PG_COLORS };
 })();

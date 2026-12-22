@@ -221,6 +221,7 @@ def sch_decode(llr, A: int, R, Qm: int, n_layers: int = 1, rv: int = 0, tbs_lbrm
 
     Pass the ``buffer`` of an earlier :class:`SCHResult` of the same transport block (other or
     same ``rv``) to combine the transmissions (HARQ incremental redundancy / chase combining).
+    Extra keywords go to :func:`ldpc_decode` (``schedule``, ``alpha``, ``beta``, ``early_stop``).
     """
     y = np.asarray(llr, dtype=np.float64)
     lead, G = y.shape[:-1], y.shape[-1]
