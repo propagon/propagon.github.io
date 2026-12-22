@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Direct links between devices · Propagon docs</title>
+<meta name="description" content="Phones that talk to each other without a base station, over the sidelink: how they connect, how far it reaches, and apps from phone to phone (4.5). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Direct links</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-dual/">Two base stations</a>
+<a href="../stack-sidelink/" aria-current="page">Direct links</a>
+<a href="../stack-v2x/">Cars</a>
+<a href="../stack-edge/">Edge servers</a>
+<a href="../stack-offload/">Shared tasks</a>
+<a href="../stack-emulation/">Real programs, live</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Direct links between devices</h1> <span class="added">Added in v4.5</span>
+<p class="lead-s">Two phones can talk to each other without a base station, over the sidelink of 5G. They find free moments on the channel by listening, open a connection with messages of the standard, and run every app over it: downloads, calls, games, or the internet of the other phone.</p>
+<h2 id="example">Example</h2>
+<p>A file from phone to phone, 40 m apart, in 20 MHz at 5.9 GHz:</p>
+<pre><code>from propagon.stack import (DeviceChannel, Download, Ping, Sidelink,
+                            write_rrc_pcap)
+
+r = Sidelink(DeviceChannel([0, 40]),   # positions in metres
+             apps=[Download(size=5e6, user=0, peer=1),
+                   Ping(user=0, peer=1)]).run(3.0)
+
+r.apps["download"].goodput() / 1e6     # Mbit/s
+r.links[0].setup                       # s until they were connected
+r.links[0].signals                     # what they said to each other
+write_rrc_pcap("pc5.pcap", r)          # the same, for Wireshark</code></pre>
+<p>An app with a <code>peer</code> runs between two devices: the peer takes the place of the server. With <code>internet=Internet(500)</code> the peer shares its connection, and the app reaches servers 500 km behind it. All <a href="../stack-internet/">applications</a> work this way. In the <a href="../../stack/#direct-demo">demo</a> you choose the distance and put a wall between the phones.</p>
+<p>Devices that send short messages to many others, such as cars, need no connection. They have <a href="../stack-v2x/">a page of their own</a>.</p>
+<h2 id="connection">How two phones connect</h2>
+<ol>
+<li>The first phone sends an RRC message with the bearers that it wants to use. It finds a free moment for it by listening, like every device on the channel.</li>
+<li>The other one sets them up and answers. After 17 ms data can go.</li>
+<li>Every block is confirmed on the feedback channel and repeated until it has arrived.</li>
+<li>The sender asks now and then for the quality of the channel, and the modulation follows the answer.</li>
+<li>After 32 missing answers in a row the connection counts as lost. The phones set up a new one with new identities, and TCP goes on where it was.</li>
+</ol>
+<p>A device cannot listen while it sends, and 3GPP leaves to it how it divides its time. Propagon's rules:</p>
+<ul>
+<li>It leaves out the slots in which its partner has announced a transmission.</li>
+<li>It sends in at most three quarters of the slots, less when its partner sends much as well.</li>
+<li>With much to send it reserves slots that repeat every few milliseconds, so the partner knows when to answer.</li>
+<li>When both have chosen the same slots, neither hears the other. Who gets no answer there looks for other slots, in half of the cases, so that not both of them leave.</li>
+</ul>
+<p><code>PeerConfig</code> has the settings: transmissions of a block, answers that may be missing, the time until a lost connection is set up again.</p>
+<h2 id="distance">How far does it reach?</h2>
+<p>At 5.9 GHz with 23 dBm and nothing in between:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Distance</th><th>40 m</th><th>500 m</th><th>1,000 m</th><th>1,500 m</th><th>2,000 m</th><th>3,000 m</th><th>4,500 m</th><th>6,000 m</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">Download, Mbit/s</span></td><td><span style="white-space:nowrap">30.9</span></td><td><span style="white-space:nowrap">30.9</span></td><td><span style="white-space:nowrap">24.7</span></td><td><span style="white-space:nowrap">19.8</span></td><td><span style="white-space:nowrap">16.7</span></td><td><span style="white-space:nowrap">11.9</span></td><td><span style="white-space:nowrap">7.4</span></td><td><span style="white-space:nowrap">5.1</span></td></tr>
+  <tr><td><span style="white-space:nowrap">Ping next to it, ms</span></td><td><span style="white-space:nowrap">8.4</span></td><td><span style="white-space:nowrap">8.4</span></td><td><span style="white-space:nowrap">7.4</span></td><td><span style="white-space:nowrap">9.2</span></td><td><span style="white-space:nowrap">9.7</span></td><td><span style="white-space:nowrap">6.7</span></td><td><span style="white-space:nowrap">7.4</span></td><td><span style="white-space:nowrap">10.2</span></td></tr>
+</tbody></table></div>
+<p>Both directions at once carry 19.4 and 18.5 Mbit/s. In a city, buildings and people end the link long before: <code>DeviceChannel(loss=...)</code> takes your own path loss, <code>shadow_db</code> and <code>k_db</code> add shadowing and a line of sight, and <code>velocity</code> moves the devices.</p>
+<h2 id="wall">When something comes between them</h2>
+<p><code>DeviceChannel.block(0, 1, start, stop, loss_db)</code> puts something between two devices for a while. With a wall for one second during a download, the sender notices after 24 ms that no answers come, and the link counts as lost. A second later it tries again, the connection stands after 14 ms, and the download is back at 31 Mbit/s within 0.2 s.</p>
+<h2 id="apps">Apps over a direct link</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th></th><th>Between the phones</th><th>Internet of the other phone, 500 km</th></tr></thead><tbody>
+  <tr><td>Web page</td><td><span style="white-space:nowrap">190 ms</span></td><td><span style="white-space:nowrap">263 ms</span></td></tr>
+  <tr><td>Ping</td><td><span style="white-space:nowrap">7.4 ms</span></td><td><span style="white-space:nowrap">24.9 ms</span></td></tr>
+  <tr><td>Call, score from 1 to 5</td><td><span style="white-space:nowrap">4.3</span></td><td><span style="white-space:nowrap">4.3</span></td></tr>
+  <tr><td>Game in the cloud, score from 1 to 5</td><td><span style="white-space:nowrap">4.13</span></td><td><span style="white-space:nowrap">3.88</span></td></tr>
+  <tr><td>Video, until it starts</td><td><span style="white-space:nowrap">0.33 s</span></td><td><span style="white-space:nowrap">0.56 s</span></td></tr>
+  <tr><td>Video, mean quality</td><td><span style="white-space:nowrap">10.5 Mbit/s</span></td><td><span style="white-space:nowrap">9.2 Mbit/s</span></td></tr>
+</tbody></table></div>
+<p>The <a href="../stack-quality/">scores</a> are those of ITU-T.</p>
+<h2 id="parts">What it contains</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Part</th><th>Document</th><th>What it does here</th></tr></thead><tbody>
+  <tr><td>Two devices with a connection: <code>PeerConfig</code>, <code>PeerLink</code></td><td>TS 38.331, TS 38.321, TS 38.322, TS 38.323, TS 37.324</td><td>Set-up messages, bearers, HARQ, channel reports, loss of the link and a new one</td></tr>
+  <tr><td>Control information and feedback: <code>ResourcePool</code>, <code>Sci1</code>, <code>Sci2</code></td><td>TS 38.212, TS 38.213</td><td>Both stages of the control information bit by bit, the feedback channel</td></tr>
+  <tr><td>Who sends when: <code>Sidelink</code></td><td>TS 38.214, TS 38.321</td><td>Sensing, choice of resources, reservations, re-evaluation, pre-emption, congestion control</td></tr>
+  <tr><td>The radio: <code>SidelinkRadio</code>, <code>DeviceChannel</code>, <a href="../stack-v2x/"><code>HighwayChannel</code></a></td><td>TR 37.885, TS 38.101-1</td><td>Devices at any places, fading, interference, leakage into other sub-channels</td></tr>
+  <tr><td>Services: <code>pqi</code></td><td>TS 23.287</td><td>Priority, delay budget and error rate of the PC5 QoS identifiers</td></tr>
+</tbody></table></div>
+<p><code>ResourcePool</code> describes the carrier: sub-channels, reference signals, thresholds, periods that may be reserved, how often there is a feedback channel. A pool for downloads needs feedback in every slot. It costs 3 of 12 symbols, but with feedback in every second slot the same download gets 23 Mbit/s instead of 31, and 20 in every fourth, because the phones have to wait for their answers.</p>
+<h2 id="checks">Checks</h2>
+<ul>
+<li>The largest blocks reach 96 to 98 % of the highest rate that TS 38.306 allows.</li>
+<li><a href="../stack-checks/#links">Wireshark</a> reads 2,000 random set-up messages with 53,948 values and the IP packets of a run with 73,619 values without a difference. It does not know the MAC and PDCP formats of direct links; tests compare them with the specification byte by byte.</li>
+<li>What leaks into other sub-channels just meets the limits of TS 38.101-1.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Not included: the search for other devices, the signalling protocol above RRC and its keys (TS 24.587, TS 33.536), synchronization signals, power control, relays, resources that a base station hands out (Mode 1).</li>
+<li>Synchronization, gain control and channel estimation are ideal. Interference between subcarriers from Doppler shifts is left out.</li>
+<li>A block is lost with the probability that information theory gives for its length, 1 dB away from the bound. No decoder runs.</li>
+<li>3GPP leaves thresholds and pool settings to operators, and some choices to the device. The defaults are Propagon's.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#direct-demo">From phone to phone</a>, <a href="../../stack/#cars-demo">Cars that warn each other</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/68_direct_links.py"><code>examples/68_direct_links.py</code></a>, steps 3 to 5, and its <a href="../tutorials/v4-5/">tutorial</a></li>
+<li>API reference: <a href="../api/propagon.stack.peer/"><code>propagon.stack.peer</code></a>, <a href="../api/propagon.stack.sidelink/"><code>propagon.stack.sidelink</code></a>, <a href="../api/propagon.stack.pc5/"><code>propagon.stack.pc5</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-sidelink.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-dual/"><span>Previous</span>Two base stations</a><a class="next" href="../stack-v2x/"><span>Next</span>Cars</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#connection">How two phones connect</a><a href="#distance">How far does it reach?</a><a href="#wall">When something comes between them</a><a href="#apps">Apps over a direct link</a><a href="#parts">What it contains</a><a href="#checks">Checks</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

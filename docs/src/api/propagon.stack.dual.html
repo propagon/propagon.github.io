@@ -44,16 +44,18 @@
 )</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L83">source</a></p>
 <p>The link between the two base stations and the rules of the flow over it, which 3GPP leaves to the network.</p>
-<p><code>delay</code>: one way (s); <code>rate</code> (bit/s), <code>jitter</code> and <code>loss</code>: as for <a href="{{docs}}api/propagon.stack.internet/#Wire"><code>propagon.stack.Wire</code></a>. The secondary node reports at most every <code>report</code> seconds. It asks for <code>first</code> bytes at the start and then for as much as its radio takes until the next data can arrive (<code>loop</code>), which is <code>hold</code> seconds longer than it has to be; for twice as much when its queue ran empty although there was more; and for <code>most</code> bytes at most. When no transport block to or from a phone got through for <code>outage</code> seconds although some were sent, the secondary node reports a radio link outage, so that the first way sends what is stuck there. It then looks every 10 ms whether the phone hears it again. <code>capture</code>: keep all packets for <a href="#write_xn_pcap"><code>write_xn_pcap</code></a>.</p>
+<p><code>delay</code>: one way (s); <code>rate</code> (bit/s), <code>jitter</code> and <code>loss</code>: as for <a href="{{docs}}api/propagon.stack.internet/#Wire"><code>propagon.stack.Wire</code></a>. The secondary node reports at most every <code>report</code> seconds. It asks for <code>first</code> bytes at the start and then for as much as its radio takes until the next data can arrive (<code>loop</code>), which is <code>hold</code> seconds longer than it has to be; for twice as much when its queue ran empty although there was more; and for <code>most</code> bytes at most. When no transport block to or from a phone got through for <code>outage</code> seconds although some were sent, the secondary node reports a radio link outage, so that the first way sends what is stuck there. It then looks every 10 ms whether the phone hears it again. A radio link can also be so weak that a block gets through only now and then: when a PDU still waits at the secondary node after <code>limit</code>, it goes the first way, with all before it that the phone has not confirmed. The secondary node keeps its copies, and nothing new goes there until it has sent them. <code>capture</code>: keep all packets for <a href="#write_xn_pcap"><code>write_xn_pcap</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="XnLink.loop"><span class="k">property</span>loop</h3>
 <p>Time from one report until the data that follow it are sent (s).</p>
+<h3 class="api-m" id="XnLink.limit"><span class="k">property</span>limit</h3>
+<p>How long a PDU may be on its way to the radio of the secondary node (s), twice as long as it takes when all is well.</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="Splitter" class="api-h"><span class="k">class</span>Splitter</h2>
 <div class="api-sig"><b>Splitter</b>(pdcp: PdcpEntity, path: BearerPath)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L193">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L204">source</a></p>
 <p>The transmitting side of a bearer with two ways (TS 38.323 Clauses 5.2.1, 5.5, 5.6 and 5.11): one PDCP entity, from which the RLC entities of both ways take PDUs through <code>ports</code>. <code>rlc</code>: the two RLC entities, or None. <code>duplicate</code>: packets go both ways; <code>open</code>: the ways that work. <code>stats</code>: PDUs and bytes given to every way.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Splitter.main"><span class="k">property</span>main</h3>
@@ -76,6 +78,9 @@
 <h3 class="api-m" id="Splitter.close">close</h3>
 <div class="api-sig"><b>close</b>(way: int, recover: bool = True)</div>
 <p>The radio link of one way has failed or ends. PDUs whose delivery it has not confirmed go the other way, at once or only with <code>recover</code>.</p>
+<h3 class="api-m" id="Splitter.rescue">rescue</h3>
+<div class="api-sig"><b>rescue</b>(count: int) -&gt; bool</div>
+<p>A PDU is stuck on the second way: a copy goes the first one, if that is open.</p>
 <h3 class="api-m" id="Splitter.recover">recover</h3>
 <div class="api-sig"><b>recover</b>(way: int)</div>
 <p>PDCP data recovery (Clause 5.5): send again what was given to one way and is not confirmed.</p>
@@ -96,7 +101,7 @@
     xn: XnLink = XnLink(),
     actions: list = list()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L753">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L808">source</a></p>
 <p>Phones that are connected to two base stations.</p>
 <p><code>master</code> and <code>secondary</code>: the two radios, each a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or a <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a>, of the same length with the same number of users; the traffic, the apps and everything else that is above PDCP belong to the first. <code>path</code>: the <a href="#BearerPath"><code>BearerPath</code></a> of the bearers, one for all or by 5QI (bearers without one use only the master node); <code>xn</code>: <a href="#XnLink"><code>XnLink</code></a>, the link between the two; <code>actions</code>: (time in s, function) pairs, every function is called at its time with this object, for example to call <code>duplicate</code> or <code>outage</code>.</p>
 <p>The phones are connected to the master node from the start and stay there (<code>control=None</code>). Without <code>control</code> they also have the second base station all the time. With a <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a> there, the network adds one of its cells when a phone reports it (event A4), changes it (A3) and releases it (A2, or when the radio link fails), with RRC messages on SRB1 of the master node; see <a href="{{docs}}api/propagon.stack.scg/"><code>propagon.stack.scg</code></a>. Bearers with the mode <code>"secondary"</code> then use the master node as long as there is no other.</p>
@@ -139,7 +144,7 @@
     own: StackResult | None = None,
     second: StackResult | None = None
 )</div>
-<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L1079">source</a></p>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L1135">source</a></p>
 <p>What phones with two base stations did: a <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a> of the apps and the traffic, with <code>use</code> for the master node. <code>pair</code>: the <a href="#DualConnectivity"><code>DualConnectivity</code></a>; <code>own</code> and <code>second</code>: what the radios of the master and of the secondary node would return alone, each a <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveResult"><code>propagon.stack.DriveResult</code></a>. The messages and moves of a controlled second base station are those of <code>second</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="DualResult.ways">ways</h3>
@@ -156,7 +161,7 @@
 <div class="api-obj">
 <h2 id="write_xn_pcap" class="api-h"><span class="k">def</span>write_xn_pcap</h2>
 <div class="api-sig"><b>write_xn_pcap</b>(path, result: DualResult) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L1125">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L1181">source</a></p>
 <p>Write the packets between the two base stations to a pcap file, for a run with <code>XnLink(capture=True)</code>. Wireshark decodes the tunnels and the frames in them. Returns the number of packets.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (d59caf1) by <code>tools/build_api.py</code>.</p>

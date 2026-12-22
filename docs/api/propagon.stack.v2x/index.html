@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">v2x</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -348,6 +348,21 @@
 <a href="../../api/propagon.stack.quality/">quality</a>
 <a href="../../api/propagon.stack.ip/">ip</a>
 <a href="../../api/propagon.stack.payloads/">payloads</a>
+<span class="dtopic">Two base stations at once</span>
+<a href="../../api/propagon.stack.dual/">dual</a>
+<a href="../../api/propagon.stack.scg/">scg</a>
+<a href="../../api/propagon.stack.nru/">nru</a>
+<span class="dtopic">Direct links between devices</span>
+<a href="../../api/propagon.stack.sidelink/">sidelink</a>
+<a href="../../api/propagon.stack.peer/">peer</a>
+<a href="../../api/propagon.stack.mode2/">mode2</a>
+<a href="../../api/propagon.stack.v2x/" aria-current="page">v2x</a>
+<a href="../../api/propagon.stack.pc5/">pc5</a>
+<span class="dtopic">Servers at the edge</span>
+<a href="../../api/propagon.stack.edge/">edge</a>
+<a href="../../api/propagon.stack.offload/">offload</a>
+<a href="../../api/propagon.stack.compute/">compute</a>
+<a href="../../api/propagon.stack.nas/">nas</a>
 <span class="dtopic">Real programs, live</span>
 <a href="../../api/propagon.stack.emulate/">emulate</a>
 <a href="../../api/propagon.stack.tunnel/">tunnel</a>
@@ -360,19 +375,6 @@
 <a href="../../api/propagon.stack.asn1c/">asn1c</a>
 <a href="../../api/propagon.stack.tables/">tables</a>
 <a href="../../api/propagon.stack.pcap/">pcap</a>
-<span class="dtopic">More modules</span>
-<a href="../../api/propagon.stack.compute/">compute</a>
-<a href="../../api/propagon.stack.dual/">dual</a>
-<a href="../../api/propagon.stack.edge/">edge</a>
-<a href="../../api/propagon.stack.mode2/">mode2</a>
-<a href="../../api/propagon.stack.nas/">nas</a>
-<a href="../../api/propagon.stack.nru/">nru</a>
-<a href="../../api/propagon.stack.offload/">offload</a>
-<a href="../../api/propagon.stack.pc5/">pc5</a>
-<a href="../../api/propagon.stack.peer/">peer</a>
-<a href="../../api/propagon.stack.scg/">scg</a>
-<a href="../../api/propagon.stack.sidelink/">sidelink</a>
-<a href="../../api/propagon.stack.v2x/" aria-current="page">v2x</a>
 </details>
 <details class="dgroup dfold"><summary><span><code>propagon.oran</code></span><i>11</i></summary>
 <a href="../../api/propagon.oran/">propagon.oran</a>
@@ -391,16 +393,19 @@
 </details>
 </aside>
 <article class="doc">
-<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>More modules</p>
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Direct links between devices</p>
 <h1 class="mod">propagon.stack.v2x</h1>
 <p class="crumb-mod"><code>from propagon.stack import v2x</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py">propagon/stack/v2x.py</a></p>
 <p>The radio of direct links between devices: how well they hear each other, and what a receiver gets out of a slot in which several of them send.</p>
 <ul><li><a href="#DeviceChannel"><code>DeviceChannel</code></a>: links between devices at any places; <a href="#HighwayChannel"><code>HighwayChannel</code></a>: cars on the highway of TR 37.885 V15.3.0, with its lines of sight, blockage by other cars, shadowing and fading;</li><li><a href="#SidelinkRadio"><code>SidelinkRadio</code></a>: power, antennas and receiver of the devices;</li><li><a href="#emission_levels"><code>emission_levels</code></a>: how much of a transmission leaks into the resource blocks next to it, when a device just meets the limits of TS 38.101-1 V20.1.0 Clause 6.4E.2.4;</li><li><a href="#Air"><code>Air</code></a>: all transmissions of a slot at all devices, with fading over time, frequency and antennas, interference and leakage;</li><li><a href="#control_error"><code>control_error</code></a> and <a href="#block_error"><code>block_error</code></a>: from there to the error probability of the control information (polar code) and of a transport block after several attempts (LDPC code), with the normal approximation of Polyanskiy, Poor and Verdu (IEEE Trans. Inf. Theory 56(5), 2010).</li></ul>
 <p>Ideal are the synchronization in time and frequency, the gain control and the channel estimation. Interference between subcarriers from Doppler shifts is left out.</p>
+<h2 id="names">Names in <code>propagon.stack.v2x</code></h2>
+<p>Imported here from the submodules, so <code>propagon.stack.v2x.Highway</code> works; each links to its documentation.</p>
+<table class="api-list"><tbody><tr><td><a href="../../api/propagon.system.sidelink/#Highway"><code>Highway</code></a></td><td>TR 37.885 Annex A highway: lanes per direction of lane_width, length with wrap-around; vehicles of vehicle_length at speed_kmh with antennas at antenna_height (option A: type 2).</td></tr></tbody></table>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#DeviceChannel"><code>DeviceChannel</code></a></td><td>class · Links between n devices.</td></tr>
-<tr><td><a href="#HighwayChannel"><code>HighwayChannel</code></a></td><td>class · Cars on the highway of TR 37.885 V15.3.0: highway (Highway), whose ends are joined; cars: what drop_vehicles returns, None draws them.</td></tr>
+<tr><td><a href="#HighwayChannel"><code>HighwayChannel</code></a></td><td>class · Cars on the highway of TR 37.885 V15.3.0: highway (Highway, also propagon.stack.Highway: its length, lanes and speed), whose ends are joined; cars: what drop_vehicles returns, None draws them.</td></tr>
 <tr><td><a href="#SidelinkRadio"><code>SidelinkRadio</code></a></td><td>class · The radio of a device: transmit power power_dbm, antenna gain gain_dbi at both ends, noise_figure_db; antennas: (columns half a wavelength apart, across the direction of travel; polarizations): a sender splits its power …</td></tr>
 <tr><td><a href="#Reception"><code>Reception</code></a></td><td>class · The transmissions of a slot at every device. sinr and snr: [transmission, device, sub-channel], after the antennas have been combined, with and without interference (0 outside the own sub-channels); rsrp_dbm: …</td></tr>
 <tr><td><a href="#Air"><code>Air</code></a></td><td>class · The radio channel of all devices, slot by slot.</td></tr>
@@ -446,7 +451,7 @@
     seed=0
 )</div>
 <p class="api-bases">Bases: <a href="#DeviceChannel"><code>DeviceChannel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L137">source</a></p>
-<p>Cars on the highway of TR 37.885 V15.3.0: <code>highway</code> (<code>propagon.system.Highway</code>), whose ends are joined; <code>cars</code>: what <code>propagon.system.drop_vehicles</code> returns, None draws them.</p>
+<p>Cars on the highway of TR 37.885 V15.3.0: <code>highway</code> (<a href="../../api/propagon.system.sidelink/#Highway"><code>propagon.system.sidelink.Highway</code></a>, also <code>propagon.stack.Highway</code>: its length, lanes and speed), whose ends are joined; <code>cars</code>: what <a href="../../api/propagon.system.sidelink/#drop_vehicles"><code>propagon.system.sidelink.drop_vehicles</code></a> returns, None draws them.</p>
 <p>A link has a line of sight with the probability of Table 6.2-1, or other cars block it (state NLOSv) and it loses max{0, N(5 + max(0, 15 log10 d - 41), 4)} dB more (cars and antennas of the same height); every link keeps its random numbers while the distance changes. Path loss 32.4 + 20 log10 d + 20 log10 fc, shadowing 3 dB, Rice factor and delay spread by Table 6.2.3-1. Positions change every 100 ms.</p>
 </div>
 <div class="api-obj">
@@ -460,7 +465,7 @@
     emissions: float | None = 0.0,
     loss_db: tuple = (0.3, 1.0)
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L186">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L187">source</a></p>
 <p>The radio of a device: transmit power <code>power_dbm</code>, antenna gain <code>gain_dbi</code> at both ends, <code>noise_figure_db</code>; <code>antennas</code>: (columns half a wavelength apart, across the direction of travel; polarizations): a sender splits its power between two polarizations, and a receiver has columns times polarizations antennas. <code>receiver</code>: <code>"irc"</code> weighs its antennas so that interference cancels as far as possible (MMSE-IRC), <code>"mrc"</code> as if the interference were noise. <code>emissions</code>: None sends nothing outside the own resource blocks, a number stays that many dB below the limits. <code>loss_db</code>: distance of the decoders from the bound, for control information and data.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SidelinkRadio.branches"><span class="k">property</span>branches</h3>
@@ -470,7 +475,7 @@
 <div class="api-obj">
 <h2 id="Reception" class="api-h"><span class="k">class</span>Reception</h2>
 <div class="api-sig"><b>Reception</b>(sinr: np.ndarray, snr: np.ndarray, rsrp_dbm: np.ndarray, rssi_mw: np.ndarray)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L249">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L250">source</a></p>
 <p>The transmissions of a slot at every device. <code>sinr</code> and <code>snr</code>: [transmission, device, sub-channel], after the antennas have been combined, with and without interference (0 outside the own sub-channels); <code>rsrp_dbm</code>: [transmission, device], of the reference signals; <code>rssi_mw</code>: [sub-channel, device], everything in the sub-channel.</p>
 </div>
 <div class="api-obj">
@@ -481,7 +486,7 @@
     radio: SidelinkRadio | None = None,
     seed=0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L261">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L262">source</a></p>
 <p>The radio channel of all devices, slot by slot.</p>
 <p>The fading has a line of sight and, for every antenna, scattered waves: correlated over frequency as an exponential power delay profile with the delay spread of the link prescribes, and over time as between two moving ends, J0(2 pi v1 t / lambda) J0(2 pi v2 t / lambda) (A. S. Akki and F. Haber, IEEE Trans. Veh. Technol. 35(1), 1986) until its first zero, 0 from there on.</p>
 <div class="api-meth">
@@ -513,19 +518,19 @@
     evm_percent: float,
     margin_db: float = 0.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L216">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L217">source</a></p>
 <p>Power that a device may send in every one of the <code>blocks</code> resource blocks of the carrier, relative to its power in an allocated one (linear): 1 in the <code>length</code> blocks from <code>first</code> on, elsewhere the limits of TS 38.101-1 Table 6.4.2.3-1 less <code>margin_db</code>: the general one, the image on the other side of the carrier and, in the middle, the carrier leakage. <code>block_dbm</code>: power in an allocated block; <code>evm_percent</code>: largest error vector magnitude of the modulation.</p>
 </div>
 <div class="api-obj">
 <h2 id="control_error" class="api-h"><span class="k">def</span>control_error</h2>
 <div class="api-sig"><b>control_error</b>(sinr, bits: int, coded: int, loss_db: float = 0.3) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L428">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L429">source</a></p>
 <p>Probability that control information of <code>bits</code> bits and a CRC of 24 bits is lost, sent as <code>coded</code> bits in QPSK at <code>sinr</code> (linear). The default loss fits the polar code of <a href="../../api/propagon.link/"><code>propagon.link</code></a> with a list of eight within 0.3 dB.</p>
 </div>
 <div class="api-obj">
 <h2 id="effective_sinr" class="api-h"><span class="k">def</span>effective_sinr</h2>
 <div class="api-sig"><b>effective_sinr</b>(sinr, qm: int) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L437">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L438">source</a></p>
 <p>The SINR (linear) of a flat channel with the same mutual information as the values along the last axis of <code>sinr</code>, for a modulation with <code>qm</code> bits per symbol.</p>
 </div>
 <div class="api-obj">
@@ -539,16 +544,16 @@
     versions,
     loss_db: float = 1.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L466">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py#L467">source</a></p>
 <p>Probability that a transport block is not decoded after one or more attempts.</p>
 <p><code>sinr</code>: effective SINR (linear) of every attempt along the last axis, 0 for attempts that the receiver did not hear; <code>size</code>: bits of the block; <code>index</code>: MCS in <code>table</code>; <code>coded</code>: coded bits and <code>versions</code>: redundancy version of each attempt. Coded bits that several attempts repeat add their SINR, the others their information. The LDPC decoder needs data bits to begin with, which versions 1 and 2 hold only at low code rates: below a third of them the block is lost.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (d59caf1) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/v2x.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.sidelink/"><span>Previous</span>sidelink</a><a class="next" href="../../api/propagon.oran/"><span>Next</span>propagon.oran</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.mode2/"><span>Previous</span>mode2</a><a class="next" href="../../api/propagon.stack.pc5/"><span>Next</span>pc5</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#DeviceChannel">DeviceChannel</a><a href="#HighwayChannel">HighwayChannel</a><a href="#SidelinkRadio">SidelinkRadio</a><a href="#Reception">Reception</a><a href="#Air">Air</a><a href="#emission_levels">emission_levels</a><a href="#control_error">control_error</a><a href="#effective_sinr">effective_sinr</a><a href="#block_error">block_error</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#names">Names in  propagon.stack.v2x</a><a href="#contents">Contents</a><a href="#DeviceChannel">DeviceChannel</a><a href="#HighwayChannel">HighwayChannel</a><a href="#SidelinkRadio">SidelinkRadio</a><a href="#Reception">Reception</a><a href="#Air">Air</a><a href="#emission_levels">emission_levels</a><a href="#control_error">control_error</a><a href="#effective_sinr">effective_sinr</a><a href="#block_error">block_error</a></nav>
 </div>
 </main>
 <footer class="site">

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon docs</title>
-<meta name="description" content="Real 5G protocols over a simulated radio: what happens to a packet, one cell or a whole network, results and limits (4.1 to 4.4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="Real 5G protocols over a simulated radio: what happens to a packet, one cell or a whole network, results and limits (4.1 to 4.5). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Overview</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -54,6 +54,11 @@
 <a href="../stack-oran/">O-RAN and xApps</a>
 <a href="../stack-measurements/">Measurements and slices</a>
 <a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-dual/">Two base stations</a>
+<a href="../stack-sidelink/">Direct links</a>
+<a href="../stack-v2x/">Cars</a>
+<a href="../stack-edge/">Edge servers</a>
+<a href="../stack-offload/">Shared tasks</a>
 <a href="../stack-emulation/">Real programs, live</a>
 <a href="../stack-checks/">Checks and Wireshark</a>
 </div>
@@ -63,7 +68,7 @@
 <h1>Network stack</h1> <span class="added">Added in v4.1</span>
 <p class="lead-s">The network stack puts the protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It is <code>propagon.stack</code> and <code>propagon.oran</code>, part of the <code>propagon</code> package from version 4.4.0 on.</p>
 <h2 id="layers">What it contains</h2>
-<p>Layer 2 of the user plane (version 4.1), connection control (version 4.2), the internet with its applications (version 4.3) and O-RAN (version 4.4), written from the specifications of 3GPP, the IETF and the O-RAN ALLIANCE:</p>
+<p>Layer 2 of the user plane (version 4.1), connection control (version 4.2), the internet with its applications (version 4.3), O-RAN (version 4.4), and a second base station, direct links and edge servers (version 4.5), written from the specifications of 3GPP, the IETF and the O-RAN ALLIANCE:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Layer</th><th>Specification</th><th>What it does</th></tr></thead><tbody>
   <tr><td>SDAP</td><td>TS 37.324</td><td>Maps traffic flows to radio bearers</td></tr>
   <tr><td>PDCP</td><td>TS 38.323</td><td>Numbers, protects and orders the packets; throws away what is too old</td></tr>
@@ -76,8 +81,11 @@
   <tr><td>Applications</td><td>RFC 1035, 8446, 3550</td><td>Open web pages, stream videos, make calls, play games, load files</td></tr>
   <tr><td>Measurements and slices</td><td>TS 28.552, TS 28.541</td><td>Count what happens in a cell, and divide it between groups of phones</td></tr>
   <tr><td>E2 and xApps</td><td>ETSI TS 104 039, TS 104 300, TS 104 301</td><td>Connect the base stations to a controller whose programs watch and steer them</td></tr>
+  <tr><td>Two base stations</td><td>TS 37.340, TS 38.425</td><td>Send the packets of a phone over two radio links at once, or every packet over both</td></tr>
+  <tr><td>Direct links</td><td>TS 38.214, TS 38.331, TR 37.885</td><td>Let phones and cars talk to each other without a base station</td></tr>
+  <tr><td>Edge servers</td><td>TS 23.548, TR 22.874</td><td>Put servers next to the cells, take them along when a phone moves, and share tasks with them</td></tr>
 </tbody></table></div>
-<p>Later releases of <a href="../../releases/#stack-plan">Phase 6</a> add edge computing, sidelink, dual connectivity and co-simulation. Real programs can use the simulated network, too: see <a href="../stack-emulation/">Real programs, live</a>.</p>
+<p>Real programs can use the simulated network, too, at the speed of your clock: see <a href="../stack-emulation/">Real programs, live</a>. The last release of <a href="../../releases/#stack-plan">Phase 6</a> adds co-simulation.</p>
 <h2 id="example">Example</h2>
 <p><b>One cell, simple radio.</b> <code>ProtocolBench</code> has slots, a scheduler and HARQ but no channel: every user has a fixed rate and transport blocks fail at random. It runs in seconds and has known answers.</p>
 <pre><code>import numpy as np
@@ -111,6 +119,8 @@ r.radio.summary()               # the network simulation below the stack</code><
 <p><b>Phones that connect, sleep and move.</b> With <code>control=ControlConfig()</code> the users of <code>ProtocolBench</code> are phones that <a href="../stack-connection/">start without a connection</a> and <a href="../stack-sleep/">sleep between packets</a>. <code>DriveTest</code> sends them <a href="../stack-handover/">through a network</a>, from cell to cell.</p>
 <p><b>Phones with applications.</b> <code>apps=[WebPage(), Call(), Video()]</code> gives them <a href="../stack-internet/">web pages, calls and videos</a> in place of a traffic table, over a <a href="../stack-tcp/">TCP that was compared with Linux</a>, and with <a href="../stack-quality/">scores for what people hear and see</a>.</p>
 <p><b>Networks with a controller.</b> <code>ric=Ric([MyXApp()])</code> connects the base stations to an <a href="../stack-oran/">O-RAN controller</a>. Its xApps, yours or the <a href="../stack-xapps/">ready-made ones</a>, read <a href="../stack-measurements/">measurements</a>, hand phones over, divide cells between slices and switch cells off.</p>
+<p><b>Phones with two base stations, or without any.</b> <code>DualConnectivity(wide, small)</code> gives a phone <a href="../stack-dual/">a second base station</a>. In a <code>Sidelink</code> simulation <a href="../stack-sidelink/">phones</a> and <a href="../stack-v2x/">cars</a> talk to each other directly.</p>
+<p><b>Servers next to the cells.</b> <code>internet=EdgeNetwork([EdgeSite("west", cells=[0]), ...])</code> puts the servers of all applications <a href="../stack-edge/">at the edge of the network</a>. <code>Offload</code> <a href="../stack-offload/">shares tasks</a> between a phone and such a server.</p>
 <h2 id="packet">What happens to a packet</h2>
 <ol>
 <li>It is cut into IP packets with real IPv4 and UDP headers. A tag in the last bytes lets the statistics follow every packet by its content.</li>
@@ -138,14 +148,14 @@ r.radio.summary()               # the network simulation below the stack</code><
 <ul>
 <li><code>StackSimulation</code> has no connection control: its users are connected from the start and stay in their cell.</li>
 <li>The latency of traffic tables is that of the radio network. <a href="../stack-internet/#internet">Applications</a> have a core network and a way to their servers.</li>
-<li>Not implemented: header compression, duplication and split bearers, PDU sets, power headroom reports, the newest RLC timers of Release 19 and the exact timing of configured grants.</li>
+<li>Not implemented: header compression, PDU sets, power headroom reports, the newest RLC timers of Release 19 and the exact timing of configured grants.</li>
 <li>Scheduling requests always arrive. Assignments and grants can get lost only in <code>DriveTest</code>.</li>
 <li>The network simulation has TDD, subband full duplex and dynamic TDD; FDD is in <code>ProtocolBench</code>.</li>
 <li>Ciphering and integrity protection are correct but slow (about 50 and 1.6 Mbit/s in Python) and off by default. They must not protect real traffic.</li>
 </ul>
 <h2 id="try">Try it</h2>
 <ul>
-<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a>, <a href="../../stack/#web-demo">Open a web page</a>, <a href="../../stack/#xapp-demo">Write an xApp</a></li>
+<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a>, <a href="../../stack/#web-demo">Open a web page</a>, <a href="../../stack/#xapp-demo">Write an xApp</a>, <a href="../../stack/#dual-demo">Two base stations at once</a>, <a href="../../stack/#cars-demo">Cars that warn each other</a></li>
 <li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/63_network_stack.py"><code>examples/63_network_stack.py</code></a></li>
 <li>API reference: <a href="../api/propagon.stack.network/"><code>propagon.stack.network</code></a>, <a href="../api/propagon.stack.bench/"><code>propagon.stack.bench</code></a>, <a href="../api/propagon.stack.driver/"><code>propagon.stack.driver</code></a></li>
 </ul>

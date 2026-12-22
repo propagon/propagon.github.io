@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Tasks shared with a server · Propagon docs</title>
+<meta name="description" content="Who computes the neural network, the phone or a server: ways to divide the work, a phone that finds the fastest one by itself, and why TCP does not like pauses (4.5). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Shared tasks</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-dual/">Two base stations</a>
+<a href="../stack-sidelink/">Direct links</a>
+<a href="../stack-v2x/">Cars</a>
+<a href="../stack-edge/">Edge servers</a>
+<a href="../stack-offload/" aria-current="page">Shared tasks</a>
+<a href="../stack-emulation/">Real programs, live</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Tasks shared with a server</h1> <span class="added">Added in v4.5</span>
+<p class="lead-s">An app wants to know what is in a picture. The phone can compute it, send the picture to a server, or do the first part and send what comes out of it. Which way is fastest depends on the network, the chip and the radio. Here you compare them, or let the phone find out by itself.</p>
+<h2 id="example">Example</h2>
+<p>AlexNet, a neural network that recognizes pictures, on a phone with a chip that does 10 billion multiplications per second, next to a server with a hundred times as many:</p>
+<pre><code>from propagon.stack import (EdgeNetwork, EdgeSite, Offload, Processor,
+                            ProtocolBench, network_splits)
+
+ways = network_splits("AlexNet")       # where to divide it (TR 22.874)
+for way in ways:
+    print(way.name, way.device, way.size, way.server)
+
+def run(use, uplink=20e6):
+    app = Offload(splits=ways, use=use, period=0.1, deadline=0.1,
+                  device=Processor(10e9))
+    edge = EdgeNetwork([EdgeSite("edge", computer=Processor(1e12))])
+    r = ProtocolBench(apps=[app], internet=edge, duration=3.0,
+                      dl_bits=3000.0,  # one uplink slot in 2.5 ms:
+                      ul_bits=uplink * 2.5e-3 / 17).run()
+    return r.apps["offload"]
+
+run("server").quality(1.0)             # done, in time, median and mean (s)
+run("pool5").parts(1.0)                # where the time went (s)
+run("auto").rows[-1]["split"]          # what the phone settles for</code></pre>
+<p>A <code>Split</code> says how many operations the phone does, how many bytes go up, and how much is left for the server. <code>network_splits</code> has the ways of 3GPP to divide AlexNet and VGG-16 between their layers. For work of your own, <code>Offload(size, work, period, deadline)</code> is a task with so many bytes and operations, and <code>splits=[...]</code> lists the ways to do it.</p>
+<h2 id="uplink">Who computes the neural network?</h2>
+<p>Ten pictures per second. Median time until the phone knows what is in the picture, in ms:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Speed from the phone, Mbit/s</th><th>2</th><th>5</th><th>10</th><th>20</th><th>50</th><th>100</th></tr></thead><tbody>
+  <tr><td>The server does everything</td><td>665</td><td>280</td><td>152</td><td>90</td><td>52</td><td>40</td></tr>
+  <tr><td>The phone computes up to the last pooling layer</td><td>179</td><td>129</td><td>111</td><td>104</td><td>99</td><td>96</td></tr>
+  <tr><td>The phone does everything</td><td>72</td><td>72</td><td>72</td><td>72</td><td>72</td><td>72</td></tr>
+  <tr><td><code>use="auto"</code></td><td>72</td><td>72</td><td>72</td><td>72</td><td>52</td><td>40</td></tr>
+</tbody></table></div>
+<p>Between 20 and 50 Mbit/s it becomes better to send the picture. Sharing never wins here: up to the last pooling layer the phone has done nine tenths of the work, and could as well do the rest. With other chips, other speeds and VGG-16 you can try it in the <a href="../../stack/#split-demo">demo</a>.</p>
+<h2 id="auto">How the phone finds out</h2>
+<p>With <code>use="auto"</code> the phone takes the way with the shortest expected time. It knows its own chip and learns the rest from the answers, in which the server tells when the first and the last byte came and how long the task waited. While it knows nothing, one task goes the way with the fewest bytes, as a trial.</p>
+<p>Now and then it tries a way with more bytes, up to three tasks in a row, because TCP needs a few transfers until it is fast. This rule is Propagon's own.</p>
+<p><code>rows</code> has the times of every task, <code>parts()</code> says where the time went, <code>quality()</code> how many were done within <code>deadline</code>.</p>
+<h2 id="tcp">TCP does not like pauses</h2>
+<p>A picture of 150 kB over 100 Mbit/s takes 40 ms if ten come per second, but 105 ms if one comes per second, because TCP starts with a small window again after every pause. As a burst of UDP packets (<code>transport="udp"</code>) it takes 37 ms both times. But then a task is lost with every single packet that does not arrive.</p>
+<h2 id="busy">The server has other work</h2>
+<p>The computer of a site is shared by all apps there, and <code>Processor(load=0.8)</code> is busy for 80 % of its time with tasks of others. <a href="../stack-edge/#computers">A busy computer nearby or a free one far away?</a> has the numbers, and what happens to a task when the phone drives away from its server.</p>
+<h2 id="checks">Checks</h2>
+<ul>
+<li>TR 22.874 lists the speed that 30 pictures per second need: 36 Mbit/s for whole pictures, 65 and 41 Mbit/s behind the first and second pooling layer of AlexNet. With 1.25 times as much all pictures arrive in time, with 0.9 times as much fewer than one in five.</li>
+<li>The layers of both networks have the numbers of operations of <a href="https://arxiv.org/abs/1506.02626">arXiv 1506.02626</a>, and their sums are those of TR 22.874: 0.72 billion for AlexNet and 15.5 billion for VGG-16.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>What a split does to the accuracy of a neural network is not modelled, and neither is the energy that the phone needs.</li>
+<li>A chip has one speed for all layers. Real chips are faster with some of them.</li>
+<li>Tasks are not put together in batches at the server.</li>
+<li>Which phones of a whole network should send their tasks away is a question for the planning tools of <a href="../system-ran/">Propagon System</a>.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#split-demo">Who computes?</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/69_edge_servers.py"><code>examples/69_edge_servers.py</code></a>, and its <a href="../tutorials/v4-5/">tutorial</a></li>
+<li>API reference: <a href="../api/propagon.stack.offload/"><code>propagon.stack.offload</code></a>, <a href="../api/propagon.stack.compute/"><code>propagon.stack.compute</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-offload.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-edge/"><span>Previous</span>Edge servers</a><a class="next" href="../stack-emulation/"><span>Next</span>Real programs, live</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#uplink">Who computes the neural network?</a><a href="#auto">How the phone finds out</a><a href="#tcp">TCP does not like pauses</a><a href="#busy">The server has other work</a><a href="#checks">Checks</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

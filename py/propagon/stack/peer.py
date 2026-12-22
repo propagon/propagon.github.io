@@ -58,6 +58,7 @@ __all__ = ["PeerConfig", "PeerLink"]
 CSI_REPORT = 62                                                       # LCID of the control element
 _T400 = (0.1, 0.2, 0.3, 0.4, 0.6, 1.0, 1.5, 2.0)                      # values of sl-t400 (s)
 _SILENT = (1, 2, 3, 4, 6, 8, 16, 32)                                  # values of sl-MaxNumConsecutiveDTX
+_LEAST = 24                                                           # bytes: about 11 of headers, and some data
 _LEVELS = (10, 20, 30, 50, 70, 80)                                    # 5QI priority levels up to these: 2, 3 ... 7
 
 
@@ -199,6 +200,9 @@ class _PeerFlow:
         self._lcid = {b.lcid: b.priority for b in [link.signalling, *link.bearers]}
         p, cfg = self.sim.pool, link.config
         self._mcs = mcs_thresholds(p.tables[0], cfg.target)
+        # the lowest MCS is the first with which the largest block has room for more than the headers
+        (low, high), widest = self.settings.mcs, min(self.settings.subchannels[1], p.subchannels)
+        self._low = next((i for i in range(low, high) if self.sim._bytes(i, widest) >= _LEAST), high)
         self._cqi = cqi_thresholds("table1")
         self._every = max(1, round(cfg.report_every / p.slot_s))
         self.period, self.most = self._steady(p, cfg)
@@ -283,7 +287,7 @@ class _PeerFlow:
     def top(self, length: int) -> int:
         """Highest MCS for ``length`` sub-channels: the power of the device
         is spread over all of them."""
-        low, high = self.settings.mcs
+        low, high = self._low, self.settings.mcs[1]
         if self.quality is None:
             return low
         snr = self.quality + self.offset - 10 * math.log10(length)

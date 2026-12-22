@@ -109,14 +109,14 @@ from .slices import RrmPolicyRatio, Slice, SliceShares
 from .tables import FiveQI, bsr_index, bsr_value, edge_tables, five_qi, l2_tables, l3_tables, pqi, sl_tables
 from .tcp import TcpConfig, TcpEndpoint
 from .tunnel import NetworkSpace, TunPort, UdpPort
-from .v2x import DeviceChannel, HighwayChannel, SidelinkRadio
+from .v2x import DeviceChannel, Highway, HighwayChannel, SidelinkRadio
 
 __all__ = ["AckSample", "App", "Asn1", "Assistance", "Bbr", "BearerConfig", "BearerPath", "BearerQueue", "CODECS",
            "Call", "Candidates", "Codec", "Computer", "CongestionControl", "Connection", "ConnectionDriver",
            "ControlConfig", "Cubic", "DeliveryStatus", "DeviceChannel", "Download", "DriveResult", "DriveTest", "Drx",
            "DrxConfig", "DualConnectivity", "DualResult", "EdgeNetwork", "EdgePath", "EdgeSite", "Emulation",
-           "EventClock", "Feedback", "FiveQI", "FlowCount", "Game", "Gateway", "Heard", "HighwayChannel", "Host",
-           "Internet", "IpPacket", "JitterBuffer", "KeyChain", "LCID", "Link", "LoadMeter", "LogicalChannel",
+           "EventClock", "Feedback", "FiveQI", "FlowCount", "Game", "Gateway", "Heard", "Highway", "HighwayChannel",
+           "Host", "Internet", "IpPacket", "JitterBuffer", "KeyChain", "LCID", "Link", "LoadMeter", "LogicalChannel",
            "Measurement", "Messages", "Meter", "Move", "Nack", "NetworkRrc", "NetworkSpace", "NrCell", "Offload",
            "Outside", "PacketFilter", "PagingConfig", "PdcpConfig", "PdcpEntity", "PeerConfig", "PeerLink", "PhoneRrc",
            "Ping", "Port", "PowerModel", "PowerResult", "PrachConfig", "PrachOccasions", "Processor", "ProtocolBench",

@@ -94,6 +94,11 @@ class XnLink:
     through for ``outage`` seconds although some were sent, the secondary
     node reports a radio link outage, so that the first way sends what is
     stuck there. It then looks every 10 ms whether the phone hears it again.
+    A radio link can also be so weak that a block gets through only now and
+    then: when a PDU still waits at the secondary node after :attr:`limit`,
+    it goes the first way, with all before it that the phone has not
+    confirmed. The secondary node keeps its copies, and nothing new goes
+    there until it has sent them.
     ``capture``: keep all packets for :func:`write_xn_pcap`."""
     delay: float = 0.005
     rate: float = math.inf
@@ -110,6 +115,12 @@ class XnLink:
     def loop(self) -> float:
         """Time from one report until the data that follow it are sent (s)."""
         return 2 * self.delay + self.report + self.hold
+
+    @property
+    def limit(self) -> float:
+        """How long a PDU may be on its way to the radio of the secondary node
+        (s), twice as long as it takes when all is well."""
+        return max(3 * self.loop, 0.05)
 
 
 class _Speed:
@@ -206,7 +217,7 @@ class Splitter:
         self.rlc: list = [None, None]
         self.sent: tuple = ({}, {})                                   # COUNTs given to a way and not confirmed yet
         self.speed = _Speed()                                         # of the first way
-        self.stats = dict(pdus=[0, 0], bytes=[0, 0], copies=0, recovered=0)
+        self.stats = dict(pdus=[0, 0], bytes=[0, 0], copies=0, recovered=0, rescued=0)
         self.on_confirmed = None                                      # called with the COUNT of a delivered PDU
         pdcp.on_confirmed = self._confirmed
 
@@ -290,6 +301,17 @@ class Splitter:
         if recover:
             self.recover(way)
 
+    def rescue(self, count: int) -> bool:
+        """A PDU is stuck on the second way: a copy goes the first one, if
+        that is open."""
+        port, pdu = self.ports[MASTER], self.pdcp.unacked.get(count)
+        if pdu is None or not self.open[MASTER] or self.duplicate or count in port.copies:
+            return False
+        port.copies[count] = pdu, None
+        port.copied += len(pdu)
+        self.stats["rescued"] += 1
+        return True
+
     def recover(self, way: int):
         """PDCP data recovery (Clause 5.5): send again what was given to one
         way and is not confirmed."""
@@ -313,10 +335,13 @@ class _Feed:
     """The master node's end of the tunnel of a bearer: sends PDUs as long as
     the secondary node wants more (TS 38.425 Clause 5.4.2). ``flying``: COUNT
     of the PDUs that were sent and not reported -> bytes; ``again``: the same
-    for PDUs sent a second time, by the number of their packet."""
+    for PDUs sent a second time, by the number of their packet; ``since``:
+    (time, COUNT) of those that the other radio has not sent yet; ``stuck``:
+    those that took too long and go the first way, too."""
 
-    def __init__(self, clock, split: Splitter, send, xn: XnLink):
+    def __init__(self, clock, split: Splitter, send, xn: XnLink, wake):
         self.clock, self.split, self.send, self.xn, self.want = clock, split, send, xn, xn.first
+        self.wake, self.since, self.stuck, self._guarded = wake, deque(), set(), False
         self.patience, self._watched = max(2 * xn.loop, 0.05), False
         self.rate: float | None = None                                # bytes per second that the other radio takes
         self.flying: dict = {}
@@ -334,9 +359,28 @@ class _Feed:
 
     def _confirmed(self, count: int):
         """The phone has a PDU. When it came the other way, the secondary
-        node need not send its copy."""
-        if count in self.flying:
+        node need not send its copy, except when it was stuck: such copies
+        show when the radio link gets better."""
+        if count in self.flying and count not in self.stuck:
             self.drop.append(count)
+
+    def _guard(self):
+        """Look again when the PDU that has waited longest at the secondary
+        node should have been sent."""
+        if self.since and not self._guarded:
+            self._guarded = True
+            self.clock.at(self.since[0][0] + self.xn.limit, self._late)
+
+    def _late(self):
+        """Has a PDU waited too long there? Then it goes the first way, with
+        all before it that the phone has not confirmed."""
+        now, self._guarded, last = self.clock.now, False, -1
+        while self.since and now >= self.since[0][0] + self.xn.limit - 1e-9:
+            last = self.since.popleft()[1]
+        self.stuck.update([c for c in self.flying if c <= last and c not in self.stuck and self.split.rescue(c)])
+        self._guard()
+        self.pump(now)
+        self.wake()
 
     def _sooner(self, now: float) -> bool:
         """Is the next PDU with the phone on the second way before the first
@@ -361,7 +405,7 @@ class _Feed:
                 break
             del self.born[c]
             self.drop.append(c)
-        while self.bytes < self.want and port.waiting() and self._sooner(now):
+        while self.bytes < self.want and not self.stuck and port.waiting() and self._sooner(now):
             pdu = port.next_pdu(now)
             if pdu is None:
                 break
@@ -374,6 +418,9 @@ class _Feed:
                     self.again[self.number] = len(pdu)
                 else:
                     self.flying[c], self.highest = len(pdu), c
+                    if self.keeps:
+                        self.since.append((now, c))
+                        self._guard()
                     if wait < math.inf and port.born is not None:
                         self.born[c] = port.born
                 self.bytes += len(pdu)
@@ -456,6 +503,9 @@ class _Feed:
                     p.confirm(self.numbers.pop(n))
         up = -1 if f.sent is None else self._count(f.sent)
         self.ahead = sum(n for c, n in self.flying.items() if c > up) + sum(self.again.values())
+        while self.since and self.since[0][1] <= up:
+            self.since.popleft()
+        self.stuck = {c for c in self.stuck if c > up}
         if (f.cause == 1 and self.link != "down") or (f.cause == 2 and self.link == "up"):
             self.interrupt()                                          # also when only the end of an outage is reported
         if f.cause == 2 and self.link == "down":
@@ -475,6 +525,7 @@ class _Feed:
     def _gone(self, count: int):
         self.bytes -= self.flying.pop(count, 0)
         self.born.pop(count, None)
+        self.stuck.discard(count)
 
     def forget(self):
         """Nothing that was sent will be reported any more."""
@@ -482,6 +533,8 @@ class _Feed:
         self.again.clear()
         self.numbers.clear()
         self.born.clear()
+        self.since.clear()
+        self.stuck.clear()
         self.bytes, self.ahead, self.drop = 0, 0, []
 
 
@@ -510,7 +563,7 @@ class _Relay:
         self.born: float | None = None
         self.stats: dict = {}
         self.cause, self._says = 0, 0                                 # radio link outage or resume, reports about it
-        self.down = False
+        self.down = self.cut = False                                  # cut: the queue was emptied by the master node
 
     # -- the PDCP entity's place ----------------------------------------------
     def next_pdu(self, now: float) -> bytes | None:
@@ -590,6 +643,7 @@ class _Relay:
             self.order[e[4]].append(e)
         self.queue.append((e, pdu, now))
         self.queued += len(pdu)
+        self.cut = False
 
     def _discard(self, sn: int):
         """The phone has a PDU already, or it is too late for it."""
@@ -597,6 +651,7 @@ class _Relay:
         if e is not None and e[3] == "waits":
             e[1], e[3] = True, "dropped"
             self.queued -= e[2]
+            self.cut = not self.queued
             self._soon()
 
     def _soon(self):
@@ -611,7 +666,7 @@ class _Relay:
         entity holds."""
         x, v = self.xn, self.speed
         if v.dry:
-            if self.more:
+            if self.more and not self.cut:
                 self.want *= 2 ** min((now - v.since) / x.loop, 1.0)
             v.read(now, self.queued, 0.0)
         else:
@@ -871,7 +926,8 @@ class DualConnectivity:
         tunnel to it."""
         k, first = b.lcid, self.first
         down, up = 2 * (u << 8 | k), 2 * (u << 8 | k) + 1             # tunnel endpoints
-        feed = self.feeds[u][k] = _Feed(first, split, partial(self._cross, SECONDARY, down), self.xn)
+        feed = self.feeds[u][k] = _Feed(first, split, partial(self._cross, SECONDARY, down), self.xn,
+                                                partial(self._wake, u))
         relay = self.relays[u][k] = _Relay(first, self.xn, split.pdcp.cfg.sn_bits, b.rlc.mode == "AM",
                                            lambda pdu: self._cross(MASTER, up, pdu, None),
                                            lambda f: self._cross(MASTER, up, b"", f))

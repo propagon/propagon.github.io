@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Checks and Wireshark · Propagon docs</title>
-<meta name="description" content="3GPP conformance sequences, independent decoders, the Linux kernel, and how to open a simulation in Wireshark (4.1 to 4.4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="3GPP conformance sequences, independent decoders, the Linux kernel, and how to open a simulation in Wireshark (4.1 to 4.5). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Checks and Wireshark</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -54,6 +54,11 @@
 <a href="../stack-oran/">O-RAN and xApps</a>
 <a href="../stack-measurements/">Measurements and slices</a>
 <a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-dual/">Two base stations</a>
+<a href="../stack-sidelink/">Direct links</a>
+<a href="../stack-v2x/">Cars</a>
+<a href="../stack-edge/">Edge servers</a>
+<a href="../stack-offload/">Shared tasks</a>
 <a href="../stack-emulation/">Real programs, live</a>
 <a href="../stack-checks/" aria-current="page">Checks and Wireshark</a>
 </div>
@@ -94,6 +99,19 @@ write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
 ric = Ric([Monitor("RRU.PrbDl", every=0.5), EnergySaver()])
 r = ProtocolBench(apps=[Call()], duration=4.0, ric=ric).run()
 write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
+<p>The packets between <a href="../stack-dual/">two base stations</a> need <code>XnLink(capture=True)</code>, and the set-up messages between <a href="../stack-sidelink/">two phones</a> are RRC messages like those of a base station:</p>
+<pre><code>from propagon.stack import (DeviceChannel, Download, DualConnectivity, Ping,
+                            Sidelink, XnLink, write_xn_pcap)
+
+r = DualConnectivity(ProtocolBench(apps=[Download()], duration=1.0),
+                     ProtocolBench(duration=1.0),
+                     xn=XnLink(capture=True)).run()
+write_xn_pcap("xn.pcap", r)                      # packets written
+
+r = Sidelink(DeviceChannel([0, 40]), apps=[Ping(user=0, peer=1)],
+             capture=[0]).run(1.0)
+write_rrc_pcap("pc5.pcap", r)                    # messages written
+write_ip_pcap("ping.pcap", r)                    # packets written</code></pre>
 <h2 id="wireshark">An independent decoder</h2>
 <p>Wireshark was written by other people from the same specifications, so it makes a good judge. <code>tools/check_wireshark.py</code> simulates lossy traffic on acknowledged and unacknowledged bearers in both directions, lets <code>tshark</code> decode the capture and compares every field:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
@@ -133,6 +151,17 @@ write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
   <tr><td>Wrong checksums</td><td>0</td></tr>
 </tbody></table></div>
 <p>Wireshark knows the measurement model up to version 3. Versions before 4.6 call reports with the real numbers 0 or 1 malformed, and all versions call the set-up malformed, because the messages of another interface inside it are empty here.</p>
+<h2 id="links">Two base stations, direct links and edge servers in Wireshark</h2>
+<p>Random messages of all kinds, and simulations in which everything of version 4.5 happens:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Values</th><th>Differences</th></tr></thead><tbody>
+  <tr><td>Frames between two base stations (NR user plane protocol in GTP-U)</td><td>75,329</td><td>0</td></tr>
+  <tr><td>RRC messages that add, change and release the second base station</td><td>828</td><td>0</td></tr>
+  <tr><td>Set-up messages between two devices (PC5-RRC)</td><td>53,948</td><td>0</td></tr>
+  <tr><td>IP packets of applications between two devices</td><td>73,619</td><td>0</td></tr>
+  <tr><td>Messages of the core network about servers at the edge</td><td>33,424</td><td>0</td></tr>
+  <tr><td>IP packets of a phone that drives between two sites with seven applications</td><td>1,775,926</td><td>0</td></tr>
+</tbody></table></div>
+<p>Every checksum is right, also where the network has exchanged the address of a server in a packet. Wireshark does not know the MAC and PDCP formats of direct links, and only version 4.6 knows the message that sends a phone to a new server.</p>
 <h2 id="linux">The Linux kernel</h2>
 <p>Propagon's TCP exchanges files with the TCP of the Linux kernel through a virtual network card, over a path that loses and reorders packets: 8 transfers, every byte right. And the same 12 transfers between two kernels and in the simulator have the same speed, at most 3 % apart. The windows over the time are on <a href="../stack-tcp/#linux">TCP and queues</a>.</p>
 <h2 id="encoder">An independent encoder</h2>
@@ -159,6 +188,7 @@ write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
 <li>Two published experiments with xApps on OpenAirInterface test beds are repeated (<a href="../stack-xapps/#published">results</a>), and 16 tests compare the performance counters with values worked out by hand.</li>
 <li>Ciphering and integrity protection give the results of the test sets in TS 33.401, Annex C.</li>
 <li>Over links that lose, repeat and reorder blocks at random, acknowledged mode delivers every packet exactly once and unacknowledged mode never delivers a damaged one. Random bytes never crash a receiver.</li>
+<li>Simulations of 3GPP are repeated for <a href="../stack-dual/#study">two base stations</a> and for <a href="../stack-v2x/#study">cars on a highway</a>, and a <a href="../stack-edge/#measured">private 5G network</a> that was measured.</li>
 <li>Latency agrees with 3GPP's evaluation and with a count by hand (<a href="../stack-latency/">Latency and scheduling</a>). Setup times, crowded cells, battery and handovers are compared with four more reports (<a href="../stack-connection/#setup-time">connecting</a>, <a href="../stack-sleep/#power">sleep</a>, <a href="../stack-handover/#model">handover</a>).</li>
 <li>The TCP replays the examples of RFC 2018 (selective acknowledgements), RFC 6937 (proportional rate reduction) and RFC 8289 (CoDel), and the windows of CUBIC agree with the tables of RFC 8312 (<a href="../stack-tcp/#published">numbers</a>).</li>
 <li>The playout buffer of calls meets the requirements of TS 26.114 on its six recorded delay series, and the quality scores agree with the values that ITU-T publishes (<a href="../stack-quality/">Quality for people</a>).</li>
@@ -168,7 +198,7 @@ write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
 <h2 id="try">Try it</h2>
 <ul>
 <li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/63_network_stack.py"><code>examples/63_network_stack.py</code></a>, step 7, and <a href="https://github.com/propagon/propagon/blob/main/examples/64_connection_control.py"><code>examples/64_connection_control.py</code></a>, step 9, <a href="https://github.com/propagon/propagon/blob/main/examples/66_oran_xapps.py"><code>examples/66_oran_xapps.py</code></a>, step 2</li>
-<li>The checks themselves: <a href="https://github.com/propagon/propagon/blob/main/tools/check_wireshark.py"><code>tools/check_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_linux_tcp.py"><code>tools/check_linux_tcp.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_jitter_buffer.py"><code>tools/check_jitter_buffer.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_wireshark.py"><code>tools/check_e2_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_codec.py"><code>tools/check_e2_codec.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_oran_experiments.py"><code>tools/check_oran_experiments.py</code></a></li>
+<li>The checks themselves: <a href="https://github.com/propagon/propagon/blob/main/tools/check_wireshark.py"><code>tools/check_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_linux_tcp.py"><code>tools/check_linux_tcp.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_jitter_buffer.py"><code>tools/check_jitter_buffer.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_wireshark.py"><code>tools/check_e2_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_codec.py"><code>tools/check_e2_codec.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_oran_experiments.py"><code>tools/check_oran_experiments.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_xn_wireshark.py"><code>tools/check_xn_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_pc5_wireshark.py"><code>tools/check_pc5_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_edge_wireshark.py"><code>tools/check_edge_wireshark.py</code></a></li>
 <li>Results as a file: <a href="https://github.com/propagon/propagon/blob/main/docs/stack-wireshark.json"><code>docs/stack-wireshark.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-rrc-codec.json"><code>docs/stack-rrc-codec.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-e2-checks.json"><code>docs/stack-e2-checks.json</code></a></li>
 <li>API reference: <a href="../api/propagon.stack.pcap/"><code>propagon.stack.pcap</code></a>, <a href="../api/propagon.oran.capture/"><code>propagon.oran.capture</code></a>, <a href="../api/propagon.stack.tables/"><code>propagon.stack.tables</code></a></li>
 </ul>
@@ -176,7 +206,7 @@ write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-checks.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-emulation/"><span>Previous</span>Real programs, live</a><span></span></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Open a run in Wireshark</a><a href="#wireshark">An independent decoder</a><a href="#connections">Connections in Wireshark</a><a href="#applications">Applications in Wireshark</a><a href="#e2">E2 messages in Wireshark</a><a href="#linux">The Linux kernel</a><a href="#encoder">An independent encoder</a><a href="#conformance">3GPP's test sequences</a><a href="#more">More checks</a><a href="#try">Try it</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Open a run in Wireshark</a><a href="#wireshark">An independent decoder</a><a href="#connections">Connections in Wireshark</a><a href="#applications">Applications in Wireshark</a><a href="#e2">E2 messages in Wireshark</a><a href="#links">Two base stations, direct links and edge servers in Wireshark</a><a href="#linux">The Linux kernel</a><a href="#encoder">An independent encoder</a><a href="#conformance">3GPP's test sequences</a><a href="#more">More checks</a><a href="#try">Try it</a></nav>
 </div>
 </main>
 <footer class="site">

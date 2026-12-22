@@ -35,8 +35,8 @@ from ..system.sidelink import Highway, drop_vehicles, los_probability_highway, v
 from .pc5 import ResourcePool
 from .tables import sl_tables
 
-__all__ = ["Air", "DeviceChannel", "HighwayChannel", "Reception", "SidelinkRadio", "block_error", "control_error",
-           "effective_sinr", "emission_levels"]
+__all__ = ["Air", "DeviceChannel", "Highway", "HighwayChannel", "Reception", "SidelinkRadio", "block_error",
+           "control_error", "effective_sinr", "emission_levels"]
 
 LIGHT = 299_792_458.0
 mcs = lru_cache(maxsize=None)(_mcs)
@@ -136,8 +136,9 @@ class DeviceChannel:
 
 class HighwayChannel(DeviceChannel):
     """Cars on the highway of TR 37.885 V15.3.0: ``highway``
-    (:class:`propagon.system.Highway`), whose ends are joined; ``cars``: what
-    :func:`propagon.system.drop_vehicles` returns, None draws them.
+    (:class:`propagon.system.sidelink.Highway`, also ``propagon.stack.Highway``:
+    its length, lanes and speed), whose ends are joined; ``cars``: what
+    :func:`propagon.system.sidelink.drop_vehicles` returns, None draws them.
 
     A link has a line of sight with the probability of Table 6.2-1, or other
     cars block it (state NLOSv) and it loses max{0, N(5 + max(0, 15 log10 d -
