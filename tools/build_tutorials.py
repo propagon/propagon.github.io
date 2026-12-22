@@ -107,6 +107,7 @@ TUTORIALS = [
     ("link-3-2", "link", "3.2", "More codes", ["examples/link/17_codes.py"], "link-codes", "link/#fc"),
     ("link-3-3", "link", "3.3", "Iterative receivers", ["examples/link/18_iterative.py"], "link-iterative", "link/#ir"),
     ("link-3-4", "link", "3.4", "End-to-end learning and other channels", ["examples/link/19_e2e.py"], "link-e2e", "link/#ee"),
+    ("link-3-5", "link", "3.5", "Every waveform and multiple access", ["examples/link/20_waveforms_multiaccess.py"], "link-multiaccess", "link/#mc"),
     ("system-0-1", "system", "0.1", "Layouts", ["examples/system/01_layouts.py"], "system-layouts", "system/#layout-demo"),
     ("system-0-2", "system", "0.2", "Users and traffic", ["examples/system/02_users_traffic.py"], "system-traffic", "system/#traffic-demo"),
     ("system-0-3", "system", "0.3", "Scheduling and link adaptation", ["examples/system/03_scheduling.py"], "system-scheduling", "system/#scheduling-demo"),

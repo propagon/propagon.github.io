@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Every waveform and multiple access · Propagon docs</title>
+<meta name="description" content="FBMC, UFMC, filtered OFDM, GFDM, NOMA, SCMA and rate splitting in Propagon Link (Link 3.5). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/" aria-current="true">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Link menu</button><span class="dbar-t">Every waveform and multiple access</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.17.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/" aria-current="true">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../link/">Live demos</a></div>
+<div class="dgroup"><p>Propagon Link</p>
+<a href="../link/">Overview</a>
+<a href="../link-ofdm/">Modulation and OFDM</a>
+<a href="../link-coding/">Channel coding</a>
+<a href="../link-reference-signals/">Reference signals and scrambling</a>
+<a href="../link-receivers/">Receivers</a>
+<a href="../link-validation/">Validation against TS 38.104</a>
+<a href="../link-precoding/">MIMO precoding</a>
+<a href="../link-beams/">Beam management</a>
+<a href="../link-adaptation/">Link adaptation and HARQ</a>
+<a href="../link-impairments/">Hardware impairments</a>
+<a href="../link-abstraction/">Link-to-system abstraction</a>
+<a href="../link-waveforms/">6G waveforms</a>
+<a href="../link-sensing/">Sensing waveforms (JCAS)</a>
+<a href="../link-neural/">Neural receivers</a>
+<a href="../link-ntn/">Satellite links (TS 38.108)</a>
+<a href="../link-ris/">RIS-assisted links</a>
+<a href="../link-pytorch/">PyTorch engine</a>
+<a href="../link-codes/">More codes</a>
+<a href="../link-iterative/">Iterative receivers</a>
+<a href="../link-e2e/">End-to-end learning and other channels</a>
+<a href="../link-multiaccess/" aria-current="page">Every waveform and multiple access</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../link/">Link</a></p>
+<h1>Every waveform and multiple access</h1> <span class="added">Added in Link 3.5</span>
+<p class="lead-s">Link 3.5 adds the waveforms and multiple-access schemes that 5G and 6G studies compare against CP-OFDM and orthogonal access: FBMC, UFMC, filtered OFDM, GFDM and WOLA; NOMA, SCMA and rate splitting; and carriers beyond the sizes and subcarrier spacings of NR. The interference between waveforms is computed exactly, and the uplink NOMA receiver is compared with the results 3GPP companies submitted to TR 38.812.</p>
+<h2 id="waveforms">Waveforms</h2>
+<pre><code>import numpy as np
+from propagon import link as L
+from propagon.link import multicarrier as M, waveforms as W
+
+# cp-ofdm, wola, ufmc, f-ofdm, gfdm, fbmc-hermite, fbmc-phydyas
+a = M.multicarrier("cp-ofdm", n_sc=24, n_sym=14, scs=15e3, nfft=128)
+b = M.multicarrier("fbmc-phydyas", 24, 14, 15e3, 128)
+print(M.leakage(a, 1), M.leakage(b, 1), M.guard_band(b, -45))     # dB, dB, Hz
+f, psd = M.spectrum(b)
+
+# a neighbour with 30 kHz subcarriers and its own timing
+other = M.multicarrier("cp-ofdm", 12, 14, 30e3, 64, first=7)
+print(10 * np.log10(M.neighbour_interference(a, other, offset=37).mean()))
+
+# LDPC-coded links on the same channel drops
+ch = W.tdl_channel("C", 300e-9, 4e9, 500 / 3.6)
+r = L.run_multicarrier([a, b], ch, snr_db=[10, 20], mcs=(4, 0.5), n_frames=20)</code></pre>
+<table><thead><tr><th>Waveform</th><th>Efficiency</th><th>Leakage one subcarrier away</th><th>Guard band for −45 dB</th><th>30 kHz neighbour, 15 kHz guard</th></tr></thead><tbody>
+<tr><td>CP-OFDM</td><td>0.934</td><td>−20.6 dB</td><td>not reached</td><td>−18.4 dB</td></tr>
+<tr><td>WOLA</td><td>0.934</td><td>−21.3 dB</td><td>616 kHz</td><td>−19.3 dB</td></tr>
+<tr><td>UFMC</td><td>0.934</td><td>−24.1 dB</td><td>197 kHz</td><td>−20.4 dB</td></tr>
+<tr><td>Filtered OFDM</td><td>0.934</td><td>−27.4 dB</td><td>71 kHz</td><td>−24.6 dB</td></tr>
+<tr><td>GFDM</td><td>0.990</td><td>−28.4 dB</td><td>not reached</td><td>−26.7 dB</td></tr>
+<tr><td>FBMC, Hermite</td><td>1.000</td><td>−47.3 dB</td><td>32 kHz</td><td>−40.0 dB</td></tr>
+<tr><td>FBMC, PHYDYAS</td><td>1.000</td><td>−75.5 dB</td><td>11 kHz</td><td>−67.7 dB</td></tr>
+</tbody></table>
+<p>24 subcarriers of 15 kHz. The efficiency counts the prefix in a long transmission; an isolated FBMC frame of 14 symbols keeps only 0.80 because of its filter tails.</p>
+<h2 id="access">Multiple access</h2>
+<pre><code>from propagon.link import noma, ratesplitting as R
+
+near, far = noma.noma_rates(20, 0, far_power=0.8)                 # downlink NOMA, bit/s/Hz
+d = L.run_downlink_noma(20, 3, 0.8, near=("16qam", 0.6), far=("qpsk", 0.4))
+
+u = L.run_uplink_noma(n_users=6, tbs=160, snr_db=[-6, -5, -4], spreading="chirp", sf=2)
+print(u.bler, noma.company_results(case=2, n_users=6)["median"])  # TR 38.812
+
+s = L.run_scma("huang-c", ebno_db=[6, 8, 10], channel="awgn")     # 6 users on 4 resources
+
+H = np.exp(-1j * np.outer([0, np.pi / 9], np.arange(4)))          # 2 users, 4 antennas
+p = L.optimize_precoders(H, power=100, scheme="rsma")             # or sdma, noma, oma
+print(p.sum_rate, p.common_power, R.dpc_sum_rate(H, 100))         # against the capacity
+link = R.run_precoded_downlink(H, p.precoders)                    # LDPC-coded</code></pre>
+<h2 id="wide">Carriers beyond NR</h2>
+<pre><code>c = L.WideCarrier(bandwidth_mhz=400, scs_khz=30)                  # 1055 resource blocks, 16384-point FFT
+r = L.run_coded(L.WideCarrier(300, 1920), 4, "qam64", [8])        # works wherever a Carrier does
+t = L.numerology_tradeoff([120e3 * 2 ** k for k in range(7)], bandwidth=2e9, max_doppler=3.9e3,
+                          delays=[0, 20e-9, 60e-9], powers=[1, .1, .01],
+                          phase_noise=L.PhaseNoise.from_3gpp("38.803-ex2", 140e9, "ue"))</code></pre>
+<h2 id="details">How it works</h2>
+<ul>
+  <li><strong>Waveforms.</strong> Every waveform is a linear modulator and a linear receiver, so the gain, interference and noise of each symbol through any Propagon channel are exact matrix products. That covers Doppler, delay spread beyond the prefix, and neighbours with another waveform, spacing or timing.</li>
+  <li><strong>Uplink NOMA.</strong> Each user spreads its LDPC-coded block over 1 to 12 subcarriers with its own sequence. The receiver combines sequence and antennas with an MMSE filter, removes the blocks whose CRC passes and decodes the rest again.</li>
+  <li><strong>SCMA.</strong> Two published codebooks with exact or max-log message passing, maximum likelihood as the reference and union bounds. The minimum distances (1.17 and 1.30) and the error rates agree with the source paper. On codebook B at 10 dB message passing makes about twice the errors of maximum likelihood, because its factor graph has loops.</li>
+  <li><strong>Rate splitting.</strong> Precoders that maximise the weighted sum rate for perfect or imperfect channel knowledge. The problem is not convex, so the result is a good local optimum; it never falls below the SDMA or NOMA solution. At a phase step of 20 degrees, 4 antennas and 20 dB: 11.69 bit/s/Hz against 9.87 with SDMA and 8.65 with NOMA (capacity 12.59).</li>
+</ul>
+<h2 id="companies">Against the 3GPP companies</h2>
+<p>SNR in dB at 10 % block errors on cases 1 to 5 of TR 38.812 (700 MHz, two receive antennas, six resource blocks, ideal channel estimation, 300 slots per point), at the best of spreading factors 1, 2 and 4:</p>
+<table><thead><tr><th>Case</th><th>Block</th><th>Users</th><th>Spreading</th><th>Propagon</th><th>Companies, lowest</th><th>Median</th><th>Highest</th></tr></thead><tbody>
+<tr><td>1</td><td>10 bytes</td><td>12</td><td>4</td><td>−7.04</td><td>−7.04</td><td>−6.63</td><td>−6.35</td></tr>
+<tr><td>1</td><td>10 bytes</td><td>24</td><td>2</td><td>−6.70</td><td>−6.86</td><td>−6.35</td><td>−5.20</td></tr>
+<tr><td>2</td><td>20 bytes</td><td>6</td><td>2</td><td>−5.32</td><td>−5.15</td><td>−4.86</td><td>−3.98</td></tr>
+<tr><td>2</td><td>20 bytes</td><td>12</td><td>1</td><td>−4.79</td><td>−4.88</td><td>−4.52</td><td>−3.66</td></tr>
+<tr><td>3</td><td>40 bytes</td><td>6</td><td>1</td><td>−1.15</td><td>−1.42</td><td>−0.79</td><td>1.14</td></tr>
+<tr><td>3</td><td>40 bytes</td><td>10</td><td>2</td><td>0.30</td><td>−0.72</td><td>0.62</td><td>1.38</td></tr>
+<tr><td>4</td><td>60 bytes</td><td>6</td><td>1</td><td>1.73</td><td>0.78</td><td>1.62</td><td>2.69</td></tr>
+<tr><td>4</td><td>60 bytes</td><td>8</td><td>2</td><td>3.98</td><td>1.89</td><td>3.84</td><td>6.17</td></tr>
+<tr><td>5</td><td>75 bytes</td><td>4</td><td>1</td><td>2.56</td><td>2.22</td><td>3.14</td><td>6.21</td></tr>
+<tr><td>5</td><td>75 bytes</td><td>6</td><td>2</td><td>4.96</td><td>2.98</td><td>4.99</td><td>6.59</td></tr>
+</tbody></table>
+<p>In all ten cases Propagon needs no more SNR than the highest company, and in eight no more than the median; the two cases with 60-byte blocks are 0.1 dB above it. The spread between companies comes from their different sequences and receivers. Without spreading, eight users of 60 bytes do not reach 10 % in the range tested (up to 7.8 dB): two antennas alone cannot separate that many users.</p>
+<h2 id="findings">What the comparisons show</h2>
+<ul>
+  <li>Synchronised and alone, the waveforms perform alike. They differ beside a neighbour that is not synchronised: with a 15 kHz guard and a neighbour 15 dB stronger, 64QAM rate 1/2 fails on CP-OFDM, WOLA and UFMC at any SNR and decodes on filtered OFDM, GFDM and FBMC.</li>
+  <li>At 500 km/h GFDM falls behind (9 dB mean SINR against 20 to 23 dB at 30 dB SNR), because the channel changes within its blocks of seven symbols.</li>
+  <li>At 140 GHz with 2 GHz of bandwidth and paths up to 60 ns, the best subcarrier spacing is 3840 kHz: phase noise dominates below it and delay spread above it.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<p>The coded waveform comparison uses one antenna and a receiver that knows the channel and the interference level. Uplink NOMA assumes ideal channel estimation, known users and synchronous arrival. Rate splitting has one common stream and single-antenna users.</p>
+<p>Source and changelog: <a href="https://github.com/propagon/propagon/blob/main/docs/link.md" style="text-decoration:underline">docs/link.md</a> and <a href="https://github.com/propagon/propagon/blob/main/docs/link-changelog.md" style="text-decoration:underline">docs/link-changelog.md</a>.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../link/#mc">Waveforms</a> and <a href="../../link/#ma">multiple access</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/link/20_waveforms_multiaccess.py"><code>examples/link/20_waveforms_multiaccess.py</code></a></li>
+<li>API reference: <a href="../api/propagon.link.multicarrier/"><code>propagon.link.multicarrier</code></a>, <a href="../api/propagon.link.noma/"><code>propagon.link.noma</code></a>, <a href="../api/propagon.link.scma/"><code>propagon.link.scma</code></a>, <a href="../api/propagon.link.ratesplitting/"><code>propagon.link.ratesplitting</code></a>, <a href="../api/propagon.link.widecarrier/"><code>propagon.link.widecarrier</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/link-multiaccess.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../link-e2e/"><span>Previous</span>End-to-end learning and other channels</a><span></span></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#waveforms">Waveforms</a><a href="#access">Multiple access</a><a href="#wide">Carriers beyond NR</a><a href="#details">How it works</a><a href="#companies">Against the 3GPP companies</a><a href="#findings">What the comparisons show</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>
