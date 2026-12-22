@@ -295,6 +295,7 @@ def tree_attenuation_60ghz(tree="birch", season="summer", size=None, rng=None):
 
 
 def table_sources() -> dict:
+    """The documents the blockage, rain and foliage tables come from."""
     return {
         "blockage": "3GPP TR 38.901 V19.5.0 Clause 7.6.4",
         "rain": "Recommendation ITU-R P.838-3 (03/2005)",

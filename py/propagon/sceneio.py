@@ -247,6 +247,10 @@ class _MitsubaReader:
         bid = el.get("id", "")
         typ = el.get("type", "")
         inner = [c for c in el if c.tag == "bsdf"]
+        if typ == "absorber-radio-material":
+            from .materials import MATERIALS
+            nm = re.sub(r"^mat[-_]", "", bid) or "absorber"
+            return MATERIALS["absorber"] if nm == "absorber" else dataclasses.replace(MATERIALS["absorber"], name=nm)
         if typ not in ("itu-radio-material", "radio-material"):
             m = material_for(bid)
             if m is not None:
@@ -331,7 +335,7 @@ class _MitsubaReader:
                 mat = self.material(self.bsdfs[c.get("id")])
             elif c.tag == "ref" and c.get("id") not in self.bsdfs:
                 mat = self._by_name(c.get("id"))
-            elif c.tag == "bsdf" and (c.get("id") or c.get("type") in ("itu-radio-material", "radio-material")
+            elif c.tag == "bsdf" and (c.get("id") or c.get("type") in ("itu-radio-material", "radio-material", "absorber-radio-material")
                                       or any(x.tag == "bsdf" for x in c)):
                 mat = self.material(c)
         if mat is None:
@@ -541,7 +545,9 @@ def save_mitsuba(scene: Scene, path, fc: float | None = None, ground_size="auto"
         mats[mat.name] = mid
         extra = f'    <float name="scattering_coefficient" value="{float(S[mat.name]):g}"/>\n' if mat.name in S else ""
         it = _itu_type(mat)
-        if it:
+        if getattr(mat, "absorber", False):
+            lines.append(f'  <bsdf type="absorber-radio-material" id="{mid}"/>\n')
+        elif it:
             lines.append(f'  <bsdf type="itu-radio-material" id="{mid}">\n'
                          f'    <string name="type" value="{it[0]}"/>\n'
                          f'    <float name="thickness" value="{it[1]:g}"/>\n{extra}  </bsdf>\n')
@@ -658,6 +664,8 @@ def load_gltf(path, ground: str = "auto", objects=None, default_material="itu-co
         if "propagon_material" in ex:
             p = ex["propagon_material"]
             if isinstance(p, dict):
+                if p.get("absorber"):
+                    return dataclasses.replace(MATERIALS["absorber"], name=p["name"])
                 known = MATERIALS.get(p["name"].split(" ")[0])
                 if known is not None and (known.a, known.b, known.c, known.d) == (p["a"], p["b"], p["c"], p["d"]):
                     return _with_thickness(known, p.get("thickness"))
@@ -748,7 +756,8 @@ def save_gltf(scene: Scene, path, ground_size="auto") -> Path:
                 "name": mat.name, "doubleSided": True,
                 "pbrMetallicRoughness": {"baseColorFactor": [*col, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.9},
                 "extras": {"propagon_material": {"name": mat.name, "a": mat.a, "b": mat.b, "c": mat.c, "d": mat.d,
-                                                 "thickness": mat.thickness, "source": mat.source}}})
+                                                 "thickness": mat.thickness, "source": mat.source,
+                                                 **({"absorber": True} if getattr(mat, "absorber", False) else {})}}})
         v = _apply(Zi, m["vertices"]).astype("<f4")
         f = np.asarray(m["faces"], "<u4")
         for arr, target in ((v, 34962), (f, 34963)):

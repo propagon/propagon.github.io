@@ -261,6 +261,7 @@ class LayerNorm(Layer):
 
 
 class ReLU(Layer):
+    """Rectified linear unit layer, ``max(x, 0)``."""
     def __init__(self):
         self._mask = None
 

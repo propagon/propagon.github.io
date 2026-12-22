@@ -160,6 +160,7 @@ def sigma_m_dbsm(kind: str) -> float:
 
 
 def sigma_s_std_db(kind: str) -> float:
+    """Standard deviation sigma_s (dB) of the radar cross-section of target kind ``kind`` (TR 38.901 Clause 7.9)."""
     model, key, _, _ = TARGET_KINDS[kind]
     t = tables()["rcs_model1" if model == 1 else "rcs_model2"][key]
     return float(t["sigma_s_db"])

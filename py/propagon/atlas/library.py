@@ -28,6 +28,7 @@ _INDEX = None
 
 
 def cache_dir() -> Path:
+    """Folder for downloaded scenarios: ``$PROPAGON_ATLAS_CACHE`` or ``~/.cache/propagon/atlas`` (created if missing)."""
     d = Path(os.environ.get(ENV_CACHE) or Path.home() / ".cache" / "propagon" / "atlas")
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -145,6 +146,7 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
 
 
 def scenario_url(name: str) -> str:
+    """Download URL of the library scenario ``name`` (the index entry's base URL, or ``$PROPAGON_ATLAS_URL``, plus its file name)."""
     e = library_index()["scenarios"][name]
     base = os.environ.get(ENV_URL) or e.get("base_url")
     if not base:

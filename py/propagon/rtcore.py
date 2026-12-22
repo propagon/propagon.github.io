@@ -140,6 +140,15 @@ def _dot3(a, c):
 # The tree
 # --------------------------------------------------------------------------- #
 
+def _use_kernels():
+    """Compiled kernels (numba) for the NumPy backend, unless turned off."""
+    from .kernels import HAVE_NUMBA
+    return HAVE_NUMBA and USE_KERNELS
+
+
+USE_KERNELS = True          # set False to force the array traversal on the NumPy backend
+
+
 class BVH:
     """Bounding volume hierarchy over triangles ``(T, 3, 3)``.
 
@@ -241,6 +250,18 @@ class BVH:
             h_out = np.zeros(N, bool)
         if N == 0 or self.n_triangles == 0:
             return (t_out, i_out) if closest else h_out
+        if be.name == "numpy" and _use_kernels():
+            from . import kernels
+            K = self._dev.get("numba")
+            if K is None:
+                K = self._dev["numba"] = kernels.bvh_arrays(self)
+            args = (np.ascontiguousarray(o, float), np.ascontiguousarray(d, float),
+                    np.ascontiguousarray(tmin, float), np.ascontiguousarray(tmax, float)) + K
+            if not closest:
+                return kernels.any_hit_kernel(*args)
+            t, i = kernels.closest_hit_kernel(*args)
+            found = i >= 0
+            return np.where(found, t, np.inf), np.where(found, i, -1)
         A = self._arrays(be)
         L = self.leaf_size
         # rays per chunk: the frontier holds a few pairs per ray and level

@@ -41,6 +41,7 @@ def _bandwidth_tables():
 
 
 def mu_from_scs(scs_khz: float) -> int:
+    """NR numerology mu for a subcarrier spacing of 15 * 2^mu kHz (TS 38.211 Table 4.2-1)."""
     for mu, (s, _) in NUMEROLOGIES.items():
         if abs(s - scs_khz) < 1e-9:
             return mu

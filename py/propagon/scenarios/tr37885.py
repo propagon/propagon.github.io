@@ -39,6 +39,7 @@ DROPPING_OPTIONS = {"A": (0.0, 1.0, 0.0), "B": (0.2, 0.6, 0.2), "C": (0.0, 0.67,
 
 
 def tables() -> dict:
+    """The TR 37.885 (V2X) parameter tables bundled with Propagon."""
     global _T
     if _T is None:
         with resources.files("propagon.data").joinpath("tr37885_tables.json").open() as fh:
@@ -143,11 +144,13 @@ class V2X(Scenario):
 
 
 class V2XUrban(V2X):
+    """TR 37.885 V2X urban grid scenario; ``street`` is ``"same"`` or ``"different"`` (vehicles on the same street or on different streets)."""
     def __init__(self, street: str = "same", vehicle_mix="A"):
         super().__init__("urban", street, vehicle_mix)
 
 
 class V2XHighway(V2X):
+    """TR 37.885 V2X highway scenario."""
     def __init__(self, vehicle_mix="A"):
         super().__init__("highway", "same", vehicle_mix)
 

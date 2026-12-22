@@ -169,6 +169,7 @@ def to_toml(cfg: dict) -> str:
 
 
 def save_config(cfg: dict, path) -> None:
+    """Write a setup dictionary to ``path`` as JSON (``.json``) or TOML (any other extension)."""
     ext = os.path.splitext(str(path))[1].lower()
     with open(path, "w") as f:
         f.write(json.dumps(cfg, indent=2) if ext == ".json" else to_toml(cfg))
@@ -271,6 +272,7 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
 
 
 def write_outputs(res: dict, out_dir) -> list:
+    """Write the results of :func:`run_config` to ``out_dir`` in the formats the setup asks for; returns the paths written."""
     from .export import export_ns3_qd, export_paths_csv
     cfg = res["config"]
     os.makedirs(out_dir, exist_ok=True)
@@ -317,6 +319,7 @@ def write_outputs(res: dict, out_dir) -> list:
 # command line
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
+    """The ``propagon`` command line (run, example, check, version, dataset); returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")

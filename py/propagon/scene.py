@@ -59,6 +59,7 @@ def enu_from_latlon(lat, lon, origin):
 
 
 def latlon_from_enu(x, y, origin):
+    """Latitude and longitude (degrees) of local east-north offsets ``x``, ``y`` (m) from ``origin = (lat, lon)`` on the WGS 84 ellipsoid; the inverse of :func:`enu_from_latlon`."""
     lat0, lon0 = origin
     p0 = math.radians(lat0)
     s = math.sin(p0)

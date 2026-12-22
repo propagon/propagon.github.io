@@ -1,0 +1,76 @@
+<p class="lead-s">The last gaps to NVIDIA Sionna RT closed: a perfect absorber, shoot-and-bounce radio maps, compiled ray queries and ray-traced images.</p>
+<p>Install numba for the fast paths (<code>pip install propagon[fast]</code>); without it everything still runs, more slowly. Writes <code>city_paths.png</code> and <code>city_map.png</code> next to where it runs.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 14 s on a 4-core CPU without a GPU, with Propagon 2.13.1; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.13.1 added</h2>
+<ul><li>Perfect absorber: new material <code>"absorber"</code> (<code>Material.absorber=True</code>). Every path that reflects on, diffracts on, scatters from or passes through an absorbing surface is dropped. Mitsuba XML (<code>absorber-radio-material</code>, as Sionna RT writes it) and glTF read and write it. Against Sionna RT 2.2.1 on a city with an absorbing wall and kiosk: 588 of 589 paths the same, total gain 0.0001 dB apart (median).</li><li>Shoot-and-bounce radio maps: <code>radio_map(..., method="sbr", samples=...)</code> (new module <code>propagon.sbr</code>). Rays from each site on a Fibonacci sphere carry their field through reflections (TE/TM, slab or half-space walls, roughness) and wall crossings, and add their power to every cell they cross: the mean gain per cell at a cost that does not grow with the number of cells. Planes, flat ground grids and meshes; precoders, codebooks and receive antennas as in <code>method="paths"</code>. Against Sionna's <code>RadioMapSolver</code> on the shared 8 by 8 grid with 10 million rays: cells 0.02 dB apart (median, isotropic) and 0.03 dB (4 by 4 precoded); 1.0 s against 0.47 s for Sionna on the same 4-core CPU (31 s for exact paths in 2.7).</li><li>Compiled ray queries (new module <code>propagon.kernels</code>, <code>pip install propagon[fast]</code> for numba): the BVH closest-hit and any-hit queries on the NumPy backend and the geometry test of mixed reflection-diffraction candidates run in compiled loops on all cores, with the same results as the array code (which stays in use for torch, CuPy and the browser; set <code>PROPAGON_NUMBA=0</code> to turn the kernels off). Path tracing on the 2.4 scenes: 0.09, 0.30 and 1.9 s against Sionna's 0.74, 2.1 and 3.5 s (5,760 triangles); mixed diffraction 1.8 and 4.1 s against Sionna's 7.4 and 14.1 s (2.5: 27 and 43 s).</li><li>Ray-traced images (new module <code>propagon.imaging</code>): <code>pg.render(scene, camera, paths=, radio_map=, ...)</code> and <code>pg.Camera</code> (with <code>Camera.overview(scene)</code>): material colours, sunlight with ray-traced shadows, sky light with ambient occlusion, glass and metal reflections, haze, anti-aliasing; radio maps on their own surface and paths coloured by kind (as in <code>pg.show</code>); PNG output without an imaging library (<code>pg.save_png</code>).</li><li><code>tools/compare_sionna_gaps.py</code> (steps <code>export</code>, <code>sionna</code>, <code>compare</code>, <code>compare-radiomap</code>, <code>compare-speed</code>) writes <code>docs/gaps-benchmark.json</code>. Example <code>examples/41_sionna_gaps.py</code>.</li><li>Fix: InF-SH and InF-DH line-of-sight probability used the inverted height ratio (h_c - h_UT)/(h_BS - h_UT) instead of (h_BS - h_UT)/(h_c - h_UT) from TR 38.901 Table 7.4.2-1, so a high base station saw far too little line of sight (P(LOS) at 10 m in InF-SH was 0.05, now 0.98). New test <code>test_inf_high_bs_los_probability</code>.</li><li>Fix: <code>atlas.Scenario.retrace</code> now traces exactly like <code>trace_scenario</code> (no base station self link, stored pruning settings) and no longer warns about division by zero.</li><li>Docstrings for 30 public functions and classes that had none, and for the base <code>Scenario.los_probability</code>, <code>pathloss</code> and <code>params</code> (units: fc in GHz).</li><li>Examples: 36 indoor factory, 37 scenario files, 38 dataset generator, 39 dataset tools, 40 city pipeline. Example 21 downloads its terrain with <code>fetch_dem</code> instead of reading a file that is not in the repository. All examples have numbered step headers, used by the website's step-by-step release tutorials.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import time
+
+import numpy as np
+
+import propagon as pg
+from propagon import radiomap as rm
+from propagon.coverage import Site
+from propagon.kernels import HAVE_NUMBA
+
+print("compiled kernels:", "on" if HAVE_NUMBA else "off (pip install propagon[fast])")
+scene = pg.city_grid(3, 3, seed=2)                     # streets along x, y = +-40
+fc = 3.5e9
+tx = np.array([-42.0, -42.0, 10.0])                    # a street crossing</code></pre>
+<pre class="out">compiled kernels: on</pre>
+<h2 id="step-2">2. A perfect absorber</h2>
+<p>A wall across the street swallows every ray that touches it.</p>
+<pre><code class="language-python">rx = np.array([[40.0, -40.0, 1.5], [20.0, -42.0, 1.5], [-42.0, 30.0, 1.5]])
+before = pg.RayTracer(scene, max_depth=2).trace(tx, rx, fc)
+scene.add_object(pg.objects.box(name="absorber wall", position=(0.0, -40.0, 0.0), length=0.5, width=12.0,
+                                height=8.0, material="absorber"))
+after = pg.RayTracer(scene, max_depth=2).trace(tx, rx, fc)
+print("paths per receiver without / with the absorber:", before.valid.sum(1), after.valid.sum(1))
+scene.remove("absorber wall")</code></pre>
+<pre class="out">paths per receiver without / with the absorber: [22 22 22] [ 9  8 22]</pre>
+<h2 id="step-3">3. A shoot-and-bounce radio map</h2>
+<p>10 million rays, cost independent of the cell count.</p>
+<pre><code class="language-python">x = np.arange(-110, 110.1, 2.0)
+street = rm.ground(x, x, 1.5, scene)
+rt = pg.RayTracer(scene, max_depth=2, diffraction=False)
+rm.radio_map([Site(tx)], street, fc, tracer=rt, method="sbr", samples=100_000)   # compile once
+t = time.perf_counter()
+m = rm.radio_map([Site(tx)], street, fc, tracer=rt, method="sbr", samples=10_000_000)
+dt = time.perf_counter() - t
+print(f"SBR map of {street.n} cells: {dt:.2f} s, median received power {m.summary()['median_rss_dbm']:.1f} dBm")</code></pre>
+<pre class="out">SBR map of 12321 cells: 1.95 s, median received power -30.2 dBm</pre>
+<h2 id="step-4">4. The same map from exact paths (one trace per cell)</h2>
+<p>Slower, without Monte Carlo noise.</p>
+<pre><code class="language-python">coarse = rm.ground(x[::4], x[::4], 1.5, scene)
+t = time.perf_counter()
+ex = rm.radio_map([Site(tx)], coarse, fc, tracer=rt)
+sb = rm.radio_map([Site(tx)], coarse, fc, tracer=rt, method="sbr", samples=10_000_000)
+ok = coarse.valid &amp; (ex.path_gain[0] &gt; 0) &amp; (sb.path_gain[0] &gt; 0)
+d = 10 * np.log10(sb.path_gain[0][ok] / ex.path_gain[0][ok])
+print(f"exact paths on {coarse.n} cells: {time.perf_counter() - t:.1f} s; SBR - exact: median {np.median(np.abs(d)):.2f} dB")</code></pre>
+<pre class="out">exact paths on 784 cells: 2.2 s; SBR - exact: median 0.14 dB</pre>
+<h2 id="step-5">5. Ray-traced images</h2>
+<p>Paths and the radio map in the city.</p>
+<pre><code class="language-python">paths = pg.RayTracer(scene, max_depth=2, diffraction=True).trace(tx, rx, fc)
+cam = pg.Camera.overview(scene, azimuth_deg=-125, elevation_deg=40)
+img, info = pg.render(scene, cam, paths=paths, filename="city_paths.png", return_info=True)
+print(f"city_paths.png {img.shape[1]}x{img.shape[0]} in {info['seconds']:.1f} s")
+img, info = pg.render(scene, cam, radio_map=m, transmitters=[tx],
+                      filename="city_map.png", return_info=True)
+print(f"city_map.png in {info['seconds']:.1f} s, colour range {info['range'][0]:.0f} to {info['range'][1]:.0f} dBm")</code></pre>
+<pre class="out">city_paths.png 960x540 in 4.5 s
+city_map.png in 4.4 s, colour range -51 to -18 dBm</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}images-and-fast-maps/">Images and fast maps</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#images">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/41_sionna_gaps.py"><code>examples/41_sionna_gaps.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-13-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.objects/#box"><code>pg.objects.box</code></a> <a href="{{docs}}api/propagon.objects/"><code>pg.objects</code></a> <a href="{{docs}}api/propagon.radiomap/#ground"><code>rm.ground</code></a> <a href="{{docs}}api/propagon.radiomap/"><code>rm</code></a> <a href="{{docs}}api/propagon.radiomap/#radio_map"><code>rm.radio_map</code></a> <a href="{{docs}}api/propagon.coverage/#Site"><code>Site</code></a></p>

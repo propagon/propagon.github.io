@@ -1,0 +1,47 @@
+<p>Version 2.13.1 closes the last four places where the <a href="../sionna-parity/">Sionna parity checklist</a> found NVIDIA Sionna RT ahead of Propagon: a perfect absorber, shoot-and-bounce radio maps, faster ray queries on large scenes and ray-traced images. Install numba for the fast paths:</p>
+<pre><code>pip install "propagon[fast]"       # numba: compiled ray queries and SBR maps on all CPU cores</code></pre>
+<p>Everything also runs without numba, with the same results, only more slowly (this is what the browser demos do).</p>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon import radiomap as rm
+from propagon.coverage import Site
+
+scene = pg.city_grid(3, 3, seed=2)
+tx = [-42.0, -42.0, 10.0]
+scene.add_object(pg.objects.box(name="wall", position=(0, -40, 0), length=0.5, width=12, height=8,
+                                material="absorber"))                 # a perfect absorber
+
+rt = pg.RayTracer(scene, max_depth=2, diffraction=False)
+x = np.arange(-110, 110.1, 2.0)
+m = rm.radio_map([Site(tx)], rm.ground(x, x, 1.5, scene), 3.5e9, tracer=rt,
+                 method="sbr", samples=10_000_000)                    # shoot and bounce
+
+cam = pg.Camera.overview(scene, azimuth_deg=-125, elevation_deg=40)
+pg.render(scene, cam, radio_map=m, transmitters=[tx], filename="city_map.png")</code></pre>
+<p><img src="../../data/render/city_map.png" alt="Ray-traced image of a street grid with a shoot-and-bounce radio map on the streets" style="width:100%;border-radius:8px"></p>
+      <ul>
+        <li><strong>Perfect absorber.</strong> The material <code>"absorber"</code> (<code>Material.absorber=True</code>) ends every ray that touches it: paths that reflect on, diffract on, scatter from or pass through an absorbing surface are dropped. Mitsuba XML scenes store it as <code>absorber-radio-material</code>, as Sionna RT writes it, and glTF scenes keep it in the material extras.</li>
+        <li><strong>Shoot-and-bounce radio maps.</strong> <code>radio_map(..., method="sbr", samples=N)</code> shoots <code>N</code> rays from each site, evenly spread over the sphere. Each ray carries its field through reflections (TE and TM coefficients of the wall model, roughness) and wall crossings (with <code>refraction=True</code>). Every time it crosses a cell of the map it adds its power there, so the value is the mean gain over the cell. The run time depends on the number of rays, not on the number of cells.
+          <ul>
+            <li>Works on planes, flat ground grids and meshes, with precoders, codebooks and receive antennas as in the exact mode.</li>
+            <li>It is a Monte Carlo estimate: more rays give less noise. Edge diffraction and diffuse scattering are not shot; use the exact <code>method="paths"</code> (the default) for those, for terrain and for <code>coherent=True</code>.</li>
+          </ul></li>
+        <li><strong>Compiled ray queries.</strong> With numba installed, the closest-hit and any-hit queries of the BVH on the NumPy backend, and the geometry test of mixed reflection-diffraction candidates, run in compiled loops on all CPU cores. They give the same answers as the array code, which stays in use for the PyTorch and CuPy backends and in the browser. Set <code>PROPAGON_NUMBA=0</code> to turn them off.</li>
+        <li><strong>Ray-traced images.</strong> <code>pg.render(scene, camera, paths=, radio_map=)</code> returns an image (and writes a PNG with <code>filename=</code>). It shades the material colours with sunlight and ray-traced shadows, light from the sky with ambient occlusion, a little sky in glass and metal, and haze with distance. Radio maps are drawn on their own surface, hidden where buildings stand in front of them; paths are drawn as lines in the colours of <code>pg.show</code> (white line of sight, blue reflection, orange diffraction, green scattering, purple through walls). <code>pg.Camera(position, look_at, fov_deg)</code> sets the view and <code>Camera.overview(scene)</code> frames the whole scene.</li>
+      </ul>
+<p><img src="../../data/render/city_paths.png" alt="Ray-traced image of the street grid with the paths from a transmitter to four users" style="width:100%;border-radius:8px"></p>
+<h3 id="checks">Checked against Sionna RT</h3>
+<p>All numbers come from <code>tools/compare_sionna_gaps.py</code> in the simulator repository, run with NVIDIA Sionna RT 2.2.1 (its LLVM CPU variant) and Propagon on the same 4-core CPU, and are stored in <code>docs/gaps-benchmark.json</code>. No GPU was available for these runs.</p>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Check</th><th>Propagon 2.13.1</th><th>Sionna RT 2.2.1</th></tr></thead>
+  <tbody>
+    <tr><td>Absorbing wall and kiosk in a city, 295 receivers, two bounces</td><td>588 of 589 paths the same, total gain 0.0001 dB apart (median); the absorbers remove 125 paths</td><td>the reference</td></tr>
+    <tr><td>Radio map, 8 by 8 grid, 400 m of 4 m cells, 10 million rays, isotropic</td><td>cells 0.02 dB apart (median, 90 % within 0.13 dB), 1.0 s (31 s with exact paths in 2.7)</td><td>0.47 s</td></tr>
+    <tr><td>Same map, 4 by 4 TR 38.901 array with a steering precoder</td><td>0.03 dB (median, 90 % within 0.19 dB), 1.2 s</td><td>0.56 s</td></tr>
+    <tr><td>Path tracing, Chicago, 690 triangles, 400 receivers</td><td>0.09 s (0.41 s in 2.4 with PyTorch)</td><td>0.74 s</td></tr>
+    <tr><td>Path tracing, 8 by 8 grid, 640 triangles, 1,000 receivers, three bounces</td><td>0.30 s (0.99 s)</td><td>2.1 s</td></tr>
+    <tr><td>Path tracing, 24 by 24 grid, 5,760 triangles, 2,000 receivers</td><td>1.9 s (6.3 s)</td><td>3.5 s</td></tr>
+    <tr><td>Mixed reflection and diffraction, Chicago</td><td>1.8 s (27 s in 2.5)</td><td>7.4 s</td></tr>
+    <tr><td>Mixed reflection and diffraction, 8 by 8 grid</td><td>4.1 s (43 s)</td><td>14.1 s</td></tr>
+  </tbody></table></div>
+<p>Sionna's radio map solver is still about twice as fast as Propagon's on this CPU. The images are drawn by ray casting with direct sunlight, sky light and ambient occlusion, not by a full path tracer with global illumination like Sionna's Mitsuba renderer. The demo <a href="../../demos/#images">runs it in your browser</a>. Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p>

@@ -328,6 +328,7 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
 
 
 def sha256_file(path, chunk: int = 1 << 20) -> str:
+    """SHA-256 hex digest of a file, read in chunks of ``chunk`` bytes."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for b in iter(lambda: f.read(chunk), b""):

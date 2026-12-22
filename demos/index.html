@@ -367,6 +367,32 @@
     </div>
   </section>
 
+  <section class="demo" id="images">
+    <div class="demo-head"><div><span class="cap">Release · v2.13.1 · the last Sionna RT gaps</span><h2 style="margin-top:8px">Pictures, fast maps and perfect absorbers</h2>
+      <p>Version 2.13.1 closes the four places where NVIDIA Sionna RT was still ahead of Propagon.
+      <ul>
+        <li><b>Ray-traced images:</b> <code>pg.render</code> draws the city with sunlight, ray-traced shadows, light from the sky and haze, and puts the radio map on its own surface or the paths in the scene, in the same colours as the 3D viewer. It writes PNG files without any imaging library.</li>
+        <li><b>Shoot-and-bounce radio maps:</b> <code>radio_map(..., method="sbr")</code> shoots millions of rays from each site and adds the power of every ray that crosses a cell. The run time no longer grows with the number of cells. On the shared Sionna check the cells agree to 0.02 dB (median) with the same 10 million rays.</li>
+        <li><b>Perfect absorbers:</b> the new <code>"absorber"</code> material ends every ray that touches it. Here a 12 m absorbing wall stands across the street east of the transmitter.</li>
+        <li><b>Compiled ray queries:</b> with <code>pip install propagon[fast]</code> the ray tracer runs its ray queries in compiled loops on all CPU cores. On the 5,760-triangle city it now takes 1.9 s against Sionna's 3.5 s, and mixed reflection-diffraction paths take 4.1 s against 14.1 s, with the same paths as before.</li>
+      </ul>This page runs in your browser without the compiled loops, so it uses fewer rays and a smaller image. Sionna's radio maps are still about twice as fast on the same CPU (0.47 s against 1.0 s for 10 million rays). Sionna is an NVIDIA product; Propagon is independent of NVIDIA and not endorsed by it.</p></div></div>
+    <div class="controls">
+      <label>Draw in the image<select id="im-v"><option value="map" selected>radio map</option><option value="paths">ray-traced paths</option><option value="plain">city only</option></select></label>
+      <label>Absorbing wall<select id="im-a"><option value="1" selected>yes</option><option value="0">no</option></select></label>
+      <label>Rays for the map<select id="im-n"><option value="100000">100,000</option><option value="200000" selected>200,000</option><option value="500000">500,000</option></select></label>
+      <label>View from (degrees)<input id="im-az" type="number" value="-125" min="-180" max="180" step="15"></label>
+      <label>Height of the view (degrees)<input id="im-el" type="number" value="40" min="10" max="89" step="5"></label>
+      <label>Image width<select id="im-w"><option value="320">320 px</option><option value="480" selected>480 px</option><option value="640">640 px</option></select></label>
+      <button class="btn" type="button" id="im-run">Run</button>
+    </div>
+    <div class="kpis" id="im-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Ray-traced image of the city</h4><img id="im-img" alt="Ray-traced image of the city with the radio map" style="width:100%;border-radius:6px;display:block"></div>
+      <div class="card"><h4>Shoot-and-bounce radio map at 1.5 m, received power from a 46 dBm transmitter</h4><div id="im-c1"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/images-and-fast-maps/" style="text-decoration:underline">images, fast maps and absorbers</a>, <a href="../docs/sionna-parity/" style="text-decoration:underline">Sionna parity checklist</a>.</p>
+  </section>
+
   <section class="demo" id="atlas">
     <div class="demo-head"><div><span class="cap">Release · v2.10 to v2.13 · scenario library tools</span><h2 style="margin-top:8px">A traced city in one file, channels for any array</h2>
       <p>The first four releases of the Propagon scenario library. Downtown San Francisco was traced once by the new city pipeline and stored as a scenario file. This demo downloads that file and makes channels from it here, without tracing again.

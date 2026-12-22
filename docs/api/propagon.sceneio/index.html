@@ -80,6 +80,7 @@
 <a href="../../gradients/">Gradients</a>
 <a href="../../scene-files/">Scene files and viewer</a>
 <a href="../../radar/">Radar targets</a>
+<a href="../../images-and-fast-maps/">Images and fast maps</a>
 <a href="../../terrain/">Materials and terrain</a>
 <a href="../../coverage/">Coverage and site planning</a>
 <a href="../../hybrid/">Hybrid channels</a>
@@ -181,6 +182,7 @@
 <a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
 <a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
 <a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
 </details>
 <details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -242,8 +244,10 @@
 <a href="../../api/propagon.export/">export</a>
 <a href="../../api/propagon.geometry/">geometry</a>
 <a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.imaging/">imaging</a>
 <a href="../../api/propagon.isac/">isac</a>
 <a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.kernels/">kernels</a>
 <a href="../../api/propagon.layout/">layout</a>
 <a href="../../api/propagon.materials/">materials</a>
 <a href="../../api/propagon.measurement/">measurement</a>
@@ -262,6 +266,7 @@
 <a href="../../api/propagon.raytrace/">raytrace</a>
 <a href="../../api/propagon.ris/">ris</a>
 <a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.sbr/">sbr</a>
 <a href="../../api/propagon.scattering/">scattering</a>
 <a href="../../api/propagon.scenarios/">scenarios</a>
 <a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
@@ -401,6 +406,7 @@
 <div class="dgroup"><p>Reference</p>
 <a href="../../channel/">Channel object</a>
 <a href="../../calibration/">Calibration</a>
+<a href="../../sionna-parity/">Sionna parity</a>
 <a href="../../library/">Library</a>
 <a href="../../api-stability/">API stability</a>
 <a href="../../contributing/">Contributing</a>
@@ -455,7 +461,7 @@
     variables: dict | None = None,
     origin=None
 ) -&gt; Scene</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L409">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L413">source</a></p>
 <p>Scene from a Mitsuba 3 XML file (Sionna RT scenes, Blender + Mitsuba add-on).</p>
 <p>Reads <code>ply</code>, <code>obj</code> and <code>stl</code> shapes and the built-in <code>rectangle</code>, <code>cube</code>, <code>disk</code>, <code>sphere</code> and <code>cylinder</code> with their <code>transform</code> (translate, rotate, scale, matrix, lookat), <code>&lt;default&gt;</code>/<code>$name</code> variables, <code>&lt;include&gt;</code> and <code>bsdf</code> materials (see the module notes).</p>
 <p><code>objects</code>: shape names (without Sionna's <code>mesh-</code> prefix), <code>"all"</code> or a function of the name; those shapes become movable <a href="../../api/propagon.objects/#SceneObject"><code>SceneObject</code></a> s, the rest static meshes. <code>scene.import_report</code> lists unmatched materials, skipped shapes, the ground plane used and any scattering/XPD coefficients.</p>
@@ -463,7 +469,7 @@
 <div class="api-obj">
 <h2 id="scene_meshes" class="api-h"><span class="k">def</span>scene_meshes</h2>
 <div class="api-sig"><b>scene_meshes</b>(scene: Scene, ground_size='auto')</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L452">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L456">source</a></p>
 <p>The scene as a list of named meshes <code>dict(name, slug, vertices, faces, material, kind)</code>: one per building material, one per named mesh, one per object, and a square ground (<code>ground_size</code> metres, <code>"auto"</code> = scene footprint plus 20 %, <code>None</code> = no ground). Used by <a href="#save_scene"><code>save_scene</code></a> and the viewer.</p>
 </div>
 <div class="api-obj">
@@ -475,7 +481,7 @@
     ground_size='auto',
     scattering_coefficient: dict | None = None
 ) -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L519">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L523">source</a></p>
 <p>Write the scene as Mitsuba XML with binary PLY meshes in <code>meshes/</code> next to it, readable by Sionna RT's <code>load_scene</code> (use <code>merge_shapes=False</code> there to keep objects separate).</p>
 <p>ITU-R P.2040 materials are written as <code>itu-radio-material</code>; any other material as a <code>radio-material</code> with its permittivity and conductivity at <code>fc</code> (needed then). Each object keeps its name; buildings are grouped by material. <code>scattering_coefficient</code> (material name -&gt; S) is written into the materials.</p>
 </div>
@@ -489,29 +495,29 @@
     z_up: bool = False,
     origin=None
 ) -&gt; Scene</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L595">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L601">source</a></p>
 <p>Scene from a glTF 2.0 file (<code>.gltf</code> with its buffers, or <code>.glb</code>).</p>
 <p>glTF is Y-up; the model is turned to Propagon's Z-up unless <code>z_up=True</code> (for files already exported Z-up). Triangle, strip and fan primitives of every node of the default scene are read with their transforms. Each primitive's material is matched by name, or by <code>extras.propagon_material</code> as written by <a href="#save_gltf"><code>save_gltf</code></a>. Mesh (node) names are kept; <code>objects</code> and <code>ground</code> work as in <a href="#load_mitsuba"><code>load_mitsuba</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="save_gltf" class="api-h"><span class="k">def</span>save_gltf</h2>
 <div class="api-sig"><b>save_gltf</b>(scene: Scene, path, ground_size='auto') -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L729">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L737">source</a></p>
 <p>Write the scene as glTF 2.0 (<code>.glb</code> binary or <code>.gltf</code> with the buffer embedded), Y-up as the format requires. Each mesh keeps its name; each material stores its Propagon parameters in <code>extras</code> so <a href="#load_gltf"><code>load_gltf</code></a> reads them back exactly.</p>
 </div>
 <div class="api-obj">
 <h2 id="load_scene" class="api-h"><span class="k">def</span>load_scene</h2>
 <div class="api-sig"><b>load_scene</b>(path, **kw) -&gt; Scene</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L789">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L798">source</a></p>
 <p>Load a scene by file type: <code>.xml</code> (Mitsuba / Sionna RT), <code>.gltf</code> / <code>.glb</code>, <code>.obj</code> / <code>.ply</code> / <code>.stl</code> meshes, <code>.osm</code> (OpenStreetMap) or <code>.geojson</code> building footprints. Keywords go to the reader.</p>
 </div>
 <div class="api-obj">
 <h2 id="save_scene" class="api-h"><span class="k">def</span>save_scene</h2>
 <div class="api-sig"><b>save_scene</b>(scene: Scene, path, **kw) -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L811">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py#L820">source</a></p>
 <p>Save a scene by file type: <code>.xml</code> (Mitsuba, see <a href="#save_mitsuba"><code>save_mitsuba</code></a>), <code>.glb</code> / <code>.gltf</code> (<a href="#save_gltf"><code>save_gltf</code></a>), or one <code>.ply</code> / <code>.obj</code> mesh of all triangles (no materials).</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/sceneio.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.scene/"><span>Previous</span>scene</a><a class="next" href="../../api/propagon.simulation/"><span>Next</span>simulation</a></nav>

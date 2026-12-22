@@ -1,0 +1,90 @@
+<p class="crumb-mod"><code>from propagon import imaging</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imaging.py">propagon/imaging.py</a></p>
+<p>Ray-traced images of a scene, its paths and radio maps (2.13.1).</p>
+<pre><code class="language-python">&gt;&gt;&gt; import propagon as pg
+&gt;&gt;&gt; scene = pg.city_grid(4, 4)
+&gt;&gt;&gt; rt = pg.RayTracer(scene, max_depth=2)
+&gt;&gt;&gt; paths = rt.trace([0, 0, 25], [[60, 35, 1.5], [-70, -40, 1.5]], 3.5e9)
+&gt;&gt;&gt; cam = pg.Camera(position=[-160, -220, 140], look_at=[0, 0, 0])
+&gt;&gt;&gt; img = pg.render(scene, cam, paths=paths, filename="city.png")   # (H, W, 3) uint8</code></pre>
+<p><a href="#render"><code>render</code></a> shoots one ray per pixel and sample through the scene's BVH (the same one the radio ray tracer uses) and shades what it hits: material colours, sunlight with ray-traced shadows, light from the sky with ambient occlusion, a sky gradient and haze with distance. Radio maps are drawn on their own surface (street level, facades, roofs, any mesh), hidden where buildings stand in front of them, and paths are drawn as lines coloured by what they do (line of sight, reflection, diffraction, scattering, through walls) with the same colours as <a href="{{docs}}api/propagon.viewer/#show"><code>propagon.show</code></a>. Images are written as PNG without any imaging library.</p>
+<p>With numba installed (<code>pip install propagon[fast]</code>) a 960 by 540 image with 4 samples per pixel takes about a second on a laptop CPU; without it the same image is drawn by the array traversal, several times slower.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Camera"><code>Camera</code></a></td><td>class · Pinhole camera: position and look_at in scene metres, vertical field of view fov_deg, up the world up direction.</td></tr>
+<tr><td><a href="#save_png"><code>save_png</code></a></td><td>Write an (H, W, 3) or (H, W, 4) uint8 image as PNG.</td></tr>
+<tr><td><a href="#render"><code>render</code></a></td><td>Ray-traced image (height, width, 3) uint8 of scene.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Camera" class="api-h"><span class="k">class</span>Camera</h2>
+<div class="api-sig"><b>Camera</b>(
+    position: tuple = (-150.0, -200.0, 120.0),
+    look_at: tuple = (0.0, 0.0, 0.0),
+    fov_deg: float = 45.0,
+    up: tuple = (0.0, 0.0, 1.0)
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imaging.py#L41">source</a></p>
+<p>Pinhole camera: <code>position</code> and <code>look_at</code> in scene metres, vertical field of view <code>fov_deg</code>, <code>up</code> the world up direction.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Camera.basis">basis</h3>
+<div class="api-sig"><b>basis</b>()</div>
+
+<h3 class="api-m" id="Camera.rays">rays</h3>
+<div class="api-sig"><b>rays</b>(width, height, jitter=None)</div>
+<p>Ray directions <code>(H*W, 3)</code> through pixel centres (plus <code>jitter</code> <code>(H*W, 2)</code> in pixels).</p>
+<h3 class="api-m" id="Camera.project">project</h3>
+<div class="api-sig"><b>project</b>(X, width, height)</div>
+<p>Pixel coordinates <code>(N, 2)</code> and depth along the view <code>(N,)</code>.</p>
+<h3 class="api-m" id="Camera.overview"><span class="k">classmethod</span>overview</h3>
+<div class="api-sig"><b>overview</b>(
+    scene,
+    azimuth_deg: float = -125.0,
+    elevation_deg: float = 35.0,
+    distance: float | None = None,
+    fov_deg: float = 45.0
+)</div>
+<p>A camera that frames the whole scene from <code>azimuth_deg</code> (0 = from +x) and <code>elevation_deg</code> above the horizon.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="save_png" class="api-h"><span class="k">def</span>save_png</h2>
+<div class="api-sig"><b>save_png</b>(img, filename)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imaging.py#L106">source</a></p>
+<p>Write an <code>(H, W, 3)</code> or <code>(H, W, 4)</code> uint8 image as PNG.</p>
+</div>
+<div class="api-obj">
+<h2 id="render" class="api-h"><span class="k">def</span>render</h2>
+<div class="api-sig"><b>render</b>(
+    scene,
+    camera: Camera | None = None,
+    paths=None,
+    radio_map=None,
+    width: int = 960,
+    height: int = 540,
+    samples: int = 4,
+    shadows: bool = True,
+    ambient_occlusion: int = 4,
+    ao_distance: float = 25.0,
+    sun_azimuth_deg: float = 135.0,
+    sun_elevation_deg: float = 50.0,
+    ground: bool = True,
+    metric: str = 'rss',
+    values=None,
+    vmin=None,
+    vmax=None,
+    rx_index=None,
+    max_paths: int = 400,
+    dynamic_range_db: float = 40.0,
+    line_width: float = 2.0,
+    transmitters=None,
+    receivers=None,
+    device_radius_px: float = 5.0,
+    haze: float = 0.0004,
+    seed: int = 0,
+    filename: str | None = None,
+    return_info: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imaging.py#L205">source</a></p>
+<p>Ray-traced image <code>(height, width, 3)</code> uint8 of <code>scene</code>.</p>
+<p><code>camera</code>: a <a href="#Camera"><code>Camera</code></a> (default <a href="#Camera.overview"><code>Camera.overview</code></a>). <code>samples</code>: rays per pixel (anti-aliasing and soft ambient occlusion). <code>ambient_occlusion</code>: hemisphere rays per sample (0 = off) within <code>ao_distance</code> metres. <code>paths</code>: <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> to draw (the <code>max_paths</code> strongest, of receivers <code>rx_index</code>). <code>radio_map</code>: a <a href="{{docs}}api/propagon.radiomap/#RadioMap"><code>RadioMap</code></a> (<code>metric</code> <code>"rss"</code>, <code>"sinr"</code> or <code>"path_gain"</code>, or your own <code>values</code>) drawn with the viridis scale from <code>vmin</code> to <code>vmax</code> (default the 2nd to 98th percentile). <code>transmitters</code>/<code>receivers</code>: extra <code>(N, 3)</code> positions drawn as dots (red and white; a path set's transmitter and receivers are added). With <code>filename</code> the image is also saved as PNG; <code>return_info</code> also returns the colour range and timings.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>

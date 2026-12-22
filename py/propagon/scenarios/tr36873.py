@@ -30,6 +30,7 @@ _T = None
 
 
 def tables() -> dict:
+    """The TR 36.873 (3D-UMa and 3D-UMi) parameter tables bundled with Propagon."""
     global _T
     if _T is None:
         with resources.files("propagon.data").joinpath("tr36873_tables.json").open() as fh:

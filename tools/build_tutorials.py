@@ -86,6 +86,7 @@ TUTORIALS = [
     ("v2-11", "core", "2.11", "Dataset generator", ["examples/38_dataset_generator.py"], "dataset-generator", None),
     ("v2-12", "core", "2.12", "Dataset tools", ["examples/39_dataset_tools.py"], "dataset-tools", None),
     ("v2-13", "core", "2.13", "City pipeline", ["examples/40_city_pipeline.py"], "city-pipeline", None),
+    ("v2-13-1", "core", "2.13.1", "Absorbers, fast radio maps and ray-traced images", ["examples/41_sionna_gaps.py"], "images-and-fast-maps", "demos/#images"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),

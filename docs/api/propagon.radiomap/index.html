@@ -80,6 +80,7 @@
 <a href="../../gradients/">Gradients</a>
 <a href="../../scene-files/">Scene files and viewer</a>
 <a href="../../radar/">Radar targets</a>
+<a href="../../images-and-fast-maps/">Images and fast maps</a>
 <a href="../../terrain/">Materials and terrain</a>
 <a href="../../coverage/">Coverage and site planning</a>
 <a href="../../hybrid/">Hybrid channels</a>
@@ -181,6 +182,7 @@
 <a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
 <a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
 <a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
 </details>
 <details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -242,8 +244,10 @@
 <a href="../../api/propagon.export/">export</a>
 <a href="../../api/propagon.geometry/">geometry</a>
 <a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.imaging/">imaging</a>
 <a href="../../api/propagon.isac/">isac</a>
 <a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.kernels/">kernels</a>
 <a href="../../api/propagon.layout/">layout</a>
 <a href="../../api/propagon.materials/">materials</a>
 <a href="../../api/propagon.measurement/">measurement</a>
@@ -262,6 +266,7 @@
 <a href="../../api/propagon.raytrace/">raytrace</a>
 <a href="../../api/propagon.ris/">ris</a>
 <a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.sbr/">sbr</a>
 <a href="../../api/propagon.scattering/">scattering</a>
 <a href="../../api/propagon.scenarios/">scenarios</a>
 <a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
@@ -401,6 +406,7 @@
 <div class="dgroup"><p>Reference</p>
 <a href="../../channel/">Channel object</a>
 <a href="../../calibration/">Calibration</a>
+<a href="../../sionna-parity/">Sionna parity</a>
 <a href="../../library/">Library</a>
 <a href="../../api-stability/">API stability</a>
 <a href="../../contributing/">Contributing</a>
@@ -627,13 +633,17 @@
     bandwidth: float = 20000000.0,
     noise_figure_db: float = 7.0,
     chunk: int = 2000,
+    method: str = 'paths',
+    samples: int = 2000000,
+    engine: str = 'auto',
     **tracer_kw
 ) -&gt; RadioMap</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py#L466">source</a></p>
 <p>Ray-traced radio map of <code>sites</code> (<a href="../../api/propagon.coverage/#Site"><code>propagon.coverage.Site</code></a>, a list of them, or <code>(S, 3)</code> positions of isotropic 46 dBm transmitters) on <code>surface</code>.</p>
 <p><code>precoders</code>: <code>None</code> (each site's antenna with its first port, as <a href="../../api/propagon.coverage/#coverage_map"><code>propagon.coverage.coverage_map</code></a>), one precoder <code>(ports,)</code> for all sites, or a list with one entry per site: <code>None</code>, a precoder <code>(ports,)</code> or a codebook <code>(B, ports)</code> for a beam sweep. Precoders are normalised to unit power. <code>rx_antenna</code>: an <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> with one port (its pattern and polarization in the global frame, orientation (0, 0, 0)); <code>None</code> collects both polarizations isotropically. <code>coherent</code> adds the paths with their carrier phase (small-scale fading) instead of their powers. On surfaces with <code>samples</code> the gain is the mean over each cell's points.</p>
+<p><code>method="paths"</code> (default) traces the exact paths to every point. <code>method="sbr"</code> shoots <code>samples</code> rays per site instead and adds the power of every ray that crosses a cell (shoot and bounce, see <a href="../../api/propagon.sbr/"><code>propagon.sbr</code></a>): the mean gain over each cell, with Monte Carlo noise, at a cost that does not grow with the number of cells. It follows line of sight, reflections (<code>max_depth</code>) and wall crossings (<code>refraction=True</code>), on planar and flat ground grids and meshes; <code>coherent</code> and terrain need <code>"paths"</code>. <code>engine</code>: <code>"numba"</code> (all cores, <code>pip install propagon[fast]</code>), <code>"numpy"</code> or <code>"auto"</code>.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.13.0 (2f98d78) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (d3b0a87) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.radar/"><span>Previous</span>radar</a><a class="next" href="../../api/propagon.random_fields/"><span>Next</span>random_fields</a></nav>

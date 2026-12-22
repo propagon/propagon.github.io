@@ -24,6 +24,7 @@ _ALIASES = {"pi2bpsk": "pi/2-bpsk", "pi/2bpsk": "pi/2-bpsk", "4qam": "qpsk", "16
 
 
 def scheme_name(scheme: str) -> str:
+    """Canonical name of a modulation scheme (``"16QAM"``, ``"qam16"`` and ``"16qam"`` give ``"16qam"``); raises ValueError for unknown schemes."""
     s = str(scheme).lower().replace(" ", "")
     s = _ALIASES.get(s, s)
     if s not in BITS:
@@ -32,6 +33,7 @@ def scheme_name(scheme: str) -> str:
 
 
 def bits_per_symbol(scheme: str) -> int:
+    """Bits per symbol of a modulation scheme (2 for QPSK, 8 for 256QAM)."""
     return BITS[scheme_name(scheme)]
 
 
@@ -152,4 +154,5 @@ def hard_decision(symbols, scheme: str, start_index: int = 0) -> np.ndarray:
 
 
 def random_bits(n: int, rng=None) -> np.ndarray:
+    """``n`` uniform random bits (int8) from the generator or seed ``rng``."""
     return np.random.default_rng(rng).integers(0, 2, int(n), dtype=np.int8)

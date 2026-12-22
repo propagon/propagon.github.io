@@ -52,6 +52,7 @@ def _rref(M):
 
 
 def gf2_rank(M) -> int:
+    """Rank of a binary matrix over GF(2)."""
     return len(_rref(M)[1])
 
 
@@ -144,6 +145,7 @@ def linear_encode(bits, code: LinearCode) -> np.ndarray:
 
 
 def syndrome(bits, code: LinearCode) -> np.ndarray:
+    """Syndrome ``bits @ H.T mod 2`` of one or more words (last axis) of a :class:`LinearCode`."""
     return ((np.asarray(bits).astype(np.int64) @ code.H.T.astype(np.int64)) % 2).astype(np.int8)
 
 
@@ -270,6 +272,7 @@ def rm_code(r: int, m: int) -> LinearCode:
 
 
 def repetition_code(n: int) -> LinearCode:
+    """The (n, 1) repetition code."""
     code = linear_code(np.ones((1, int(n)), np.int8))
     return LinearCode(code.G, code.H, f"repetition ({n}, 1)", int(n))
 
