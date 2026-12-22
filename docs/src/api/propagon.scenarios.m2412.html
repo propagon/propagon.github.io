@@ -1,0 +1,116 @@
+<p class="crumb-mod"><code>from propagon.scenarios import m2412</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py">propagon/scenarios/m2412.py</a></p>
+<p>IMT-2020 channel models A and B of Report ITU-R M.2412-0 (10/2017), Annex 1.</p>
+<p>The primary module that evaluated the 5G candidates offers two models for every test environment, and an evaluation says which one it used:</p>
+<ul><li><b>Model A</b> (<code>M.2412-InH_A</code>, <code>-UMa_A</code>, <code>-UMi_A</code>, <code>-RMa_A</code>): up to 6 GHz the tables of the 4G studies in three dimensions (the path loss laws of ITU-R M.2135 and TR 36.873, 20 dB walls, 10 dB in RMa), above 6 GHz the tables of model B with the few differences printed in the report. Its zenith angles use the scaling constants of Table A1-13 and eq. (19) at every frequency.</li><li><b>Model B</b> (<code>M.2412-InH_B</code>, <code>-UMa_B</code>, <code>-UMi_B</code>, <code>-RMa_B</code>): one set of tables from 0.5 to 100 GHz (RMa: 7 GHz), equal to TR 38.901 before its Rel-19 update.</li></ul>
+<p>The low band of model A is read from <code>data/m2412_tables.json</code> (extracted by <code>tools/extract_m2412_tables.py</code>). The same file holds the constants of model B and of the high band, which <code>tests/test_m2412.py</code> compares with the TR 38.901 classes they reuse. <code>lmlc=True</code> in RMa gives the low-mobility large-cell path loss, 12 dB below the NLOS law. In UMi_A the report prints an O2I cross-polarisation deviation of 11 dB up to 6 GHz (5 dB in its other columns); it is used as printed. The optional InH models I and II are left out. Frequencies are in GHz inside this module.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#UMaA"><code>UMaA</code></a></td><td>class · ITU-R M.2412 UMa_A.</td></tr>
+<tr><td><a href="#UMiA"><code>UMiA</code></a></td><td>class · ITU-R M.2412 UMi_A.</td></tr>
+<tr><td><a href="#InHA"><code>InHA</code></a></td><td>class · ITU-R M.2412 InH_A. Up to 6 GHz the azimuth angles follow the Laplacian law.</td></tr>
+<tr><td><a href="#RMaB"><code>RMaB</code></a></td><td>class · ITU-R M.2412 RMa_B. lmlc=True uses the path loss of the low-mobility large-cell case, whose NLOS law is 12 dB lower.</td></tr>
+<tr><td><a href="#RMaA"><code>RMaA</code></a></td><td>class · ITU-R M.2412 RMa_A (to 6 GHz): the tables of model B with 10 dB walls, and an NLOS path loss that may fall below the LOS one (lmlc=False).</td></tr>
+<tr><td><a href="#UMaB"><code>UMaB</code></a></td><td>class · ITU-R M.2412 UMa_B.</td></tr>
+<tr><td><a href="#UMiB"><code>UMiB</code></a></td><td>class · ITU-R M.2412 UMi_B.</td></tr>
+<tr><td><a href="#InHB"><code>InHB</code></a></td><td>class · ITU-R M.2412 InH_B.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The ITU-R M.2412-0 channel parameter tables bundled with Propagon.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="UMaA" class="api-h"><span class="k">class</span>UMaA</h2>
+<div class="api-sig"><b>UMaA</b>()</div>
+<p class="api-bases">Bases: <code>_ModelA</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L101">source</a></p>
+<p>ITU-R M.2412 UMa_A.</p>
+<div class="api-meth">
+<h3 class="api-m" id="UMaA.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UMiA" class="api-h"><span class="k">class</span>UMiA</h2>
+<div class="api-sig"><b>UMiA</b>()</div>
+<p class="api-bases">Bases: <code>_ModelA</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L125">source</a></p>
+<p>ITU-R M.2412 UMi_A.</p>
+<div class="api-meth">
+<h3 class="api-m" id="UMiA.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="InHA" class="api-h"><span class="k">class</span>InHA</h2>
+<div class="api-sig"><b>InHA</b>()</div>
+<p class="api-bases">Bases: <code>_ModelA</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L148">source</a></p>
+<p>ITU-R M.2412 InH_A. Up to 6 GHz the azimuth angles follow the Laplacian law.</p>
+<div class="api-meth">
+<h3 class="api-m" id="InHA.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RMaB" class="api-h"><span class="k">class</span>RMaB</h2>
+<div class="api-sig"><b>RMaB</b>(lmlc: bool = False)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#RMa"><code>RMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L172">source</a></p>
+<p>ITU-R M.2412 RMa_B. <code>lmlc=True</code> uses the path loss of the low-mobility large-cell case, whose NLOS law is 12 dB lower.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RMaB.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+<p>Path loss and shadow-fading standard deviation, both in dB (TR 38.901 Table 7.4.1-1).</p>
+<p><code>d2d</code> and <code>d3d</code> are the 2D and 3D distances (m), <code>h_bs</code> and <code>h_ut</code> the antenna heights (m), <code>fc</code> the carrier in GHz and <code>los</code> the LOS state (True or False). Returns <code>(pl_db, sigma_sf_db)</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.pathloss"><code>Scenario.pathloss</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RMaA" class="api-h"><span class="k">class</span>RMaA</h2>
+<div class="api-sig"><b>RMaA</b>(...)</div>
+<p class="api-bases">Bases: <a href="#RMaB"><code>RMaB</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L196">source</a></p>
+<p>ITU-R M.2412 RMa_A (to 6 GHz): the tables of model B with 10 dB walls, and an NLOS path loss that may fall below the LOS one (<code>lmlc=False</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RMaA.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+<p>Path loss and shadow-fading standard deviation, both in dB (TR 38.901 Table 7.4.1-1).</p>
+<p><code>d2d</code> and <code>d3d</code> are the 2D and 3D distances (m), <code>h_bs</code> and <code>h_ut</code> the antenna heights (m), <code>fc</code> the carrier in GHz and <code>los</code> the LOS state (True or False). Returns <code>(pl_db, sigma_sf_db)</code>.</p>
+<p class="api-inh">Description from <a href="#RMaB.pathloss"><code>RMaB.pathloss</code></a>.</p>
+<h3 class="api-m" id="RMaA.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs)</div>
+<p>The large-scale parameter statistics of one link (TR 38.901 Table 7.5-6) for the state <code>"LOS"</code>, <code>"NLOS"</code> or <code>"O2I"</code> and the carrier <code>fc</code> in GHz.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario.params"><code>Scenario.params</code></a>.</p>
+<h3 class="api-m" id="RMaA.draw_d_in">draw_d_in</h3>
+<div class="api-sig"><b>draw_d_in</b>(rng, dmax=10.0, fc=None)</div>
+<p>One uniform draw between 0 and 10 m (Table A1-7 note 1).</p>
+<h3 class="api-m" id="RMaA.o2i_loss_db">o2i_loss_db</h3>
+<div class="api-sig"><b>o2i_loss_db</b>(fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0)</div>
+<p>10 dB wall plus 0.5 dB/m (Table A1-7).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="UMaB" class="api-h"><span class="k">class</span>UMaB</h2>
+<div class="api-sig"><b>UMaB</b>()</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#UMa"><code>UMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L222">source</a></p>
+<p>ITU-R M.2412 UMa_B.</p>
+</div>
+<div class="api-obj">
+<h2 id="UMiB" class="api-h"><span class="k">class</span>UMiB</h2>
+<div class="api-sig"><b>UMiB</b>()</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#UMi"><code>UMi</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L232">source</a></p>
+<p>ITU-R M.2412 UMi_B.</p>
+</div>
+<div class="api-obj">
+<h2 id="InHB" class="api-h"><span class="k">class</span>InHB</h2>
+<div class="api-sig"><b>InHB</b>()</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#InH"><code>InH</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L242">source</a></p>
+<p>ITU-R M.2412 InH_B.</p>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2412.py#L39">source</a></p>
+<p>The ITU-R M.2412-0 channel parameter tables bundled with Propagon.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="F_SPLIT"><td><code>F_SPLIT</code></td><td><code>6.0</code></td></tr>
+<tr id="SCENARIOS_M2412"><td><code>SCENARIOS_M2412</code></td><td><code>{c.name: c for c in (InHA, InHB, UMaA, UMaB, UMiA, UMiB, RMaA, RMaB)}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (74102c9) by <code>tools/build_api.py</code>.</p>

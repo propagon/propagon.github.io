@@ -1,0 +1,67 @@
+<p class="crumb-mod"><code>from propagon.itu import clutter</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/itu/clutter.py">propagon/itu/clutter.py</a></p>
+<p>Statistical end corrections: clutter loss (Rec. ITU-R P.2108-2) and building entry loss (Rec. ITU-R P.2109-2). Written from the text of the Recommendations; coefficients in <code>data/itu_statistical.json</code> are read from the official PDFs by <code>tools/extract_itu_statistical.py</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#clutter_height_gain"><code>clutter_height_gain</code></a></td><td>Median loss [dB] of a terminal at height h [m] below the clutter, P.2108-2 Sec. 3.1 (30 MHz to 3 GHz): add it to a loss computed to the top of the clutter.</td></tr>
+<tr><td><a href="#clutter_loss_terrestrial"><code>clutter_loss_terrestrial</code></a></td><td>Clutter loss [dB] at one end of a path near the ground in urban and suburban areas, not exceeded for percent of locations, P.2108-2 Sec. 3.2 (0.5 to 67 GHz, from 250 m). percent=None draws size random locations.</td></tr>
+<tr><td><a href="#slant_clutter_probabilities"><code>slant_clutter_probabilities</code></a></td><td>Probabilities [%] of line of sight and of Fresnel-clear line of sight from a terminal at height h [m] in clutter towards elevation_deg, P.2108-2 eqs. (7)-(11).</td></tr>
+<tr><td><a href="#clutter_loss_slant"><code>clutter_loss_slant</code></a></td><td>Clutter loss [dB] between a terminal in clutter and a satellite or aircraft at elevation_deg, not exceeded for percent of locations, P.2108-2 Sec. 3.3 (0.5 to 100 GHz). percent=None draws size random locations.</td></tr>
+<tr><td><a href="#building_entry_loss"><code>building_entry_loss</code></a></td><td>Building entry loss [dB] not exceeded with probability percent [%], P.2109-2 (80 MHz to 100 GHz). building: "traditional" or "thermally-efficient"; elevation_deg of the path at the facade.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="clutter_height_gain" class="api-h"><span class="k">def</span>clutter_height_gain</h2>
+<div class="api-sig"><b>clutter_height_gain</b>(
+    fc: float,
+    h: float,
+    clutter: str = 'urban',
+    clutter_height: float | None = None,
+    street_width: float = 27.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/clutter.py#L45">source</a></p>
+<p>Median loss [dB] of a terminal at height <code>h</code> [m] below the clutter, P.2108-2 Sec. 3.1 (30 MHz to 3 GHz): add it to a loss computed to the top of the clutter. <code>clutter</code>: <code>"water"</code>, <code>"open"</code>, <code>"suburban"</code>, <code>"urban"</code>, <code>"forest"</code> or <code>"dense-urban"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="clutter_loss_terrestrial" class="api-h"><span class="k">def</span>clutter_loss_terrestrial</h2>
+<div class="api-sig"><b>clutter_loss_terrestrial</b>(fc: float, distance_m, percent=50.0, size=None, rng=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/clutter.py#L65">source</a></p>
+<p>Clutter loss [dB] at one end of a path near the ground in urban and suburban areas, not exceeded for <code>percent</code> of locations, P.2108-2 Sec. 3.2 (0.5 to 67 GHz, from 250 m). <code>percent=None</code> draws <code>size</code> random locations.</p>
+</div>
+<div class="api-obj">
+<h2 id="slant_clutter_probabilities" class="api-h"><span class="k">def</span>slant_clutter_probabilities</h2>
+<div class="api-sig"><b>slant_clutter_probabilities</b>(
+    fc: float,
+    elevation_deg,
+    h: float = 1.5,
+    scenario: str = 'mid-rise'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/clutter.py#L85">source</a></p>
+<p>Probabilities [%] of line of sight and of Fresnel-clear line of sight from a terminal at height <code>h</code> [m] in clutter towards <code>elevation_deg</code>, P.2108-2 eqs. (7)-(11). <code>scenario</code>: <code>"low-rise"</code>, <code>"mid-rise"</code> or <code>"high-rise"</code> (median building height up to 8 m, 8 to 20 m, above 20 m).</p>
+</div>
+<div class="api-obj">
+<h2 id="clutter_loss_slant" class="api-h"><span class="k">def</span>clutter_loss_slant</h2>
+<div class="api-sig"><b>clutter_loss_slant</b>(
+    fc: float,
+    elevation_deg: float,
+    percent=50.0,
+    h: float = 1.5,
+    scenario: str = 'mid-rise',
+    size=None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/clutter.py#L106">source</a></p>
+<p>Clutter loss [dB] between a terminal in clutter and a satellite or aircraft at <code>elevation_deg</code>, not exceeded for <code>percent</code> of locations, P.2108-2 Sec. 3.3 (0.5 to 100 GHz). <code>percent=None</code> draws <code>size</code> random locations.</p>
+</div>
+<div class="api-obj">
+<h2 id="building_entry_loss" class="api-h"><span class="k">def</span>building_entry_loss</h2>
+<div class="api-sig"><b>building_entry_loss</b>(
+    fc: float,
+    percent=50.0,
+    building: str = 'traditional',
+    elevation_deg: float = 0.0,
+    size=None,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/clutter.py#L132">source</a></p>
+<p>Building entry loss [dB] not exceeded with probability <code>percent</code> [%], P.2109-2 (80 MHz to 100 GHz). <code>building</code>: <code>"traditional"</code> or <code>"thermally-efficient"</code>; <code>elevation_deg</code> of the path at the facade. <code>percent=None</code> draws <code>size</code> random indoor locations.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (74102c9) by <code>tools/build_api.py</code>.</p>
