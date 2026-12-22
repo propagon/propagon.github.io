@@ -22,6 +22,7 @@ named in its "section" (default "guides"), and the sidebar shows the groups of o
 The modules of the API section are grouped by the topics in docs/api-topics.json.
 The menus of the top bar come from docs/menu.json (tools/build_menu.py, run by this script).
 After building, tools/check_links.py checks every internal link and anchor of the site.
+tools/check_markup.py checks that every page closes the containers it opens.
 """
 import html
 import json
@@ -301,7 +302,8 @@ def main():
     import build_search
     build_search.main()
     import check_links
-    if check_links.main():
+    import check_markup
+    if check_links.main() + check_markup.main():
         sys.exit(1)
 
 
