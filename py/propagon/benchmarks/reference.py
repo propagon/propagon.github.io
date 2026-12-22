@@ -320,6 +320,65 @@ def _cc_klt(s, tr):
     return evaluate_codec(lambda b: KLTCodec(tr.inputs["w"], b), s)
 
 
+class NetworkCodec:
+    """A :class:`propagon.ai.CSICompressor` with its report written out as bits: the beam group, the
+    ``L`` beams and the ``M`` - 1 weaker delays relative to the strongest one (4 bits each, beams and
+    delays in the order of their power), then two bits per latent value."""
+
+    def __init__(self, model):
+        self.model, self.n = model, model.L + model.M
+
+    def encode(self, w):
+        """Payload bits (N, 4 (L + M) + 2 x latent values) of the directions ``w`` (N, 14, 32)."""
+        (beams, delays, _), latent = self.model.encode(w)
+        # ports of one polarisation: the second is one row up, the third one column on
+        row, col = (np.round(np.angle(beams[..., k] * beams[..., 0].conj()) / (2 * np.pi) * n).astype(int) % n
+                    for k, n in ((1, 8), (2, 32)))
+        f = np.concatenate([col[:, :1] % 4 * 4 + row[:, :1] % 4, col // 4 * 2 + row // 4,
+                            (delays[:, 1:] - delays[:, :1]) % 14], 1)
+        bits = [(a[..., None] >> np.arange(n - 1, -1, -1)) & 1 for a, n in ((f, 4), (latent, 2))]
+        return np.concatenate([b.reshape(len(f), -1) for b in bits], 1).astype(np.uint8)
+
+    def decode(self, bits):
+        """Directions (N, 14, 32) from the payload bits."""
+        f = bits[:, :4 * self.n].astype(int).reshape(len(bits), -1, 4) @ [8, 4, 2, 1]
+        latent = bits[:, 4 * self.n:].astype(int).reshape(len(bits), -1, 2) @ [2, 1]
+        q, b, d = np.split(f, [1, 1 + self.model.L], 1)
+        col, row = b // 2 * 4 + q // 4, b % 2 * 4 + q % 4
+        port = np.arange(16)
+        beams = np.exp(2j * np.pi * (col[..., None] / 32 * (port // 2) + row[..., None] / 8 * (port % 2))) / 4
+        k = np.arange(14)
+        delays = np.concatenate([0 * q, d], 1)
+        return self.model.decode((beams, delays, np.exp(-2j * np.pi * np.outer(k, k) / 14) / math.sqrt(14)), latent)
+
+
+def _symmetric_copy(w, rng):
+    """The same reports from equally likely channels: another phase between the polarisations, the
+    polarisations swapped, directions and delays mirrored."""
+    w = np.array(w, complex)
+    w[..., 1::2] *= np.exp(2j * np.pi * rng.random((len(w), 1, 1)))
+    k = rng.random(len(w)) < 0.5
+    w[k] = w[k].reshape(-1, 14, 16, 2)[..., ::-1].reshape(-1, 14, 32)
+    k = rng.random(len(w)) < 0.5
+    w[k] = w[k].conj()
+    return w
+
+
+@functools.lru_cache(maxsize=None)
+def _csi_network(budget, copies=8, epochs=30):
+    from ..ai.csi import train_compressor
+    L, M = {64: (2, 3), 128: (4, 5), 256: (4, 7)}[budget]             # best on the validation split
+    w, rng = load("csi-compression", "train").inputs["w"], np.random.default_rng(0)
+    x = np.concatenate([w] + [_symmetric_copy(w, rng) for _ in range(copies - 1)])
+    return NetworkCodec(train_compressor(x, (budget - 4 * (L + M)) // 2, 2, L, M, epochs=epochs))
+
+
+@_register("csi-compression", "network", "Two-sided network on the codebook's beams and delays (PyTorch)")
+def _cc_net(s):
+    from .core import evaluate_codec
+    return evaluate_codec(_csi_network, s)
+
+
 # --------------------------------------------------------------------------- #
 # CSI prediction
 # --------------------------------------------------------------------------- #
