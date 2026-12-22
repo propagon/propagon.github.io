@@ -515,7 +515,7 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
-// ---- v2.23: terrain, measured statistics, COST 2100 ----
+// ---- v2.21: terrain, measured statistics, COST 2100 ----
 runner('hl-run', async () => {
   const r = await pgCall('hill_link', { height: num('hl-h'), at: num('hl-x'), fc_mhz: num('hl-f'), h_tx: num('hl-t'), clutter: $('hl-c').value });
   const last = k => r.loss[k][r.loss[k].length - 1];

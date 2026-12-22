@@ -2711,7 +2711,7 @@ def fast_fading_calibration(scenario="UMa", config=2, metric="sv_max", n_ue=150,
 
 
 def hill_link(height=90.0, at=8.0, fc_mhz=900.0, h_tx=30.0, h_rx=1.5, clutter="none"):
-    """2.23: terrain models of ITU-R and NTIA behind a hill, along a 20 km route."""
+    """2.21: terrain models of ITU-R and NTIA behind a hill, along a 20 km route."""
     from propagon import empirical, itu
     warnings.simplefilter("ignore")
     fc, h_tx, h_rx = float(fc_mhz) * 1e6, float(h_tx), float(h_rx)
@@ -2734,7 +2734,7 @@ def hill_link(height=90.0, at=8.0, fc_mhz=900.0, h_tx=30.0, h_rx=1.5, clutter="n
 
 
 def street_walk(scenario="UMi", fc_ghz=28.0, length=60.0, los="draw", building="none", seed=7):
-    """2.23: a user walks through the measurement-based model."""
+    """2.21: a user walks through the measurement-based model."""
     warnings.simplefilter("ignore")
     start = {"UMi": (60.0, 10.0), "UMa": (120.0, 100.0), "RMa": (400.0, 35.0), "InF": (15.0, 8.0)}[scenario]
     step = 0.25
@@ -2765,7 +2765,7 @@ def street_walk(scenario="UMi", fc_ghz=28.0, length=60.0, los="draw", building="
 
 
 def cost_walk(parameters="indoor-los", length=5.0, gain=True, seed=2):
-    """2.23: COST 2100 clusters seen by a walking user."""
+    """2.21: COST 2100 clusters seen by a walking user."""
     warnings.simplefilter("ignore")
     indoor = parameters.startswith("indoor")
     size = 6.0 if indoor else 60.0

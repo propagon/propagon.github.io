@@ -53,7 +53,7 @@ from .hybrid import HybridModel, hybrid_paths  # noqa: F401
 from . import measurement  # noqa: F401
 from . import ai, environment, tcsl  # noqa: F401
 from .tcsl import TCSLModel, ci_path_loss  # noqa: F401
-from . import cost2100, dominant, empirical, itu, trains, tunnel  # noqa: F401  (2.23)
+from . import cost2100, dominant, empirical, itu, trains, tunnel  # noqa: F401  (2.21)
 from .cost2100 import COST2100Model  # noqa: F401
 from .dominant import DominantPathModel  # noqa: F401
 from .itu import PathProfile  # noqa: F401
@@ -79,4 +79,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.23.0"
+__version__ = "2.21.0"
