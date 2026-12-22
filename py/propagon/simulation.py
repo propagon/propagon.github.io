@@ -744,7 +744,7 @@ class Simulation:
                 if self.o2i_max_depth is not None:
                     dmax = float(self.o2i_max_depth)
                 if hasattr(sc, "draw_d_in"):     # e.g. TR 36.873: U(0, 25 m)
-                    d_in = sc.draw_d_in(o2i_rng, dmax)
+                    d_in = sc.draw_d_in(o2i_rng, dmax, self.fc_ghz)
                 else:
                     d_in = float(min(o2i_rng.uniform(0, dmax), o2i_rng.uniform(0, dmax)))
         else:
@@ -817,10 +817,13 @@ class Simulation:
             model = rx.o2i_model
             if model is not None and model not in sc.o2i_models:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
-            if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss
-                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, o2i_rng, rx, los=los,
-                                             elevation_deg=float(np.rad2deg(np.arctan2(
-                                                 abs(h_bs[0] - h_ut[0]), max(d2d[0], 1e-9)))))
+            own = None
+            if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss (None: TR 38.901)
+                own = sc.o2i_loss_db(self.fc_ghz, d_in, o2i_rng, rx, los=los,
+                                     elevation_deg=float(np.rad2deg(np.arctan2(
+                                         abs(h_bs[0] - h_ut[0]), max(d2d[0], 1e-9)))))
+            if own is not None:
+                loss = loss + own
             else:
                 if model is None and self.o2i_low_loss is not None:
                     # low- or high-loss building: the same for neighbours and for all sites

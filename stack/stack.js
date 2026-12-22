@@ -30,7 +30,7 @@ const LAYER = {
 const LINE = { block: '#c9ced6', lost: '#eb6263', sr: '#9aa3ae', grant: '#9aa3ae' };
 function ladder(e) {
   // user on the left, network on the right; an arrow shows who sends
-  const W = 190, a = 6, b = W - 6, y = 11, rails = `<path d="M${a} 0V22M${b} 0V22" stroke="#3a4048" stroke-width="1"/>`;
+  const W = matchMedia('(max-width:760px)').matches ? 74 : 190, a = 6, b = W - 6, y = 11, rails = `<path d="M${a} 0V22M${b} 0V22" stroke="#3a4048" stroke-width="1"/>`;
   let mark = '';
   if (LINE[e.kind]) {
     const up = e.dir === 'UL', x0 = up ? a : b, x1 = up ? b : a, s = up ? 1 : -1, c = LINE[e.kind], end = e.kind === 'lost' ? W / 2 : x1;
@@ -49,7 +49,7 @@ function ladder(e) {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function block(e, open) {
   const chip = p => `<span class="chip" style="--c:${LAYER[p.layer][1]}" title="${esc(p.text)}"><small>${LAYER[p.layer][0]}</small>${p.n <= 6 ? esc(p.hex) : plural(p.n, 'byte')}</span>`;
-  const row = p => `<tr><td style="--c:${LAYER[p.layer][1]};white-space:nowrap"><i></i>${LAYER[p.layer][0]}</td><td style="text-align:right">${p.n}</td><td class="hex">${esc(p.hex)}</td><td>${esc(p.text)}</td></tr>`;
+  const row = p => `<tr><td style="--c:${LAYER[p.layer][1]};white-space:nowrap"><i></i>${LAYER[p.layer][0]}</td><td style="text-align:right;white-space:nowrap">${plural(p.n, 'byte')}</td><td class="hex">${esc(p.hex)}</td><td>${esc(p.text)}</td></tr>`;
   const name = e.kind === 'lost' ? `<span class="bad">Transport block of ${e.size} bytes, lost</span>` : `Transport block of ${e.size} bytes`;
   return `<details${open ? ' open' : ''}><summary>${name}<div class="chips">${e.parts.map(chip).join('')}</div></summary>
     <table><tbody>${e.parts.map(row).join('')}</tbody></table></details>`;
@@ -68,10 +68,10 @@ runner('pk-run', async () => {
     last = e.t;
     const isBlock = e.kind === 'block' || e.kind === 'lost';
     const open = isBlock && !shown; if (isBlock) shown = true;
-    const text = isBlock ? block(e, open) : esc(e.text[0].toUpperCase() + e.text.slice(1));
+    const text = isBlock ? block(e, open) : esc(e.text.startsWith('t-') ? e.text : e.text[0].toUpperCase() + e.text.slice(1));
     return gap + `<div class="row"><span class="t">${e.t} ms</span>${ladder(e)}<div class="what">${text}</div></div>`;
   }).join('');
-  $('pk-c1').innerHTML = legend + `<div class="row hd"><span class="t" style="font:inherit">Time</span><span style="display:flex;justify-content:space-between"><span>User</span><span>Network</span></span><span>What happens (tap a block for its bytes)</span></div>` + rows;
+  $('pk-c1').innerHTML = legend + `<div class="row hd"><span class="t" style="font:inherit">Time</span><span style="display:flex;justify-content:space-between"><span>User</span><span><span class="long">Network</span><span class="short">Net</span></span></span><span>What happens<span class="long"> (open a block to see its bytes)</span></span></div>` + rows;
   $('pk-src').textContent = `Bearer for 5QI ${$('pk-qi').value} by Propagon's rules: RLC ${r.mode === 'AM' ? 'acknowledged' : 'unacknowledged'} mode. A block can leave every millisecond and is decoded one millisecond later; grants cross the radio without loss. Hexadecimal values are the real bytes of the simulated blocks. Propagon ${r.version}, ${r.ms} ms of computing.`;
 });
 

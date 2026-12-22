@@ -249,7 +249,8 @@ def generate_clusters(p: LinkParams, lsp: dict, los: bool, los_angles: dict, o2i
         if los:
             q = (p.extra or {}).get("c_phi_los") or (1.1035, -0.028, -0.002, 0.0001)
             c_phi *= q[0] + q[1] * k_db + q[2] * k_db ** 2 + q[3] * k_db ** 3
-            c_theta *= 1.3086 + 0.0339 * k_db - 0.0077 * k_db ** 2 + 0.0002 * k_db ** 3
+            q = (p.extra or {}).get("c_theta_los") or (1.3086, 0.0339, -0.0077, 0.0002)
+            c_theta *= q[0] + q[1] * k_db + q[2] * k_db ** 2 + q[3] * k_db ** 3
         rel = np.maximum(p_ang / p_ang.max(), 1e-12)
 
         def azimuth(spread, centre):

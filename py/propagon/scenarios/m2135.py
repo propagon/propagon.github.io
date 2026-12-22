@@ -152,7 +152,7 @@ class M2135UMi(M2135):
             nl = self.street_loss(leg, leg, h_bs, h_ut, fc)
         return np.where(los, _street_los(d, h_bs, h_ut, fc), nl), np.where(los, 3.0, 4.0)
 
-    def draw_d_in(self, rng, dmax=25.0):
+    def draw_d_in(self, rng, dmax=25.0, fc=None):
         return float(rng.uniform(0.0, dmax))
 
     def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0):

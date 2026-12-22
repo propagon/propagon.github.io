@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Checks and Wireshark</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.19.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -53,31 +53,35 @@
 <h1>Checks and Wireshark</h1> <span class="added">Added in v4.1</span>
 <p class="lead-s">How the protocols were checked, and how to look at a simulation in Wireshark, the program that engineers use for captures from real networks.</p>
 <h2 id="example">Open a run in Wireshark</h2>
-<pre><code>from propagon.stack import ProtocolBench, wireshark_options, write_pcap
+<pre><code>from propagon.stack import (ProtocolBench, wireshark_options,
+                            write_pcap)
+from propagon.system import FTPModel3
 
-r = ProtocolBench(traffic, dict(files=9), duration=0.5, stack=dict(record=True, sdap=False)).run()
-write_pcap("run.pcap", r.driver)          # number of transport blocks written
+traffic = FTPModel3(20.0, 2e4).arrivals(1, 0.5).named("files")
+r = ProtocolBench(traffic, dict(files=9), duration=0.5,
+                  stack=dict(record=True, sdap=False)).run()
+write_pcap("run.pcap", r.driver)       # number of transport blocks written
 print("wireshark run.pcap", *(f"'{o}'" for o in wireshark_options(r.driver)))</code></pre>
 <p>The capture holds every transport block with its time, user and direction. The options tell Wireshark which protocols run on which logical channel, so it shows the MAC, RLC and PDCP fields and the IP packets inside. <code>record=[0, 3]</code> keeps only some users. Use <code>sdap=False</code> to see the IP packets: Wireshark learns about SDAP headers only from connection messages, which come with v4.2.</p>
 <h2 id="wireshark">An independent decoder</h2>
 <p>Wireshark was written by other people from the same specifications, so it makes a good judge. <code>tools/check_wireshark.py</code> simulates lossy traffic on acknowledged and unacknowledged bearers in both directions, lets <code>tshark</code> decode the capture and compares every field:</p>
-<table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
   <tr><td>Transport blocks</td><td>1,928</td></tr>
   <tr><td>Header values compared (channels, lengths, buffer reports, numbers, offsets, polls, status reports)</td><td>22,813</td></tr>
   <tr><td>Differences</td><td>0</td></tr>
   <tr><td>Malformed frames</td><td>0</td></tr>
   <tr><td>IP packets put together by Wireshark in a capture without losses</td><td>2,082 of 2,082, checksums right</td></tr>
-</tbody></table>
+</tbody></table></div>
 <h2 id="conformance">3GPP's test sequences</h2>
 <p>TS 38.523-1 describes, message by message, how a real phone is tested. Propagon's tests replay these sequences and check every reply:</p>
-<table><thead><tr><th>Clause</th><th>What it tests</th></tr></thead><tbody>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Clause</th><th>What it tests</th></tr></thead><tbody>
   <tr><td>7.1.1.3.2</td><td>Priorities of logical channels</td></tr>
   <tr><td>7.1.1.3.4, 7.1.1.3.5</td><td>Regular and padding buffer status reports</td></tr>
   <tr><td>7.1.2.2.4, 7.1.2.2.5</td><td>Unacknowledged mode: segments, window and reassembly timer</td></tr>
   <tr><td>7.1.2.3.5, 7.1.2.3.6, 7.1.2.3.7</td><td>Acknowledged mode: windows, polling, status reports</td></tr>
   <tr><td>7.1.2.3.9, 7.1.2.3.10</td><td>Acknowledged mode: reassembly, retransmission in smaller pieces</td></tr>
   <tr><td>7.1.3.5.1, 7.1.3.5.4</td><td>PDCP: discard timer, reordering</td></tr>
-</tbody></table>
+</tbody></table></div>
 <h2 id="more">More checks</h2>
 <ul>
 <li>Ciphering and integrity protection give the results of the test sets in TS 33.401, Annex C.</li>

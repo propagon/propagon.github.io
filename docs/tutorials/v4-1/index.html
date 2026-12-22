@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v4.1 · The network stack, layer 2 · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v4.1: the network stack, layer 2. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v4.1 · The network stack, layer 2</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>47</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v4-1/" aria-current="page">v4.1 · The network stack, layer 2</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v4.1 · The network stack, layer 2</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-1.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">The network stack, layer 2: real SDAP, PDCP, RLC and MAC packets over a simulated radio.</p>
+<p>Follows one packet through the layers, checks the latency against TR 37.910, shows what scheduling requests, retransmissions and QoS-aware scheduling do to real traffic, and ends with a network of 21 cells and a capture for Wireshark. Runs in about 6 minutes; pass a file name to save the results as JSON.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 4 min on a 4-core CPU without a GPU, with Propagon 2.19.0; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import sys
+from collections import defaultdict
+
+import numpy as np
+
+from propagon.stack import (LCID, ProtocolBench, StackSimulation, UserStack, bearer_for, compare_tr37910, decode_bsr,
+                            decode_header, decode_mac_pdu, flow_statistics, ip_packets, latency_samples,
+                            user_plane_latency, wireshark_options, write_pcap)
+from propagon.system import DuplexSimulation, FTPModel3, Packets, PeriodicTraffic, XRTraffic
+from propagon.system.duplex_sim import FrameConfig, sbfd_scenario
+
+OUT = {}</code></pre>
+<h2 id="step-2">2. One packet through the layers</h2>
+<p>An uplink packet of 300 bytes in two transport blocks.</p>
+<pre><code class="language-python">user = UserStack([bearer_for(9)])
+user.send("UL", 0, ip_packets(300, tag=1, uplink=True)[0], now=0.0)
+user.tick(0.0)
+print("scheduling request:", user.ue_mac.scheduling_request(0.0))
+for size, now in ((200, 0.001), (200, 0.002)):
+    pdu, used = user.build("UL", size, now)
+    sdus, control, padding = decode_mac_pdu(pdu, uplink=True)
+    for lcid, sdu in sdus:
+        h = decode_header(sdu, "AM", 18)
+        print(f"  {size}-byte block: LCID {lcid}, RLC SN {h['sn']} from byte {h['so']}, {len(sdu) - h['size']} bytes, "
+              f"poll {h['poll']}, {padding} bytes of padding")
+    for lcid, body in control:
+        print(f"    buffer status report ({'short' if lcid == LCID.SHORT_BSR else 'long'}):", decode_bsr(lcid, body))
+    user.receive("UL", pdu, now)</code></pre>
+<pre class="out">scheduling request: True
+  200-byte block: LCID 4, RLC SN 0 from byte 0, 193 bytes, poll 0, 0 bytes of padding
+    buffer status report (short): {1: 142}
+  200-byte block: LCID 4, RLC SN 0 from byte 193, 111 bytes, poll 1, 79 bytes of padding
+    buffer status report (long): {}</pre>
+<h2 id="step-3">3. Latency of the air interface</h2>
+<p>Every value of the 3GPP self evaluation (TR 37.910)</p>
+<pre><code class="language-python">rows = compare_tr37910()
+err = defaultdict(list)
+for r in rows:
+    err[r["link"], r["pattern"]].append(abs(r["propagon_ms"] / r["ms"] - 1))
+OUT["tr37910"] = [dict(link=k[0], pattern=k[1], values=len(e), mean_error=round(float(np.mean(e)), 4),
+                       max_error=round(float(np.max(e)), 4)) for k, e in err.items()]
+for r in OUT["tr37910"]:
+    print(f"{r['link']} {r['pattern']:6s} {r['values']:3d} values, mean difference {100 * r['mean_error']:.1f} %, "
+          f"largest {100 * r['max_error']:.1f} %")</code></pre>
+<pre class="out">DL FDD     84 values, mean difference 0.9 %, largest 3.5 %
+DL DDDSU   72 values, mean difference 2.1 %, largest 6.7 %
+DL DSUUD   84 values, mean difference 2.9 %, largest 8.7 %
+DL DUDU    84 values, mean difference 1.4 %, largest 6.1 %
+UL FDD     98 values, mean difference 1.3 %, largest 8.4 %
+UL DDDSU   67 values, mean difference 0.7 %, largest 2.4 %
+UL DSUUD   98 values, mean difference 0.7 %, largest 4.7 %
+UL DUDU    98 values, mean difference 1.3 %, largest 11.4 %</pre>
+<h2 id="step-4">4. The simulated stack has the same latency, and shows what asking for uplink resources costs</h2>
+<pre><code class="language-python">OUT["latency"] = []
+for pattern in ("FDD", "DDDSU", "DSUUD", "DUDU"):
+    for direction, grant in (("DL", "configured"), ("UL", "configured"), ("UL", "dynamic")):
+        rng = np.random.default_rng(1)
+        n = 3000
+        pk = Packets(np.zeros(n, int), np.sort(rng.uniform(0, 29.9, n)), np.full(n, 800.0), np.full(n, np.inf),
+                     np.zeros(n, int), ["x"], direction)
+        sim = ProtocolBench(pk, {"x": 85}, pattern=pattern, duration=30, bler=0.0, stack=dict(grant=grant)).run()
+        got = sim.flows()["x"]
+        row = dict(pattern=pattern, direction=direction, grant=grant, simulated_ms=round(got["mean_ms"], 3),
+                   analysis_ms=round(1e3 * user_plane_latency(direction, pattern, 30, grant=grant), 3),
+                   p99_ms=round(got["p99_ms"], 3))
+        OUT["latency"].append(row)
+        print(f"{pattern:6s} {direction} {grant:10s} simulated {row['simulated_ms']:.2f} ms, "
+              f"analysis {row['analysis_ms']:.2f} ms")
+print("(the simulated users may ask for uplink resources every 10 slots, the analysis lets them ask in any symbol)")
+print("best case, 2-symbol mini-slots, FDD 30 kHz, fast UE:",
+      f"{1e3 * latency_samples('DL', 'FDD', 30, 2, 'B', 2).mean():.2f} ms")</code></pre>
+<pre class="out">FDD    DL configured simulated 1.14 ms, analysis 1.14 ms
+FDD    UL configured simulated 1.14 ms, analysis 1.14 ms
+FDD    UL dynamic    simulated 3.78 ms, analysis 2.00 ms
+DDDSU  DL configured simulated 1.23 ms, analysis 1.22 ms
+DDDSU  UL configured simulated 2.13 ms, analysis 2.14 ms
+DDDSU  UL dynamic    simulated 4.58 ms, analysis 4.17 ms
+DSUUD  DL configured simulated 1.43 ms, analysis 1.42 ms
+DSUUD  UL configured simulated 1.75 ms, analysis 1.74 ms
+DSUUD  UL dynamic    simulated 4.55 ms, analysis 3.67 ms
+DUDU   DL configured simulated 1.39 ms, analysis 1.39 ms
+DUDU   UL configured simulated 1.40 ms, analysis 1.39 ms
+DUDU   UL dynamic    simulated 3.94 ms, analysis 2.25 ms
+(the simulated users may ask for uplink resources every 10 slots, the analysis lets them ask in any symbol)
+best case, 2-symbol mini-slots, FDD 30 kHz, fast UE: 0.29 ms</pre>
+<h2 id="step-5">5. Acknowledged and unacknowledged mode when HARQ is not enough</h2>
+<pre><code class="language-python">OUT["rlc"] = []
+rng = np.random.default_rng(2)
+for tx in (1, 2, 3, 4):
+    n = 4000
+    pk = Packets(np.zeros(n, int), np.sort(rng.uniform(0, 19.0, n)), np.full(n, 9600.0), np.full(n, np.inf),
+                 np.arange(n) % 2, ["am", "um"], "DL")
+    r = ProtocolBench(pk, dict(am=9, um=2), duration=20, bler=0.1, retx_gain=1.0, harq_max_tx=tx).run()
+    f = r.flows()
+    OUT["rlc"].append(dict(harq_transmissions=tx, **{f"{m}_{k}": round(float(f[m][k]), 4) for m in ("am", "um")
+                                                    for k in ("delivered", "mean_ms", "p99_ms")}))
+    print(f"up to {tx} HARQ transmissions: AM {100 * f['am']['delivered']:.2f} % delivered (99 % within "
+          f"{f['am']['p99_ms']:.0f} ms), UM {100 * f['um']['delivered']:.2f} % ({f['um']['p99_ms']:.0f} ms)")</code></pre>
+<pre class="out">up to 1 HARQ transmissions: AM 100.00 % delivered (99 % within 71 ms), UM 90.15 % (22 ms)
+up to 2 HARQ transmissions: AM 100.00 % delivered (99 % within 30 ms), UM 99.20 % (17 ms)
+up to 3 HARQ transmissions: AM 100.00 % delivered (99 % within 5 ms), UM 99.85 % (5 ms)
+up to 4 HARQ transmissions: AM 100.00 % delivered (99 % within 5 ms), UM 99.95 % (4 ms)</pre>
+<h2 id="step-6">6. QoS</h2>
+<p>Video for ten headsets next to file downloads, with and without a scheduler that knows deadlines.</p>
+<pre><code class="language-python">OUT["qos"] = []
+U, T = 10, 2.0
+for files in (1.0, 2.0, 3.0, 4.0, 5.0):
+    pk = Packets.concat([XRTraffic("VR", rate_mbps=15).arrivals(U, T, seed=1).named("video"),
+                         PeriodicTraffic.pose_ul().arrivals(U, T, seed=2).named("pose"),
+                         FTPModel3(files, 1e6).arrivals(U, T, seed=4).named("files")])
+    row = dict(files_per_s=files)
+    for sched in ("pf", "qos"):
+        r = ProtocolBench(pk, dict(video=80, pose=3, files=9), n_users=U, duration=T, scheduler=sched,
+                          dl_bits=np.linspace(12000, 40000, U), ul_bits=8000).run()
+        f = r.flows()
+        row[sched] = dict(load=round(r.use["DL"], 3), video_in_time=round(f["video"]["in_time"], 4),
+                          video_p99_ms=round(f["video"]["p99_ms"], 2), files_mbps=round(f["files"]["goodput_mbps"], 1))
+    OUT["qos"].append(row)
+    print(f"{files:.0f} files/s per user, load {row['pf']['load']:.2f}: video in time "
+          f"{100 * row['pf']['video_in_time']:.1f} % (proportional fair), "
+          f"{100 * row['qos']['video_in_time']:.1f} % (QoS-aware)")</code></pre>
+<pre class="out">1 files/s per user, load 0.55: video in time 99.1 % (proportional fair), 100.0 % (QoS-aware)
+2 files/s per user, load 0.70: video in time 98.1 % (proportional fair), 99.9 % (QoS-aware)
+3 files/s per user, load 0.89: video in time 95.8 % (proportional fair), 99.6 % (QoS-aware)
+4 files/s per user, load 0.92: video in time 94.2 % (proportional fair), 99.4 % (QoS-aware)
+5 files/s per user, load 0.97: video in time 91.0 % (proportional fair), 99.3 % (QoS-aware)</pre>
+<h2 id="step-7">7. A network of 21 cells</h2>
+<p>Ideal buffers, the real stack with the same scheduler and with the QoS-aware one, TDD against subband full duplex (the first 0.2 s are left out: link adaptation has to settle)</p>
+<pre><code class="language-python">radio = sbfd_scenario("UMa-FR1", per_cell=3)
+lb = radio.pop("lb")
+U, slots, warmup = len(lb.ues), 1000, 0.2
+T = slots * 5e-4
+pk = Packets.concat([XRTraffic("VR").arrivals(U, T - 0.05, seed=1).named("video"),
+                     PeriodicTraffic.pose_ul().arrivals(U, T - 0.05, seed=2).named("pose"),
+                     FTPModel3(2.0).arrivals(U, T - 0.05, seed=3).named("files"),
+                     FTPModel3(2.0, 5e4).arrivals(U, T - 0.05, seed=4).named("uploads", "UL")])
+flows = dict(video=80, pose=3, files=9, uploads=9)
+OUT["network"] = []
+for name, frame in (("TDD DDDSU", FrameConfig.tdd()), ("SBFD XXXXU", FrameConfig.sbfd(2))):
+    ideal = DuplexSimulation(lb, frame=frame, traffic=pk, n_slots=slots, **radio).run()
+    runs = dict(ideal={**flow_statistics(ideal.dl.packets, T, warmup=warmup),
+                       **flow_statistics(ideal.ul.packets, T, warmup=warmup)})
+    for sched in ("pf", "qos"):
+        real = StackSimulation(lb, pk, flows, n_slots=slots, frame=frame, scheduler=sched, radio=radio).run()
+        runs["stack_" + sched] = real.flows(warmup)
+    for f in flows:
+        row = {f"{who}_{k}": round(float(x[f][k]), 4) for who, x in runs.items() for k in ("p50_ms", "p95_ms", "in_time")}
+        OUT["network"].append(dict(frame=name, flow=f, packets=runs["ideal"][f]["packets"], **row))
+        print(f"{name} {f}: median latency {row['ideal_p50_ms']:.2f} ms with ideal buffers, {row['stack_pf_p50_ms']:.2f} ms "
+              f"with the stack, {row['stack_qos_p50_ms']:.2f} ms with the QoS-aware scheduler; in time "
+              + ", ".join(f"{100 * row[who + '_in_time']:.1f} %" for who in runs))
+    OUT.setdefault("overhead", {})[name] = {d: {k: round(v, 4) for k, v in x.items()}
+                                            for d, x in real.overhead().items()}</code></pre>
+<pre class="out">TDD DDDSU video: median latency 2.35 ms with ideal buffers, 2.69 ms with the stack, 2.71 ms with the QoS-aware scheduler; in time 96.6 %, 98.2 %, 97.9 %
+TDD DDDSU pose: median latency 4.35 ms with ideal buffers, 5.37 ms with the stack, 5.34 ms with the QoS-aware scheduler; in time 89.2 %, 97.4 %, 97.5 %
+TDD DDDSU files: median latency 7.27 ms with ideal buffers, 7.69 ms with the stack, 8.37 ms with the QoS-aware scheduler; in time 100.0 %, 100.0 %, 100.0 %
+TDD DDDSU uploads: median latency 13.12 ms with ideal buffers, 15.71 ms with the stack, 14.88 ms with the QoS-aware scheduler; in time 81.0 %, 78.6 %, 76.2 %
+SBFD XXXXU video: median latency 2.49 ms with ideal buffers, 2.83 ms with the stack, 2.83 ms with the QoS-aware scheduler; in time 96.4 %, 96.8 %, 96.7 %
+SBFD XXXXU pose: median latency 1.85 ms with ideal buffers, 3.63 ms with the stack, 3.61 ms with the QoS-aware scheduler; in time 93.7 %, 98.0 %, 98.2 %
+SBFD XXXXU files: median latency 9.13 ms with ideal buffers, 9.51 ms with the stack, 10.81 ms with the QoS-aware scheduler; in time 100.0 %, 100.0 %, 100.0 %
+SBFD XXXXU uploads: median latency 7.58 ms with ideal buffers, 11.30 ms with the stack, 10.71 ms with the QoS-aware scheduler; in time 92.9 %, 92.9 %, 90.5 %</pre>
+<h2 id="step-8">8. A capture that Wireshark opens</h2>
+<pre><code class="language-python">drv = ProtocolBench(FTPModel3(20.0, 2e4).arrivals(1, 0.5).named("files"), dict(files=9), duration=0.5,
+                    stack=dict(record=True, sdap=False)).run().driver
+print(write_pcap("network_stack.pcap", drv), "MAC PDUs in network_stack.pcap; open it with")
+print("  wireshark network_stack.pcap", " ".join(f"'{o}'" if " " in o else o for o in wireshark_options(drv)))
+
+if len(sys.argv) &gt; 1:
+    with open(sys.argv[1], "w", encoding="utf-8") as fh:
+        json.dump(OUT, fh, indent=1)</code></pre>
+<pre class="out">36 MAC PDUs in network_stack.pcap; open it with
+  wireshark network_stack.pcap --enable-heuristic mac_nr_udp -o rlc-nr.reassemble_um_frames:TRUE -o 'uat:drb_bearerconfig:"LCID 4","1","AM, SN Len=18","AM, SN Len=18"' -o 'rlc-nr.call_pdcp_for_ul_drb:18-bit SN' -o 'rlc-nr.call_pdcp_for_dl_drb:18-bit SN'</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../stack/">Overview</a></li>
+<li>Try it in your browser: <a href="../../../stack/#packet-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_network_stack.py"><code>examples/60_network_stack.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-1.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.stack.bearers/#UserStack"><code>UserStack</code></a> <a href="../../api/propagon.stack.bearers/#bearer_for"><code>bearer_for</code></a> <a href="../../api/propagon.stack.bearers/#ip_packets"><code>ip_packets</code></a> <a href="../../api/propagon.stack.mac/#decode_mac_pdu"><code>decode_mac_pdu</code></a> <a href="../../api/propagon.stack.rlc/#decode_header"><code>decode_header</code></a> <a href="../../api/propagon.stack.mac/#LCID"><code>LCID</code></a> <a href="../../api/propagon.stack.mac/#decode_bsr"><code>decode_bsr</code></a> <a href="../../api/propagon.stack.latency/#compare_tr37910"><code>compare_tr37910</code></a> <a href="../../api/propagon.system.traffic/#Packets"><code>Packets</code></a> <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a> <a href="../../api/propagon.stack.latency/#user_plane_latency"><code>user_plane_latency</code></a> <a href="../../api/propagon.stack.latency/#latency_samples"><code>latency_samples</code></a> <a href="../../api/propagon.system.traffic/#Packets.concat"><code>Packets.concat</code></a> <a href="../../api/propagon.system.traffic/#XRTraffic"><code>XRTraffic</code></a> <a href="../../api/propagon.system.traffic/#PeriodicTraffic.pose_ul"><code>PeriodicTraffic.pose_ul</code></a> <a href="../../api/propagon.system.traffic/#PeriodicTraffic"><code>PeriodicTraffic</code></a> <a href="../../api/propagon.system.traffic/#FTPModel3"><code>FTPModel3</code></a> <a href="../../api/propagon.system.duplex_sim/#sbfd_scenario"><code>sbfd_scenario</code></a> <a href="../../api/propagon.system.duplex_sim/#FrameConfig.tdd"><code>FrameConfig.tdd</code></a> <a href="../../api/propagon.system.duplex_sim/#FrameConfig"><code>FrameConfig</code></a> <a href="../../api/propagon.system.duplex_sim/#FrameConfig.sbfd"><code>FrameConfig.sbfd</code></a> <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a> <a href="../../api/propagon.stack.driver/#flow_statistics"><code>flow_statistics</code></a> <a href="../../api/propagon.stack.network/#StackSimulation"><code>StackSimulation</code></a> <a href="../../api/propagon.stack.pcap/#write_pcap"><code>write_pcap</code></a> <a href="../../api/propagon.stack.pcap/#wireshark_options"><code>wireshark_options</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v2-21/"><span>Previous</span>v2.21 · Compare every channel model on one link</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#step-1">Set up</a><a href="#step-2">2. One packet through the layers</a><a href="#step-3">3. Latency of the air interface</a><a href="#step-4">4. The simulated stack has the same latency, and shows what asking for uplink resources costs</a><a href="#step-5">5. Acknowledged and unacknowledged mode when HARQ is not enough</a><a href="#step-6">6. QoS</a><a href="#step-7">7. A network of 21 cells</a><a href="#step-8">8. A capture that Wireshark opens</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

@@ -143,13 +143,15 @@ def journey(direction="UL", qi=9, packets=2, size=300, block=250, lose=2, max_ms
         exp = user.pdcp[back][lcid].stats["reordering_expiries"]
         disc = user.pdcp[d][lcid].stats["discarded"]
         silent = d == "UL" and t >= user.ue_mac.t_retx - 1e-9
+        mark = len(ev)
         user.tick(t)
+        after, ev[mark:] = ev[mark:], []                  # packets that an expired timer lets go come after it
         if silent and user.ue_mac.sr_pending:
             ev.append(dict(t=round(1e3 * t, 2), kind="timer", dir=d,
                            text="retxBSR-Timer expires: the user has data and got no grant for them"))
         for n, reas, poll in before:
             if t >= reas - 1e-9:
-                ev.append(dict(t=round(1e3 * t, 2), kind="timer", dir=d, text="t-Reassembly expires at the receiver"
+                ev.append(dict(t=round(1e3 * t, 2), kind="timer", dir=d, text="t-Reassembly expires: the receiver reports what is missing"
                                if bearer.mode == "AM" else "t-Reassembly expires: the receiver gives the packet up"))
             if t >= poll - 1e-9:
                 ev.append(dict(t=round(1e3 * t, 2), kind="timer", dir=d,
@@ -159,6 +161,7 @@ def journey(direction="UL", qi=9, packets=2, size=300, block=250, lose=2, max_ms
                            text="PDCP t-Reordering expires: later packets go up without the missing one"))
         if user.pdcp[d][lcid].stats["discarded"] > disc:
             ev.append(dict(t=round(1e3 * t, 2), kind="timer", dir=d, text="discardTimer expires: the packet is too old"))
+        ev += after
         # what goes out in this millisecond
         for way in (d, back):
             need = user.demand(way, t)
