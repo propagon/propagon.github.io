@@ -45,10 +45,11 @@ GROUPS = [  # (title, package prefix) in sidebar order; the first match wins
     ("API · propagon.system", "propagon.system"),
     ("API · propagon.ai", "propagon.ai"),
     ("API · propagon.atlas", "propagon.atlas"),
+    ("API · propagon.benchmarks", "propagon.benchmarks"),
     ("API · propagon", "propagon"),
 ]
-GROUP_ORDER = ["API · propagon", "API · propagon.ai", "API · propagon.atlas", "API · propagon.link",
-               "API · propagon.link.engine", "API · propagon.system"]
+GROUP_ORDER = ["API · propagon", "API · propagon.ai", "API · propagon.atlas", "API · propagon.benchmarks",
+               "API · propagon.link", "API · propagon.link.engine", "API · propagon.system"]
 
 
 def esc(s):

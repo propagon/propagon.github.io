@@ -92,6 +92,7 @@ TUTORIALS = [
     ("v2-18", "core", "2.18", "Neural radio maps", ["examples/45_neural_radio_maps.py"], "neural-radio-maps", "demos/#neuralmap"),
     ("v2-19", "core", "2.19", "Replay a drive, plot it and take it to MATLAB", ["examples/44_drive_plots_matlab.py"], "drives-plots-matlab", "demos/#replay"),
     ("v2-21", "core", "2.21", "Compare every channel model on one link", ["examples/47_every_channel_model.py"], "other-models", "demos/#allmodels"),
+    ("v2-22", "core", "2.22", "Benchmarks for AI channel models", ["examples/48_benchmarks.py"], "benchmarks", "demos/#benchmark"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),
