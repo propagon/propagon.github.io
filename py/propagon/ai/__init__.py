@@ -11,6 +11,10 @@ positions, materials and arrays) and inverse problems built on it. See
 Module 3: generative channel models, a conditional diffusion model in NumPy with
 bundled models of TR 38.901 network and link statistics. See
 :mod:`propagon.ai.generative`.
+
+Module 4 (v2.20): neural radio maps, a convolutional network that predicts the
+path gain on a ground grid from a building map in a fraction of a second,
+trained on the ray tracer. See :mod:`propagon.ai.radiomap`.
 """
 from .datasets import (  # noqa: F401
     Dataset,
@@ -43,4 +47,13 @@ from .generative import (  # noqa: F401
     statistics_model,
     statistics_training_data,
     validate_statistics,
+)
+from .radiomap import (  # noqa: F401
+    NeuralRadioMap,
+    evaluate as evaluate_radio_map,
+    map_features,
+    neural_radio_map,
+    radio_map_training_data,
+    random_city,
+    train_network,
 )

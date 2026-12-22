@@ -1,0 +1,172 @@
+<p class="crumb-mod"><code>from propagon.ai import radiomap</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py">propagon/ai/radiomap.py</a></p>
+<p>Neural radio maps (Propagon v2.20, AI part 2).</p>
+<p><a href="#NeuralRadioMap"><code>NeuralRadioMap</code></a> predicts the path gain on a ground grid around a transmitter from the building map in a fraction of the ray tracer's time. The network is fully convolutional, so one model works on any map size at the cell size it was trained with (4 m by default). It is a stack of dilated 3 x 3 convolutions (dilations up to 32 cells, a receptive field of about 500 m at 4 m cells) with residual blocks, built from <a href="{{docs}}api/propagon.link.nn/"><code>propagon.link.nn</code></a>, so inference needs NumPy only and runs in the browser.</p>
+<p>The network does not learn free-space loss. Its inputs are physics features per cell:</p>
+<ul><li>building height and inside mask,</li><li>map line of sight to the transmitter (a ray cast in the scene),</li><li>log10 3-D distance to the transmitter and the transmitter height,</li><li>a blob at the transmitter position,</li><li>how much building the direct path crosses (length) and its largest knife-edge parameter (ITU-R P.526),</li></ul>
+<p>and it predicts the *excess loss over free space*: gain = -(FSPL + excess). The training target comes from <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> (reflections up to <code>max_depth</code>, single diffraction) on generated cities (<a href="#random_city"><code>random_city</code></a>); cells the tracer reaches with no path are labelled at the cap <code>EXCESS_CAP_DB</code>.</p>
+<p>The bundled model (<code>data/neural_radiomap.json</code>) is trained at 3.5 GHz with the receiver 1.5 m above ground. <a href="#evaluate"><code>evaluate</code></a> compares it with the ray tracer on cities it has not seen.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NeuralRadioMap"><code>NeuralRadioMap</code></a></td><td>class · A trained network plus its settings (cell size, carrier, receiver height).</td></tr>
+<tr><td><a href="#fspl_db"><code>fspl_db</code></a></td><td>Free-space path loss (dB) at 3-D distance d (m).</td></tr>
+<tr><td><a href="#random_city"><code>random_city</code></a></td><td>A city of rectangular buildings placed at random in a size x size m square centred on the origin: ground coverage drawn from density, sides from width, heights from height, a share rotated of buildings at a random …</td></tr>
+<tr><td><a href="#map_grid"><code>map_grid</code></a></td><td>Cell centres (x, y) of a square grid, size m wide.</td></tr>
+<tr><td><a href="#map_features"><code>map_features</code></a></td><td>The network input (len(y), len(x), 8) for a transmitter at tx (3,); channels as in FEATURES.</td></tr>
+<tr><td><a href="#traced_excess"><code>traced_excess</code></a></td><td>Ray-traced excess loss over free space (len(y), len(x)) in dB, NaN inside buildings, EXCESS_CAP_DB where no path arrives; also the gain in dB.</td></tr>
+<tr><td><a href="#radio_map_training_data"><code>radio_map_training_data</code></a></td><td>n_maps generated cities with a random transmitter each: features (n, H, W, len(FEATURES)), ray-traced excess loss (n, H, W) and transmitter positions.</td></tr>
+<tr><td><a href="#build_network"><code>build_network</code></a></td><td>The nn network: a 3 x 3 input convolution, residual blocks of two 3 x 3 convolutions with the given dilations, and a 1 x 1 output with two channels: the excess loss (in units of 20 dB) where a path arrives, and the …</td></tr>
+<tr><td><a href="#train_network"><code>train_network</code></a></td><td>Train net (default build_network) on features (n, H, W, 6) and excess (n, H, W): mean-squared error of the excess loss on cells a path reaches plus bce_weight times the cross-entropy of the path / no-path output (cells …</td></tr>
+<tr><td><a href="#neural_radio_map"><code>neural_radio_map</code></a></td><td>The bundled model (data/neural_radiomap.json) or one saved at path.</td></tr>
+<tr><td><a href="#evaluate"><code>evaluate</code></a></td><td>Compare the model with the ray tracer on n_maps generated cities it was not trained on (seeds from seed), or on scenes (a list of (Scene, tx) pairs).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NeuralRadioMap" class="api-h"><span class="k">class</span>NeuralRadioMap</h2>
+<div class="api-sig"><b>NeuralRadioMap</b>(
+    net,
+    cell: float = 4.0,
+    fc: float = 3500000000.0,
+    h_rx: float = 1.5,
+    info=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L366">source</a></p>
+<p>A trained network plus its settings (cell size, carrier, receiver height).</p>
+<div class="api-meth">
+<h3 class="api-m" id="NeuralRadioMap.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(
+    scene: Scene,
+    tx,
+    size: float | None = None,
+    center=None,
+    x=None,
+    y=None
+) -&gt; dict</div>
+<p>Path gain (dB) on a grid around <code>tx</code>: <code>size</code> m square (default 256 m) centred on <code>center</code> (default the transmitter), or explicit <code>x</code>, <code>y</code> with the model's cell size. Returns gain_db and excess_db (NaN inside buildings), x, y and the run time.</p>
+<h3 class="api-m" id="NeuralRadioMap.to_dict">to_dict</h3>
+<div class="api-sig"><b>to_dict</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="NeuralRadioMap.from_dict"><span class="k">classmethod</span>from_dict</h3>
+<div class="api-sig"><b>from_dict</b>(d: dict) -&gt; 'NeuralRadioMap'</div>
+
+<h3 class="api-m" id="NeuralRadioMap.save">save</h3>
+<div class="api-sig"><b>save</b>(path)</div>
+
+<h3 class="api-m" id="NeuralRadioMap.load"><span class="k">classmethod</span>load</h3>
+<div class="api-sig"><b>load</b>(path) -&gt; 'NeuralRadioMap'</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="fspl_db" class="api-h"><span class="k">def</span>fspl_db</h2>
+<div class="api-sig"><b>fspl_db</b>(d, fc)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L51">source</a></p>
+<p>Free-space path loss (dB) at 3-D distance <code>d</code> (m).</p>
+</div>
+<div class="api-obj">
+<h2 id="random_city" class="api-h"><span class="k">def</span>random_city</h2>
+<div class="api-sig"><b>random_city</b>(
+    size: float = 256.0,
+    seed: int | None = 0,
+    density=(0.15, 0.45),
+    width=(10.0, 50.0),
+    height=(6.0, 45.0),
+    rotated: float = 0.3,
+    gap: float = 4.0,
+    material='concrete'
+) -&gt; Scene</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L56">source</a></p>
+<p>A city of rectangular buildings placed at random in a <code>size</code> x <code>size</code> m square centred on the origin: ground coverage drawn from <code>density</code>, sides from <code>width</code>, heights from <code>height</code>, a share <code>rotated</code> of buildings at a random angle, at least <code>gap</code> m between bounding boxes.</p>
+</div>
+<div class="api-obj">
+<h2 id="map_grid" class="api-h"><span class="k">def</span>map_grid</h2>
+<div class="api-sig"><b>map_grid</b>(size: float = 256.0, cell: float = 4.0, center=(0.0, 0.0))</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L83">source</a></p>
+<p>Cell centres (x, y) of a square grid, <code>size</code> m wide.</p>
+</div>
+<div class="api-obj">
+<h2 id="map_features" class="api-h"><span class="k">def</span>map_features</h2>
+<div class="api-sig"><b>map_features</b>(
+    scene: Scene,
+    tx,
+    x,
+    y,
+    h_rx: float = 1.5,
+    fc: float = 3500000000.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L132">source</a></p>
+<p>The network input (len(y), len(x), 8) for a transmitter at <code>tx</code> (3,); channels as in <code>FEATURES</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="traced_excess" class="api-h"><span class="k">def</span>traced_excess</h2>
+<div class="api-sig"><b>traced_excess</b>(
+    scene: Scene,
+    tx,
+    x,
+    y,
+    fc: float = 3500000000.0,
+    h_rx: float = 1.5,
+    tracer=None,
+    **rt_kw
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L152">source</a></p>
+<p>Ray-traced excess loss over free space (len(y), len(x)) in dB, NaN inside buildings, <code>EXCESS_CAP_DB</code> where no path arrives; also the gain in dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="radio_map_training_data" class="api-h"><span class="k">def</span>radio_map_training_data</h2>
+<div class="api-sig"><b>radio_map_training_data</b>(
+    n_maps: int = 400,
+    seed: int = 0,
+    size: float = 256.0,
+    cell: float = 4.0,
+    fc: float = 3500000000.0,
+    workers: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L199">source</a></p>
+<p><code>n_maps</code> generated cities with a random transmitter each: features (n, H, W, len(FEATURES)), ray-traced excess loss (n, H, W) and transmitter positions.</p>
+</div>
+<div class="api-obj">
+<h2 id="build_network" class="api-h"><span class="k">def</span>build_network</h2>
+<div class="api-sig"><b>build_network</b>(channels: int = 32, dilations=(1, 2, 4, 8, 16, 32, 1), seed: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L216">source</a></p>
+<p>The <a href="{{docs}}api/propagon.link.nn/"><code>propagon.link.nn</code></a> network: a 3 x 3 input convolution, residual blocks of two 3 x 3 convolutions with the given dilations, and a 1 x 1 output with two channels: the excess loss (in units of 20 dB) where a path arrives, and the logit of the probability that one does.</p>
+</div>
+<div class="api-obj">
+<h2 id="train_network" class="api-h"><span class="k">def</span>train_network</h2>
+<div class="api-sig"><b>train_network</b>(
+    features,
+    excess,
+    net=None,
+    epochs: int = 60,
+    batch: int = 8,
+    lr: float = 0.002,
+    seed: int = 0,
+    val=None,
+    log=None,
+    bce_weight: float = 0.5
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L289">source</a></p>
+<p>Train <code>net</code> (default <a href="#build_network"><code>build_network</code></a>) on <code>features</code> (n, H, W, 6) and <code>excess</code> (n, H, W): mean-squared error of the excess loss on cells a path reaches plus <code>bce_weight</code> times the cross-entropy of the path / no-path output (cells inside buildings are skipped). Uses PyTorch (CPU or GPU) when installed, then copies the weights back into the NumPy network. Augments with the 8 rotations and flips of the square. Returns the network and the loss history.</p>
+</div>
+<div class="api-obj">
+<h2 id="neural_radio_map" class="api-h"><span class="k">def</span>neural_radio_map</h2>
+<div class="api-sig"><b>neural_radio_map</b>(path=None) -&gt; NeuralRadioMap</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L412">source</a></p>
+<p>The bundled model (<code>data/neural_radiomap.json</code>) or one saved at <code>path</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="evaluate" class="api-h"><span class="k">def</span>evaluate</h2>
+<div class="api-sig"><b>evaluate</b>(
+    model: NeuralRadioMap | None = None,
+    n_maps: int = 10,
+    seed: int = 100000,
+    size: float = 256.0,
+    scenes=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/radiomap.py#L417">source</a></p>
+<p>Compare the model with the ray tracer on <code>n_maps</code> generated cities it was not trained on (seeds from <code>seed</code>), or on <code>scenes</code> (a list of (Scene, tx) pairs). Returns RMSE, median absolute error and mean error of the gain in dB on cells the tracer reaches (LOS and NLOS separately), how often the model's no-path flag agrees with the tracer (<code>nopath_recall</code>: no-path cells flagged; <code>path_recall</code>: reached cells not flagged), and the run times per map.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="EXCESS_CAP_DB"><td><code>EXCESS_CAP_DB</code></td><td><code>80.0</code></td></tr>
+<tr id="FEATURES"><td><code>FEATURES</code></td><td><code>('height', 'inside', 'los', 'log_distance', 'tx_height', 'tx_blob', 'blocked_length', '...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (25d6cd6) by <code>tools/build_api.py</code>.</p>

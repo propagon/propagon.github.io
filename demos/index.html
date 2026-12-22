@@ -908,6 +908,34 @@
     </div>
   </section>
 
+  <section class="demo" id="neuralmap" data-name="Neural radio maps">
+    <div class="demo-head"><div><span class="cap">Module · v2.18 · Neural radio maps</span><h2 style="margin-top:8px">A coverage map from a building map, in a tenth of a second</h2>
+      <p>Propagon 2.18 adds a neural network that has learned the ray tracer. Give it the buildings and a transmitter, and it predicts the path gain on a 4 m grid over 256 x 256 m:
+      <ul>
+        <li><b>How it works:</b> a convolutional network looks at the building heights, the line of sight and the distance on the map. It predicts how far each cell is below free space, and whether any path reaches it at all.</li>
+        <li><b>Training:</b> it was trained on 1,240 generated cities traced by Propagon's own ray tracer (two bounces and diffraction, 3.5 GHz, receiver at 1.5 m). The network runs in NumPy, so it runs here in your browser.</li>
+        <li><b>Test:</b> every city below is new to it. With "compare" on, the ray tracer traces the same map, so you can see the error cell by cell.</li>
+      </ul>
+      On ten unseen cities the network is within 1.1 dB RMS of the ray tracer in line of sight, and the median error out of it is 4.3 dB. The RMS error out of line of sight is about 10 dB, mostly because the traced map itself jumps by up to tens of dB from one cell to the next where only a few paths arrive. The network learns the local average. The "Manhattan grid" layout is a kind of city it was never trained on.</p></div></div>
+    <div class="controls">
+      <label>City<input id="nm-city" type="number" value="7" min="0" step="1"></label>
+      <label>Layout<select id="nm-lay"><option value="random" selected>Generated city</option><option value="grid">Manhattan grid</option></select></label>
+      <label>Transmitter<select id="nm-tx"><option value="rooftop" selected>Rooftop</option><option value="street">Street mast</option></select></label>
+      <label>Compare<select id="nm-cmp"><option value="1" selected>with the ray tracer</option><option value="0">network only</option></select></label>
+      <label>Seed<input id="nm-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="nm-run">Run</button>
+    </div>
+    <div class="kpis" id="nm-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Neural radio map: path gain</h4><div id="nm-c1"></div></div>
+      <div class="card"><h4>Ray tracer: path gain on the same grid</h4><div id="nm-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Error: network minus ray tracer (cells the tracer reaches)</h4><div id="nm-c3"></div></div>
+      <div class="card"><h4>Path gain against distance: network and ray tracer</h4><div id="nm-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu" data-name="GPU backends">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:
