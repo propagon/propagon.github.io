@@ -80,7 +80,7 @@ from .scene import Scene
 KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING = 0, 1, 2, 3, 4
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
               5: "random cluster", 6: "statistical",   # 5: propagon.hybrid, 6: propagon.tcsl
-              7: "object"}                              # 7: propagon.fullwave
+              7: "object", 8: "grating"}                              # 7: propagon.fullwave
 GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
@@ -1214,7 +1214,7 @@ class RayTracer:
                         te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             rough = np.exp(-2 * (k0_ * sig_u[mj] * cos_i) ** 2) * np.sqrt(1 - scat_u[mj] ** 2)
             te, tm = te * rough, tm * rough
-            M = _reflect_field(M, ki, kr, nn, te, tm)
+            M = self._through_surfaces(M, ki, nn, mats[:, j], fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te, tm))
         if trans is not None:
             M = trans(M, m, kdir[:, m])
         doa = -kdir[:, -1]
@@ -1285,7 +1285,7 @@ class RayTracer:
                 w = mat == mu
                 _, _, tte[w], ttm[w] = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             M = M.astype(complex)
-            M[sel] = _transmit_field(M[sel], k[sel], nn, tte, ttm)
+            M[sel] = self._through_surfaces(M[sel], k[sel], nn, mat, fc, "transmitted", 1.0, _transmit_field(M[sel], k[sel], nn, tte, ttm))
         return M
 
     def _los(self, tx, rx, fc):
@@ -1458,7 +1458,20 @@ class RayTracer:
                     te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
         k0_ = 2 * np.pi * fc / SPEED_OF_LIGHT
         rough = np.exp(-2 * (k0_ * self._sigma(u_m)[inv] * cos_i) ** 2) * np.sqrt(1 - self._scat(u_m)[inv] ** 2)
-        return _reflect_field(M, ki, kr, nn, te * rough, tm * rough)
+        return self._through_surfaces(M, ki, nn, mat, fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te * rough, tm * rough))
+
+    def _through_surfaces(self, M, ki, nn, mat, fc, side, factor, out):
+        """``out`` with the field vectors of walls that have an inner structure
+        (:mod:`propagon.fullwave.walls`, 7.2) in place of those of plain layers."""
+        if self.wall_model != "slab" and side == "reflected":
+            return out
+        for mu in np.unique(mat[mat >= 0]):
+            surf = getattr(self.scene.materials[mu], "surface", None)
+            if surf is not None:
+                w = mat == mu
+                out = out.astype(complex)
+                out[w] = surf.apply(M[w], ki[w], nn[w], fc, side)[0] * np.broadcast_to(factor, len(w))[w][:, None, None]
+        return out
 
     def _image(self, P, faces):
         """Mirror points ``P (S, 3)`` in the planes of ``faces (S,)``; rows with
@@ -2035,6 +2048,11 @@ class RayTracer:
             recs.extend(self._diffraction(tx, rx, fc, lit))
         if self.use_scattering:
             rec = self._scattering(tx, rx, fc)
+            if rec is not None:
+                recs.append(rec)
+        if self.wall_model == "slab" and self.use_reflection and any(getattr(m, "surface", None) is not None for m in self.scene.materials):
+            from .fullwave.walls import grating_paths
+            rec = grating_paths(self, tx, rx, fc)
             if rec is not None:
                 recs.append(rec)
         if self.use_mixed and (self.use_diffraction or self.use_scattering):

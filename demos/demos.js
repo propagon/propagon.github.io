@@ -834,6 +834,21 @@ runner('fw-run', async () => {
     { name: 'Ray tracer with the solved box', x: b.y, y: b.full.map(v => v ?? NaN), color: '#338ced' }, { name: 'Ray tracer alone, edge diffraction', x: b.y, y: b.rays.map(v => v ?? NaN), dash: true, color: '#e76624' }] });
 });
 
+runner('wl-run', async () => {
+  const w = $('wl-w').value, r = await pgCall('wall_inside', { wall: w, fc_ghz: Number($('wl-f').value), pol: $('wl-p').value, angle: num('wl-a') });
+  const other = { blocks: 'Solid concrete', studs: 'Boards without studs', bars: 'Concrete without bars', window: 'Glass without coating' }[w], split = r.n_dir > 2;
+  kpi('wl-kpi', [[r.loss + ' dB', 'loss straight through'], ...(split ? [[r.loss_all + ' dB', 'loss with all directions added']] : []), [r.loss_solid + ' dB', other.toLowerCase()],
+    [r.absorbed + ' %', 'of the power heats the wall'], [r.n_dir, 'directions with over 0.1 % of the power'], [r.unknowns.toLocaleString('en-US'), 'unknowns'],
+    [r.ms_one + ' ms', 'one solution'], [r.solves + ' in ' + (r.ms / 1000).toFixed(1) + ' s', 'solutions for the charts'], ['v' + r.version, 'Propagon']]);
+  heatmap($('wl-c1'), { z: r.z, x: r.q, y: r.x, xLabel: 'Across the wall (cm)', yLabel: 'Along the wall (cm)', unit: 'dB', hi: 6, floor: 36, height: 430, polys: r.edges, polyColor: '#ffffff', polyWidth: 1.2 });
+  const stem = (name, d, color) => ({ name, color, stems: true, x: d.map(v => v[0]), y: d.map(v => v[1]) });
+  lineChart($('wl-c2'), { xLabel: 'Direction, 0 = square to the wall (degrees)', yLabel: 'Share of the arriving power (%)', unit: '%', xRange: [-90, 90], yRange: [0, Math.max(...r.go.map(v => v[1]), ...r.back.map(v => v[1])) * 1.1], directLabels: false, height: 430,
+    series: [stem('Through the wall', r.go, '#338ced'), stem('Reflected', r.back, '#fbb315')] });
+  const three = (x, a, b, xs, c) => [{ name: 'Solved wall, straight through', x, y: a, color: '#338ced' }, ...(w === 'window' ? [] : [{ name: 'Solved wall, all directions', x, y: b, color: '#e76624' }]), { name: other, x: xs, y: c, dash: true, color: '#fbb315' }];
+  lineChart($('wl-c3'), { xLabel: 'Direction of the wave (degrees)', yLabel: 'Loss (dB)', unit: 'dB', directLabels: false, xRange: [0, 70], series: three(r.ang, r.a_wall, r.a_all, r.fine, r.a_solid) });
+  lineChart($('wl-c4'), { xLabel: 'Carrier frequency (GHz)', yLabel: 'Loss (dB)', unit: 'dB', directLabels: false, series: three(r.f, r.f_wall, r.f_all, r.f, r.f_solid) });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

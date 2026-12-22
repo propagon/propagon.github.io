@@ -49,6 +49,7 @@ class Material:
     layers: tuple = ()           # ((material name or Material, thickness m), ...) of a layered wall
     source: str = ""
     absorber: bool = False       # perfect absorber: ends every path that meets it (2.13.1)
+    surface: object = None       # wall with an inner structure, see propagon.fullwave.walls (7.2)
 
     def _fit(self, fc: float):
         """Coefficients (a, b, c, d, lo, hi) of the band used at ``fc``."""

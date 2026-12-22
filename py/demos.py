@@ -2604,6 +2604,64 @@ def object_shadow(size=1.0, fc_ghz=3.0):
                 width_cm=round(100 * w, 1), deepest=round(float(full.min()), 1), middle=round(float(full[32]), 1))
 
 
+def wall_inside(wall="blocks", fc_ghz=3.5, pol="V", angle=30.0):
+    """7.2: one period of a wall solved by finite elements: the field in and
+    around it, its loss over angle and frequency next to a solid wall, and the
+    directions into which it sends the power."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc, a = float(fc_ghz) * 1e9, min(max(float(angle), 0.0), 70.0)
+    c = 0 if pol == "V" else 1                                        # the holes, studs and bars stand upright
+    concrete, board = "itu-concrete", ("itu-plasterboard", 0.0125)
+    if wall == "studs":
+        cell, plain = fw.stud_wall(), [board, (1.0, 0.075), board]
+    elif wall == "bars":
+        cell, plain = fw.reinforced_wall(), [(concrete, 0.20)]
+    elif wall == "window":
+        cell, plain = fw.coated_window(), [("itu-glass", 0.006), (1.0, 0.012), ("itu-glass", 0.006)]
+    else:
+        cell, plain = fw.hollow_blocks(), [(concrete, 0.19)]
+    p, d = cell.period[0], cell.thickness
+    kw = dict(order=3, per_wave=2.2, grade=0)                         # within about 0.1 dB of a much finer mesh
+    through = lambda s: float(10 * np.log10(max(abs(s.transmission()[c, c]) ** 2, 1e-12)))                       # noqa: E731
+    every = lambda s: float(10 * np.log10(max(sum(o["power"][c] for o in s.orders() if o["side"] == "transmitted"), 1e-12)))      # noqa: E731
+    solid = lambda f, t: 20 * np.log10(np.abs(pg.materials.slab_coefficients(plain, f, np.cos(np.radians(np.atleast_1d(t))))[2 + c]))   # noqa: E731
+    t0 = time.perf_counter()
+    s = cell.solve(fc, a, **kw)
+    ms1 = 1e3 * (time.perf_counter() - t0)
+    q, x = np.linspace(-0.40, d + 0.50, 163), np.linspace(-0.45, 0.45, 122)
+    Q, X = np.meshgrid(q, x)
+    E = s.field(np.c_[X.ravel(), np.zeros(X.size), d - Q.ravel()])[:, :, c]
+    z = 20 * np.log10(np.maximum(np.linalg.norm(E, axis=1), 1e-4)).reshape(X.shape)
+    side = np.array([-0.45, 0.45])
+    edges = [(np.array([v, v]), side) for v in (0.0, d)]              # the outline of the wall and of what is in it
+    for i in range(int(np.floor(-0.45 / (p or 1.0))) - 1, int(np.ceil(0.45 / (p or 1.0))) + 1):
+        for bx, _, bz, _m in cell.boxes:
+            whole = p is None or bx == (0.0, p)                       # a layer: only its two faces
+            lo, hi = side if whole else np.clip(np.array(bx) + i * p, *side)
+            if whole and i == 0:
+                edges += [(np.array([d - v, d - v]), side) for v in bz]
+            elif not whole and hi > lo:
+                edges.append((d - np.array([bz[0], bz[1], bz[1], bz[0], bz[0]]), np.array([lo, lo, hi, hi, lo])))
+    ang = np.arange(0, 71, 5.0)
+    t0 = time.perf_counter()
+    sa = [cell.solve(fc, t, **kw) for t in ang]
+    f = np.linspace(0.6e9, 3.8e9, 33 if wall in ("blocks", "window") else 17)
+    sf = [cell.solve(v, a, **kw) for v in f]
+    ms = 1e3 * (time.perf_counter() - t0)
+    go = [(o["side"], float(np.degrees(np.arctan2(o["direction"][0], abs(o["direction"][2])))), 100 * float(o["power"][c])) for o in s.orders()]
+    fine = np.arange(0, 71, 2.0)
+    return dict(version=pg.__version__, unknowns=s.n_unknowns, ms_one=round(ms1), ms=round(ms), solves=len(ang) + len(f), thickness_cm=round(100 * d, 1),
+                loss=round(-through(s), 1), loss_all=round(-every(s), 1), loss_solid=round(-float(solid(fc, a)[0]), 1),
+                absorbed=round(100 * float(s.absorbed()[c]), 0), n_dir=sum(g[2] > 0.1 for g in go),
+                z=[_f(r, 1) for r in z], q=_f(100 * q, 1), x=_f(100 * x, 1), edges=[[_f(100 * u, 2), _f(100 * v, 2)] for u, v in edges],
+                ang=_f(ang, 0), a_wall=_f([-through(v) for v in sa], 2), a_all=_f([-every(v) for v in sa], 2), fine=_f(fine, 0), a_solid=_f(-solid(fc, fine), 2),
+                f=_f(f / 1e9, 2), f_wall=_f([-through(v) for v in sf], 2), f_all=_f([-every(v) for v in sf], 2),
+                f_solid=_f([-float(solid(v, a)[0]) for v in f], 2),
+                go=[[g[1], g[2]] for g in go if g[0] == "transmitted" and g[2] > 0.01], back=[[g[1], g[2]] for g in go if g[0] == "reflected" and g[2] > 0.01])
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""
