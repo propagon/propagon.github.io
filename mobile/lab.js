@@ -1,0 +1,37 @@
+// The Lab: experiments that need no map. Each entry is a form for one function of mobile_api.py.
+const SC = [['UMa', 'City, tall mast'], ['UMi', 'City street'], ['RMa', 'Countryside'], ['InH', 'Office']];
+const FC = { k: 'fc_ghz', label: 'Carrier', chips: [3.5, 7, 15, 28, 60], unit: 'GHz' };
+
+export const LAB = [
+  { fn: 'lab_pathloss', name: 'Path loss', text: 'How the signal fades with distance, in sight and blocked.',
+    about: 'The path-loss formulas of 3GPP TR 38.901.',
+    form: [{ k: 'scenario', label: 'Place', options: SC }, FC], init: { scenario: 'UMa', fc_ghz: 3.5 } },
+  { fn: 'lab_drive', name: 'Fading on the move', text: 'Two metres of movement, and the signal dips in between.',
+    about: 'A 3GPP TR 38.901 channel along a two metre track.',
+    form: [{ k: 'scenario', label: 'Place', options: SC }, FC, { k: 'speed_kmh', label: 'Speed', range: [3, 120, 1], unit: 'km/h' }, { k: 'seed', label: 'Random seed', range: [1, 50, 1] }],
+    init: { scenario: 'UMa', fc_ghz: 3.5, speed_kmh: 30, seed: 1 } },
+  { fn: 'lab_beam', name: 'Beam steering', text: 'Point an antenna array and see where the power goes.',
+    about: '3GPP antenna elements at half-wavelength spacing, steered by phase.',
+    form: [{ k: 'azimuth', label: 'Azimuth', range: [-60, 60, 1], unit: '°' }, { k: 'elevation', label: 'Elevation', range: [-45, 45, 1], unit: '°' }, { k: 'rows', label: 'Rows', chips: [1, 2, 4, 8] }, { k: 'cols', label: 'Columns', chips: [1, 4, 8, 16] }],
+    init: { azimuth: 25, elevation: -10, rows: 4, cols: 8 } },
+  { fn: 'lab_ris', name: 'Smart surface', text: 'A wall panel that bends the signal around a corner.',
+    about: 'The antenna is at the origin and the surface hangs on a wall at 40 m east, 30 m north. The direct path is blocked, so the map shows only what the surface sends.',
+    form: [{ k: 'profile', label: 'Surface', options: [['focus', 'Focused on the user'], ['mirror', 'Plain mirror']] }, { k: 'n', label: 'Cells per side', chips: [16, 32, 48] }, { k: 'bits', label: 'Phase control', options: [['0', 'Continuous'], ['2', '2 bits'], ['1', '1 bit']] }],
+    init: { profile: 'focus', n: 32, bits: '0' } },
+  { fn: 'lab_satellites', name: 'Satellites overhead', text: 'Which satellites pass above you in the next 20 minutes.', place: true,
+    about: 'Example constellations with evenly spaced orbits, not a real operator’s satellites.',
+    form: [{ k: 'orbit', label: 'Constellation', options: [['550', '528 satellites at 550 km'], ['1200', '648 satellites at 1,200 km']] }, { k: 'min_elevation', label: 'Lowest usable elevation', range: [5, 45, 5], unit: '°' }],
+    init: { orbit: '550', min_elevation: 25, lat: 41.87, lon: -87.62 } },
+  { fn: 'lab_air', name: 'Air and rain', text: 'What the weather takes, from 1 to 1,000 GHz.',
+    about: 'ITU-R P.676 for air and ITU-R P.838 for rain.',
+    form: [{ k: 'rain', label: 'Rain', range: [0, 100, 5], unit: 'mm/h' }, { k: 'humidity', label: 'Water vapour', range: [0, 25, 0.5], unit: 'g/m³' }, { k: 'temperature', label: 'Temperature', range: [-20, 45, 1], unit: '°C' }],
+    init: { rain: 10, humidity: 7.5, temperature: 15 } },
+  { fn: 'lab_sensing', name: 'Radio as radar', text: 'A base station that finds a person, a car or a drone.',
+    about: 'The sensing channel of 3GPP TR 38.901 Clause 7.9 at 30 GHz with 400 MHz.',
+    form: [{ k: 'target', label: 'Target', options: [['human', 'Person'], ['vehicle', 'Car'], ['uav-small', 'Small drone']] }, { k: 'speed', label: 'Speed', range: [0, 20, 0.5], unit: 'm/s' }, { k: 'seed', label: 'Random seed', range: [1, 50, 1] }],
+    init: { target: 'human', speed: 1.5, seed: 1 } },
+  { fn: 'lab_mimo', name: 'Many antennas', text: 'How much faster a MIMO link is in the same spot.',
+    about: 'A 3GPP TR 38.901 channel between a dual-polarised array and the phone.',
+    form: [{ k: 'cols', label: 'Array columns', chips: [1, 2, 4, 8] }, { k: 'rows', label: 'Array rows', chips: [1, 2, 4] }, { k: 'ue', label: 'Antenna pairs in the phone', chips: [1, 2, 4] }, { k: 'scenario', label: 'Place', options: SC.filter(s => s[0] !== 'RMa') }, { k: 'seed', label: 'Random seed', range: [1, 50, 1] }],
+    init: { cols: 4, rows: 4, ue: 2, scenario: 'UMa', seed: 1 } },
+];

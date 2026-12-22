@@ -330,6 +330,69 @@ runner('nm-run', async () => {
     { name: 'network, LOS', x: sub(S.d, L), y: sub(S.nn, L), scatter: true, color: '#9fc5ff' }] });
 });
 
+let lcData = null;
+async function lcLoad() {                    // the campus data (0.5 MB) is fetched on the first run only
+  const py = await window.propagonRuntime();
+  if (!lcData) lcData = (async () => {
+    const txt = await (await fetch(new URL('../py/data/powder_twin.json', document.baseURI))).text();
+    py.FS.mkdirTree('/home/pyodide/data');
+    py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
+  })();
+  return lcData;
+}
+runner('lc-run', async () => {
+  await lcLoad();
+  const r = await pgCall('learned_calibration', { n_links: num('lc-n'), site: $('lc-site').value, noise_floor: $('lc-floor').value === '1', prior_factor: num('lc-prior'), seed: num('lc-seed') });
+  const g = r.glass, blue = '#338ced', orange = '#e76624', green = '#5fd3a5', grey = '#9aa3ae';
+  kpi('lc-kpi', [[r.rmse + ' dB', 'RMS error, test links'], [r.rmse_ls + ' dB', 'least squares, same links'], [r.cover + ' %', 'test links in the 90 % interval'], [r.n_train, 'links used'], [r.n_below, 'of them below the noise floor'], [r.n_test.toLocaleString('en-US'), 'test links'], [g.eps + ' (' + g.lo + ' to ' + g.hi + ')', 'glass permittivity, 90 % interval'], [r.ok && g.ok ? 'converged' : 'not converged', 'sampler check' + (r.ok && g.ok ? '' : ': do not trust the intervals, try another seed')], ['v' + r.version, 'Propagon']]);
+  const area = (x, lo, hi, color, name) => ({ x: x.concat([...x].reverse()), y: hi.concat([...lo].reverse()), color, name });
+  const C = r.curve;
+  lineChart($('lc-c1'), { xLabel: 'Distance (m)', yLabel: 'Received power (dBm)', unit: 'dBm', xLog: true, areas: [area(C.d, C.low, C.high, blue, '90 % interval')], series: [
+    { name: 'test links', x: r.test.d, y: r.test.y, scatter: true, color: grey }, { name: 'fitted links', x: r.train.d, y: r.train.y, scatter: true, color: orange },
+    { name: 'prediction', x: C.d, y: C.mean, color: blue }, { name: 'noise floor', x: [C.d[0], C.d[C.d.length - 1]], y: [C.floor, C.floor], dash: true, color: '#ffffff' }] });
+  const E = [...r.exponents].sort((a, b) => a.m - b.m), ix = E.map((_, i) => i + 1);
+  lineChart($('lc-c2'), { xLabel: 'Receiver, sorted', yLabel: 'Path-loss exponent', areas: [area(ix, E.map(e => e.lo), E.map(e => e.hi), blue, '90 % interval')], series: [
+    { name: 'median', x: ix, y: E.map(e => e.m), color: blue }, { name: 'new receiver', x: [1, ix.length], y: [r.new[0], r.new[0]], dash: true, color: grey },
+    { name: 'shown on the left', x: [E.findIndex(e => e.site === r.site) + 1], y: [E.find(e => e.site === r.site).m], scatter: true, color: orange }] });
+  lineChart($('lc-c3'), { xLabel: 'Relative permittivity of the glass at 234 GHz', yLabel: 'Probability density', series: [
+    { name: 'before (prior)', x: g.x, y: g.prior, color: grey, dash: true }, { name: 'after the data', x: g.x, y: g.post, color: green }, { name: 'ITU-R P.2040', x: [g.itu, g.itu], y: [0, Math.max(...g.post)], color: orange }] });
+  const cs = [blue, orange];
+  lineChart($('lc-c4'), { xLabel: 'Angle from the wall normal (degrees)', yLabel: 'Reflection loss (dB)', unit: 'dB', areas: g.bands.map((b, i) => area(g.a, b.low, b.high, cs[i], b.ghz + ' GHz')),
+    series: g.bands.flatMap((b, i) => [{ name: b.ghz + ' GHz fit', x: g.a, y: b.mean, color: cs[i] }, { name: b.ghz + ' GHz data', x: b.inc, y: b.loss, scatter: true, color: cs[i] }]) });
+});
+
+runner('cs-run', async () => {
+  const task = $('cs-task').value;
+  const r = await pgCall('csi_ai', { task, n_ue: num('cs-n'), speed_kmh: Number($('cs-sp').value), seed: num('cs-seed') });
+  const f3 = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+  if (task === 'compression') {
+    const k = r.ai.map(a => [a.sgcs.toFixed(3), 'AI, ' + a.bits + ' bits (codebook ' + a.etype2_same_payload.toFixed(3) + ')']);
+    kpi('cs-kpi', k.concat([[r.n, 'users'], [(r.ms / 1000).toFixed(1) + ' s', 'run time'], ['v' + r.version, 'Propagon']]));
+    $('cs-t1').textContent = 'SGCS against payload: codebook, AI models and the companies of TR 38.843';
+    $('cs-t2').textContent = 'SGCS of each user (CDF), AI model against the codebook at the same payload';
+    const ser = [{ name: 'enhanced Type II codebook', x: r.etype2.map(e => e.bits), y: r.etype2.map(e => e.sgcs), markers: true },
+      { name: 'AI models', x: r.ai.map(a => a.bits), y: r.ai.map(a => a.sgcs), markers: true, color: '#e76624' }];
+    const mid = { X: 60, Y: 120, Z: 240 };
+    ['X', 'Y', 'Z'].forEach(kk => { const c = r.companies[kk]; if (c.bench) ser.push({ name: 'companies ' + kk, x: [mid[kk], mid[kk]], y: [c.bench.p10, c.bench.p90], color: '#888888' }); });
+    lineChart($('cs-c1'), { xLabel: 'Payload (bits)', yLabel: 'Mean SGCS', series: ser });
+    const cs = [];
+    ['X', 'Z'].forEach((kk, i) => { const c = r.cdf[kk]; cs.push({ name: 'AI ' + c.ai_bits + ' bits', x: c.ai, y: r.q, color: i ? '#5fd3a5' : '#e76624' }, { name: 'codebook ' + c.et_bits + ' bits', x: c.et, y: r.q, dash: true, color: i ? '#5fd3a5' : '#e76624' }); });
+    lineChart($('cs-c2'), { xLabel: 'SGCS', yLabel: 'CDF', yRange: [0, 1], series: cs });
+  } else {
+    const c = r.companies || {};
+    kpi('cs-kpi', [[r.r.nearest.sgcs.toFixed(3), 'nearest historical CSI'], [r.r.wiener.sgcs.toFixed(3), 'Wiener filter'], [r.r.ai.sgcs.toFixed(3), 'AI predictor'], [f3(r.r.ai.sgcs - r.r.nearest.sgcs), 'AI gain over the last report'],
+      [c.companies_gain ? f3(c.companies_gain.median) : 'n/a', 'companies, median gain'], [r.r.ai.nmse_db.toFixed(1) + ' dB', 'AI channel NMSE'], [(r.ms / 1000).toFixed(1) + ' s', 'run time'], ['v' + r.version, 'Propagon']]);
+    $('cs-t1').textContent = 'SGCS 5 ms ahead: Propagon and the companies of TR 38.843 at ' + r.speed + ' km/h';
+    $('cs-t2').textContent = 'One channel coefficient over time (real part): true, last report, Wiener, AI';
+    const ser = [{ name: 'Propagon', x: [1, 2, 3], y: [r.r.nearest.sgcs, r.r.wiener.sgcs, r.r.ai.sgcs], scatter: true, color: '#e76624' }];
+    if (c.companies_benchmark1) ser.push({ name: 'companies', x: [1.1, 1.1], y: [c.companies_benchmark1.p10, c.companies_benchmark1.p90], color: '#888888' });
+    if (c.companies_benchmark2) ser.push({ name: 'companies ', x: [2.1, 2.1], y: [c.companies_benchmark2.p10, c.companies_benchmark2.p90], color: '#888888' });
+    lineChart($('cs-c1'), { xLabel: '1 = last report, 2 = Wiener, 3 = AI', yLabel: 'Mean SGCS', series: ser });
+    const T = r.trace;
+    lineChart($('cs-c2'), { xLabel: 'Time (ms)', yLabel: 'Re h / max |h|', series: [{ name: 'true', x: T.t, y: T.true_re }, { name: 'last report', x: T.t, y: T.nearest_re, dash: true, color: '#888888' }, { name: 'Wiener', x: T.t, y: T.wiener_re, dash: true, color: '#5fd3a5' }, { name: 'AI', x: T.t, y: T.ai_re, color: '#e76624' }] });
+  }
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
@@ -714,4 +777,36 @@ runner('rp-run', async () => {
   heatmap($('rp-c2'), Object.assign({ z: z2, lo: 0, hi: K - 1, palette: pal, categories: cats, points: sitePts }, opts));
   lineChart($('rp-c3'), { xLabel: 'Received power (dBm)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: r.n_beams + ' beams', x: r.cdf.x, y: r.cdf.y }, { name: 'one element', x: r.cdf_single.x, y: r.cdf_single.y, dash: true, color: '#e76624' }] });
   heatmap($('rp-c4'), { z: r.wall.g, x: r.wall.u, y: r.wall.z, xLabel: 'Along the facade (m)', yLabel: 'Height (m)', unit: 'dBm', nullLabel: 'no path', height: 260 });
+});
+
+// Benchmarks: the data files of a task are fetched on its first run only
+const bnFiles = {};
+const BN_SCORE = { 'beam-spatial': 'share of cases where the best beam was found', 'beam-temporal': 'share of cases where the best beam was found',
+  'csi-prediction': 'mean squared error against the channel power (NMSE)', 'positioning': 'error that 90 % of the devices stay under', 'measured-rss': 'RMS error above the noise floor' };
+async function bnLoad(task, split) {
+  const py = await window.propagonRuntime();
+  const need = [`${task}_${split}.npz`];
+  if (task !== 'csi-prediction') need.push(`${task}_train.npz`);
+  await Promise.all(need.map(f => bnFiles[f] = bnFiles[f] || (async () => {
+    const r = await fetch(new URL('../data/benchmarks/v1/' + f, document.baseURI));
+    if (!r.ok) { delete bnFiles[f]; throw new Error('could not download ' + f); }
+    const b = new Uint8Array(await r.arrayBuffer());
+    py.FS.mkdirTree('/home/pyodide/bench');
+    py.FS.writeFile('/home/pyodide/bench/' + f, b);
+  })()));
+}
+runner('bn-run', async () => {
+  const task = $('bn-task').value, split = $('bn-split').value;
+  await bnLoad(task, split);
+  const r = await pgCall('benchmark', { task, split, share: num('bn-share') });
+  const best = r.rows[0];
+  kpi('bn-kpi', [[best.value + ' ' + r.unit, 'best score: ' + best.title], [r.n_test.toLocaleString('en-US'), 'test samples'],
+    [r.n_train ? r.n_train.toLocaleString('en-US') : 'none', 'training samples used'], [r.rows.reduce((a, x) => a + x.seconds, 0).toFixed(1) + ' s', 'run time']]);
+  $('bn-tab').innerHTML = `<p style="color:var(--mute);margin:0 0 12px">${r.question} Score: ${BN_SCORE[task]}, ${r.higher ? 'higher' : 'lower'} is better.</p>` +
+    '<div class="status" style="overflow-x:auto"><table><thead><tr><th>#</th><th>Method</th><th>Score here</th><th>Leaderboard</th><th>Time</th></tr></thead><tbody>' +
+    r.rows.map((x, i) => `<tr><td>${i + 1}</td><td>${x.title}</td><td><b>${x.value}</b> ${r.unit}<br><small style="color:var(--mute);white-space:nowrap">${x.ci[0].toFixed(1)} to ${x.ci[1].toFixed(1)}</small></td><td>${x.published ?? ''}</td><td style="white-space:nowrap">${x.seconds} s</td></tr>`).join('') + '</tbody></table></div>';
+  const C = ['#9aa3ae', '#e76624', '#00a888', '#338ced'];
+  const all = r.curves.flatMap(c => [c.x[1], c.x[97]]), hi = Math.max(...all);
+  lineChart($('bn-c1'), { xLabel: r.xlabel, yLabel: 'Share of samples', yRange: [0, 1.02], xRange: [Math.min(...all), hi], directLabels: false,
+    series: r.curves.map((c, i) => ({ name: c.name, x: c.x.slice(1).filter(v => v <= hi), y: r.y.slice(1), color: C[(i + 4 - r.curves.length) % 4] })) });
 });

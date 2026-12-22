@@ -1039,6 +1039,76 @@
     </div>
   </section>
 
+  <section class="demo" id="csiai" data-name="CSI compression and prediction">
+    <div class="demo-head"><div><span class="cap">Module · v2.24 · CSI compression and prediction</span><h2 style="margin-top:8px">AI for CSI feedback, scored like 3GPP did</h2>
+      <p>3GPP studied two uses of AI for channel state information (CSI) in TR 38.843, and Propagon 2.24 lets you run both on its own channels. They use the study's assumptions: urban macro at 2 GHz, 32 base-station ports, 4 phone antennas and 14 subbands.
+      <ul>
+        <li><b>Compression:</b> the phone sends the best beamforming direction in a few bits. The 3GPP reference is the Rel-16 enhanced Type II codebook (TS 38.214), built here from the spec's tables. The AI model is a two-sided network (encoder in the phone, decoder in the base station) that compresses the codebook's own coefficients.</li>
+        <li><b>Prediction:</b> the phone reports the channel every 5 ms, but the channel has already moved by the time it is used. The references are the last report ("nearest historical CSI") and a Wiener filter. The AI predictor guesses the channel 5 ms ahead from the last four reports.</li>
+      </ul>
+      The score is the SGCS, how well the reported direction matches the true one (1 is perfect). The grey bars show the spread (10th to 90th percentile) of the companies' results in the TR 38.843 workbooks: for compression the codebook in each payload range, for prediction the last report and the Wiener or auto-regressive filter.</p></div></div>
+    <div class="controls">
+      <label>Task<select id="cs-task"><option value="compression" selected>Compression</option><option value="prediction">Prediction</option></select></label>
+      <label>Users<input id="cs-n" type="number" value="200" min="10" max="600" step="10"></label>
+      <label>Speed (prediction)<select id="cs-sp"><option value="10">10 km/h</option><option value="30" selected>30 km/h</option><option value="60">60 km/h</option></select></label>
+      <label>Seed<input id="cs-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="cs-run">Run</button>
+    </div>
+    <div class="kpis" id="cs-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="cs-t1">SGCS against payload</h4><div id="cs-c1"></div></div>
+      <div class="card"><h4 id="cs-t2">SGCS of each user (CDF)</h4><div id="cs-c2"></div></div>
+
+  <section class="demo" id="benchmark" data-name="AI benchmarks">
+    <div class="demo-head"><div><span class="cap">Module · v2.22 · Benchmarks</span><h2 style="margin-top:8px">Which method is really better?</h2>
+      <p>Two papers can only be compared when they use the same data and the same score. Propagon's benchmarks fix both: eight tasks with frozen data, fixed splits and one scoring rule. This demo runs five of them in your browser:
+      <ul>
+        <li><b>Data:</b> the page downloads the published files of the task (0.5 to 3.5 MB, 19 MB for positioning) and checks them against their checksums.</li>
+        <li><b>Methods:</b> simple rules, 5G practice and small neural networks, trained here on as much of the training data as you choose.</li>
+        <li><b>Shift:</b> switch to the "shift" test to score the same methods under other conditions, such as a street canyon, a higher speed or another season. That is where many trained methods lose their lead.</li>
+      </ul>
+      The scores of the full training set are on the <a href="../benchmarks/" style="text-decoration:underline">leaderboards</a>, with all eight tasks. The measured task trains on a quarter of the positions at most here, to keep it quick.</p></div></div>
+    <div class="controls">
+      <label>Task<select id="bn-task"><option value="beam-spatial" selected>Beam prediction in space</option><option value="beam-temporal">Beam prediction in time</option><option value="csi-prediction">CSI prediction</option><option value="positioning">Indoor positioning</option><option value="measured-rss">Real measurements</option></select></label>
+      <label>Test data<select id="bn-split"><option value="test" selected>test: same conditions</option><option value="shift">shift: other conditions</option></select></label>
+      <label>Training data<select id="bn-share"><option value="0.02">2 %</option><option value="0.1" selected>10 %</option><option value="0.3">30 %</option><option value="1">100 %</option></select></label>
+      <button class="btn" type="button" id="bn-run">Run</button>
+    </div>
+    <div class="kpis" id="bn-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Scores, best first (95 % interval below)</h4><div id="bn-tab"></div></div>
+      <div class="card"><h4>Error over the test samples: further left is better</h4><div id="bn-c1"></div></div>
+    </div>
+  </section>
+
+  <section class="demo" id="learncal" data-name="Learned calibration">
+    <div class="demo-head"><div><span class="cap">Module · v2.23 · Learned calibration</span><h2 style="margin-top:8px">Fit the model to measurements, and know how sure you are</h2>
+      <p>Propagon 2.23 fits model parameters to measurements and returns every value with its uncertainty. This demo runs it on two published measurement sets:
+      <ul>
+        <li><b>A real campus at 462.7 MHz.</b> 25 receivers of the POWDER testbed (University of Utah) heard a transmitter that moved around the campus. The fit gets only a few links per receiver and predicts the power of thousands of test links it never saw. Receivers with little data borrow from the others.</li>
+        <li><b>Links below the noise floor.</b> About 40 % of the links were too weak to measure. The fit uses the fact that they were too weak. Set "Weak links" to "left out" to see what happens without them.</li>
+        <li><b>A real glass wall at 234 and 318 GHz.</b> 22 reflections measured in a hall of the University of Oulu narrow down the permittivity of the glass. The conductivity stays unknown, because reflections at these frequencies hardly depend on it, and the fit says so.</li>
+      </ul>
+      Everything is computed in your browser with Hamiltonian Monte Carlo, a method that draws samples of all parameter values that agree with the data. Data: POWDER RSS dataset (Mitchell et al., doi:10.5281/zenodo.10962857) and Lafir et al., doi:10.5281/zenodo.22924163, both CC BY 4.0.</p></div></div>
+    <div class="controls">
+      <label>Links per receiver<input id="lc-n" type="number" value="10" min="2" max="50" step="1"></label>
+      <label>Receiver shown<select id="lc-site"><option>bookstore-nuc2-b210</option><option>cbrssdr1-bes-comp</option><option>cbrssdr1-fm-comp</option><option>cbrssdr1-honors-comp</option><option>cbrssdr1-hospital-comp</option><option>cbrssdr1-smt-comp</option><option>cbrssdr1-ustar-comp</option><option>cnode-guesthouse-dd-b210</option><option>cnode-mario-dd-b210</option><option>cnode-moran-dd-b210</option><option selected>cnode-ustar-dd-b210</option><option>cnode-wasatch-dd-b210</option><option>ebc-nuc1-b210</option><option>garage-nuc1-b210</option><option>garage-nuc2-b210</option><option>guesthouse-nuc2-b210</option><option>humanities-nuc2-b210</option><option>law73-nuc1-b210</option><option>law73-nuc2-b210</option><option>madsen-nuc1-b210</option><option>madsen-nuc2-b210</option><option>moran-nuc2-b210</option><option>sagepoint-nuc1-b210</option><option>sagepoint-nuc2-b210</option><option>web-nuc1-b210</option></select></label>
+      <label>Weak links<select id="lc-floor"><option value="1" selected>used as "below the floor"</option><option value="0">left out</option></select></label>
+      <label>Prior spread, glass<input id="lc-prior" type="number" value="1.6" min="1.1" max="3" step="0.1"></label>
+      <label>Seed<input id="lc-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="lc-run">Run</button>
+    </div>
+    <div class="kpis" id="lc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Campus: predicted power of one receiver</h4><div id="lc-c1"></div></div>
+      <div class="card"><h4>Campus: path-loss exponent of every receiver</h4><div id="lc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Glass wall: permittivity before and after the measurements</h4><div id="lc-c3"></div></div>
+      <div class="card"><h4>Glass wall: reflection loss, fit and measurements</h4><div id="lc-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu" data-name="GPU backends">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:
