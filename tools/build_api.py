@@ -46,9 +46,10 @@ GROUPS = [  # (title, package prefix) in sidebar order; the first match wins
     ("API · propagon.ai", "propagon.ai"),
     ("API · propagon.atlas", "propagon.atlas"),
     ("API · propagon.benchmarks", "propagon.benchmarks"),
+    ("API · propagon.multimodal", "propagon.multimodal"),
     ("API · propagon", "propagon"),
 ]
-GROUP_ORDER = ["API · propagon", "API · propagon.ai", "API · propagon.atlas", "API · propagon.benchmarks",
+GROUP_ORDER = ["API · propagon", "API · propagon.ai", "API · propagon.atlas", "API · propagon.multimodal", "API · propagon.benchmarks",
                "API · propagon.link", "API · propagon.link.engine", "API · propagon.system"]
 
 

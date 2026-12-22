@@ -1,0 +1,846 @@
+"""Traffic (3.1): cars, buses, trucks and pedestrians that follow streets, signals and each other.
+
+>>> net = mm.grid_streets(4, 4)                       # the streets of pg.city_grid(4, 4)
+>>> tr = mm.simulate_traffic(net, vehicles=30, pedestrians=20, duration=20, dt=0.1, seed=1)
+>>> tr.place(scene, 0)                                # every road user as a scene object at t = 0
+
+Vehicles follow the intelligent driver model (IDM) of Treiber, Hennecke and
+Helbing (Phys. Rev. E 62, 1805, 2000; parameters of its Table I, with the
+desired speed set by the street). Pedestrians follow the social force model of
+Helbing and Molnar (Phys. Rev. E 51, 4282, 1995; its parameters) along
+sidewalks and crosswalks. What the papers do not cover is Propagon's own and
+kept simple: fixed-time signals at junctions of three or more streets, one
+vehicle movement per conflict area at a time, turn choice at random (buses and
+trucks go straight on where they can), no lane changes, and sidewalk edges as
+hard limits. Buses and trucks are rigid, so in a tight turn their tail can cut
+a corner.
+
+For larger studies run SUMO and read its floating-car data with
+:func:`read_sumo_fcd`; :meth:`StreetNetwork.to_sumo` writes the same streets
+for SUMO.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .streets import StreetNetwork, _distance
+
+# length, width, height (m): propagon.objects, and TR 38.901 Table 7.9.1 sizes for people
+DIMENSIONS = {"car": (4.5, 1.8, 1.5), "van": (5.5, 2.0, 2.5), "bus": (12.0, 2.55, 3.2),
+              "truck": (16.5, 2.55, 4.0), "pedestrian": (0.5, 0.5, 1.75), "child": (0.2, 0.3, 1.0)}
+VEHICLES = ("car", "van", "bus", "truck")
+DEFAULT_MIX = {"car": 0.80, "van": 0.12, "bus": 0.04, "truck": 0.04}
+
+
+@dataclass
+class IDM:
+    """Intelligent driver model, Table I of Treiber et al. (2000). The desired
+    speed is the street's limit. ``lateral`` (m/s^2, Propagon's choice) limits
+    the speed in turns to ``sqrt(lateral * radius)``."""
+
+    headway: float = 1.6        # T (s)
+    accel: float = 0.73         # a (m/s^2)
+    decel: float = 1.67         # b (m/s^2)
+    exponent: float = 4.0       # delta
+    gap: float = 2.0            # s0 (m)
+    lateral: float = 2.0
+
+    def acceleration(self, v, v0, gap=np.inf, v_leader=0.0):
+        """``dv/dt`` at speed ``v``, desired speed ``v0``, bumper-to-bumper
+        ``gap`` and leader speed ``v_leader`` (eqs. 6 and 7 with s1 = 0)."""
+        s = self.gap + np.maximum(0.0, self.headway * v + v * (v - v_leader) / (2 * math.sqrt(self.accel * self.decel)))
+        return self.accel * (1 - (v / v0) ** self.exponent - (s / np.maximum(gap, 0.01)) ** 2)
+
+    def equilibrium_gap(self, v, v0):
+        """Gap (m) at which a platoon drives at constant speed ``v``."""
+        return (self.gap + self.headway * v) / np.sqrt(1 - (v / v0) ** self.exponent)
+
+
+@dataclass
+class SocialForce:
+    """Social force model with the parameters of Helbing and Molnar (1995)."""
+
+    speed: float = 1.34         # mean desired speed (m/s)
+    speed_std: float = 0.26
+    max_factor: float = 1.3     # top speed over desired speed
+    relaxation: float = 0.5     # tau (s)
+    v0: float = 2.1             # repulsion potential (m^2/s^2)
+    sigma: float = 0.3          # its range (m)
+    step: float = 2.0           # Delta t of the elliptical potential (s)
+    sight_deg: float = 200.0    # angle of sight 2 phi
+    behind: float = 0.5         # influence c of people out of sight
+
+    def repulsion(self, pos, vel, heading):
+        """Repulsive acceleration ``(N, 2)`` of every pedestrian from all others (eqs. 3, 4, 7, 13)."""
+        n = len(pos)
+        if n < 2:
+            return np.zeros((n, 2))
+        r = pos[:, None] - pos[None]                              # r_ab = r_a - r_b
+        y = vel[None] * self.step
+        a = np.linalg.norm(r, axis=-1) + 1e-9
+        q = r - y
+        c = np.linalg.norm(q, axis=-1) + 1e-9
+        b = 0.5 * np.sqrt(np.maximum((a + c) ** 2 - np.sum(y ** 2, -1), 1e-6))
+        f = (self.v0 / self.sigma * np.exp(-b / self.sigma) * (a + c) / (4 * b))[..., None] * (r / a[..., None] + q / c[..., None])
+        mag = np.linalg.norm(f, axis=-1)
+        seen = np.einsum("ik,ijk->ij", heading, -f) >= mag * math.cos(math.radians(self.sight_deg / 2))
+        w = np.where(seen, 1.0, self.behind)
+        w[np.arange(n), np.arange(n)] = 0.0
+        return np.sum(w[..., None] * f, axis=1)
+
+
+# --------------------------------------------------------------------------- #
+# Trajectories
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Trajectories:
+    """Motion of every road user: ``times (T,)``, ``position (T, N, 3)`` (centre
+    of the footprint, on the ground), ``heading (T, N)`` in degrees (0 = +x,
+    counter-clockwise) and ``speed (T, N)`` m/s. NaN where a road user is not
+    in the area. ``dims (N, 3)`` are length, width and height."""
+
+    times: np.ndarray
+    names: list
+    kinds: list
+    dims: np.ndarray
+    position: np.ndarray
+    heading: np.ndarray
+    speed: np.ndarray
+    info: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.times = np.asarray(self.times, float).reshape(-1)
+        T, N = len(self.times), len(self.names)
+        self.dims = np.asarray(self.dims, float).reshape(N, 3)
+        self.position = np.asarray(self.position, float).reshape(T, N, 3)
+        self.heading = np.asarray(self.heading, float).reshape(T, N)
+        self.speed = np.asarray(self.speed, float).reshape(T, N)
+
+    def __len__(self):
+        return len(self.times)
+
+    def __repr__(self):
+        c = {k: self.kinds.count(k) for k in dict.fromkeys(self.kinds)}
+        return f"Trajectories({len(self)} times, {', '.join(f'{v} {k}' for k, v in c.items()) or 'empty'})"
+
+    @property
+    def present(self) -> np.ndarray:
+        """``(T, N)``: which road users are in the area."""
+        return np.isfinite(self.position[..., 0])
+
+    @property
+    def velocity(self) -> np.ndarray:
+        """``(T, N, 3)`` m/s, along the heading."""
+        a = np.radians(self.heading)
+        return np.stack([self.speed * np.cos(a), self.speed * np.sin(a), np.where(self.present, 0.0, np.nan)], -1)
+
+    @property
+    def yaw_rate(self) -> np.ndarray:
+        """``(T, N)`` rad/s from the headings (0 where a neighbour in time is missing)."""
+        out = np.zeros_like(self.heading)
+        if len(self) > 1:
+            d = np.radians((np.diff(self.heading, axis=0) + 180) % 360 - 180) / np.diff(self.times)[:, None]
+            d = np.where(np.isfinite(d), d, 0.0)
+            out[:-1] += 0.5 * d
+            out[1:] += 0.5 * d
+            out[0], out[-1] = d[0], d[-1]
+        return out
+
+    def index(self, name) -> int:
+        return name if isinstance(name, (int, np.integer)) else self.names.index(name)
+
+    def select(self, users) -> Trajectories:
+        """Only the given road users (names, indices or a kind)."""
+        if isinstance(users, str) and users not in self.names:
+            idx = [i for i, k in enumerate(self.kinds) if k == users or (users == "vehicle" and k in VEHICLES)]
+        else:
+            idx = [self.index(u) for u in ([users] if isinstance(users, (str, int)) else users)]
+        return Trajectories(self.times, [self.names[i] for i in idx], [self.kinds[i] for i in idx], self.dims[idx],
+                            self.position[:, idx], self.heading[:, idx], self.speed[:, idx], dict(self.info))
+
+    def resample(self, times) -> Trajectories:
+        """Linear interpolation at new ``times`` (headings along the shorter turn)."""
+        t = np.atleast_1d(np.asarray(times, float))
+        if t.min() < self.times[0] - 1e-9 or t.max() > self.times[-1] + 1e-9:
+            raise ValueError("times lie outside the recorded interval")
+        j = np.clip(np.searchsorted(self.times, t, side="right") - 1, 0, max(len(self) - 2, 0))
+        k = np.minimum(j + 1, len(self) - 1)
+        w = np.where(k > j, (t - self.times[j]) / np.maximum(self.times[k] - self.times[j], 1e-12), 0.0)
+
+        def mix(x, turn=False):
+            ww = w.reshape((-1,) + (1,) * (x.ndim - 1))
+            d = x[k] - x[j]
+            if turn:
+                d = (d + 180) % 360 - 180
+            # exactly on a sample: do not let a missing neighbour spoil it
+            return np.where(ww <= 1e-9, x[j], np.where(ww >= 1 - 1e-9, x[k], x[j] + ww * d))
+        return Trajectories(t, list(self.names), list(self.kinds), self.dims, mix(self.position),
+                            mix(self.heading, True), mix(self.speed), dict(self.info))
+
+    # ------------------------------------------------------------------ #
+    def objects(self, i: int, shape: str = "body") -> list:
+        """The road users present at time index ``i`` as :class:`propagon.SceneObject`,
+        with their velocity and yaw rate. ``shape``: ``"body"`` (a car with bonnet,
+        windscreen and roof, see :func:`propagon.multimodal.road_user`) or ``"box"``."""
+        from .bodies import road_user
+        v, w = self.velocity[i], self.yaw_rate[i]
+        return [road_user(self.kinds[n], self.names[n], self.dims[n], shape, position=self.position[i, n],
+                          orientation=(self.heading[i, n], 0, 0), velocity=v[n], angular_velocity=(0, 0, w[n]))
+                for n in np.nonzero(self.present[i])[0]]
+
+    def place(self, scene, i: int, shape: str = "body") -> list:
+        """Put the road users of time index ``i`` into ``scene`` (replacing the
+        ones placed before) and return them."""
+        old = [o for o in list(scene.objects.values()) if getattr(o, "road_user", False)]
+        if old:
+            scene.remove(*old)
+        terrain = getattr(scene, "terrain", None)
+        gz = float(getattr(scene, "ground_z", 0.0))
+        out = []
+        for o in self.objects(i, shape):
+            z = float(np.ravel(terrain.height(o.position[0], o.position[1]))[0]) if terrain is not None else gz
+            o.position = (o.position[0], o.position[1], z + o.position[2])
+            out.append(scene.add_object(o))
+        return out
+
+    # ------------------------------------------------------------------ #
+    def min_clearance(self, i: int) -> float:
+        """Smallest distance (m) between two vehicle footprints at time index
+        ``i`` (negative = overlap)."""
+        idx = [n for n in np.nonzero(self.present[i])[0] if self.kinds[n] in VEHICLES]
+        best = np.inf
+        for a in range(len(idx)):
+            for b in range(a + 1, len(idx)):
+                p, q = idx[a], idx[b]
+                if np.hypot(*(self.position[i, p, :2] - self.position[i, q, :2])) < 0.5 * (self.dims[p, 0] + self.dims[q, 0]) + 3:
+                    best = min(best, _separation(self._corners(i, p), self._corners(i, q)))
+        return float(best)
+
+    def _corners(self, i, n):
+        L, W = self.dims[n, 0] / 2, self.dims[n, 1] / 2
+        a = math.radians(self.heading[i, n])
+        R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+        return np.array([[-L, -W], [L, -W], [L, W], [-L, W]]) @ R.T + self.position[i, n, :2]
+
+    def to_sumo_fcd(self, path) -> str:
+        """Write SUMO floating-car data (``fcd-export``)."""
+        from xml.sax.saxutils import quoteattr
+        out = ['<?xml version="1.0" encoding="UTF-8"?>', "<fcd-export>"]
+        for i, t in enumerate(self.times):
+            out.append(f'  <timestep time="{t:.3f}">')
+            for n in np.nonzero(self.present[i])[0]:
+                a = math.radians(self.heading[i, n])
+                person = self.kinds[n] in ("pedestrian", "child")
+                f = 0.0 if person else self.dims[n, 0] / 2
+                x, y = self.position[i, n, 0] + f * math.cos(a), self.position[i, n, 1] + f * math.sin(a)
+                out.append(f'    <{"person" if person else "vehicle"} id={quoteattr(self.names[n])} x="{x:.3f}" y="{y:.3f}" '
+                           f'angle="{(90 - self.heading[i, n]) % 360:.3f}" type="{self.kinds[n]}" speed="{self.speed[i, n]:.3f}"/>')
+            out.append("  </timestep>")
+        out.append("</fcd-export>")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(out) + "\n")
+        return str(path)
+
+
+def _separation(A, B):
+    """Separating-axis distance of two convex quadrilaterals (negative = overlap depth)."""
+    best = -np.inf
+    for P in (A, B):
+        for k in range(len(P)):
+            e = P[(k + 1) % len(P)] - P[k]
+            n = np.array([e[1], -e[0]]) / np.hypot(*e)
+            a, b = A @ n, B @ n
+            best = max(best, b.min() - a.max(), a.min() - b.max())
+    return best
+
+
+def _kind_of(type_name: str, person: bool) -> str:
+    s = (type_name or "").lower()
+    if person:
+        return "child" if "child" in s else "pedestrian"
+    for key, kind in (("bus", "bus"), ("coach", "bus"), ("truck", "truck"), ("trailer", "truck"), ("deliver", "van"), ("van", "van")):
+        if key in s:
+            return kind
+    return "car"
+
+
+def read_sumo_fcd(src, kinds: dict | None = None, dims: dict | None = None, offset=(0.0, 0.0), geo: bool = False,
+                  origin=None, every: int = 1) -> Trajectories:
+    """Trajectories from SUMO floating-car data (``sumo --fcd-output``, XML or
+    ``.gz``). SUMO gives the middle of the front bumper of a vehicle and a
+    compass heading; both are converted. ``kinds`` maps SUMO vehicle types to
+    ``car``, ``van``, ``bus``, ``truck`` (default by name), ``dims`` a kind or
+    type to (length, width, height). ``offset`` (m) is added to the positions,
+    e.g. minus netconvert's ``netOffset``. With ``geo=True`` (``--fcd-output.geo``)
+    x and y are longitude and latitude and ``origin`` the scene's (lat, lon)."""
+    import gzip
+    import xml.etree.ElementTree as ET
+
+    from ..scene import enu_from_latlon
+    if geo and origin is None:
+        raise ValueError("geo=True needs the scene's origin (lat, lon)")
+    fh = gzip.open(src, "rb") if str(src).endswith(".gz") else open(src, "rb")
+    times, rows, who = [], [], {}
+    with fh:
+        k = -1
+        for _, el in ET.iterparse(fh, events=("end",)):
+            if el.tag != "timestep":
+                continue
+            k += 1
+            if k % every == 0:
+                i = len(times)
+                times.append(float(el.get("time")))
+                for v in el:
+                    if v.tag not in ("vehicle", "person"):
+                        continue
+                    t = v.get("type", "")
+                    kind = (kinds or {}).get(t) or _kind_of(t, v.tag == "person")
+                    n = who.setdefault(v.get("id"), (len(who), kind, t))[0]
+                    rows.append((i, n, float(v.get("x")), float(v.get("y")), float(v.get("z", 0) or 0),
+                                 float(v.get("angle", 90)), float(v.get("speed", 0))))
+            el.clear()
+    size = {**DIMENSIONS, **(dims or {})}
+    names, meta = list(who), list(who.values())
+    D = np.array([size.get(t, size[k]) for _, k, t in meta], float).reshape(-1, 3)
+    P = np.full((len(times), len(names), 3), np.nan)
+    H, S = np.full(P.shape[:2], np.nan), np.full(P.shape[:2], np.nan)
+    if rows:
+        R = np.array(rows)
+        i, n = R[:, 0].astype(int), R[:, 1].astype(int)
+        x, y = (enu_from_latlon(R[:, 3], R[:, 2], origin) if geo else (R[:, 2] + offset[0], R[:, 3] + offset[1]))
+        h = (90 - R[:, 5] + 180) % 360 - 180
+        back = np.array([0.0 if k in ("pedestrian", "child") else 0.5 for _, k, _ in meta])[n] * D[n, 0]
+        P[i, n] = np.c_[x - back * np.cos(np.radians(h)), y - back * np.sin(np.radians(h)), np.zeros(len(x))]
+        H[i, n], S[i, n] = h, R[:, 6]
+    return Trajectories(np.array(times), names, [k for _, k, _ in meta], D, P, H, S, dict(source="SUMO FCD"))
+
+
+# --------------------------------------------------------------------------- #
+# Lanes and junction movements
+# --------------------------------------------------------------------------- #
+
+class _Path:
+    """A lane or a movement through a junction: points, arc length, speed limit."""
+
+    __slots__ = ("pts", "s", "length", "speed", "node", "out", "approach", "conflicts", "target", "start", "turn", "diverge")
+
+    def __init__(self, pts, speed):
+        pts = np.asarray(pts, float)
+        self.pts = pts[np.r_[True, np.linalg.norm(np.diff(pts, axis=0), axis=1) > 1e-6]]
+        self.s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(self.pts, axis=0), axis=1))]
+        self.length = float(self.s[-1])
+        self.speed = float(speed)
+        self.node, self.approach, self.target, self.start, self.turn, self.diverge = -1, None, None, None, 0.0, {}
+        self.out, self.conflicts = [], set()
+
+    def at(self, s):
+        if s <= 0:                                    # straight extension beyond the ends
+            d = self.pts[1] - self.pts[0]
+            return self.pts[0] + d / np.hypot(*d) * s
+        k = min(int(np.searchsorted(self.s, s, side="right")) - 1, len(self.s) - 2)
+        t = (s - self.s[k]) / (self.s[k + 1] - self.s[k])
+        return self.pts[k] + t * (self.pts[k + 1] - self.pts[k])
+
+
+def _offset(line, off):
+    """Polyline moved ``off`` metres to its right (mitred, limited at sharp bends)."""
+    d = np.diff(line, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    n = np.c_[d[:, 1], -d[:, 0]]
+    m = np.vstack([n[:1], n[:-1] + n[1:], n[-1:]])
+    m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
+    c = np.r_[1.0, np.maximum(np.sum(m[1:-1] * n[1:], axis=1), 0.5), 1.0]
+    return line + off * m / c[:, None]
+
+
+def _trim(line, a, b):
+    """The part of a polyline between ``a`` metres from its start and ``b`` from its end."""
+    p = _Path(line, 1.0)
+    lo, hi = a, p.length - b
+    if hi - lo < 0.5:
+        mid = 0.5 * p.length
+        lo, hi = max(mid - 0.25, 0.0), min(mid + 0.25, p.length)
+    keep = (p.s > lo + 1e-6) & (p.s < hi - 1e-6)
+    return np.vstack([p.at(lo), p.pts[keep], p.at(hi)])
+
+
+def _curve(p0, t0, p1, t1, n=14):
+    """Smooth turn from ``p0`` (direction ``t0``) to ``p1`` (direction ``t1``) and its smallest radius."""
+    k = 0.55 * np.hypot(*(p1 - p0)) * (1.0 if t0 @ t1 < 0.95 else 0.6)
+    u = np.linspace(0, 1, n)[:, None]
+    c = [p0, p0 + k * t0 * 0.7, p1 - k * t1 * 0.7, p1]
+    P = (1 - u) ** 3 * c[0] + 3 * u * (1 - u) ** 2 * c[1] + 3 * u ** 2 * (1 - u) * c[2] + u ** 3 * c[3]
+    d = np.diff(P, axis=0)
+    L = np.linalg.norm(d, axis=1)
+    a = np.arctan2(d[:, 1], d[:, 0])
+    turn = np.abs((np.diff(a) + np.pi) % (2 * np.pi) - np.pi)
+    r = np.min(0.5 * (L[1:] + L[:-1]) / np.maximum(turn, 1e-6)) if len(turn) else np.inf
+    return P, float(r)
+
+
+def _build_lanes(net: StreetNetwork, idm: IDM):
+    """Lanes of every street and the movements that join them."""
+    side = 1.0 if net.drive_on == "right" else -1.0
+    rad = [net.junction_radius(i) for i in range(len(net.nodes))]
+    deg = net.degree
+    lanes = {}
+    for i, s in enumerate(net.streets):
+        for fwd, n, line, a, b in ((True, s.lanes_ab, s.line, s.a, s.b), (False, s.lanes_ba, s.line[::-1], s.b, s.a)):
+            for j in range(n):
+                off = side * (s.half_width - (j + 0.5) * s.lane_width)
+                p = _Path(_trim(_offset(line, off), rad[a], rad[b]), s.speed)
+                p.node, p.approach, p.start = b, (i, fwd), a
+                lanes[(i, fwd, j)] = p
+    moves = []
+    for (i, fwd, j), p in lanes.items():
+        node = p.node
+        if deg[node] < 2:
+            continue
+        nin = net.streets[i].lanes_ab if fwd else net.streets[i].lanes_ba
+        d = p.pts[-1] - p.pts[-2]
+        h0 = math.atan2(d[1], d[0])
+        opts = []
+        for k, start, h in net.ends(node):
+            s = net.streets[k]
+            if k == i and start != fwd:                              # back where it came from
+                continue
+            nout = s.lanes_ab if start else s.lanes_ba
+            if nout:
+                t = side * ((h - h0 + math.pi) % (2 * math.pi) - math.pi)          # > 0: across the oncoming side
+                opts.append((k, start, nout, t))
+        want = []
+        for k, start, nout, t in opts:
+            kerb, far = t < -0.7, t > 0.7
+            if nin > 1 and ((kerb and j != 0) or (far and j != nin - 1)):
+                continue
+            want.append((k, start, nout, t))
+        for k, start, nout, t in want or opts:
+            jo = nout - 1 - min(nin - 1 - j, nout - 1) if t > 0.7 else min(j, nout - 1)
+            q = lanes[(k, start, jo)]
+            d1 = q.pts[1] - q.pts[0]
+            P, r = _curve(p.pts[-1], d / np.hypot(*d), q.pts[0], d1 / np.hypot(*d1))
+            m = _Path(P, min(max(p.speed, q.speed), max(math.sqrt(idm.lateral * r), 2.0)))
+            m.node, m.approach, m.target, m.start, m.turn = node, p.approach, q, p, t
+            p.out.append(m)
+            moves.append(m)
+    by_node = {}
+    for m in moves:
+        by_node.setdefault(m.node, []).append(m)
+    for ms in by_node.values():
+        dense = [np.array([m.at(s) for s in np.linspace(0, m.length, 25)]) for m in ms]
+        for a in range(len(ms)):
+            for b in range(a + 1, len(ms)):
+                D = np.linalg.norm(dense[a][:, None] - dense[b][None], axis=-1)
+                if ms[a].start is ms[b].start:
+                    apart = np.nonzero(np.diag(D) > 2.8)[0]
+                    s = ms[a].length if not len(apart) else apart[0] / 24 * max(ms[a].length, ms[b].length)
+                    ms[a].diverge[ms[b]] = ms[b].diverge[ms[a]] = s
+                elif D.min() < 3.0:
+                    ms[a].conflicts.add(ms[b])
+                    ms[b].conflicts.add(ms[a])
+    return lanes, by_node
+
+
+class _Signals:
+    """Fixed-time phases: opposing approaches together, then pedestrians."""
+
+    def __init__(self, net, green, walk, rng):
+        self.green, self.walk = green, walk
+        self.phase = {}
+        for node in np.nonzero(net.degree > 2)[0]:
+            groups = []
+            for k, start, h in net.ends(int(node)):
+                s = net.streets[k]
+                if not (s.lanes_ba if start else s.lanes_ab):
+                    continue
+                key = (k, not start)
+                for g in groups:
+                    if len(g) == 1 and abs(abs((h - g[0][1] + math.pi) % (2 * math.pi) - math.pi) - math.pi) < 0.6:
+                        g.append((key, h))
+                        break
+                else:
+                    groups.append([(key, h)])
+            self.phase[int(node)] = ([{k for k, _ in g} for g in groups], float(rng.uniform(0, len(groups) * green + walk)))
+
+    def state(self, node, t):
+        """``(approaches with green, seconds of walk time left)``."""
+        if node not in self.phase:
+            return None, 0.0
+        groups, t0 = self.phase[node]
+        x = (t + t0) % (len(groups) * self.green + self.walk)
+        k = int(x // self.green)
+        return (groups[k], 0.0) if k < len(groups) else (set(), len(groups) * self.green + self.walk - x)
+
+
+class _Vehicle:
+    __slots__ = ("name", "kind", "L", "seg", "s", "v", "trail", "moves", "grant", "v0")
+
+    def __init__(self, name, kind, seg, s, v, v0):
+        self.name, self.kind, self.seg, self.s, self.v, self.v0 = name, kind, seg, s, v, v0
+        self.L = DIMENSIONS[kind][0]
+        self.trail, self.moves, self.grant = [], [], None
+
+
+# --------------------------------------------------------------------------- #
+# Walkways
+# --------------------------------------------------------------------------- #
+
+class _Walkways:
+    """Sidewalks, corners and crosswalks as a graph of polylines."""
+
+    def __init__(self, net, scene=None):
+        self.pts, self.edges, self.adj = [], [], {}
+        corner = {}
+        deg = net.degree
+        ends = {n: net.ends(n) for n in range(len(net.nodes))}
+        for i, s in enumerate(net.streets):
+            ra, rb = (max(net.junction_radius(n) - 2.0, 0.0) if deg[n] > 1 else 0.0 for n in (s.a, s.b))
+            for sd in (1, -1):
+                line = _trim(_offset(s.line, sd * (s.half_width + s.sidewalk / 2)), ra, rb)
+                a, b = self._node(line[0]), self._node(line[-1])
+                # sides named as seen when looking out of the junction: right = +1
+                corner[(i, True, sd)], corner[(i, False, -sd)] = a, b
+                self._edge(a, b, line, max(s.sidewalk / 2 - 0.35, 0.1), None, scene)
+        for n, e in ends.items():
+            if len(e) < 2:
+                continue
+            for k in range(len(e)):
+                i, j = e[k], e[(k + 1) % len(e)]                      # j is next counter-clockwise: left of i, right of j
+                a, b = corner[(i[0], i[1], -1)], corner[(j[0], j[1], 1)]
+                self._edge(a, b, np.array([self.pts[a], self.pts[b]]), 0.5, None, scene)
+                if deg[n] > 2:
+                    a, b = corner[(i[0], i[1], 1)], corner[(i[0], i[1], -1)]
+                    self._edge(a, b, np.array([self.pts[a], self.pts[b]]), 1.0, n, scene)
+
+    def _node(self, p):
+        self.pts.append(np.asarray(p, float))
+        return len(self.pts) - 1
+
+    def _edge(self, a, b, line, half, node, scene):
+        if np.linalg.norm(line[-1] - line[0]) < 1e-3:
+            line = np.array([line[0], line[0] + [0.01, 0]])
+        p = _Path(line, 1.0)
+        if scene is not None and scene.n_buildings:
+            q = np.array([p.at(s) for s in np.linspace(0, p.length, max(2, int(p.length / 2)))])
+            if np.any(scene.inside(np.c_[q, np.full(len(q), 1.0)]) >= 0):
+                return
+        k = len(self.edges)
+        self.edges.append((a, b, p, half, node))
+        self.adj.setdefault(a, []).append(k)
+        self.adj.setdefault(b, []).append(k)
+
+
+class _Walker:
+    __slots__ = ("name", "kind", "pos", "vel", "head", "v0", "edge", "fwd", "lat", "waiting")
+
+
+# --------------------------------------------------------------------------- #
+# Simulation
+# --------------------------------------------------------------------------- #
+
+def simulate_traffic(net: StreetNetwork, vehicles: int = 20, pedestrians: int = 0, duration: float = 20.0, dt: float = 0.1,
+                     warmup: float = 30.0, seed: int = 0, mix: dict | None = None, idm: IDM | None = None,
+                     walking: SocialForce | None = None, green: float = 15.0, walk: float = 8.0,
+                     children: float = 0.1, scene=None, step: float = 0.1) -> Trajectories:
+    """Drive ``vehicles`` and walk ``pedestrians`` on a street network.
+
+    The number of vehicles is kept: one that leaves at an open street end is
+    replaced by a new one at another entry as soon as there is room. ``duration``
+    seconds are recorded every ``dt`` seconds after ``warmup`` seconds.
+    ``mix``: shares of ``car``, ``van``, ``bus`` and ``truck``. ``green`` and
+    ``walk``: seconds of each vehicle phase and of the pedestrian phase at
+    signals. ``children``: share of pedestrians of child size. ``scene``: leave
+    out sidewalks that run through its buildings. ``step``: internal time step.
+    The same seed gives the same traffic."""
+    if not net.streets:
+        raise ValueError("the street network is empty")
+    if step <= 0 or dt <= 0 or duration < 0:
+        raise ValueError("step and dt must be positive and duration not negative")
+    rng = np.random.default_rng(seed)
+    idm, walking = idm or IDM(), walking or SocialForce()
+    mix = dict(mix or DEFAULT_MIX)
+    if set(mix) - set(VEHICLES) or sum(mix.values()) <= 0:
+        raise ValueError(f"mix takes shares of {VEHICLES}")
+    kinds, share = list(mix), np.array(list(mix.values()), float)
+    share /= share.sum()
+    lanes, moves = _build_lanes(net, idm)
+    lane_list = list(lanes.values())
+    signals = _Signals(net, green, walk, rng)
+    entries = [p for p in lane_list if net.degree[p.start] == 1]
+    count = [0]
+    fleet: list[_Vehicle] = []
+    on: dict = {}                                                     # path -> vehicles, front first
+
+    def new(seg, s, v):
+        k = kinds[int(rng.choice(len(kinds), p=share))]
+        o = _Vehicle(f"{k} {count[0]}", k, seg, s, v, float(rng.uniform(0.9, 1.1)))
+        count[0] += 1
+        return o
+
+    # first placement: random free places on the lanes
+    slots = [(p, s) for p in lane_list for s in np.arange(18.0, p.length - 2.0, 24.0)]
+    for k in rng.permutation(len(slots))[:vehicles]:
+        fleet.append(new(slots[k][0], slots[k][1], 0.0))
+    for o in fleet:
+        on.setdefault(o.seg, []).append(o)
+
+    def plan(o):
+        """Keep the next two movements chosen."""
+        seg = o.seg.target if o.seg.target is not None else o.seg
+        for m in o.moves:
+            seg = m.target
+        while len(o.moves) < 2 and seg.out:
+            # long vehicles turn only where the street leaves them no other way
+            w = np.array([3.0 if abs(m.turn) < 0.3 else 1e-6 if o.L > 10 else 1.0 for m in seg.out])
+            m = seg.out[int(rng.choice(len(seg.out), p=w / w.sum()))]
+            o.moves.append(m)
+            seg = m.target
+
+    ways = _Walkways(net, scene) if pedestrians else None
+    people: list[_Walker] = []
+    if ways is not None and ways.edges:
+        L = np.array([e[2].length if e[4] is None else 0.0 for e in ways.edges])
+        for k in range(pedestrians):
+            q = _Walker()
+            q.kind = "child" if rng.random() < children else "pedestrian"
+            q.name = f"{q.kind} {k}"
+            q.edge, q.fwd = int(rng.choice(len(L), p=L / L.sum())), bool(rng.random() < 0.5)
+            e = ways.edges[q.edge]
+            q.lat = float(rng.uniform(-1, 1))
+            q.pos = e[2].at(rng.uniform(0, e[2].length)) + rng.uniform(-0.2, 0.2, 2)
+            q.v0 = float(np.clip(rng.normal(walking.speed, walking.speed_std), 0.5, 2.2))
+            q.vel, q.head, q.waiting = np.zeros(2), np.array([1.0, 0.0]), False
+            people.append(q)
+
+    crossing: dict = {}                                               # junction -> people on its crosswalks
+    n_rec = int(round(duration / dt)) + 1
+    t_rec = warmup + np.arange(n_rec) * dt
+    log = {}                                                          # name -> [kind, {i: (x, y, heading, v)}]
+    r = 0
+    t = 0.0
+    while True:
+        while r < n_rec and t >= t_rec[r] - 1e-9:
+            for o in fleet:
+                f = o.seg.at(o.s)
+                b = _behind(o, o.L)
+                d = f - b
+                log.setdefault(o.name, [o.kind, {}])[1][r] = (*(0.5 * (f + b)), math.degrees(math.atan2(d[1], d[0])), o.v)
+            for q in people:
+                log.setdefault(q.name, [q.kind, {}])[1][r] = (*q.pos, math.degrees(math.atan2(q.head[1], q.head[0])),
+                                                             float(np.hypot(*q.vel)))
+            r += 1
+        if r >= n_rec:
+            break
+        h = min(step, t_rec[r] - t) if t_rec[r] - t > 1e-9 else step
+        # who holds which junction, and the room still free on each lane
+        held: dict = {}
+        promised: dict = {}
+        for o in fleet:
+            if o.grant is not None:
+                held.setdefault(o.grant.node, []).append(o)
+                if o.seg is not o.grant.target:
+                    promised[o.grant.target] = promised.get(o.grant.target, 0.0) + o.L + idm.gap
+        acc = np.zeros(len(fleet))
+        for k, o in enumerate(fleet):
+            plan(o)
+            # permission to enter the next junction
+            if o.grant is None and o.moves and o.seg.target is None:
+                d = o.seg.length - o.s
+                m = o.moves[0]
+                if d < o.v ** 2 / (2 * idm.decel) + 1.5 * o.v + 5.0 and _first(on, o):
+                    g, _ = signals.state(m.node, t)
+                    ok = (g is None or m.approach in g) and not crossing.get(m.node)
+                    ok = ok and not any(p.grant in m.conflicts for p in held.get(m.node, ()))
+                    if ok:
+                        last = min((p.s - p.L for p in on.get(m.target, ())), default=np.inf)
+                        free = min(last, m.target.length) - promised.get(m.target, 0.0)
+                        empty = not on.get(m.target) and not promised.get(m.target)
+                        ok = free >= o.L + idm.gap or (empty and m.target.length < o.L + idm.gap)
+                    if ok:
+                        o.grant = m
+                        held.setdefault(m.node, []).append(o)
+                        promised[m.target] = promised.get(m.target, 0.0) + o.L + idm.gap
+            v0 = o.v0 * o.seg.speed
+            gap, vl = _leader(o, on, idm)
+            # slow down ahead of a turn
+            if o.moves and o.seg.target is None:
+                d = max(o.seg.length - o.s, 0.0)
+                v0 = min(v0, math.sqrt((o.v0 * o.moves[0].speed) ** 2 + 2 * 0.7 * idm.decel * d))
+            a = float(idm.acceleration(o.v, max(v0, 0.5), max(gap, 0.01), vl))
+            acc[k] = max(a, -8.0)
+        gone = []
+        for k, o in enumerate(fleet):
+            v1 = max(0.0, o.v + acc[k] * h)
+            o.s += 0.5 * (o.v + v1) * h
+            o.v = v1
+            while o.s > o.seg.length:
+                if o.seg.target is not None:
+                    nxt = o.seg.target
+                elif o.grant is not None and o.moves and o.moves[0] is o.grant:
+                    nxt = o.moves.pop(0)
+                elif not o.seg.out:
+                    if o.s - o.L > o.seg.length:
+                        gone.append(o)
+                    break
+                else:                                                 # must not pass a stop line without permission
+                    o.s, o.v = o.seg.length, 0.0
+                    break
+                on[o.seg].remove(o)
+                o.trail = (o.trail + [o.seg])[-6:]
+                o.s -= o.seg.length
+                o.seg = nxt
+                on.setdefault(nxt, []).append(o)
+            if o.grant is not None and o.seg is o.grant.target and o.s >= o.L:
+                o.grant = None
+        for o in gone:
+            on[o.seg].remove(o)
+            fleet.remove(o)
+        if len(fleet) < vehicles and entries:
+            for e in rng.permutation(len(entries)):
+                p = entries[e]
+                rear = min((x.s - x.L for x in on.get(p, ())), default=np.inf)
+                if rear > 4.0:
+                    v = min(p.speed, max(0.0, (min(rear, 60.0) - idm.gap) / idm.headway / 2))
+                    o = new(p, 0.0, v)
+                    fleet.append(o)
+                    on.setdefault(p, []).append(o)
+                    break
+        if people:
+            _walk(people, ways, walking, signals, held, crossing, t, h, rng)
+        t += h
+    names = list(log)
+    T, N = n_rec, len(names)
+    P, H, S = np.full((T, N, 3), np.nan), np.full((T, N), np.nan), np.full((T, N), np.nan)
+    for n, name in enumerate(names):
+        for i, (x, y, hd, v) in log[name][1].items():
+            P[i, n] = (x, y, 0.0)
+            H[i, n], S[i, n] = hd, v
+    K = [log[n][0] for n in names]
+    return Trajectories(np.arange(n_rec) * dt, names, K, np.array([DIMENSIONS[k] for k in K]).reshape(-1, 3), P, H, S,
+                        dict(source="propagon.multimodal.simulate_traffic", seed=seed))
+
+
+def _behind(o, L):
+    """Point ``L`` metres behind the front bumper along the path driven."""
+    s, seg, k = o.s - L, o.seg, len(o.trail)
+    while s < 0 and k > 0:
+        k -= 1
+        seg = o.trail[k]
+        s += seg.length
+    return seg.at(s)
+
+
+def _first(on, o):
+    """No other vehicle between this one and the end of its lane."""
+    return not any(p is not o and p.s > o.s for p in on[o.seg])
+
+
+def _leader(o, on, idm, look=120.0):
+    """Gap to and speed of what is ahead: a vehicle, or a stop line not cleared."""
+    seg, base, k = o.seg, -o.s, 0
+    while True:
+        best = None
+        for p in on.get(seg, ()):
+            if p is not o and (seg is not o.seg or p.s > o.s) and (best is None or p.s < best.s):
+                best = p
+        gap, v = (base + best.s - best.L, best.v) if best is not None else (np.inf, 0.0)
+        # vehicles turning off from the same lane are still in the way until they have moved aside
+        for m, far in seg.diverge.items():
+            for p in on.get(m, ()):
+                if p.s - p.L < far and base + p.s > 0 and base + p.s - p.L < gap and p is not o:
+                    gap, v = base + p.s - p.L, p.v
+        # the tail of a vehicle that has already left this path (its front is on the next one)
+        if best is None and seg.target is None:
+            for m in seg.out:
+                for p in on.get(m, ()):
+                    if p.s - p.L < 0 and p is not o:
+                        g = base + seg.length + p.s - p.L
+                        if g < gap:
+                            gap, v = g, p.v
+        if gap < np.inf:
+            return gap, v
+        base += seg.length
+        if base > look:
+            return np.inf, 0.0
+        if seg.target is not None:
+            seg = seg.target
+        elif k < len(o.moves):
+            if o.grant is not o.moves[k]:
+                return base, 0.0                                      # stop line
+            seg = o.moves[k]
+            k += 1
+        else:
+            return np.inf, 0.0                                        # open end
+
+
+def _walk(people, ways, model, signals, held, crossing, t, h, rng):
+    pos = np.array([q.pos for q in people])
+    vel = np.array([q.vel for q in people])
+    head = np.array([q.head for q in people])
+    want = np.zeros_like(pos)
+    for k, q in enumerate(people):
+        a, b, p, half, node = ways.edges[q.edge]
+        s = _distance(q.pos[None], p.pts)[1][0]
+        left = p.length - s if q.fwd else s
+        if left < 0.6:                                                # next edge
+            at = b if q.fwd else a
+            opts = [e for e in ways.adj[at] if e != q.edge]
+            q.waiting = False
+            if not opts:
+                q.fwd = not q.fwd
+            else:
+                e = opts[int(rng.integers(len(opts)))]
+                nd = ways.edges[e][4]
+                if nd is not None:
+                    _, walk_left = signals.state(nd, t)
+                    need = ways.edges[e][2].length / q.v0
+                    if walk_left < min(need, signals.walk - 1.0) or held.get(nd):
+                        q.waiting = True                              # red: stand at the kerb
+                if not q.waiting:
+                    if node is not None and q.name in crossing.get(node, ()):
+                        crossing[node].discard(q.name)
+                    if nd is not None:
+                        crossing.setdefault(nd, set()).add(q.name)
+                    q.edge, q.fwd = e, ways.edges[e][0] == at
+            if q.waiting:
+                continue
+            a, b, p, half, node = ways.edges[q.edge]
+            s = _distance(q.pos[None], p.pts)[1][0]
+        q.waiting = False
+        ahead = min(s + 2.0, p.length) if q.fwd else max(s - 2.0, 0.0)
+        g = p.at(ahead)
+        c = p.at(min(ahead + 0.1, p.length)) - p.at(max(ahead - 0.1, 0.0))
+        c = c / max(np.hypot(*c), 1e-9)
+        fade = min(1.0, (p.length - ahead) / 3.0, ahead / 3.0)
+        g = g + q.lat * half * max(fade, 0.0) * np.array([c[1], -c[0]])
+        d = g - q.pos
+        want[k] = d / max(np.hypot(*d), 1e-6)
+    v0 = np.array([q.v0 for q in people])
+    f = (v0[:, None] * want - vel) / model.relaxation + model.repulsion(pos, vel, np.where(np.any(want, 1)[:, None], want, head))
+    vel = vel + f * h
+    sp = np.linalg.norm(vel, axis=1)
+    vel *= np.minimum(1.0, model.max_factor * v0 / np.maximum(sp, 1e-9))[:, None]
+    for k, q in enumerate(people):
+        new = q.pos + vel[k] * h
+        _, _, p, half, _ = ways.edges[q.edge]
+        d, s = _distance(new[None], p.pts)
+        lim = half + 0.6 if q.waiting else half
+        if d[0] > lim:                                                # stay on the sidewalk or crosswalk
+            c = p.at(s[0])
+            back = c + (new - c) * lim / d[0]
+            jump = np.hypot(*(back - new))
+            new = back if jump < 0.3 else new + (back - new) * 0.3 / jump
+        q.vel = (new - q.pos) / h
+        sp = np.hypot(*q.vel)
+        top = model.max_factor * q.v0
+        if sp > top:
+            q.vel *= top / sp
+            new = q.pos + q.vel * h
+        q.pos = new
+        if np.hypot(*q.vel) > 0.2:
+            u = 0.6 * q.head + 0.4 * q.vel / np.hypot(*q.vel)
+            q.head = u / max(np.hypot(*u), 1e-9)
