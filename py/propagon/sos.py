@@ -300,6 +300,38 @@ class SoS:
         return v if self.n_fields == 1 else v[..., 0]
 
     # -- diagnostics ---------------------------------------------------------
+    def acf_2d(self, extent: float | None = None, n: int = 101):
+        """Two-dimensional autocorrelation as an image: ``(d, target, approx)``.
+
+        ``d`` runs from ``-extent`` to ``extent`` (default: four decorrelation
+        distances) in x and y; ``target`` is the requested ACF of the distance and
+        ``approx`` the exact ACF of the sinusoids of the first field, both ``(n, n)``."""
+        if self.dims < 2:
+            raise ValueError("a 2-D autocorrelation needs dims=2 or 3")
+        ext = 4 * self.corr_dist if extent is None else float(extent)
+        d = np.linspace(-ext, ext, int(n))
+        kx, ky = self.k[0, :, 0], self.k[0, :, 1]
+        ex, ey = np.exp(1j * np.outer(d, kx)), np.exp(1j * np.outer(d, ky))
+        approx = np.real(ey @ ex.T) / kx.size
+        return d, self.target_acf(np.hypot(*np.meshgrid(d, d)).ravel()).reshape(d.size, d.size), approx
+
+    def calc_mse(self, extent: float | None = None, n_dist: int = 40, n_directions: int = 10) -> dict:
+        """Mean-square error in dB of this realisation's ACF against the target.
+
+        ``core`` covers distances up to ``extent`` (default: four decorrelation
+        distances), ``tail`` the range from there to twice that distance, and ``all`` both, over
+        ``n_directions`` directions and all fields."""
+        ext = 4 * self.corr_dist if extent is None else float(extent)
+        dirs = np.ones((1, 1)) if self.dims == 1 else \
+            _directions(n_directions, self.dims, np.random.default_rng(0))
+        proj = np.einsum("md,fnd->mfn", dirs, self.k)
+        d = np.linspace(0, 2 * ext, 2 * n_dist)
+        err = np.stack([np.cos(proj * x).mean(-1) for x in d]) - self.target_acf(d)[:, None, None]
+        e2 = np.mean(err ** 2, axis=(1, 2))
+        core = d <= ext
+        return {k: float(10 * np.log10(max(np.mean(v), 1e-30)))
+                for k, v in (("core", e2[core]), ("tail", e2[~core]), ("all", e2))}
+
     def target_acf(self, d) -> np.ndarray:
         return acf_function(self.acf, self.corr_dist)(d)
 

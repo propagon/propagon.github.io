@@ -11,6 +11,9 @@
 <tr><td><a href="#pack_sphere"><code>pack_sphere</code></a></td><td>n nearly equidistant unit vectors (Fibonacci lattice); returns (vectors (n, 3), azimuth_deg, elevation_deg).</td></tr>
 <tr><td><a href="#slerp"><code>slerp</code></a></td><td>Spherical linear interpolation between (complex) vectors a and b at t in [0, 1] (keeps the norm when both have the same norm).</td></tr>
 <tr><td><a href="#xcorrcoeff"><code>xcorrcoeff</code></a></td><td>Complex correlation coefficient sum(a conj b) / sqrt(sum|a|^2 sum|b|^2) of zero-mean versions of a and b.</td></tr>
+<tr><td><a href="#phase_difference"><code>phase_difference</code></a></td><td>Largest phase step in degrees between neighbouring samples of every element pattern of a PatternArray.</td></tr>
+<tr><td><a href="#sphere_test_array"><code>sphere_test_array</code></a></td><td>Probe antenna that separates directions and polarizations of single paths.</td></tr>
+<tr><td><a href="#estimate_xpr"><code>estimate_xpr</code></a></td><td>Polarization of every path, from the coefficients of a multi-element array.</td></tr>
 <tr><td><a href="#estimate_angles"><code>estimate_angles</code></a></td><td>Angles of every path of channel estimated from its coefficients.</td></tr>
 <tr><td><a href="#phase_center"><code>phase_center</code></a></td><td>Phase centre (m, local frame) of an element from its complex far-field pattern field sampled on theta_deg x phi_deg (zenith and azimuth grids, field shape (n_theta, n_phi)).</td></tr>
 <tr><td><a href="#check_los"><code>check_los</code></a></td><td>LOS and ground-reflection state of a Channel.</td></tr>
@@ -68,6 +71,34 @@
 <p>Complex correlation coefficient sum(a conj b) / sqrt(sum|a|^2 sum|b|^2) of zero-mean versions of <code>a</code> and <code>b</code>.</p>
 </div>
 <div class="api-obj">
+<h2 id="phase_difference" class="api-h"><span class="k">def</span>phase_difference</h2>
+<div class="api-sig"><b>phase_difference</b>(array, threshold_db: float = 20.0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L216">source</a></p>
+<p>Largest phase step in degrees between neighbouring samples of every element pattern of a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a>.</p>
+<p>Samples weaker than <code>threshold_db</code> below the element's peak are ignored. Steps above roughly 15 degrees call for spherical instead of linear interpolation (<code>interpolation="slerp"</code>) or a finer grid.</p>
+</div>
+<div class="api-obj">
+<h2 id="sphere_test_array" class="api-h"><span class="k">def</span>sphere_test_array</h2>
+<div class="api-sig"><b>sphere_test_array</b>(fc: float | None = None, n: int = 28, res_deg: float = 2.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L240">source</a></p>
+<p>Probe antenna that separates directions and polarizations of single paths.</p>
+<p><code>n</code> directional elements at one point look in <code>n</code> nearly equidistant directions, each with the power pattern <code>((1 + cos psi) / 2)^4</code> and once per polarization (<code>n</code> vertical, then <code>n</code> horizontal elements), so paths of any polarization can be located. Use it as transmit or receive array and hand the channel to <a href="#estimate_angles"><code>estimate_angles</code></a> and <a href="#estimate_xpr"><code>estimate_xpr</code></a>. Returns a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a> with <code>2 n</code> elements.</p>
+</div>
+<div class="api-obj">
+<h2 id="estimate_xpr" class="api-h"><span class="k">def</span>estimate_xpr</h2>
+<div class="api-sig"><b>estimate_xpr</b>(
+    channel,
+    array,
+    angles: dict | None = None,
+    orientation=(0.0, 0.0, 0.0),
+    side: str = 'rx',
+    snapshot: int = 0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L258">source</a></p>
+<p>Polarization of every path, from the coefficients of a multi-element array.</p>
+<p>With the path directions of <a href="#estimate_angles"><code>estimate_angles</code></a> (computed when <code>angles</code> is <code>None</code>) the vertical and horizontal field components are fitted by least squares. Returns per path the linear ratio <code>vertical / horizontal</code> and the circular ratio <code>right / left</code> in dB, and the two complex <code>components</code>.</p>
+</div>
+<div class="api-obj">
 <h2 id="estimate_angles" class="api-h"><span class="k">def</span>estimate_angles</h2>
 <div class="api-sig"><b>estimate_angles</b>(
     channel,
@@ -78,32 +109,32 @@
     n_grid: int = 4000,
     refine: int = 3
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L216">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L285">source</a></p>
 <p>Angles of every path of <code>channel</code> estimated from its coefficients.</p>
 <p><code>array</code> is the receive (<code>side="rx"</code>) or transmit array the channel was computed with, <code>orientation</code> its orientation. For each path the coefficient vector over that side's elements (summed coherently over the other side) is matched against the array response of every direction of a <a href="#pack_sphere"><code>pack_sphere</code></a> grid, for both polarizations; the best direction is refined <code>refine</code> times on a finer local grid. Works best with many elements spread in 3-D (e.g. a cube or sphere of dipoles or patches). Returns azimuth and elevation (deg) and the matching quality (normalized correlation 0..1) per path.</p>
 </div>
 <div class="api-obj">
 <h2 id="phase_center" class="api-h"><span class="k">def</span>phase_center</h2>
 <div class="api-sig"><b>phase_center</b>(theta_deg, phi_deg, field, fc: float, min_rel_power_db: float = -10.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L292">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L363">source</a></p>
 <p>Phase centre (m, local frame) of an element from its complex far-field pattern <code>field</code> sampled on <code>theta_deg</code> x <code>phi_deg</code> (zenith and azimuth grids, field shape (n_theta, n_phi)).</p>
 <p>The far-field phase of an element at position p contains <code>k r(theta, phi) . p</code>. The phase differences between neighbouring samples (above <code>min_rel_power_db</code> of the peak) are fitted by least squares, which needs no phase unwrapping.</p>
 </div>
 <div class="api-obj">
 <h2 id="check_los" class="api-h"><span class="k">def</span>check_los</h2>
 <div class="api-sig"><b>check_los</b>(channel) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L322">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L393">source</a></p>
 <p>LOS and ground-reflection state of a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>.</p>
 <p>Returns <code>state</code>: 0 no direct path (NLOS/O2I), 1 LOS path, 2 LOS path and ground reflection, 3 ground reflection without a LOS path; plus the column indices <code>los_path</code> and <code>ground_path</code> (-1 when absent) and the LOS share of the received power per snapshot.</p>
 </div>
 <div class="api-obj">
 <h2 id="los_channels" class="api-h"><span class="k">def</span>los_channels</h2>
 <div class="api-sig"><b>los_channels</b>(sim, tx, rx, include_loss: bool = True)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L340">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/analysis.py#L411">source</a></p>
 <p>LOS-only channel of a link (direct path with antenna patterns, polarization and spherical-wave geometry, no scattering): a fast preview, like QuaDRiGa's <code>get_los_channels</code>. Uses the <code>Freespace</code> scenario at the simulation's frequency; with <code>include_loss=False</code> the free-space loss is removed (coefficients carry only the antenna response and the phase).</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (25d6cd6) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (becc5ba) by <code>tools/build_api.py</code>.</p>

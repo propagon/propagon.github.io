@@ -1,0 +1,73 @@
+<p>Version 2.19 adds what was left on the QuaDRiGa checklist: channels in MATLAB files, plots of everything you set up, a drive that follows your own notes, and several smaller tools.</p>
+<h3 id="matlab">Channels in MATLAB files</h3>
+<pre><code>import propagon as pg
+
+layout = pg.Layout.generate(n_sites=3, fc=3.5e9)
+layout.randomize_rx(20, rng=1)
+pg.save_channels("channels.mat", layout.get_channels(seed=1))
+
+part = pg.load_channels("channels.mat", rows=[1, 2], rx=0)   # two receivers, first antenna
+sizes = pg.matfile.channel_dims("channels.mat")              # reads no coefficients</code></pre>
+<p>MATLAB and Octave open the file with <code>load</code>. Neither MATLAB nor SciPy is needed to write or read it. Each link is a struct <code>ch_&lt;receiver&gt;_&lt;transmitter&gt;</code>, counted from 1:</p>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Field</th><th>Size</th><th>Unit</th></tr></thead>
+  <tbody>
+    <tr><td><code>coeff</code></td><td>receive antennas, transmit antennas, paths, snapshots</td><td>complex amplitude</td></tr>
+    <tr><td><code>delay</code></td><td>paths, snapshots</td><td>s</td></tr>
+    <tr><td><code>rx_position</code>, <code>tx_position</code></td><td>3, snapshots</td><td>m</td></tr>
+    <tr><td><code>time</code>, <code>loss_db</code></td><td>1, snapshots</td><td>s, dB</td></tr>
+    <tr><td><code>par</code></td><td>struct with the spreads, the K-factor and the angles of the paths</td><td></td></tr>
+  </tbody></table></div>
+<ul>
+  <li><strong>Read a part.</strong> <code>rows</code> and <code>columns</code> pick links, <code>rx</code>, <code>tx</code> and <code>snapshots</code> pick antennas and snapshots. <code>params_only=True</code> leaves the coefficients on disk.</li>
+  <li><strong>Size.</strong> One link can take up to 4 GB. <code>compress=True</code> makes smaller files, but reading a part then takes as long as reading the whole link.</li>
+  <li><strong>Other data.</strong> <code>pg.matfile.savemat</code> and <code>loadmat</code> handle arrays, text, lists and dictionaries.</li>
+</ul>
+<h3 id="replay">Replay a measured drive</h3>
+<pre><code>route = pg.Track.linear([90, -80, 1.5], heading=-120, distance=500, spacing=0.25, speed=10)
+for metre, state in [(0, "NLOS"), (60, "LOS"), (110, "NLOS")]:
+    route.add_segment(int(metre / 0.25), state=state)
+
+sim = pg.Simulation("Berlin-UMa", fc=2.53e9, seed=4)
+channel = sim.run(pg.Transmitter([0, 0, 125]), pg.Receiver(route))</code></pre>
+<p>Give every stretch its state, and a scenario too if the surroundings change. The clusters fade from one stretch into the next. <a href="https://github.com/propagon/propagon/blob/main/examples/44_drive_plots_matlab.py">Example 44</a> goes on to the power delay profile over the distance.</p>
+<h3 id="plots">Plots</h3>
+<pre><code>pip install "propagon[plot]"</code></pre>
+<pre><code>from propagon import plotting
+
+ax = plotting.plot_layout(layout)
+ax.figure.savefig("layout.png")
+plotting.beam_explorer(pg.AntennaArray(4, 8, "V", "3gpp"), fc=3.5e9)   # the beam follows the mouse</code></pre>
+<div class="status plan" style="overflow-x:auto"><table>
+  <thead><tr><th>Function</th><th>Shows</th></tr></thead>
+  <tbody>
+    <tr><td><code>plot_pattern</code>, <code>beam_explorer</code></td><td>Antenna gain in 3D, as a map or as cuts, and a beam that you steer</td></tr>
+    <tr><td><code>plot_track</code>, <code>plot_layout</code></td><td>Routes with their stretches; sites, sectors, receivers and links from above</td></tr>
+    <tr><td><code>plot_scene</code></td><td>Buildings and meshes in 3D, by material. <a href="../scene-files/">The 3D viewer</a> handles large scenes.</td></tr>
+    <tr><td><code>plot_clusters</code></td><td>Where the paths bounce first and last, for all clusters or the rays of one</td></tr>
+    <tr><td><code>plot_map</code>, <code>plot_acf</code></td><td>Power maps, maps of the large-scale parameters, random fields and their correlation</td></tr>
+    <tr><td><code>plot_orbit</code>, <code>plot_ground_track</code></td><td>Satellites around the Earth and their path over the ground</td></tr>
+  </tbody></table></div>
+<p>Each function returns a Matplotlib axes, so you can change labels, limits and colours afterwards.</p>
+<h3 id="networks">Networks</h3>
+<ul>
+  <li><strong>Several carriers.</strong> <code>Simulation(fc=[2.6e9, 3.5e9])</code> and <code>Layout(fc=[...])</code> give one channel per carrier. The carriers share the scatterers and the LOS state.</li>
+  <li><strong>Buildings.</strong> <code>o2i_low_loss=0.7</code> puts 70 % of the indoor users into buildings with ordinary windows and the others behind coated glass. Neighbours share a kind of building. With <code>o2i_shared=True</code>, every site sees the same loss into the building of one user.</li>
+  <li><strong>Scenarios.</strong> <code>layout.set_scenario("UMa", indoor_fraction=0.8)</code> assigns a scenario and moves users indoors. <code>layout.los_states()</code> shows the state of every link.</li>
+  <li><strong>Phase maps.</strong> <code>layout.power_map(x, y, kind="phase")</code> returns complex amplitudes of the direct path, which you can add up over the sites.</li>
+  <li><strong>Google Earth.</strong> <code>layout.to_kml("network.kml", antennas=True)</code> keeps the antenna patterns inside the file, and <code>Layout.from_kml</code> restores them.</li>
+</ul>
+<h3 id="tools">Analysis</h3>
+<ul>
+  <li><strong>Probe antenna.</strong> With <code>analysis.sphere_test_array(fc)</code> as antenna, <code>estimate_angles</code> and <code>estimate_xpr</code> recover the direction and the polarisation of every path.</li>
+  <li><strong>Other ray tracers.</strong> <code>pg.read_paths_csv("paths.csv", fc)</code> makes channels from a table of path delays and gains. Phases, angles, receivers and time steps are optional columns.</li>
+  <li><strong>Limited resolution.</strong> <code>rms_delay_spread(threshold_db=20, granularity=50e-9)</code> gives the spread that a 20 MHz receiver would measure.</li>
+  <li><strong>Random fields.</strong> <code>SoS.acf_2d</code> and <code>SoS.calc_mse</code> compare a field with the correlation you asked for.</li>
+</ul>
+<h3 id="limits">Limits</h3>
+<ul>
+  <li>A cluster of many rays has one estimated direction, the power-weighted middle of its rays.</li>
+  <li>MATLAB's <code>-v7.3</code> files use another format and cannot be read. Save them again with <code>-v7</code>.</li>
+  <li>The power, scenario and phase maps use the first carrier of a layout.</li>
+</ul>
+<p>Try the drive, the MATLAB file and the beam in the <a href="../../demos/#replay">demo</a>.</p>

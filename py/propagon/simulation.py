@@ -452,7 +452,8 @@ class Simulation:
     Parameters
     ----------
     scenario: scenario name (``"UMa"``, ``"UMi"``, ``"RMa"``, ``"InH"``) or object.
-    fc: carrier frequency in Hz.
+    fc: carrier frequency in Hz, or a list of frequencies: :meth:`run` then returns
+        one channel per carrier with shared randomness (:meth:`run_multifrequency`).
     seed: master seed; the same seed and layout reproduce the same channels.
     spherical_waves: use exact element-wise path lengths at both ends (to
         the first- and last-bounce scatterers, and for the LOS path) instead
@@ -520,6 +521,12 @@ class Simulation:
         that its delay and angular spreads equal the drawn large-scale values (the
         method of mmMAGIC D2.2 Secs. 4.5.1-4.5.2) instead of the statistical scaling of
         TR 38.901. ``None`` (default) leaves it to the scenario.
+    o2i_low_loss: share of low-loss buildings (0 to 1) for indoor users without an
+        ``o2i_model``. The choice is spatially consistent over ``o2i_corr_dist`` metres, so
+        neighbours are in the same kind of building. ``None`` (default) uses ``Receiver.high_loss``.
+    o2i_shared: ``True`` gives an indoor user the same building loss and indoor distance
+        towards every transmitter, instead of a new draw for each one.
+    o2i_max_depth: largest indoor distance in metres (default: the scenario's).
 
     NTN scenarios (TR 38.811, e.g. ``"NTN-Urban"``) take their gaseous
     absorption on the slant path from the scenario (eq. 6.6-8) instead of
@@ -531,7 +538,7 @@ class Simulation:
     modelled line by line.
     """
 
-    def __init__(self, scenario="UMa", fc: float = 3.5e9, seed: int | None = None,
+    def __init__(self, scenario="UMa", fc: float | list = 3.5e9, seed: int | None = None,
                  spherical_waves: bool = False, atmosphere="standard", visibility=None,
                  release: int | None = None, n_clusters=None,
                  polarization_variability: bool = False, near_field: str = "geometric",
@@ -544,7 +551,22 @@ class Simulation:
                  scatterer_min_distance: float | None = None, ground_reflection=None,
                  polarization: str = "3gpp", anchor_fc: float | None = None,
                  link_consistency: str | None = None, k_profile: bool = False,
-                 element_delays: bool = False, spread_matching: bool | None = None):
+                 element_delays: bool = False, spread_matching: bool | None = None,
+                 o2i_low_loss: float | None = None, o2i_corr_dist: float = 50.0,
+                 o2i_shared: bool = False, o2i_max_depth: float | None = None):
+        # several carriers: run() returns one channel per carrier (see run_multifrequency)
+        self.frequencies = None
+        if np.ndim(fc):
+            self.frequencies = [float(f) for f in np.ravel(fc)]
+            if not self.frequencies:
+                raise ValueError("fc must hold at least one frequency")
+            fc = self.frequencies[0]
+        if o2i_low_loss is not None and not 0 <= o2i_low_loss <= 1:
+            raise ValueError("o2i_low_loss is a fraction between 0 and 1")
+        self.o2i_low_loss = o2i_low_loss
+        self.o2i_corr_dist = float(o2i_corr_dist)
+        self.o2i_shared = bool(o2i_shared)
+        self.o2i_max_depth = o2i_max_depth
         self.scenario: Scenario = get_scenario(scenario, release)
         if autocorrelation not in ("exp", "gauss", "comb") and not callable(autocorrelation):
             raise ValueError("autocorrelation must be 'exp', 'gauss', 'comb' or a callable")
@@ -650,7 +672,8 @@ class Simulation:
                 "n_sinusoids", "sos_dims", "ssf_consistency", "absolute_toa", "subpath_method",
                 "bandwidth", "drifting", "scatterer_min_distance", "ground_reflection",
                 "polarization", "anchor_fc", "link_consistency", "k_profile", "element_delays",
-                "spread_matching")
+                "spread_matching", "o2i_low_loss", "o2i_corr_dist", "o2i_shared", "o2i_max_depth",
+                "frequencies")
         s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
                   getattr(self.scenario, "release", None), repr(self.atmosphere),
                   repr(self.visibility)])
@@ -676,6 +699,12 @@ class Simulation:
                 zlib.crc32(rx.name.encode())]
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
+
+    def _o2i_rng(self, rx: Receiver, p) -> np.random.Generator:
+        """Generator for the building loss of one receiver, the same for every transmitter."""
+        keys = [zlib.crc32(b"o2i"), zlib.crc32(repr(tuple(np.round(p, 3))).encode()),
+                zlib.crc32(rx.name.encode())]
+        return np.random.default_rng(np.random.SeedSequence([0 if self.seed is None else self.seed] + keys))
 
     def large_scale(self, tx: Transmitter, rx: Receiver, rng=None, idx=None,
                     force_state: str | None = None) -> dict:
@@ -705,16 +734,19 @@ class Simulation:
         bel = indoor and getattr(sc, "o2i_mode", None) == "bel"
         if bel:  # NTN: outdoor LOS/NLOS state plus building entry loss
             indoor = False
+        o2i_rng = self._o2i_rng(rx, P[0]) if indoor and self.o2i_shared else rng
         if indoor:
             d_in = rx.d2d_in
             if d_in is None and in_scene:
                 d_in = self.scene.depth_inside(P[0])
             if d_in is None:
                 dmax = 10.0 if (sc.name == "SMa" and rx.building == "residential") else sc.d_in_max
+                if self.o2i_max_depth is not None:
+                    dmax = float(self.o2i_max_depth)
                 if hasattr(sc, "draw_d_in"):     # e.g. TR 36.873: U(0, 25 m)
-                    d_in = sc.draw_d_in(rng, dmax)
+                    d_in = sc.draw_d_in(o2i_rng, dmax)
                 else:
-                    d_in = float(min(rng.uniform(0, dmax), rng.uniform(0, dmax)))
+                    d_in = float(min(o2i_rng.uniform(0, dmax), o2i_rng.uniform(0, dmax)))
         else:
             d_in = 0.0
         d2d_out0 = max(d2d[0] - d_in, 0.0)
@@ -734,7 +766,8 @@ class Simulation:
         if state == "LOS" and hasattr(sc, "los_substate"):
             pstate, extra_loss = sc.los_substate(float(d3d[0]), float(h_ut[0]), float(h_bs[0]), rng)
         # above 100 GHz the LSP tables are held at their 100 GHz values
-        params = sc.params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
+        params = sc.link_params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]),
+                                float(h_bs[0]), outdoor_los=los)
         params = self._cluster_count(params, state, rng)
         if self.spread_matching is not None:
             params = dataclasses.replace(params, extra=dict(params.extra or {},
@@ -785,11 +818,15 @@ class Simulation:
             if model is not None and model not in sc.o2i_models:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
             if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss
-                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx, los=los,
+                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, o2i_rng, rx, los=los,
                                              elevation_deg=float(np.rad2deg(np.arctan2(
                                                  abs(h_bs[0] - h_ut[0]), max(d2d[0], 1e-9)))))
             else:
-                loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
+                if model is None and self.o2i_low_loss is not None:
+                    # low- or high-loss building: the same for neighbours and for all sites
+                    u = _norm_cdf(self.fields.get(("o2i-building",), self.o2i_corr_dist)(P[0]))
+                    model = "low" if float(np.ravel(u)[0]) < self.o2i_low_loss else "high"
+                loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, o2i_rng,
                                        release=getattr(sc, "release", 19), model=model)
         elif bel:
             el = float(np.rad2deg(np.arctan2(h_bs[0] - h_ut[0], d2d[0])))
@@ -838,7 +875,13 @@ class Simulation:
         ``"crossfade"`` fades all of them over the whole overlap; ``"paired"`` lets
         clusters die and appear one after the other, each new path replacing an old one
         of similar power (see :func:`merge_segments`).
+
+        When the simulation was made with several carriers (``fc=[...]``), the result is a
+        list with one channel per carrier, as from :meth:`run_multifrequency`.
         """
+        if self.frequencies is not None:
+            return self.run_multifrequency(tx, rx, self.frequencies, segment_length=segment_length,
+                                           overlap=overlap, max_chunk=max_chunk, transition=transition)
         plan = self._plan(tx, rx, segment_length, overlap)
         outs = [self._plan_segment(tx, rx, plan, k, max_chunk) for k in range(len(plan))]
         if len(outs) == 1:
@@ -995,7 +1038,9 @@ class Simulation:
                                  anchor_fc=anchor_fc if method == "alternative" else self.anchor_fc,
                                  link_consistency=self.link_consistency, k_profile=self.k_profile,
                                  element_delays=self.element_delays,
-                                 spread_matching=self.spread_matching)
+                                 spread_matching=self.spread_matching,
+                                 o2i_low_loss=self.o2i_low_loss, o2i_corr_dist=self.o2i_corr_dist,
+                                 o2i_shared=self.o2i_shared, o2i_max_depth=self.o2i_max_depth)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out

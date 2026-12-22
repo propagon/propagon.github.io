@@ -367,6 +367,58 @@
     </div>
   </section>
 
+  <section class="demo" id="replay" data-name="Replay a drive, steer a beam">
+    <div class="demo-head"><div><span class="cap">Release · v2.19 · QuaDRiGa complete</span><h2 style="margin-top:8px">Replay a drive and take it to MATLAB</h2>
+      <p>You know from a drive test where the car saw the transmitter. Write down the stretches, and Propagon generates a channel that follows them.
+      <ul>
+        <li><b>Route:</b> 500 m away from a transmitter on a roof. Each stretch is its start in metres and LOS (direct view) or NLOS (blocked).</li>
+        <li><b>Channel:</b> parameters measured in Berlin or Dresden, or a 3GPP model, at 2.53 GHz. The first chart shows what a 20 MHz receiver sees.</li>
+        <li><b>MATLAB file:</b> your browser writes it without MATLAB. It opens with <code>load</code>.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label style="flex:1 1 420px">Stretches<input id="rv-r" type="text" value="0 NLOS, 60 LOS, 110 NLOS, 210 LOS, 240 NLOS, 320 LOS, 345 NLOS"></label>
+      <label>Model<select id="rv-m"><option value="Berlin-UMa" selected>Measured, Berlin</option><option value="Dresden-UMa">Measured, Dresden</option><option value="UMa">3GPP urban macro</option></select></label>
+      <label>Roof height (m)<input id="rv-h" type="number" value="125" min="25" max="150" step="5"></label>
+      <label>Seed<input id="rv-s" type="number" value="4" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="rv-run">Run</button>
+      <button class="btn" type="button" id="rv-dl" disabled>Download .mat</button>
+    </div>
+    <div class="kpis" id="rv-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Received power against delay and distance (dB)</h4><div id="rv-c1"></div></div>
+      <div class="card"><h4>Total received power along the route</h4><div id="rv-c2"></div></div>
+    </div>
+    <h3 style="margin-top:36px">Steer a beam</h3>
+    <p style="color:var(--mute);max-width:820px">Each antenna element is weighted so that all of them add up in the target direction (maximum-ratio transmission). Steer far to the side to see the beam widen and side lobes grow. In Python, <code>plotting.beam_explorer</code> follows your mouse.</p>
+    <div class="controls">
+      <label>Rows<input id="bx-m" type="number" value="4" min="1" max="16" step="1"></label>
+      <label>Columns<input id="bx-n" type="number" value="8" min="1" max="16" step="1"></label>
+      <label>Spacing (wavelengths)<input id="bx-d" type="number" value="0.5" min="0.3" max="1" step="0.1"></label>
+      <label>Azimuth (deg)<input id="bx-a" type="number" value="25" min="-80" max="80" step="5"></label>
+      <label>Elevation (deg)<input id="bx-e" type="number" value="-10" min="-80" max="80" step="5"></label>
+      <button class="btn" type="button" id="bx-run">Run</button>
+    </div>
+    <div class="kpis" id="bx-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Gain over all directions (dBi)</h4><div id="bx-c1"></div></div>
+      <div class="card"><h4>Cut at the target elevation</h4><div id="bx-c2"></div></div>
+    </div>
+    <h3 style="margin-top:36px">Fast-fading calibration against the companies</h3>
+    <p style="color:var(--mute);max-width:820px">In 2016, up to 19 companies ran the same TR 38.901 setup and shared their curves. The shaded band holds the middle 80 % of them. Your browser runs the case with few users, so expect some noise.</p>
+    <div class="controls">
+      <label>Scenario<select id="fx-s"><option value="UMa" selected>Urban macro</option><option value="UMi">Street canyon</option><option value="InH">Indoor office</option></select></label>
+      <label>Setup<select id="fx-c"><option value="2" selected>4 ports: singular values</option><option value="1">1 port per polarisation: spreads</option></select></label>
+      <label>Users<input id="fx-n" type="number" value="150" min="50" max="400" step="50"></label>
+      <button class="btn" type="button" id="fx-run">Run</button>
+    </div>
+    <div class="kpis" id="fx-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4 id="fx-t1">Largest singular value (CDF)</h4><div id="fx-c1"></div></div>
+      <div class="card"><h4 id="fx-t2">Smallest singular value (CDF)</h4><div id="fx-c2"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/drives-plots-matlab/" style="text-decoration:underline">drives, plots and MATLAB files</a>, <a href="../docs/calibration/" style="text-decoration:underline">calibration</a>.</p>
+  </section>
+
   <section class="demo" id="builders">
     <div class="demo-head"><div><span class="cap">Release · v2.17 · editable builders</span><h2 style="margin-top:8px">Change a link before its channel is made</h2>
       <p>A builder stops between the statistics and the channel. You can read and change what was drawn, and the later steps follow.

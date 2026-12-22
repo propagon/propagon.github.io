@@ -64,7 +64,7 @@ function lineChart(host, o) {
   if (o.series.length + areas.length > 1) {
     const lg = document.createElement('div'); lg.className = 'legend';
     lg.innerHTML = o.series.map((s, i) => s.hideLegend ? '' : `<span><i style="background:${s.color || PG_COLORS[i]};${s.dash ? 'background:repeating-linear-gradient(90deg,' + (s.color || PG_COLORS[i]) + ' 0 6px,transparent 6px 10px)' : ''}"></i>${s.name}</span>`).join('')
-      + areas.map(a => `<span><i style="background:${a.color || '#9aa3ae'};opacity:0.5;height:10px"></i>${a.name || ''}</span>`).join('');
+      + areas.filter(a => a.name !== '').map(a => `<span><i style="background:${a.color || '#9aa3ae'};opacity:0.5;height:10px"></i>${a.name || ''}</span>`).join('');
     host.insertBefore(lg, svg);
   }
   // hover crosshair + tooltip
