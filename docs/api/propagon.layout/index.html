@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">layout</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.16.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.17.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>67</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>68</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -119,9 +119,12 @@
 <a href="../../api/propagon.calibration_36873/">calibration_36873</a>
 <a href="../../api/propagon.isac_calibration/">isac_calibration</a>
 <a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.builders/">builders</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>5</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>6</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.csi/">csi</a>
 <a href="../../api/propagon.ai.datasets/">datasets</a>
 <a href="../../api/propagon.ai.diff/">diff</a>
 <a href="../../api/propagon.ai.generative/">generative</a>
@@ -400,7 +403,8 @@
     speed: float = 10.0,
     rng=None
 )</div>
-<p>Drive through a street grid: straight streets with lengths uniform in <code>street_length</code>, then a 90 deg turn left or right (probability <code>turn_probability</code>, otherwise straight on through the crossing) on an arc of <code>curve_radius</code> metres, until <code>length</code> metres.</p>
+<p>Drive through a street grid: straight streets, then a 90 deg turn left or right (probability <code>turn_probability</code>, otherwise straight on through the crossing) on an arc of <code>curve_radius</code> metres, until <code>length</code> metres.</p>
+<p><code>street_length</code> is the way from one crossing to the next [m]: a range <code>(min, max)</code> for a uniform draw, a function <code>f(rng)</code>, or <code>"berlin"</code> for the streets of central Berlin: lognormal with a median of 126 m and a log-standard deviation of 0.586, measured on 7,475 streets of the open Overture Maps road network by <code>tools/measure_street_lengths.py</code> and limited to 30-600 m.</p>
 <h3 class="api-m" id="Track.random_walk"><span class="k">classmethod</span>random_walk</h3>
 <div class="api-sig"><b>random_walk</b>(
     start=(0.0, 0.0, 1.5),
@@ -436,7 +440,7 @@
     name: str = 'tx',
     track: Track | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L446">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L463">source</a></p>
 <p>A base station sector, or any transmitting node.</p>
 <p>Give <code>track</code> instead of a fixed <code>position</code> for a moving transmitter (dual mobility, e.g. vehicle-to-vehicle). A moving transmitter's track must have one snapshot per receiver snapshot.</p>
 <div class="api-meth">
@@ -468,29 +472,29 @@
     position: np.ndarray | None = None,
     orientation: tuple = (0.0, 0.0, 0.0)
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L491">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L508">source</a></p>
 <p>A user terminal on a <a href="#Track"><code>Track</code></a> (or at a fixed position).</p>
 <p><code>indoor</code> marks outdoor-to-indoor users; <code>d2d_in</code> is the indoor distance (drawn per TR 38.901 when <code>None</code>) and <code>high_loss</code> selects the high-loss building model. <code>o2i_model</code> (<code>"low"</code>, <code>"high"</code> or <code>"low-A"</code>) overrides <code>high_loss</code>. <code>building</code> (<code>"residential"</code> or <code>"commercial"</code>) sets the SMa indoor-distance range (10 m or 25 m). <code>element_loss_db</code> (one value per antenna element) applies a fixed per-element power loss, e.g. hand-grip attenuation from <a href="../../api/propagon.xlmimo/#grip_attenuation_db"><code>propagon.xlmimo.grip_attenuation_db</code></a> (TR 38.901 Sec. 7.6.14.2). <code>in_car</code> adds the O2I car penetration loss of Sec. 7.4.3.2 to an outdoor user: <code>"standard"</code> (N(9, 5^2) dB) or <code>"metallized"</code> windows (N(20, 5^2)).</p>
 </div>
 <div class="api-obj">
 <h2 id="hex_sites" class="api-h"><span class="k">def</span>hex_sites</h2>
 <div class="api-sig"><b>hex_sites</b>(n_rings: int = 2, isd: float = 500.0) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L536">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L553">source</a></p>
 <p>Site (x, y) positions of a hexagonal grid; 2 rings give 19 sites.</p>
 </div>
 <div class="api-obj">
 <h2 id="wraparound_offsets" class="api-h"><span class="k">def</span>wraparound_offsets</h2>
 <div class="api-sig"><b>wraparound_offsets</b>(isd: float) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L551">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L568">source</a></p>
 <p>Translation vectors of the 6 mirror clusters of a 19-site layout (plus 0).</p>
 </div>
 <div class="api-obj">
 <h2 id="drop_in_hexagon" class="api-h"><span class="k">def</span>drop_in_hexagon</h2>
 <div class="api-sig"><b>drop_in_hexagon</b>(n: int, isd: float, rng: np.random.Generator, min_dist: float = 0.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L564">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/layout.py#L581">source</a></p>
 <p>Uniform points inside the hexagonal cell (circumradius isd/sqrt(3)) of a site at 0.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (fdc08b2) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (25d6cd6) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/layout.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.simulation/"><span>Previous</span>simulation</a><a class="next" href="../../api/propagon.network/"><span>Next</span>network</a></nav>

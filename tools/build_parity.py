@@ -51,6 +51,10 @@ MILESTONES = [
      "WINNER II A1 to D1, ITU-R M.2135, mmMAGIC with its sub-path method and building loss, the measured Berlin "
      "and Dresden cells, device-to-device links, four satellite environments and ITU-R P.681 land-mobile fading",
      '<a href="demos/#families" style="text-decoration:underline">Scenario families demo</a>'),
+    ("2.17", "Builders and spatial consistency", "done",
+     "Editable builders with staged parameters, clusters at chosen places, combined scenarios, consistency at both ends, "
+     "one-by-one cluster transitions, streaming of long tracks, K-factor along the track, delays per antenna pair, street statistics",
+     '<a href="demos/#builders" style="text-decoration:underline">Builder demo</a>'),
 ]
 LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}
 ST = {"present": ("done", "Present"), "partial": ("wip", "Partial"), "missing": ("plan", "Missing")}

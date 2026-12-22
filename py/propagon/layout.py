@@ -317,17 +317,34 @@ class Track:
     def street(cls, start=(0.0, 0.0, 1.5), length: float = 500.0, street_length=(50.0, 300.0),
                turn_probability: float = 0.6, curve_radius: float = 10.0, heading: float = 0.0,
                spacing: float = 0.1, speed: float = 10.0, rng=None):
-        """Drive through a street grid: straight streets with lengths uniform in
-        ``street_length``, then a 90 deg turn left or right (probability
-        ``turn_probability``, otherwise straight on through the crossing) on an
-        arc of ``curve_radius`` metres, until ``length`` metres."""
+        """Drive through a street grid: straight streets, then a 90 deg turn left or right
+        (probability ``turn_probability``, otherwise straight on through the crossing) on an
+        arc of ``curve_radius`` metres, until ``length`` metres.
+
+        ``street_length`` is the way from one crossing to the next [m]: a range
+        ``(min, max)`` for a uniform draw, a function ``f(rng)``, or ``"berlin"`` for the streets
+        of central Berlin: lognormal with a median of 126 m and a log-standard deviation
+        of 0.586, measured on 7,475 streets of the open Overture Maps road network by
+        ``tools/measure_street_lengths.py`` and limited to 30-600 m."""
         rng = np.random.default_rng(rng)
+        if isinstance(street_length, str):
+            if street_length != "berlin":
+                raise ValueError("street_length must be (min, max), a function or 'berlin'")
+
+            def draw_length():
+                return float(np.clip(126.4 * np.exp(0.586 * rng.standard_normal()), 30.0, 600.0))
+        elif callable(street_length):
+            def draw_length():
+                return float(street_length(rng))
+        else:
+            def draw_length():
+                return rng.uniform(*street_length)
         p = np.asarray(start, float)
         h = np.deg2rad(heading)
         pts = [p.copy()]
         total = 0.0
         while total < length:
-            seg = min(rng.uniform(*street_length), length - total)
+            seg = min(draw_length(), length - total)
             n = max(int(seg / spacing), 1)
             for k in range(1, n + 1):
                 pts.append(p + k * seg / n * np.array([np.cos(h), np.sin(h), 0.0]))
