@@ -223,8 +223,25 @@ Link 3.4, end-to-end learning and other channels (the last Link release matching
   digital back-propagation (:class:`engine.optical.LearnedDBP`), and trainable constellations
   with geometric shaping, probabilistic shaping and training without a channel model
   (:mod:`engine.e2e`).
+
+Link 3.5, every waveform and multiple access:
+
+* :mod:`~propagon.link.multicarrier` - CP-OFDM, WOLA, UFMC, filtered OFDM, FBMC with offset QAM
+  (PHYDYAS and Hermite prototypes) and GFDM as exact linear modulators: spectra, guard bands,
+  interference from Doppler, delay spread and unsynchronised neighbours, and
+  :func:`run_multicarrier`, coded comparisons on any Propagon channel;
+* :mod:`~propagon.link.noma` - power-domain NOMA for the downlink (rates, exact error rates, coded
+  link with successive cancellation) and grant-free NOMA for the uplink per TR 38.812 (spreading
+  sequences, MMSE receiver with hard cancellation), with the 3GPP companies' curves;
+* :mod:`~propagon.link.scma` - sparse code multiple access: published codebooks, message passing,
+  minimum distances, union bounds, uncoded and coded error rates;
+* :mod:`~propagon.link.ratesplitting` - rate-splitting multiple access, SDMA and NOMA with several
+  transmit antennas: precoder optimisation with perfect or imperfect channel knowledge, rate
+  regions, the dirty-paper bound and a coded downlink;
+* :mod:`~propagon.link.widecarrier` - :class:`WideCarrier`, carriers of any size and subcarrier
+  spacing, and :func:`numerology_tradeoff` to choose a spacing.
 """
-__version__ = "3.4.0"
+__version__ = "3.5.0"
 
 from . import (  # noqa: F401
                          abstraction,
@@ -237,9 +254,13 @@ from . import (  # noqa: F401
                          interleaving,
                          iterative,
                          linear,
+                         multicarrier,
+                         noma,
                          optical,
                          pilots,
                          pulse,
+                         ratesplitting,
+                         scma,
                          turbo,
                          conformance,
                          impairments,
@@ -249,6 +270,7 @@ from . import (  # noqa: F401
                          ris,
                          sensing,
                          waveforms,
+                         widecarrier,
 )
 from .iterative import (  # noqa: F401
                          LDPCBlock,
@@ -258,6 +280,11 @@ from .iterative import (  # noqa: F401
                          ml_detect,
                          mmse_pic_detect,
 )
+from .widecarrier import WideCarrier, numerology_tradeoff  # noqa: F401
+from .multicarrier import MultiCarrier, run_multicarrier  # noqa: F401
+from .noma import run_downlink_noma, run_uplink_noma  # noqa: F401
+from .ratesplitting import optimize_precoders, rate_region  # noqa: F401
+from .scma import run_scma, scma_codebook  # noqa: F401
 from .constellations import Constellation, awgn_bmd_rate, awgn_information  # noqa: F401
 from .pilots import (  # noqa: F401
                          PilotPattern,
