@@ -306,6 +306,124 @@ runner('gc-run', async () => {
   lineChart($('gc-c4'), { xLabel: 'Distance (m)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, series: [{ name: 'LOS samples', x: L.LOS.d, y: L.LOS.loss, scatter: true }, { name: 'NLOS samples', x: L.NLOS.d, y: L.NLOS.loss, scatter: true, color: '#e76624' }, { name: 'LOS path loss (38.901)', x: L.LOS.dl, y: L.LOS.pl, color: '#5fd3a5' }, { name: 'NLOS path loss (38.901)', x: L.NLOS.dl, y: L.NLOS.pl, dash: true, color: '#ffffff' }] });
 });
 
+runner('nm-run', async () => {
+  const cmp = $('nm-cmp').value === '1';
+  const r = await pgCall('neural_map', { city_seed: num('nm-city'), layout: $('nm-lay').value, tx_kind: $('nm-tx').value, compare: cmp, seed: num('nm-seed') });
+  const k = [[r.ms_net + ' ms', 'network, 64 x 64 map']];
+  if (cmp) k.push([r.ms_rt + ' ms', 'ray tracer, same map'], [r.rmse_los + ' dB', 'RMSE, line of sight'], [r.med_nlos + ' dB', 'median error, NLOS'], [r.rmse_nlos + ' dB', 'RMSE, NLOS'], [Math.round(100 * r.nopath_share) + ' %', 'cells with no traced path'], [r.nopath_found === null ? 'none' : Math.round(100 * r.nopath_found) + ' %', 'of those flagged by the network']);
+  k.push([r.n_buildings, 'buildings'], ['v' + r.version, 'Propagon']);
+  kpi('nm-kpi', k);
+  const pts = { x: [r.tx[0]], y: [r.tx[1]], name: 'transmitter' };
+  const hm = (id, z, unit, extra) => heatmap($(id), Object.assign({ z, x: r.x, y: r.y, xLabel: 'East (m)', yLabel: 'North (m)', unit, polys: r.polys, nullLabel: 'inside a building or no path', points: pts, height: 380 }, extra || {}));
+  const mx = Math.max(...[].concat(...r.g_nn).filter(v => v !== null), ...(cmp ? [].concat(...r.g_rt).filter(v => v !== null) : []));
+  const scale = { hi: Math.ceil(mx), lo: -150 };
+  hm('nm-c1', r.g_nn, 'dB', scale);
+  if (!cmp) { ['nm-c2', 'nm-c3', 'nm-c4'].forEach(id => { $(id).innerHTML = '<p style="color:var(--mute)">Turn on "compare with the ray tracer" to trace the same map.</p>'; }); return; }
+  hm('nm-c2', r.g_rt, 'dB', scale);
+  hm('nm-c3', r.err, 'dB', { nullLabel: 'inside a building or no traced path', hi: 30, lo: -30 });
+  const S = r.scatter, L = i => S.los[i], N = i => !S.los[i];
+  const sub = (a, f) => a.filter((_, i) => f(i));
+  lineChart($('nm-c4'), { xLabel: 'Distance from the transmitter (m)', yLabel: 'Path gain (dB)', unit: 'dB', series: [
+    { name: 'ray tracer, NLOS', x: sub(S.d, N), y: sub(S.rt, N), scatter: true, color: '#e76624' },
+    { name: 'network, NLOS', x: sub(S.d, N), y: sub(S.nn, N), scatter: true, color: '#ffffff' },
+    { name: 'ray tracer, LOS', x: sub(S.d, L), y: sub(S.rt, L), scatter: true, color: '#5fd3a5' },
+    { name: 'network, LOS', x: sub(S.d, L), y: sub(S.nn, L), scatter: true, color: '#9fc5ff' }] });
+});
+
+let lcData = null;
+async function lcLoad() {                    // the campus data (0.5 MB) is fetched on the first run only
+  const py = await window.propagonRuntime();
+  if (!lcData) lcData = (async () => {
+    const txt = await (await fetch(new URL('../py/data/powder_twin.json', document.baseURI))).text();
+    py.FS.mkdirTree('/home/pyodide/data');
+    py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
+  })();
+  return lcData;
+}
+runner('lc-run', async () => {
+  await lcLoad();
+  const r = await pgCall('learned_calibration', { n_links: num('lc-n'), site: $('lc-site').value, noise_floor: $('lc-floor').value === '1', prior_factor: num('lc-prior'), seed: num('lc-seed') });
+  const g = r.glass, blue = '#338ced', orange = '#e76624', green = '#5fd3a5', grey = '#9aa3ae';
+  kpi('lc-kpi', [[r.rmse + ' dB', 'RMS error, test links'], [r.rmse_ls + ' dB', 'least squares, same links'], [r.cover + ' %', 'test links in the 90 % interval'], [r.n_train, 'links used'], [r.n_below, 'of them below the noise floor'], [r.n_test.toLocaleString('en-US'), 'test links'], [g.eps + ' (' + g.lo + ' to ' + g.hi + ')', 'glass permittivity, 90 % interval'], [r.ok && g.ok ? 'converged' : 'not converged', 'sampler check' + (r.ok && g.ok ? '' : ': do not trust the intervals, try another seed')], ['v' + r.version, 'Propagon']]);
+  const area = (x, lo, hi, color, name) => ({ x: x.concat([...x].reverse()), y: hi.concat([...lo].reverse()), color, name });
+  const C = r.curve;
+  lineChart($('lc-c1'), { xLabel: 'Distance (m)', yLabel: 'Received power (dBm)', unit: 'dBm', xLog: true, areas: [area(C.d, C.low, C.high, blue, '90 % interval')], series: [
+    { name: 'test links', x: r.test.d, y: r.test.y, scatter: true, color: grey }, { name: 'fitted links', x: r.train.d, y: r.train.y, scatter: true, color: orange },
+    { name: 'prediction', x: C.d, y: C.mean, color: blue }, { name: 'noise floor', x: [C.d[0], C.d[C.d.length - 1]], y: [C.floor, C.floor], dash: true, color: '#ffffff' }] });
+  const E = [...r.exponents].sort((a, b) => a.m - b.m), ix = E.map((_, i) => i + 1);
+  lineChart($('lc-c2'), { xLabel: 'Receiver, sorted', yLabel: 'Path-loss exponent', areas: [area(ix, E.map(e => e.lo), E.map(e => e.hi), blue, '90 % interval')], series: [
+    { name: 'median', x: ix, y: E.map(e => e.m), color: blue }, { name: 'new receiver', x: [1, ix.length], y: [r.new[0], r.new[0]], dash: true, color: grey },
+    { name: 'shown on the left', x: [E.findIndex(e => e.site === r.site) + 1], y: [E.find(e => e.site === r.site).m], scatter: true, color: orange }] });
+  lineChart($('lc-c3'), { xLabel: 'Relative permittivity of the glass at 234 GHz', yLabel: 'Probability density', series: [
+    { name: 'before (prior)', x: g.x, y: g.prior, color: grey, dash: true }, { name: 'after the data', x: g.x, y: g.post, color: green }, { name: 'ITU-R P.2040', x: [g.itu, g.itu], y: [0, Math.max(...g.post)], color: orange }] });
+  const cs = [blue, orange];
+  lineChart($('lc-c4'), { xLabel: 'Angle from the wall normal (degrees)', yLabel: 'Reflection loss (dB)', unit: 'dB', areas: g.bands.map((b, i) => area(g.a, b.low, b.high, cs[i], b.ghz + ' GHz')),
+    series: g.bands.flatMap((b, i) => [{ name: b.ghz + ' GHz fit', x: g.a, y: b.mean, color: cs[i] }, { name: b.ghz + ' GHz data', x: b.inc, y: b.loss, scatter: true, color: cs[i] }]) });
+});
+
+runner('cs-run', async () => {
+  const task = $('cs-task').value;
+  const r = await pgCall('csi_ai', { task, n_ue: num('cs-n'), speed_kmh: Number($('cs-sp').value), seed: num('cs-seed') });
+  const f3 = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+  if (task === 'compression') {
+    const k = r.ai.map(a => [a.sgcs.toFixed(3), 'AI, ' + a.bits + ' bits (codebook ' + a.etype2_same_payload.toFixed(3) + ')']);
+    kpi('cs-kpi', k.concat([[r.n, 'users'], [(r.ms / 1000).toFixed(1) + ' s', 'run time'], ['v' + r.version, 'Propagon']]));
+    $('cs-t1').textContent = 'SGCS against payload: codebook, AI models and the companies of TR 38.843';
+    $('cs-t2').textContent = 'SGCS of each user (CDF), AI model against the codebook at the same payload';
+    const ser = [{ name: 'enhanced Type II codebook', x: r.etype2.map(e => e.bits), y: r.etype2.map(e => e.sgcs), markers: true },
+      { name: 'AI models', x: r.ai.map(a => a.bits), y: r.ai.map(a => a.sgcs), markers: true, color: '#e76624' }];
+    const mid = { X: 60, Y: 120, Z: 240 };
+    ['X', 'Y', 'Z'].forEach(kk => { const c = r.companies[kk]; if (c.bench) ser.push({ name: 'companies ' + kk, x: [mid[kk], mid[kk]], y: [c.bench.p10, c.bench.p90], color: '#888888' }); });
+    lineChart($('cs-c1'), { xLabel: 'Payload (bits)', yLabel: 'Mean SGCS', series: ser });
+    const cs = [];
+    ['X', 'Z'].forEach((kk, i) => { const c = r.cdf[kk]; cs.push({ name: 'AI ' + c.ai_bits + ' bits', x: c.ai, y: r.q, color: i ? '#5fd3a5' : '#e76624' }, { name: 'codebook ' + c.et_bits + ' bits', x: c.et, y: r.q, dash: true, color: i ? '#5fd3a5' : '#e76624' }); });
+    lineChart($('cs-c2'), { xLabel: 'SGCS', yLabel: 'CDF', yRange: [0, 1], series: cs });
+  } else {
+    const c = r.companies || {};
+    kpi('cs-kpi', [[r.r.nearest.sgcs.toFixed(3), 'nearest historical CSI'], [r.r.wiener.sgcs.toFixed(3), 'Wiener filter'], [r.r.ai.sgcs.toFixed(3), 'AI predictor'], [f3(r.r.ai.sgcs - r.r.nearest.sgcs), 'AI gain over the last report'],
+      [c.companies_gain ? f3(c.companies_gain.median) : 'n/a', 'companies, median gain'], [r.r.ai.nmse_db.toFixed(1) + ' dB', 'AI channel NMSE'], [(r.ms / 1000).toFixed(1) + ' s', 'run time'], ['v' + r.version, 'Propagon']]);
+    $('cs-t1').textContent = 'SGCS 5 ms ahead: Propagon and the companies of TR 38.843 at ' + r.speed + ' km/h';
+    $('cs-t2').textContent = 'One channel coefficient over time (real part): true, last report, Wiener, AI';
+    const ser = [{ name: 'Propagon', x: [1, 2, 3], y: [r.r.nearest.sgcs, r.r.wiener.sgcs, r.r.ai.sgcs], scatter: true, color: '#e76624' }];
+    if (c.companies_benchmark1) ser.push({ name: 'companies', x: [1.1, 1.1], y: [c.companies_benchmark1.p10, c.companies_benchmark1.p90], color: '#888888' });
+    if (c.companies_benchmark2) ser.push({ name: 'companies ', x: [2.1, 2.1], y: [c.companies_benchmark2.p10, c.companies_benchmark2.p90], color: '#888888' });
+    lineChart($('cs-c1'), { xLabel: '1 = last report, 2 = Wiener, 3 = AI', yLabel: 'Mean SGCS', series: ser });
+    const T = r.trace;
+    lineChart($('cs-c2'), { xLabel: 'Time (ms)', yLabel: 'Re h / max |h|', series: [{ name: 'true', x: T.t, y: T.true_re }, { name: 'last report', x: T.t, y: T.nearest_re, dash: true, color: '#888888' }, { name: 'Wiener', x: T.t, y: T.wiener_re, dash: true, color: '#5fd3a5' }, { name: 'AI', x: T.t, y: T.ai_re, color: '#e76624' }] });
+  }
+});
+
+const mhEsc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mhNum = v => typeof v === 'number' ? (Math.abs(v) >= 1e4 ? v.toLocaleString('en-US') : Number(v.toPrecision(3)).toString()) : mhEsc(v);
+const mhList = (title, o) => { const k = Object.keys(o || {}); return k.length ? `<p class="mh-h">${title}</p><ul>` + k.map(x => `<li><b>${mhEsc(x)}:</b> ${Array.isArray(o[x]) ? o[x].map(mhNum).join(', ') : mhNum(o[x])}</li>`).join('') + '</ul>' : ''; };
+async function mhWeights(id) {           // receiver weights are fetched on first use, as on the Link page
+  const m = /^neural-receiver-(.*)$/.exec(id);
+  if (!m) return;
+  const py = await window.propagonRuntime(), f = `propagon/link/data/neural_rx_${m[1]}.json`, path = '/home/pyodide/' + f;
+  if (py.FS.analyzePath(path).exists) return;
+  const res = await fetch(new URL('../py/' + f, location.href));
+  if (!res.ok) throw new Error('could not load the receiver weights');
+  py.FS.writeFile(path, await res.text());
+}
+runner('mh-run', async () => {
+  const id = $('mh-id').value;
+  await mhWeights(id);
+  const r = await pgCall('model_hub', { model_id: id });
+  const c = r.card;
+  kpi('mh-kpi', [[r.value.toFixed(4), 'check, rerun here'], [r.expected.toFixed(4), 'value on the card'], [r.ok ? 'match' : 'different', 'result'], [r.hash_ok ? 'ok' : 'changed', 'SHA-256 of the weights'],
+    [c.parameters.toLocaleString('en-US'), 'weights'], [(c.size_bytes / 1e3).toFixed(0) + ' kB', 'file'], [(r.ms_check / 1000).toFixed(1) + ' s', 'check time'], ['v' + r.version, 'Propagon']]);
+  const ms = c.metrics.filter(m => typeof m.value === 'number');
+  const ser = [{ name: 'model', x: ms.map((_, i) => i + 1), y: ms.map(m => m.value), scatter: true, color: '#e76624' }];
+  const ref = ms.map((m, i) => [i + 1, m.reference]).filter(p => typeof p[1] === 'number');
+  if (ref.length) ser.push({ name: 'reference', x: ref.map(p => p[0]), y: ref.map(p => p[1]), scatter: true, color: '#9aa3ae' });
+  $('mh-t1').textContent = 'Accuracy on unseen data: ' + ms.map((m, i) => (i + 1) + ' = ' + m.name + (m.unit ? ' (' + m.unit + ')' : '') + (m.reference_name ? ', reference: ' + m.reference_name : '')).join('; ');
+  lineChart($('mh-c1'), { xLabel: 'Metric (see the title)', yLabel: 'Value', series: ser });
+  $('mh-card').innerHTML = `<p><b>${mhEsc(c.name)}</b> <code>${mhEsc(c.id)}</code>, since ${mhEsc(c.introduced)}</p><p>${mhEsc(c.summary)}</p>`
+    + mhList('Training data', c.training) + mhList('Valid range', c.valid)
+    + '<p class="mh-h">Limits</p><ul>' + c.limits.map(x => `<li>${mhEsc(x)}</li>`).join('') + '</ul>'
+    + `<p class="mh-h">Check</p><p>${mhEsc(c.check.what)}. Load it with <code>hub.load("${mhEsc(c.id)}")</code>.</p><p class="mh-sha">SHA-256 ${mhEsc(c.sha256)}</p>`;
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
@@ -516,6 +634,110 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+// ---- v2.21: terrain, measured statistics, COST 2100 ----
+runner('hl-run', async () => {
+  const r = await pgCall('hill_link', { height: num('hl-h'), at: num('hl-x'), fc_mhz: num('hl-f'), h_tx: num('hl-t'), clutter: $('hl-c').value });
+  const last = k => r.loss[k][r.loss[k].length - 1];
+  kpi('hl-kpi', [[last('ITU-R P.1812') + ' dB', 'P.1812 at 20 km'], [last('Longley-Rice') + ' dB', 'Longley-Rice at 20 km'],
+    [last('Free space') + ' dB', 'free space at 20 km'], [r.blocked ? 'blocked' : 'clear', 'straight line to 20 km'], ['v' + r.version, 'Propagon']]);
+  const lo = Math.min(...r.ground) - 10, hi = Math.max(...r.ground, ...r.ray) + 15;
+  lineChart($('hl-c1'), { xLabel: 'Distance (km)', yLabel: 'Height (m)', unit: 'm', yRange: [lo, hi], directLabels: false,
+    areas: [{ x: [...r.x, r.x[r.x.length - 1], r.x[0]], y: [...r.ground, lo, lo], color: '#13a688', name: '' }],
+    series: [{ name: 'ground', x: r.x, y: r.ground, color: '#13a688' }, { name: 'straight line', x: r.x, y: r.ray, color: '#338ced' }] });
+  const col = { 'ITU-R P.1812': '#338ced', 'Longley-Rice': '#e76624', 'Extended Hata': '#fbb315', 'Free space': '#13a688' };
+  const all = Object.values(r.loss).flat();
+  lineChart($('hl-c2'), { xLabel: 'Distance (km)', yLabel: 'Loss (dB)', unit: 'dB', yRange: [Math.min(...all) - 5, Math.max(...all) + 5], directLabels: false,
+    series: Object.keys(col).map(k => ({ name: k, x: r.d, y: r.loss[k], color: col[k] })) });
+});
+runner('wk-run', async () => {
+  const r = await pgCall('street_walk', { scenario: $('wk-s').value, fc_ghz: num('wk-f'), los: $('wk-l').value, building: $('wk-b').value, seed: num('wk-r') });
+  kpi('wk-kpi', [[r.segments.length, 'channel segments'], [r.segments.filter(s => s.state === 'LOS').length, 'of them with direct view'],
+    [r.median_ds + ' ns', 'median delay spread'], [Math.min(...r.loss) + ' to ' + Math.max(...r.loss) + ' dB', 'path loss'], ['v' + r.version, 'Propagon']]);
+  heatmap($('wk-c1'), { z: r.pdp, x: r.delay, y: r.d, xLabel: 'Excess delay (ns)', yLabel: 'Distance walked (m)', unit: 'dB', nullLabel: 'more than 30 dB down' });
+  const lo = Math.min(...r.loss) - 5, hi = Math.max(...r.loss) + 5;
+  lineChart($('wk-c2'), { xLabel: 'Distance walked (m)', yLabel: 'Path loss (dB)', unit: 'dB', yRange: [lo, hi], directLabels: false,
+    areas: r.segments.filter(s => s.state === 'LOS').map((s, i) => ({ x: [s.a, s.b, s.b, s.a], y: [lo, lo, hi, hi], color: '#13a688', name: i ? '' : 'direct view' })),
+    series: [{ name: 'path loss', x: r.d, y: r.loss, color: '#338ced' }] });
+});
+runner('co-run', async () => {
+  const r = await pgCall('cost_walk', { parameters: $('co-p').value, seed: num('co-s') });
+  const end = r.d[r.d.length - 1];
+  kpi('co-kpi', [[r.visible[0], 'clusters visible at the start'], [r.kept[r.kept.length - 1], 'of them still visible after ' + end + ' m'],
+    [r.mean, 'visible on average in this set'], [r.paths, 'paths along the walk'], ['v' + r.version, 'Propagon']]);
+  lineChart($('co-c1'), { xLabel: 'Distance walked (m)', yLabel: 'Clusters', unit: '', yRange: [0, Math.max(...r.visible) + 3], directLabels: false,
+    series: [{ name: 'visible', x: r.d, y: r.visible, color: '#338ced' }, { name: 'visible since the start', x: r.d, y: r.kept, color: '#e76624' }] });
+  heatmap($('co-c2'), { z: r.share, x: r.clusters, y: r.d, xLabel: 'Cluster', yLabel: 'Distance walked (m)', unit: 'dB', nullLabel: 'below -40 dB' });
+});
+
+let drMat = null;
+runner('rv-run', async () => {
+  const r = await pgCall('replay_drive', { route: $('rv-r').value, height: num('rv-h'), scenario: $('rv-m').value, seed: num('rv-s') });
+  kpi('rv-kpi', [[r.p_los == null ? '-' : r.p_los + ' dB', 'median power with direct view'], [r.p_nlos == null ? '-' : r.p_nlos + ' dB', 'median power without'],
+    [r.n, 'snapshots, ' + r.paths + ' paths'], [r.kb + ' kB', 'MATLAB file'], ['v' + r.version, 'Propagon']]);
+  heatmap($('rv-c1'), { z: r.pdp, x: r.delay, y: r.d, xLabel: 'Delay (µs)', yLabel: 'Distance (m)', unit: 'dB', nullLabel: 'more than 55 dB down' });
+  const lo = Math.min(...r.total) - 3, hi = Math.max(...r.total) + 3;
+  lineChart($('rv-c2'), { xLabel: 'Distance (m)', yLabel: 'Received power (dB)', unit: 'dB', yRange: [lo, hi], directLabels: false,
+    areas: r.stretches.filter(s => s.state === 'LOS').map((s, i) => ({ x: [s.a, s.b, s.b, s.a], y: [lo, lo, hi, hi], color: '#13a688', name: i ? '' : 'direct view' })),
+    series: [{ name: 'received power', x: r.d, y: r.total, color: '#338ced' }] });
+  drMat = r.mat; $('rv-dl').disabled = false;
+});
+$('rv-dl').addEventListener('click', () => {
+  if (!drMat) return;
+  const u8 = Uint8Array.from(atob(drMat), c => c.charCodeAt(0));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([u8], { type: 'application/octet-stream' }));
+  a.download = 'propagon-drive.mat'; a.click(); URL.revokeObjectURL(a.href);
+});
+
+runner('bx-run', async () => {
+  const az = num('bx-a'), el = num('bx-e');
+  const r = await pgCall('steer_beam', { rows: num('bx-m'), cols: num('bx-n'), azimuth: az, elevation: el, spacing: num('bx-d') });
+  kpi('bx-kpi', [[r.at + ' dBi', 'gain towards the target'], [r.peak + ' dBi', 'largest gain anywhere'], [r.peak_az + '° / ' + r.peak_el + '°', 'azimuth and elevation of the largest gain'], ['v' + r.version, 'Propagon']]);
+  heatmap($('bx-c1'), { z: r.map, x: r.az, y: r.el, xLabel: 'Azimuth (deg)', yLabel: 'Elevation (deg)', unit: 'dBi' });
+  lineChart($('bx-c2'), { xLabel: 'Azimuth (deg)', yLabel: 'Gain (dBi)', unit: 'dBi', directLabels: false,
+    series: [{ name: 'gain', x: r.fine, y: r.cut, color: '#338ced' }, { name: 'target', x: [az, az], y: [Math.min(...r.cut), r.peak], dash: true, color: '#e76624' }] });
+});
+
+runner('fx-run', async () => {
+  const cfg = $('fx-c').value;
+  const r = await pgCall('fast_fading_calibration', { scenario: $('fx-s').value, config: cfg, n_ue: num('fx-n') });
+  const names = { sv_max: ['Largest singular value', 'dB'], sv_min: ['Smallest singular value', 'dB'], asa: ['Azimuth spread of arrival', 'deg'], zsd: ['Zenith spread of departure', 'deg'] };
+  const show = cfg === '2' ? ['sv_max', 'sv_min'] : ['asa', 'zsd'], mid = r.percent.indexOf(50);
+  kpi('fx-kpi', [...show.map(m => [r.metrics[m].ours[mid] + ' ' + names[m][1], names[m][0].toLowerCase() + ', median; companies ' + r.metrics[m].median[mid]]),
+    [r.metrics[show[0]].companies, 'companies in the band'], [r.users, 'users'], ['v' + r.version, 'Propagon']]);
+  show.forEach((m, i) => {
+    const d = r.metrics[m], q = r.percent.map(v => v / 100);
+    $('fx-t' + (i + 1)).textContent = names[m][0] + ' (CDF)';
+    lineChart($('fx-c' + (i + 1)), { xLabel: names[m][0] + ' (' + names[m][1] + ')', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false,
+      areas: [{ x: d.low.concat([...d.high].reverse()), y: q.concat([...q].reverse()), color: '#e76624', name: 'middle 80 % of the companies' }],
+      series: [{ name: 'Propagon', x: d.ours, y: q, color: '#338ced' }, { name: 'company median', x: d.median, y: q, dash: true, color: '#e76624' }] });
+  });
+});
+
+runner('bu-run', async () => {
+  const on = $('bu-e').value === '1', ex = num('bu-x'), ey = num('bu-y');
+  const r = await pgCall('builder_studio', { ds_ns: num('bu-ds'), echo: on, echo_x: ex, echo_y: ey, echo_db: num('bu-p'), seed: num('bu-s') });
+  kpi('bu-kpi', [[r.state, 'state of the link'], [r.drawn + ' ns', 'delay spread drawn first'], [r.ds + ' ns', on ? 'with your value and the cluster' : 'with your value'], [r.loss + ' dB', 'loss'],
+    [r.n, 'clusters of the scenario'], ...(on ? [[r.echo_ns + ' ns', 'delay of the added cluster']] : []), ['v' + r.version, 'Propagon']]);
+  const pad = a => { const lo = Math.min(...a), hi = Math.max(...a), d = 0.08 * (hi - lo) + 5; return [lo - d, hi + d]; };
+  const map = [{ name: 'scatterers', x: r.sx, y: r.sy, scatter: true, color: '#338ced' }, { name: 'transmitter', x: [0], y: [0], scatter: true, color: '#e76624' },
+    { name: 'receiver', x: [100], y: [0], scatter: true, color: '#13a688' }];
+  if (on) map.push({ name: 'added cluster', x: [ex], y: [ey], scatter: true, color: '#fbb315' });
+  lineChart($('bu-c1'), { xLabel: 'East (m)', yLabel: 'North (m)', unit: 'm', directLabels: false, xRange: pad(map.flatMap(m => m.x)), yRange: pad(map.flatMap(m => m.y)), series: map });
+  const pick = k => r.kind.map((v, i) => v === k ? i : -1).filter(i => i >= 0);
+  lineChart($('bu-c2'), { xLabel: 'Excess delay (ns)', yLabel: 'Path power (dB)', unit: 'dB', directLabels: false, xRange: [0, Math.max(...r.delay) * 1.05 + 1], yRange: pad(r.power),
+    series: [['scattered paths', 0, '#338ced'], ['direct path', 1, '#13a688'], ['added cluster', 2, '#fbb315']].filter(s => pick(s[1]).length)
+      .map(([name, k, color]) => ({ name, color, scatter: true, x: pick(k).map(i => r.delay[i]), y: pick(k).map(i => r.power[i]) })) });
+});
+
+runner('bt-run', async () => {
+  const r = await pgCall('long_drive_paths', { transition: $('bt-t').value, seed: num('bt-s') });
+  kpi('bt-kpi', [[r.paths.length, 'paths in all'], [Math.min(...r.alive) + ' to ' + Math.max(...r.alive), 'paths within 25 dB at a time'], [r.corr.both[1].toFixed(2), 'correlation 1 m apart, both ends consistent'], ['v' + r.version, 'Propagon']]);
+  heatmap($('bt-c1'), { z: r.paths, x: r.s.filter((_, i) => i % 2 === 0), y: r.paths.map((_, i) => i + 1), xLabel: 'Distance driven (m)', yLabel: 'Path, in order of appearance', unit: 'dB', nullLabel: 'more than 30 dB down', height: 380 });
+  lineChart($('bt-c2'), { xLabel: 'Distance between the transmitters (m)', yLabel: 'Correlation', unit: '', yRange: [-0.2, 1], directLabels: false,
+    series: [{ name: 'consistent at both ends', x: r.step, y: r.corr.both }, { name: 'separate fields per transmitter', x: r.step, y: r.corr.rx, dash: true, color: '#e76624' }] });
+});
+
 runner('fm-run', async () => {
   const state = $('fm-s').value;
   const r = await pgCall('scenario_families', { group: $('fm-g').value, fc_ghz: num('fm-f'), state });
@@ -536,6 +758,53 @@ runner('lm-run', async () => {
     series: [{ name: 'signal', x: r.x, y: r.level }, { name: 'direct path only', x: r.x, y: r.direct, color: '#e76624' }] });
   lineChart($('lm-c2'), { xLabel: 'Level (dB)', yLabel: 'Probability below', unit: '', yRange: [0, 1], directLabels: false,
     series: [{ name: 'simulated drive', x: r.q, y: r.sim }, { name: 'ITU-R P.681 prediction', x: r.q, y: r.ref, dash: true, color: '#e76624' }] });
+});
+
+// 3.1: top view of buildings, streets, LiDAR points and road users coloured by link state
+const MM_STATE = [['line of sight', '#30a46c'], ['behind a building', '#e5484d'], ['behind a road user', '#fbb315']];
+function streetView(host, r) {
+  host.innerHTML = '';
+  const S = 560, NS = 'http://www.w3.org/2000/svg', k = S / (r.hi[0] - r.lo[0]);
+  const X = v => ((v - r.lo[0]) * k).toFixed(1), Y = v => (S - (v - r.lo[1]) * k).toFixed(1);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${S} ${S}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Top view of the streets with LiDAR points and road users coloured by link state');
+  const add = (tag, at) => { const e = document.createElementNS(NS, tag); for (const n in at) e.setAttribute(n, at[n]); svg.appendChild(e); return e; };
+  const line = (px, py) => px.map((v, i) => X(v) + ',' + Y(py[i])).join(' ');
+  add('rect', { x: 0, y: 0, width: S, height: S, fill: '#0f1216' });
+  r.streets.forEach(([px, py, w]) => add('polyline', { points: line(px, py), fill: 'none', stroke: '#1d232b', 'stroke-width': w * k }));
+  r.polys.forEach(([px, py]) => add('polygon', { points: line(px, py), fill: '#2a3038', stroke: '#596270', 'stroke-width': 0.6 }));
+  const dots = { '#7f8b99': [], '#6db3ff': [] };
+  r.px.forEach((v, i) => { if (v > r.lo[0] && v < r.hi[0] && r.py[i] > r.lo[1] && r.py[i] < r.hi[1]) dots[r.pl[i] >= 10 ? '#6db3ff' : '#7f8b99'].push(`M${X(v)} ${Y(r.py[i])}h1.3v1.3h-1.3z`); });
+  for (const c in dots) add('path', { d: dots[c].join(''), fill: c, 'fill-opacity': c === '#6db3ff' ? 1 : 0.55 });
+  r.users.forEach(u => {
+    const c = MM_STATE[u.state][1];
+    const e = add('polygon', { points: line(u.x, u.y), fill: c, 'fill-opacity': 0.75, stroke: c, 'stroke-width': u.name === r.host ? 4 : 2 });
+    const t = document.createElementNS(NS, 'title');
+    t.textContent = `${u.name}: ${MM_STATE[u.state][0]}` + (u.gain === null ? ', no path' : `, ${u.gain} dB, beam ${u.beam + 1} of 32`);
+    e.appendChild(t);
+  });
+  add('path', { d: `M${X(r.rsu[0])},${Y(r.rsu[1])} m0,-9 l8,14 h-16 z`, fill: '#ffffff', stroke: '#0a0c0f', 'stroke-width': 1.5 });
+  host.appendChild(svg);
+  const p = document.createElement('p'); p.className = 'tick'; p.style.margin = '6px 0 0';
+  p.innerHTML = MM_STATE.map(([n, c]) => `<span style="color:${c}">&#9632;</span> ${n}`).join(' &nbsp; ') +
+    ' &nbsp; <span style="color:#6db3ff">&#9632;</span> LiDAR points on road users &nbsp; &#9650; roadside unit. Point at a road user for its channel.';
+  host.appendChild(p);
+}
+runner('mm-run', async () => {
+  const r = await pgCall('multimodal_scene', { place: $('mm-place').value, sensor: $('mm-s').value, picture: $('mm-pic').value,
+    vehicles: num('mm-v'), people: num('mm-p'), frame: num('mm-t'), fog: num('mm-f') });
+  $('mm-img').src = 'data:image/png;base64,' + r.png;
+  const n = r.users.length, of = s => r.users.filter(u => u.state === s).length, share = s => n ? Math.round(100 * of(s) / n) + ' %' : 'n/a';
+  kpi('mm-kpi', [[n, 'road users now'], [share(0), 'in line of sight'], [share(1), 'behind a building'], [share(2), 'behind a road user'],
+    [r.n_boxes, 'road users in the picture'], [r.n_lidar.toLocaleString('en-US'), 'LiDAR points'],
+    [r.clearance === null ? 'n/a' : r.clearance + ' m', 'closest two vehicles'], [r.ms_traffic + ' ms', '40 s of traffic'],
+    [r.ms_record + ' ms', 'sensors and channels'], ['v' + r.version, 'Propagon']]);
+  streetView($('mm-c1'), r);
+  const seen = r.users.filter(u => u.gain !== null);
+  if (seen.length) lineChart($('mm-c2'), { xLabel: 'Distance (m)', yLabel: 'Path gain (dB)', unit: 'dB', directLabels: false,
+    series: MM_STATE.map(([name, color], s) => ({ name, color, scatter: true, x: seen.filter(u => u.state === s).map(u => u.d), y: seen.filter(u => u.state === s).map(u => u.gain) })).filter(s => s.x.length) });
+  else $('mm-c2').innerHTML = '<p class="tick">No road user has a path at this moment.</p>';
 });
 
 runner('im-run', async () => {
@@ -612,3 +881,38 @@ runner('rp-run', async () => {
   lineChart($('rp-c3'), { xLabel: 'Received power (dBm)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: r.n_beams + ' beams', x: r.cdf.x, y: r.cdf.y }, { name: 'one element', x: r.cdf_single.x, y: r.cdf_single.y, dash: true, color: '#e76624' }] });
   heatmap($('rp-c4'), { z: r.wall.g, x: r.wall.u, y: r.wall.z, xLabel: 'Along the facade (m)', yLabel: 'Height (m)', unit: 'dBm', nullLabel: 'no path', height: 260 });
 });
+
+// Benchmarks: the data files of a task are fetched on its first run only
+const bnFiles = {};
+const BN_SCORE = { 'beam-spatial': 'share of cases where the best beam was found', 'beam-temporal': 'share of cases where the best beam was found',
+  'csi-prediction': 'mean squared error against the channel power (NMSE)', 'positioning': 'error that 90 % of the devices stay under', 'measured-rss': 'RMS error above the noise floor' };
+async function bnLoad(task, split) {
+  const py = await window.propagonRuntime();
+  const need = [`${task}_${split}.npz`];
+  if (task !== 'csi-prediction') need.push(`${task}_train.npz`);
+  await Promise.all(need.map(f => bnFiles[f] = bnFiles[f] || (async () => {
+    const r = await fetch(new URL('../data/benchmarks/v1/' + f, document.baseURI));
+    if (!r.ok) { delete bnFiles[f]; throw new Error('could not download ' + f); }
+    const b = new Uint8Array(await r.arrayBuffer());
+    py.FS.mkdirTree('/home/pyodide/bench');
+    py.FS.writeFile('/home/pyodide/bench/' + f, b);
+  })()));
+}
+runner('bn-run', async () => {
+  const task = $('bn-task').value, split = $('bn-split').value;
+  await bnLoad(task, split);
+  const r = await pgCall('benchmark', { task, split, share: num('bn-share') });
+  const best = r.rows[0];
+  kpi('bn-kpi', [[best.value + ' ' + r.unit, 'best score: ' + best.title], [r.n_test.toLocaleString('en-US'), 'test samples'],
+    [r.n_train ? r.n_train.toLocaleString('en-US') : 'none', 'training samples used'], [r.rows.reduce((a, x) => a + x.seconds, 0).toFixed(1) + ' s', 'run time']]);
+  $('bn-tab').innerHTML = `<p style="color:var(--mute);margin:0 0 12px">${r.question} Score: ${BN_SCORE[task]}, ${r.higher ? 'higher' : 'lower'} is better.</p>` +
+    '<div class="status" style="overflow-x:auto"><table><thead><tr><th>#</th><th>Method</th><th>Score here</th><th>Leaderboard</th><th>Time</th></tr></thead><tbody>' +
+    r.rows.map((x, i) => `<tr><td>${i + 1}</td><td>${x.title}</td><td><b>${x.value}</b> ${r.unit}<br><small style="color:var(--mute);white-space:nowrap">${x.ci[0].toFixed(1)} to ${x.ci[1].toFixed(1)}</small></td><td>${x.published ?? ''}</td><td style="white-space:nowrap">${x.seconds} s</td></tr>`).join('') + '</tbody></table></div>';
+  const C = ['#9aa3ae', '#e76624', '#00a888', '#338ced'];
+  const all = r.curves.flatMap(c => [c.x[1], c.x[97]]), hi = Math.max(...all);
+  lineChart($('bn-c1'), { xLabel: r.xlabel, yLabel: 'Share of samples', yRange: [0, 1.02], xRange: [Math.min(...all), hi], directLabels: false,
+    series: r.curves.map((c, i) => ({ name: c.name, x: c.x.slice(1).filter(v => v <= hi), y: r.y.slice(1), color: C[(i + 4 - r.curves.length) % 4] })) });
+});
+
+{ const m = new URLSearchParams(location.search).get('model');     // demos/?model=<id>#modelhub picks the model
+  if (m && $('mh-id') && [...$('mh-id').options].some(o => o.value === m)) $('mh-id').value = m; }

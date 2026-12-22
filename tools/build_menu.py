@@ -14,8 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # hand-written pages and the menu each one belongs to
-PAGES = {"index.html": None, "demos/index.html": "demos", "link/index.html": "demos", "system/index.html": "demos",
-         "app/index.html": "demos", "atlas/index.html": "atlas", "forum/index.html": "project", "parity/index.html": "project"}
+PAGES = {"index.html": None, "overview/index.html": "overview", "demos/index.html": "demos", "link/index.html": "demos", "system/index.html": "demos",
+         "app/index.html": "demos", "atlas/index.html": "atlas", "benchmarks/index.html": "demos",
+         "forum/index.html": "project", "parity/index.html": "project"}
 
 
 def menus():
@@ -36,10 +37,11 @@ def column(col, groups):
         out["links"] = col["links"]
     elif "group" in col:
         pages = next(g for g in groups if g["title"] == col["group"])["pages"]
+        pages = [p for p in pages if p.get("slug") != ""]       # the docs home has its own link in the menu
         show = [p for p in pages if p.get("slug") in col["pick"]] if "pick" in col else pages
         if "pick" in col:
             show.sort(key=lambda p: col["pick"].index(p["slug"]))
-        out["links"] = [{"label": p.get("short", p["title"]), "href": f'docs/{p["slug"]}/' if p["slug"] else "docs/"} for p in show]
+        out["links"] = [{"label": p.get("short", p["title"]), "href": f'docs/{p["slug"]}/'} for p in show]
         if len(show) < len(pages):
             out["links"].append({"label": f"All {len(pages)} pages", "href": "docs/#" + anchor(col["group"]), "more": 1})
     elif "packages" in col:
@@ -63,7 +65,7 @@ def main():
     groups = load_nav()["groups"]
     data, bad = [], []
     for m in menus():
-        m = {**m, "columns": [column(c, groups) for c in m["columns"]]}
+        m = {**m, "columns": [column(c, groups) for c in m.get("columns", [])]}
         data.append(m)
         links = [m] + [x for c in m["columns"] for x in c["links"]] + m.get("row", [])
         for x in links:

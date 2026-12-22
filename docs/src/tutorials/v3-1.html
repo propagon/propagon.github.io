@@ -1,0 +1,85 @@
+<p class="lead-s">Every scenario, every modality: traffic, camera, LiDAR and channels of the same moments, and a dataset for every scenario of every channel model.</p>
+<p>Runs on the CPU in about a minute; the images and the sequence file are written to the current folder.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 20 s on a 4-core CPU without a GPU, with Propagon 3.1.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v3.1 added</h2>
+<ul><li>New package <code>propagon.multimodal</code>: traffic, camera, depth, LiDAR and ray-traced channels of the same moments, in the same 3D scene.</li><li>Streets (<code>grid_streets</code>, <code>streets_from_osm</code>, <code>fetch_streets</code>): lanes, directions, speeds, sidewalks and crosswalks, generated or from OpenStreetMap; <code>StreetNetwork.to_sumo</code> writes them for SUMO.</li><li>Traffic (<code>simulate_traffic</code>): cars, vans, buses and trucks with the intelligent driver model (Treiber et al. 2000, Table I), pedestrians with the social force model (Helbing and Molnar 1995), signals and crosswalks. Against SUMO 1.29 (<code>tools/compare_sumo.py</code>, <code>docs/traffic-benchmark.json</code>): ten cars starting from a queue stay within 0.1 mm of SUMO's own IDM over 60 s. <code>read_sumo_fcd</code> reads SUMO floating-car data.</li><li>People have a radio material now: <code>"skin"</code>, the Cole-Cole model of dry skin (Gabriel et al. 1996), within 0.06 of the published permittivities at 28, 60 and 73 GHz. Clothing is not modelled.</li><li>Sensors: <code>CameraSensor</code> (RGB, depth, semantic and instance labels, 2D and 3D boxes) and <code>Lidar</code> (rings, range noise, fog, a sweep that moves with its vehicle), fixed or on a road user. LiDAR reflectivities are assumed values that you can replace.</li><li><code>record</code> plays the traffic and stores everything in one <code>Sequence</code> (<code>.pgq</code> file): paths with Doppler from any transmitter to any road user, what blocks each link, beam labels (<code>beam_powers</code>) and a PyTorch dataset. <code>city_sequence</code> does it in any scenario file or library city.</li><li><code>scenario_catalog</code> and <code>make_dataset</code>: one dataset for every scenario of every channel model; new scenario families join the catalog by themselves (97 scenarios). <code>docs/scenario-coverage.md</code> lists them.</li><li><code>pg.render</code> takes <code>object_colors</code> and <code>ground_colors</code>.</li><li>Example <code>examples/50_multimodal.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import multimodal as mm</code></pre>
+<h2 id="step-2">2. Streets and traffic</h2>
+<p>Cars, buses, trucks and people on the streets of a small city.</p>
+<pre><code class="language-python">scene = pg.city_grid(4, 4, seed=2, material="itu-brick")
+net = mm.grid_streets(4, 4)
+traffic = mm.simulate_traffic(net, vehicles=24, pedestrians=16, duration=3, dt=0.2, seed=1)
+print(net)
+print(traffic)
+print(f"closest two vehicles come: {min(traffic.min_clearance(i) for i in range(len(traffic))):.2f} m")</code></pre>
+<pre class="out">StreetNetwork(21 nodes, 24 streets, 2.28 km)
+Trajectories(16 times, 20 car, 3 van, 1 bus, 15 pedestrian, 1 child)
+closest two vehicles come: 1.45 m</pre>
+<h2 id="step-3">3. Sensors</h2>
+<p>A camera and a LiDAR on a roadside unit, a LiDAR on the roof of a car.</p>
+<pre><code class="language-python">rsu = (-9.3, -9.3, 6.0)
+car = next(n for i, (n, k) in enumerate(zip(traffic.names, traffic.kinds)) if k == "car" and traffic.present[:, i].all())
+camera = mm.CameraSensor("camera", rsu, yaw=45, pitch=18, fov_deg=65, width=640, height=360)
+lidars = [mm.Lidar("rsu lidar", rsu, fov_deg=(-60, 5)), mm.Lidar("car lidar", (-0.3, 0, 1.9), host=car, motion=True)]</code></pre>
+<h2 id="step-4">4. Record</h2>
+<p>At every moment the ray tracer, the camera and the LiDARs see the same scene.</p>
+<pre><code class="language-python">seq = mm.record(scene, traffic, transmitters={"rsu": rsu}, receivers="all", carriers=28e9, cameras=[camera], lidars=lidars, streets=net)
+print(seq)
+shot = seq.data("camera", 0)
+pg.save_png(shot["rgb"], "camera.png")
+pg.save_png(mm.colorize_labels(shot["labels"]), "labels.png")
+print("in the picture:", ", ".join(f"{b['name']} ({b['pixels']} px)" for b in shot["boxes"]))
+print("LiDAR returns per sweep:", [len(seq.data("car lidar", i)["range"]) for i in range(3)])</code></pre>
+<pre class="out">Sequence('sequence', 16 frames, 1 transmitters, 40 receivers, 28GHz, sensors: camera, rsu lidar, car lidar)
+in the picture: car 5 (1228 px), car 11 (93 px), car 17 (3341 px), car 19 (87 px), car 20 (55 px), car 28 (2 px), car 31 (26 px), car 35 (50 px), pedestrian 1 (44 px), pedestrian 2 (9 px), pedestrian 14 (18 px)
+LiDAR returns per sweep: [28025, 28024, 28024]</pre>
+<h2 id="step-5">5. Labels from the channels</h2>
+<p>Line of sight, what blocks it, and the best beam.</p>
+<pre><code class="language-python">t = seq.link_table("rsu")
+b = t["blocker"][t["present"]]
+print(f"links: {b.size}, line of sight {np.mean(b == -1):.0%}, behind a building {np.mean(b == -2):.0%}, behind a road user {np.mean(b &gt;= 0):.0%}")
+best = seq.beam_powers("rsu", n_beams=32, orientation=(45, 0, 0)).argmax(-1)
+print("best of 32 beams for the first users:", best[0, :8])</code></pre>
+<pre class="out">links: 640, line of sight 44%, behind a building 50%, behind a road user 6%
+best of 32 beams for the first users: [27 31 21 29  6 12  3 26]</pre>
+<h2 id="step-6">6. One file with everything, and a PyTorch dataset of (image, position, best beam)</h2>
+<pre><code class="language-python">path = seq.save("crossing")
+again = mm.load_sequence(path)
+print(path, "-&gt;", again)
+try:
+    data = again.to_torch("camera", "rsu", n_beams=32, orientation=(45, 0, 0))
+    print("training samples:", len(data), "| image", tuple(data[0][0].shape), "| best beam", int(data[0][2]))
+except ImportError:
+    print("pip install torch for the PyTorch dataset")</code></pre>
+<pre class="out">crossing.pgq -&gt; Sequence('sequence', 16 frames, 1 transmitters, 40 receivers, 28GHz, sensors: camera, rsu lidar, car lidar)
+training samples: 528 | image (3, 360, 640) | best beam 27</pre>
+<h2 id="step-7">7. A dataset for every scenario of every channel model</h2>
+<pre><code class="language-python">catalog = mm.scenario_catalog()
+print(f"\n{len(catalog)} scenarios, for example:")
+for id in ("38.901/UMa", "38.811/Urban", "37.885/V2X-Highway", "38.901-isac/UMi-human-monostatic", "tcsl/UMi"):
+    d = mm.make_dataset(id, n=50, seed=1)
+    print(f"  {id:34s} H {d['H'].shape}  {mm.catalog_entry(id).title}")</code></pre>
+<pre class="out">97 scenarios, for example:
+  38.901/UMa                         H (50, 32, 2, 32)  Urban macro
+  38.811/Urban                       H (50, 32, 2, 1)  LEO satellite to urban users
+  37.885/V2X-Highway                 H (50, 32, 2, 2)  Highway sidelink between vehicles
+  38.901-isac/UMi-human-monostatic   H (50, 32, 2, 2)  Sensing a human in UMi, monostatic TRP
+  tcsl/UMi                           H (50, 32, 2, 32)  Time clusters and spatial lobes, street</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}multimodal/">Camera, LiDAR and traffic</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#multimodal">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/50_multimodal.py"><code>examples/50_multimodal.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v3-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.multimodal.streets/#grid_streets"><code>mm.grid_streets</code></a> <a href="{{docs}}api/propagon.multimodal/"><code>mm</code></a> <a href="{{docs}}api/propagon.multimodal.traffic/#simulate_traffic"><code>mm.simulate_traffic</code></a> <a href="{{docs}}api/propagon.multimodal.sensors/#CameraSensor"><code>mm.CameraSensor</code></a> <a href="{{docs}}api/propagon.multimodal.sensors/#Lidar"><code>mm.Lidar</code></a> <a href="{{docs}}api/propagon.multimodal.sequence/#record"><code>mm.record</code></a> <a href="{{docs}}api/propagon.imaging/#save_png"><code>pg.save_png</code></a> <a href="{{docs}}api/propagon.multimodal.sensors/#colorize_labels"><code>mm.colorize_labels</code></a> <a href="{{docs}}api/propagon.multimodal.sequence/#load_sequence"><code>mm.load_sequence</code></a> <a href="{{docs}}api/propagon.multimodal.catalog/#scenario_catalog"><code>mm.scenario_catalog</code></a> <a href="{{docs}}api/propagon.multimodal.catalog/#make_dataset"><code>mm.make_dataset</code></a> <a href="{{docs}}api/propagon.multimodal.catalog/#catalog_entry"><code>mm.catalog_entry</code></a></p>

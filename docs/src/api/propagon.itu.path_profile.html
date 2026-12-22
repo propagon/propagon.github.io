@@ -1,0 +1,116 @@
+<p class="crumb-mod"><code>from propagon.itu import path_profile</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py">propagon/itu/path_profile.py</a></p>
+<p>Terrain path profiles and the ITU-R delta-Bullington diffraction model.</p>
+<p>Written from the text of Recommendations ITU-R P.526-16 (Sec. 4.5), P.1812-8 (Annex 1, Sec. 4.3 and Attachment 1) and P.452-18 (Annex 1, Sec. 4.2 and Attachment 2). The equation numbers in the comments are those of P.1812-8.</p>
+<p>Distances are in km and heights in m, as in the Recommendations; carrier frequencies in the public functions are in Hz, as everywhere in Propagon.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PathProfile"><code>PathProfile</code></a></td><td>class · Terrain profile between two terminals.</td></tr>
+<tr><td><a href="#great_circle"><code>great_circle</code></a></td><td>Great-circle distance [km] between two points [deg] on the mean Earth.</td></tr>
+<tr><td><a href="#effective_earth_radius"><code>effective_earth_radius</code></a></td><td>Median effective Earth radius [km] for a refractivity lapse rate delta_n [N-units/km], eqs. (6)-(7a).</td></tr>
+<tr><td><a href="#knife_edge"><code>knife_edge</code></a></td><td>Single knife-edge loss J(nu) [dB], eq. (12); 0 for nu &lt;= -0.78.</td></tr>
+<tr><td><a href="#inverse_ccdf"><code>inverse_ccdf</code></a></td><td>Inverse complementary cumulative normal distribution, the approximation of Attachment 2, eqs. (94)-(95).</td></tr>
+<tr><td><a href="#spherical_earth_loss"><code>spherical_earth_loss</code></a></td><td>Diffraction loss [dB] over a smooth spherical Earth of effective radius ap [km], Sec. 4.3.2 (P.526-16 Sec. 3.2). omega is the sea fraction of the path, pol "V" or "H".</td></tr>
+<tr><td><a href="#delta_bullington"><code>delta_bullington</code></a></td><td>Complete delta-Bullington diffraction loss [dB], Sec. 4.3.4, eq. (39).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PathProfile" class="api-h"><span class="k">class</span>PathProfile</h2>
+<div class="api-sig"><b>PathProfile</b>(
+    d: np.ndarray,
+    h: np.ndarray,
+    clutter: object = 0.0,
+    zone: object = 'inland',
+    surface: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L31">source</a></p>
+<p>Terrain profile between two terminals.</p>
+<p><code>d</code> [km] distance from the transmitter (first 0, last the receiver), <code>h</code> [m] terrain height above sea level, <code>clutter</code> representative clutter heights [m] (number, array, or names of <code>CLUTTER_HEIGHTS</code>), <code>zone</code> radio-climatic zone of each point: <code>"inland"</code> (A2), <code>"coastal"</code> (A1) or <code>"sea"</code> (B). Clutter at the two ends is ignored, as the Recommendations ask.</p>
+<p><code>surface</code> may give measured surface heights instead of clutter (P.1812-8 Sec. 3.2.2).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PathProfile.flat"><span class="k">classmethod</span>flat</h3>
+<div class="api-sig"><b>flat</b>(distance_km: float, n: int = 101, height: float = 0.0, **kw)</div>
+<p>Flat (smooth Earth) profile of <code>n</code> points.</p>
+<h3 class="api-m" id="PathProfile.from_terrain"><span class="k">classmethod</span>from_terrain</h3>
+<div class="api-sig"><b>from_terrain</b>(terrain, a, b, n: int = 200, **kw)</div>
+<p>Profile between two points (x, y) [m] of a <a href="{{docs}}api/propagon.terrain/#Terrain"><code>propagon.terrain.Terrain</code></a>.</p>
+<h3 class="api-m" id="PathProfile.g"><span class="k">property</span>g</h3>
+<p>Surface heights [m]: terrain plus clutter, bare at both ends.</p>
+<h3 class="api-m" id="PathProfile.bare_near_ends">bare_near_ends</h3>
+<div class="api-sig"><b>bare_near_ends</b>(distance_m: float = 50.0) -&gt; 'PathProfile'</div>
+<p>Copy without clutter closer than <code>distance_m</code> to either terminal, as P.452-18 (Sec. 3, step 4) asks.</p>
+<h3 class="api-m" id="PathProfile.length"><span class="k">property</span>length</h3>
+
+<h3 class="api-m" id="PathProfile.longest">longest</h3>
+<div class="api-sig"><b>longest</b>(zones) -&gt; float</div>
+<p>Longest continuous section [km] lying in the given zone codes.</p>
+<h3 class="api-m" id="PathProfile.dtm"><span class="k">property</span>dtm</h3>
+<p>Longest continuous land section [km].</p>
+<h3 class="api-m" id="PathProfile.dlm"><span class="k">property</span>dlm</h3>
+<p>Longest continuous inland section [km].</p>
+<h3 class="api-m" id="PathProfile.omega"><span class="k">property</span>omega</h3>
+<p>Fraction of the path over sea.</p>
+<h3 class="api-m" id="PathProfile.coast_distance">coast_distance</h3>
+<div class="api-sig"><b>coast_distance</b>()</div>
+<p>Distances [km] of the two terminals from the coast along the path (a large value when there is no sea on the path).</p>
+<h3 class="api-m" id="PathProfile.analyse">analyse</h3>
+<div class="api-sig"><b>analyse</b>(h_tx: float, h_rx: float, f_ghz: float, ae: float) -&gt; dict</div>
+<p>Path parameters of Attachment 1 (Table 7) for effective Earth radius <code>ae</code> [km] and antenna heights <code>h_tx</code> / <code>h_rx</code> [m] above ground.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="great_circle" class="api-h"><span class="k">def</span>great_circle</h2>
+<div class="api-sig"><b>great_circle</b>(lat1, lon1, lat2, lon2) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L191">source</a></p>
+<p>Great-circle distance [km] between two points [deg] on the mean Earth.</p>
+</div>
+<div class="api-obj">
+<h2 id="effective_earth_radius" class="api-h"><span class="k">def</span>effective_earth_radius</h2>
+<div class="api-sig"><b>effective_earth_radius</b>(delta_n: float = 45.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L198">source</a></p>
+<p>Median effective Earth radius [km] for a refractivity lapse rate <code>delta_n</code> [N-units/km], eqs. (6)-(7a).</p>
+</div>
+<div class="api-obj">
+<h2 id="knife_edge" class="api-h"><span class="k">def</span>knife_edge</h2>
+<div class="api-sig"><b>knife_edge</b>(nu)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L204">source</a></p>
+<p>Single knife-edge loss J(nu) [dB], eq. (12); 0 for nu &lt;= -0.78.</p>
+</div>
+<div class="api-obj">
+<h2 id="inverse_ccdf" class="api-h"><span class="k">def</span>inverse_ccdf</h2>
+<div class="api-sig"><b>inverse_ccdf</b>(x: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L211">source</a></p>
+<p>Inverse complementary cumulative normal distribution, the approximation of Attachment 2, eqs. (94)-(95).</p>
+</div>
+<div class="api-obj">
+<h2 id="spherical_earth_loss" class="api-h"><span class="k">def</span>spherical_earth_loss</h2>
+<div class="api-sig"><b>spherical_earth_loss</b>(
+    d_km: float,
+    h_tx: float,
+    h_rx: float,
+    f_ghz: float,
+    ap: float,
+    omega: float = 0.0,
+    pol: str = 'V'
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L263">source</a></p>
+<p>Diffraction loss [dB] over a smooth spherical Earth of effective radius <code>ap</code> [km], Sec. 4.3.2 (P.526-16 Sec. 3.2). <code>omega</code> is the sea fraction of the path, <code>pol</code> <code>"V"</code> or <code>"H"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="delta_bullington" class="api-h"><span class="k">def</span>delta_bullington</h2>
+<div class="api-sig"><b>delta_bullington</b>(
+    profile: PathProfile,
+    h_tx: float,
+    h_rx: float,
+    f_ghz: float,
+    ap: float,
+    info: dict | None = None,
+    pol: str = 'V'
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/path_profile.py#L287">source</a></p>
+<p>Complete delta-Bullington diffraction loss [dB], Sec. 4.3.4, eq. (39).</p>
+<p>Returns <code>total</code>, <code>actual</code> (Bullington loss of the real profile), <code>smooth</code> (of the smooth profile) and <code>spherical</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CLUTTER_HEIGHTS"><td><code>CLUTTER_HEIGHTS</code></td><td><code>{'water': 0.0, 'open': 0.0, 'suburban': 10.0, 'urban': 15.0, 'forest': 15.0, 'dense-urb...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (6e9223e) by <code>tools/build_api.py</code>.</p>

@@ -29,12 +29,15 @@ from pathlib import Path
 import numpy as np
 
 from ..geometry import SPEED_OF_LIGHT
-from ..raytrace import INTER_DIFFRACTION, INTER_REFLECTION, INTER_SCATTERING
+from ..raytrace import GROUND, INTER_DIFFRACTION, INTER_REFLECTION, INTER_SCATTERING, RayTracer
 from .base import (INTER_TRANSMISSION, build_paths, carrier_phase_sign, make_scenario, need, path_length,
                    single_polarization, split_transmissions, unit_from_zenith_azimuth, warn, zenith_azimuth)
 
 FORMAT = "propagon-matlab-rays-1"
 _CODES = {0: 0, 1: INTER_REFLECTION, 2: INTER_DIFFRACTION, 3: INTER_SCATTERING, 9: INTER_TRANSMISSION}
+# names MATLAB's raypl and comm.RayTracingChannel know; soils become loam
+_MATERIALS = ("concrete", "brick", "wood", "glass", "metal", "plasterboard", "ceiling-board", "chipboard", "floorboard",
+              "marble", "plywood", "loam")
 
 
 def matlab_tools(folder) -> list:
@@ -140,12 +143,33 @@ def load_matlab(source, scene=None, name: str = "matlab", origin=None, phase: st
     return make_scenario(name, scene, links, {tx_set: tx}, {rx_set: rx}, "MATLAB ray tracing", report, meta=meta)
 
 
+def _material_codes(scene, faces):
+    """1-based index into :data:`_MATERIALS` of reflecting faces (ids of the ray
+    tracer); concrete where the surface or a match is unknown."""
+    codes = np.ones(faces.shape)
+    if scene is None or not faces.size:
+        return codes
+
+    def code(material):
+        n = material.name.removeprefix("itu-")
+        return 1 + _MATERIALS.index("loam" if n.endswith("-ground") else n if n in _MATERIALS else "concrete")
+    of_face = RayTracer(scene).faces.material
+    table = np.array([code(m) for m in scene.materials] or [1])
+    walls = (faces >= 0) & (faces < len(of_face))
+    codes[walls] = table[np.asarray(of_face, int)[faces[walls]]]
+    codes[faces == GROUND] = code(scene.ground_material)
+    return codes
+
+
 def save_matlab(scenario, filename, fc: float | None = None, tx_set: str | None = None, rx_set: str | None = None):
     """Write one link of a scenario to a MAT-file that ``propagon_import_rays.m``
     turns into ``comm.Ray`` objects (and :func:`load_matlab` reads back).
 
     Path loss and phase shift are those of the vertical to vertical gain, in
     MATLAB's convention; the variable ``field`` holds the whole 2x2 matrices.
+    Reflections carry the name of MATLAB's material closest to the surface
+    (``"concrete"`` if there is none), because ``comm.RayTracingChannel``
+    computes the loss of reflections again from it.
     Paths without vertical gain are left out. ``comm.Ray`` cannot hold walls a
     path passes through (their loss is kept) or scattering points (such paths
     become delay and angles)."""
@@ -155,13 +179,14 @@ def save_matlab(scenario, filename, fc: float | None = None, tx_set: str | None 
         raise ValueError(f"{len(links)} stored links match: give tx_set, rx_set and fc")
     l = links[0]
     plist = [scenario.paths(l["tx_set"], l["rx_set"], l["fc"], j) for j in range(len(scenario.device_set(l["tx_set"])))]
-    parts = {k: [] for k in ("t", "r", "a", "delay", "dod", "doa", "points", "codes")}
+    parts = {k: [] for k in ("t", "r", "a", "delay", "dod", "doa", "points", "codes", "faces")}
     D = max(p.points.shape[2] for p in plist)
     for t, p in enumerate(plist):
         r, s = np.nonzero(p.valid & (np.abs(p.a[..., 0, 0]) > 0))
         pad = D - p.points.shape[2]
         for k, v in dict(t=np.full(len(r), t), r=r, a=p.a[r, s], delay=p.delay[r, s], dod=p.dod[r, s], doa=p.doa[r, s],
                          points=np.pad(p.points[r, s], ((0, 0), (0, pad), (0, 0)), constant_values=np.nan),
+                         faces=np.pad(p.faces[r, s], ((0, 0), (0, D - p.faces.shape[2])), constant_values=-1),
                          codes=np.pad(p.interactions[r, s], ((0, 0), (0, pad)))).items():
             parts[k].append(v)
     q = {k: np.concatenate(v) for k, v in parts.items()}
@@ -178,6 +203,7 @@ def save_matlab(scenario, filename, fc: float | None = None, tx_set: str | None 
                phase_shift=np.mod(-np.angle(total), 2 * np.pi)[None], delay=q["delay"][None], aod=az_el(q["dod"]),
                aoa=az_el(q["doa"]), path_tx=q["t"][None] + 1.0, path_rx=q["r"][None] + 1.0,
                types=q["codes"].T.astype(float), points=np.moveaxis(q["points"], (0, 1, 2), (2, 1, 0)),
-               field=np.moveaxis(q["a"], 0, 2))
+               materials=_material_codes(scenario.scene(), np.where(q["codes"] == INTER_REFLECTION, q["faces"], -1)).T,
+               material_names=np.array(_MATERIALS, object)[:, None], field=np.moveaxis(q["a"], 0, 2))
     need("scipy.io").savemat(os.fspath(filename), out, do_compression=True)
     return Path(filename)

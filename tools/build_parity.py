@@ -51,6 +51,14 @@ MILESTONES = [
      "WINNER II A1 to D1, ITU-R M.2135, mmMAGIC with its sub-path method and building loss, the measured Berlin "
      "and Dresden cells, device-to-device links, four satellite environments and ITU-R P.681 land-mobile fading",
      '<a href="demos/#families" style="text-decoration:underline">Scenario families demo</a>'),
+    ("2.17", "Builders and spatial consistency", "done",
+     "Editable builders with staged parameters, clusters at chosen places, combined scenarios, consistency at both ends, "
+     "one-by-one cluster transitions, streaming of long tracks, K-factor along the track, delays per antenna pair, street statistics",
+     '<a href="demos/#builders" style="text-decoration:underline">Builder demo</a>'),
+    ("2.19", "Plots, MATLAB files and the last tools", "done",
+     "Channels in MATLAB files with partial loading, plots of antennas, layouts, scenes, scatterers and orbits, a beam explorer, "
+     "several carriers in one simulation, building-loss options, antennas inside KML files, a probe antenna, the fast-fading calibration",
+     '<a href="demos/#replay" style="text-decoration:underline">Drive and beam demo</a>'),
 ]
 LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}
 ST = {"present": ("done", "Present"), "partial": ("wip", "Partial"), "missing": ("plan", "Missing")}
@@ -70,9 +78,9 @@ def progress_block(d):
         f"<td>{html.escape(what)}</td><td>{link or '<a href=\"parity/\" style=\"text-decoration:underline\">Checklist</a>'}</td></tr>"
         for v, ti, st, what, link in MILESTONES)
     return f"""<details class="ver" open>
-      <summary><span class="vt">QuaDRiGa parity · versions 1.3 to 1.9</span><span class="pill {'done' if done == len(MILESTONES) else 'wip'}">{'Done · v1.9.0' if done == len(MILESTONES) else 'In progress'}</span><span class="vn">{done} of {len(MILESTONES)} releases · {t['score']:.0f} % parity</span></summary>
+      <summary><span class="vt">QuaDRiGa parity · versions 1.3 to 2.19</span><span class="pill {'done' if done == len(MILESTONES) else 'wip'}">{'Done · v2.19.0' if done == len(MILESTONES) else 'In progress'}</span><span class="vn">{done} of {len(MILESTONES)} releases · {t['score']:.0f} % parity</span></summary>
       <div class="bar" role="img" aria-label="{t['score']:.0f} percent of {d['reference']} features"><i style="width:{t['score']}%"></i></div>
-      <p style="color:var(--mute);margin-top:14px">Releases 1.3 to 1.9 matched {d['reference']} feature by feature as far as public sources allow: {t['present']} of {t['total']} features are present, {t['partial']} partial and {t['missing']} missing (partial counts half). What is missing is mostly scenario parameter sets whose sources could not be obtained, and MATLAB-specific tools. Every item is on the <a href="parity/" style="text-decoration:underline">parity checklist</a>. Propagon is written from the 3GPP specifications and the published papers; it contains no QuaDRiGa code.</p>
+      <p style="color:var(--mute);margin-top:14px">Releases 1.3 to 1.9 and 2.16 to 2.19 matched {d['reference']} feature by feature as far as public sources allow: {t['present']} of {t['total']} features are present, {t['partial']} partial and {t['missing']} missing (partial counts half). The partial items have no public source: five scenario sets, each covered by the closest published model, the mesh format of a closed ray-tracing engine, and one undocumented parameter. Every item is on the <a href="parity/" style="text-decoration:underline">parity checklist</a>. Propagon is written from the 3GPP specifications and the published papers; it contains no QuaDRiGa code.</p>
       <div class="status" style="overflow-x:auto;margin-top:24px"><table>
       <thead><tr><th>Release</th><th>Status</th><th>What it covers</th><th>Try it</th></tr></thead>
       <tbody>

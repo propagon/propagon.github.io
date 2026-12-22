@@ -24,7 +24,7 @@
   <a class="logo" href="../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -36,20 +36,24 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Generative models</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.16.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v3.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Getting started</span><i>5</i></summary>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>6</i></summary>
 <a href="../">Overview</a>
 <a href="../install/">Installation</a>
 <a href="../quickstart/">Quick start</a>
+<a href="../phone-app/">Phone app</a>
 <a href="../concepts/">Concepts</a>
 <a href="../quadriga/">For QuaDRiGa users</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>15</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
 <a href="../scenarios/">Scenarios</a>
 <a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
 <a href="../indoor-factory/">Indoor factory</a>
 <a href="../release-19/">Release 19 and FR3</a>
 <a href="../parameter-tables/">Parameter tables</a>
@@ -91,10 +95,14 @@
 <a href="../measurement-calibration/">Measurement calibration</a>
 <a href="../statistical-model/">Statistical model</a>
 </details>
-<details class="dgroup dfold" open><summary><span>AI, tools and performance</span><i>6</i></summary>
+<details class="dgroup dfold" open><summary><span>AI, tools and performance</span><i>10</i></summary>
 <a href="../ai-datasets/">AI/ML datasets</a>
 <a href="../differentiable-channel/">Differentiable channel</a>
 <a href="../generative-models/" aria-current="page">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../benchmarks/">Benchmarks</a>
+<a href="../learned-calibration/">Learned calibration</a>
+<a href="../model-hub/">Model hub</a>
 <a href="../cli/">Setup files and ns-3</a>
 <a href="../gpu/">GPU backends</a>
 <a href="../link-level-models/">Link-level models</a>
@@ -116,14 +124,14 @@ m = ai.ConditionalDiffusion(x_dim=2, c_dim=1)    # your own model, e.g. on measu
 m.fit(X, C); m.sample(C_new); m.save("model.json")</code></pre>
       <ul>
         <li><strong>Network statistics.</strong> <code>statistics_model</code> generates the serving-link coupling loss, geometry and the five delay and angle spreads of a TR 38.901 Sec. 7.8 calibration drop for UMa, UMi or InH at any carrier from 2 to 100 GHz. It was trained on 2000 links at each of 12 carriers, without 6, 30 and 70 GHz.</li>
-        <li><strong>Tested on unseen carriers.</strong> At 6, 30 and 70 GHz the two-sample Kolmogorov-Smirnov distance to a fresh generator run is 0.02 to 0.09 (0.14 for the InH zenith departure spread at 6 GHz). Its percentiles are as close to the 3GPP calibration curves as the generator's own, to within about 1.3 dB, 1.7 ns or 3 deg. It inherits the generator's known differences from those curves.</li>
+        <li><strong>Tested on unseen carriers.</strong> At 6, 30 and 70 GHz the two-sample Kolmogorov-Smirnov distance to a fresh generator run is 0.02 to 0.09 (0.14 for the InH zenith departure spread at 6 GHz). Its percentiles are at most 1.2 dB, 1.7 ns or 2.9 deg further from the 3GPP calibration curves than the generator's own. For coupling loss the median distance is 1.2 dB, against 0.7 dB for the generator. It inherits the generator's known differences from those curves.</li>
         <li><strong>Link statistics.</strong> <code>link_model</code> generates the path loss with shadowing (plus building entry loss indoors) and the five spreads of one link, given scenario, carrier, 2-D distance, user height and LOS / NLOS / O2I state. Per scenario and state, the KS distance to the generator is 0.02 to 0.10 at 30 GHz.</li>
         <li><strong>Your own data.</strong> <code>ConditionalDiffusion.fit</code> takes any arrays, for example statistics from a measurement campaign with whatever the campaign recorded as the condition. <code>tools/train_generative.py</code> in the simulator repository rebuilds the bundled models in about five minutes.</li>
       </ul>
       <p>See the <a href="../../demos/#genchan">generative models demo</a> and example 29.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/generative-models.html">Edit this page on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../differentiable-channel/"><span>Previous</span>Differentiable channel</a><a class="next" href="../cli/"><span>Next</span>Setup files and ns-3</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../differentiable-channel/"><span>Previous</span>Differentiable channel</a><a class="next" href="../neural-radio-maps/"><span>Next</span>Neural radio maps</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"></nav>
 </div>

@@ -61,7 +61,7 @@ def _merge_los(d):
     delay, if there is one: the toolbox splits the first cluster by its K-factor."""
     if not len(d["delay"]):
         raise ValueError("the link has no paths")
-    order = np.lexsort((d["delay"], ~d["los"]))
+    order = np.argsort(~d["los"], kind="stable")         # otherwise the order of the source, as in TR 38.901
     d = {k: v[order] if isinstance(v, np.ndarray) and len(v) == len(order) else v for k, v in d.items()}
     if "xpr" in d:
         d["xpr"] = tuple(x[order] for x in d["xpr"])

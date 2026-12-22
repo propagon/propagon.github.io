@@ -24,7 +24,7 @@
   <a class="logo" href="../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -36,20 +36,24 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Other ray tracers</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.16.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v3.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Getting started</span><i>5</i></summary>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>6</i></summary>
 <a href="../">Overview</a>
 <a href="../install/">Installation</a>
 <a href="../quickstart/">Quick start</a>
+<a href="../phone-app/">Phone app</a>
 <a href="../concepts/">Concepts</a>
 <a href="../quadriga/">For QuaDRiGa users</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>15</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
 <a href="../scenarios/">Scenarios</a>
 <a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
 <a href="../indoor-factory/">Indoor factory</a>
 <a href="../release-19/">Release 19 and FR3</a>
 <a href="../parameter-tables/">Parameter tables</a>
@@ -91,10 +95,14 @@
 <a href="../measurement-calibration/">Measurement calibration</a>
 <a href="../statistical-model/">Statistical model</a>
 </details>
-<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>6</i></summary>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
 <a href="../ai-datasets/">AI/ML datasets</a>
 <a href="../differentiable-channel/">Differentiable channel</a>
 <a href="../generative-models/">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../benchmarks/">Benchmarks</a>
+<a href="../learned-calibration/">Learned calibration</a>
+<a href="../model-hub/">Model hub</a>
 <a href="../cli/">Setup files and ns-3</a>
 <a href="../gpu/">GPU backends</a>
 <a href="../link-level-models/">Link-level models</a>
@@ -158,7 +166,8 @@ sc = interop.load_matlab("rays.mat", scene="scene.glb")
 interop.save_matlab(sc, "from_propagon.mat")</code></pre>
 <ul>
   <li>Cartesian and geographic sites both work. Geographic rays are moved to local east, north and up; choose the origin with <code>origin=(lat, lon, height)</code>.</li>
-  <li>MATLAB's isotropic antennas are unpolarized by default. Pass the wall material as the fifth argument of <code>propagon_export_rays</code> to store vertical to vertical gains, which is what Propagon traces.</li>
+  <li>MATLAB's isotropic antennas are unpolarized by default. For rays without diffraction, pass the wall material as the fifth argument of <code>propagon_export_rays</code> to store vertical to vertical gains, which is what Propagon traces.</li>
+  <li>To send a signal through these rays with <code>comm.RayTracingChannel</code>, give both sites vertically polarized antennas. MATLAB then has Propagon's gain on every ray. With its unpolarized "isotropic" antennas, reflections differ by several dB. The frequency axis of that object's response is mirrored compared with Propagon, because MATLAB's phases run the other way.</li>
   <li>MATLAB rays cannot hold scattering points or walls a path passes through. Those paths keep their delay, angles and gain.</li>
 </ul>
 <h2>Check an import</h2>
@@ -176,12 +185,15 @@ interop.compare_paths(paths_a, paths_b)           # any two sets of paths</code>
 <tr><td>Sionna RT 2.2.1, both scenes, edge diffraction added</td><td>2,839 of 2,840</td><td>3.5 to 3.6 dB (median)</td></tr>
 <tr><td>Wireless InSite files written by Propagon</td><td>1,815 of 1,815</td><td>0.0001 dB</td></tr>
 <tr><td>AODT tables written by Propagon</td><td>1,815 of 1,815</td><td>0.00001 dB</td></tr>
+<tr><td>MATLAB R2026b, SBR method, line of sight and reflections</td><td>95 of 96</td><td>below 0.000001 dB</td></tr>
+<tr><td>Propagon's paths as <code>comm.Ray</code> objects, loss computed again by MATLAB</td><td>96 of 96</td><td>0.0001 dB</td></tr>
 <tr><td>MATLAB files written by Propagon</td><td>1,815 of 1,815</td><td>0.000001 dB</td></tr>
 </tbody></table>
 <ul>
   <li><strong>Diffraction.</strong> Both tools find the same diffracted paths, but use different formulas for lossy edges. Users whose signal arrives only around corners can differ by several dB in total gain (up to 5.9 dB in this city).</li>
   <li><strong>Paths through walls.</strong> With the same depth setting Propagon finds more of them, because Sionna counts each wall as an interaction and Propagon does not.</li>
-  <li><strong>Not tested with the tools themselves.</strong> We had no licence for Wireless InSite or MATLAB and no AODT installation. Those converters follow the documented formats. The InSite path reader also read one result file made by InSite, and the MATLAB functions ran in GNU Octave with a stand-in for <code>comm.Ray</code>. If a file of yours does not load, please <a href="https://github.com/propagon/propagon/issues">open an issue</a>.</li>
+  <li><strong>MATLAB.</strong> Its image method returned 58 of the paths and none with a ground reflection, so use the SBR method. Diffracted paths were compared by position and delay only: 231 of 247 are the same.</li>
+  <li><strong>Not tested with the tools themselves.</strong> We had no licence for Wireless InSite and no AODT installation. Those converters follow the documented formats. The InSite path reader also read one result file made by InSite. If a file of yours does not load, please <a href="https://github.com/propagon/propagon/issues">open an issue</a>.</li>
 </ul>
 <p>Try it: <a href="../../demos/#interop">import and check demo</a>. Example <code>examples/60_interop.py</code> writes and reads all four formats. The Sionna comparison is <code>tools/compare_interop.py</code>, with results in <code>docs/interop-benchmark.json</code>.</p>
 <p style="font-size:14px;color:var(--mute)">Sionna and Omniverse are NVIDIA products, Wireless InSite is a Remcom product and MATLAB is a MathWorks product. Propagon is independent of these companies and not endorsed by them, and contains none of their code.</p>

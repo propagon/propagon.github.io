@@ -91,7 +91,8 @@ class HybridModel:
     def _params(self, los: bool, fc: float, d2d: float, h_ut: float, h_bs: float):
         state = "O2I" if self.o2i else ("LOS" if los else "NLOS")
         try:
-            return state, self.scenario.params(state, min(fc / 1e9, 100.0), d2d, h_ut, h_bs)
+            return state, self.scenario.link_params(state, min(fc / 1e9, 100.0), d2d, h_ut, h_bs,
+                                                    outdoor_los=bool(los))
         except (KeyError, ValueError):
             state = "LOS" if los else "NLOS"
             return state, self.scenario.params(state, min(fc / 1e9, 100.0), d2d, h_ut, h_bs)

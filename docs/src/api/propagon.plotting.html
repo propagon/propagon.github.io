@@ -1,0 +1,128 @@
+<p class="crumb-mod"><code>from propagon import plotting</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py">propagon/plotting.py</a></p>
+<p>Plots of antennas, tracks, layouts, scenes, scatterers, random fields and orbits.</p>
+<p>Every function draws into a Matplotlib axes (<code>ax</code>; a new figure when omitted) and returns it, so plots can be combined, styled and saved with the usual Matplotlib calls:</p>
+<pre><code class="language-python">ax = propagon.plotting.plot_layout(layout)
+ax.figure.savefig("layout.png")</code></pre>
+<p>Matplotlib is an optional dependency (<code>pip install "propagon[plot]"</code>) and is imported only when a plot is made. <a href="#mrt_pattern"><code>mrt_pattern</code></a> needs only NumPy; <a href="#beam_explorer"><code>beam_explorer</code></a> steers its beam to the mouse pointer in an interactive window.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#mrt_pattern"><code>mrt_pattern</code></a></td><td>Power radiated by array when maximum-ratio transmission points it at azimuth, elevation (degrees, local coordinates of the array).</td></tr>
+<tr><td><a href="#beam_explorer"><code>beam_explorer</code></a></td><td>Beam of array steered to the mouse pointer (maximum-ratio transmission).</td></tr>
+<tr><td><a href="#plot_pattern"><code>plot_pattern</code></a></td><td>Directive gain of one element of array in dBi.</td></tr>
+<tr><td><a href="#plot_track"><code>plot_track</code></a></td><td>Top view of a track with its start and the starts of its segments. orientation_every draws the heading at every n-th snapshot.</td></tr>
+<tr><td><a href="#plot_layout"><code>plot_layout</code></a></td><td>Top view of a Layout: transmitters with their boresight, receivers with their tracks and, with links, a line for every paired link.</td></tr>
+<tr><td><a href="#plot_scene"><code>plot_scene</code></a></td><td>3-D view of a Scene (or any mesh made into one), coloured by material.</td></tr>
+<tr><td><a href="#plot_clusters"><code>plot_clusters</code></a></td><td>Scatterer positions of a channel in 3-D: the last bounce of every path, seen from the receiver, and the first bounce, seen from the transmitter.</td></tr>
+<tr><td><a href="#plot_map"><code>plot_map</code></a></td><td>Image of values (len(y), len(x)): power maps, large-scale parameter maps (lsp_map) or random fields. layout adds its transmitters.</td></tr>
+<tr><td><a href="#plot_acf"><code>plot_acf</code></a></td><td>Autocorrelation of an SoS field over the distance in x and y.</td></tr>
+<tr><td><a href="#plot_earth"><code>plot_earth</code></a></td><td>The Earth as a sphere with its graticule, in Earth-fixed coordinates in 1000 km.</td></tr>
+<tr><td><a href="#plot_orbit"><code>plot_orbit</code></a></td><td>Satellite orbits around the Earth and the positions at the first time.</td></tr>
+<tr><td><a href="#plot_ground_track"><code>plot_ground_track</code></a></td><td>Sub-satellite points over longitude and latitude; ue marks a user (lat, lon).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="mrt_pattern" class="api-h"><span class="k">def</span>mrt_pattern</h2>
+<div class="api-sig"><b>mrt_pattern</b>(
+    array,
+    azimuth: float,
+    elevation: float,
+    az=None,
+    el=None,
+    fc: float | None = None,
+    jones=(1.0, 0.0)
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L68">source</a></p>
+<p>Power radiated by <code>array</code> when maximum-ratio transmission points it at <code>azimuth</code>, <code>elevation</code> (degrees, local coordinates of the array).</p>
+<p><code>jones</code> is the (vertical, horizontal) polarization of the probe at the target. Returns the linear directive gain on the grid <code>el</code> x <code>az</code> in degrees (default: 2 degrees), with unit transmit power shared by the elements.</p>
+</div>
+<div class="api-obj">
+<h2 id="beam_explorer" class="api-h"><span class="k">def</span>beam_explorer</h2>
+<div class="api-sig"><b>beam_explorer</b>(
+    array,
+    fc: float | None = None,
+    jones=(1.0, 0.0),
+    start=(0.0, 0.0),
+    res_deg: float = 2.0,
+    ax=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L89">source</a></p>
+<p>Beam of <code>array</code> steered to the mouse pointer (maximum-ratio transmission).</p>
+<p>The image shows the radiated power relative to its maximum; the circle marks the target. A click freezes the beam and another click releases it. Without an interactive window the beam stays at <code>start</code>. <code>ax.steer(azimuth, elevation)</code> moves it from code.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_pattern" class="api-h"><span class="k">def</span>plot_pattern</h2>
+<div class="api-sig"><b>plot_pattern</b>(
+    array,
+    element: int = 0,
+    kind: str = '3d',
+    dynamic_range_db: float = 30.0,
+    fc: float | None = None,
+    res_deg: float = 3.0,
+    ax=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L127">source</a></p>
+<p>Directive gain of one element of <code>array</code> in dBi.</p>
+<p><code>kind="3d"</code> draws the gain as distance from the centre, <code>"map"</code> as an azimuth-elevation image and <code>"cuts"</code> as the two principal cuts through the direction of the maximum.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_track" class="api-h"><span class="k">def</span>plot_track</h2>
+<div class="api-sig"><b>plot_track</b>(track, ax=None, color=BLUE, label=None, orientation_every: int | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L176">source</a></p>
+<p>Top view of a track with its start and the starts of its segments. <code>orientation_every</code> draws the heading at every n-th snapshot.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_layout" class="api-h"><span class="k">def</span>plot_layout</h2>
+<div class="api-sig"><b>plot_layout</b>(
+    layout,
+    names: bool = True,
+    links: bool = False,
+    sector_length: float | None = None,
+    ax=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L197">source</a></p>
+<p>Top view of a <a href="{{docs}}api/propagon.network/#Layout"><code>Layout</code></a>: transmitters with their boresight, receivers with their tracks and, with <code>links</code>, a line for every paired link.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_scene" class="api-h"><span class="k">def</span>plot_scene</h2>
+<div class="api-sig"><b>plot_scene</b>(scene, ax=None, alpha: float = 0.9, max_triangles: int = 50000)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L236">source</a></p>
+<p>3-D view of a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> (or any mesh made into one), coloured by material.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_clusters" class="api-h"><span class="k">def</span>plot_clusters</h2>
+<div class="api-sig"><b>plot_clusters</b>(channel, cluster: int | None = None, ax=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L263">source</a></p>
+<p>Scatterer positions of a channel in 3-D: the last bounce of every path, seen from the receiver, and the first bounce, seen from the transmitter.</p>
+<p>By default one mean position per cluster; <code>cluster</code> shows the single rays of one cluster.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_map" class="api-h"><span class="k">def</span>plot_map</h2>
+<div class="api-sig"><b>plot_map</b>(x, y, values, label: str = '', ax=None, vmin=None, vmax=None, layout=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L299">source</a></p>
+<p>Image of <code>values</code> <code>(len(y), len(x))</code>: power maps, large-scale parameter maps (<a href="{{docs}}api/propagon.builder/#lsp_map"><code>lsp_map</code></a>) or random fields. <code>layout</code> adds its transmitters.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_acf" class="api-h"><span class="k">def</span>plot_acf</h2>
+<div class="api-sig"><b>plot_acf</b>(field, extent: float | None = None, ax=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L313">source</a></p>
+<p>Autocorrelation of an <a href="{{docs}}api/propagon.sos/#SoS"><code>SoS</code></a> field over the distance in x and y.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_earth" class="api-h"><span class="k">def</span>plot_earth</h2>
+<div class="api-sig"><b>plot_earth</b>(ax=None, step_deg: float = 15.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L325">source</a></p>
+<p>The Earth as a sphere with its graticule, in Earth-fixed coordinates in 1000 km.</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_orbit" class="api-h"><span class="k">def</span>plot_orbit</h2>
+<div class="api-sig"><b>plot_orbit</b>(constellation, times=None, frame: str = 'inertial', ax=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L338">source</a></p>
+<p>Satellite orbits around the Earth and the positions at the first time.</p>
+<p><code>times</code> in seconds (default: one period of the slowest satellite). <code>frame</code> is <code>"inertial"</code> or <code>"earth"</code> (rotating with the Earth).</p>
+</div>
+<div class="api-obj">
+<h2 id="plot_ground_track" class="api-h"><span class="k">def</span>plot_ground_track</h2>
+<div class="api-sig"><b>plot_ground_track</b>(constellation, times, ue=None, ax=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/plotting.py#L356">source</a></p>
+<p>Sub-satellite points over longitude and latitude; <code>ue</code> marks a user <code>(lat, lon)</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (6e9223e) by <code>tools/build_api.py</code>.</p>

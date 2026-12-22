@@ -1,0 +1,80 @@
+<p class="lead-s">CSI compression and CSI prediction (v2.24, AI part 2, 3GPP TR 38.843).</p>
+<p>Compares the Rel-16 enhanced Type II codebook with the bundled two-sided AI models, and the nearest historical CSI and a Wiener filter with the bundled AI predictor, then puts the results next to the company results of TR 38.843.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 34 s on a 4-core CPU without a GPU, with Propagon 2.24.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.24 added</h2>
+<ul><li>New <code>propagon.ai.csi</code> for the CSI use cases of TR 38.843 Sec. 6.2. <code>etype2</code>: the Rel-16 enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the amplitude tables and 16-PSK, payload from the index ranges). <code>CSICompressor</code>: a two-sided network that compresses the codebook's coefficients (the bits for its bases include their order); bundled models for 80, 129 and 234 bits (2, 4 and 4 beams; 3, 5 and 7 delay bases) beat the codebook by 0.055 and 0.016 SGCS at the first two and are 0.013 below it at the third.</li><li>CSI prediction: <code>prediction_windows</code>, nearest historical CSI, <code>fit_wiener</code> / <code>predict_wiener</code> and <code>CSIPredictor</code> (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h: SGCS 0.757, 0.879 and 0.927.</li><li><code>compare_38843</code> puts the results next to the company results of the TR 38.843 V19.0.0 workbooks (<code>data/ai_csi_38843.json</code>, <code>tools/extract_38843_csi.py</code>); bundled models in <code>data/csi_models.json</code> (<code>tools/train_csi.py</code>, 15 min on 4 cores); example 46.</li><li>Benchmarks: the <code>csi-compression / network</code> reference method (<code>NetworkCodec</code>, the report as real bits) on the leaderboard, trained at the benchmark's 64, 128 and 256 bits (made by the AI benchmarks work).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import warnings
+
+import numpy as np
+
+from propagon import ai
+from propagon.ai import csi
+
+warnings.simplefilter("ignore")</code></pre>
+<h2 id="step-2">2. Channels with the TR 38.843 CSI assumptions (UMa, 2 GHz, 32 ports, 4 UE antennas)</h2>
+<pre><code class="language-python">w = csi.layer1(ai.csi_dataset(500, seed=4242))          # layer-1 eigenvectors, 14 subbands x 32 ports
+print("eigenvectors:", w.shape)</code></pre>
+<pre class="out">eigenvectors: (500, 14, 32)</pre>
+<h2 id="step-3">3. Enhanced Type II codebook against the AI compressors, SGCS against payload</h2>
+<pre><code class="language-python">models = csi.csi_models()
+ev = csi.evaluate_compression(w, {k: models[k] for k in "XYZ"})
+for e in ev["etype2"]:
+    print(f"  eType II paramCombination {e['param_combination']}: {e['bits']:3d} bits  SGCS {e['sgcs']:.3f}")
+for a in ev["ai"]:
+    print(f"  AI model {a['range']}: {a['bits']:3d} bits  SGCS {a['sgcs']:.3f} "
+          f"(codebook at or below that payload {a['etype2_same_payload']:.3f})")</code></pre>
+<pre class="out">  eType II paramCombination 1:  65 bits  SGCS 0.765
+  eType II paramCombination 2:  95 bits  SGCS 0.825
+  eType II paramCombination 3: 115 bits  SGCS 0.838
+  eType II paramCombination 4: 166 bits  SGCS 0.880
+  eType II paramCombination 5: 203 bits  SGCS 0.890
+  eType II paramCombination 7: 228 bits  SGCS 0.896
+  eType II paramCombination 6: 257 bits  SGCS 0.917
+  eType II paramCombination 8: 271 bits  SGCS 0.901
+  AI model X:  80 bits  SGCS 0.784 (codebook at or below that payload 0.765)
+  AI model Y: 130 bits  SGCS 0.845 (codebook at or below that payload 0.838)
+  AI model Z: 234 bits  SGCS 0.886 (codebook at or below that payload 0.896)</pre>
+<h2 id="step-4">4. CSI prediction 5 ms ahead from 4 snapshots, at 30 km/h</h2>
+<pre><code class="language-python">ds = ai.csi_dataset(60, purpose="prediction", speed_kmh=30.0, seed=4243)
+past, fut = csi.prediction_windows(ds)
+r = csi.evaluate_prediction(past, fut, speed_kmh=30.0)
+for k, v in r.items():
+    print(f"  {k:8s} SGCS {v['sgcs']:.3f}  NMSE {v['nmse_db']:6.1f} dB")</code></pre>
+<pre class="out">  nearest  SGCS 0.777  NMSE    0.5 dB
+  wiener   SGCS 0.903  NMSE   -8.2 dB
+  ai       SGCS 0.935  NMSE  -11.8 dB</pre>
+<h2 id="step-5">5. Next to the companies of TR 38.843 (median of their results)</h2>
+<pre><code class="language-python">c = csi.compare_38843(ev, {30.0: r})
+for k, row in c["compression"].items():
+    print(f"  range {k}: codebook {row['propagon_benchmark']:.3f} (companies {row['companies_benchmark']['median']:.3f}),"
+          f" AI gain {row['propagon_gain']:+.3f} (companies {row['companies_gain']['median']:+.3f})")
+row = c["prediction"][30.0]
+print(f"  30 km/h: nearest CSI {row['propagon_benchmark1']:.3f} (companies {row['companies_benchmark1']['median']:.3f}),"
+      f" AI gain {row['propagon_gain']:+.3f} (companies {row['companies_gain']['median']:+.3f})")</code></pre>
+<pre class="out">  range X: codebook 0.765 (companies 0.705), AI gain +0.018 (companies +0.062)
+  range Y: codebook 0.838 (companies 0.790), AI gain +0.007 (companies +0.037)
+  range Z: codebook 0.917 (companies 0.853), AI gain -0.010 (companies +0.047)
+  30 km/h: nearest CSI 0.777 (companies 0.759), AI gain +0.159 (companies +0.172)</pre>
+<h2 id="step-6">6. Encode and decode yourself</h2>
+<p>The UE sends the basis indices and the latent bits.</p>
+<pre><code class="language-python">m = models["X"]
+bases, idx = m.encode(w[:3])
+print("latent indices of the first UE:", idx[0][:10], "...", m.payload, "bits per report")
+print("SGCS:", np.round(csi.sgcs_subband(m.decode(bases, idx), csi.align_phase(w[:3])).mean(1), 3))</code></pre>
+<pre class="out">latent indices of the first UE: [1 2 3 3 3 3 1 3 2 0] ... 80 bits per report
+SGCS: [0.889 0.853 0.51 ]</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}csi-compression-prediction/">csi-compression-prediction</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#csiai">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/46_csi_compression_prediction.py"><code>examples/46_csi_compression_prediction.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-24.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.ai.csi/#layer1"><code>csi.layer1</code></a> <a href="{{docs}}api/propagon.ai.csi/"><code>csi</code></a> <a href="{{docs}}api/propagon.ai.datasets/#csi_dataset"><code>ai.csi_dataset</code></a> <a href="{{docs}}api/propagon.ai/"><code>ai</code></a> <a href="{{docs}}api/propagon.ai.csi/#csi_models"><code>csi.csi_models</code></a> <a href="{{docs}}api/propagon.ai.csi/#evaluate_compression"><code>csi.evaluate_compression</code></a> <a href="{{docs}}api/propagon.ai.csi/#prediction_windows"><code>csi.prediction_windows</code></a> <a href="{{docs}}api/propagon.ai.csi/#evaluate_prediction"><code>csi.evaluate_prediction</code></a> <a href="{{docs}}api/propagon.ai.csi/#compare_38843"><code>csi.compare_38843</code></a> <a href="{{docs}}api/propagon.ai.csi/#sgcs_subband"><code>csi.sgcs_subband</code></a> <a href="{{docs}}api/propagon.ai.csi/#align_phase"><code>csi.align_phase</code></a></p>

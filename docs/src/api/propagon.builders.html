@@ -1,0 +1,137 @@
+<p class="crumb-mod"><code>from propagon import builders</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/builders.py">propagon/builders.py</a></p>
+<p>Editable channel builders.</p>
+<p><a href="{{docs}}api/propagon.simulation/#Simulation.run"><code>Simulation.run</code></a> goes from a layout to channel coefficients in one call. A <a href="#Builder"><code>Builder</code></a> stops in between: it holds the parameters of every link and generates them in stages, so that a stage can be read, changed or reused before the next one.</p>
+<p>========================  ========================================================== stage                     what each <a href="#Link"><code>Link</code></a> then holds ========================  ========================================================== <code>"large_scale"</code>         <code>large_scale</code>: state, loss, K-factor and spreads (<code>lsp</code>) <code>"clusters"</code>            <code>clusters</code>: delays, powers, angles, XPR, phases of the rays <code>"scatterers"</code>          <code>scatterers</code>: first- and last-bounce positions of the rays <code>"channels"</code>            coefficients along the track (<a href="#Builder.channels"><code>Builder.channels</code></a>) ========================  ==========================================================</p>
+<p>An unedited builder gives the same channels as <a href="{{docs}}api/propagon.simulation/#Simulation.run"><code>Simulation.run</code></a>. Long tracks have one link per segment. Stochastic paths of other scenarios (<a href="#Builder.add_paths"><code>Builder.add_paths</code></a>) and clusters at chosen places (<a href="#Builder.add_clusters"><code>Builder.add_clusters</code></a>) join the paths that are already there.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Link"><code>Link</code></a></td><td>class · Parameters of one transmitter-receiver link (of one track segment).</td></tr>
+<tr><td><a href="#Builder"><code>Builder</code></a></td><td>class · Links of one or more transmitters and receivers with editable parameters.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Link" class="api-h"><span class="k">class</span>Link</h2>
+<div class="api-sig"><b>Link</b>(
+    tx: object,
+    rx: object,
+    sim: Simulation,
+    snapshots: np.ndarray,
+    segment: int = 0,
+    state: str | None = None,
+    large_scale: dict | None = None,
+    clusters: ClusterSet | None = None,
+    scatterers: Scatterers | None = None,
+    ground: object = 'auto',
+    plan: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/builders.py#L42">source</a></p>
+<p>Parameters of one transmitter-receiver link (of one track segment).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Link.lsp"><span class="k">property</span>lsp</h3>
+<p>Large-scale parameters: <code>DS</code> [s], <code>ASD</code>, <code>ASA</code>, <code>ZSD</code>, <code>ZSA</code> [deg], <code>K</code>, <code>SF</code> [dB]. Change them before the clusters are generated.</p>
+<h3 class="api-m" id="Link.rx_position"><span class="k">property</span>rx_position</h3>
+<p>Receiver position at the reference snapshot.</p>
+<h3 class="api-m" id="Link.tx_position"><span class="k">property</span>tx_position</h3>
+<p>Transmitter position at the reference snapshot.</p>
+<h3 class="api-m" id="Link.distance"><span class="k">property</span>distance</h3>
+<p>Distance between the terminals at the reference snapshot [m].</p>
+<h3 class="api-m" id="Link.angles"><span class="k">property</span>angles</h3>
+<p>Departure and arrival angles of the direct line [deg]: <code>aod</code>, <code>zod</code>, <code>aoa</code>, <code>zoa</code>.</p>
+<h3 class="api-m" id="Link.moves_at_both_ends"><span class="k">property</span>moves_at_both_ends</h3>
+
+<h3 class="api-m" id="Link.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(max_chunk: int = 4000000) -&gt; Channel</div>
+<p>Channel of this link along its snapshots.</p>
+<h3 class="api-m" id="Link.clusters_from_scatterers">clusters_from_scatterers</h3>
+<div class="api-sig"><b>clusters_from_scatterers</b>()</div>
+<p>Recompute the ray delays and angles from the scatterer positions, after these were moved. Every path is then as long as its polyline through the scatterers.</p>
+<h3 class="api-m" id="Link.scatterers_from_clusters">scatterers_from_clusters</h3>
+<div class="api-sig"><b>scatterers_from_clusters</b>()</div>
+<p>Place the scatterers again after the delays or angles of the clusters were changed.</p>
+<h3 class="api-m" id="Link.lsp_from_clusters">lsp_from_clusters</h3>
+<div class="api-sig"><b>lsp_from_clusters</b>() -&gt; dict</div>
+<p>Recompute the delay and angular spreads, K-factor and XPR from the clusters and write them to <code>lsp</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Builder" class="api-h"><span class="k">class</span>Builder</h2>
+<div class="api-sig"><b>Builder</b>(
+    sim: Simulation,
+    tx,
+    rx,
+    pairs=None,
+    segment_length: float | None = 20.0,
+    overlap: float = 0.5,
+    transition: str = 'crossfade'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/builders.py#L157">source</a></p>
+<p>Links of one or more transmitters and receivers with editable parameters.</p>
+<p class="api-sec">Parameters</p>
+<p>sim: the <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a> (scenario, carrier, options). tx, rx: a transmitter/receiver or a list of them; every pair is a link. pairs: optional list of <code>(i_tx, i_rx)</code> to build only some links. segment_length, overlap, transition: as in <a href="{{docs}}api/propagon.simulation/#Simulation.run"><code>Simulation.run</code></a>.</p>
+<p>Example:</p>
+<pre><code class="language-python">b = pg.Builder(sim, tx, rx)
+b.generate("large_scale")
+b[0].lsp["DS"] = 100e-9          # the clusters will follow this delay spread
+b.add_clusters([[40, 25, 12]], power_db=-6)
+ch = b.channels()[0][0]</code></pre>
+<div class="api-meth">
+<h3 class="api-m" id="Builder.links"><span class="k">property</span>links</h3>
+<p>All links, receiver by receiver, transmitter by transmitter, segment by segment.</p>
+<h3 class="api-m" id="Builder.stage"><span class="k">property</span>stage</h3>
+<p>Last stage that every link has, or <code>"empty"</code>.</p>
+<h3 class="api-m" id="Builder.dual_mobility"><span class="k">property</span>dual_mobility</h3>
+<p>Whether both ends move, per link.</p>
+<h3 class="api-m" id="Builder.values">values</h3>
+<div class="api-sig"><b>values</b>(name: str) -&gt; np.ndarray</div>
+<p>One large-scale parameter of all links, e.g. <code>values("DS")</code>.</p>
+<h3 class="api-m" id="Builder.set_values">set_values</h3>
+<div class="api-sig"><b>set_values</b>(name: str, values)</div>
+<p>Set one large-scale parameter of all links (scalar or one value per link).</p>
+<p><code>"SF"</code> also changes the loss. The clusters are generated again from the new values the next time they are needed.</p>
+<h3 class="api-m" id="Builder.generate">generate</h3>
+<div class="api-sig"><b>generate</b>(stage: str = 'scatterers', redo: bool = False) -&gt; 'Builder'</div>
+<p>Generate the parameters up to <code>stage</code>. Stages that exist are kept as they are, with any changes made to them; <code>redo=True</code> draws all of them again.</p>
+<h3 class="api-m" id="Builder.discard">discard</h3>
+<div class="api-sig"><b>discard</b>(stage: str) -&gt; 'Builder'</div>
+<p>Drop <code>stage</code> and the ones after it.</p>
+<h3 class="api-m" id="Builder.copy">copy</h3>
+<div class="api-sig"><b>copy</b>() -&gt; 'Builder'</div>
+<p>Independent copy of the parameters (antennas, tracks and random fields are shared).</p>
+<h3 class="api-m" id="Builder.split">split</h3>
+<div class="api-sig"><b>split</b>(by: str = 'tx') -&gt; list</div>
+<p>One builder per transmitter (<code>"tx"</code>) or per receiver (<code>"rx"</code>). They share the links with this builder.</p>
+<h3 class="api-m" id="Builder.with_arrays">with_arrays</h3>
+<div class="api-sig"><b>with_arrays</b>(tx=None, rx=None) -&gt; 'Builder'</div>
+<p>Copy of this builder with other antennas and the same propagation paths. <code>tx</code>/<code>rx</code>: an antenna array for all terminals of that side.</p>
+<h3 class="api-m" id="Builder.add_paths">add_paths</h3>
+<div class="api-sig"><b>add_paths</b>(scenario) -&gt; 'Builder'</div>
+<p>Add the paths of another scenario to every link.</p>
+<p>Both sets of scattered paths are kept, with the power each scenario gives them. There is only one direct path and one ground reflection:</p>
+<p>==================  =====================  ================================ existing link       added paths            direct path of the result ==================  =====================  ================================ none                any                    the added one NLOS                NLOS                   none LOS                 NLOS                   unchanged NLOS                LOS                    the added one LOS                 LOS                    replaced by the added one any                 LOS with ground path   direct and ground path both replaced LOS, ground path    LOS without            replaced, ground path removed ==================  =====================  ================================</p>
+<p><code>scenario</code> is a name such as <code>"UMi_LOS"</code> (the suffix forces the state), a scenario object, or a <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a> with the same carrier. The large-scale parameters of the links are updated to the combined channel.</p>
+<h3 class="api-m" id="Builder.add_clusters">add_clusters</h3>
+<div class="api-sig"><b>add_clusters</b>(
+    positions,
+    power_db=0.0,
+    position_reference: str = 'absolute',
+    power_reference: str = 'freespace',
+    radius: float = 0.0,
+    n_rays: int = 20,
+    xpr_db=None,
+    links=None,
+    seed: int = 0
+) -&gt; 'Builder'</div>
+<p>Add clusters at chosen places (semi-deterministic clusters, single bounce).</p>
+<p class="api-sec">Parameters</p>
+<p>positions: <code>(C, 3)</code> cluster centres [m], relative to <code>position_reference</code>. power_db: received power of each cluster [dB] relative to <code>power_reference</code>. position_reference: <code>"absolute"</code> (all links see the same clusters); <code>"rx"</code> or <code>"tx"</code> (offset from the terminal), with <code>"-heading"</code> (offset turned with the terminal's heading) or <code>"-full"</code> (turned with its full orientation); <code>"los-from-rx"</code> or <code>"los-from-tx"</code> (x along the direct line from that terminal to the other, z upwards). power_reference: <code>"freespace"</code> (the free-space power of the direct distance), <code>"absolute"</code> (the transmit power, so <code>power_db</code> is a path gain) or <code>"pathloss"</code> (the power the scenario gives the link, with shadowing). radius: the rays scatter from points spread uniformly inside a sphere of this radius. xpr_db: cross-polarisation ratio; default drawn from the scenario. links: indices of the links to change (default all).</p>
+<h3 class="api-m" id="Builder.channels">channels</h3>
+<div class="api-sig"><b>channels</b>(max_chunk: int = 4000000) -&gt; list</div>
+<p>Channels <code>result[i_rx][i_tx]</code> (<code>None</code> for pairs without a link), with the segments of long tracks merged.</p>
+</div>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="STAGES"><td><code>STAGES</code></td><td><code>('large_scale', 'clusters', 'scatterers')</code></td></tr>
+<tr id="POSITION_REFERENCES"><td><code>POSITION_REFERENCES</code></td><td><code>('absolute', 'rx', 'rx-heading', 'rx-full', 'tx', 'tx-heading', 'tx-full', 'los-from-rx...</code></td></tr>
+<tr id="POWER_REFERENCES"><td><code>POWER_REFERENCES</code></td><td><code>('freespace', 'absolute', 'pathloss')</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (6e9223e) by <code>tools/build_api.py</code>.</p>

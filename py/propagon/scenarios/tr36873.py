@@ -14,8 +14,7 @@ the 38.901 procedure; the differences are the tables, which are read from
   AOA/AOD and ZOA/ZOD scaling factors (Tables 7.3-2 / 7.3-4) and fixed
   sub-cluster delays of 0, 5 and 10 ns (Table 7.3-5).
 
-O2I links use the NLOS ZSD/ZOD-offset values (the outdoor part is assumed
-NLOS). Frequencies are in GHz inside this module.
+O2I links take the ZSD and ZOD offset of their outdoor LOS state (Table 7.3-7 Note 2). Frequencies are in GHz inside this module.
 """
 from __future__ import annotations
 
@@ -66,7 +65,7 @@ class _O2I36873:
     o2i_sf_sigma = 7.0
     o2i_models = ("36.873",)
 
-    def draw_d_in(self, rng, dmax=25.0):
+    def draw_d_in(self, rng, dmax=25.0, fc=None):
         """d_2D-in ~ U(0, 25 m) (Sec. 7.2.3, notes 3 and 5)."""
         return float(rng.uniform(0.0, dmax))
 

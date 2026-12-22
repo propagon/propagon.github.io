@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v2.19 · Replay a drive, plot it and take it to MATLAB · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v2.19: replay a drive, plot it and take it to matlab. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v2.19 · Replay a drive, plot it and take it to MATLAB</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v3.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>53</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v2-19/" aria-current="page">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v2.19 · Replay a drive, plot it and take it to MATLAB</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-19.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Replay a measured drive, look at everything in plots, and hand the channel to MATLAB (2.19).</p>
+<p>Runs on the CPU with NumPy in about half a minute. The plots of step 6 need Matplotlib (pip install "propagon[plot]") and are skipped without it.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 9 s on a 4-core CPU without a GPU, with Propagon 2.19.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.19 added</h2>
+<ul><li><b>Fixed:</b> indoor users of UMa and UMi (38.901 and 36.873) now take the zenith departure spread and offset of their outdoor LOS state, as Note 5 of Table 7.5-6 says. <b>Changed:</b> channels of indoor users with an outdoor LOS state differ from 2.18.</li><li>Calibration: <code>run_full_calibration</code> runs the fast-fading campaign of TR 38.901 with both antenna configurations, incl. the singular values, against the curves of 15 to 19 companies (<code>full_reference</code>). <code>release=14</code> holds the indoor-office table that campaign used: the arrival spread is now 44 against 47 degrees (it was 31).</li><li>MATLAB: <code>save_channels</code> / <code>load_channels</code> read and write <code>.mat</code> files without MATLAB or SciPy, whole or in part (links, antennas, snapshots, or only the parameters). <code>matfile.savemat</code> / <code>loadmat</code> do the same for any data.</li><li><code>propagon.plotting</code> (<code>pip install "propagon[plot]"</code>): antenna patterns, a beam explorer that follows the mouse, tracks, layouts, scenes, scatterers, maps, random fields, orbits and ground tracks.</li><li>Several carriers: <code>Simulation(fc=[...])</code> and <code>Layout(fc=[...])</code> return one channel per carrier.</li><li>Buildings: <code>o2i_low_loss</code>, <code>o2i_corr_dist</code>, <code>o2i_shared</code> and <code>o2i_max_depth</code> for the penetration loss.</li><li>Layouts: <code>set_scenario</code> with an indoor fraction, <code>los_states</code>, <code>power_map(kind="phase")</code>, KML files with embedded antennas and pairing.</li><li>Analysis: <code>sphere_test_array</code>, <code>estimate_xpr</code>, <code>phase_difference</code>; <code>estimate_angles</code> is more exact for directional elements; thresholds and bins for the spreads in <code>metrics</code>; <code>SoS.acf_2d</code>, <code>SoS.calc_mse</code>.</li><li><code>read_paths_csv</code> turns the path list of any ray tracer into channels.</li><li>Example 44 replays a drive with a hand-made list of LOS and NLOS stretches.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import tempfile
+
+import numpy as np
+
+import propagon as pg
+from propagon import analysis, plotting
+
+out = tempfile.mkdtemp(prefix="propagon-")</code></pre>
+<h2 id="step-2">2. A drive classified by hand</h2>
+<p>Which stretches of the 500 m route see the transmitter.</p>
+<pre><code class="language-python">route = pg.Track.linear(start=[90.0, -80.0, 1.5], heading=-120.0, distance=500.0, spacing=0.25, speed=10.0)
+states = [(0, "NLOS"), (60, "LOS"), (110, "NLOS"), (210, "LOS"), (240, "NLOS"), (320, "LOS"), (345, "NLOS")]
+for metre, state in states:
+    route.add_segment(int(metre / 0.25), state=state)
+roof = pg.Transmitter([0.0, 0.0, 125.0], array=pg.AntennaArray(1, 1, "X", "3gpp"), orientation=(-105.0, 25.0, 0.0))
+car = pg.Receiver(track=route, array=pg.AntennaArray(1, 1, "X"))
+sim = pg.Simulation("Berlin-UMa", fc=2.53e9, seed=4)       # parameters measured in Berlin
+ch = sim.run(roof, car)
+power = ch.received_power_db()
+at = np.arange(route.n_snapshots) * 0.25
+los = np.zeros(at.size, bool)
+for (a, s), b in zip(states, [m for m, _ in states[1:]] + [501]):
+    los[(at &gt;= a) &amp; (at &lt; b)] = s == "LOS"
+print(f"{ch.n_snapshots} snapshots, {ch.n_paths} paths; median power {np.median(power[los]):.0f} dB in "
+      f"LOS and {np.median(power[~los]):.0f} dB in NLOS")</code></pre>
+<pre class="out">2001 snapshots, 49 paths; median power -98 dB in LOS and -103 dB in NLOS</pre>
+<h2 id="step-3">3. The power delay profile over the distance, with a 20 MHz receiver</h2>
+<pre><code class="language-python">h = ch.frequency_response(20e6, 256, excess_delay=False)
+pdp = 10 * np.log10(np.sum(np.abs(np.fft.ifft(h, axis=1)) ** 2, axis=(2, 3)) + 1e-30)
+first = np.argmax(pdp &gt; pdp.max(1, keepdims=True) - 25, axis=1) / 20e6
+print(f"the first path moves from {first[0] * 1e6:.2f} to {first[-1] * 1e6:.2f} us along the route")</code></pre>
+<pre class="out">the first path moves from 0.35 to 1.70 us along the route</pre>
+<h2 id="step-4">4. Turn the receive antenna</h2>
+<p>A dipole keeps the signal only while it stays aligned.</p>
+<pre><code class="language-python">tx = pg.Transmitter([0.0, 0.0, 1.5])
+for slant in (0, 30, 60, 80):
+    rx = pg.Receiver(position=[50.0, 0.0, 1.5], orientation=(180.0, 0.0, float(slant)))
+    p = pg.analysis.los_channels(pg.Simulation("UMi", fc=2.53e9, seed=1), tx, rx).received_power_db()[0]
+    print(f"receiver tilted sideways by {slant:2d} deg: {p:7.1f} dB")</code></pre>
+<pre class="out">receiver tilted sideways by  0 deg:   -74.5 dB
+receiver tilted sideways by 30 deg:   -75.7 dB
+receiver tilted sideways by 60 deg:   -80.5 dB
+receiver tilted sideways by 80 deg:   -89.7 dB</pre>
+<h2 id="step-5">5. A probe antenna separates the paths of a channel</h2>
+<p>Directions and polarization.</p>
+<pre><code class="language-python">probe = analysis.sphere_test_array(2.53e9)
+one = pg.Simulation("UMa", fc=2.53e9, seed=2).run(
+    pg.Transmitter([0, 0, 25.0]), pg.Receiver(position=[60.0, 80.0, 1.5], array=probe))
+ang = analysis.estimate_angles(one, probe)
+xpr = analysis.estimate_xpr(one, probe, ang)
+k = np.argsort(-one.path_info["power"])[:3]
+for i in k:
+    print(f"path {i:2d}: azimuth {ang['azimuth'][i]:6.1f} deg, elevation {ang['elevation'][i]:5.1f} deg, "
+          f"vertical / horizontal {xpr['linear'][i]:5.1f} dB")</code></pre>
+<pre class="out">path  3: azimuth -109.5 deg, elevation   8.6 deg, vertical / horizontal   8.6 dB
+path  7: azimuth  -59.5 deg, elevation  26.3 deg, vertical / horizontal  -5.0 dB
+path 19: azimuth  -57.7 deg, elevation   7.7 deg, vertical / horizontal  -3.2 dB</pre>
+<h2 id="step-6">6. Two carriers at once, a third of the users indoors, 70 % low-loss buildings</h2>
+<pre><code class="language-python">net = pg.Layout.generate("regular", n_sites=3, isd=400.0, fc=[2.6e9, 3.5e9])
+net.randomize_rx(30, radius=300.0, rng=1)
+indoor = net.set_scenario("UMa", indoor_fraction=0.33, rng=2)
+channels = net.get_channels(seed=3, o2i_low_loss=0.7, o2i_shared=True)
+gain = np.array([[c.received_power_db()[0] for c in v] for v in channels.values()])
+print(f"{len(channels)} links x 2 carriers, {indoor.sum()} users indoors; "
+      f"3.5 GHz is {np.median(gain[:, 0] - gain[:, 1]):.1f} dB weaker (median)")</code></pre>
+<pre class="out">270 links x 2 carriers, 11 users indoors; 3.5 GHz is 2.6 dB weaker (median)</pre>
+<h2 id="step-7">7. Save for MATLAB and read back only what is needed</h2>
+<pre><code class="language-python">mat = os.path.join(out, "drive.mat")
+pg.save_channels(mat, ch)
+part = pg.load_channels(mat, snapshots=slice(0, 1000, 10))[(1, 1)]
+print(f"{os.path.getsize(mat) / 1e6:.1f} MB file with link size {pg.matfile.channel_dims(mat)[(1, 1)]}; "
+      f"loaded {part.n_snapshots} snapshots of it")
+net.to_kml(os.path.join(out, "network.kml"), antennas=True, res_deg=5.0)      # opens in Google Earth</code></pre>
+<pre class="out">7.2 MB file with link size (2, 2, 49, 2001); loaded 100 snapshots of it</pre>
+<h2 id="step-8">8. Plots</h2>
+<pre><code class="language-python">try:
+    import matplotlib
+    matplotlib.use("Agg")
+except ImportError:
+    print('no Matplotlib: pip install "propagon[plot]" to see the plots')
+else:
+    grid = np.arange(-300.0, 301.0, 20.0)
+    maps = pg.lsp_map(pg.Simulation("UMa", fc=2.6e9, seed=3), net.tx[0], grid, grid)
+    array = pg.AntennaArray(4, 8, "V", "3gpp")
+    for name, ax in {
+        "layout": plotting.plot_layout(net, names=False),
+        "delay-profile": plotting.plot_map(np.arange(200) / 20, at[::4], pdp[::4, :200], "power [dB]",
+                                           vmin=pdp.max() - 60, vmax=pdp.max()),
+        "delay-spread": plotting.plot_map(grid, grid, maps["DS"] * 1e9, "delay spread [ns]", layout=net),
+        "beam": plotting.beam_explorer(array, fc=3.5e9, start=(25.0, -10.0)),
+        "scatterers": plotting.plot_clusters(one),
+    }.items():
+        if name == "delay-profile":
+            ax.set(xlabel="delay [us]", ylabel="distance [m]")
+            ax.set_aspect("auto")
+        ax.figure.savefig(os.path.join(out, name + ".png"), dpi=120)
+    print("plots saved in", out)</code></pre>
+<pre class="out">plots saved in /tmp/propagon-dnjclm42</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../drives-plots-matlab/">Plots and MATLAB</a></li>
+<li>Try it in your browser: <a href="../../../demos/#replay">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/44_drive_plots_matlab.py"><code>examples/44_drive_plots_matlab.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-19.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="../../api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="../../api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="../../api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="../../api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="../../api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="../../api/propagon.analysis/#los_channels"><code>pg.analysis.los_channels</code></a> <a href="../../api/propagon.analysis/"><code>pg.analysis</code></a> <a href="../../api/propagon.analysis/#sphere_test_array"><code>analysis.sphere_test_array</code></a> <a href="../../api/propagon.analysis/#estimate_angles"><code>analysis.estimate_angles</code></a> <a href="../../api/propagon.analysis/#estimate_xpr"><code>analysis.estimate_xpr</code></a> <a href="../../api/propagon.network/#Layout.generate"><code>pg.Layout.generate</code></a> <a href="../../api/propagon.network/#Layout"><code>pg.Layout</code></a> <a href="../../api/propagon.matfile/#save_channels"><code>pg.save_channels</code></a> <a href="../../api/propagon.matfile/#load_channels"><code>pg.load_channels</code></a> <a href="../../api/propagon.matfile/#channel_dims"><code>pg.matfile.channel_dims</code></a> <a href="../../api/propagon.matfile/"><code>pg.matfile</code></a> <a href="../../api/propagon.builder/#lsp_map"><code>pg.lsp_map</code></a> <a href="../../api/propagon.plotting/#plot_layout"><code>plotting.plot_layout</code></a> <a href="../../api/propagon.plotting/"><code>plotting</code></a> <a href="../../api/propagon.plotting/#plot_map"><code>plotting.plot_map</code></a> <a href="../../api/propagon.plotting/#beam_explorer"><code>plotting.beam_explorer</code></a> <a href="../../api/propagon.plotting/#plot_clusters"><code>plotting.plot_clusters</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v3-1/"><span>Previous</span>v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a><a class="next" href="../../tutorials/v2-21/"><span>Next</span>v2.21 · Compare every channel model on one link</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v2.19 added</a><a href="#step-1">Set up</a><a href="#step-2">2. A drive classified by hand</a><a href="#step-3">3. The power delay profile over the distance, with a 20 MHz receiver</a><a href="#step-4">4. Turn the receive antenna</a><a href="#step-5">5. A probe antenna separates the paths of a channel</a><a href="#step-6">6. Two carriers at once, a third of the users indoors, 70 % low-loss buildings</a><a href="#step-7">7. Save for MATLAB and read back only what is needed</a><a href="#step-8">8. Plots</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

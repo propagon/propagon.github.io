@@ -219,7 +219,8 @@ def run_calibration_36873(scenario: str = "3D-UMa", phase: int = 1, antenna: str
         chans, link = {}, {}
         for si in cand:
             st = "O2I" if indoor[u] else ("LOS" if los[u, si] else "NLOS")
-            p = sc.params(st, f, float(d2d[u, si]), float(h_ut[u]), h_bs)
+            p = sc.link_params(st, f, float(d2d[u, si]), float(h_ut[u]), h_bs,
+                               outdoor_los=bool(los[u, si]))
             x = xs[u, si]
             lsp = {}
             for i, nme in enumerate(LSP_NAMES[2:], start=2):

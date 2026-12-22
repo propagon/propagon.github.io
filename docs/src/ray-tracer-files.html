@@ -53,7 +53,8 @@ sc = interop.load_matlab("rays.mat", scene="scene.glb")
 interop.save_matlab(sc, "from_propagon.mat")</code></pre>
 <ul>
   <li>Cartesian and geographic sites both work. Geographic rays are moved to local east, north and up; choose the origin with <code>origin=(lat, lon, height)</code>.</li>
-  <li>MATLAB's isotropic antennas are unpolarized by default. Pass the wall material as the fifth argument of <code>propagon_export_rays</code> to store vertical to vertical gains, which is what Propagon traces.</li>
+  <li>MATLAB's isotropic antennas are unpolarized by default. For rays without diffraction, pass the wall material as the fifth argument of <code>propagon_export_rays</code> to store vertical to vertical gains, which is what Propagon traces.</li>
+  <li>To send a signal through these rays with <code>comm.RayTracingChannel</code>, give both sites vertically polarized antennas. MATLAB then has Propagon's gain on every ray. With its unpolarized "isotropic" antennas, reflections differ by several dB. The frequency axis of that object's response is mirrored compared with Propagon, because MATLAB's phases run the other way.</li>
   <li>MATLAB rays cannot hold scattering points or walls a path passes through. Those paths keep their delay, angles and gain.</li>
 </ul>
 <h2>Check an import</h2>
@@ -71,12 +72,15 @@ interop.compare_paths(paths_a, paths_b)           # any two sets of paths</code>
 <tr><td>Sionna RT 2.2.1, both scenes, edge diffraction added</td><td>2,839 of 2,840</td><td>3.5 to 3.6 dB (median)</td></tr>
 <tr><td>Wireless InSite files written by Propagon</td><td>1,815 of 1,815</td><td>0.0001 dB</td></tr>
 <tr><td>AODT tables written by Propagon</td><td>1,815 of 1,815</td><td>0.00001 dB</td></tr>
+<tr><td>MATLAB R2026b, SBR method, line of sight and reflections</td><td>95 of 96</td><td>below 0.000001 dB</td></tr>
+<tr><td>Propagon's paths as <code>comm.Ray</code> objects, loss computed again by MATLAB</td><td>96 of 96</td><td>0.0001 dB</td></tr>
 <tr><td>MATLAB files written by Propagon</td><td>1,815 of 1,815</td><td>0.000001 dB</td></tr>
 </tbody></table>
 <ul>
   <li><strong>Diffraction.</strong> Both tools find the same diffracted paths, but use different formulas for lossy edges. Users whose signal arrives only around corners can differ by several dB in total gain (up to 5.9 dB in this city).</li>
   <li><strong>Paths through walls.</strong> With the same depth setting Propagon finds more of them, because Sionna counts each wall as an interaction and Propagon does not.</li>
-  <li><strong>Not tested with the tools themselves.</strong> We had no licence for Wireless InSite or MATLAB and no AODT installation. Those converters follow the documented formats. The InSite path reader also read one result file made by InSite, and the MATLAB functions ran in GNU Octave with a stand-in for <code>comm.Ray</code>. If a file of yours does not load, please <a href="https://github.com/propagon/propagon/issues">open an issue</a>.</li>
+  <li><strong>MATLAB.</strong> Its image method returned 58 of the paths and none with a ground reflection, so use the SBR method. Diffracted paths were compared by position and delay only: 231 of 247 are the same.</li>
+  <li><strong>Not tested with the tools themselves.</strong> We had no licence for Wireless InSite and no AODT installation. Those converters follow the documented formats. The InSite path reader also read one result file made by InSite. If a file of yours does not load, please <a href="https://github.com/propagon/propagon/issues">open an issue</a>.</li>
 </ul>
 <p>Try it: <a href="../../demos/#interop">import and check demo</a>. Example <code>examples/60_interop.py</code> writes and reads all four formats. The Sionna comparison is <code>tools/compare_interop.py</code>, with results in <code>docs/interop-benchmark.json</code>.</p>
 <p style="font-size:14px;color:var(--mute)">Sionna and Omniverse are NVIDIA products, Wireless InSite is a Remcom product and MATLAB is a MathWorks product. Propagon is independent of these companies and not endorsed by them, and contains none of their code.</p>
