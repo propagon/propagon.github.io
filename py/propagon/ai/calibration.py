@@ -100,6 +100,14 @@ def _fresnel_d(eps, c):
     return (c - r) / (c + r), (eps * c - r) / d, dte, 2 * c * (r - eps * dr) / d ** 2
 
 
+def _responds(paths, obs_rx, obs_slot):
+    """Which paths the half-space engine recomputes: line of sight and pure reflections."""
+    ok = np.isin(paths.kind[obs_rx, obs_slot], (KIND_LOS, KIND_REFLECTION))
+    if paths.transmissions is not None:
+        ok &= paths.transmissions[obs_rx, obs_slot] == 0
+    return ok
+
+
 class _HalfSpace:
     """Path gains of traced line-of-sight and reflected paths as a function of
     the material permittivities (half-space Fresnel reflection), with analytic
@@ -118,10 +126,7 @@ class _HalfSpace:
         self.sel = np.array([names.index(m) if m in names else -1 for m in mats])      # material -> parameter
         self.K = len(names)
         lam = SPEED_OF_LIGHT / self.fc
-        kind = paths.kind[obs_rx, obs_slot]
-        ok = np.isin(kind, (KIND_LOS, KIND_REFLECTION))
-        if paths.transmissions is not None:
-            ok &= paths.transmissions[obs_rx, obs_slot] == 0
+        ok = _responds(paths, obs_rx, obs_slot)
         col = 0 if tx_pol.upper() == "V" else 1
         g = (np.abs(paths.a[obs_rx, obs_slot, :, col]) ** 2).sum(-1)
         self.groups = []
@@ -439,7 +444,9 @@ def infer_materials(rt, measurements, materials=None, quantities=("eps_r", "sigm
     ``observable="gain"`` compares the total path gain of every link.
     ``"paths"`` compares single multipath components, paired with the traced
     paths by absolute delay within ``delay_tol`` seconds: far more information
-    per link, but it needs a sounder with a known time zero.
+    per link, but it needs a sounder with a known time zero. The half-space
+    engine then uses the line of sight and the reflections only, and leaves out
+    diffracted, scattered and transmitted components (``n_left_out``).
 
     ``priors``: ``{"concrete.eps_r": LogNormal(5, 1.3), ...}`` overrides the
     defaults (log-normal around the library value: a factor 1.6 on ``eps_r - 1``,
@@ -490,10 +497,10 @@ def infer_materials(rt, measurements, materials=None, quantities=("eps_r", "sigm
             raise ValueError(f"material {n!r} is not used in the scene (it has {sorted(lib)})")
 
     model = _MaterialModel(rt, names, list(quantities), engine, tx_pol)
-    y, unmatched = [], 0
+    y, unmatched, left_out = [], 0, 0
     for (tx, fc), js in groups.items():
         def select(p, i, js=js):
-            nonlocal unmatched
+            nonlocal unmatched, left_out
             m = meas[js[i]]
             s = np.flatnonzero(p.valid[i])
             if observable == "gain":
@@ -504,6 +511,10 @@ def infer_materials(rt, measurements, materials=None, quantities=("eps_r", "sigm
                 return [s]
             pairs = _match(p.delay[i, s], m.delays, delay_tol)
             unmatched += len(m.delays) - len(pairs)
+            if engine == "half-space":      # the traced power of other paths belongs to the library materials
+                ok = _responds(p, i, s)
+                left_out += sum(not ok[a] for a, _ in pairs)
+                pairs = [(a, b) for a, b in pairs if ok[a]]
             y.extend(m.powers_db[b] for _, b in pairs)
             return [[s[a]] for a, _ in pairs]
         model.add(np.array(tx), np.array([meas[j].rx for j in js]), fc, select)
@@ -534,7 +545,7 @@ def infer_materials(rt, measurements, materials=None, quantities=("eps_r", "sigm
         warnings.warn(f"{100 * fixed:.0f} % of the modelled power is in diffracted, scattered or transmitted paths, "
                       "which the half-space engine keeps fixed; use engine='full'", stacklevel=2)
     return _wrap(MaterialPosterior, post, materials=names, quantities=quantities, fc=model.fc0, library=lib,
-                 engine=engine, tx_pol=tx_pol, dof=dof, n_used=len(y), n_unmatched=unmatched, fixed_power=fixed)
+                 engine=engine, tx_pol=tx_pol, dof=dof, n_used=len(y), n_unmatched=unmatched, n_left_out=left_out, fixed_power=fixed)
 
 
 # --------------------------------------------------------------------------- #

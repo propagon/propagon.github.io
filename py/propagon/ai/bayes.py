@@ -449,7 +449,7 @@ def _hmc(problem, um, L, map_, hist, rng, chains, draws, warmup):
             H = np.array(hold)
             S = np.mean([np.cov(H[:, k].T).reshape(n, n) for k in range(chains)], 0)
             m = len(hold) * chains
-            S = m / (m + 5 * n) * S + 5 * n / (m + 5 * n) * np.diag(np.diag(S))
+            S = m / (m + 5 * n) * S + 5 * n / (m + 5 * n) * L @ L.T       # keeps strong correlations, unlike a diagonal
             try:
                 L = np.linalg.cholesky(S + 1e-10 * np.eye(n))
             except np.linalg.LinAlgError:  # pragma: no cover
