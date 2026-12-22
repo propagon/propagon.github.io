@@ -82,6 +82,12 @@ class GenericScenario(Scenario):
         self.o2i_corr_dist = self.los_corr_dist
         self.cluster_range = {}
         self.release = 19
+        if any(t.get("PL_model") == "satellite" for t in self.tables.values()):
+            from .tr38811 import NTN
+            self.slant_path = True      # gases on the slant path (PL_usePLa), not per metre
+            self.faraday = True
+            self.o2i_mode = "bel"       # indoor users: building entry loss (TR 38.811 6.6.3)
+            self.entry_loss = NTN().entry_loss
 
     # ------------------------------------------------------------------ #
     def table(self, state: str) -> ScenarioParameters:
@@ -141,6 +147,8 @@ def link_params(tab: ScenarioParameters, state: str, fc: float, d2d: float, h_ut
                 h_bs: float) -> LinkParams:
     """Evaluate a parameter table into Propagon's per-link :class:`LinkParams`."""
     el = max(math.atan2(h_bs - h_ut, max(d2d, 1e-3)), 1e-3)
+    if tab.get("PL_model") == "satellite":      # distance terms use the slant range
+        d2d = math.hypot(d2d, h_bs - h_ut)
     mu, sigma = {}, {}
     for n in LSP_NAMES:
         m, s = tab.lsp_moments(_TABLE[n], fc, d2d, h_bs, el)
@@ -166,7 +174,8 @@ def link_params(tab: ScenarioParameters, state: str, fc: float, d2d: float, h_ut
         extra=dict(c_zsd=None if c_zsd is None else float(c_zsd), table=tab.name,
                    xpr_corr=tab.correlation(tuple(LSPS))[:, -1].tolist(),
                    xpr_lambda=tab.decorrelation("XPR"), sc_lambda=float(tab.get("SC_lambda")),
-                   subpath_method=tab.get("SubpathMethod")),
+                   subpath_method=tab.get("SubpathMethod"),
+                   matched=tab.get("PL_model") == "satellite"),
     )
 
 
@@ -270,8 +279,12 @@ def bundled_scenario(family: str, los_probability=None, **kw) -> GenericScenario
     if not tabs:
         raise ValueError(f"no bundled family {family!r}; choose from {list_families()}")
     short = family.rsplit("_", 1)[-1]
-    if los_probability is None and short in _FAMILY_LOS and len(tabs) > 1:
-        los_probability = _FAMILY_LOS[short]
-    meta = dict(_FAMILY_META.get(short, {}))
+    if los_probability is None and len(tabs) > 1:
+        if "_NTN_" in family:           # TR 38.811 Table 6.6.1-1, by elevation
+            los_probability = _los_law(f"NTN-{short}")
+        elif short in _FAMILY_LOS:
+            los_probability = _FAMILY_LOS[short]
+    meta = dict(h_bs_default=600e3, r_min_scatterer=5.0) if "_NTN_" in family else \
+        dict(_FAMILY_META.get(short, {}))
     meta.update(kw)
     return GenericScenario(tabs, los_probability=los_probability, name=family, **meta)

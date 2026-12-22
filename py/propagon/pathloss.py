@@ -5,7 +5,8 @@ channel models: a log-distance law, dual- and triple-slope laws with
 ground-reflection break points (the form of TR 38.901 Table 7.4.1-1 LOS
 models), a generic NLOS law whose terms cover the TR 38.901 / TR 36.873 NLOS
 formulas, and a satellite law with elevation dependence (TR 38.811 Sec. 6.6
-plus ITU-R P.676 gaseous absorption).
+plus ITU-R P.676 gaseous absorption). The three ``winner_*`` models are the
+path-loss forms of WINNER II D1.1.2 Table 4-4.
 
 All functions take distances and heights in metres and the frequency in GHz
 and return ``(pl_db, sf_sigma_db)`` where ``sf_sigma_db`` is ``None`` unless
@@ -23,7 +24,7 @@ from __future__ import annotations
 import numpy as np
 
 MODELS = ("logdist", "logdist_simple", "constant", "dual_slope", "triple_slope", "nlos",
-          "satellite")
+          "satellite", "winner_los", "winner_nlos", "winner_pathloss")
 
 
 def _lg(x):
@@ -126,6 +127,40 @@ def satellite(p, d3d, f_ghz, elevation_rad):
     return pl, None
 
 
+def winner_pathloss(p, d, f_ghz):
+    """WINNER II eq. (4.23): PL = A lg d + B + C lg(f / 5) + X."""
+    return (_g(p, "A", 20.0) * _lg(d) + _g(p, "B", 46.4)
+            + _g(p, "C", 20.0) * _lg(np.asarray(f_ghz) / 5.0) + _g(p, "X"))
+
+
+def winner_los(p, d, h_bs, h_ut, f_ghz):
+    """WINNER II LOS law (Table 4-4): eq. (4.23) up to the break point, then
+
+    PL = A2 lg d + B2 + C2 lg(f / 5) + D2 lg(h_BS - hE) + E2 lg(h_MS - hE)
+
+    with d_BP = 4 (h_BS - hE)(h_MS - hE) f / c, c = 3.0e8 m/s. ``sig1`` and
+    ``sig2`` are the shadow-fading standard deviations before and after it."""
+    h_e = _g(p, "hE", 0.0)
+    hb = np.maximum(np.asarray(h_bs, dtype=float) - h_e, 1e-3)
+    hm = np.maximum(np.asarray(h_ut, dtype=float) - h_e, 1e-3)
+    d_bp = 4.0 * hb * hm * np.asarray(f_ghz) * 1e9 / 3.0e8
+    beyond = np.asarray(d) > d_bp
+    pl2 = (_g(p, "A2", 40.0) * _lg(d) + _g(p, "B2") + _g(p, "C2") * _lg(np.asarray(f_ghz) / 5.0)
+           + _g(p, "D2") * _lg(hb) + _g(p, "E2") * _lg(hm))
+    sf = None
+    if "sig1" in p:
+        sf = np.where(beyond, _g(p, "sig2", _g(p, "sig1")), _g(p, "sig1"))
+    return np.where(beyond, pl2, winner_pathloss(p, d, f_ghz)), sf
+
+
+def winner_nlos(p, d, h_bs, f_ghz):
+    """WINNER II macro NLOS law (Table 4-4, C1 and C2):
+    PL = (A + Ah lg h_BS) lg d + B + Bh lg h_BS + C lg(f / 5)."""
+    lb = _lg(np.maximum(np.asarray(h_bs, dtype=float), 1e-3))
+    return ((_g(p, "A", 44.9) + _g(p, "Ah", -6.55) * lb) * _lg(d) + _g(p, "B")
+            + _g(p, "Bh", 5.83) * lb + _g(p, "C", 23.0) * _lg(np.asarray(f_ghz) / 5.0))
+
+
 def evaluate(p: dict, d2d, d3d, h_bs, h_ut, f_ghz, elevation_rad=None):
     """Evaluate the path-loss model described by ``p`` (``p["model"]`` selects it)."""
     model = str(p.get("model", "logdist")).lower()
@@ -149,7 +184,10 @@ def evaluate(p: dict, d2d, d3d, h_bs, h_ut, f_ghz, elevation_rad=None):
         if elevation_rad is None:
             elevation_rad = np.arctan2(np.asarray(h_bs) - np.asarray(h_ut), np.maximum(d2d, 1e-3))
         return satellite(p, d3d, f_ghz, elevation_rad)
-    if model.startswith("winner"):
-        raise NotImplementedError(f"path-loss model {model!r} arrives with the WINNER scenarios "
-                                  "(Propagon 1.8)")
+    if model == "winner_pathloss":
+        return winner_pathloss(p, d3d, f_ghz), None
+    if model == "winner_los":
+        return winner_los(p, d3d, h_bs, h_ut, f_ghz)
+    if model == "winner_nlos":
+        return winner_nlos(p, d3d, h_bs, f_ghz), None
     raise ValueError(f"unknown path-loss model {model!r}; choose from {MODELS}")

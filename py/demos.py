@@ -2435,3 +2435,57 @@ def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, ele
                 before=[int(v) for v in before.valid.sum(1)], after=[int(v) for v in paths.valid.sum(1)],
                 x=_f(x, 1), z=[[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in grid],
                 polys=polys, kernels=bool(getattr(__import__("propagon.kernels", fromlist=["x"]), "HAVE_NUMBA", False)))
+
+
+_FAMILIES = {
+    "macro": ["UMa", "WINNER-C2", "M.2135-UMa", "Berlin-UMa", "Dresden-UMa"],
+    "micro": ["UMi", "WINNER-B1", "M.2135-UMi", "mmMAGIC-UMi"],
+    "indoor": ["InH-Office-Mixed", "WINNER-A1", "M.2135-InH", "mmMAGIC-Indoor"],
+}
+
+
+def scenario_families(group="macro", fc_ghz=2.6, state="NLOS", links=150):
+    """2.16: the same place type in several channel models: path loss, LOS
+    probability, and delay spreads measured on generated channels."""
+    import time
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    lo, hi, d_ds = {"macro": (50.0, 1000.0, 200.0), "micro": (15.0, 400.0, 100.0), "indoor": (3.0, 60.0, 20.0)}[group]
+    d = np.geomspace(lo, hi, 70)
+    out = []
+    for name in _FAMILIES[group]:
+        sc = pg.get_scenario(name)
+        h = sc.h_bs_default
+        pl, _ = sc.pathloss(d, np.hypot(d, h - 1.5), h, 1.5, fc_ghz, state == "LOS")
+        ds = []
+        for i in range(int(links)):
+            a = 2 * np.pi * i / int(links)
+            rx = pg.Receiver(position=[d_ds * np.cos(a), d_ds * np.sin(a), 1.5])
+            rx.track.add_segment(0, state=state)
+            ch = pg.Simulation(name, fc=fc_ghz * 1e9, seed=i).run(pg.Transmitter([0.0, 0.0, h]), rx)
+            ds.append(float(np.atleast_1d(ch.rms_delay_spread())[0]) * 1e9)
+        q = np.sort(ds)
+        out.append(dict(name=name, h_bs=h, pl=_f(np.broadcast_to(pl, d.shape), 1),
+                        plos=_f(np.broadcast_to(sc.los_probability(d, 1.5), d.shape), 3),
+                        ds=_f(q, 2), cdf=_f((np.arange(len(q)) + 0.5) / len(q), 3), median=round(float(np.median(q)), 1)))
+    return dict(version=pg.__version__, d=_f(d, 1), d_ds=d_ds, models=out, links=int(links),
+                ms=round(1e3 * (time.perf_counter() - t0)))
+
+
+def satellite_drive(environment="urban", elevation=45.0, distance=2000.0, fc_ghz=2.2, seed=1):
+    """2.16: the two-state satellite fading of ITU-R P.681 along a drive."""
+    lms = pg.LandMobileSatellite(environment, elevation_deg=float(elevation), fc=fc_ghz * 1e9)
+    s = lms.simulate(float(distance), seed=int(seed))
+    lv = np.asarray(s.level_db)
+    long = np.asarray(lms.simulate(20000.0, seed=int(seed) + 100).level_db)
+    x = np.arange(-40.0, 8.1, 2.0)
+    good, bad = lms.state_probability()
+    dur = lms.mean_durations()
+    k = max(1, len(lv) // 1500)
+    n = len(lv) // k * k
+    low = lv[:n].reshape(-1, k).min(1)            # keep the deep fades when thinning
+    dr = 20 * np.log10(np.maximum(np.abs(s.direct), 1e-3))
+    return dict(version=pg.__version__, model=repr(lms), x=_f(s.distance[:n:k], 1), level=_f(low, 1), direct=_f(dr[:n].reshape(-1, k).min(1), 1),
+                q=_f(x, 1), sim=_f([(long < v).mean() for v in x], 4), ref=_f(np.asarray(lms.cdf(x), dtype=float), 4),
+                good=round(100 * float(good)), bad=round(100 * float(bad)), dur={a: round(float(b), 1) for a, b in dur.items()},
+                fade10=round(100 * float((long < -10).mean()), 1))

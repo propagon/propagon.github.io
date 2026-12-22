@@ -592,7 +592,7 @@ class Simulation:
         h_bs = Ptx[:, 2]
         h_ut = P[:, 2]
 
-        indoor = bool(rx.indoor) and not sc.indoor
+        indoor = (bool(rx.indoor) or getattr(sc, "always_o2i", False)) and not sc.indoor
         in_scene = (self.scene is not None and not sc.indoor
                     and int(self.scene.inside(P[0])[0]) >= 0)
         if in_scene:  # the receiver stands inside a building of the map
@@ -643,10 +643,15 @@ class Simulation:
             if n in ("ZSD", "ZSA"):
                 v = min(v, 52.0)
             lsp[n] = float(v)
-        lsp["K"] = float(params.mu["K"] + params.sigma["K"] * x[0, 1]) if state == "LOS" else -np.inf
+        # measured scenarios may keep a weak direct path in NLOS ("nlos_k")
+        has_k = state == "LOS" or bool((params.extra or {}).get("nlos_k"))
+        lsp["K"] = float(params.mu["K"] + params.sigma["K"] * x[0, 1]) if has_k else -np.inf
 
         u_env = rng.random(2)
-        pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
+        if hasattr(sc, "pathloss_xy"):     # street-grid laws need both distances, not only d_2D
+            pl, sf_sigma = sc.pathloss_xy(d[:, 0], d[:, 1], d3d, h_bs, h_ut, self.fc_ghz, los)
+        else:
+            pl, sf_sigma = sc.pathloss(d2d, d3d, h_bs, h_ut, self.fc_ghz, los, u_env=u_env)
         if indoor and getattr(sc, "o2i_sf_sigma", None):
             sf_sigma = sc.o2i_sf_sigma
         pl = pl + extra_loss
@@ -661,7 +666,9 @@ class Simulation:
             if model is not None and model not in sc.o2i_models:
                 raise ValueError(f"{sc.name} supports the O2I models {sc.o2i_models}")
             if hasattr(sc, "o2i_loss_db"):       # scenario-specific O2I loss
-                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx)
+                loss = loss + sc.o2i_loss_db(self.fc_ghz, d_in, rng, rx, los=los,
+                                             elevation_deg=float(np.rad2deg(np.arctan2(
+                                                 abs(h_bs[0] - h_ut[0]), max(d2d[0], 1e-9)))))
             else:
                 loss = loss + o2i_loss(self.fc_ghz, rx.high_loss, d_in, rng,
                                        release=getattr(sc, "release", 19), model=model)
@@ -766,7 +773,7 @@ class Simulation:
         # Paths of neighbouring segments are independent and are cross-faded in power
         # (amplitude sqrt(w)). The LOS path is the same deterministic path in two LOS
         # segments, so there it is cross-faded in amplitude (w) to keep its power flat.
-        los = [o["channel"].state == "LOS" for _, _, o, _, _ in segs]
+        los = [o["channel"].clusters.k_factor > 0 for _, _, o, _, _ in segs]
         los_amp = []
         for k, (_, _, _, f_in, f_out) in enumerate(segs):
             a_in = f_in if k > 0 and los[k - 1] else np.sqrt(f_in)
@@ -774,10 +781,10 @@ class Simulation:
             los_amp.append(a_in * a_out)
         segs = [(idx, w, o) for idx, w, o, _, _ in segs]
 
-        # Column 0 holds the LOS path (if any segment is LOS), so the same deterministic
+        # Column 0 holds the direct path (if any segment has one), so the same deterministic
         # path stays one path through the cross-fades. The NLOS paths use two banks:
         # even segments bank A, odd segments bank B.
-        has_los = [o["channel"].state == "LOS" for _, _, o in segs]
+        has_los = [o["channel"].clusters.k_factor > 0 for _, _, o in segs]
         L = 1 if any(has_los) else 0
         n_nlos = [o["channel"].n_paths - (1 if h else 0) for (_, _, o), h in zip(segs, has_los)]
         nA = max(n for k, n in enumerate(n_nlos) if k % 2 == 0)
@@ -918,7 +925,7 @@ class Simulation:
             d_h = float(np.ptp(np.hypot(ep[:, 0], ep[:, 1]))) if ep.shape[0] > 1 else 0.0
             d_v = float(np.ptp(ep[:, 2])) if ep.shape[0] > 1 else 0.0
             wb = dict(bandwidth=self.bandwidth or 100e6, d_h=d_h, d_v=d_v, wavelength=lam0)
-        cl = generate_clusters(params, ls["lsp"], ls["state"] == "LOS", los_angles,
+        cl = generate_clusters(params, ls["lsp"], ls["lsp"]["K"] > -np.inf, los_angles,
                                ls["o2i"], cl_rng,
                                polarization_variability=self.polarization_variability,
                                random_phase=self.random_initial_phase,
