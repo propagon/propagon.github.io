@@ -1,0 +1,109 @@
+<p class="crumb-mod"><code>from propagon.link import scma</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py">propagon/link/scma.py</a></p>
+<p>Sparse code multiple access (SCMA): codebooks, message passing, distances and error bounds.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<p><code>J</code> users share <code>K</code> resource elements. User <code>j</code> maps <code>log2 M</code> bits to one of <code>M</code> codewords that are non-zero on a few resources only, so each resource sees few users and a message-passing detector (<a href="#mpa_detect"><code>mpa_detect</code></a>) separates more users than resources (6 on 4: 150 % load).</p>
+<p><code>y_k = sum_j h_kj x_kj(m_j) + w_k</code>, with <code>w</code> of variance <code>n0</code> per resource and codewords of unit mean energy per user, so <code>Eb / N0 = 1 / (log2(M) n0)</code> per user.</p>
+<p>Sources:</p>
+<ul><li>H. Nikopour, H. Baligh, "Sparse code multiple access", IEEE PIMRC 2013 (the scheme);</li><li>C.-H. Huang, B.-Y. Su, C.-P. Su, "Downlink SCMA codebook design with low error rate by maximizing minimum Euclidean distance of superimposed codewords", IEEE Trans. Veh. Technol. 71(5), 2022 (arXiv:2101.03355): the two codebook collections of Appendices B and C, with minimum distances 1.17 and 1.30, and the error rates that check the detector here (its Fig. 11).</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SCMACodebook"><code>SCMACodebook</code></a></td><td>class · Codewords (J, M, K) of J users on K resources (unit mean energy per user).</td></tr>
+<tr><td><a href="#SCMAResult"><code>SCMAResult</code></a></td><td>class · Error rates of run_scma.</td></tr>
+<tr><td><a href="#scma_codebook"><code>scma_codebook</code></a></td><td>A published 6-user, 4-resource, 4-point collection: "huang-b" or "huang-c" (Huang et al., Appendices B and C, minimum distances 1.17 and 1.30). For others, build a SCMACodebook.</td></tr>
+<tr><td><a href="#mpa_detect"><code>mpa_detect</code></a></td><td>Message-passing detection: bit LLRs (n, J, log2 M), ln P(0) / P(1).</td></tr>
+<tr><td><a href="#ml_detect_scma"><code>ml_detect_scma</code></a></td><td>Exact bit LLRs in AWGN by enumerating all M^J superpositions (a check on mpa_detect).</td></tr>
+<tr><td><a href="#run_scma"><code>run_scma</code></a></td><td>SCMA error rates on "awgn", "downlink" (one Rayleigh gain per resource, shared by the users) or "uplink" (independent Rayleigh gains per user and resource) channels.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SCMACodebook" class="api-h"><span class="k">class</span>SCMACodebook</h2>
+<div class="api-sig"><b>SCMACodebook</b>(codewords: np.ndarray, name: str = 'custom')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py#L43">source</a></p>
+<p>Codewords <code>(J, M, K)</code> of <code>J</code> users on <code>K</code> resources (unit mean energy per user).</p>
+<div class="api-meth">
+<h3 class="api-m" id="SCMACodebook.n_users"><span class="k">property</span>n_users</h3>
+
+<h3 class="api-m" id="SCMACodebook.M"><span class="k">property</span>M</h3>
+
+<h3 class="api-m" id="SCMACodebook.bits"><span class="k">property</span>bits</h3>
+
+<h3 class="api-m" id="SCMACodebook.n_resources"><span class="k">property</span>n_resources</h3>
+
+<h3 class="api-m" id="SCMACodebook.load"><span class="k">property</span>load</h3>
+<p>Users per resource (1.5 = 150 %).</p>
+<h3 class="api-m" id="SCMACodebook.labels"><span class="k">property</span>labels</h3>
+<p>Bits of each codeword <code>(M, log2 M)</code>, most significant first.</p>
+<h3 class="api-m" id="SCMACodebook.superpositions">superpositions</h3>
+<div class="api-sig"><b>superpositions</b>() -&gt; np.ndarray</div>
+<p>All <code>M^J</code> sums <code>(M^J, K)</code>; user 0 varies slowest.</p>
+<h3 class="api-m" id="SCMACodebook.min_distance">min_distance</h3>
+<div class="api-sig"><b>min_distance</b>() -&gt; float</div>
+<p>Minimum Euclidean distance between superimposed codewords (no fading).</p>
+<h3 class="api-m" id="SCMACodebook.ber_bound">ber_bound</h3>
+<div class="api-sig"><b>ber_bound</b>(ebno_db) -&gt; np.ndarray</div>
+<p>Union bound on the bit error rate of maximum-likelihood detection in AWGN (tight at high SNR).</p>
+<h3 class="api-m" id="SCMACodebook.encode">encode</h3>
+<div class="api-sig"><b>encode</b>(bits) -&gt; np.ndarray</div>
+<p>Codewords <code>(..., J, K)</code> of bits <code>(..., J, log2 M)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SCMAResult" class="api-h"><span class="k">class</span>SCMAResult</h2>
+<div class="api-sig"><b>SCMAResult</b>(
+    ebno_db: np.ndarray,
+    ber: np.ndarray,
+    ser: np.ndarray,
+    ber_per_user: np.ndarray,
+    bler: np.ndarray | None = None,
+    n_bits: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py#L225">source</a></p>
+<p>Error rates of <a href="#run_scma"><code>run_scma</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="scma_codebook" class="api-h"><span class="k">def</span>scma_codebook</h2>
+<div class="api-sig"><b>scma_codebook</b>(name: str = 'huang-c') -&gt; SCMACodebook</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py#L138">source</a></p>
+<p>A published 6-user, 4-resource, 4-point collection: <code>"huang-b"</code> or <code>"huang-c"</code> (Huang et al., Appendices B and C, minimum distances 1.17 and 1.30). For others, build a <a href="#SCMACodebook"><code>SCMACodebook</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="mpa_detect" class="api-h"><span class="k">def</span>mpa_detect</h2>
+<div class="api-sig"><b>mpa_detect</b>(
+    y,
+    codebook: SCMACodebook,
+    n0,
+    h=None,
+    n_iter: int = 8,
+    prior=None,
+    method: str = 'exact'
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py#L160">source</a></p>
+<p>Message-passing detection: bit LLRs <code>(n, J, log2 M)</code>, <code>ln P(0) / P(1)</code>.</p>
+<p><code>y</code> is <code>(n, K)</code>; <code>h</code> the channel, broadcast to <code>(n, K, J)</code> (default 1); <code>n0</code> a scalar or <code>(n,)</code>. <code>prior</code> are a-priori bit LLRs of the same shape as the output, for iterative receivers (the output then includes them). <code>method</code>: <code>"exact"</code> (sum-product in the log domain) or <code>"maxlog"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="ml_detect_scma" class="api-h"><span class="k">def</span>ml_detect_scma</h2>
+<div class="api-sig"><b>ml_detect_scma</b>(y, codebook: SCMACodebook, n0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py#L212">source</a></p>
+<p>Exact bit LLRs in AWGN by enumerating all <code>M^J</code> superpositions (a check on <a href="#mpa_detect"><code>mpa_detect</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="run_scma" class="api-h"><span class="k">def</span>run_scma</h2>
+<div class="api-sig"><b>run_scma</b>(
+    codebook='huang-c',
+    ebno_db=(4, 6, 8, 10),
+    channel: str = 'awgn',
+    n_words: int = 20000,
+    n_iter: int = 8,
+    method: str = 'exact',
+    code_rate=None,
+    tbs: int = 240,
+    n_blocks: int = 50,
+    max_iter: int = 20,
+    target_errors: int | None = None,
+    rng=None
+) -&gt; SCMAResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/scma.py#L236">source</a></p>
+<p>SCMA error rates on <code>"awgn"</code>, <code>"downlink"</code> (one Rayleigh gain per resource, shared by the users) or <code>"uplink"</code> (independent Rayleigh gains per user and resource) channels.</p>
+<p>Uncoded by default: <code>n_words</code> codewords per user (stopping early after <code>target_errors</code> bit errors). With <code>code_rate</code>, each user sends <code>n_blocks</code> LDPC transport blocks of <code>tbs</code> bits and <code>ebno_db</code> counts information bits. The receiver knows the channel.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (fdc08b2) by <code>tools/build_api.py</code>.</p>
