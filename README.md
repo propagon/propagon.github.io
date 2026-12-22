@@ -60,3 +60,5 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
   plus `py/demos.py`). After a simulator release, copy the package into `py/propagon/` and
   update `py/manifest.json`.
 - `assets/`: shared stylesheet, chart helpers and the Pyodide loader.
+- `mobile/`: the phone app at `/mobile/`. Built from `mobile/` of the simulator repository, never edited here. After a
+  simulator release: `cd ../propagon/mobile && npm ci && node scripts/build-web.mjs --cdn ../../propagon.github.io/mobile`.
