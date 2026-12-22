@@ -2790,7 +2790,7 @@ def cost_walk(parameters="indoor-los", length=5.0, gain=True, seed=2):
 
 
 def learned_calibration(n_links=10, site="cnode-ustar-dd-b210", noise_floor=True, prior_factor=1.6, seed=1):
-    """v2.24 learned calibration on two published measurement sets. (a) POWDER campus: the
+    """v2.23 learned calibration on two published measurement sets. (a) POWDER campus: the
     path loss of every fixed receiver from ``n_links`` training links each, tested on the
     dataset's own random test split against least squares per receiver. (b) 22 reflections off
     a glass wall at 234 and 318 GHz: permittivity and reflection loss with intervals."""
@@ -2802,7 +2802,7 @@ def learned_calibration(n_links=10, site="cnode-ustar-dd-b210", noise_floor=True
     warnings.simplefilter("ignore")
     rng = np.random.default_rng(int(seed))
     n = int(np.clip(n_links, 2, 50))
-    sampler = dict(chains=4, draws=500, warmup=400, seed=int(seed))
+    sampler = dict(chains=4, draws=1000, warmup=500, seed=int(seed))
     D = _twin_data()
     data, noise = D["data"], D["noise"]
     s = data.site.astype(str)

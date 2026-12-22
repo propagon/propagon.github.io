@@ -1,0 +1,204 @@
+<p class="crumb-mod"><code>from propagon.ai import calibration</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py">propagon/ai/calibration.py</a></p>
+<p>Learned calibration: model parameters and wall materials fitted to measurements, with their uncertainty.</p>
+<p><a href="{{docs}}api/propagon.measurement/#calibrate_materials"><code>propagon.measurement.calibrate_materials</code></a> and <a href="{{docs}}api/propagon.ai.diff/#calibrate_materials"><code>propagon.ai.diff.calibrate_materials</code></a> return one best value. The functions here return a <a href="{{docs}}api/propagon.ai.bayes/#Posterior"><code>Posterior</code></a>: every parameter value that agrees with the measurements, weighted by how well it does. That says how far a fitted value can be trusted, which parameters the measurements cannot tell apart, and how uncertain the prediction at a new place is.</p>
+<ul><li><a href="#infer_materials"><code>infer_materials</code></a>: relative permittivity, conductivity (and with <code>engine="full"</code> also wall thickness, roughness and the scattering coefficient) of the materials of a ray-traced scene, from measured path gains or from the powers of single multipath components.</li><li><a href="#infer_reflections"><code>infer_reflections</code></a>: the same material parameters from measured reflection losses at known angles, without a scene.</li><li><a href="#infer_pathloss"><code>infer_pathloss</code></a>: distance law, weights of extra terms and shadow fading of one or many sites, with partial pooling between sites, links below the noise floor and shadowing that is correlated along the route.</li><li><a href="#infer_table"><code>infer_table</code></a>: the delay-spread, angular-spread, K-factor and XPR distributions of a scenario parameter table, starting from a 3GPP table.</li></ul>
+<p>Each takes <code>method="gradient"</code> (gradient descent, Gaussian uncertainty) or <code>method="hmc"</code> (Hamiltonian Monte Carlo, the default) and the sampler settings of <a href="{{docs}}api/propagon.ai.bayes/#fit"><code>propagon.ai.bayes.fit</code></a>. Gradients are analytic and everything runs in NumPy; only <code>engine="full"</code> needs PyTorch, because it differentiates through <a href="{{docs}}api/propagon.difftrace/#DiffTracer"><code>propagon.difftrace.DiffTracer</code></a>.</p>
+<blockquote><p>post = infer_materials(rt, measurements, ["concrete", "itu-glass"]) print(post.summary())                       # median and 90 % interval of each parameter post.apply(rt)                              # put the fitted materials into the scene p = post.predict(rt, tx, rx)                # path gain at new places, with intervals</p></blockquote>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MaterialPosterior"><code>MaterialPosterior</code></a></td><td>class · Posterior of infer_materials. Parameters are named "&lt;material&gt;.eps_r", "&lt;material&gt;.sigma" (S/m) at fc (Hz, the carrier of the first measurement), plus "noise_db" and, if fitted, "offset_db".</td></tr>
+<tr><td><a href="#ReflectionPosterior"><code>ReflectionPosterior</code></a></td><td>class · Posterior of infer_reflections; parameters are named as in MaterialPosterior, eps_r and sigma at fc Hz.</td></tr>
+<tr><td><a href="#PathLossPosterior"><code>PathLossPosterior</code></a></td><td>class · Posterior of infer_pathloss. "intercept" (dB at d0), "exponent", "sigma" (shadow fading, dB), one entry per extra term, and with sites the spreads "intercept_spread" and "exponent_spread" between them and …</td></tr>
+<tr><td><a href="#TablePosterior"><code>TablePosterior</code></a></td><td>class · Posterior of infer_table: per fitted quantity X the shift "X.shift" of its mean and the factor "X.spread" on its standard deviation, relative to the base table.</td></tr>
+<tr><td><a href="#infer_materials"><code>infer_materials</code></a></td><td>Posterior of the material parameters of a ray-traced scene.</td></tr>
+<tr><td><a href="#reflection_loss_db"><code>reflection_loss_db</code></a></td><td>Loss (dB) of a specular reflection off a thick wall at an angle from the normal. pol: "TE" (field parallel to the wall and across the plane of incidence, as for vertical antennas and a vertical wall) or "TM".</td></tr>
+<tr><td><a href="#glass_wall_measurements"><code>glass_wall_measurements</code></a></td><td>22 measured reflections off the glass wall of a university hall at 234 and 318 GHz: (loss_db, incidence_deg, fc, receiver), input for infer_reflections.</td></tr>
+<tr><td><a href="#infer_reflections"><code>infer_reflections</code></a></td><td>Posterior of material parameters from measured reflection losses.</td></tr>
+<tr><td><a href="#infer_pathloss"><code>infer_pathloss</code></a></td><td>Posterior of a distance-dependent path loss with shadow fading,</td></tr>
+<tr><td><a href="#infer_table"><code>infer_table</code></a></td><td>Fit the large-scale parameter distributions of a scenario table.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MaterialPosterior" class="api-h"><span class="k">class</span>MaterialPosterior</h2>
+<div class="api-sig"><b>MaterialPosterior</b>(...)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.ai.bayes/#Posterior"><code>Posterior</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L335">source</a></p>
+<p>Posterior of <a href="#infer_materials"><code>infer_materials</code></a>. Parameters are named <code>"&lt;material&gt;.eps_r"</code>, <code>"&lt;material&gt;.sigma"</code> (S/m) at <code>fc</code> (Hz, the carrier of the first measurement), plus <code>"noise_db"</code> and, if fitted, <code>"offset_db"</code>. <code>n_used</code> observations, <code>n_unmatched</code> measurements that no modelled path explains, <code>fixed_power</code>: share of the modelled power in paths whose strength does not depend on the fitted parameters by this engine.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MaterialPosterior.material">material</h3>
+<div class="api-sig"><b>material</b>(name, draw=None)</div>
+<p>The <a href="{{docs}}api/propagon.materials/#Material"><code>Material</code></a> <code>name</code> with the median parameters, or with those of posterior draw number <code>draw</code>. The library's frequency law is kept and scaled.</p>
+<h3 class="api-m" id="MaterialPosterior.apply">apply</h3>
+<div class="api-sig"><b>apply</b>(rt, draw=None)</div>
+<p>Put the fitted materials (median, or one posterior draw) into the scene of the ray tracer <code>rt</code>; fitted roughness and scattering coefficients go into the tracer's settings. Returns <code>rt</code>.</p>
+<h3 class="api-m" id="MaterialPosterior.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(
+    rt,
+    tx,
+    rx,
+    fc: float | None = None,
+    n: int = 200,
+    level: float = 0.9,
+    noise: bool = True,
+    seed: int = 0
+) -&gt; dict</div>
+<p>Path gain (dB) at receivers <code>rx</code> (N, 3) from <code>tx</code> for <code>n</code> posterior draws: <code>mean</code>, <code>sd</code> and the <code>level</code> interval <code>low</code> to <code>high</code> (NaN without a path) and the <code>samples</code> (n, N). <code>noise</code> adds the measurement and model error found in the fit, which is what a new measurement would show; without it the interval is that of the model alone. <code>rt</code> must hold the same materials as in the fit.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ReflectionPosterior" class="api-h"><span class="k">class</span>ReflectionPosterior</h2>
+<div class="api-sig"><b>ReflectionPosterior</b>(...)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.ai.bayes/#Posterior"><code>Posterior</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L584">source</a></p>
+<p>Posterior of <a href="#infer_reflections"><code>infer_reflections</code></a>; parameters are named as in <a href="#MaterialPosterior"><code>MaterialPosterior</code></a>, <code>eps_r</code> and <code>sigma</code> at <code>fc</code> Hz.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ReflectionPosterior.loss">loss</h3>
+<div class="api-sig"><b>loss</b>(
+    material,
+    incidence_deg,
+    fc: float | None = None,
+    level: float = 0.9,
+    n: int = 500
+) -&gt; dict</div>
+<p>Reflection loss (dB) of <code>material</code> over <code>incidence_deg</code>: <code>mean</code>, <code>sd</code>, <code>low</code> and <code>high</code> of the posterior (model only, no noise).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PathLossPosterior" class="api-h"><span class="k">class</span>PathLossPosterior</h2>
+<div class="api-sig"><b>PathLossPosterior</b>(...)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.ai.bayes/#Posterior"><code>Posterior</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L664">source</a></p>
+<p>Posterior of <a href="#infer_pathloss"><code>infer_pathloss</code></a>. <code>"intercept"</code> (dB at <code>d0</code>), <code>"exponent"</code>, <code>"sigma"</code> (shadow fading, dB), one entry per extra term, and with sites the spreads <code>"intercept_spread"</code> and <code>"exponent_spread"</code> between them and <code>"intercept[&lt;site&gt;]"</code>, <code>"exponent[&lt;site&gt;]"</code> of each.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PathLossPosterior.learned">learned</h3>
+<div class="api-sig"><b>learned</b>(name) -&gt; float</div>
+<p>How much the data narrowed a parameter: 1 minus the ratio of the posterior to the prior standard deviation of its unbounded variable (0: the measurements say nothing about it, 1: known exactly).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.ai.bayes/#Posterior.learned"><code>Posterior.learned</code></a>.</p>
+<h3 class="api-m" id="PathLossPosterior.site">site</h3>
+<div class="api-sig"><b>site</b>(site=None, level: float = 0.9) -&gt; dict</div>
+<p><code>dict(intercept=(median, low, high), exponent=...)</code> of <code>site</code> (None: of a new site, not in the data).</p>
+<h3 class="api-m" id="PathLossPosterior.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(
+    distance,
+    site=None,
+    terms=None,
+    n: int = 1000,
+    level: float = 0.9,
+    shadowing: bool = True,
+    seed: int = 0
+) -&gt; dict</div>
+<p>Path loss (dB) at <code>distance</code> (m): <code>mean</code>, <code>sd</code>, <code>low</code>, <code>high</code> and <code>samples</code>. <code>site</code> a measured site, or None for a new one. <code>shadowing</code> includes shadow fading, which gives the range a new measurement falls into; without it the band is that of the mean law.</p>
+<h3 class="api-m" id="PathLossPosterior.parameters">parameters</h3>
+<div class="api-sig"><b>parameters</b>(base, fc: float, draw=None)</div>
+<p>A copy of the scenario table <code>base</code> (<a href="{{docs}}api/propagon.params/#ScenarioParameters"><code>ScenarioParameters</code></a>) with this distance law, shadow fading and, if fitted, decorrelation distance: the median, or posterior draw number <code>draw</code>. Free-space frequency dependence (20 dB per decade) is assumed around <code>fc</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="TablePosterior" class="api-h"><span class="k">class</span>TablePosterior</h2>
+<div class="api-sig"><b>TablePosterior</b>(...)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.ai.bayes/#Posterior"><code>Posterior</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L894">source</a></p>
+<p>Posterior of <a href="#infer_table"><code>infer_table</code></a>: per fitted quantity <code>X</code> the shift <code>"X.shift"</code> of its mean and the factor <code>"X.spread"</code> on its standard deviation, relative to the base table.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TablePosterior.parameters">parameters</h3>
+<div class="api-sig"><b>parameters</b>(draw=None)</div>
+<p>The fitted <a href="{{docs}}api/propagon.params/#ScenarioParameters"><code>ScenarioParameters</code></a> (median, or posterior draw number <code>draw</code>). Tables of several draws carry the uncertainty of the measurements into a simulation.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="infer_materials" class="api-h"><span class="k">def</span>infer_materials</h2>
+<div class="api-sig"><b>infer_materials</b>(
+    rt,
+    measurements,
+    materials=None,
+    quantities=('eps_r', 'sigma'),
+    observable: str = 'gain',
+    priors: dict | None = None,
+    offset=None,
+    robust: bool = False,
+    engine: str = 'auto',
+    tx_pol: str = 'V',
+    delay_tol: float = 2e-09,
+    method: str = 'hmc',
+    **sampler
+) -&gt; MaterialPosterior</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L432">source</a></p>
+<p>Posterior of the material parameters of a ray-traced scene.</p>
+<p><code>rt</code>: the <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a>; its settings decide which paths exist, and the path set is held fixed during the fit (materials do not move paths). <code>measurements</code>: <a href="{{docs}}api/propagon.measurement/#Measurement"><code>Measurement</code></a> list, at any number of transmitters and carriers (the library frequency law links the carriers). <code>materials</code>: names to fit (default: every material that a traced reflection meets).</p>
+<p><code>observable="gain"</code> compares the total path gain of every link. <code>"paths"</code> compares single multipath components, paired with the traced paths by absolute delay within <code>delay_tol</code> seconds: far more information per link, but it needs a sounder with a known time zero. The half-space engine then uses the line of sight and the reflections only, and leaves out diffracted, scattered and transmitted components (<code>n_left_out</code>).</p>
+<p><code>priors</code>: <code>{"concrete.eps_r": LogNormal(5, 1.3), ...}</code> overrides the defaults (log-normal around the library value: a factor 1.6 on <code>eps_r - 1</code>, a factor 3 on the conductivity); <code>"noise_db"</code> is the standard deviation of measurement and model error together. <code>offset</code>: a prior on an unknown constant gain error in dB, e.g. <code>Normal(0, 3)</code> for an uncalibrated receiver (default: none). <code>robust</code>: Student-t errors with 4 degrees of freedom, so single bad links do not steer the fit.</p>
+<p><code>engine</code>: <code>"half-space"</code> (NumPy; line of sight and reflections respond to the materials, other paths keep their traced power), <code>"full"</code> (PyTorch: every path kind, slab walls, and the <code>quantities</code> <code>"thickness"</code>, <code>"roughness"</code> and <code>"scattering_coefficient"</code>) or <code>"auto"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="reflection_loss_db" class="api-h"><span class="k">def</span>reflection_loss_db</h2>
+<div class="api-sig"><b>reflection_loss_db</b>(
+    incidence_deg,
+    eps_r,
+    sigma,
+    fc,
+    pol: str = 'TE',
+    roughness: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L554">source</a></p>
+<p>Loss (dB) of a specular reflection off a thick wall at an angle from the normal. <code>pol</code>: <code>"TE"</code> (field parallel to the wall and across the plane of incidence, as for vertical antennas and a vertical wall) or <code>"TM"</code>. <code>roughness</code>: RMS height (m) in the Rayleigh factor of ITU-R P.2040.</p>
+</div>
+<div class="api-obj">
+<h2 id="glass_wall_measurements" class="api-h"><span class="k">def</span>glass_wall_measurements</h2>
+<div class="api-sig"><b>glass_wall_measurements</b>()</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L571">source</a></p>
+<p>22 measured reflections off the glass wall of a university hall at 234 and 318 GHz: <code>(loss_db, incidence_deg, fc, receiver)</code>, input for <a href="#infer_reflections"><code>infer_reflections</code></a>. Derived from the double-directional channel sounder data of Lafir et al., University of Oulu (Zenodo 10.5281/zenodo.22924163, CC BY 4.0) by <code>tools/extract_hall_reflections.py</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="infer_reflections" class="api-h"><span class="k">def</span>infer_reflections</h2>
+<div class="api-sig"><b>infer_reflections</b>(
+    incidence_deg,
+    loss_db,
+    fc,
+    material,
+    pol: str = 'TE',
+    roughness: bool = False,
+    priors: dict | None = None,
+    group=None,
+    robust: bool = True,
+    method: str = 'hmc',
+    **sampler
+) -&gt; ReflectionPosterior</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L600">source</a></p>
+<p>Posterior of material parameters from measured reflection losses.</p>
+<p><code>incidence_deg</code> (from the wall normal), <code>loss_db</code> (loss of the reflection beyond spreading), <code>fc</code> (Hz, one or per value) and <code>material</code> (library name, one or per value). The library frequency law links carriers. <code>roughness</code> also fits the RMS surface height of every material.</p>
+<p><code>group</code>: a label per value for measurements that share an unknown error, e.g. the receiver position whose line-of-sight power is the reference; the shared errors are drawn from a common distribution (<code>"group_db"</code>). <code>robust</code>: Student-t errors (4 degrees of freedom).</p>
+</div>
+<div class="api-obj">
+<h2 id="infer_pathloss" class="api-h"><span class="k">def</span>infer_pathloss</h2>
+<div class="api-sig"><b>infer_pathloss</b>(
+    distance,
+    loss_db,
+    site=None,
+    censored=None,
+    terms: dict | None = None,
+    xy=None,
+    d0: float | None = None,
+    priors: dict | None = None,
+    block: int = 200,
+    method: str = 'hmc',
+    **sampler
+) -&gt; PathLossPosterior</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L736">source</a></p>
+<p>Posterior of a distance-dependent path loss with shadow fading,</p>
+<p><code>loss = intercept + 10 exponent log10(d / d0) + sum(weight * term) + shadow</code>.</p>
+<p><code>distance</code> (m), <code>loss_db</code> (dB; minus the received power works too when the transmit power is unknown, the intercept then absorbs it).</p>
+<p><code>site</code>: a label per value (base station or receiver). Every site gets its own intercept and exponent, drawn from a common distribution that is fitted along with them (partial pooling): a site with thousands of values keeps its own law, a site with three borrows from the others. <code>censored</code>: True where the signal was below the noise floor; <code>loss_db</code> then holds the largest loss that could have been measured, and the fit only uses that the true loss is higher. Leaving such links out makes the exponent too small. <code>terms</code>: <code>{name: values}</code> of further predictors with fitted weights, e.g. a diffraction loss or the metres inside buildings. <code>xy</code> (N, 2): positions of the moving end, in the order of the route. Shadow fading is then correlated as <code>exp(-distance / decorrelation)</code> with an uncorrelated share <code>"nugget"</code>, in blocks of up to <code>block</code> values per site. Without it, dense samples along a street count as independent and the intervals come out too narrow. (Censored values enter without correlation.) <code>d0</code>: reference distance (default: the geometric mean distance, which keeps intercept and exponent apart).</p>
+<p>Default priors: exponent <code>Normal(3, 1)</code>, shadow fading <code>LogNormal(7, 1.6)</code> dB, intercept wide around the data, weights <code>Normal(0, 10 dB / spread of the term)</code>; <code>priors</code> overrides them by parameter name.</p>
+</div>
+<div class="api-obj">
+<h2 id="infer_table" class="api-h"><span class="k">def</span>infer_table</h2>
+<div class="api-sig"><b>infer_table</b>(
+    base,
+    observations: dict,
+    fc: float,
+    distance=None,
+    h_bs: float = 25.0,
+    prior_shift: float = 1.0,
+    method: str = 'hmc',
+    **sampler
+) -&gt; TablePosterior</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/calibration.py#L916">source</a></p>
+<p>Fit the large-scale parameter distributions of a scenario table.</p>
+<p><code>base</code>: a <a href="{{docs}}api/propagon.params/#ScenarioParameters"><code>ScenarioParameters</code></a> table (e.g. <code>bundled_table("3GPP_38.901_UMa_NLOS")</code>), which serves as the prior. <code>observations</code>: <code>{"DS": values, "AS_A": values, "KF": values, ...}</code> measured per link, in the units of the table (<code>DS</code> log10 s, spreads log10 degrees, <code>KF</code> and <code>XPR</code> dB). <code>distance</code> (m): per link, needed when the table depends on it. The mean of every quantity may move by about <code>prior_shift</code> standard deviations of the table (a wider prior trusts the table less), its spread by a factor of about 1.5. With few measurements the result stays near the table; with many it follows them. Frequency and distance trends and the correlations between quantities are kept.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.23.0 (e1f9a1a) by <code>tools/build_api.py</code>.</p>

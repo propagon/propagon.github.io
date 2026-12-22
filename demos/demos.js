@@ -344,7 +344,7 @@ runner('lc-run', async () => {
   await lcLoad();
   const r = await pgCall('learned_calibration', { n_links: num('lc-n'), site: $('lc-site').value, noise_floor: $('lc-floor').value === '1', prior_factor: num('lc-prior'), seed: num('lc-seed') });
   const g = r.glass, blue = '#338ced', orange = '#e76624', green = '#5fd3a5', grey = '#9aa3ae';
-  kpi('lc-kpi', [[r.rmse + ' dB', 'RMS error, test links'], [r.rmse_ls + ' dB', 'least squares, same links'], [r.cover + ' %', 'test links in the 90 % interval'], [r.n_train, 'links used'], [r.n_below, 'of them below the noise floor'], [r.n_test.toLocaleString('en-US'), 'test links'], [g.eps + ' (' + g.lo + ' to ' + g.hi + ')', 'glass permittivity, 90 % interval'], [r.rhat, 'largest R-hat (1 = converged)'], ['v' + r.version, 'Propagon']]);
+  kpi('lc-kpi', [[r.rmse + ' dB', 'RMS error, test links'], [r.rmse_ls + ' dB', 'least squares, same links'], [r.cover + ' %', 'test links in the 90 % interval'], [r.n_train, 'links used'], [r.n_below, 'of them below the noise floor'], [r.n_test.toLocaleString('en-US'), 'test links'], [g.eps + ' (' + g.lo + ' to ' + g.hi + ')', 'glass permittivity, 90 % interval'], [r.ok && g.ok ? 'converged' : 'not converged', 'sampler check' + (r.ok && g.ok ? '' : ': do not trust the intervals, try another seed')], ['v' + r.version, 'Propagon']]);
   const area = (x, lo, hi, color, name) => ({ x: x.concat([...x].reverse()), y: hi.concat([...lo].reverse()), color, name });
   const C = r.curve;
   lineChart($('lc-c1'), { xLabel: 'Distance (m)', yLabel: 'Received power (dBm)', unit: 'dBm', xLog: true, areas: [area(C.d, C.low, C.high, blue, '90 % interval')], series: [
