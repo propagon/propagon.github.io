@@ -1,0 +1,70 @@
+<p class="crumb-mod"><code>from propagon import empirical</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py">propagon/empirical.py</a></p>
+<p>Classic empirical path loss models of land mobile radio.</p>
+<p>======================  ===================================================== <a href="#okumura_hata"><code>okumura_hata</code></a>    Hata's fit of Okumura's curves, 150 to 1500 MHz <a href="#cost231_hata"><code>cost231_hata</code></a>    its COST 231 extension, 1500 to 2000 MHz <a href="#extended_hata"><code>extended_hata</code></a>   the extended Hata model of ITU-R SM.2028, 30 MHz to</p>
+<blockquote><p>3 GHz and 0 to 100 km, with its shadow fading</p></blockquote>
+<p><a href="#walfisch_ikegami"><code>walfisch_ikegami</code></a>  COST 231 Walfisch-Ikegami: rows of buildings,</p>
+<blockquote><p>800 to 2000 MHz, 20 m to 5 km</p></blockquote>
+<p>======================  =====================================================</p>
+<p>Distances are horizontal and in metres, frequencies in Hz, heights in metres and losses in dB between isotropic antennas. A distance, frequency or height outside the range a model was fitted for raises an <a href="#EmpiricalRangeWarning"><code>EmpiricalRangeWarning</code></a>; the formula is still evaluated.</p>
+<p>Sources: 3GPP TR 43.030 V19.0.0 Annex B (Hata, COST 231-Hata, Walfisch-Ikegami) and Report ITU-R SM.2028-2 Sec. 6 (extended Hata).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#EmpiricalRangeWarning"><code>EmpiricalRangeWarning</code></a></td><td>class · An input lies outside the range the model was fitted for.</td></tr>
+<tr><td><a href="#okumura_hata"><code>okumura_hata</code></a></td><td>Okumura-Hata median path loss [dB] (TR 43.030 Annex B.1).</td></tr>
+<tr><td><a href="#cost231_hata"><code>cost231_hata</code></a></td><td>COST 231-Hata median path loss [dB] (TR 43.030 Annex B.2).</td></tr>
+<tr><td><a href="#extended_hata"><code>extended_hata</code></a></td><td>Extended Hata median path loss [dB] (ITU-R SM.2028-2 Sec. 6.1).</td></tr>
+<tr><td><a href="#extended_hata_sigma"><code>extended_hata_sigma</code></a></td><td>Standard deviation [dB] of the extended Hata model's log-normal shadow fading (ITU-R SM.2028-2 Sec. 6.2).</td></tr>
+<tr><td><a href="#walfisch_ikegami"><code>walfisch_ikegami</code></a></td><td>COST 231 Walfisch-Ikegami path loss [dB] (TR 43.030 Annex B.3).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="EmpiricalRangeWarning" class="api-h"><span class="k">class</span>EmpiricalRangeWarning</h2>
+<div class="api-sig"><b>EmpiricalRangeWarning</b>(...)</div>
+<p class="api-bases">Bases: <code>UserWarning</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py#L29">source</a></p>
+<p>An input lies outside the range the model was fitted for.</p>
+</div>
+<div class="api-obj">
+<h2 id="okumura_hata" class="api-h"><span class="k">def</span>okumura_hata</h2>
+<div class="api-sig"><b>okumura_hata</b>(d_m, fc, h_bs, h_ut, area: str = 'urban', large_city: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py#L66">source</a></p>
+<p>Okumura-Hata median path loss [dB] (TR 43.030 Annex B.1).</p>
+<p>Fitted for 150 to 1500 MHz, 1 to 20 km, base stations of 30 to 200 m above the roofs around them and mobiles at 1 to 10 m. <code>area</code> is <code>"urban"</code>, <code>"suburban"</code>, <code>"quasi-open"</code> or <code>"open"</code>; <code>large_city</code> picks the mobile height correction of a large city.</p>
+</div>
+<div class="api-obj">
+<h2 id="cost231_hata" class="api-h"><span class="k">def</span>cost231_hata</h2>
+<div class="api-sig"><b>cost231_hata</b>(d_m, fc, h_bs, h_ut, area: str = 'urban', metropolitan: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py#L83">source</a></p>
+<p>COST 231-Hata median path loss [dB] (TR 43.030 Annex B.2).</p>
+<p>Fitted for 1500 to 2000 MHz; distances and heights as <a href="#okumura_hata"><code>okumura_hata</code></a>. <code>metropolitan</code> adds the 3 dB of large city centres. The source allows the two open-area corrections up to 2 GHz; suburban centres use the urban formula, so <code>"suburban"</code> is refused.</p>
+</div>
+<div class="api-obj">
+<h2 id="extended_hata" class="api-h"><span class="k">def</span>extended_hata</h2>
+<div class="api-sig"><b>extended_hata</b>(d_m, fc, h1, h2, area: str = 'urban', short_range: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py#L106">source</a></p>
+<p>Extended Hata median path loss [dB] (ITU-R SM.2028-2 Sec. 6.1).</p>
+<p>30 MHz to 3 GHz and up to 100 km (preferably 40 km). The model is reciprocal: the lower antenna counts as the mobile. <code>area</code> is <code>"urban"</code>, <code>"suburban"</code> or <code>"open"</code>. <code>short_range</code> uses the height correction for short-range devices, meant for antennas at 1.5 to 3 m.</p>
+</div>
+<div class="api-obj">
+<h2 id="extended_hata_sigma" class="api-h"><span class="k">def</span>extended_hata_sigma</h2>
+<div class="api-sig"><b>extended_hata_sigma</b>(d_m, above_roof: bool = True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py#L146">source</a></p>
+<p>Standard deviation [dB] of the extended Hata model's log-normal shadow fading (ITU-R SM.2028-2 Sec. 6.2).</p>
+</div>
+<div class="api-obj">
+<h2 id="walfisch_ikegami" class="api-h"><span class="k">def</span>walfisch_ikegami</h2>
+<div class="api-sig"><b>walfisch_ikegami</b>(
+    d_m,
+    fc,
+    h_bs,
+    h_ut,
+    h_roof: float = 15.0,
+    street_width: float = 25.0,
+    building_separation: float = 50.0,
+    orientation: float = 90.0,
+    metropolitan: bool = False,
+    los: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/empirical.py#L153">source</a></p>
+<p>COST 231 Walfisch-Ikegami path loss [dB] (TR 43.030 Annex B.3).</p>
+<p>Over the roofs of rows of buildings (<code>los=False</code>): free space, the last roof-to-street diffraction and the screens in between. <code>orientation</code> is the angle [deg] between the street and the direct path. <code>los=True</code> is the street canyon with a free line of sight. Fitted for 800 to 2000 MHz, 20 m to 5 km, base stations at 4 to 50 m and mobiles at 1 to 3 m.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (8d9db0c) by <code>tools/build_api.py</code>.</p>

@@ -3,11 +3,12 @@
         <li><b>Outdoor street (UMi):</b> the step procedure and 28 and 73 GHz parameters of Samimi and Rappaport (arXiv:1510.03081).</li>
         <li><b>Indoor office (InH):</b> the 28 and 140 GHz parameters of Ju et al. (arXiv:2103.17127).</li>
         <li><b>Path loss:</b> close-in model with a 1 m free-space reference. The exponents and shadow fading are those measured at 6.75, 16.95, 28, 73 and 142 GHz (arXiv:2410.17539 for UMi, arXiv:2405.01358 for InH), interpolated in log-frequency.</li>
+        <li><b>City, countryside and factory (2.23):</b> <code>"UMa"</code> and <code>"RMa"</code> with 28 and 140 GHz sets, <code>"InF"</code> with a 140 GHz set (arXiv:2305.01828). The rural path loss depends on the height of the base station, <code>h_bs</code> (arXiv:1703.10300).</li>
         <li><b>0.5 to 150 GHz:</b> the nearest measured parameter set is used, and all delays are scaled so the delay spread follows the measured trend. <code>delay_scaling="none"</code> reproduces the published sets exactly. Below 6.75 GHz the path-loss exponent is held and a warning is raised.</li>
       </ul>
 <pre><code>import propagon as pg
 from propagon import environment as env
-m = pg.TCSLModel("UMi", seed=1)                    # or "InH"
+m = pg.TCSLModel("UMi", seed=1)                    # or "UMa", "RMa", "InH", "InF"
 ch = m.generate(d=120.0, fc=16.95e9, los=False)
 ch.n_clusters, ch.n_lobes, ch.delay_spread(), ch.angular_spread("aoa")
 p_horn = ch.directional(rx_hpbw=(10, 10), rx_point=(30, 0))   # horn antenna weighting
@@ -18,3 +19,15 @@ env.rain_loss(73e9, rain_rate_mmh=25, distance_m=200)               # ITU-R P.83
 env.foliage_path_loss(28e9, depth_m=10, elevation_deg=5)            # ITU-R P.833-10
 env.tree_attenuation_60ghz("birch", "summer", size=1000)            # P.833 Table 11</code></pre>
       <p>Checks: with the default delay-spread calibration (2.0.1) the median delay spreads match those the parameter papers report for their own simulations: outdoor 28 GHz 16.2 / 31.2 ns (published 16 / 32), 73 GHz 39.2 ns (39); indoor 28 GHz 10.2 / 16.4 ns (10.8 / 16.7), 140 GHz 3.0 / 6.0 ns (2.6 / 6.7), line-of-sight / non-line-of-sight. <code>ds_calibration=False</code> keeps the published procedure unscaled. Indoor channels below 28 GHz use the lobe angular spreads measured at 6.75 and 16.95 GHz (arXiv:2409.03013). The rain coefficients reproduce Table 5 of P.838-3. <a href="../../demos/#statistical">Run the statistical model demo</a>.</p>
+<h3 id="moving">Moving users (2.23)</h3>
+<pre><code>street = pg.TCSLModel("UMi", seed=7, building="low")                 # or "high": coated glass
+walk = pg.Receiver(track=pg.Track.linear([60, 0, 1.5], heading=90, distance=60, spacing=0.1))
+channel = street.channel(pg.Transmitter([0, 0, 10]), walk, 28e9)
+[s["state"] for s in channel.segments]</code></pre>
+<ul>
+  <li><b>Correlated places:</b> shadow fading and the direct view come from maps, so nearby positions agree. All users of a base station share these maps.</li>
+  <li><b>Segments:</b> every 10 to 15 m of the track has its own clusters. Between two segments they are exchanged one at a time.</li>
+  <li><b>Paths that follow the user:</b> each path keeps its reflecting walls, so delay, angles and phase are exact at every position.</li>
+  <li><b>Buildings:</b> <code>building="low"</code> adds the loss of plain glass and <code>"high"</code> that of coated glass and concrete (arXiv:1908.09762).</li>
+</ul>
+<p>Two users have independent paths even when they stand close together. Use the <a href="../spatial-consistency/">3GPP model with spatial consistency</a> if they must share them. <a href="../../demos/#allmodels">Try the walk in the demo</a>.</p>

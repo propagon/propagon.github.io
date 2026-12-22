@@ -1,0 +1,60 @@
+<p class="crumb-mod"><code>from propagon import dominant</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/dominant.py">propagon/dominant.py</a></p>
+<p>Dominant-path model: loss along the single strongest path through a plan.</p>
+<p>Between two points most of the energy often arrives along one route, through the doors of a corridor or around the corners of a few streets. The model finds that route in a horizontal plan of walls and charges</p>
+<p><code>PL = PL(1 m) + 10 n log10(d) + sum of wall losses + sum of corner losses</code></p>
+<p>with <code>d</code> the length of the route, a fixed loss for every wall it crosses and a loss proportional to the angle it turns at every corner. Reflections are not followed, which makes the model fast and little sensitive to errors in the map. It is a planning model: calibrate <code>exponent</code> and <code>corner_loss</code> with measurements when there are any.</p>
+<p>The best route is not a plain shortest path because distance enters through a logarithm. It is found as D. Applegate, A. Archer, D. S. Johnson, E. Nikolova, M. Thorup and G. Yang do in "Wireless coverage prediction via parametric shortest paths" (MobiHoc 2018, arXiv:1805.06420): shortest paths for the linear cost <code>loss + lambda d</code> at a geometric series of <code>lambda</code>, of which the best is kept. With the default ratio of 1.5 the error of the search itself stays below 0.2 dB. Typical wall and corner losses in <code>WALL_LOSS</code> and <code>CORNER_LOSS</code> are the values that paper quotes from the measurements of Plets et al.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DominantPaths"><code>DominantPaths</code></a></td><td>class · Result for N receivers: total loss [dB], route length [m], wall_loss and corner_loss [dB] on the way, and the routes as (K, 2) point lists (None without a route).</td></tr>
+<tr><td><a href="#DominantPathModel"><code>DominantPathModel</code></a></td><td>class · Dominant-path prediction in a plan of straight walls.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DominantPaths" class="api-h"><span class="k">class</span>DominantPaths</h2>
+<div class="api-sig"><b>DominantPaths</b>(
+    loss: np.ndarray,
+    length: np.ndarray,
+    wall_loss: np.ndarray,
+    corner_loss: np.ndarray,
+    routes: list
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/dominant.py#L42">source</a></p>
+<p>Result for <code>N</code> receivers: total <code>loss</code> [dB], route <code>length</code> [m], <code>wall_loss</code> and <code>corner_loss</code> [dB] on the way, and the <code>routes</code> as (K, 2) point lists (<code>None</code> without a route).</p>
+<div class="api-meth">
+<h3 class="api-m" id="DominantPaths.n_corners"><span class="k">property</span>n_corners</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DominantPathModel" class="api-h"><span class="k">class</span>DominantPathModel</h2>
+<div class="api-sig"><b>DominantPathModel</b>(
+    walls,
+    wall_loss=np.inf,
+    corner_loss: float = 17.5,
+    exponent: float = 2.0,
+    ratio: float = 1.5
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/dominant.py#L58">source</a></p>
+<p>Dominant-path prediction in a plan of straight walls.</p>
+<p><code>walls</code> (W, 2, 2) wall end points [m], <code>wall_loss</code> [dB] per crossing (number, array or name of <code>WALL_LOSS</code>; <code>inf</code> cannot be crossed), <code>corner_loss</code> [dB/90 deg], <code>exponent</code> the path loss exponent. <code>from_scene</code> builds the plan from the buildings of a map.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DominantPathModel.from_scene"><span class="k">classmethod</span>from_scene</h3>
+<div class="api-sig"><b>from_scene</b>(scene, z: float = 1.5, wall_loss=np.inf, **kw) -&gt; 'DominantPathModel'</div>
+<p>Plan of the buildings of a <a href="{{docs}}api/propagon.scene/#Scene"><code>propagon.scene.Scene</code></a> that stand at height <code>z</code> [m]. Routes stay in that plane: paths over roofs are not found, so this suits street-level antennas.</p>
+<h3 class="api-m" id="DominantPathModel.crossing_loss">crossing_loss</h3>
+<div class="api-sig"><b>crossing_loss</b>(a, b, chunk: int = 4000000)</div>
+<p>Sum of wall losses [dB] on the straight lines <code>a -&gt; b</code> ((N, 2) each).</p>
+<h3 class="api-m" id="DominantPathModel.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(tx, rx, fc: float) -&gt; DominantPaths</div>
+<p>Loss from <code>tx</code> (2,) or (3,) to the receivers <code>rx</code> (N, 2) or (N, 3). Heights only lengthen the route.</p>
+<h3 class="api-m" id="DominantPathModel.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>(tx, x, y, fc: float, z: float | None = None, scene=None) -&gt; np.ndarray</div>
+<p>Loss map [dB] (len(y), len(x)); NaN inside the buildings of <code>scene</code>.</p>
+</div>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="WALL_LOSS"><td><code>WALL_LOSS</code></td><td><code>{'glass': 2.0, 'layered-drywall': 2.0, 'wood': 6.0, 'brick': 7.0, 'concrete': 10.0, 'th...</code></td></tr>
+<tr id="CORNER_LOSS"><td><code>CORNER_LOSS</code></td><td><code>{'layered-drywall': 5.0, 'concrete': 17.5}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (8d9db0c) by <code>tools/build_api.py</code>.</p>

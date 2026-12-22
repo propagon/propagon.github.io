@@ -1,0 +1,79 @@
+<p class="crumb-mod"><code>from propagon import longley_rice</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/longley_rice.py">propagon/longley_rice.py</a></p>
+<p>Longley-Rice irregular terrain model (ITM), 20 MHz to 20 GHz.</p>
+<p>The model of the U.S. National Telecommunications and Information Administration (NTIA): line-of-sight, diffraction and troposcatter attenuation over irregular terrain with its variability in time, location and situation. Two modes:</p>
+<ul><li><a href="#longley_rice"><code>longley_rice</code></a>: point to point over a terrain profile;</li><li><a href="#longley_rice_area"><code>longley_rice_area</code></a>: area prediction from a terrain roughness number.</li></ul>
+<p>Adapted from NTIA's own implementation (<a href="https://github.com/NTIA/itm">https://github.com/NTIA/itm</a>), which is not subject to copyright in the United States (17 U.S.C. 105) and may be modified elsewhere under NTIA's notice. NTIA is acknowledged as the author of the algorithm and of the original software. Changed in December 2026: rewritten in Python, with other input names, checks and outputs. References in comments: [Alg] G. A. Hufford, "The ITS Irregular Terrain Model, version 1.2.2: the Algorithm".</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ItmLoss"><code>ItmLoss</code></a></td><td>class · Result of the irregular terrain model: basic transmission loss [dB] and what went into it.</td></tr>
+<tr><td><a href="#longley_rice"><code>longley_rice</code></a></td><td>Median or quantile loss over a terrain profile (its clutter is not used).</td></tr>
+<tr><td><a href="#longley_rice_area"><code>longley_rice_area</code></a></td><td>Loss at distance d_m [m] without a profile, from the terrain irregularity roughness [m] (0 flat, about 30 plains, 90 hills, 200 mountains) and how the two sites were chosen ("random", "careful" or "very-careful").</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ItmLoss" class="api-h"><span class="k">class</span>ItmLoss</h2>
+<div class="api-sig"><b>ItmLoss</b>(
+    loss: float,
+    free_space: float,
+    reference_attenuation: float,
+    mode: str,
+    roughness: float,
+    horizon_distance: tuple,
+    horizon_angle: tuple,
+    effective_height: tuple,
+    surface_refractivity: float,
+    warnings: list
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/longley_rice.py#L59">source</a></p>
+<p>Result of the irregular terrain model: basic transmission <code>loss</code> [dB] and what went into it.</p>
+</div>
+<div class="api-obj">
+<h2 id="longley_rice" class="api-h"><span class="k">def</span>longley_rice</h2>
+<div class="api-sig"><b>longley_rice</b>(
+    profile: PathProfile,
+    fc: float,
+    h_tx: float,
+    h_rx: float,
+    time: float = 50.0,
+    locations: float = 50.0,
+    situations: float = 50.0,
+    climate: str = 'continental-temperate',
+    variability: str = 'broadcast',
+    n0: float = 301.0,
+    pol: str = 'v',
+    ground='average',
+    location_variability: bool = True,
+    situation_variability: bool = True
+) -&gt; ItmLoss</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/longley_rice.py#L444">source</a></p>
+<p>Median or quantile loss over a terrain profile (its clutter is not used).</p>
+<p><code>time</code>, <code>locations</code> and <code>situations</code> are the percentages [%] of time, places and like situations in which the loss is not exceeded. <code>n0</code> is the surface refractivity reduced to sea level (see <a href="{{docs}}api/propagon.itu/#refractivity"><code>propagon.itu.refractivity</code></a>), <code>ground</code> a name of <code>GROUNDS</code> or (permittivity, conductivity [S/m]). The model needs evenly spaced points; an uneven profile is resampled.</p>
+</div>
+<div class="api-obj">
+<h2 id="longley_rice_area" class="api-h"><span class="k">def</span>longley_rice_area</h2>
+<div class="api-sig"><b>longley_rice_area</b>(
+    d_m: float,
+    fc: float,
+    h_tx: float,
+    h_rx: float,
+    roughness: float = 90.0,
+    siting=('random', 'random'),
+    time: float = 50.0,
+    locations: float = 50.0,
+    situations: float = 50.0,
+    climate: str = 'continental-temperate',
+    variability: str = 'broadcast',
+    n0: float = 301.0,
+    pol: str = 'v',
+    ground='average',
+    location_variability: bool = True,
+    situation_variability: bool = True
+) -&gt; ItmLoss</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/longley_rice.py#L471">source</a></p>
+<p>Loss at distance <code>d_m</code> [m] without a profile, from the terrain irregularity <code>roughness</code> [m] (0 flat, about 30 plains, 90 hills, 200 mountains) and how the two sites were chosen (<code>"random"</code>, <code>"careful"</code> or <code>"very-careful"</code>). Other arguments as <a href="#longley_rice"><code>longley_rice</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CLIMATES"><td><code>CLIMATES</code></td><td><code>('equatorial', 'continental-subtropical', 'maritime-subtropical', 'desert', 'continenta...</code></td></tr>
+<tr id="GROUNDS"><td><code>GROUNDS</code></td><td><code>{'average': (15.0, 0.005), 'poor': (4.0, 0.001), 'good': (25.0, 0.02), 'fresh-water': (...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (8d9db0c) by <code>tools/build_api.py</code>.</p>

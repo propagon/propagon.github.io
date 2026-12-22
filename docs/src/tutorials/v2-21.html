@@ -1,0 +1,118 @@
+<p class="lead-s">One link, many models: planning formulas, ITU-R terrain models, COST 2100 and measured statistics (2.21).</p>
+<p>Runs on the CPU with NumPy in about half a minute and downloads nothing.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 s on a 4-core CPU without a GPU, with Propagon 2.21.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.21 added</h2>
+<ul><li><b>IMT-2020</b> (<code>M.2412-InH_A</code> ... <code>M.2412-RMa_B</code>): channel models A and B of Report ITU-R M.2412 with their own tables, for the four test environments.</li><li><b>COST 2100</b> (<code>pg.COST2100Model</code>): clusters with visibility regions, twin clusters, clusters common to several base stations, and the massive-MIMO extension with visibility along the array and a gain function per component. Four published parameter sets.</li><li><b>ITU-R terrain and site-general models</b> (<code>propagon.itu</code>): P.1812, P.452, P.526, P.528, P.1546, P.2108 clutter and P.2109 building entry. ITU's own data files are downloaded from itu.int on first use, not bundled.</li><li><b>Longley-Rice</b> (<code>pg.longley_rice</code>, <code>pg.longley_rice_area</code>), adapted from NTIA's public code; equal to NTIA's program within 0.00001 dB on 6,000 links.</li><li><b>Planning formulas</b> (<code>propagon.empirical</code>): Okumura-Hata, COST 231-Hata, extended Hata, Walfisch-Ikegami.</li><li><b>Dominant path</b> (<code>pg.DominantPathModel</code>), <b>tunnels</b> (<code>pg.Tunnel</code>, rays and modes) and the <b>high-speed train</b> profiles of TS 38.101-4 (<code>propagon.trains</code>).</li><li><b>Measurement-based model</b> (<code>pg.TCSLModel</code>): <code>"UMa"</code>, <code>"RMa"</code> (path loss with the base station height) and <code>"InF"</code>; <code>TCSLModel.channel</code> follows a moving user through correlated shadowing, LOS states and segments; <code>building=</code> adds the loss into a building; <code>los_model="squared"</code>.</li><li>Scenarios may define their own indoor distance (<code>draw_d_in</code> receives the carrier) and wall loss.</li><li>Example 47 runs all of them in a few seconds.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import warnings
+
+import numpy as np
+
+import propagon as pg
+from propagon import empirical, itu, tcsl, trains</code></pre>
+<h2 id="step-2">2. Planning formulas</h2>
+<p>The median loss of a 900 MHz and a 1.8 GHz cell.</p>
+<pre><code class="language-python">d = np.array([1000.0, 3000.0, 5000.0])
+rows = {
+    "Okumura-Hata, 900 MHz": empirical.okumura_hata(d, 0.9e9, h_bs=30, h_ut=1.5),
+    "COST 231-Hata, 1.8 GHz": empirical.cost231_hata(d, 1.8e9, h_bs=30, h_ut=1.5),
+    "Walfisch-Ikegami, 1.8 GHz": empirical.walfisch_ikegami(d, 1.8e9, h_bs=30, h_ut=1.5, h_roof=15),
+}
+print("median loss at 1, 3 and 5 km")
+for name, loss in rows.items():
+    print(f"  {name:27s}" + "".join(f"{x:8.1f}" for x in loss) + " dB")</code></pre>
+<pre class="out">median loss at 1, 3 and 5 km
+  Okumura-Hata, 900 MHz         126.4   143.2   151.0 dB
+  COST 231-Hata, 1.8 GHz        136.2   153.0   160.8 dB
+  Walfisch-Ikegami, 1.8 GHz     128.0   146.1   154.5 dB</pre>
+<h2 id="step-3">3. A hill in the way</h2>
+<p>Three terrain models on the same 20 km profile.</p>
+<pre><code class="language-python">x = np.linspace(0, 20, 401)                                         # km
+ground = 100 + 90 * np.exp(-((x - 8) / 1.5) ** 2) + 15 * np.sin(x)  # m
+profile = pg.PathProfile(x, ground)
+flat = pg.PathProfile.flat(20.0, 401, height=100.0)
+for name, prof in (("over the hill", profile), ("flat ground", flat)):
+    p1812 = itu.p1812(prof, 900e6, h_tx=30, h_rx=1.5).loss
+    p452 = itu.p452(prof, 900e6, h_tx=30, h_rx=1.5).loss
+    itm = pg.longley_rice(prof, 900e6, h_tx=30, h_rx=1.5).loss
+    print(f"{name}: P.1812 {p1812:.1f} dB, P.452 {p452:.1f} dB, Longley-Rice {itm:.1f} dB")</code></pre>
+<pre class="out">over the hill: P.1812 150.3 dB, P.452 150.4 dB, Longley-Rice 156.9 dB
+flat ground: P.1812 142.4 dB, P.452 142.5 dB, Longley-Rice 143.1 dB</pre>
+<h2 id="step-4">4. The two ends of a link</h2>
+<p>Clutter around the user and the wall of the building.</p>
+<pre><code class="language-python">clutter = itu.clutter_loss_terrestrial(3.5e9, 1000.0, percent=[10, 50, 90])
+wall = [itu.building_entry_loss(3.5e9, 50, b) for b in ("traditional", "thermally-efficient")]
+print("clutter loss at 3.5 GHz for 10, 50 and 90 % of places:", np.round(clutter, 1), "dB")
+print(f"median entry loss: {wall[0]:.1f} dB into a traditional and {wall[1]:.1f} dB into an insulated building")</code></pre>
+<pre class="out">clutter loss at 3.5 GHz for 10, 50 and 90 % of places: [24.6 30.1 35.6] dB
+median entry loss: 15.7 dB into a traditional and 30.9 dB into an insulated building</pre>
+<h2 id="step-5">5. An aircraft at 10 km height, up to and beyond the radio horizon</h2>
+<pre><code class="language-python">km = np.array([100.0, 300.0, 500.0])
+air = itu.p528(km, h1=15.0, h2=10000.0, fc=1.2e9)
+print("aircraft at 100, 300 and 500 km:", np.round(air.loss, 1), "dB,", ", ".join(map(str, air.region)))</code></pre>
+<pre class="out">aircraft at 100, 300 and 500 km: [134.4 146.4 190.5] dB, line of sight, line of sight, troposcatter</pre>
+<h2 id="step-6">6. The IMT-2020 evaluation</h2>
+<p>Models A and B of ITU-R M.2412 for the same city users.</p>
+<pre><code class="language-python">g = np.random.default_rng(1)
+tx = pg.Transmitter(position=(0, 0, 25.0))
+users = [pg.Receiver(position=(*(r * np.array([np.cos(a), np.sin(a)])), 1.5))
+         for r, a in zip(g.uniform(60, 400, 60), g.uniform(0, 2 * np.pi, 60))]
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    for name in ("M.2412-UMa_A", "M.2412-UMa_B"):
+        sim = pg.Simulation(name, fc=4e9, seed=3)
+        loss = [float(sim.run(tx, u).loss_db[0]) for u in users]
+        print(f"{name}: median path loss {np.median(loss):.1f} dB")</code></pre>
+<pre class="out">M.2412-UMa_A: median path loss 117.7 dB
+M.2412-UMa_B: median path loss 117.7 dB</pre>
+<h2 id="step-7">7. COST 2100</h2>
+<p>Clusters belong to places, so a walking user sees them come and go.</p>
+<pre><code class="language-python">model = pg.COST2100Model("indoor-los", fc=2.6e9, bs=[0.0, 0.0, 2.0], area=((2, 8), (-8, 8)), seed=2)
+walk = pg.Receiver(track=pg.Track.linear(start=[5.0, -5.0, 1.5], heading=90.0, distance=10.0, spacing=0.05, speed=1.0))
+seen = model.visible(walk.track.positions)
+ch = model.channel(walk)
+print(f"COST 2100: {seen[0].sum()} clusters visible at the start; {int((seen[0] &amp; seen[20]).sum())} of them still after "
+      f"1 m and {int((seen[0] &amp; seen[60]).sum())} after 3 m; {ch.n_paths} paths along the walk")</code></pre>
+<pre class="out">COST 2100: 14 clusters visible at the start; 11 of them still after 1 m and 6 after 3 m; 2089 paths along the walk</pre>
+<h2 id="step-8">8. Measured statistics at 28 GHz for a user who walks 60 m down a street</h2>
+<pre><code class="language-python">street = pg.TCSLModel("UMa", seed=1)
+stroll = pg.Receiver(track=pg.Track.linear(start=[120.0, 0.0, 1.5], heading=90.0, distance=60.0, spacing=0.1, speed=1.5))
+ch = street.channel(tx, stroll, 28e9)
+print("28 GHz walk:", " -&gt; ".join(s["state"] for s in ch.segments), f"in {len(ch.segments)} segments, "
+      f"loss {ch.loss_db.min():.0f} to {ch.loss_db.max():.0f} dB")
+print(f"into a building with coated glass: {tcsl.o2i_loss_db(28e9, 'high'):.1f} dB more")</code></pre>
+<pre class="out">28 GHz walk: NLOS -&gt; LOS -&gt; LOS -&gt; LOS -&gt; LOS in 5 segments, loss 101 to 124 dB
+into a building with coated glass: 35.9 dB more</pre>
+<h2 id="step-9">9. One strongest route</h2>
+<p>Around a corner instead of through the walls.</p>
+<pre><code class="language-python">walls = np.array([[[0, 3], [20, 3]], [[0, 0], [17, 0]], [[20, 3], [20, -15]], [[17, 0], [17, -15]]], float)
+plan = pg.DominantPathModel(walls, wall_loss=15.0, corner_loss=17.5)
+route = plan.predict([1.0, 1.5], [[18.5, -12.0]], 3.5e9)
+print(f"dominant path: {route.length[0]:.1f} m around {route.n_corners[0]} corner(s), "
+      f"{route.wall_loss[0]:.0f} dB of walls, loss {route.loss[0]:.1f} dB")</code></pre>
+<pre class="out">dominant path: 28.2 m around 1 corner(s), 0 dB of walls, loss 87.4 dB</pre>
+<h2 id="step-10">10. Rail</h2>
+<p>A tunnel guides the wave, and a train at 500 km/h stresses the receiver.</p>
+<pre><code class="language-python">tube = pg.Tunnel(width=8.0, height=6.0)
+free = 20 * np.log10(4 * np.pi * 1000 * 2.6e9 / pg.SPEED_OF_LIGHT)
+inside = float(tube.loss([0.0, 0.0, 4.0], [[1000.0, 1.0, 3.0]], 2.6e9, coherent=False)[0])
+t = np.linspace(0, 10, 2001)
+taps = trains.hst_single_tap(t)
+print(f"1 km of tunnel: {inside:.1f} dB, free space {free:.1f} dB")
+print(f"train passing a mast: Doppler from {np.nanmax(taps.doppler):.0f} to {np.nanmin(taps.doppler):.0f} Hz")</code></pre>
+<pre class="out">1 km of tunnel: 80.6 dB, free space 100.7 dB
+train passing a mast: Doppler from 750 to -750 Hz</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}other-models/">Terrain and other models</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#allmodels">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/47_every_channel_model.py"><code>examples/47_every_channel_model.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-21.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.empirical/#okumura_hata"><code>empirical.okumura_hata</code></a> <a href="{{docs}}api/propagon.empirical/"><code>empirical</code></a> <a href="{{docs}}api/propagon.empirical/#cost231_hata"><code>empirical.cost231_hata</code></a> <a href="{{docs}}api/propagon.empirical/#walfisch_ikegami"><code>empirical.walfisch_ikegami</code></a> <a href="{{docs}}api/propagon.itu.terrestrial/#p1812"><code>itu.p1812</code></a> <a href="{{docs}}api/propagon.itu/"><code>itu</code></a> <a href="{{docs}}api/propagon.itu.terrestrial/#p452"><code>itu.p452</code></a> <a href="{{docs}}api/propagon.longley_rice/"><code>pg.longley_rice</code></a> <a href="{{docs}}api/propagon.itu.clutter/#clutter_loss_terrestrial"><code>itu.clutter_loss_terrestrial</code></a> <a href="{{docs}}api/propagon.itu.clutter/#building_entry_loss"><code>itu.building_entry_loss</code></a> <a href="{{docs}}api/propagon.itu.p528/"><code>itu.p528</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.cost2100/#COST2100Model"><code>pg.COST2100Model</code></a> <a href="{{docs}}api/propagon.layout/#Track.linear"><code>pg.Track.linear</code></a> <a href="{{docs}}api/propagon.layout/#Track"><code>pg.Track</code></a> <a href="{{docs}}api/propagon.tcsl/#TCSLModel"><code>pg.TCSLModel</code></a> <a href="{{docs}}api/propagon.tcsl/#o2i_loss_db"><code>tcsl.o2i_loss_db</code></a> <a href="{{docs}}api/propagon.tcsl/"><code>tcsl</code></a> <a href="{{docs}}api/propagon.dominant/#DominantPathModel"><code>pg.DominantPathModel</code></a> <a href="{{docs}}api/propagon.tunnel/#Tunnel"><code>pg.Tunnel</code></a> <a href="{{docs}}api/propagon.trains/#hst_single_tap"><code>trains.hst_single_tap</code></a> <a href="{{docs}}api/propagon.trains/"><code>trains</code></a></p>
