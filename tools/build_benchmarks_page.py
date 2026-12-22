@@ -88,6 +88,7 @@ def section(t):
 src = (ROOT / "atlas/index.html").read_text()
 head, rest = src.split('<main class="page atlas">')
 foot = rest[rest.index("</main>"):].replace('<script src="atlas.js"></script>\n', "")
+foot = re.sub(r"<script>\n.*?a-film.*?</script>\n", "", foot, flags=re.S)       # the film of the atlas page is not on this one
 head = re.sub(r"<title>.*?</title>", "<title>AI benchmarks · Propagon</title>", head)
 head = re.sub(r'(<meta name="description" content=").*?(">)', r"\1Leaderboards for AI channel models: eight tasks with frozen data, fixed splits "
               r"and one scoring rule, on real cities, 3GPP scenarios and measurements. Powered by JuliaSpace LLC.\2", head)
