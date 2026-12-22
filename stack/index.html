@@ -81,6 +81,9 @@
 .wrong{border-left:3px solid #eb6263;color:#fff;background:#11151a;margin:14px 0 0;padding:10px 14px;overflow-wrap:anywhere}
 .wrong code{display:block;color:#c9cfd6;margin-top:4px;white-space:pre-wrap}
 .says{font:12.5px/1.6 "JetBrains Mono",monospace;color:#c9cfd6;margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#lv-field{position:relative;height:340px;background:#06080a;border:1px solid #15191e;overflow:hidden}
+#lv-field.on{touch-action:none;cursor:crosshair}
+#lv-field canvas{position:absolute;inset:0;width:100%;height:100%}
 </style>
 </head>
 <body>
@@ -382,6 +385,25 @@
     <div class="card"><h4>Load of the cells and power of the base station</h4><div id="es-c1"></div></div>
     <div class="card" style="margin-top:28px"><h4>What the xApps do</h4><div class="seglist" style="max-height:none"><table id="es-tab"></table></div></div>
     <p style="color:var(--mute);margin-top:12px" id="es-src"></p>
+  </section>
+
+  <section class="demo" id="pointer-demo" data-name="Your pointer in the network" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.6 · Real-time emulation</span><h2 style="margin-top:8px">Your pointer, by way of the network</h2>
+      <p>Move your pointer over the field. The phone in the simulation sends every position to a server as a real IP packet, and the server sends it back, through all protocols and over the radio, while your clock runs. The ring is what comes back. Then change something while you move: with a download on the same phone the ring falls behind, because your packets wait in the same queue. Give them a bearer of their own and it catches up. Step behind a wall and see which of the two forgets the positions that were lost, and which one plays them all back afterwards.</p></div></div>
+    <div class="controls">
+      <label>A download on the same phone<select id="lv-load"><option value="off" selected>Off</option><option value="on">On</option></select></label>
+      <label>Your packets<select id="lv-queue"><option value="same" selected>In the queue of the download</option><option value="own">On a bearer of their own (5QI 1)</option></select></label>
+      <label>The phone<select id="lv-wall"><option value="off" selected>Has a good signal</option><option value="on">Is behind a wall</option></select></label>
+      <label>The server<select id="lv-km"><option value="0" selected>Next to the base station</option><option value="1000">1,000 km away</option><option value="8000">8,000 km away</option></select></label>
+      <label>Cell, up to<select id="lv-down"><option value="2">2 Mbit/s</option><option value="4" selected>4 Mbit/s</option><option value="8">8 Mbit/s</option></select></label>
+      <button class="btn" type="button" id="lv-run">Start</button>
+    </div>
+    <div class="kpis" id="lv-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>You (dot) and what comes back (ring)</h4><div id="lv-field" role="img" aria-label="Field for the pointer: a dot where it is, a ring where the network says it is"></div></div>
+      <div class="card"><h4>Every position of the last ten seconds</h4><div id="lv-c1"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="lv-src">Nothing leaves your browser: phone, network and server are all in this page.</p>
   </section>
 </div>
 </main>

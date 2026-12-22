@@ -11,7 +11,7 @@ import struct
 from dataclasses import dataclass
 
 __all__ = ["IpPacket", "ip_address", "ip_text", "checksum", "ipv4_packet", "udp_packet", "tcp_packet", "icmp_echo",
-           "read_packet", "mark_congestion"]
+           "read_packet", "mark_congestion", "replace_address"]
 
 ICMP, TCP, UDP = 1, 6, 17
 FIN, SYN, RST, PSH, ACK, URG, ECE, CWR = (1 << i for i in range(8))
@@ -197,3 +197,18 @@ def mark_congestion(packet: bytes) -> bytes:
     h[10:12] = b"\0\0"
     h[10:12] = checksum(h).to_bytes(2, "big")
     return bytes(h) + packet[20:]
+
+
+def replace_address(packet: bytes, src: int | None = None, dst: int | None = None) -> bytes:
+    """The packet with another source or destination address, as a gateway
+    rewrites it on the way. The checksums are updated (RFC 1624)."""
+    old = struct.unpack_from(">II", packet, 12)
+    new = [o if a is None else a for a, o in zip((src, dst), old)]
+    more = sum((a >> 16) + (a & 0xFFFF) for a in new) - sum((a >> 16) + (a & 0xFFFF) for a in old)
+    out = bytearray(packet)
+    struct.pack_into(">II", out, 12, *new)
+    for at in (10, {TCP: 36, UDP: 26}.get(packet[9])):                # of the header, and of what is in the packet
+        if at is not None and (packet[9] != UDP or at == 10 or packet[at:at + 2] != b"\0\0"):
+            c = (int.from_bytes(packet[at:at + 2], "big") - more) % 0xFFFF
+            out[at:at + 2] = (c or 0xFFFF * (at == 26)).to_bytes(2, "big")
+    return bytes(out)
