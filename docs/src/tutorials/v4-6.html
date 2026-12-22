@@ -1,0 +1,208 @@
+<p class="lead-s">Real programs over the simulated network, in real time (v4.6).</p>
+<p>Until now everything was simulated, the applications too. Here programs of this computer talk to each other, and each of their packets crosses the simulated radio network and comes out when it would have come out of a real one. The example takes about half a minute, because real time cannot be hurried. Parts 2 to 4 start programs in Linux network namespaces and are left out on other systems; part 5 works everywhere.</p>
+<p>python 70_real_time_emulation.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 30 s on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import http.server
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+import numpy as np
+
+from propagon.oran import Label, Monitor, RemoteRic, RicServer, SliceAssurance
+from propagon.realtime import VirtualClock
+from propagon.stack import (Download, DriveTest, Emulation, NetworkSpace, NrCell, PacketFilter, Port, ProtocolBench,
+                            Proxy, RadioTrace, Slice, icmp_echo, ip_address, read_packet)
+from propagon.stack.cli import bench_for
+
+PHONE, SERVER = "10.45.0.2", "10.45.0.1"</code></pre>
+<h2 id="step-2">2. Packets of your own A port is where packets enter and leave</h2>
+<p>This one belongs to a function. With a virtual clock nothing has to wait, and the result is the same every time.</p>
+<pre><code class="language-python">sent, back = {}, []
+server = Port(lambda p: server.send(icmp_echo(read_packet(p).dst, read_packet(p).src, 1, read_packet(p).seq, reply=True)))
+phone = Port(lambda p: back.append(1e3 * (emulation.now - sent[read_packet(p).seq])))
+emulation = Emulation(ProtocolBench(duration=10.0), [phone], server, clock=VirtualClock())
+
+
+def ask(i):
+    sent[i] = emulation.now
+    phone.send(icmp_echo(ip_address(PHONE), ip_address(SERVER), 1, i))
+
+
+for i in range(100):
+    emulation.at(0.0317 * i, lambda i=i: ask(i))
+emulation.run()
+print(f"{len(back)} echoes, {min(back):.1f} to {max(back):.1f} ms, median {np.median(back):.1f} ms")</code></pre>
+<pre class="out">100 echoes, 7.0 to 14.1 ms, median 10.0 ms</pre>
+<h2 id="step-3">3. Programs that know nothing about it A NetworkSpace is a computer inside this</h2>
+<p>Programs that know nothing about it A NetworkSpace is a computer inside this one, whose only way out is the simulated network. Any program runs in it.</p>
+<pre><code class="language-python">try:
+    NetworkSpace(PHONE).close()
+    linux = True
+except OSError as e:
+    linux = False
+    print("no network namespaces here, parts 2 to 4 are left out:", e)
+
+SERVE = """
+import socket
+s = socket.create_server(("", 80))
+print("ready", flush=True)
+while True:
+    c, _ = s.accept()
+    try:
+        c.sendall(bytes(int(c.recv(100))))
+    except OSError:
+        pass
+    c.close()
+"""
+FETCH = """
+import socket, sys, time
+t = time.perf_counter()
+s = socket.create_connection(("10.45.0.1", 80))
+s.sendall(sys.argv[1].encode())
+n = 0
+while (x := s.recv(1 &lt;&lt; 20)):
+    n += len(x)
+print(8e-6 * n / (time.perf_counter() - t))
+"""
+
+
+def program(code, *args):
+    return [sys.executable, "-c", code, *args]
+
+
+if linux:
+    for down in (10.0, 50.0):
+        with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
+            with Emulation(bench_for(down, down / 5), [phone.port], server.port) as e:
+                p = server.popen(program(SERVE), stdout=subprocess.PIPE, text=True)
+                p.stdout.readline()
+                mbps = float(phone.run(program(FETCH, str(int(down * 4e5))), capture_output=True, text=True).stdout)
+                p.stdout.close()
+        late = e.summary()["slots"]
+        print(f"cell with a peak of {down:.0f} Mbit/s: Linux downloads with {mbps:.1f} Mbit/s; 99 % of the slots of "
+              f"the radio began less than {late['p99_ms'] + 0.01:.2f} ms late")</code></pre>
+<pre class="out">cell with a peak of 10 Mbit/s: Linux downloads with 8.4 Mbit/s; 99 % of the slots of the radio began less than 0.03 ms late
+cell with a peak of 50 Mbit/s: Linux downloads with 42.3 Mbit/s; 99 % of the slots of the radio began less than 0.14 ms late</pre>
+<h2 id="step-4">4. A call next to a download Both are real programs</h2>
+<p>A PacketFilter gives the packets of the call a bearer of their own, as a mobile network does.</p>
+<pre><code class="language-python">TALK = """
+import socket, struct, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("", 5004))
+data, phone = s.recvfrom(100)
+for i in range(150):
+    s.sendto(struct.pack("d", time.perf_counter()) + bytes(60), phone)
+    time.sleep(0.02)
+"""
+LISTEN = """
+import socket, struct, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(1.0)
+s.sendto(b"hello", ("10.45.0.1", 5004))
+late = []
+try:
+    while len(late) &lt; 150:
+        packet = s.recv(100)
+        late.append(1e3 * (time.perf_counter() - struct.unpack("d", packet[:8])[0]))
+except TimeoutError:
+    pass
+late.sort()
+print(late[len(late) // 2], late[int(0.95 * len(late))])
+"""
+if linux:
+    for name, filters in (("one queue for all", []), ("5QI 1 for the call", [PacketFilter(1, "udp", 5004)])):
+        with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
+            radio = bench_for(20.0, 5.0)                              # 20 Mbit/s down, 5 up
+            radio.scheduler = "qos"
+            with Emulation(radio, [phone.port], server.port, filters) as e:
+                p = server.popen(program(SERVE), stdout=subprocess.PIPE, text=True)
+                p.stdout.readline()
+                server.popen(program(TALK))
+                load = phone.popen(program(FETCH, str(20_000_000)), stdout=subprocess.DEVNULL)
+                time.sleep(0.5)
+                a, b = map(float, phone.run(program(LISTEN), capture_output=True, text=True).stdout.split())
+                p.stdout.close()
+        print(f"{name}: a packet of the call takes {a:.0f} ms (95 %: {b:.0f} ms)")</code></pre>
+<pre class="out">one queue for all: a packet of the call takes 16 ms (95 %: 20 ms)
+5QI 1 for the call: a packet of the call takes 3 ms (95 %: 4 ms)</pre>
+<h2 id="step-5">5. On the move The phone goes from one cell to the next while the programs talk:</h2>
+<p>On the move The phone goes from one cell to the next while the programs talk: the interruption that they see is the one of the handover.</p>
+<pre><code class="language-python">if linux:
+    T = 700
+    level = np.stack([np.linspace(-80, -115, T), np.linspace(-115, -80, T)], 1)
+    drive = DriveTest([NrCell(pci=1), NrCell(pci=2, identity=17)], duration=T / 100, traces=[RadioTrace(level)])
+    with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
+        with Emulation(drive, [phone.port], server.port) as e:
+            server.popen(program(TALK.replace("150", "300").replace("0.02", "0.01")))
+            time.sleep(1.0)
+            code = LISTEN.replace("150", "300").replace("print(late[len(late) // 2], late[int(0.95 * len(late))])",
+                                                        "print(late[len(late) // 2], late[-1])")
+            time.sleep(1.0)
+            a, b = map(float, phone.run(program(code), capture_output=True, text=True).stdout.split())
+            e.join()
+    gap = 1e3 * e.result.moves()[0].interruption
+    print(f"handover of {gap:.0f} ms: of the packets sent every 10 ms half take less than {a:.1f} ms, the slowest {b:.0f} ms")</code></pre>
+<pre class="out">handover of 48 ms: of the packets sent every 10 ms half take less than 2.4 ms, the slowest 57 ms</pre>
+<h2 id="step-6">6. A browser behind a proxy A proxy needs no rights and no Linux</h2>
+<p>Here a small web site on this computer takes the place of the Internet; leave out the two lines with "reach" and "resolve" and the phone sees the real one.</p>
+<pre><code class="language-python">PAGE = bytes(400_000)
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(PAGE)))
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def log_message(self, *a):
+        pass
+
+
+site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+threading.Thread(target=site.serve_forever, daemon=True).start()
+for down in (5.0, 40.0):
+    proxy = Proxy(0)
+    proxy.resolve = lambda name: "192.0.2.7"
+    proxy.reach = lambda target: socket.create_connection(site.server_address)
+    with Emulation(bench_for(down, down / 5), proxy.phones, proxy.server) as e:
+        way = urllib.request.ProxyHandler({"http": "http://%s:%d" % proxy.addresses[0]})
+        t = time.perf_counter()
+        with urllib.request.build_opener(way).open("http://www.example/") as r:
+            r.read()
+        print(f"400 kB over a cell with {down:.0f} Mbit/s: {time.perf_counter() - t:.2f} s")
+site.shutdown()</code></pre>
+<pre class="out">400 kB over a cell with 5 Mbit/s: 0.80 s
+400 kB over a cell with 40 Mbit/s: 0.15 s</pre>
+<h2 id="step-7">7. A controller in another program The base station opens a real connection to the</h2>
+<p>A controller in another program The base station opens a real connection to the controller, which measures and sets the shares of the slices ten times a second.</p>
+<pre><code class="language-python">work = [Slice(1, i) for i in (1, 2, 3)]
+volume = "DRB.MacSduTransmittedVolumeDL"
+seen = Monitor({volume: [Label(slice=s) for s in work]}, every=0.25)
+with RicServer([seen, SliceAssurance(dict(zip(work, (6e6, 3e6, 1e6))))], ("127.0.0.1", 0)) as controller:
+    radio = ProtocolBench(apps=[Download(user=u, qos=(9, work[u])) for u in range(3)], n_users=3, duration=4.0, rbgs=16,
+                          rbg_prbs=4, dl_bits=500.0, ric=RemoteRic(controller.address))
+    Emulation(radio).run()
+rates = [float(np.mean(seen.series(volume, slice=s)[1][6:])) / 0.25 / 1e3 for s in work]
+print("promised 6, 3 and 1 Mbit/s, measured", " ".join(f"{x:.1f}" for x in rates),
+      f"with {radio.ric.messages['from']} messages from the controller")</code></pre>
+<pre class="out">promised 6, 3 and 1 Mbit/s, measured 6.3 3.2 1.3 with 14 messages from the controller</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}stack-emulation/">Real programs, live</a></li>
+<li>Try it in your browser: <a href="{{root}}stack/#pointer-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/70_real_time_emulation.py"><code>examples/70_real_time_emulation.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-6.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.stack.emulate/#Port"><code>Port</code></a> <a href="{{docs}}api/propagon.stack.ip/#icmp_echo"><code>icmp_echo</code></a> <a href="{{docs}}api/propagon.stack.ip/#read_packet"><code>read_packet</code></a> <a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>Emulation</code></a> <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a> <a href="{{docs}}api/propagon.realtime/#VirtualClock"><code>VirtualClock</code></a> <a href="{{docs}}api/propagon.stack.ip/#ip_address"><code>ip_address</code></a> <a href="{{docs}}api/propagon.stack.tunnel/#NetworkSpace"><code>NetworkSpace</code></a> <a href="{{docs}}api/propagon.stack.cli/#bench_for"><code>bench_for</code></a> <a href="{{docs}}api/propagon.stack.emulate/#PacketFilter"><code>PacketFilter</code></a> <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>DriveTest</code></a> <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> <a href="{{docs}}api/propagon.stack.drive/#RadioTrace"><code>RadioTrace</code></a> <a href="{{docs}}api/propagon.stack.proxy/#Proxy"><code>Proxy</code></a> <a href="{{docs}}api/propagon.stack.slices/#Slice"><code>Slice</code></a> <a href="{{docs}}api/propagon.stack.apps/#Download"><code>Download</code></a></p>

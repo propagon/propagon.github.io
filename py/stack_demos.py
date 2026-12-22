@@ -361,9 +361,9 @@ class _WatchedBench(st.ProtocolBench):
     sent after ``begin`` and notes what the random access does."""
     lose, begin = 0, 0.0
 
-    def _loop(self, drv, n_cells=1):
+    def _loop(self, drv):
         self.drv, self.seen = drv, []
-        return super()._loop(drv, n_cells)
+        return super()._loop(drv)
 
     def chance(self, u, cell, what, **how):
         d, ok = self.drv, True

@@ -1,0 +1,105 @@
+<p class="crumb-mod"><code>from propagon import realtime</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/realtime.py">propagon/realtime.py</a></p>
+<p>Keep a simulation in step with the real world.</p>
+<p>A program that talks to something outside (an application, a radio, another machine) has to do its work at certain times, and it has to say so when it could not. This module has the two parts that every such loop needs, without any protocol or socket in it:</p>
+<ul><li><a href="#WallClock"><code>WallClock</code></a>, and <a href="#VirtualClock"><code>VirtualClock</code></a> for tests, which takes no time: <code>now()</code> and <code>wait_until(t)</code> in seconds from the start;</li><li><a href="#Pacer"><code>Pacer</code></a>: waits for the start of every step, counts in a <a href="#Lateness"><code>Lateness</code></a> how late the steps were, and decides what happens when the loop cannot keep up.</li></ul>
+<p>For example:</p>
+<pre><code class="language-python">pace = Pacer(WallClock(), tolerance=1e-3)
+for n in range(1000):
+    pace.step(n * 0.01)            # returns when it is time
+    work()
+print(pace.late.summary())</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#WallClock"><code>WallClock</code></a></td><td>class · Real time in seconds since the start: of the object, or of the last start.</td></tr>
+<tr><td><a href="#VirtualClock"><code>VirtualClock</code></a></td><td>class · A clock that only moves when somebody waits, so that a real-time loop can be tested without real time and with the same result every time. spend(seconds) lets time pass as if the program had worked.</td></tr>
+<tr><td><a href="#Lateness"><code>Lateness</code></a></td><td>class · How late the steps of a loop were.</td></tr>
+<tr><td><a href="#Pacer"><code>Pacer</code></a></td><td>class · Starts the steps of a loop on time.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="WallClock" class="api-h"><span class="k">class</span>WallClock</h2>
+<div class="api-sig"><b>WallClock</b>(speed: float = 1.0, spin: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/realtime.py#L33">source</a></p>
+<p>Real time in seconds since the start: of the object, or of the last <code>start</code>.</p>
+<p><code>speed</code>: seconds of this clock per real second, below 1 for slow motion. <code>spin</code>: the last part of a wait is spent in a busy loop of up to this length (real seconds), because a sleeping program is woken up some 0.05 to 0.1 ms late. That costs processor time.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WallClock.start">start</h3>
+<div class="api-sig"><b>start</b>(at: float = 0.0)</div>
+<p>It is <code>at</code> now.</p>
+<h3 class="api-m" id="WallClock.now">now</h3>
+<div class="api-sig"><b>now</b>() -&gt; float</div>
+<p>The time (s).</p>
+<h3 class="api-m" id="WallClock.set_back">set_back</h3>
+<div class="api-sig"><b>set_back</b>(seconds: float)</div>
+<p>Turn the clock back, for a loop that gives up time it has lost.</p>
+<h3 class="api-m" id="WallClock.wait_until">wait_until</h3>
+<div class="api-sig"><b>wait_until</b>(t: float) -&gt; float</div>
+<p>Return at <code>t</code> (s), or at once when that is over; gives how late it is then (s, at least 0).</p>
+<h3 class="api-m" id="WallClock.wait">wait</h3>
+<div class="api-sig"><b>wait</b>(t: float, readers=()) -&gt; list</div>
+<p>Wait until <code>t</code> (s) or until one of the <code>readers</code> (sockets, file descriptors) has something to read; gives those that have.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="VirtualClock" class="api-h"><span class="k">class</span>VirtualClock</h2>
+<div class="api-sig"><b>VirtualClock</b>()</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/realtime.py#L92">source</a></p>
+<p>A clock that only moves when somebody waits, so that a real-time loop can be tested without real time and with the same result every time. <code>spend(seconds)</code> lets time pass as if the program had worked.</p>
+<div class="api-meth">
+<h3 class="api-m" id="VirtualClock.start">start</h3>
+<div class="api-sig"><b>start</b>(at: float = 0.0)</div>
+<p>It is <code>at</code> now.</p>
+<h3 class="api-m" id="VirtualClock.now">now</h3>
+<div class="api-sig"><b>now</b>() -&gt; float</div>
+<p>The time (s).</p>
+<h3 class="api-m" id="VirtualClock.spend">spend</h3>
+<div class="api-sig"><b>spend</b>(seconds: float)</div>
+<p>Time passes.</p>
+<h3 class="api-m" id="VirtualClock.set_back">set_back</h3>
+<div class="api-sig"><b>set_back</b>(seconds: float)</div>
+<p>Turn the clock back.</p>
+<h3 class="api-m" id="VirtualClock.wait_until">wait_until</h3>
+<div class="api-sig"><b>wait_until</b>(t: float) -&gt; float</div>
+<p>It is <code>t</code> now, if it was earlier; gives how late it is (s).</p>
+<h3 class="api-m" id="VirtualClock.wait">wait</h3>
+<div class="api-sig"><b>wait</b>(t: float, readers=()) -&gt; list</div>
+<p>Like <a href="#WallClock.wait"><code>WallClock.wait</code></a>. <code>readers</code> that have something to read end the wait at once, else no time but that of this clock passes.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Lateness" class="api-h"><span class="k">class</span>Lateness</h2>
+<div class="api-sig"><b>Lateness</b>(tolerance: float = 0.001)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/realtime.py#L136">source</a></p>
+<p>How late the steps of a loop were.</p>
+<p><code>tolerance</code>: a step that was later than this (s) was <code>missed</code>. <code>count</code>: number of steps, <code>worst</code> and <code>mean</code> (s). The object keeps a histogram, so it stays small however long the loop runs, and <code>percentile</code> is exact within 1.2 %, or 0.1 us.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Lateness.add">add</h3>
+<div class="api-sig"><b>add</b>(lateness: float)</div>
+<p>One more step, <code>lateness</code> seconds too late (not above 0: in time).</p>
+<h3 class="api-m" id="Lateness.mean"><span class="k">property</span>mean</h3>
+<p>Mean lateness (s).</p>
+<h3 class="api-m" id="Lateness.percentile">percentile</h3>
+<div class="api-sig"><b>percentile</b>(q: float) -&gt; float</div>
+<p>The lateness (s) that <code>q</code> percent of the steps did not exceed.</p>
+<h3 class="api-m" id="Lateness.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>The numbers in milliseconds.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Pacer" class="api-h"><span class="k">class</span>Pacer</h2>
+<div class="api-sig"><b>Pacer</b>(clock=None, tolerance: float = 0.001, limit: float = 0.1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/realtime.py#L184">source</a></p>
+<p>Starts the steps of a loop on time.</p>
+<p><code>clock</code>: a <a href="#WallClock"><code>WallClock</code></a> or <a href="#VirtualClock"><code>VirtualClock</code></a>; <code>tolerance</code>: a step that begins later than this (s) counts as missed. <code>limit</code>: a loop that is behind works without pauses until it has caught up; when it is more than <code>limit</code> seconds behind, it gives up: the clock is set back to the time of the step, so that everything after it happens later. <code>slips</code> has (time of the step, seconds given up) for each of them and <code>slipped</code> their sum. <code>late</code>: the <a href="#Lateness"><code>Lateness</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Pacer.slipped"><span class="k">property</span>slipped</h3>
+<p>Time that was given up (s).</p>
+<h3 class="api-m" id="Pacer.step">step</h3>
+<div class="api-sig"><b>step</b>(t: float) -&gt; float</div>
+<p>Wait for the step that begins at <code>t</code> (s); gives how late it begins (s).</p>
+<h3 class="api-m" id="Pacer.begin">begin</h3>
+<div class="api-sig"><b>begin</b>(t: float, lateness: float | None = None) -&gt; float</div>
+<p>The step of <code>t</code> begins now, for a loop that has done the waiting itself; gives how late that is (s).</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>

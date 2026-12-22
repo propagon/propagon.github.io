@@ -1,0 +1,75 @@
+<p class="crumb-mod"><code>from propagon.stack import peer</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/peer.py">propagon/stack/peer.py</a></p>
+<p>Apps between two devices: a connection over a direct link.</p>
+<p>An app with a <code>peer</code> runs between two devices without a base station. Its packets cross the protocol stack of the sidelink (SDAP, PDCP, RLC and MAC in the formats for the reference point PC5) and the radio of <a href="{{docs}}api/propagon.stack.sidelink/#Sidelink"><code>propagon.stack.Sidelink</code></a>:</p>
+<blockquote><pre><code class="language-python">&gt;&gt;&gt; phones = DeviceChannel([0, 40])
+&gt;&gt;&gt; r = Sidelink(phones, apps=[Download(size=5e6, user=0, peer=1)]).run(4.0)
+&gt;&gt;&gt; r.apps["download"].goodput()</code></pre></blockquote>
+<ul><li><a href="#PeerConfig"><code>PeerConfig</code></a>: how two devices run their connection;</li><li><a href="#PeerLink"><code>PeerLink</code></a>: the connection. One device opens it with an RRCReconfigurationSidelink message, which names the radio bearers; the other one sets them up and answers (TS 38.331 V19.5.0 Clause 5.8.9.1). When a device gets no answers any more, the connection counts as lost and is set up again.</li></ul>
+<p>Every block is confirmed on the feedback channel and sent again until it has arrived. The sender asks now and then for the quality of the channel, the receiver answers with a control element (Sidelink CSI Reporting, TS 38.321 V19.5.0 Clause 5.22.1.7), and the modulation follows it.</p>
+<p>3GPP leaves to the device how it shares its time between sending and listening. The rules here are Propagon's own: a device leaves out the slots in which its partner has announced a transmission, never sends in all slots, and with much to send it reserves slots that repeat after a few milliseconds, which tells its partner when to answer. When both have chosen the same slots, neither hears the other: a device that gets no answer in such a slot looks for another one, in half of the cases, so that not both of them leave.</p>
+<p>Left out: how the devices find each other, the messages of the PC5-S protocol and the keys (TS 24.587, TS 33.536), power control, relays, and resources given by a base station (Mode 1).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PeerConfig"><code>PeerConfig</code></a></td><td>class · How two devices run their connection.</td></tr>
+<tr><td><a href="#PeerLink"><code>PeerLink</code></a></td><td>class · The connection between two devices, the first of which is the user of the first app.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PeerConfig" class="api-h"><span class="k">class</span>PeerConfig</h2>
+<div class="api-sig"><b>PeerConfig</b>(
+    attempts: int = 8,
+    window: int = 8,
+    parallel: int = 12,
+    share: float = 0.75,
+    steady: bool = True,
+    target: float = 0.1,
+    report_every: float = 0.02,
+    report_within: int = 20,
+    lost_after: int = 32,
+    t400: float = 1.0,
+    again: float | None = 1.0,
+    rrc_delay: float = 0.01,
+    settings: TxSettings | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/peer.py#L65">source</a></p>
+<p>How two devices run their connection.</p>
+<p><code>attempts</code>: transmissions of a block at most; <code>window</code>: slots within which a device looks for a free resource; <code>parallel</code>: blocks on their way at the same time, up to 16; <code>share</code>: largest share of the slots in which a device sends, two thirds of it while its partner sends much as well; <code>steady</code>: with much to send, reserve slots that repeat after a short period. Without such a period in the pool the partner cannot know when to answer, and a device sends in at most half of the slots.</p>
+<p><code>target</code>: share of the first attempts that may fail, which the choice of the MCS aims at; <code>report_every</code>: time between two questions for the quality of the channel (s), <code>report_within</code>: slots in which the partner must answer (3 to 160).</p>
+<p><code>lost_after</code>: answers that may be missing in a row (1, 2, 3, 4, 6, 8, 16 or 32) until the connection counts as lost; <code>t400</code>: longest wait for the answer to the set-up (0.1, 0.2, 0.3, 0.4, 0.6, 1, 1.5 or 2 s); <code>again</code>: time after which a lost connection is set up again (s, None: never); <code>rrc_delay</code>: time that a device needs to act on a set-up message (s).</p>
+<p><code>settings</code>: limits for the MCS, the number of sub-channels and the congestion control (<a href="{{docs}}api/propagon.stack.pc5/#TxSettings"><code>TxSettings</code></a>), by default those of the simulation.</p>
+</div>
+<div class="api-obj">
+<h2 id="PeerLink" class="api-h"><span class="k">class</span>PeerLink</h2>
+<div class="api-sig"><b>PeerLink</b>(sim, first: int, second: int, bearers, flow_bearer, config: PeerConfig)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/peer.py#L447">source</a></p>
+<p>The connection between two <code>devices</code>, the first of which is the user of the first app.</p>
+<p><code>log</code>: what happened, as (time, device, event): <code>"opens"</code>, <code>"connected"</code>, <code>"lost: ..."</code> with the reason; <code>signals</code>: the RRC messages, as (time, sender, name, bytes); <code>bearers</code>: the data radio bearers; <code>stats</code>: counters by sending device: <code>blocks</code>, <code>transmissions</code> and the answers to them (<code>confirmed</code>, <code>refused</code>, <code>unanswered</code>), blocks that never arrived (<code>lost</code>: given up, or noise was taken for a confirmation), and <code>bytes</code> of the blocks; <code>trace</code>: by sending device the first transmission of every block, as (time, MCS, sub-channels, bytes).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PeerLink.state"><span class="k">property</span>state</h3>
+<p><code>"idle"</code>, <code>"connecting"</code>, <code>"connected"</code> or <code>"lost"</code>, as the first device sees it.</p>
+<h3 class="api-m" id="PeerLink.stats"><span class="k">property</span>stats</h3>
+
+<h3 class="api-m" id="PeerLink.trace"><span class="k">property</span>trace</h3>
+
+<h3 class="api-m" id="PeerLink.setup"><span class="k">property</span>setup</h3>
+<p>Time from the start of the first set-up until it was complete (s).</p>
+<h3 class="api-m" id="PeerLink.identity"><span class="k">static</span>identity</h3>
+<div class="api-sig"><b>identity</b>(device: int, number: int) -&gt; int</div>
+<p>Layer-2 identity (24 bits) of a device in connection <code>number</code> of this link.</p>
+<h3 class="api-m" id="PeerLink.connect">connect</h3>
+<div class="api-sig"><b>connect</b>(d: str = 'UL')</div>
+<p>Open the connection from one end.</p>
+<h3 class="api-m" id="PeerLink.fail">fail</h3>
+<div class="api-sig"><b>fail</b>(d: str, why: str)</div>
+<p>One end has lost the connection (Clause 5.8.9.3).</p>
+<h3 class="api-m" id="PeerLink.send">send</h3>
+<div class="api-sig"><b>send</b>(d: str, flow: int, packet: bytes)</div>
+<p>A packet of an app at one end.</p>
+<h3 class="api-m" id="PeerLink.tick">tick</h3>
+<div class="api-sig"><b>tick</b>(k: int, t: float)</div>
+<p>Once per slot: timers, then resources.</p>
+<h3 class="api-m" id="PeerLink.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>The main numbers, by sending device.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>

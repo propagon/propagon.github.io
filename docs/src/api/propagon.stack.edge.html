@@ -1,0 +1,104 @@
+<p class="crumb-mod"><code>from propagon.stack import edge</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/edge.py">propagon/stack/edge.py</a></p>
+<p>Servers at the edge of a mobile network, close to its cells (TS 23.548 V20.0.0), and what happens to them when a phone moves.</p>
+<p>An <a href="#EdgeNetwork"><code>EdgeNetwork</code></a> takes the place of the <a href="{{docs}}api/propagon.stack.internet/#Internet"><code>propagon.stack.Internet</code></a> in a simulation or in an app: every app then has a server at each site and talks to the one next to its phone. In a <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> the phone reaches cells that belong to another site. The server can stay where it is; the network can tell the phone to look for the new server; or the new site takes over the connections, and the phone does not notice.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#EdgeSite"><code>EdgeSite</code></a></td><td>class · A place with servers, where the data of the cells nearby can leave the mobile network.</td></tr>
+<tr><td><a href="#EdgeNetwork"><code>EdgeNetwork</code></a></td><td>class · A mobile network with servers at its edge.</td></tr>
+<tr><td><a href="#ServerChange"><code>ServerChange</code></a></td><td>class · The server of an app has changed its site. source and target: names of the sites; asked: when the network decided it (s); opened: when the way to the new site was open; stopped: when the old server stopped, None if it …</td></tr>
+<tr><td><a href="#EdgePath"><code>EdgePath</code></a></td><td>class · The way of one app to its servers at the sites of an EdgeNetwork. site: number of the site whose server works for the app, anchor: of the one to which new ways lead; lost: packets that came before the state of the …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="EdgeSite" class="api-h"><span class="k">class</span>EdgeSite</h2>
+<div class="api-sig"><b>EdgeSite</b>(
+    name: str,
+    cells: tuple = (),
+    delay: float = 0.001,
+    computer: Processor = Processor()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/edge.py#L26">source</a></p>
+<p>A place with servers, where the data of the cells nearby can leave the mobile network.</p>
+<p><code>cells</code>: the numbers of these cells in the simulation, as in <a href="{{docs}}api/propagon.stack.drive/#DriveResult.serving"><code>propagon.stack.DriveResult.serving</code></a>; cells that no site names belong to the first one. <code>delay</code>: one way between the cells and the servers (s); 3GPP plans with 1 ms for its most urgent services (TS 23.501 Table 5.7.4-1, NOTE 4). <code>computer</code>: the <a href="{{docs}}api/propagon.stack.compute/#Processor"><code>Processor</code></a> that all apps share there.</p>
+</div>
+<div class="api-obj">
+<h2 id="EdgeNetwork" class="api-h"><span class="k">class</span>EdgeNetwork</h2>
+<div class="api-sig"><b>EdgeNetwork</b>(
+    sites: list,
+    between: object = 0.005,
+    core_delay: float = 0.005,
+    follow: str = 'rediscover',
+    latency: float | None = None,
+    decision: float = 0.03,
+    context: float = 1000000.0,
+    rate: float = 10000000000.0,
+    buffer: bool = True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/edge.py#L43">source</a></p>
+<p>A mobile network with servers at its edge.</p>
+<p><code>sites</code>: list of <a href="#EdgeSite"><code>EdgeSite</code></a>; <code>between</code>: one way from one site to another (s), a number or a function of their two names; <code>core_delay</code>: one way to the name server in the core network (s).</p>
+<p><code>follow</code>: what happens when the phone has reached a cell of another site.</p>
+<ul><li><code>"stay"</code>: the server remains where it is, and the way gets longer;</li><li><code>"rediscover"</code>: the network opens a way to the new site next to the old one and tells the phone to ask for the servers again (Clause 6.2.3.3). What the app does then is up to it: <a href="{{docs}}api/propagon.stack.apps/#Video"><code>Video</code></a> and <a href="{{docs}}api/propagon.stack.offload/#Offload"><code>Offload</code></a> open a connection to the new server and change over when it is ready, a running <a href="{{docs}}api/propagon.stack.apps/#Download"><code>Download</code></a> stays with the old one;</li><li><code>"replace"</code>: the server moves with its connections (Clause 6.3.3). The old one stops and its state goes to the new one, which has another address; the network exchanges the address in every packet, so that the phone notices nothing.</li></ul>
+<p><code>latency</code>: the network does this only when the way to the old server would be longer than this (s, one way; Clause 6.3.6), None: always. <code>decision</code>: from the arrival of the phone until the new way is open (s); <code>context</code>: bytes of state that the new server needs, for every app; <code>rate</code>: at which they travel (bit/s); <code>buffer</code>: packets that reach the new site before the state wait there (Clause 6.3.5), otherwise they are lost. 3GPP gives no values for these times and sizes.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EdgeNetwork.near">near</h3>
+<div class="api-sig"><b>near</b>(cell: int) -&gt; int</div>
+<p>Number of the site next to a cell.</p>
+<h3 class="api-m" id="EdgeNetwork.gap">gap</h3>
+<div class="api-sig"><b>gap</b>(a: int, b: int) -&gt; float</div>
+<p>One way between two sites, given by their numbers (s).</p>
+<h3 class="api-m" id="EdgeNetwork.way">way</h3>
+<div class="api-sig"><b>way</b>(cell: int, site: int) -&gt; float</div>
+<p>One way between a cell and the servers of a site (s).</p>
+<h3 class="api-m" id="EdgeNetwork.path">path</h3>
+<div class="api-sig"><b>path</b>(gateway, app, k: int) -&gt; 'EdgePath'</div>
+<p>The way of one app, the <code>k</code>-th of a simulation.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ServerChange" class="api-h"><span class="k">class</span>ServerChange</h2>
+<div class="api-sig"><b>ServerChange</b>(
+    source: str,
+    target: str,
+    asked: float,
+    opened: float | None = None,
+    stopped: float | None = None,
+    ready: float | None = None,
+    used: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/edge.py#L111">source</a></p>
+<p>The server of an app has changed its site. <code>source</code> and <code>target</code>: names of the sites; <code>asked</code>: when the network decided it (s); <code>opened</code>: when the way to the new site was open; <code>stopped</code>: when the old server stopped, None if it went on; <code>ready</code>: when the new one had the state; <code>used</code>: when it got the first packet of the phone.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ServerChange.interruption"><span class="k">property</span>interruption</h3>
+<p>Time in which no server worked for the app (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EdgePath" class="api-h"><span class="k">class</span>EdgePath</h2>
+<div class="api-sig"><b>EdgePath</b>(gateway, app, net: EdgeNetwork, k: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/edge.py#L150">source</a></p>
+<p>The way of one app to its servers at the sites of an <a href="#EdgeNetwork"><code>EdgeNetwork</code></a>. <code>site</code>: number of the site whose server works for the app, <code>anchor</code>: of the one to which new ways lead; <code>lost</code>: packets that came before the state of the server.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EdgePath.begin">begin</h3>
+<div class="api-sig"><b>begin</b>()</div>
+<p>The app starts, with the server next to the phone.</p>
+<h3 class="api-m" id="EdgePath.address"><span class="k">property</span>address</h3>
+<p>What the name server says when it is asked for the server.</p>
+<h3 class="api-m" id="EdgePath.up"><span class="k">property</span>up</h3>
+
+<h3 class="api-m" id="EdgePath.down"><span class="k">property</span>down</h3>
+
+<h3 class="api-m" id="EdgePath.send">send</h3>
+<div class="api-sig"><b>send</b>(packet: bytes)</div>
+<p>The base station passes on a packet of the phone.</p>
+<h3 class="api-m" id="EdgePath.routed">routed</h3>
+<div class="api-sig"><b>routed</b>()</div>
+<p>The core network sends the data of the phone to another cell. Is another site better now?</p>
+<h3 class="api-m" id="EdgePath.relocate">relocate</h3>
+<div class="api-sig"><b>relocate</b>(target: int | str)</div>
+<p>Bring the app to the server of another site, given by its number or its name.</p>
+<h3 class="api-m" id="EdgePath.submit">submit</h3>
+<div class="api-sig"><b>submit</b>(host: Host, work: float, done) -&gt; tuple</div>
+<p>The server <code>host</code> computes; as <a href="{{docs}}api/propagon.stack.compute/#Computer.submit"><code>Computer.submit</code></a>. When it moves in the meantime, the result follows it.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>

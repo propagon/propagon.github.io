@@ -1,0 +1,128 @@
+<p class="crumb-mod"><code>from propagon.stack import mode2</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py">propagon/stack/mode2.py</a></p>
+<p>How a device finds free resources for a direct link by itself: Mode 2 of the NR sidelink (TS 38.214 V19.5.0 Clause 8.1.4, TS 38.321 V19.5.0 Clause 5.22.1).</p>
+<p>No base station tells the devices when to send. Every device listens, reads the control information of the others (<a href="#Heard"><code>Heard</code></a>) and leaves out the resources that they have reserved, unless they are far away:</p>
+<ul><li><a href="#SensingLog"><code>SensingLog</code></a>: what every device has heard, for a whole simulation;</li><li><a href="#free_resources"><code>free_resources</code></a>: the resources that a device may take, and by how much the limit for the received power had to rise until enough of them were left (<a href="#Candidates"><code>Candidates</code></a>);</li><li><a href="#Candidates.draw"><code>Candidates.draw</code></a>: a random choice among them for all attempts of a block, so that every later attempt can be announced by an earlier one;</li><li><a href="#reselection_counter"><code>reselection_counter</code></a>: for how many blocks a device keeps its resources;</li><li><a href="#LoadMeter"><code>LoadMeter</code></a>: how busy the pool is and how much of it a device has used, the two numbers of the congestion control (TS 38.215 V19.4.0 Clauses 5.1.26 and 5.1.27).</li></ul>
+<p>Slots are counted in slots of the pool. Partial sensing, for devices that save power, and the exchange of preferred resources between devices are not implemented.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Heard"><code>Heard</code></a></td><td>class · Control messages that a device has read, one entry each: slot where the message was, first subchannel and length, priority, period_ms (0: no repetition), up to two later resources (gap1 slots later from sub-channel …</td></tr>
+<tr><td><a href="#SensingLog"><code>SensingLog</code></a></td><td>class · The control messages of all devices, with the power at which every device received them and whether it could read them.</td></tr>
+<tr><td><a href="#Candidates"><code>Candidates</code></a></td><td>class · The outcome of free_resources. free[y, s]: the resource in slot first + y from sub-channel s on, length sub-channels wide, is in the set that the physical layer reports; raised_db: how far the power limits went up; …</td></tr>
+<tr><td><a href="#LoadMeter"><code>LoadMeter</code></a></td><td>class · Channel busy ratio and channel occupancy ratio of every device.</td></tr>
+<tr><td><a href="#selection_window"><code>selection_window</code></a></td><td>(first, last) slot of the selection window of a device that decides in slot now and must have sent within budget slots.</td></tr>
+<tr><td><a href="#free_resources"><code>free_resources</code></a></td><td>The resources that a device may take, steps 4 to 7 of TS 38.214 Clause 8.1.4.</td></tr>
+<tr><td><a href="#reselection_counter"><code>reselection_counter</code></a></td><td>For how many periods a device keeps its resources: a random number from 5 to 15, and more for periods below 100 ms (TS 38.321 Clause 5.22.1.1).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Heard" class="api-h"><span class="k">class</span>Heard</h2>
+<div class="api-sig"><b>Heard</b>(
+    slot: np.ndarray,
+    subchannel: np.ndarray,
+    length: np.ndarray,
+    priority: np.ndarray,
+    period_ms: np.ndarray,
+    gap1: np.ndarray,
+    start1: np.ndarray,
+    gap2: np.ndarray,
+    start2: np.ndarray,
+    rsrp_dbm: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L43">source</a></p>
+<p>Control messages that a device has read, one entry each: <code>slot</code> where the message was, first <code>subchannel</code> and <code>length</code>, <code>priority</code>, <code>period_ms</code> (0: no repetition), up to two later resources (<code>gap1</code> slots later from sub-channel <code>start1</code> on, <code>gap2</code> / <code>start2</code>; a gap of 0: none) and the received power <code>rsrp_dbm</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Heard.of"><span class="k">classmethod</span>of</h3>
+<div class="api-sig"><b>of</b>(rows) -&gt; 'Heard'</div>
+<p>From a list of (slot, <a href="{{docs}}api/propagon.stack.pc5/#Sci1"><code>propagon.stack.pc5.Sci1</code></a>, received power in dBm).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SensingLog" class="api-h"><span class="k">class</span>SensingLog</h2>
+<div class="api-sig"><b>SensingLog</b>(devices: int, room: int = 1024)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L74">source</a></p>
+<p>The control messages of all devices, with the power at which every device received them and whether it could read them.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SensingLog.add">add</h3>
+<div class="api-sig"><b>add</b>(slot: int, sci, rsrp_dbm, read)</div>
+<p>A message in <code>slot</code> (not before the last one); <code>rsrp_dbm</code> and <code>read</code>: one entry per device.</p>
+<h3 class="api-m" id="SensingLog.forget">forget</h3>
+<div class="api-sig"><b>forget</b>(before: int)</div>
+<p>Drop the messages in front of slot <code>before</code>.</p>
+<h3 class="api-m" id="SensingLog.heard">heard</h3>
+<div class="api-sig"><b>heard</b>(device: int, first: int, end: int) -&gt; Heard</div>
+<p>What <code>device</code> has read in the slots <code>first</code> to <code>end</code> - 1.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Candidates" class="api-h"><span class="k">class</span>Candidates</h2>
+<div class="api-sig"><b>Candidates</b>(first: int, length: int, free: np.ndarray, raised_db: float, total: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L111">source</a></p>
+<p>The outcome of <a href="#free_resources"><code>free_resources</code></a>. <code>free[y, s]</code>: the resource in slot <code>first</code> + y from sub-channel s on, <code>length</code> sub-channels wide, is in the set that the physical layer reports; <code>raised_db</code>: how far the power limits went up; <code>total</code>: number of resources looked at.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Candidates.share"><span class="k">property</span>share</h3>
+<p>Share of the resources that are free.</p>
+<h3 class="api-m" id="Candidates.claimed">claimed</h3>
+<div class="api-sig"><b>claimed</b>(resource) -&gt; int</div>
+<p>Most urgent priority (1 to 8) with which another device holds this resource above the final power limit; 9 when nobody does.</p>
+<h3 class="api-m" id="Candidates.draw">draw</h3>
+<div class="api-sig"><b>draw</b>(rng, count: int = 1, gap: int = 1, chosen=()) -&gt; list</div>
+<p><code>count</code> resources at random, in the order of time: [(slot, first sub-channel), ...]. Two of them are at least <code>gap</code> slots apart, and each lies within 31 slots of another one, so that a control message can announce it. <code>chosen</code>: resources that are kept, the new ones are drawn to go with them. The list is shorter when nothing fits.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LoadMeter" class="api-h"><span class="k">class</span>LoadMeter</h2>
+<div class="api-sig"><b>LoadMeter</b>(pool: ResourcePool, devices: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L277">source</a></p>
+<p>Channel busy ratio and channel occupancy ratio of every device.</p>
+<p>The busy ratio is the share of the sub-channels in which a device received more than <code>pool.busy_dbm</code> during the last 100 ms (or 100 slots); slots in which it sent itself are left out. The occupancy ratio is the share of all sub-channels that it used itself during the last 1000 ms (or 1000 slots).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LoadMeter.slot">slot</h3>
+<div class="api-sig"><b>slot</b>(slot: int, power_mw=None, senders=())</div>
+<p>Slot <code>slot</code> is over. <code>power_mw</code>: received power per sub-channel and device (mW), an array (sub-channels, devices), None when nobody sent; <code>senders</code>: the devices that sent.</p>
+<h3 class="api-m" id="LoadMeter.used">used</h3>
+<div class="api-sig"><b>used</b>(device: int, slot: int, subchannels: int, priority: int)</div>
+<p><code>device</code> sends on <code>subchannels</code> in <code>slot</code>.</p>
+<h3 class="api-m" id="LoadMeter.busy_ratio">busy_ratio</h3>
+<div class="api-sig"><b>busy_ratio</b>(device: int | None = None)</div>
+<p>Channel busy ratio of a device (None: of all).</p>
+<h3 class="api-m" id="LoadMeter.occupancy">occupancy</h3>
+<div class="api-sig"><b>occupancy</b>(device: int, slot: int, priority: int = 1) -&gt; float</div>
+<p>Channel occupancy ratio of a device in <code>slot</code>, for its messages of this priority and all less urgent ones.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="selection_window" class="api-h"><span class="k">def</span>selection_window</h2>
+<div class="api-sig"><b>selection_window</b>(
+    pool: ResourcePool,
+    now: int,
+    priority: int,
+    budget: int,
+    t1: int = 1,
+    t2: int | None = None
+) -&gt; tuple[int, int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L164">source</a></p>
+<p>(first, last) slot of the selection window of a device that decides in slot <code>now</code> and must have sent within <code>budget</code> slots. <code>t1</code>: slots until the first resource, at most the processing time T_proc,1; <code>t2</code>: slots until the last one (None: the whole budget), at least the smallest window of the pool for this <code>priority</code>, at most the budget.</p>
+</div>
+<div class="api-obj">
+<h2 id="free_resources" class="api-h"><span class="k">def</span>free_resources</h2>
+<div class="api-sig"><b>free_resources</b>(
+    pool: ResourcePool,
+    heard: Heard,
+    now: int,
+    window: tuple[int, int],
+    length: int,
+    priority: int,
+    period_ms: float = 0,
+    repeats: int = 1,
+    own=()
+) -&gt; Candidates</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L177">source</a></p>
+<p>The resources that a device may take, steps 4 to 7 of TS 38.214 Clause 8.1.4.</p>
+<p><code>heard</code>: control messages of the sensing window (<code>pool.sensing_ms</code> before <code>now</code>, without the last slots that are still being processed); <code>window</code>: first and last slot of the selection; <code>length</code>: sub-channels of a transmission, <code>priority</code> of the message, <code>period_ms</code>: the device wants to repeat its transmissions after this time for <code>repeats</code> periods; <code>own</code>: slots in the sensing window in which the device sent and could not listen.</p>
+</div>
+<div class="api-obj">
+<h2 id="reselection_counter" class="api-h"><span class="k">def</span>reselection_counter</h2>
+<div class="api-sig"><b>reselection_counter</b>(period_ms: float, rng) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mode2.py#L269">source</a></p>
+<p>For how many periods a device keeps its resources: a random number from 5 to 15, and more for periods below 100 ms (TS 38.321 Clause 5.22.1.1).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>

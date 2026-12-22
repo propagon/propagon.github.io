@@ -23,6 +23,7 @@ import threading
 from dataclasses import dataclass, field
 
 from ..realtime import Lateness, Pacer, WallClock
+from .drive import DriveTest
 from .internet import Internet
 from .ip import ICMP, TCP, UDP, ip_address, ip_text
 from .outside import Outside
@@ -178,6 +179,7 @@ class Emulation:
                          for n, p in sorted(nets, key=lambda x: -x[0].prefixlen)]
         flows = {"default": qos, **{f"filter {i}": f.qos for i, f in enumerate(self.filters)}}
         self.net = Outside(radio, flows, self._crossed, self._dropped)
+        self._prepare()
         self._flows = [(f, f"filter {i}") for i, f in enumerate(self.filters)]
         drv = self.net.driver
         self.up = [self.internet.wire(drv, self._at_core, [0, u, 0]) for u in range(radio.n_users)]
@@ -196,6 +198,17 @@ class Emulation:
             self._join(p, lambda packet, u=u: self._from_phone(u, packet))
         for *_, p in self._servers:
             self._join(p, self._from_server)
+
+    def _prepare(self):
+        """Fill the tables of the radio that a simulation computes when it
+        needs them for the first time: 0.2 s are too long when the clock
+        runs."""
+        r = self.radio
+        if isinstance(r, DriveTest):
+            for ab in r._ab.values():
+                for size in {k * int(p) for n, p in zip(r.rbgs, r.rbg_prbs) for k in range(1, int(n) + 1)}:
+                    ab.thresholds_db(size, r.target_bler)
+                    ab.tbs_list(size)
 
     def _join(self, port: Port, send):
         if port.send is not None:

@@ -1,0 +1,95 @@
+<p class="crumb-mod"><code>from propagon.stack import nru</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py">propagon/stack/nru.py</a></p>
+<p>The user plane protocol between base stations (NR-U, TS 38.425 V19.1.0) in GTP-U tunnels (TS 29.281 V19.2.0).</p>
+<p>When a phone uses two base stations, the one that hosts PDCP sends PDCP PDUs to the other through a tunnel per radio bearer. Every packet carries a frame of this protocol in a header extension: <a href="#UserData"><code>UserData</code></a> numbers the packets and says what to discard, <a href="#DeliveryStatus"><code>DeliveryStatus</code></a> comes back with what the phone has, what was lost on the way and how much more the other base station wants, and <a href="#Assistance"><code>Assistance</code></a> tells about its radio link. <a href="#encode_nru"><code>encode_nru</code></a> and <a href="#decode_nru"><code>decode_nru</code></a> turn frames into bytes and back, <a href="#gtp_packet"><code>gtp_packet</code></a> and <a href="#read_gtp"><code>read_gtp</code></a> do the same for the tunnel. The elements behind the "New IE Flags" octet, for retransmissions by remaining time, are not written and are skipped when a frame has them.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#UserData"><code>UserData</code></a></td><td>class · DL USER DATA (PDU type 0). number: of this packet in the tunnel; poll: a status report is wanted now; report_at: and one when the PDCP PDU with this SN has been delivered; flush: discard every PDCP PDU up to this SN; …</td></tr>
+<tr><td><a href="#DeliveryStatus"><code>DeliveryStatus</code></a></td><td>class · DL DATA DELIVERY STATUS (PDU type 1). buffer: bytes that the base station wants to have for the bearer, counted from the last PDU that it reports; rate: bytes per second that it wants; delivered: highest PDCP SN up to …</td></tr>
+<tr><td><a href="#Assistance"><code>Assistance</code></a></td><td>class · ASSISTANCE INFORMATION DATA (PDU type 2). duplicate: advice to send every PDU over both base stations, or not; quality: (type, bytes) pairs of Clause 5.5.3.38, such as (1, average CQI) or (4, downlink radio quality …</td></tr>
+<tr><td><a href="#encode_nru"><code>encode_nru</code></a></td><td>The bytes of a frame, padded to 4 n - 2 (Clause 5.5.3.24).</td></tr>
+<tr><td><a href="#decode_nru"><code>decode_nru</code></a></td><td>The frame in data; ValueError when it is cut off or of an unknown type.</td></tr>
+<tr><td><a href="#gtp_packet"><code>gtp_packet</code></a></td><td>A GTP-U packet (G-PDU) with data for the endpoint tunnel (TEID), with a frame of the NR user plane protocol in its header if one is given (TS 29.281 Clauses 5.1 and 5.2.2.6).</td></tr>
+<tr><td><a href="#read_gtp"><code>read_gtp</code></a></td><td>(TEID, data, frame or None) of a GTP-U packet.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="UserData" class="api-h"><span class="k">class</span>UserData</h2>
+<div class="api-sig"><b>UserData</b>(
+    number: int,
+    poll: bool = False,
+    report_at: int | None = None,
+    flush: int | None = None,
+    discard: list = list(),
+    more: bool = False,
+    again: bool = False,
+    beyond: bool = False,
+    assist: bool = False,
+    burst: int | None = None,
+    pause: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L27">source</a></p>
+<p>DL USER DATA (PDU type 0). <code>number</code>: of this packet in the tunnel; <code>poll</code>: a status report is wanted now; <code>report_at</code>: and one when the PDCP PDU with this SN has been delivered; <code>flush</code>: discard every PDCP PDU up to this SN; <code>discard</code>: (first SN, number of PDUs) blocks to discard; <code>more</code>: there is more data for the bearer; <code>again</code>: the PDU is sent again; <code>beyond</code>: reports shall name PDUs delivered out of sequence; <code>assist</code>: assistance information is wanted; <code>burst</code>: size of the data burst (bytes); <code>pause</code>: time to the next one (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="DeliveryStatus" class="api-h"><span class="k">class</span>DeliveryStatus</h2>
+<div class="api-sig"><b>DeliveryStatus</b>(
+    buffer: int,
+    rate: int | None = None,
+    delivered: int | None = None,
+    sent: int | None = None,
+    lost: list = list(),
+    beyond: list = list(),
+    cause: int | None = None,
+    delivered_again: int | None = None,
+    sent_again: int | None = None,
+    polled: int | None = None,
+    held: float | None = None,
+    final: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L50">source</a></p>
+<p>DL DATA DELIVERY STATUS (PDU type 1). <code>buffer</code>: bytes that the base station wants to have for the bearer, counted from the last PDU that it reports; <code>rate</code>: bytes per second that it wants; <code>delivered</code>: highest PDCP SN up to which the phone has everything (RLC AM); <code>sent</code>: highest PDCP SN given to the MAC; <code>lost</code>: (first, last) numbers of tunnel packets that did not arrive; <code>beyond</code>: (first, last) PDCP SNs delivered out of sequence; <code>cause</code>: 1 the radio link is down, 2 it is up again (3 to 6: one direction, see Clause 5.5.3.23); <code>delivered_again</code> and <code>sent_again</code>: the same as above for PDUs sent again; <code>polled</code>: number of the packet that asked for the report, <code>held</code>: time since it came (s, sent in full ms); <code>final</code>: the last report.</p>
+</div>
+<div class="api-obj">
+<h2 id="Assistance" class="api-h"><span class="k">class</span>Assistance</h2>
+<div class="api-sig"><b>Assistance</b>(
+    duplicate: bool | None = None,
+    quality: list = list(),
+    ul_delay: float | None = None,
+    dl_delay: float | None = None,
+    ul_congestion: float | None = None,
+    dl_congestion: float | None = None,
+    discard: bool | None = None,
+    ul_rate: float | None = None,
+    dl_rate: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L77">source</a></p>
+<p>ASSISTANCE INFORMATION DATA (PDU type 2). <code>duplicate</code>: advice to send every PDU over both base stations, or not; <code>quality</code>: (type, bytes) pairs of Clause 5.5.3.38, such as (1, average CQI) or (4, downlink radio quality index); <code>ul_delay</code> and <code>dl_delay</code>: measured by the base station (s, sent in full ms); <code>ul_congestion</code> and <code>dl_congestion</code>: share of packets to mark; <code>discard</code>: advice to discard packets of low importance, or not; <code>ul_rate</code> and <code>dl_rate</code>: available bit rate (bit/s, sent in kbit/s).</p>
+</div>
+<div class="api-obj">
+<h2 id="encode_nru" class="api-h"><span class="k">def</span>encode_nru</h2>
+<div class="api-sig"><b>encode_nru</b>(f) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L119">source</a></p>
+<p>The bytes of a frame, padded to 4 n - 2 (Clause 5.5.3.24).</p>
+</div>
+<div class="api-obj">
+<h2 id="decode_nru" class="api-h"><span class="k">def</span>decode_nru</h2>
+<div class="api-sig"><b>decode_nru</b>(data: bytes)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L164">source</a></p>
+<p>The frame in <code>data</code>; ValueError when it is cut off or of an unknown type.</p>
+</div>
+<div class="api-obj">
+<h2 id="gtp_packet" class="api-h"><span class="k">def</span>gtp_packet</h2>
+<div class="api-sig"><b>gtp_packet</b>(tunnel: int, data: bytes = b'', frame=None) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L208">source</a></p>
+<p>A GTP-U packet (G-PDU) with <code>data</code> for the endpoint <code>tunnel</code> (TEID), with a frame of the NR user plane protocol in its header if one is given (TS 29.281 Clauses 5.1 and 5.2.2.6).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_gtp" class="api-h"><span class="k">def</span>read_gtp</h2>
+<div class="api-sig"><b>read_gtp</b>(packet: bytes) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nru.py#L219">source</a></p>
+<p>(TEID, data, frame or None) of a GTP-U packet.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="GTP_PORT"><td><code>GTP_PORT</code></td><td><code>2152</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (cbe8c69) by <code>tools/build_api.py</code>.</p>
