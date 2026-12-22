@@ -1,4 +1,4 @@
-"""Check that the roadmap on the home page agrees with itself.
+"""Check that the roadmap on the Releases page agrees with itself.
 
     python3 tools/check_roadmap.py        (tools/build_docs.py also runs it)
 
@@ -29,7 +29,7 @@ def text(s):
 
 
 def main():
-    s = (ROOT / "index.html").read_text(encoding="utf-8")
+    s = (ROOT / "releases" / "index.html").read_text(encoding="utf-8")
     faults = []
 
     tables = {}                                       # id -> (title, state)

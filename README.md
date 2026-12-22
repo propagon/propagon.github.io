@@ -13,7 +13,11 @@ Add a file named `CNAME` containing the domain (e.g. `propagon.org`), then point
 domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
 
 ## Files
-- `index.html`: the whole site (no build step)
+- `index.html`: the home page (written by hand)
+- `releases/`: the Releases page: timeline, versions, release history, plan, downloads and citation. Written by hand
+  except for the release history and the newest version number, which `python3 tools/build_progress.py
+  ../propagon/CHANGELOG.md` writes after a simulator release (also on the home page and in the docs). Each step is
+  "Done", "In progress" or "Planned"; `tools/check_roadmap.py` checks that its label, mark and table agree.
 - `404.html`: not-found page
 - `.nojekyll`: serve files as-is
 
