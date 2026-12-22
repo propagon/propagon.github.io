@@ -122,7 +122,7 @@ csi.compare_38843()                                 # the company results of TR 
       <h2>Compression</h2>
       <ul>
         <li><strong>Benchmark.</strong> <code>etype2</code> is the Rel-16 enhanced Type II codebook of TS 38.214 Sec. 5.2.2.2.5 (rank 1): the eight parameter combinations of Table 5.2.2.2.5-1, the amplitude tables 5.2.2.2.5-2 and -3, 16-PSK phases, and the payload counted from the index ranges of that clause. How a UE chooses beams and coefficients is left open by 3GPP; Propagon keeps the strongest.</li>
-        <li><strong>AI model.</strong> Like several company proposals, the phone first finds the codebook's 4 beams and 7 delay bases, sorted by power. Reporting them takes 44 bits: 26 say which were chosen and 18 give their order, which the decoder needs. A small encoder network then turns the 56 coefficients into 18, 43 or 95 values of 2 bits each (80, 130 or 234 bits in total), and the decoder in the base station turns them back. Trained on 56,000 users.</li>
+        <li><strong>AI model.</strong> Like several company proposals, the phone first finds the codebook's strongest beams and delay bases, sorted by power, and reports which were chosen and their order, which the decoder needs. A small encoder network then turns their coefficients into values of 2 bits each, and the decoder in the base station turns them back. Fewer bases work better at small payloads (a finding of the AI benchmarks): the 80-bit model uses 2 beams and 3 delays (22 basis bits, 29 values), the 129-bit model 4 and 5 (37 bits, 46 values) and the 234-bit model 4 and 7 (44 bits, 95 values). Trained on 56,000 users.</li>
       </ul>
       <h2>Prediction</h2>
       <ul>
@@ -135,8 +135,8 @@ csi.compare_38843()                                 # the company results of TR 
         <thead><tr><th></th><th>Propagon</th><th>Companies (median)</th></tr></thead>
         <tbody>
           <tr><td>Codebook, up to 80 bits</td><td>0.757 (65 bits)</td><td>0.705</td></tr>
-          <tr><td>AI gain over the codebook, up to 80 bits</td><td>+0.020 (80 bits)</td><td>+0.062</td></tr>
-          <tr><td>AI gain, 100 to 140 bits</td><td>+0.009 (130 bits)</td><td>+0.037</td></tr>
+          <tr><td>AI gain over the codebook, up to 80 bits</td><td>+0.055 (80 bits)</td><td>+0.062</td></tr>
+          <tr><td>AI gain, 100 to 140 bits</td><td>+0.016 (129 bits)</td><td>+0.037</td></tr>
           <tr><td>AI gain, 230 bits and more</td><td>-0.013 (234 bits)</td><td>+0.047</td></tr>
           <tr><td>Last report, 30 km/h</td><td>0.757</td><td>0.759</td></tr>
           <tr><td>Wiener filter, 30 km/h</td><td>0.879</td><td>0.944</td></tr>

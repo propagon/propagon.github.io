@@ -357,7 +357,7 @@ class CSICompressor:
 
     Like several company proposals in TR 38.843, the UE first finds the
     enhanced Type II bases (L beams, M delay bases), sorted by power. They are
-    reported with :func:`basis_bits` (44 bits for L = 4, M = 7), which counts
+    reported with :func:`basis_bits` (22 bits for L = 2, M = 3, 44 for L = 4, M = 7), which counts
     which bases were chosen and their order, since the decoder needs both.
     The network then compresses the 2 L M coefficients:
     the encoder (UE) maps them to ``n_latent`` values in [0, 1], each sent with
