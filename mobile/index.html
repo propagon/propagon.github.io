@@ -5,11 +5,12 @@
 <title>Propagon</title>
 <meta name="description" content="6G channel simulator for the phone. Powered by JuliaSpace LLC.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#05070a">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Propagon">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -19,33 +20,28 @@
 <body>
 <main>
   <section id="v-map" class="view on" aria-label="Map">
-    <canvas id="map" aria-label="City map. Tap a street to add a receiver, drag the antenna to move it."></canvas>
-    <div class="top">
-      <button id="place" class="pill" type="button" aria-haspopup="dialog"><span id="place-n">Loading the map</span><svg viewBox="0 0 12 12"><path d="M2 4l4 4 4-4"/></svg></button>
-      <button id="fit" class="round" type="button" aria-label="Show the whole map"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-    </div>
-    <div class="panel" id="panel">
-      <button id="grab" type="button" aria-label="Show or hide the results" hidden><i></i></button>
-      <div class="seg" role="group" aria-label="What to compute">
-        <button type="button" data-mode="paths" aria-pressed="true">Signal paths</button><button type="button" data-mode="coverage" aria-pressed="false">Coverage</button>
-      </div>
+    <canvas id="map" aria-label="City in 3D. Tap a street to add a receiver, drag the antenna to move it."></canvas><canvas id="pins" aria-hidden="true"></canvas>
+    <button id="place" class="glass" type="button" aria-haspopup="dialog"><i data-i="pin"></i><span id="place-n">City grid</span><i data-i="down"></i></button>
+    <div class="tools glass"><button id="tilt" type="button" aria-label="Look straight down">2D</button><button id="fit" type="button" aria-label="Show the whole map"><i data-i="fit"></i></button></div>
+    <div class="panel glass" id="panel">
+      <button id="grab" type="button" aria-label="Show more or less of the results"><i></i></button>
+      <div class="seg" role="group" aria-label="What to compute"><button type="button" data-mode="paths" aria-pressed="true">Signal paths</button><button type="button" data-mode="coverage" aria-pressed="false">Coverage</button></div>
       <p id="hint"></p>
       <div id="out" hidden></div>
-      <div class="acts"><button id="set" class="btn" type="button" aria-haspopup="dialog"><span id="set-t"></span></button><button id="run" class="btn go" type="button">Run</button></div>
+      <div class="acts"><button id="set" type="button" aria-haspopup="dialog"><i data-i="tune"></i><span id="set-t"></span></button><button id="run" class="btn go" type="button" disabled>Run</button></div>
     </div>
   </section>
-  <section id="v-lab" class="view scroll" aria-label="Lab"><div id="lab"></div></section>
-  <section id="v-runs" class="view scroll" aria-label="Runs"><header><h1>Runs</h1><p>Your last 30 runs, kept on this phone.</p></header>
-    <div class="row-b"><button id="open" class="btn" type="button">Open a file</button><input id="file" type="file" hidden></div><div id="runs"></div></section>
-  <section id="v-about" class="view scroll" aria-label="About"><div id="about"></div></section>
+  <section id="v-lab" class="view" aria-label="Lab"><div class="scroll"><header class="top"><b>Lab</b></header><h1>Lab</h1><p class="lead">Quick experiments that need no map.</p><div id="lab" class="cards"></div></div></section>
+  <section id="v-runs" class="view" aria-label="Runs"><div class="scroll"><header class="top"><button id="edit" type="button" hidden>Edit</button><b>Runs</b><button id="open" type="button">Open file</button><input id="file" type="file" hidden></header><h1>Runs</h1><p class="lead">Your last 30 runs, kept on this phone.</p><div id="runs"></div></div></section>
+  <section id="v-about" class="view" aria-label="More"><div class="scroll"><header class="top"><b>More</b></header><h1>More</h1><div id="about"></div></div></section>
 </main>
-<nav aria-label="Main">
-  <button type="button" data-v="map" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 20V9l6-3v14M9 20V4l6 3v13M15 20v-9l6 2v7M2 20h20"/></svg>Map</button>
-  <button type="button" data-v="lab"><svg viewBox="0 0 24 24"><path d="M3 12c2 0 2-7 4.5-7S10 19 12.5 19 15 9 17 9s2 3 4 3"/></svg>Lab</button>
-  <button type="button" data-v="runs"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Runs</button>
-  <button type="button" data-v="about"><svg viewBox="0 0 24 24"><path d="M3 20L12 4l9 16"/><path d="M8 20a4 4 0 0 1 8 0"/></svg>About</button>
+<nav class="glass" aria-label="Main">
+  <button type="button" data-v="map" aria-current="page"><i data-i="map"></i><i data-i="mapOn"></i><span>Map</span></button>
+  <button type="button" data-v="lab"><i data-i="lab"></i><i data-i="labOn"></i><span>Lab</span></button>
+  <button type="button" data-v="runs"><i data-i="runs"></i><i data-i="runsOn"></i><span>Runs</span></button>
+  <button type="button" data-v="about"><i data-i="more"></i><i data-i="moreOn"></i><span>More</span></button>
 </nav>
-<div id="sheet" class="sheet" hidden><div class="shade"></div><div class="card" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><header><h2 id="sheet-t"></h2><button id="sheet-x" type="button" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="sheet-b"></div></div></div>
+<div id="sheet" hidden><div class="shade"></div><div class="card" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><header><h2 id="sheet-t"></h2><button id="sheet-x" type="button">Done</button></header><div id="sheet-b"></div></div></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
