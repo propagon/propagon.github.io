@@ -297,6 +297,7 @@
 <p><code>H</code> has the shape <code>(n_tx, n_rx, n_rx_ports, n_tx_ports, n_subcarriers)</code>. The channel of every path is exactly the one of <a href="../../api/propagon.raytrace/#Paths.to_channel"><code>propagon.Paths.to_channel</code></a> (antenna field patterns, array phases, the 2x2 polarization matrix, the carrier phase), so a generated dataset matches a fresh trace.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
+<tr><td><a href="#merge_section"><code>merge_section</code></a></td><td>Update section sec of the parameters p. An array given by its kind replaces the previous one, except for its orientation.</td></tr>
 <tr><td><a href="#read_params"><code>read_params</code></a></td><td>Merge a parameter file (path to TOML/JSON/YAML, or dict) with the defaults. overrides like ofdm={"subcarriers": 128} update single sections.</td></tr>
 <tr><td><a href="#make_array"><code>make_array</code></a></td><td>An antenna array from a parameter table (orientation is ignored here).</td></tr>
 <tr><td><a href="#subcarrier_offsets"><code>subcarrier_offsets</code></a></td><td>Baseband subcarrier frequencies (Hz) relative to the carrier.</td></tr>
@@ -306,57 +307,63 @@
 <tr><td><a href="#compute_channels"><code>compute_channels</code></a></td><td>Fill ds.H from its paths and parameters (used by generate and after dataset tools change the paths).</td></tr>
 </tbody></table>
 <div class="api-obj">
+<h2 id="merge_section" class="api-h"><span class="k">def</span>merge_section</h2>
+<div class="api-sig"><b>merge_section</b>(p: dict, sec: str, vals)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L66">source</a></p>
+<p>Update section <code>sec</code> of the parameters <code>p</code>. An array given by its <code>kind</code> replaces the previous one, except for its orientation.</p>
+</div>
+<div class="api-obj">
 <h2 id="read_params" class="api-h"><span class="k">def</span>read_params</h2>
 <div class="api-sig"><b>read_params</b>(params=None, **overrides) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L65">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L76">source</a></p>
 <p>Merge a parameter file (path to TOML/JSON/YAML, or dict) with the defaults. <code>overrides</code> like <code>ofdm={"subcarriers": 128}</code> update single sections.</p>
 </div>
 <div class="api-obj">
 <h2 id="make_array" class="api-h"><span class="k">def</span>make_array</h2>
 <div class="api-sig"><b>make_array</b>(spec: dict, fc: float)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L82">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L90">source</a></p>
 <p>An antenna array from a parameter table (<code>orientation</code> is ignored here).</p>
 </div>
 <div class="api-obj">
 <h2 id="subcarrier_offsets" class="api-h"><span class="k">def</span>subcarrier_offsets</h2>
 <div class="api-sig"><b>subcarrier_offsets</b>(ofdm: dict) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L123">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L130">source</a></p>
 <p>Baseband subcarrier frequencies (Hz) relative to the carrier.</p>
 </div>
 <div class="api-obj">
 <h2 id="path_mask" class="api-h"><span class="k">def</span>path_mask</h2>
 <div class="api-sig"><b>path_mask</b>(flat: dict, spec: dict, tx_pos=None, rx_pos=None, ridx=None) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L137">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L144">source</a></p>
 <p>Rows of <code>flat</code> kept by the <code>[paths]</code> filters: <code>kinds</code> (names or codes), <code>max_order</code>, <code>min_power_db</code> (path gain), <code>tx_fov</code> / <code>rx_fov</code> = <code>[azimuth centre, azimuth width, elevation centre, elevation width]</code> in degrees (departure / arrival directions).</p>
 </div>
 <div class="api-obj">
 <h2 id="path_channels" class="api-h"><span class="k">def</span>path_channels</h2>
 <div class="api-sig"><b>path_channels</b>(flat, rows, tx_array, rx_array, tx_orient, rx_orient, fc)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L167">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L174">source</a></p>
 <p>Per-path MIMO coefficients <code>(M, U, S)</code> (as <a href="../../api/propagon.raytrace/#Paths.to_channel"><code>Paths.to_channel</code></a>, carrier phase included) for the given rows of a flat link. <code>tx_orient</code> / <code>rx_orient</code>: <code>(M, 3)</code> orientation of the transmitter / receiver of each row.</p>
 </div>
 <div class="api-obj">
 <h2 id="generate" class="api-h"><span class="k">def</span>generate</h2>
 <div class="api-sig"><b>generate</b>(scenario, params=None, max_elements: int = 20000000, **overrides)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L202">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L209">source</a></p>
 <p>Channels from a stored scenario (see the module notes); returns a <a href="../../api/propagon.atlas.dataset/#Dataset"><code>propagon.atlas.Dataset</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="compute_channels" class="api-h"><span class="k">def</span>compute_channels</h2>
 <div class="api-sig"><b>compute_channels</b>(ds, max_elements: int = 20000000)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L241">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py#L248">source</a></p>
 <p>Fill <code>ds.H</code> from its paths and parameters (used by <a href="#generate"><code>generate</code></a> and after dataset tools change the paths).</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="DEFAULTS"><td><code>DEFAULTS</code></td><td><code>{'scenario': {'tx_set': None, 'rx_set': None, 'carrier': None, 'tx_index': 'all', 'rx_i...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (74102c9) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (c9c4750) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/generator.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.atlas.format/"><span>Previous</span>format</a><a class="next" href="../../api/propagon.atlas.library/"><span>Next</span>library</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#read_params">read_params</a><a href="#make_array">make_array</a><a href="#subcarrier_offsets">subcarrier_offsets</a><a href="#path_mask">path_mask</a><a href="#path_channels">path_channels</a><a href="#generate">generate</a><a href="#compute_channels">compute_channels</a><a href="#constants">Constants</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#merge_section">merge_section</a><a href="#read_params">read_params</a><a href="#make_array">make_array</a><a href="#subcarrier_offsets">subcarrier_offsets</a><a href="#path_mask">path_mask</a><a href="#path_channels">path_channels</a><a href="#generate">generate</a><a href="#compute_channels">compute_channels</a><a href="#constants">Constants</a></nav>
 </div>
 </main>
 <footer class="site">
