@@ -2844,3 +2844,102 @@ def benchmark(task="beam-spatial", split="test", share=1.0, folder="/home/pyodid
                 y=_f(q / 100, 2), xlabel={"beam-spatial": "RSRP lost by the chosen beam (dB)", "beam-temporal": "RSRP lost by the chosen beam (dB)",
                                           "positioning": "Position error (m)", "csi-prediction": "Prediction error of one device (NMSE, dB)",
                                           "measured-rss": "Absolute error of one link (dB)"}[task])
+
+
+def learned_calibration(n_links=10, site="cnode-ustar-dd-b210", noise_floor=True, prior_factor=1.6, seed=1):
+    """v2.23 learned calibration on two published measurement sets. (a) POWDER campus: the
+    path loss of every fixed receiver from ``n_links`` training links each, tested on the
+    dataset's own random test split against least squares per receiver. (b) 22 reflections off
+    a glass wall at 234 and 318 GHz: permittivity and reflection loss with intervals."""
+    import time
+    from propagon import ai
+    from propagon.ai import bayes
+    from propagon.ai import calibration as C
+    from system_demos import _twin_data
+    warnings.simplefilter("ignore")
+    rng = np.random.default_rng(int(seed))
+    n = int(np.clip(n_links, 2, 50))
+    sampler = dict(chains=4, draws=1000, warmup=500, seed=int(seed))
+    D = _twin_data()
+    data, noise = D["data"], D["noise"]
+    s = data.site.astype(str)
+    d = np.hypot(*(data.tx[data.sample] - data.rx).T)
+    floor = np.array([noise.get(v, np.nan) for v in s]) + 3
+    use = np.isfinite(floor) & (d > 10)
+    test = D["test"]["random"][data.sample]
+    rss = np.maximum(data.rss, floor)
+    below = data.rss < floor
+    names = sorted(set(s[use].tolist()))
+    site = site if site in names else names[0]
+    tr = np.concatenate([rng.permutation(np.flatnonzero(use & ~test & (s == v)))[:n] for v in names])
+    if not noise_floor:
+        tr = tr[~below[tr]]
+    t0 = time.time()
+    p = ai.infer_pathloss(d[tr], -rss[tr], site=s[tr], censored=below[tr], **sampler)
+    t_path = time.time() - t0
+    fitted = [v for v in names if v in set(s[tr].tolist())]
+    Y, M, L = [], [], []
+    inside, total = 0, 0
+    for v in fitted:
+        te = use & test & (s == v)
+        q = p.predict(d[te], site=v)
+        lim = -floor[te]
+        y = -rss[te]
+        k = tr[(s[tr] == v) & ~below[tr]]
+        X = np.c_[np.ones(len(k)), np.log10(d[k])]
+        ls = (np.c_[np.ones(te.sum()), np.log10(d[te])] @ np.linalg.lstsq(X, -rss[k], rcond=None)[0]
+              if len(k) >= 3 else np.full(te.sum(), np.nan))
+        Y.append(y)
+        M.append(np.minimum(q["mean"], lim))
+        L.append(np.minimum(ls, lim))
+        inside += int(np.sum((y >= np.minimum(q["low"], lim)) & (y <= np.minimum(q["high"], lim))))
+        total += len(y)
+    Y, M, L = map(np.concatenate, (Y, M, L))
+    L = np.where(np.isfinite(L), L, np.nanmedian(L))
+    rms = lambda e: round(float(np.sqrt(np.mean(e ** 2))), 1)                     # noqa: E731
+    dd = np.geomspace(max(20.0, d[use].min()), d[use].max(), 40)
+    show = site if site in fitted else fitted[0]
+    q = p.predict(dd, site=show)
+    te = np.flatnonzero(use & test & (s == show))
+    te = rng.permutation(te)[:250]
+    k = tr[s[tr] == show]
+    ex = []
+    for v in fitted:
+        m, lo, hi = p.site(v)["exponent"]
+        ex.append(dict(site=v, m=round(m, 2), lo=round(lo, 2), hi=round(hi, 2)))
+    m, lo, hi = p.site(None)["exponent"]
+    out = dict(version=pg.__version__, site=show, n_train=int(len(tr)), n_below=int(below[tr].sum()),
+               n_test=int(total), rmse=rms(M - Y), rmse_ls=rms(L - Y), cover=round(100 * inside / total),
+               sigma=round(p.median("sigma"), 1), t_path=round(t_path, 1), ok=bool(p.converged),
+               rhat=round(max(p.rhat.values()), 3),
+               curve=dict(d=_f(dd, 1), mean=_f(-q["mean"], 1), low=_f(-q["low"], 1), high=_f(-q["high"], 1),
+                          floor=round(float(floor[k][0]), 1)),
+               train=dict(d=_f(d[k], 1), y=_f(rss[k], 1)), test=dict(d=_f(d[te], 1), y=_f(rss[te], 1)),
+               exponents=ex, new=[round(m, 2), round(lo, 2), round(hi, 2)])
+
+    loss, inc, f, rx = ai.glass_wall_measurements()
+    itu = pg.get_material("itu-glass")
+    e0 = itu.relative_permittivity(f[0])
+    pf = float(np.clip(prior_factor, 1.1, 3.0))
+    prior = bayes.LogNormal(e0, pf, shift=1.0)
+    t0 = time.time()
+    g = ai.infer_reflections(inc, loss, f, "itu-glass", group=rx, priors={"itu-glass.eps_r": prior}, **sampler)
+    x = np.linspace(2, 14, 61)
+    c = 0.5 * (x[1:] + x[:-1])
+    pr = 1 + (e0 - 1) * pf ** rng.standard_normal(200000)
+    hist = lambda v: _f(np.histogram(v, x)[0] / len(v) / (x[1] - x[0]), 4)        # noqa: E731
+    a = np.linspace(0, 80, 41)
+    lo, hi = g.interval("itu-glass.eps_r")
+    out["glass"] = dict(t=round(time.time() - t0, 1), eps=round(g.median("itu-glass.eps_r"), 1), lo=round(lo, 1),
+                        hi=round(hi, 1), itu=round(float(e0), 1), x=_f(c, 2), prior=hist(pr),
+                        post=hist(g["itu-glass.eps_r"]), learned=round(100 * g.learned("itu-glass.eps_r")),
+                        sigma_learned=round(100 * g.learned("itu-glass.sigma")), a=_f(a, 1), ok=bool(g.converged),
+                        bands=[])
+    for fq in sorted(set(f.tolist())):
+        b = g.loss("itu-glass", a, fc=fq)
+        m = f == fq
+        out["glass"]["bands"].append(dict(
+            ghz=round(fq / 1e9), mean=_f(b["mean"], 2), low=_f(b["low"], 2), high=_f(b["high"], 2),
+            itu=_f(C.reflection_loss_db(a, itu.relative_permittivity(fq), itu.conductivity(fq), fq), 2),
+            inc=_f(inc[m], 1), loss=_f(loss[m], 2)))
+    return out

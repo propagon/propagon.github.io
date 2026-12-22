@@ -330,6 +330,37 @@ runner('nm-run', async () => {
     { name: 'network, LOS', x: sub(S.d, L), y: sub(S.nn, L), scatter: true, color: '#9fc5ff' }] });
 });
 
+let lcData = null;
+async function lcLoad() {                    // the campus data (0.5 MB) is fetched on the first run only
+  const py = await window.propagonRuntime();
+  if (!lcData) lcData = (async () => {
+    const txt = await (await fetch(new URL('../py/data/powder_twin.json', document.baseURI))).text();
+    py.FS.mkdirTree('/home/pyodide/data');
+    py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
+  })();
+  return lcData;
+}
+runner('lc-run', async () => {
+  await lcLoad();
+  const r = await pgCall('learned_calibration', { n_links: num('lc-n'), site: $('lc-site').value, noise_floor: $('lc-floor').value === '1', prior_factor: num('lc-prior'), seed: num('lc-seed') });
+  const g = r.glass, blue = '#338ced', orange = '#e76624', green = '#5fd3a5', grey = '#9aa3ae';
+  kpi('lc-kpi', [[r.rmse + ' dB', 'RMS error, test links'], [r.rmse_ls + ' dB', 'least squares, same links'], [r.cover + ' %', 'test links in the 90 % interval'], [r.n_train, 'links used'], [r.n_below, 'of them below the noise floor'], [r.n_test.toLocaleString('en-US'), 'test links'], [g.eps + ' (' + g.lo + ' to ' + g.hi + ')', 'glass permittivity, 90 % interval'], [r.ok && g.ok ? 'converged' : 'not converged', 'sampler check' + (r.ok && g.ok ? '' : ': do not trust the intervals, try another seed')], ['v' + r.version, 'Propagon']]);
+  const area = (x, lo, hi, color, name) => ({ x: x.concat([...x].reverse()), y: hi.concat([...lo].reverse()), color, name });
+  const C = r.curve;
+  lineChart($('lc-c1'), { xLabel: 'Distance (m)', yLabel: 'Received power (dBm)', unit: 'dBm', xLog: true, areas: [area(C.d, C.low, C.high, blue, '90 % interval')], series: [
+    { name: 'test links', x: r.test.d, y: r.test.y, scatter: true, color: grey }, { name: 'fitted links', x: r.train.d, y: r.train.y, scatter: true, color: orange },
+    { name: 'prediction', x: C.d, y: C.mean, color: blue }, { name: 'noise floor', x: [C.d[0], C.d[C.d.length - 1]], y: [C.floor, C.floor], dash: true, color: '#ffffff' }] });
+  const E = [...r.exponents].sort((a, b) => a.m - b.m), ix = E.map((_, i) => i + 1);
+  lineChart($('lc-c2'), { xLabel: 'Receiver, sorted', yLabel: 'Path-loss exponent', areas: [area(ix, E.map(e => e.lo), E.map(e => e.hi), blue, '90 % interval')], series: [
+    { name: 'median', x: ix, y: E.map(e => e.m), color: blue }, { name: 'new receiver', x: [1, ix.length], y: [r.new[0], r.new[0]], dash: true, color: grey },
+    { name: 'shown on the left', x: [E.findIndex(e => e.site === r.site) + 1], y: [E.find(e => e.site === r.site).m], scatter: true, color: orange }] });
+  lineChart($('lc-c3'), { xLabel: 'Relative permittivity of the glass at 234 GHz', yLabel: 'Probability density', series: [
+    { name: 'before (prior)', x: g.x, y: g.prior, color: grey, dash: true }, { name: 'after the data', x: g.x, y: g.post, color: green }, { name: 'ITU-R P.2040', x: [g.itu, g.itu], y: [0, Math.max(...g.post)], color: orange }] });
+  const cs = [blue, orange];
+  lineChart($('lc-c4'), { xLabel: 'Angle from the wall normal (degrees)', yLabel: 'Reflection loss (dB)', unit: 'dB', areas: g.bands.map((b, i) => area(g.a, b.low, b.high, cs[i], b.ghz + ' GHz')),
+    series: g.bands.flatMap((b, i) => [{ name: b.ghz + ' GHz fit', x: g.a, y: b.mean, color: cs[i] }, { name: b.ghz + ' GHz data', x: b.inc, y: b.loss, scatter: true, color: cs[i] }]) });
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
