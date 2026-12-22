@@ -129,10 +129,23 @@ class Tunnel:
         """Frequency [Hz] below which no mode propagates."""
         return _C / 2 * math.hypot(1 / self.width, 1 / self.height)
 
-    def trace(self, tx, rx, fc: float, pol: str = "v", max_reflections: int | None = None,
+    def _orders(self, tx, rx, fc, pol, floor_db):
+        """Reflections on the side walls and on floor and ceiling that are worth following."""
+        far = max(float(np.max(np.abs(rx[:, 0] - tx[0]))), self.width, self.height)
+
+        def enough(size, side):
+            n = np.arange(1, 401)
+            s = n * size / np.hypot(n * size, far)
+            db = -20 * n * np.log10(np.maximum(np.abs(self._wall(fc, s, side, pol)), 1e-12)) - 20 * np.log10(np.sqrt(1 - s ** 2))
+            hit = np.nonzero(db > floor_db)[0]
+            return int(n[hit[0]]) if len(hit) else 400
+        return enough(self.width, True), enough(self.height, False)
+
+    def trace(self, tx, rx, fc: float, pol: str = "v", max_reflections=None,
               floor_db: float = 80.0) -> TunnelRays:
         """All rays from ``tx`` (3,) to ``rx`` (N, 3) with up to
-        ``max_reflections`` on each pair of walls. By default enough are taken
+        ``max_reflections`` on each pair of walls (a number, or one for the side
+        walls and one for floor and ceiling). By default enough are taken
         for the rays left out to lie ``floor_db`` below the direct one at the
         largest distance. ``pol`` is the field direction, ``"v"`` or ``"h"``."""
         if pol not in ("h", "v"):
@@ -142,16 +155,8 @@ class Tunnel:
         for q in (tx[None], rx):
             if np.any(np.abs(q[:, 1]) >= a / 2) or np.any(q[:, 2] <= 0) or np.any(q[:, 2] >= b):
                 raise ValueError("terminals must be inside the tunnel")
-        far = max(float(np.max(np.abs(rx[:, 0] - tx[0]))), a, b)
-
-        def enough(size, side):
-            n = np.arange(1, 401)
-            s = n * size / np.hypot(n * size, far)
-            db = -20 * n * np.log10(np.maximum(np.abs(self._wall(fc, s, side, pol)), 1e-12)) - 20 * np.log10(np.sqrt(1 - s ** 2))
-            hit = np.nonzero(db > floor_db)[0]
-            return int(n[hit[0]]) if len(hit) else 400
-        M = enough(a, True) if max_reflections is None else int(max_reflections)
-        K = enough(b, False) if max_reflections is None else int(max_reflections)
+        M, K = (self._orders(tx, rx, fc, pol, floor_db) if max_reflections is None
+                else np.broadcast_to(np.asarray(max_reflections, int), 2))
         m, k = (v.ravel() for v in np.meshgrid(np.arange(-M, M + 1), np.arange(-K, K + 1), indexing="ij"))
         # unfolded coordinates: odd images are mirrored
         y0, z0 = tx[1] + a / 2, tx[2]
@@ -168,4 +173,10 @@ class Tunnel:
 
     def loss(self, tx, rx, fc: float, pol: str = "v", coherent: bool = True, **kw) -> np.ndarray:
         """Path loss [dB] between isotropic antennas (see :meth:`trace`)."""
-        return self.trace(tx, rx, fc, pol, **kw).loss(coherent)
+        rx = np.atleast_2d(np.asarray(rx, float))
+        if kw.get("max_reflections") is None:
+            kw["max_reflections"] = self._orders(np.asarray(tx, float), rx, fc, pol, kw.get("floor_db", 80.0))
+        M, K = np.broadcast_to(np.asarray(kw["max_reflections"], int), 2)
+        step = max(1, 1_000_000 // ((2 * M + 1) * (2 * K + 1)))         # receivers at a time, to limit memory
+        return np.concatenate([self.trace(tx, rx[i:i + step], fc, pol, **kw).loss(coherent)
+                               for i in range(0, len(rx), step)])
