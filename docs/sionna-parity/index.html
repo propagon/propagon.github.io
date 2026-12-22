@@ -24,7 +24,7 @@
   <a class="logo" href="../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -36,14 +36,16 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Reference menu</button><span class="dbar-t">Sionna parity</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v3.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/" aria-current="true">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Reference</span><i>7</i></summary>
+<details class="dgroup dfold" open><summary><span>Reference</span><i>9</i></summary>
 <a href="../channel/">Channel object</a>
 <a href="../calibration/">Calibration</a>
 <a href="../sionna-parity/" aria-current="page">Sionna parity</a>
+<a href="../generator-checklist/">Generator checklist</a>
+<a href="../cross-tool-validation/">Cross-tool validation</a>
 <a href="../library/">Library</a>
 <a href="../api-stability/">API stability</a>
 <a href="../contributing/">Contributing</a>
@@ -60,7 +62,7 @@
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a><span>/</span><a href="../channel/">Reference</a></p>
 <h1>Sionna parity checklist</h1>
-<p>Phase 1 of the <a href="../../#next">release plan</a> was to do everything NVIDIA Sionna does. This page lists every feature of Sionna 2.2.1 (December 2026) in its three parts, ray tracing (Sionna RT), the physical layer (Sionna PHY) and system level (Sionna SYS), with the Propagon release that covers it and how the two tools were compared. The features come from Sionna's public source code. Each comparison ran both tools on the same inputs on the same 4-core CPU; there is no GPU here, so no GPU timings are claimed. The scripts and results are in the simulator repository (<code>tools/compare_sionna_*.py</code>, <code>docs/*.json</code>), and the table itself is <a href="https://github.com/propagon/propagon.github.io/blob/main/data/sionna-parity.json">data/sionna-parity.json</a>.</p>
+<p>Phase 1 of the <a href="../../releases/#next">release plan</a> was to do everything NVIDIA Sionna does. This page lists every feature of Sionna 2.2.1 (December 2026) in its three parts, ray tracing (Sionna RT), the physical layer (Sionna PHY) and system level (Sionna SYS), with the Propagon release that covers it and how the two tools were compared. The features come from Sionna's public source code. Each comparison ran both tools on the same inputs on the same 4-core CPU; there is no GPU here, so no GPU timings are claimed. The scripts and results are in the simulator repository (<code>tools/compare_sionna_*.py</code>, <code>docs/*.json</code>), and the table itself is <a href="https://github.com/propagon/propagon.github.io/blob/main/data/sionna-parity.json">data/sionna-parity.json</a>.</p>
 <div class="kpis" style="display:flex;flex-wrap:wrap;gap:28px;margin:22px 0"><div><b style="font-size:28px">43</b> <span style="color:var(--mute)">Sionna features</span></div><div><b style="font-size:28px">41</b> <span style="color:var(--mute)">fully covered</span></div><div><b style="font-size:28px">16</b> <span style="color:var(--mute)">where Propagon goes further</span></div><div><b style="font-size:28px">2</b> <span style="color:var(--mute)">partly</span></div><div><b style="font-size:28px">0</b> <span style="color:var(--mute)">not yet</span></div></div>
 <h2 id="gaps">Where Sionna is still ahead</h2><ul><li><strong>Radio maps.</strong> Sionna's map solver is still about twice as fast on the same CPU: 0.47 s against 1.0 s for 10 million rays (31 s with exact paths before 2.13.1).</li><li><strong>Rendered images.</strong> Sionna renders with a full path tracer (Mitsuba) and global illumination and can make videos; Propagon casts rays with direct sunlight and sky light and draws single frames.</li></ul>
 <h2 id="rt">Ray tracing (Sionna RT)</h2><p>Releases v2.4 to v2.9 of Propagon, built on the ray tracer of v1.10 to v1.12.</p>
@@ -119,7 +121,7 @@
 <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for these comparisons, and no Sionna code is used in Propagon.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/sionna-parity.html">Edit this page on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../calibration/"><span>Previous</span>Calibration</a><a class="next" href="../library/"><span>Next</span>Library</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../calibration/"><span>Previous</span>Calibration</a><a class="next" href="../generator-checklist/"><span>Next</span>Generator checklist</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#gaps">Where Sionna is still ahead</a><a href="#rt">Ray tracing (Sionna RT)</a><a href="#phy">Physical layer (Sionna PHY)</a><a href="#sys">System level (Sionna SYS)</a></nav>
 </div>

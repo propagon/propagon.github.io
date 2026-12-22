@@ -83,13 +83,14 @@ def _dist_km(lat1, lon1, lat2, lon2):
 
 def search(text: str | None = None, city=None, country=None, continent=None, environment=None, carrier=None,
            near=None, bbox=None, min_los=None, max_los=None, min_buildings=None, min_users=None,
-           library=None, sort: str = "name") -> list[dict]:
+           min_transmitters=None, bs_to_bs=None, max_bytes=None, library=None, sort: str = "name") -> list[dict]:
     """Library scenarios matching every given filter.
 
     ``text``: words found in the name, city or country; ``carrier``: Hz (or GHz
     when below 1000) that the scenario holds; ``near=(lat, lon, km)``;
     ``bbox=(south, west, north, east)``; ``min_los`` / ``max_los``: share of
-    users in line of sight at ``carrier`` (or at any carrier); ``sort``:
+    users in line of sight at ``carrier`` (or at any carrier);
+    ``bs_to_bs=True``: with paths between base stations; ``max_bytes``: file size; ``sort``:
     ``"name"``, ``"distance"`` (with ``near``), ``"size"`` or ``"los"``."""
     def low(v):
         return None if v is None else str(v).lower()
@@ -134,6 +135,12 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
         if min_buildings is not None and e.get("n_buildings", 0) < min_buildings:
             continue
         if min_users is not None and e.get("rx_sets", {}).get("grid", 0) < min_users:
+            continue
+        if min_transmitters is not None and sum(e.get("tx_sets", {}).values()) < min_transmitters:
+            continue
+        if bs_to_bs is not None and bool(set(e.get("tx_sets", {})) & set(e.get("rx_sets", {}))) != bool(bs_to_bs):
+            continue
+        if max_bytes is not None and e.get("bytes", 0) > max_bytes:
             continue
         r = dict(e, name=name)
         if d is not None:

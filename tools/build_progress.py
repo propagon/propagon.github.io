@@ -1,13 +1,18 @@
-"""Rebuild the home-page progress section: one block per major version (2.0 open,
-1.0 collapsed) and a collapsible release history generated from the simulator's
-CHANGELOG.md.  Usage: python tools/build_progress.py ../propagon/CHANGELOG.md"""
+"""After a simulator release: write the release history on the Releases page from the simulator's
+CHANGELOG.md, and the newest version on that page, on the home page and in the docs (docs/nav.json).
+
+    python3 tools/build_progress.py ../propagon/CHANGELOG.md        (then tools/build_docs.py)
+
+The timeline, the versions and the plan on the Releases page are written by hand.
+"""
 import html
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INDEX = ROOT / "index.html"
+RELEASES = ROOT / "releases" / "index.html"
 
 
 def md_inline(s):
@@ -16,6 +21,7 @@ def md_inline(s):
     return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
 
 
+NEWEST = 10         # releases listed right away; the older ones are folded
 TITLES = {"0.6.0": "Near field and XL-MIMO", "0.5.0": "Reconfigurable intelligent surfaces",
           "0.4.0": "Sub-THz and molecular absorption", "0.3.0": "Long tracks, multi-frequency, dual mobility",
           "0.2.0": "Indoor factory (InF)", "0.1.0": "TR 38.901 core: scenarios, clusters, drifting, calibration"}
@@ -38,15 +44,30 @@ def changelog_html(path):
         lis = "".join(f"<li>{md_inline(i)}</li>" for i in items)
         t = f" · {md_inline(title)}" if title else ""
         out.append(f'      <details class="rel"><summary><b>v{ver.strip()}</b>{t}</summary><ul>{lis}</ul></details>')
+    if len(out) > NEWEST:
+        out.insert(NEWEST, f'      <details class="rel old"><summary>{len(out) - NEWEST} earlier releases</summary>')
+        out.append("      </details>")
     return "\n".join(out)
 
 
+def put(path, pattern, value):
+    """Replace what the pattern's second group matches; the text must be there exactly once."""
+    s, n = re.subn(pattern, lambda m: m[1] + value + m[3], path.read_text(encoding="utf-8"), flags=re.S)
+    if n != 1:
+        sys.exit(f"{path.relative_to(ROOT)}: expected one place for {pattern}, found {n}")
+    path.write_text(s, encoding="utf-8")
+
+
 def main(changelog):
-    s = INDEX.read_text(encoding="utf-8")
-    a = s.index("<!-- release-history:start -->") + len("<!-- release-history:start -->")
-    b = s.index("<!-- release-history:end -->")
-    s = s[:a] + "\n" + changelog_html(changelog) + "\n      " + s[b:]
-    INDEX.write_text(s, encoding="utf-8")
+    put(RELEASES, r"(<!-- release-history:start -->)(.*?)(<!-- release-history:end -->)",
+        "\n" + changelog_html(changelog) + "\n      ")
+    version = re.search(r"^## (\d+\.\d+\.\d+)", Path(changelog).read_text(encoding="utf-8"), re.M)[1]
+    today = date.today()
+    for page in (RELEASES, ROOT / "index.html"):
+        put(page, r"(<(?:b|span) data-latest>)(.*?)(</)", "v" + version)
+    put(RELEASES, r"(<span data-updated>)(.*?)(</)", f"{today.day} {today:%b %Y}")
+    put(ROOT / "docs" / "nav.json", r'("version": ")([^"]*)(")', version)
+    print("latest release:", version)
 
 
 if __name__ == "__main__":

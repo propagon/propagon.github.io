@@ -15,11 +15,13 @@ MATLAB 5G Toolbox (3.3)     :func:`save_matlab_channel`, :func:`cdl_profile`, :f
 Every ``load_*`` function returns an :class:`propagon.atlas.Scenario`: the
 scene, the devices and every path in Propagon's own format, ready for
 ``to_channel``, the dataset generator, Propagon Link and System, or a ``.pgs``
-file. :func:`regenerate` traces the imported scene again with Propagon and
+file. :func:`load` finds out by itself which ray tracer made the files and calls
+the right one (4.0). :func:`regenerate` traces the imported scene again with Propagon and
 compares the two sets of paths; :func:`compare_paths` compares any two.
 """
 from .aodt import load_aodt, save_aodt  # noqa: F401
 from .base import InteropWarning, compare_paths, regenerate  # noqa: F401
+from .detect import detect, load  # noqa: F401
 from .insite import load_insite, load_insite_scene, save_insite  # noqa: F401
 from .mat73 import save_mat73  # noqa: F401
 from .matlab_5g import cdl_profile, save_matlab_channel, tdl_profile  # noqa: F401

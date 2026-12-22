@@ -1,0 +1,1164 @@
+{
+ "groups": [
+  {
+   "id": "library",
+   "title": "Scenario library",
+   "about": "Ready-made ray-traced scenarios, and how to find and share them.",
+   "rows": [
+    {
+     "feature": "Ready-made city scenarios",
+     "generators": "About a hundred cities, mostly at 3.5 and 28 GHz.",
+     "propagon": "100 cities in 6 carriers each (3.5, 7, 15, 28, 60 and 140 GHz), with 3 base stations and thousands of users per city.",
+     "api": [
+      "atlas.library_index",
+      "atlas.load"
+     ],
+     "tests": [
+      "test_atlas.py::test_bundled_library_1_index",
+      "test_atlas.py::test_library_search_and_download"
+     ],
+     "release": "2.14",
+     "status": "done",
+     "links": [
+      [
+       "Scenario library",
+       "docs/scenario-library/"
+      ],
+      [
+       "Atlas map",
+       "atlas/"
+      ]
+     ]
+    },
+    {
+     "feature": "Hundreds of scenarios",
+     "generators": "Around 200 scenarios, many with one carrier.",
+     "propagon": "A second library with more than 500 cities is being traced.",
+     "api": [],
+     "tests": [],
+     "release": "2.x",
+     "status": "planned",
+     "links": [
+      [
+       "Scenario library",
+       "docs/scenario-library/"
+      ]
+     ]
+    },
+    {
+     "feature": "Search",
+     "generators": "Filters for place, band, environment, number of transmitters and users, and ray-tracing settings.",
+     "propagon": "Place, distance, bounding box, carrier, environment, line-of-sight share, buildings, users, transmitters, paths between base stations and file size.",
+     "api": [
+      "atlas.search"
+     ],
+     "tests": [
+      "test_atlas.py::test_library_search_and_download",
+      "test_atlas.py::test_search_by_transmitters_and_size"
+     ],
+     "release": "2.14, 4.0",
+     "status": "partial",
+     "note": "No filter for ray-tracing settings: every scenario of the library uses the same ones.",
+     "links": []
+    },
+    {
+     "feature": "Download on first use",
+     "generators": "A missing scenario is downloaded when it is loaded.",
+     "propagon": "The same. An interrupted download continues where it stopped, and the file is checked with its SHA-256 sum.",
+     "api": [
+      "atlas.download",
+      "atlas.load"
+     ],
+     "tests": [
+      "test_atlas.py::test_library_search_and_download"
+     ],
+     "release": "2.14",
+     "status": "ahead",
+     "links": []
+    },
+    {
+     "feature": "Host your own library",
+     "generators": "Upload to one central server with a key.",
+     "propagon": "Trace a list of cities, write an index and host the files anywhere.",
+     "api": [
+      "atlas.build_cities",
+      "atlas.make_library_index"
+     ],
+     "tests": [
+      "test_atlas.py::test_library_search_and_download",
+      "test_atlas.py::test_city_scenario_on_given_scene"
+     ],
+     "release": "2.13, 2.14",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Community uploads",
+     "generators": "Users submit scenarios that appear in the public database.",
+     "propagon": "Not yet.",
+     "api": [],
+     "tests": [],
+     "release": "2.x",
+     "status": "planned",
+     "links": []
+    },
+    {
+     "feature": "Online viewer for each scenario",
+     "generators": "A web page per scenario with its map, users and rays.",
+     "propagon": "A world map of the library today; a viewer per scenario comes with the second library.",
+     "api": [],
+     "tests": [],
+     "release": "2.x",
+     "status": "planned",
+     "links": [
+      [
+       "Atlas map",
+       "atlas/"
+      ]
+     ]
+    },
+    {
+     "feature": "List of publications",
+     "generators": "A searchable list of papers that used the data.",
+     "propagon": "Not planned for now.",
+     "api": [],
+     "tests": [],
+     "release": "",
+     "status": "missing",
+     "links": []
+    },
+    {
+     "feature": "Pre-trained models",
+     "generators": "A foundation model for wireless channels to start from.",
+     "propagon": "Ten trained models with their data, accuracy and limits: channel generators, a radio map, CSI compression and prediction, and neural receivers.",
+     "api": [
+      "ai.hub.models",
+      "ai.hub.load",
+      "ai.hub.verify"
+     ],
+     "tests": [
+      "test_ai_hub.py::test_every_model_has_a_complete_card",
+      "test_ai_hub.py::test_verify_reproduces_the_card"
+     ],
+     "release": "3.0",
+     "status": "partial",
+     "note": "No general foundation model for channels.",
+     "links": [
+      [
+       "Model hub",
+       "docs/model-hub/"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "make",
+   "title": "Making scenarios",
+   "about": "From a place on the map, or from the files of another ray tracer, to a stored scenario.",
+   "rows": [
+    {
+     "feature": "Automatic city pipeline",
+     "generators": "Scripts that take buildings from OpenStreetMap through 3D software into a separate ray tracer.",
+     "propagon": "One call from latitude and longitude to a traced scenario, with buildings, terrain, materials, base stations and users, using the built-in ray tracer.",
+     "api": [
+      "atlas.city_scenario",
+      "atlas.city_scene",
+      "atlas.place_base_stations",
+      "atlas.user_grid"
+     ],
+     "tests": [
+      "test_atlas.py::test_city_scenario_on_given_scene",
+      "test_atlas.py::test_ground_from_dsm_and_base_stations",
+      "test_scene.py::test_from_osm_xml"
+     ],
+     "release": "2.13",
+     "status": "ahead",
+     "note": "Some generators also save a satellite picture of the place; Propagon does not.",
+     "links": []
+    },
+    {
+     "feature": "Find out which ray tracer made the files",
+     "generators": "Yes.",
+     "propagon": "Yes, one function for all formats.",
+     "api": [
+      "interop.load",
+      "interop.detect"
+     ],
+     "tests": [
+      "test_interop.py::test_load_finds_the_ray_tracer"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Import from Sionna RT",
+     "generators": "A converter.",
+     "propagon": "Import and export, checked against live Sionna.",
+     "api": [
+      "interop.load_sionna",
+      "interop.save_sionna",
+      "interop.to_sionna"
+     ],
+     "tests": [
+      "test_interop.py::test_sionna_arrays_round_trip"
+     ],
+     "release": "3.2",
+     "status": "done",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Import from Wireless InSite",
+     "generators": "A converter.",
+     "propagon": "Import and export of paths and scene files.",
+     "api": [
+      "interop.load_insite",
+      "interop.save_insite",
+      "interop.load_insite_scene"
+     ],
+     "tests": [
+      "test_interop.py::test_insite_round_trip_and_trace_again"
+     ],
+     "release": "3.2",
+     "status": "done",
+     "note": "Checked with files written in InSite's format, not with InSite itself.",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Import from NVIDIA Aerial Omniverse Digital Twin",
+     "generators": "A converter for its Parquet tables.",
+     "propagon": "Import and export of the Parquet tables, and USD scenes.",
+     "api": [
+      "interop.load_aodt",
+      "interop.save_aodt",
+      "interop.load_usd"
+     ],
+     "tests": [
+      "test_interop.py::test_aodt_round_trip_and_trace_again",
+      "test_interop.py::test_usd_round_trip"
+     ],
+     "release": "3.2",
+     "status": "done",
+     "note": "Reads the exported tables, not the tool's database. Checked with files written in its format, not with the tool itself.",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Import from the MATLAB ray tracer",
+     "generators": "A converter for exported rays, without the scene.",
+     "propagon": "Import and export of its ray objects, with the scene when you pass it, checked in MATLAB R2026b.",
+     "api": [
+      "interop.load_matlab",
+      "interop.save_matlab"
+     ],
+     "tests": [
+      "test_interop.py::test_matlab_round_trip_and_trace_again"
+     ],
+     "release": "3.2",
+     "status": "done",
+     "note": "Checked with files written in its format, not with the tool itself.",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Start other ray tracers from a script",
+     "generators": "Pipelines that run Wireless InSite or Sionna RT.",
+     "propagon": "Propagon has its own ray tracer and writes scenes and paths for the others, but does not start them.",
+     "api": [
+      "save_scene",
+      "interop.save_insite",
+      "RayTracer"
+     ],
+     "tests": [
+      "test_sceneio.py::test_round_trip",
+      "test_interop.py::test_insite_round_trip_and_trace_again"
+     ],
+     "release": "2.9, 3.2",
+     "status": "partial",
+     "note": "You start the other tool yourself.",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Trace again after import",
+     "generators": "Not offered: the imported paths are fixed.",
+     "propagon": "An imported scenario can be traced again with other materials, carriers or path types and compared path by path.",
+     "api": [
+      "interop.regenerate",
+      "interop.compare_paths",
+      "atlas.Scenario.retrace"
+     ],
+     "tests": [
+      "test_interop.py::test_insite_round_trip_and_trace_again",
+      "test_interop.py::test_compare_paths",
+      "test_atlas.py::test_round_trip_and_exact_retrace"
+     ],
+     "release": "2.10, 3.2",
+     "status": "ahead",
+     "links": [
+      [
+       "Ray-tracer files",
+       "docs/ray-tracer-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Indoor, factory, aerial and satellite scenes",
+     "generators": "A few indoor scenarios.",
+     "propagon": "Generators for offices, factories, drone heights and satellites.",
+     "api": [
+      "atlas.indoor_scenario",
+      "atlas.factory_scene",
+      "atlas.aerial_grids",
+      "atlas.satellites"
+     ],
+     "tests": [
+      "test_atlas.py::test_special_scenes_and_variants"
+     ],
+     "release": "2.14",
+     "status": "ahead",
+     "links": []
+    }
+   ]
+  },
+  {
+   "id": "stored",
+   "title": "What a scenario stores",
+   "about": "Paths are stored once; every channel is computed from them later.",
+   "rows": [
+    {
+     "feature": "Paths stored once",
+     "generators": "Power, phase, delay, angles, interaction types and points, by default of up to 10 paths per link, at one frequency.",
+     "propagon": "The same for any number of paths, with the full 2x2 polarization matrix and Doppler shift, and many carriers in one file.",
+     "api": [
+      "atlas.Scenario",
+      "atlas.Scenario.paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_round_trip_and_exact_retrace",
+      "test_atlas.py::test_generator_matches_to_channel"
+     ],
+     "release": "2.10",
+     "status": "ahead",
+     "links": [
+      [
+       "Scenario files",
+       "docs/scenario-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Scene geometry and materials",
+     "generators": "Buildings, terrain and objects with a material per face.",
+     "propagon": "The exact scene, a triangle mesh with material and category per face, and the material constants.",
+     "api": [
+      "atlas.Scenario.scene",
+      "atlas.Scenario.mesh",
+      "atlas.Scenario.materials",
+      "atlas.Scenario.scene_stats"
+     ],
+     "tests": [
+      "test_atlas.py::test_manifest_mesh_and_checksums",
+      "test_atlas.py::test_search_by_transmitters_and_size"
+     ],
+     "release": "2.10, 4.0",
+     "status": "done",
+     "links": [
+      [
+       "Scenario files",
+       "docs/scenario-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Which object a path meets",
+     "generators": "The object at each interaction.",
+     "propagon": "The name of the object, building, terrain or ground at each interaction.",
+     "api": [
+      "atlas.Scenario.objects_at",
+      "atlas.Dataset.link_paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_object_velocities_and_names"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Ray-tracing settings and source files",
+     "generators": "The settings, and a separate download with the ray tracer's files.",
+     "propagon": "The settings and the exact scene are in the scenario file, which is enough to trace it again.",
+     "api": [
+      "atlas.Scenario.make_tracer",
+      "atlas.Scenario.retrace"
+     ],
+     "tests": [
+      "test_atlas.py::test_round_trip_and_exact_retrace"
+     ],
+     "release": "2.10",
+     "status": "done",
+     "links": [
+      [
+       "Scenario files",
+       "docs/scenario-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Vegetation in scenes",
+     "generators": "Trees as objects with a loss per metre.",
+     "propagon": "Foliage losses of ITU-R P.833 as a formula, not as objects in the scene.",
+     "api": [
+      "foliage_path_loss"
+     ],
+     "tests": [
+      "test_tcsl.py::test_foliage"
+     ],
+     "release": "1.15",
+     "status": "partial",
+     "note": "The ray tracer does not trace through trees yet, and an import from Wireless InSite leaves them out.",
+     "links": []
+    },
+    {
+     "feature": "Several sets of transmitters and receivers",
+     "generators": "Yes.",
+     "propagon": "Any number of named sets, with position, orientation and velocity for every device.",
+     "api": [
+      "atlas.DeviceSet",
+      "atlas.Scenario.add_transmitters",
+      "atlas.Scenario.add_receivers"
+     ],
+     "tests": [
+      "test_atlas.py::test_round_trip_and_exact_retrace"
+     ],
+     "release": "2.10",
+     "status": "done",
+     "links": [
+      [
+       "Scenario files",
+       "docs/scenario-files/"
+      ]
+     ]
+    },
+    {
+     "feature": "Paths between base stations",
+     "generators": "Yes.",
+     "propagon": "Yes, without links from a station to itself.",
+     "api": [
+      "atlas.trace_scenario"
+     ],
+     "tests": [
+      "test_atlas.py::test_bs_to_bs_has_no_self_link"
+     ],
+     "release": "2.10",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Load only what is needed",
+     "generators": "Choose sets, matrices and a maximum number of paths.",
+     "propagon": "Arrays are read one link at a time, when they are used.",
+     "api": [
+      "atlas.load",
+      "atlas.Scenario.link_arrays"
+     ],
+     "tests": [
+      "test_atlas.py::test_round_trip_and_exact_retrace"
+     ],
+     "release": "2.10",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Integrity checks",
+     "generators": "None.",
+     "propagon": "A SHA-256 checksum for every array.",
+     "api": [
+      "atlas.Scenario.verify"
+     ],
+     "tests": [
+      "test_atlas.py::test_manifest_mesh_and_checksums"
+     ],
+     "release": "2.10",
+     "status": "ahead",
+     "links": []
+    }
+   ]
+  },
+  {
+   "id": "channels",
+   "title": "Generating channels",
+   "about": "From stored paths to channel matrices.",
+   "rows": [
+    {
+     "feature": "MIMO channels per subcarrier",
+     "generators": "Yes.",
+     "propagon": "Yes; equal to a fresh trace.",
+     "api": [
+      "atlas.generate",
+      "Paths.to_channel"
+     ],
+     "tests": [
+      "test_atlas.py::test_generator_matches_to_channel"
+     ],
+     "release": "2.11",
+     "status": "done",
+     "links": [
+      [
+       "Dataset generator",
+       "docs/dataset-generator/"
+      ]
+     ]
+    },
+    {
+     "feature": "Delay-domain channels",
+     "generators": "One coefficient per path.",
+     "propagon": "Band-limited taps, or the paths themselves.",
+     "api": [
+      "atlas.generate"
+     ],
+     "tests": [
+      "test_atlas.py::test_generator_matches_to_channel"
+     ],
+     "release": "2.11",
+     "status": "done",
+     "links": [
+      [
+       "Dataset generator",
+       "docs/dataset-generator/"
+      ]
+     ]
+    },
+    {
+     "feature": "Parameters in a file",
+     "generators": "A parameter object.",
+     "propagon": "A TOML or JSON file, a dictionary or keyword arguments.",
+     "api": [
+      "atlas.read_params"
+     ],
+     "tests": [
+      "test_atlas.py::test_parameter_file_and_array_kind",
+      "test_atlas.py::test_dataset_tools"
+     ],
+     "release": "2.11",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Antenna patterns and arrays",
+     "generators": "Planar arrays of isotropic elements or half-wave dipoles, in any orientation.",
+     "propagon": "The same, plus the 3GPP element, every array of the antenna toolbox, your own array and measured patterns from a file.",
+     "api": [
+      "AntennaArray",
+      "arrayant.generate",
+      "arrayant.read_qdant",
+      "atlas.Dataset.with_params"
+     ],
+     "tests": [
+      "test_atlas.py::test_changed_orientation_is_used",
+      "test_atlas.py::test_arrays_by_kind_file_and_object"
+     ],
+     "release": "2.11, 4.0",
+     "status": "ahead",
+     "links": [
+      [
+       "Antenna toolbox",
+       "docs/antenna-toolbox/"
+      ]
+     ]
+    },
+    {
+     "feature": "Dual polarization",
+     "generators": "Two separate sets of paths.",
+     "propagon": "The full polarization matrix of every path, for any polarization at both ends.",
+     "api": [
+      "atlas.generate"
+     ],
+     "tests": [
+      "test_atlas.py::test_generator_matches_to_channel"
+     ],
+     "release": "2.11",
+     "status": "ahead",
+     "links": []
+    },
+    {
+     "feature": "Warning about paths beyond the symbol",
+     "generators": "Counts paths longer than the OFDM symbol.",
+     "propagon": "The power share beyond any delay limit, per link.",
+     "api": [
+      "atlas.Dataset.late_power"
+     ],
+     "tests": [
+      "test_atlas.py::test_path_tracks_late_power_and_csv"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "title": "Working with a dataset",
+   "about": "Choosing users and paths, and combining datasets.",
+   "rows": [
+    {
+     "feature": "Choose users",
+     "generators": "By index, uniform steps, rows and columns, limits, along a line, or only users with paths.",
+     "propagon": "All of these, plus random or power-weighted samples and a power or SNR limit.",
+     "api": [
+      "atlas.Dataset.select",
+      "atlas.Dataset.sample",
+      "atlas.Dataset.grid_select",
+      "atlas.Dataset.within",
+      "atlas.Dataset.active",
+      "atlas.Dataset.along",
+      "atlas.Dataset.coverage"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_user_choice_and_field_of_view"
+     ],
+     "release": "2.12",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Choose paths",
+     "generators": "By type, number of interactions or power.",
+     "propagon": "All of these, plus the strongest paths only; the channels are computed again exactly.",
+     "api": [
+      "atlas.Dataset.filter_paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools"
+     ],
+     "release": "2.12",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Field of view",
+     "generators": "Limits in azimuth and elevation at both ends.",
+     "propagon": "The same.",
+     "api": [
+      "atlas.Dataset.filter_paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_user_choice_and_field_of_view"
+     ],
+     "release": "2.12",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Point an array at a target",
+     "generators": "Yes.",
+     "propagon": "Yes, at either end.",
+     "api": [
+      "atlas.Dataset.look_at"
+     ],
+     "tests": [
+      "test_atlas.py::test_changed_orientation_is_used"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Merge datasets",
+     "generators": "User grids that share one transmitter.",
+     "propagon": "The users of any datasets with the same number of transmitters, also from different scenarios and for time series.",
+     "api": [
+      "atlas.merge"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_time_series_select_and_merge",
+      "test_atlas.py::test_merge_with_other_path_depths"
+     ],
+     "release": "2.12, 2.21",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Details of one user",
+     "generators": "A printed list of its paths.",
+     "propagon": "A table of its paths with type, gain, delay, angles, Doppler shift and points.",
+     "api": [
+      "atlas.Dataset.link_paths"
+     ],
+     "tests": [
+      "test_atlas.py::test_tensors_and_plots"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Statistics",
+     "generators": "Text summary, coverage and power distribution.",
+     "propagon": "Line-of-sight share, path gain, delay spread and path counts, and the scene's numbers.",
+     "api": [
+      "atlas.Dataset.stats",
+      "atlas.Scenario.scene_stats"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_search_by_transmitters_and_size"
+     ],
+     "release": "2.12, 4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Plots",
+     "generators": "Coverage or any other value as a map, rays, power per path and the 3D scene.",
+     "propagon": "Coverage or any other value as a map, rays and power over delay, and an interactive 3D view in the browser.",
+     "api": [
+      "atlas.Dataset.plot_coverage",
+      "atlas.Dataset.plot_rays",
+      "atlas.Dataset.plot_pdp",
+      "show"
+     ],
+     "tests": [
+      "test_atlas.py::test_tensors_and_plots",
+      "test_sceneio.py::test_viewer_page"
+     ],
+     "release": "2.9, 2.12, 4.0",
+     "status": "done",
+     "links": [
+      [
+       "3D viewer",
+       "docs/scene-files/"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "motion",
+   "title": "Motion",
+   "about": "Doppler shift and channels that change over time.",
+   "rows": [
+    {
+     "feature": "Doppler from velocities",
+     "generators": "New velocities for users, base stations and objects of a stored scenario.",
+     "propagon": "The same, and objects can turn as well.",
+     "api": [
+      "atlas.Dataset.with_velocity",
+      "atlas.Scenario.set_object_velocities",
+      "atlas.Dataset.doppler"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_object_velocities_and_names",
+      "test_moving.py::test_doppler_equals_retraced_delay_change"
+     ],
+     "release": "2.6, 2.12, 4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Moving scenes",
+     "generators": "A set of separately traced snapshots.",
+     "propagon": "Vehicles that move through the scene, traced at every instant, and the same channel at any instants from its Doppler shifts.",
+     "api": [
+      "RayTracer.trace_series",
+      "SceneObject",
+      "atlas.add_traffic",
+      "atlas.Dataset.time_series"
+     ],
+     "tests": [
+      "test_moving.py::test_channel_over_time_matches_retracing",
+      "test_atlas.py::test_time_series_select_and_merge"
+     ],
+     "release": "2.6, 2.12, 2.21",
+     "status": "ahead",
+     "links": [
+      [
+       "Moving scenes",
+       "docs/moving-scenes/"
+      ]
+     ]
+    },
+    {
+     "feature": "How long a path lives along a route",
+     "generators": "A map of path lifetimes.",
+     "propagon": "The start and end of every path along a route.",
+     "api": [
+      "atlas.Dataset.path_tracks"
+     ],
+     "tests": [
+      "test_atlas.py::test_path_tracks_late_power_and_csv"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Interpolate paths between users",
+     "generators": "Linear interpolation of path parameters.",
+     "propagon": "Not needed: any position can be traced exactly, because the scene is stored with the paths.",
+     "api": [
+      "atlas.Scenario.retrace",
+      "RayTracer.trace"
+     ],
+     "tests": [
+      "test_atlas.py::test_retrace_matches_trace_scenario"
+     ],
+     "release": "2.10",
+     "status": "done",
+     "links": []
+    }
+   ]
+  },
+  {
+   "id": "sensors",
+   "title": "Cameras, LiDAR, radar and traffic",
+   "about": "Other data of the same moments, next to the channels.",
+   "rows": [
+    {
+     "feature": "Traffic on the streets",
+     "generators": "Vehicles from a separate traffic or driving simulator.",
+     "propagon": "Cars, vans, buses, trucks and pedestrians from a built-in traffic model, or from SUMO files.",
+     "api": [
+      "multimodal.simulate_traffic",
+      "multimodal.read_sumo_fcd"
+     ],
+     "tests": [
+      "test_multimodal.py::test_idm_published_behaviour",
+      "test_multimodal.py::test_trajectories_resample_and_sumo_round_trip"
+     ],
+     "release": "3.1",
+     "status": "done",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Camera images",
+     "generators": "Pictures from 3D software or a driving simulator, some with depth and labels.",
+     "propagon": "Color, depth, labels and boxes of every object, from the same scene the paths are traced in.",
+     "api": [
+      "multimodal.CameraSensor"
+     ],
+     "tests": [
+      "test_multimodal.py::test_camera_geometry",
+      "test_multimodal.py::test_camera_image_paints_objects_and_streets"
+     ],
+     "release": "3.1",
+     "status": "partial",
+     "note": "The pictures are plain: light and shadow, but no textures.",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "LiDAR point clouds",
+     "generators": "Point clouds from a sensor simulator.",
+     "propagon": "Rings, range noise, fog and labels, and a sweep that moves with its vehicle. The surface reflectivities are assumed values that you can replace.",
+     "api": [
+      "multimodal.Lidar"
+     ],
+     "tests": [
+      "test_multimodal.py::test_lidar",
+      "test_multimodal.py::test_lidar_on_a_moving_host"
+     ],
+     "release": "3.1",
+     "status": "done",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Radar",
+     "generators": "Radar signals or detections of the same scene.",
+     "propagon": "Echoes of any vehicle, person or drone, with delay, Doppler shift and polarization, and range-Doppler maps for many waveforms.",
+     "api": [
+      "radar.radar_echoes",
+      "radar.rcs",
+      "link.range_doppler"
+     ],
+     "tests": [
+      "test_radar.py::test_mesh_target_far_field_equals_rcs",
+      "test_radar.py::test_ground_gives_four_echoes"
+     ],
+     "release": "2.9",
+     "status": "partial",
+     "note": "A recorded sequence does not contain radar: you compute it for the scene of each moment.",
+     "links": [
+      [
+       "Radar",
+       "docs/radar/"
+      ]
+     ]
+    },
+    {
+     "feature": "Positions and motion sensors",
+     "generators": "Positions, some with GPS errors and readings of motion sensors.",
+     "propagon": "The exact position, heading, speed and turn rate of every road user at every moment.",
+     "api": [
+      "multimodal.Trajectories"
+     ],
+     "tests": [
+      "test_multimodal.py::test_trajectories_resample_and_sumo_round_trip"
+     ],
+     "release": "3.1",
+     "status": "partial",
+     "note": "No model of GPS or motion-sensor errors.",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Weather",
+     "generators": "Rain, fog or darkness in the pictures, in some.",
+     "propagon": "Rain and gas losses for the radio paths, and fog for LiDAR.",
+     "api": [
+      "rain_loss",
+      "gaseous_loss_db",
+      "multimodal.Lidar"
+     ],
+     "tests": [
+      "test_tcsl.py::test_rain_p838_table5",
+      "test_multimodal.py::test_lidar"
+     ],
+     "release": "1.15, 3.1",
+     "status": "partial",
+     "note": "Not in the camera pictures, and each sensor has its own setting.",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Labels for learning",
+     "generators": "The best beam, and whether the line of sight is blocked.",
+     "propagon": "The power of every beam, and the building or road user that blocks each link.",
+     "api": [
+      "multimodal.Sequence.beam_powers",
+      "multimodal.Sequence.link_table"
+     ],
+     "tests": [
+      "test_multimodal.py::test_beams_point_at_the_user",
+      "test_multimodal.py::test_a_person_blocks_the_link"
+     ],
+     "release": "3.1",
+     "status": "ahead",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "All sensors at the same moments",
+     "generators": "Synchronized samples, in folders of files.",
+     "propagon": "One call plays the traffic and stores the paths, pictures, point clouds and positions of every moment in one file, with a PyTorch dataset.",
+     "api": [
+      "multimodal.record",
+      "multimodal.load_sequence",
+      "multimodal.Sequence.to_torch"
+     ],
+     "tests": [
+      "test_multimodal.py::test_sequence_file_round_trip",
+      "test_multimodal.py::test_sequence_torch"
+     ],
+     "release": "3.1",
+     "status": "done",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Sensors in real cities",
+     "generators": "A few prepared streets or towns.",
+     "propagon": "Any scenario file or city of the library, with its streets from OpenStreetMap.",
+     "api": [
+      "multimodal.city_sequence",
+      "multimodal.streets_from_osm"
+     ],
+     "tests": [
+      "test_multimodal.py::test_city_sequence_on_a_real_map_format",
+      "test_multimodal.py::test_streets_from_osm"
+     ],
+     "release": "3.1",
+     "status": "ahead",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "out",
+   "title": "Using the data elsewhere",
+   "about": "Files and adapters for other tools.",
+   "rows": [
+    {
+     "feature": "Sionna",
+     "generators": "An adapter for channel impulse responses, without time series.",
+     "propagon": "A channel source for Sionna's OFDM and time channels, with time series.",
+     "api": [
+      "interop.CIRSource",
+      "interop.cir_arrays"
+     ],
+     "tests": [
+      "test_interop_links.py::test_cir_arrays_give_the_frequency_response",
+      "test_interop_links.py::test_sionna_dataset"
+     ],
+     "release": "3.3",
+     "status": "ahead",
+     "links": [
+      [
+       "Link tools",
+       "docs/link-tools/"
+      ]
+     ]
+    },
+    {
+     "feature": "MATLAB",
+     "generators": "An example script for the 5G Toolbox.",
+     "propagon": "MAT-files with functions that build TDL, CDL and ray-based 5G Toolbox channels, checked in MATLAB R2026b.",
+     "api": [
+      "interop.save_matlab_channel",
+      "interop.tdl_profile",
+      "interop.cdl_profile",
+      "interop.matlab_tools"
+     ],
+     "tests": [
+      "test_interop_links.py::test_matlab_5g_functions_run_in_octave",
+      "test_interop_links.py::test_mat73_layout"
+     ],
+     "release": "3.3",
+     "status": "done",
+     "links": [
+      [
+       "Link tools",
+       "docs/link-tools/"
+      ]
+     ]
+    },
+    {
+     "feature": "NeoRadium",
+     "generators": "NeoRadium reads the data itself.",
+     "propagon": "A channel model for NeoRadium from any Propagon channel.",
+     "api": [
+      "interop.neoradium_channel"
+     ],
+     "tests": [
+      "test_interop_links.py::test_neoradium_channel_matrix",
+      "test_interop_links.py::test_neoradium_track_and_interpolation"
+     ],
+     "release": "3.3",
+     "status": "done",
+     "note": "NeoRadium's licence limits its use: check it first.",
+     "links": [
+      [
+       "Link tools",
+       "docs/link-tools/"
+      ]
+     ]
+    },
+    {
+     "feature": "Cross-tool check on every release",
+     "generators": "Not offered.",
+     "propagon": "One city scenario through Propagon Link, Sionna, NeoRadium and the MATLAB 5G Toolbox, compared block by block.",
+     "api": [],
+     "tests": [],
+     "release": "4.0",
+     "status": "ahead",
+     "links": [
+      [
+       "Results",
+       "docs/cross-tool-validation/"
+      ]
+     ]
+    },
+    {
+     "feature": "PyTorch and NumPy",
+     "generators": "NumPy arrays.",
+     "propagon": "NumPy arrays and PyTorch tensors.",
+     "api": [
+      "atlas.Dataset.to_torch",
+      "atlas.Dataset.save",
+      "atlas.load_dataset"
+     ],
+     "tests": [
+      "test_atlas.py::test_dataset_tools",
+      "test_atlas.py::test_tensors_and_plots"
+     ],
+     "release": "2.12",
+     "status": "done",
+     "links": []
+    },
+    {
+     "feature": "Table of users",
+     "generators": "CSV and web export of powers, delays and angles.",
+     "propagon": "A CSV table with one row per user, with latitude and longitude for places on the map.",
+     "api": [
+      "atlas.Dataset.to_csv"
+     ],
+     "tests": [
+      "test_atlas.py::test_path_tracks_late_power_and_csv"
+     ],
+     "release": "4.0",
+     "status": "done",
+     "links": []
+    }
+   ]
+  }
+ ]
+}

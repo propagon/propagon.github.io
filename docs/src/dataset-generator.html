@@ -13,7 +13,8 @@ carrier = 28e9            # one of the stored carriers
 tx_index = [0]            # or "all"
 rx_index = "all"          # or a list, or {start = 0, stop = 1000, step = 2}
 
-[tx_array]                # propagon.AntennaArray keywords, or kind = "3gpp-mmw" for arrayant.generate
+[tx_array]                # propagon.AntennaArray keywords, or kind = "3gpp-mmw" for arrayant.generate,
+                          # or file = "antenna.xml" for a measured pattern (QDANT file, from 4.0)
 rows = 4
 cols = 8
 polarization = "X"
@@ -40,7 +41,7 @@ max_order = 2
 kinds = ["LOS", "reflection", "diffraction"]</code></pre>
 <ul>
   <li><strong>Exact.</strong> Every path gets the antenna field patterns, the array phases of both ends, the 2 by 2 polarization matrix and its carrier phase, exactly as <code>Paths.to_channel</code> does. A generated channel equals the channel of a fresh trace to about one part in a hundred million (<code>tests/test_atlas.py</code>).</li>
-  <li><strong>Any array.</strong> Uniform planar arrays with any element pattern and polarization from <a href="../antennas/">Antennas</a>, any array from the <a href="../antenna-toolbox/">antenna toolbox</a>, sub-array ports with electrical tilt, and a different orientation per base station or per user.</li>
+  <li><strong>Any array.</strong> Uniform planar arrays with any element pattern and polarization from <a href="../antennas/">Antennas</a>, any array from the <a href="../antenna-toolbox/">antenna toolbox</a>, sub-array ports with electrical tilt, and a different orientation per base station or per user. From 4.0 also a measured pattern from a QDANT file, or your own array: <code>atlas.generate(sc, params, tx_array={"array": my_array, "orientation": [0, 10, 0]})</code>.</li>
   <li><strong>Outputs.</strong> <code>"ofdm"</code> gives the frequency response on the chosen subcarriers. <code>"cir"</code> gives a band-limited tapped delay line at the system bandwidth. <code>"paths"</code> keeps only the per-link summaries and paths.</li>
   <li><strong>Fast.</strong> Paths of many links are computed together, in chunks that bound memory.</li>
 </ul>

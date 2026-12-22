@@ -1,0 +1,591 @@
+{
+ "date": "2026-12-22",
+ "about": {
+  "blocks": "for every SNR one bit per block, 1 = received, as a hexadecimal number",
+  "coded_bits_sha256": "SHA-256 of the coded bits of the first 4 blocks before scrambling, 8 per byte"
+ },
+ "scenario": {
+  "users": 20,
+  "line_of_sight": 10,
+  "paths": 22,
+  "carrier_ghz": 3.5,
+  "resource_blocks": 24,
+  "subcarrier_spacing_khz": 30,
+  "tx_antennas": 8,
+  "rx_antennas": 2,
+  "speed_kmh": 36,
+  "blocks_per_point": 240,
+  "decoder_iterations": 20
+ },
+ "limits": {
+  "grid": 1e-05,
+  "waveform": 1e-05,
+  "channel": 1e-09,
+  "channel_neoradium": 0.001,
+  "snr_db": 0.1
+ },
+ "tools": {
+  "propagon": {
+   "name": "Propagon Link",
+   "version": "4.0.0",
+   "notes": []
+  },
+  "sionna": {
+   "name": "Sionna",
+   "version": "2.2.1",
+   "notes": [
+    "Its 3 dB power boost of the DM-RS is rounded to a factor sqrt(2); the comparison uses 10^(3/20)."
+   ]
+  },
+  "neoradium": {
+   "name": "NeoRadium",
+   "version": "0.5.3",
+   "notes": [
+    "It always adds a 24-bit CRC to a transport block; TS 38.212 Section 7.2.1 has 16 bits for blocks of 3,824 bits or less.",
+    "Two shifts of its LDPC base graph 1 (row 6, column 0) are 15 and 16 where TS 38.212 Table 5.3.2-2 has 158 and 80, which changes some parity bits with the lifting sizes 7 * 2^j and 9 * 2^j.",
+    "Its equalizer output keeps the MMSE bias, as in MATLAB, and is treated in the same way.",
+    "Its channel model delays the paths with an interpolation filter. The comparison uses a long one (filterLen=64, delayQuantSize=4096), which leaves an error of about 10^-4 in the channel."
+   ]
+  },
+  "matlab": {
+   "name": "MATLAB 5G Toolbox",
+   "version": "R2026b",
+   "notes": [
+    "nrEqualizeMMSE returns symbols that are scaled down by the MMSE bias and nrPDSCHDecode does not undo it, which costs block errors with 16QAM and above. The comparison divides the bias out and also lists the result without that."
+   ]
+  }
+ },
+ "links": [
+  {
+   "name": "QPSK, 1 layer",
+   "mcs": 4,
+   "rate": 0.3008,
+   "transport_block": 2088,
+   "snr_db": [
+    -6,
+    -5.5,
+    -5,
+    -4.5,
+    -4,
+    -3.5,
+    -3
+   ],
+   "results": {
+    "propagon": {
+     "channel_error": 4.77e-16,
+     "coded_bits_sha256": "3be0370626a23a20d57265fc7ae3a9c1df746e2736a1c532f5cabec9c5d09d07",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "624100000000000821001000000240000000000000000000000000000000",
+      "ff6fffbe6ffc77ffffffffbff7fffb018000440ff7f7e000befc5e000000",
+      "fffffffffffffffffffffffffffffffffe01ffffffffff7dffffff1c496f",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffff7fefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      0.9542,
+      0.3792,
+      0.0917,
+      0.0083,
+      0.0,
+      0.0
+     ],
+     "snr_at_10_percent": -4.531,
+     "blocks_flooding": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000000000000000000000000000000000000000000000000",
+      "724181040000000921e8142821c248000000000050300000800000000000",
+      "fffffff6ffffffffffffffbfffffff919001e4aff7ffe000fffefe000000",
+      "ffffffffffffffffffffffffffffffffffe3ffffffffff7fffffff5d6b6f",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler_flooding": [
+      1.0,
+      1.0,
+      0.8625,
+      0.2792,
+      0.05,
+      0.0042,
+      0.0
+     ],
+     "snr_at_10_percent_flooding": -4.202,
+     "blocks_min_sum": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000000000000000000000000000000000000000000000000",
+      "404000000000000820401008000240000000000010000000000000000000",
+      "f76ffb2c69fcf6fffffefffcfffffb008000040dfff7e000be745c000000",
+      "fffffffffffffffffffffffffffffffdf401f7fffffff37cffffff140846",
+      "fffffffffffffffffffffffffffffffffffbffffffffffffffffff5fefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler_min_sum": [
+      1.0,
+      1.0,
+      0.9583,
+      0.4333,
+      0.1458,
+      0.0167,
+      0.0
+     ],
+     "snr_at_10_percent_min_sum": -3.913,
+     "known_differences": []
+    },
+    "sionna": {
+     "channel_error": 7.35e-16,
+     "coded_bits_sha256": "3be0370626a23a20d57265fc7ae3a9c1df746e2736a1c532f5cabec9c5d09d07",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000000000000000000000000000000000000000000000000",
+      "724181040000000921e8142821c248000000000050300000800000000000",
+      "fffffff6ffffffffffffffbfffffff919001e4aff7ffe000fffefe000000",
+      "ffffffffffffffffffffffffffffffffffe3ffffffffff7fffffff5d6b6f",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      1.0,
+      0.8625,
+      0.2792,
+      0.05,
+      0.0042,
+      0.0
+     ],
+     "snr_at_10_percent": -4.202,
+     "coded_bits_equal": true,
+     "grid_error": 0.0,
+     "waveform_error": null,
+     "decoder": "flooding belief propagation",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 100.0,
+     "known_differences": []
+    },
+    "neoradium": {
+     "channel_error": 0.00012,
+     "coded_bits_sha256": "905dd815511d507237fa37318a46cc57d118955b99664869852c19b50f8ba84d",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000000000000000000000000000000000000000000000000",
+      "820000000000000001000008000200000000000000400000000000000000",
+      "f3f9ff5e8fbefffbeffaf5fdfbf3ff019000000d5efc6000db527c000000",
+      "ffffffffffffffffffffffffffffffbffc81f5bffffff7ecffffff082014",
+      "fffffffffffffffffffffffffffffffffffbffffffffffffffffffffffff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      1.0,
+      0.975,
+      0.4542,
+      0.15,
+      0.0042,
+      0.0
+     ],
+     "snr_at_10_percent": -3.943,
+     "coded_bits_equal": false,
+     "grid_error": 1.42,
+     "waveform_error": 2.79,
+     "decoder": "layered normalized min-sum",
+     "snr_difference_db": -0.03,
+     "same_decision_percent": 95.3,
+     "bler_as_shipped": [
+      1.0,
+      1.0,
+      0.975,
+      0.4542,
+      0.15,
+      0.0042,
+      0.0
+     ],
+     "snr_at_10_percent_as_shipped": -3.943,
+     "known_differences": [
+      "coded_bits_equal",
+      "grid_error",
+      "waveform_error"
+     ]
+    },
+    "matlab": {
+     "channel_error": 7.35e-16,
+     "coded_bits_sha256": "3be0370626a23a20d57265fc7ae3a9c1df746e2736a1c532f5cabec9c5d09d07",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000000000000000000000000000000000000000000000000",
+      "724181040000000921e8142821c248000000000050300000800000000000",
+      "fffffff6ffffffffffffffbfffffff919001e4aff7ffe000fffefe000000",
+      "ffffffffffffffffffffffffffffffffffe3ffffffffff7fffffff5d6b6f",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      1.0,
+      0.8625,
+      0.2792,
+      0.05,
+      0.0042,
+      0.0
+     ],
+     "snr_at_10_percent": -4.202,
+     "coded_bits_equal": true,
+     "grid_error": 1.11e-16,
+     "waveform_error": 4.04e-16,
+     "decoder": "flooding belief propagation",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 100.0,
+     "bler_as_shipped": [
+      1.0,
+      1.0,
+      0.8625,
+      0.2792,
+      0.05,
+      0.0042,
+      0.0
+     ],
+     "snr_at_10_percent_as_shipped": -4.202,
+     "known_differences": []
+    }
+   }
+  },
+  {
+   "name": "16QAM, 2 layers",
+   "mcs": 13,
+   "rate": 0.4785,
+   "transport_block": 13320,
+   "snr_db": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "results": {
+    "propagon": {
+     "channel_error": 4.89e-16,
+     "coded_bits_sha256": "902afb5efd394e0cf6be970fdbf08945ee160e11c19a53b862c49eeb5d0c0d17",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "7200eb000000000fff000fff000be0000000000000000000000000000000",
+      "ffffff000fff000fffffffff000fffaac000000fffffffffffffff000fff",
+      "ffffffffffffffffffffffff000fffffffffffffffffffffffffffffffff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      0.8333,
+      0.325,
+      0.05,
+      0.0
+     ],
+     "snr_at_10_percent": 7.63,
+     "blocks_flooding": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000010000700000000000000000000000000000000000000",
+      "ffffff000fff000fffffffff000fff000000000b771f97edffffff000fb7",
+      "ffffffffffff000fffffffff000fffffffffffffffffffffffffff6fafff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler_flooding": [
+      1.0,
+      0.9833,
+      0.4042,
+      0.1167,
+      0.0
+     ],
+     "snr_at_10_percent_flooding": 8.022,
+     "blocks_min_sum": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000020000000000770000f35000000000000000000000000000000000000",
+      "ffffff000fff000fffffffff000fff000000000fffffffffffffff000fff",
+      "ffffffffffff008fffffffff000fffffffffffffffffffffffffffffefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler_min_sum": [
+      1.0,
+      0.9375,
+      0.35,
+      0.1,
+      0.0
+     ],
+     "snr_at_10_percent_min_sum": 8.0,
+     "known_differences": []
+    },
+    "sionna": {
+     "channel_error": 7.36e-16,
+     "coded_bits_sha256": "902afb5efd394e0cf6be970fdbf08945ee160e11c19a53b862c49eeb5d0c0d17",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000010000700000000000000000000000000000000000000",
+      "ffffff000fff000fffffffff000fff000000000b771f97edffffff000fb7",
+      "ffffffffffff000fffffffff000fffffffffffffffffffffffffff6fafff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      0.9833,
+      0.4042,
+      0.1167,
+      0.0
+     ],
+     "snr_at_10_percent": 8.022,
+     "coded_bits_equal": true,
+     "grid_error": 0.0,
+     "waveform_error": null,
+     "decoder": "flooding belief propagation",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 100.0,
+     "known_differences": []
+    },
+    "neoradium": {
+     "channel_error": 0.00016,
+     "coded_bits_sha256": "902afb5efd394e0cf6be970fdbf08945ee160e11c19a53b862c49eeb5d0c0d17",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000020000000000772000f35000000000000000000000000000000000000",
+      "ffffff000fff000fffffffff000fff000000000bffffffffffffff000fff",
+      "ffffffffffff008fffffffff000fffffffffffffffffffffffffffffefff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      0.9333,
+      0.3542,
+      0.1,
+      0.0
+     ],
+     "snr_at_10_percent": 8.0,
+     "coded_bits_equal": true,
+     "grid_error": 0.0,
+     "waveform_error": 2.94e-16,
+     "decoder": "layered normalized min-sum",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 99.83,
+     "bler_as_shipped": [
+      1.0,
+      1.0,
+      0.5625,
+      0.2375,
+      0.0375
+     ],
+     "snr_at_10_percent_as_shipped": 8.469,
+     "known_differences": []
+    },
+    "matlab": {
+     "channel_error": 8.52e-16,
+     "coded_bits_sha256": "902afb5efd394e0cf6be970fdbf08945ee160e11c19a53b862c49eeb5d0c0d17",
+     "blocks": [
+      "000000000000000000000000000000000000000000000000000000000000",
+      "000000000000000010000700000000000000000000000000000000000000",
+      "ffffff000fff000fffffffff000fff000000000b771f97edffffff000fb7",
+      "ffffffffffff000fffffffff000fffffffffffffffffffffffffff6fafff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      1.0,
+      0.9833,
+      0.4042,
+      0.1167,
+      0.0
+     ],
+     "snr_at_10_percent": 8.022,
+     "coded_bits_equal": true,
+     "grid_error": 0.0,
+     "waveform_error": 3.75e-16,
+     "decoder": "flooding belief propagation",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 100.0,
+     "bler_as_shipped": [
+      1.0,
+      1.0,
+      0.6417,
+      0.2833,
+      0.0458
+     ],
+     "snr_at_10_percent_as_shipped": 8.572,
+     "known_differences": []
+    }
+   }
+  },
+  {
+   "name": "64QAM, 1 layer",
+   "mcs": 20,
+   "rate": 0.5537,
+   "transport_block": 11528,
+   "snr_db": [
+    8.5,
+    9,
+    9.5,
+    10,
+    10.5,
+    11
+   ],
+   "results": {
+    "propagon": {
+     "channel_error": 4.77e-16,
+     "coded_bits_sha256": "37f9fecaef263b391d10c6da12d0182219ddfa6abe81f9f393c32b38a8c07e3b",
+     "blocks": [
+      "f6fffe000d6e5fefbe6bb7fdffbeff0000000001133400008ec000000000",
+      "ffffffffffffffffffffffffffffff000000000ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff000000c00ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff038000fffffffffc00ffffff000f7f",
+      "ffffffffffffffffffffffffffffff7ff8c7fffffffffffeffffff000fff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+     ],
+     "bler": [
+      0.5792,
+      0.3,
+      0.2917,
+      0.1833,
+      0.0833,
+      0.0
+     ],
+     "snr_at_10_percent": 10.384,
+     "blocks_flooding": [
+      "000020000008000000401010200800000000000000000000000000000000",
+      "fffffffccffffffffffff7ffffffff0000000003dffff000ffea31000000",
+      "ffffffffffffffffffffffffffffff000000000ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff000000c45ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffffa3f000fffffffff5f5ffffff000fff",
+      "fffffffffffffffffffffffffffffffff8efffffffffffffffffff010fff"
+     ],
+     "bler_flooding": [
+      0.9708,
+      0.3667,
+      0.3,
+      0.2792,
+      0.1333,
+      0.0625
+     ],
+     "snr_at_10_percent_flooding": 10.69,
+     "blocks_min_sum": [
+      "3239aa000c0807432a4090103f9c51000000000000100000008000000000",
+      "fffffffeffffffffffffffffffffff000000000fdffff000fffff7000000",
+      "ffffffffffffffffffffffffffffff000000000ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff000000fffffffff400ffffff000e1f",
+      "ffffffffffffffffffffffffffffffbff001ffffffffffffffffff000fff",
+      "fffffffffffffffffffffffffffffffffeffffffffffffffffffffe74fff"
+     ],
+     "bler_min_sum": [
+      0.825,
+      0.3125,
+      0.3,
+      0.2125,
+      0.1,
+      0.025
+     ],
+     "snr_at_10_percent_min_sum": 10.5,
+     "known_differences": []
+    },
+    "sionna": {
+     "channel_error": 7.35e-16,
+     "coded_bits_sha256": "37f9fecaef263b391d10c6da12d0182219ddfa6abe81f9f393c32b38a8c07e3b",
+     "blocks": [
+      "000020000008000000401010200800000000000000000000000000000000",
+      "fffffffccffffffffffff7ffffffff0000000003dffff000ffea31000000",
+      "ffffffffffffffffffffffffffffff000000000ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff000000c45ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffffa3f000fffffffff5f5ffffff000fff",
+      "fffffffffffffffffffffffffffffffff8efffffffffffffffffff010fff"
+     ],
+     "bler": [
+      0.9708,
+      0.3667,
+      0.3,
+      0.2792,
+      0.1333,
+      0.0625
+     ],
+     "snr_at_10_percent": 10.69,
+     "coded_bits_equal": true,
+     "grid_error": 0.0,
+     "waveform_error": null,
+     "decoder": "flooding belief propagation",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 100.0,
+     "known_differences": []
+    },
+    "neoradium": {
+     "channel_error": 0.00012,
+     "coded_bits_sha256": "5227b29e3335e6b30fe4f951ce558b4561a640f1c606bfe75b31e75c61fb87d6",
+     "blocks": [
+      "b21ba9000c4c67472a489098af8c51000000000000000000808000000000",
+      "fffffffeffffffffffffffffffffff000000000ffffff000fffef7000000",
+      "ffffffffffffffffffffffffffffff000000000ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff000000fffffffff400ffffff000f3c",
+      "fffffffffffffffffffffffffffffffff001ffffffffffffffffff000fff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffff776fff"
+     ],
+     "bler": [
+      0.7917,
+      0.3125,
+      0.3,
+      0.2125,
+      0.0958,
+      0.0167
+     ],
+     "snr_at_10_percent": 10.473,
+     "coded_bits_equal": false,
+     "grid_error": 0.202,
+     "waveform_error": 0.171,
+     "decoder": "layered normalized min-sum",
+     "snr_difference_db": -0.027,
+     "same_decision_percent": 97.99,
+     "bler_as_shipped": [
+      0.9792,
+      0.3833,
+      0.3,
+      0.2583,
+      0.1208,
+      0.0583
+     ],
+     "snr_at_10_percent_as_shipped": 10.63,
+     "known_differences": [
+      "coded_bits_equal",
+      "grid_error",
+      "waveform_error"
+     ]
+    },
+    "matlab": {
+     "channel_error": 7.35e-16,
+     "coded_bits_sha256": "37f9fecaef263b391d10c6da12d0182219ddfa6abe81f9f393c32b38a8c07e3b",
+     "blocks": [
+      "000020000008000000401010200800000000000000000000000000000000",
+      "fffffffccffffffffffff7ffffffff0000000003dffff000ffea31000000",
+      "ffffffffffffffffffffffffffffff000000000ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffff000000c45ffffff000ffffff000000",
+      "ffffffffffffffffffffffffffffffa3f000fffffffff5f5ffffff000fff",
+      "fffffffffffffffffffffffffffffffff8efffffffffffffffffff010fff"
+     ],
+     "bler": [
+      0.9708,
+      0.3667,
+      0.3,
+      0.2792,
+      0.1333,
+      0.0625
+     ],
+     "snr_at_10_percent": 10.69,
+     "coded_bits_equal": true,
+     "grid_error": 0.0,
+     "waveform_error": 5.01e-16,
+     "decoder": "flooding belief propagation",
+     "snr_difference_db": 0.0,
+     "same_decision_percent": 100.0,
+     "bler_as_shipped": [
+      1.0,
+      0.5375,
+      0.3,
+      0.2917,
+      0.1958,
+      0.0958
+     ],
+     "snr_at_10_percent_as_shipped": 10.97,
+     "known_differences": []
+    }
+   }
+  }
+ ],
+ "passed": true
+}

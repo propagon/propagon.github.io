@@ -241,7 +241,7 @@ Link 3.5, every waveform and multiple access:
 * :mod:`~propagon.link.widecarrier` - :class:`WideCarrier`, carriers of any size and subcarrier
   spacing, and :func:`numerology_tradeoff` to choose a spacing.
 """
-__version__ = "3.5.0"
+__version__ = "3.5.1"
 
 from . import (  # noqa: F401
                          abstraction,

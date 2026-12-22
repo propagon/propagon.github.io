@@ -3230,3 +3230,28 @@ def link_tools(source="city", tool="sionna", user=1, columns=4):
                 delay=_f(d[keep] * 1e9, 1), power=_f(10 * np.log10(p[keep]), 2), f=_f(f / 1e6, 2),
                 h=_f(20 * np.log10(np.abs(h)), 3), ref=_f(20 * np.log10(np.abs(ref)), 3), paths=int(ch.n_paths),
                 error=float(np.abs(h - ref).max() / np.abs(ref).max()), version=pg.__version__)
+
+
+_CROSS_TOOL = {}
+
+
+def cross_tool(link=0, snr=-4.5, decoder="okfl", per_user=12):
+    """Propagon's part of the four-tool comparison, run by the same script as on GitHub."""
+    import hashlib
+    import time
+
+    import cross_tool_validation as ct
+    t = [time.perf_counter()]
+    if not _CROSS_TOOL:
+        _CROSS_TOOL.update(ct.draw_case())
+    case = _CROSS_TOOL
+    t.append(time.perf_counter())
+    per = len(case["user"]) // len(case["los"])
+    blocks = np.flatnonzero(np.arange(len(case["user"])) % per < int(per_user))
+    bits, _, _, llr = ct.transmit(case, int(link), [float(snr)], blocks)
+    t.append(time.perf_counter())
+    ok = ct.received(case, int(link), llr, blocks, **ct.DECODERS[decoder])[0]
+    t.append(time.perf_counter())
+    return dict(blocks=blocks.tolist(), ok=ok.astype(int).tolist(), los=case["los"].astype(int).tolist(), per_user=per,
+                sha=hashlib.sha256(np.packbits(bits[:ct.SAVED].astype(np.uint8))).hexdigest(),
+                seconds=[round(b - a, 1) for a, b in zip(t, t[1:])], version=pg.__version__)
