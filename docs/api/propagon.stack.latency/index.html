@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>propagon.stack.latency · Propagon docs</title>
-<meta name="description" content="User plane latency of a single packet, analytically: the evaluation of TR 37.910 V19.0.0 Clause 5.7.1 for the IMT-2020 submission, for any TDD pattern, numerology, UE capability and mini-slot length. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="User plane latency of a single packet and control plane latency of a connection that is resumed, analytically: the evaluation of TR 37.910 V19.0.0 Clause 5.7 for the IMT-2020 submission, for any TDD p Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -281,7 +281,7 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>13</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>21</i></summary>
 <a href="../../api/propagon.stack/">propagon.stack</a>
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
@@ -298,14 +298,24 @@
 <span class="dtopic">Tables and captures</span>
 <a href="../../api/propagon.stack.tables/">tables</a>
 <a href="../../api/propagon.stack.pcap/">pcap</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.connection/">connection</a>
+<a href="../../api/propagon.stack.control/">control</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.drx/">drx</a>
+<a href="../../api/propagon.stack.rach_load/">rach_load</a>
+<a href="../../api/propagon.stack.random_access/">random_access</a>
+<a href="../../api/propagon.stack.rrc/">rrc</a>
 </details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Running a simulation</p>
 <h1 class="mod">propagon.stack.latency</h1>
 <p class="crumb-mod"><code>from propagon.stack import latency</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py">propagon/stack/latency.py</a></p>
-<p>User plane latency of a single packet, analytically: the evaluation of TR 37.910 V19.0.0 Clause 5.7.1 for the IMT-2020 submission, for any TDD pattern, numerology, UE capability and mini-slot length.</p>
-<p>A packet that arrives at a random time waits for the transmitter (half of the PUSCH preparation time N2, TS 38.214), for the next start of a transmission time interval (TTI) that fits in symbols of the right direction, for the TTI itself and for the receiver (half of the PDSCH processing time N1). With probability <code>p</code> the first transmission fails: feedback (or, in the uplink, a new grant) takes one symbol of the other direction after the receiver's processing time, and the packet is sent again. The uplink is grant free, as in the TR; <code>grant="dynamic"</code> adds a scheduling request and a grant first (not part of the TR).</p>
+<p>User plane latency of a single packet and control plane latency of a connection that is resumed, analytically: the evaluation of TR 37.910 V19.0.0 Clause 5.7 for the IMT-2020 submission, for any TDD pattern, numerology, UE capability and mini-slot length.</p>
+<p>User plane: a packet that arrives at a random time waits for the transmitter (half of the PUSCH preparation time N2, TS 38.214), for the next start of a transmission time interval (TTI) that fits in symbols of the right direction, for the TTI itself and for the receiver (half of the PDSCH processing time N1). With probability <code>p</code> the first transmission fails: feedback (or, in the uplink, a new grant) takes one symbol of the other direction after the receiver's processing time, and the packet is sent again. The uplink is grant free, as in the TR; <code>grant="dynamic"</code> adds a scheduling request and a grant first (not part of the TR).</p>
+<p>Control plane: the time from the start of a preamble to the first uplink data of a phone that was in RRC_INACTIVE, with a preamble possible in every uplink slot. <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a> and <a href="../../api/propagon.stack.drive/#DriveTest"><code>DriveTest</code></a> run the same procedure message by message with a real random access configuration.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#processing_symbols"><code>processing_symbols</code></a></td><td>(N1, N2) in symbols: PDSCH processing time (TS 38.214 Tables 5.3-1 and 5.3-2, front-loaded DMRS) and PUSCH preparation time (Tables 6.4-1 and 6.4-2) of a UE with processing capability 1 or 2.</td></tr>
@@ -313,17 +323,19 @@
 <tr><td><a href="#latency_samples"><code>latency_samples</code></a></td><td>Latency (s) of packets that arrive uniformly over one TDD period (per_symbol arrivals in each symbol) and need transmissions transmissions.</td></tr>
 <tr><td><a href="#user_plane_latency"><code>user_plane_latency</code></a></td><td>Mean user plane latency (s) with first-transmission error rate p (at most one retransmission, as in TR 37.910).</td></tr>
 <tr><td><a href="#compare_tr37910"><code>compare_tr37910</code></a></td><td>Every value of TR 37.910 Tables 5.7.1.1.1-2 to -5 and 5.7.1.1.2-2 to -5 (NR user plane latency, ms) next to user_plane_latency.</td></tr>
+<tr><td><a href="#control_plane_latency"><code>control_plane_latency</code></a></td><td>Mean time (s) from RRC_INACTIVE to uplink data, with the steps of TR 37.910 Table 5.7.2.1-1: preamble (prach_symbols, None: 1 ms), N2 symbols until the response, response, N1 + N2 symbols + 0.5 ms until RRCResumeRequest …</td></tr>
+<tr><td><a href="#compare_tr37910_control"><code>compare_tr37910_control</code></a></td><td>Every value of TR 37.910 Tables 5.7.2.1-2 to -5 (NR control plane latency, ms) next to control_plane_latency. The table for DDDSU only fits when the wait for the uplink slot counts, the others only when it does not.</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="processing_symbols" class="api-h"><span class="k">def</span>processing_symbols</h2>
 <div class="api-sig"><b>processing_symbols</b>(scs_khz: float = 30, capability: int = 1) -&gt; tuple[float, float]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L30">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L38">source</a></p>
 <p>(N1, N2) in symbols: PDSCH processing time (TS 38.214 Tables 5.3-1 and 5.3-2, front-loaded DMRS) and PUSCH preparation time (Tables 6.4-1 and 6.4-2) of a UE with processing <code>capability</code> 1 or 2.</p>
 </div>
 <div class="api-obj">
 <h2 id="tdd_masks" class="api-h"><span class="k">def</span>tdd_masks</h2>
 <div class="api-sig"><b>tdd_masks</b>(pattern: str = 'FDD', special=(11, 1, 2)) -&gt; tuple[np.ndarray, np.ndarray]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L42">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L50">source</a></p>
 <p>Downlink and uplink symbols of one period: <code>"FDD"</code> or letters D, S, U per slot, S with <code>special</code> = DL, guard and UL symbols.</p>
 </div>
 <div class="api-obj">
@@ -340,7 +352,7 @@
     grant: str = 'configured',
     per_symbol: int = 8
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L130">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L138">source</a></p>
 <p>Latency (s) of packets that arrive uniformly over one TDD period (<code>per_symbol</code> arrivals in each symbol) and need <code>transmissions</code> transmissions. <code>symbols</code>: TTI length (2, 4, 7 or 14); <code>mapping</code>: PDSCH/PUSCH mapping type; <code>grant</code> (uplink): <code>"configured"</code> or <code>"dynamic"</code> (scheduling request in the next uplink symbol, grant in the next downlink symbol after the network's processing, then the UE's preparation time).</p>
 </div>
 <div class="api-obj">
@@ -356,21 +368,45 @@
     special=(11, 1, 2),
     grant: str = 'configured'
 ) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L154">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L162">source</a></p>
 <p>Mean user plane latency (s) with first-transmission error rate <code>p</code> (at most one retransmission, as in TR 37.910).</p>
 </div>
 <div class="api-obj">
 <h2 id="compare_tr37910" class="api-h"><span class="k">def</span>compare_tr37910</h2>
 <div class="api-sig"><b>compare_tr37910</b>() -&gt; list[dict]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L165">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L173">source</a></p>
 <p>Every value of TR 37.910 Tables 5.7.1.1.1-2 to -5 and 5.7.1.1.2-2 to -5 (NR user plane latency, ms) next to <a href="#user_plane_latency"><code>user_plane_latency</code></a>.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (934ca1b) by <code>tools/build_api.py</code>.</p>
+<div class="api-obj">
+<h2 id="control_plane_latency" class="api-h"><span class="k">def</span>control_plane_latency</h2>
+<div class="api-sig"><b>control_plane_latency</b>(
+    pattern: str = 'FDD',
+    scs_khz: float = 30,
+    capability: int = 1,
+    mapping: str = 'A',
+    symbols: int = 14,
+    prach_symbols: int | None = 2,
+    special=(11, 1, 2),
+    network: float = 0.003,
+    phone: float = 0.007,
+    any_slot: bool = False
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L186">source</a></p>
+<p>Mean time (s) from RRC_INACTIVE to uplink data, with the steps of TR 37.910 Table 5.7.2.1-1: preamble (<code>prach_symbols</code>, None: 1 ms), N2 symbols until the response, response, N1 + N2 symbols + 0.5 ms until RRCResumeRequest (TS 38.213 Clause 8.3), request, <code>network</code> seconds of processing, RRCResume, <code>phone</code> seconds of processing. The response, the request and RRCResume take <code>symbols</code> symbols each and start where <code>mapping</code> allows; nothing crosses the end of a slot.</p>
+<p>The mean is over the symbols of the uplink slots in which a preamble can start. With <code>any_slot</code> the procedure starts in any slot and first waits for an uplink slot.</p>
+</div>
+<div class="api-obj">
+<h2 id="compare_tr37910_control" class="api-h"><span class="k">def</span>compare_tr37910_control</h2>
+<div class="api-sig"><b>compare_tr37910_control</b>() -&gt; list[dict]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py#L233">source</a></p>
+<p>Every value of TR 37.910 Tables 5.7.2.1-2 to -5 (NR control plane latency, ms) next to <a href="#control_plane_latency"><code>control_plane_latency</code></a>. The table for DDDSU only fits when the wait for the uplink slot counts, the others only when it does not.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/latency.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.driver/"><span>Previous</span>driver</a><a class="next" href="../../api/propagon.stack.sdap/"><span>Next</span>sdap</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#processing_symbols">processing_symbols</a><a href="#tdd_masks">tdd_masks</a><a href="#latency_samples">latency_samples</a><a href="#user_plane_latency">user_plane_latency</a><a href="#compare_tr37910">compare_tr37910</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#processing_symbols">processing_symbols</a><a href="#tdd_masks">tdd_masks</a><a href="#latency_samples">latency_samples</a><a href="#user_plane_latency">user_plane_latency</a><a href="#compare_tr37910">compare_tr37910</a><a href="#control_plane_latency">control_plane_latency</a><a href="#compare_tr37910_control">compare_tr37910_control</a></nav>
 </div>
 </main>
 <footer class="site">

@@ -1,0 +1,101 @@
+<p class="crumb-mod"><code>from propagon.stack import rach_load</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py">propagon/stack/rach_load.py</a></p>
+<p>Many phones on one random access channel: collisions, retries, barring and delay.</p>
+<p><a href="#RachLoad"><code>RachLoad</code></a> simulates every phone's random access procedure slot by slot: preamble choice, detection, limited responses and control channels, Msg3 and Msg4 with HARQ, timers and backoff. <code>RachLoad.study_37868()</code> is the LTE model of the machine-type study TR 37.868 V11.0.0, whose published results <a href="#compare_tr37868"><code>compare_tr37868</code></a> rebuilds; <code>RachLoad.nr()</code> takes the random access configuration, TDD pattern and processing times of a 5G cell.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RachLoadResult"><code>RachLoadResult</code></a></td><td>class · Outcome per device: start of the first attempt (s), delay until Msg4 is received (s, NaN when it failed), preambles sent.</td></tr>
+<tr><td><a href="#RachLoad"><code>RachLoad</code></a></td><td>class · The random access channel of a cell and its limits, in slots.</td></tr>
+<tr><td><a href="#beta_arrivals"><code>beta_arrivals</code></a></td><td>Start times (s) of n devices that wake up together: Beta(3, 4) over duration (TR 37.868 Clause 6.1.1).</td></tr>
+<tr><td><a href="#compare_tr37868"><code>compare_tr37868</code></a></td><td>The published LTE results of TR 37.868 (Tables 6.4.1.1.1 and 6.4.1.2.1) next to the simulation: rows with duplex, traffic model (1: uniform over 60 s, 2: Beta over 10 s), devices, measure, tr and propagon.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RachLoadResult" class="api-h"><span class="k">class</span>RachLoadResult</h2>
+<div class="api-sig"><b>RachLoadResult</b>(
+    start: np.ndarray,
+    delay: np.ndarray,
+    sent: np.ndarray,
+    t: np.ndarray,
+    attempts: np.ndarray,
+    used: np.ndarray,
+    collided: np.ndarray,
+    answered: np.ndarray,
+    opportunities: int,
+    barred_s: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L32">source</a></p>
+<p>Outcome per device: <code>start</code> of the first attempt (s), <code>delay</code> until Msg4 is received (s, NaN when it failed), preambles <code>sent</code>. Per PRACH slot: time <code>t</code>, preambles <code>attempts</code>, <code>used</code> (chosen by one phone or more), <code>collided</code> (chosen by several) and <code>answered</code>. <code>opportunities</code>: preambles offered between the first attempt and the last completion; <code>collisions</code> among them.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RachLoadResult.success"><span class="k">property</span>success</h3>
+<p>Share of devices that got through.</p>
+<h3 class="api-m" id="RachLoadResult.collision_probability"><span class="k">property</span>collision_probability</h3>
+<p>Collisions per preamble offered (TR 37.868 Clause 6.3.1).</p>
+<h3 class="api-m" id="RachLoadResult.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>The measures of TR 37.868 Clause 6.3.1; the counts of preambles and the delays (ms) are over the devices that got through.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RachLoad" class="api-h"><span class="k">class</span>RachLoad</h2>
+<div class="api-sig"><b>RachLoad</b>(
+    slot_s: float,
+    dl: np.ndarray,
+    ul: np.ndarray,
+    prach: np.ndarray,
+    preambles: int = 54,
+    max_transmissions: int = 10,
+    detection: object = lambda i: 1.0 - np.exp(-i),
+    response_wait: int = 3,
+    window: int = 5,
+    grants: int = 3,
+    pdcch: int | None = 4,
+    msg3_wait: object = 6,
+    msg4_wait: int = 5,
+    contention_timer: int = 48,
+    backoff: float = 0.02,
+    harq_error: float = 0.1,
+    harq_max: int = 5,
+    harq_rtt: int = 8,
+    collision: str = 'no response',
+    barring: tuple | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L72">source</a></p>
+<p>The random access channel of a cell and its limits, in slots.</p>
+<p><code>slot_s</code>; <code>dl</code> / <code>ul</code>: slots of a period that can carry responses and Msg4 / Msg3; <code>prach</code>: PRACH occasions per slot of a period of <code>len(prach)</code> slots; <code>preambles</code> per occasion; <code>max_transmissions</code>; <code>detection</code>: probability that a preamble which nobody else chose is detected at its i-th transmission (a function of i, or a number); <code>response_wait</code>: slots from the PRACH slot to the first response slot, <code>window</code>: response window; <code>grants</code>: phones per response; <code>pdcch</code>: control channels per slot for responses and Msg4 (None: no limit); <code>msg3_wait</code>: slots from the response to Msg3, <code>msg4_wait</code>: from Msg3 to Msg4; <code>contention_timer</code> (slots); <code>backoff</code> (s); <code>harq_error</code>, <code>harq_max</code>, <code>harq_rtt</code> (slots): HARQ of Msg3 and Msg4; <code>collision</code>: <code>"no response"</code> (the network cannot decode a preamble sent twice, TR 37.868) or <code>"msg3"</code> (it answers, and the Msg3 of the phones collide); <code>barring</code>: (factor, time in s) of unified access control: a phone starts with probability <code>factor</code>, else it waits 0.7 to 1.3 times the barring time and tries again (TS 38.331 Clause 5.3.14.5).</p>
+<div class="api-meth">
+<h3 class="api-m" id="RachLoad.study_37868"><span class="k">classmethod</span>study_37868</h3>
+<div class="api-sig"><b>study_37868</b>(duplex: str = 'fdd', **kw) -&gt; 'RachLoad'</div>
+<p>The LTE cell of TR 37.868 Tables 6.2.2.1.1 (<code>"fdd"</code>) and 6.2.2.1.2 (<code>"tdd"</code>, uplink-downlink configuration 1), with the processing times of TR 36.912.</p>
+<h3 class="api-m" id="RachLoad.nr"><span class="k">classmethod</span>nr</h3>
+<div class="api-sig"><b>nr</b>(
+    config: RaConfig | None = None,
+    pattern: str = 'DDDSU',
+    special=(11, 1, 2),
+    scs_khz: float = 30,
+    network_s: float = 0.003,
+    **kw
+) -&gt; 'RachLoad'</div>
+<p>A 5G cell: <code>config</code> (<a href="{{docs}}api/propagon.stack.random_access/#RaConfig"><code>RaConfig</code></a>), TDD <code>pattern</code> as in <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>, processing times of TS 38.214 and TS 38.213, <code>network_s</code>: time the network takes from Msg3 to Msg4.</p>
+<h3 class="api-m" id="RachLoad.run">run</h3>
+<div class="api-sig"><b>run</b>(start, seed=0) -&gt; RachLoadResult</div>
+<p>Simulate devices whose first attempt is due at the times <code>start</code> (s) until all are through or have given up.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="beta_arrivals" class="api-h"><span class="k">def</span>beta_arrivals</h2>
+<div class="api-sig"><b>beta_arrivals</b>(
+    n: int,
+    duration: float = 10.0,
+    rng=None,
+    a: float = 3.0,
+    b: float = 4.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L25">source</a></p>
+<p>Start times (s) of <code>n</code> devices that wake up together: Beta(3, 4) over <code>duration</code> (TR 37.868 Clause 6.1.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="compare_tr37868" class="api-h"><span class="k">def</span>compare_tr37868</h2>
+<div class="api-sig"><b>compare_tr37868</b>(devices=(5000, 10000, 30000), seed: int = 1) -&gt; list[dict]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L307">source</a></p>
+<p>The published LTE results of TR 37.868 (Tables 6.4.1.1.1 and 6.4.1.2.1) next to the simulation: rows with <code>duplex</code>, traffic <code>model</code> (1: uniform over 60 s, 2: Beta over 10 s), <code>devices</code>, <code>measure</code>, <code>tr</code> and <code>propagon</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>

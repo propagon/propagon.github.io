@@ -16,10 +16,11 @@
     ul: np.ndarray,
     sr: np.ndarray,
     sr_end: np.ndarray,
-    lead: np.ndarray
+    lead: np.ndarray,
+    dl: np.ndarray | None = None
 )</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L28">source</a></p>
-<p>When things may happen, per slot of a period of P slots and per user group (cell) c. <code>ul</code> (C, P): slots with a PUSCH; <code>sr</code> (C, P): slots with an SR occasion; <code>sr_end</code> (C, P): time from the slot start until the request has arrived (s); <code>lead</code> (C, P): slots between a PUSCH slot and the slot of its grant; <code>slot_s</code>.</p>
+<p>When things may happen, per slot of a period of P slots and per user group (cell) c. <code>ul</code> (C, P): slots with a PUSCH; <code>sr</code> (C, P): slots with an SR occasion; <code>sr_end</code> (C, P): time from the slot start until the request has arrived (s); <code>lead</code> (C, P): slots between a PUSCH slot and the slot of its grant; <code>slot_s</code>; <code>dl</code> (C, P): slots with a PDSCH.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SlotClock.from_masks"><span class="k">classmethod</span>from_masks</h3>
 <div class="api-sig"><b>from_masks</b>(slot_s: float, dl, ul, k2: int, sr=None, sr_end=None) -&gt; 'SlotClock'</div>
@@ -45,13 +46,19 @@
     sdap: bool = True,
     record=()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L82">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L99">source</a></p>
 <p>Protocol stacks of <code>n_users</code> users fed by <code>traffic</code>.</p>
 <p><code>flows</code>: traffic flow name -&gt; 5QI, <a href="{{docs}}api/propagon.stack.tables/#FiveQI"><code>FiveQI</code></a> or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; flows with the same value share a bearer. <code>mtu</code>: largest IP packet (bytes). Times in seconds: <code>tx_delay</code> from the arrival of a packet until it can enter a transport block, <code>rx_delay</code> from the end of a transport block until it is decoded, <code>sched_delay</code> until the scheduler can use a report in it. <code>k2</code>: grant-to-PUSCH distance in slots. <code>sr_period</code>: slots between the SR occasions of a user; <code>grant</code>: <code>"dynamic"</code> (scheduling requests and buffer status reports) or <code>"configured"</code> (uplink resources without asking, as with configured grants). <code>harq_s</code>: longest time HARQ takes, for <a href="{{docs}}api/propagon.stack.bearers/#bearer_for"><code>bearer_for</code></a>; <code>sdap</code>: bearers carry SDAP headers; <code>record</code>: users whose MAC PDUs are kept in <code>log</code> for <a href="{{docs}}api/propagon.stack.pcap/#write_pcap"><code>propagon.stack.write_pcap</code></a> (True: all).</p>
 <div class="api-meth">
+<h3 class="api-m" id="StackDriver.at">at</h3>
+<div class="api-sig"><b>at</b>(time: float, action)</div>
+<p>Call <code>action</code> at the first slot that starts at <code>time</code> (s) or later; <code>now</code> is <code>time</code> for it.</p>
 <h3 class="api-m" id="StackDriver.attach">attach</h3>
 <div class="api-sig"><b>attach</b>(radio) -&gt; dict</div>
 <p>Connect to a radio; called by it before the first slot. The radio gives a <code>clock</code> (<a href="#SlotClock"><code>SlotClock</code></a>) and <code>serving</code> (cell per user), or the frames of a <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>.</p>
+<h3 class="api-m" id="StackDriver.next_event">next_event</h3>
+<div class="api-sig"><b>next_event</b>() -&gt; float</div>
+<p>No slot that starts before this time (s) changes anything: 0 while some user has data or timers at work.</p>
 <h3 class="api-m" id="StackDriver.finish">finish</h3>
 <div class="api-sig"><b>finish</b>(t_end: float)</div>
 <p>Deliver what was decoded by <code>t_end</code>; call after the last slot.</p>
@@ -63,13 +70,13 @@
 <p>Protocol statistics summed over all users.</p>
 <h3 class="api-m" id="StackDriver.weights">weights</h3>
 <div class="api-sig"><b>weights</b>(d: str, gain: float) -&gt; np.ndarray</div>
-<p>Urgency of every user for <a href="#QosScheduler"><code>QosScheduler</code></a>: 1 + gain times the largest -log10(error rate) x waiting time / delay budget over its bearers with a deadline (UM bearers) that have data waiting. In the uplink the network only knows which logical channel groups have data and since when.</p>
+<p>Urgency of every user for <a href="#QosScheduler"><code>QosScheduler</code></a>: 1 + gain times the largest -log10(error rate) x waiting time / delay budget over its bearers with a deadline (UM bearers) that have data waiting; signalling goes before all data. In the uplink the network only knows which logical channel groups have data and since when.</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="QosScheduler" class="api-h"><span class="k">class</span>QosScheduler</h2>
 <div class="api-sig"><b>QosScheduler</b>(gain: float = 10.0, driver: object = None)</div>
-<p class="api-bases">Bases: <a href="{{docs}}api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L333">source</a></p>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L413">source</a></p>
 <p>Proportional fair weighted by urgency (the M-LWDF rule): the metric of a user grows with the waiting time of its oldest packet relative to the delay budget and with the error rate the 5QI asks for. Works with a <a href="#StackDriver"><code>StackDriver</code></a>, which knows the bearers; users without a deadline keep the proportional fair metric. <code>gain</code>: weight of the urgency.</p>
 <div class="api-meth">
 <h3 class="api-m" id="QosScheduler.begin">begin</h3>
@@ -90,7 +97,7 @@
     use: dict = dict(),
     radio: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L384">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L464">source</a></p>
 <p>What a protocol stack run produced. <code>driver</code>: the <a href="#StackDriver"><code>StackDriver</code></a> with all entities; <code>duration</code> (s); <code>use</code>: share of the resource blocks used per direction; <code>radio</code>: the <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a> of a network simulation (else None).</p>
 <div class="api-meth">
 <h3 class="api-m" id="StackResult.packets">packets</h3>
@@ -105,6 +112,24 @@
 <h3 class="api-m" id="StackResult.overhead">overhead</h3>
 <div class="api-sig"><b>overhead</b>() -&gt; dict</div>
 <p>Transport block bytes per byte of delivered IP packets, minus one, by direction: <code>headers</code> (protocol headers, control elements, RLC status reports and data sent twice) and <code>padding</code>.</p>
+<h3 class="api-m" id="StackResult.messages">messages</h3>
+<div class="api-sig"><b>messages</b>(user: int | None = None) -&gt; list</div>
+<p>The RRC messages (<a href="{{docs}}api/propagon.stack.control/#Signal"><code>propagon.stack.Signal</code></a>) of one phone or of all.</p>
+<h3 class="api-m" id="StackResult.connections">connections</h3>
+<div class="api-sig"><b>connections</b>(user: int | None = None) -&gt; list</div>
+<p>All attempts to connect (<a href="{{docs}}api/propagon.stack.control/#Connection"><code>propagon.stack.Connection</code></a>).</p>
+<h3 class="api-m" id="StackResult.moves">moves</h3>
+<div class="api-sig"><b>moves</b>(user: int | None = None) -&gt; list</div>
+<p>All handovers and re-establishments (<a href="{{docs}}api/propagon.stack.control/#Move"><code>propagon.stack.Move</code></a>).</p>
+<h3 class="api-m" id="StackResult.failures">failures</h3>
+<div class="api-sig"><b>failures</b>(user: int | None = None) -&gt; list</div>
+<p>(time, user, cause) of expired timers and other failures.</p>
+<h3 class="api-m" id="StackResult.states">states</h3>
+<div class="api-sig"><b>states</b>(user: int = 0) -&gt; list</div>
+<p>(time, state) whenever a phone changed between <code>"idle"</code>, <code>"inactive"</code> and <code>"connected"</code>.</p>
+<h3 class="api-m" id="StackResult.power">power</h3>
+<div class="api-sig"><b>power</b>(user: int = 0, model=None)</div>
+<p>Relative power (<a href="{{docs}}api/propagon.stack.drx/#PowerResult"><code>propagon.stack.PowerResult</code></a>) of a phone over the run with a <a href="{{docs}}api/propagon.stack.drx/#PowerModel"><code>propagon.stack.PowerModel</code></a>.</p>
 <h3 class="api-m" id="StackResult.summary">summary</h3>
 <div class="api-sig"><b>summary</b>() -&gt; dict</div>
 
@@ -118,7 +143,7 @@
     budgets: dict | None = None,
     warmup: float = 0.0
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L354">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L434">source</a></p>
 <p>Quality of every traffic flow: per flow name the number of packets, the share delivered within the delay budget, the latency (mean and percentiles, ms) of the delivered packets and the goodput (Mbit/s). <code>packets</code>: from <a href="#StackDriver.packets"><code>StackDriver.packets</code></a>; <code>budgets</code>: flow name -&gt; delay budget (s), default the packets' own. Packets that arrived before <code>warmup</code>, or so late that their budget ends after <code>t_end</code>, are left out.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (934ca1b) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>

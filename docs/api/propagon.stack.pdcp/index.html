@@ -281,7 +281,7 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>13</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>21</i></summary>
 <a href="../../api/propagon.stack/">propagon.stack</a>
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
@@ -298,13 +298,22 @@
 <span class="dtopic">Tables and captures</span>
 <a href="../../api/propagon.stack.tables/">tables</a>
 <a href="../../api/propagon.stack.pcap/">pcap</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.connection/">connection</a>
+<a href="../../api/propagon.stack.control/">control</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.drx/">drx</a>
+<a href="../../api/propagon.stack.rach_load/">rach_load</a>
+<a href="../../api/propagon.stack.random_access/">random_access</a>
+<a href="../../api/propagon.stack.rrc/">rrc</a>
 </details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Protocols</p>
 <h1 class="mod">propagon.stack.pdcp</h1>
 <p class="crumb-mod"><code>from propagon.stack import pdcp</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py">propagon/stack/pdcp.py</a></p>
-<p>Packet data convergence protocol (TS 38.323 V19.1.0) of a data or signalling radio bearer: numbering, optional ciphering and integrity protection, discard timer, reordering, duplicate detection, status report and data recovery.</p>
+<p>Packet data convergence protocol (TS 38.323 V19.1.0) of a data or signalling radio bearer: numbering, optional ciphering and integrity protection, discard timer, reordering, duplicate detection, status report, data recovery, and the re-establishment with new keys when a phone changes its cell.</p>
 <p>SDUs wait in the entity until the RLC transmitter asks for the next PDU, so that a packet that expires leaves no gap in the numbering (Clause 5.3 NOTE 2). Not implemented: ROHC, EHC and UDC compression, duplication, split bearers, PDU sets and the Rel-19 SN gap report.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
@@ -321,7 +330,7 @@
     ciphering: bool = True,
     integrity: bool = True
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L25">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L26">source</a></p>
 <p>Keys of a bearer. <code>bearer</code>: radio bearer identity minus one; <code>ciphering</code> / <code>integrity</code> switch 128-NEA2 and 128-NIA2 on.</p>
 </div>
 <div class="api-obj">
@@ -335,17 +344,32 @@
     security: Security | None = None,
     sdap_header: int = 0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L36">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L37">source</a></p>
 <p>Parameters of one PDCP entity (names of TS 38.331 PDCP-Config).</p>
 <p><code>sn_bits</code>: 12 or 18; <code>discard_timer</code> and <code>t_reordering</code> in seconds (<code>inf</code> = never; <code>t_reordering = 0</code> delivers at once); <code>out_of_order</code>: outOfOrderDelivery; <code>srb</code>: signalling bearer (12-bit SN, always a MAC-I, no D/C bit); <code>sdap_header</code>: bytes of SDAP header that are left out of the ciphering.</p>
 </div>
 <div class="api-obj">
 <h2 id="PdcpEntity" class="api-h"><span class="k">class</span>PdcpEntity</h2>
 <div class="api-sig"><b>PdcpEntity</b>(config: PdcpConfig, uplink: bool = False, acknowledged: bool = False)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L59">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L60">source</a></p>
 <p>Transmitting and receiving PDCP entity of one bearer at one end.</p>
 <p><code>uplink</code>: this end transmits in the uplink (the UE); it sets the DIRECTION input of the security algorithms. <code>acknowledged</code>: the bearer uses RLC AM, so SDUs are kept until <code>acknowledge</code>.</p>
 <div class="api-meth">
+<h3 class="api-m" id="PdcpEntity.activate">activate</h3>
+<div class="api-sig"><b>activate</b>(security: Security, sent: int = 0, received: int = 0)</div>
+<p>Start the security of a signalling bearer. The next <code>sent</code> and <code>received</code> messages are integrity protected but not ciphered, as the first ones after a SecurityModeCommand and the RRCReestablishment are (TS 38.331 Clauses 5.3.4 and 5.3.7); everything after them is both.</p>
+<h3 class="api-m" id="PdcpEntity.verify">verify</h3>
+<div class="api-sig"><b>verify</b>(security: Security) -&gt; bool</div>
+<p>Check the message received last, which arrived before the keys were known, with the integrity key of <code>security</code>.</p>
+<h3 class="api-m" id="PdcpEntity.reestablish">reestablish</h3>
+<div class="api-sig"><b>reestablish</b>(security: Security | None = None) -&gt; list</div>
+<p>Go on with new keys after a change of the cell (Clause 5.1.2). A signalling bearer drops what it holds; an unacknowledged bearer starts counting at 0 and hands over the SDUs that wait for reordering (the return value); an acknowledged data bearer keeps its COUNT values and sends every SDU again whose delivery was not confirmed.</p>
+<h3 class="api-m" id="PdcpEntity.held">held</h3>
+<div class="api-sig"><b>held</b>() -&gt; list</div>
+<p>The SDUs whose delivery is not confirmed, oldest first.</p>
+<h3 class="api-m" id="PdcpEntity.suspend">suspend</h3>
+<div class="api-sig"><b>suspend</b>(now: float = 0.0) -&gt; list</div>
+<p>The connection goes to sleep (Clause 5.1.4): counting starts at 0 again; SDUs whose delivery was not confirmed go back to the head of the queue. Returns the received SDUs that waited for reordering.</p>
 <h3 class="api-m" id="PdcpEntity.submit">submit</h3>
 <div class="api-sig"><b>submit</b>(sdu: bytes, now: float = 0.0)</div>
 <p>An SDU from the upper layer; its discardTimer starts.</p>
@@ -381,7 +405,7 @@
 <p>Queue a status report as the first PDU to transmit.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (934ca1b) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.sdap/"><span>Previous</span>sdap</a><a class="next" href="../../api/propagon.stack.rlc/"><span>Next</span>rlc</a></nav>

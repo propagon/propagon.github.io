@@ -1,5 +1,6 @@
-"""Tables of the 3GPP layer 2 documents (``data/l2_tables.json``, built by
-``tools/extract_l2_tables.py``)."""
+"""Tables of the 3GPP documents: layer 2 (``data/l2_tables.json``, built by
+``tools/extract_l2_tables.py``) and connection control
+(``data/l3_tables.json``, built by ``tools/extract_l3_tables.py``)."""
 from __future__ import annotations
 
 import json
@@ -8,13 +9,20 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-__all__ = ["l2_tables", "FiveQI", "five_qi", "bsr_index", "bsr_value"]
+__all__ = ["l2_tables", "l3_tables", "FiveQI", "five_qi", "bsr_index", "bsr_value"]
 
 
 @lru_cache(maxsize=1)
 def l2_tables() -> dict:
     """All extracted tables, with their sources under ``"sources"``."""
     return json.loads((Path(__file__).parent / "data" / "l2_tables.json").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def l3_tables() -> dict:
+    """The tables for random access, connection control and sleep, with their
+    sources under ``"sources"``."""
+    return json.loads((Path(__file__).parent / "data" / "l3_tables.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)

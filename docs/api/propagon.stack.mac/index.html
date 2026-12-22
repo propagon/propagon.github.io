@@ -281,7 +281,7 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>13</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>21</i></summary>
 <a href="../../api/propagon.stack/">propagon.stack</a>
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
@@ -298,6 +298,15 @@
 <span class="dtopic">Tables and captures</span>
 <a href="../../api/propagon.stack.tables/">tables</a>
 <a href="../../api/propagon.stack.pcap/">pcap</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.connection/">connection</a>
+<a href="../../api/propagon.stack.control/">control</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.drx/">drx</a>
+<a href="../../api/propagon.stack.rach_load/">rach_load</a>
+<a href="../../api/propagon.stack.random_access/">random_access</a>
+<a href="../../api/propagon.stack.rrc/">rrc</a>
 </details>
 </aside>
 <article class="doc">
@@ -305,12 +314,12 @@
 <h1 class="mod">propagon.stack.mac</h1>
 <p class="crumb-mod"><code>from propagon.stack import mac</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py">propagon/stack/mac.py</a></p>
 <p>Medium access control (TS 38.321 V19.5.0): MAC PDUs with their subheaders and control elements, logical channel prioritization, buffer status reports and scheduling requests, and the network's view of the uplink buffers.</p>
-<p>HARQ is part of the radio below (<a href="../../api/propagon.system.simulation/#SystemSimulation"><code>propagon.system.SystemSimulation</code></a> or <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>). Random access, DRX, configured grants, power headroom reports and extended logical channel identities are not implemented here.</p>
+<p>HARQ is part of the radio below (<a href="../../api/propagon.system.simulation/#SystemSimulation"><code>propagon.system.SystemSimulation</code></a> or <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>). Random access is in <a href="../../api/propagon.stack.random_access/"><code>propagon.stack.random_access</code></a>, discontinuous reception in <a href="../../api/propagon.stack.drx/"><code>propagon.stack.drx</code></a>. Configured grants, power headroom reports and extended logical channel identities are not implemented.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
-<tr><td><a href="#LCID"><code>LCID</code></a></td><td>class · LCID values used here (TS 38.321 Tables 6.2.1-1 and 6.2.1-2).</td></tr>
+<tr><td><a href="#LCID"><code>LCID</code></a></td><td>class · LCID values used here (TS 38.321 Tables 6.2.1-1 and 6.2.1-2). In the uplink the common control channel has one value per message size.</td></tr>
 <tr><td><a href="#LogicalChannel"><code>LogicalChannel</code></a></td><td>class · A logical channel: lcid 1 to 32, group (LCG 0 to 7), priority 1 (highest) to 16, prioritised bit rate pbr (bytes/s, inf allowed), bucket size duration bsd (s), and its rlc entity (which may pull from a PDCP entity).</td></tr>
-<tr><td><a href="#UeMacConfig"><code>UeMacConfig</code></a></td><td>class · BSR and SR parameters (names of TS 38.331): timers in seconds, the SR period in slots.</td></tr>
+<tr><td><a href="#UeMacConfig"><code>UeMacConfig</code></a></td><td>class · BSR and SR parameters (names of TS 38.331): timers in seconds, the SR period in slots. data_inactivity_timer: a phone that has had no data for this time takes its connection for lost (inf: never).</td></tr>
 <tr><td><a href="#UeMac"><code>UeMac</code></a></td><td>class · Uplink MAC of a UE: triggers buffer status reports and scheduling requests and builds the MAC PDU for a grant.</td></tr>
 <tr><td><a href="#UplinkView"><code>UplinkView</code></a></td><td>class · What the scheduler knows about one UE's uplink buffer: the last report minus the grants given since then.</td></tr>
 <tr><td><a href="#encode_mac_pdu"><code>encode_mac_pdu</code></a></td><td>MAC PDU of exactly size bytes. sdus: (LCID, bytes); ces: (LCID, bytes) control elements, placed before the SDUs in the downlink and after them in the uplink (Clause 6.1.2); padding fills the rest.</td></tr>
@@ -322,8 +331,8 @@
 <div class="api-obj">
 <h2 id="LCID" class="api-h"><span class="k">class</span>LCID</h2>
 <div class="api-sig"><b>LCID</b>(...)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L21">source</a></p>
-<p>LCID values used here (TS 38.321 Tables 6.2.1-1 and 6.2.1-2).</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L22">source</a></p>
+<p>LCID values used here (TS 38.321 Tables 6.2.1-1 and 6.2.1-2). In the uplink the common control channel has one value per message size.</p>
 </div>
 <div class="api-obj">
 <h2 id="LogicalChannel" class="api-h"><span class="k">class</span>LogicalChannel</h2>
@@ -337,7 +346,7 @@
     bucket: float = 0.0,
     updated: float = 0.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L32">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L36">source</a></p>
 <p>A logical channel: <code>lcid</code> 1 to 32, <code>group</code> (LCG 0 to 7), <code>priority</code> 1 (highest) to 16, prioritised bit rate <code>pbr</code> (bytes/s, <code>inf</code> allowed), bucket size duration <code>bsd</code> (s), and its <code>rlc</code> entity (which may pull from a PDCP entity).</p>
 <div class="api-meth">
 <h3 class="api-m" id="LogicalChannel.volume">volume</h3>
@@ -358,17 +367,21 @@
     retx_bsr_timer: float = 0.08,
     sr_period: int = 10,
     sr_prohibit_timer: float = 0.0,
-    sr_trans_max: int = 64
+    sr_trans_max: int = 64,
+    data_inactivity_timer: float = math.inf
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L185">source</a></p>
-<p>BSR and SR parameters (names of TS 38.331): timers in seconds, the SR period in slots.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L191">source</a></p>
+<p>BSR and SR parameters (names of TS 38.331): timers in seconds, the SR period in slots. <code>data_inactivity_timer</code>: a phone that has had no data for this time takes its connection for lost (<code>inf</code>: never).</p>
 </div>
 <div class="api-obj">
 <h2 id="UeMac" class="api-h"><span class="k">class</span>UeMac</h2>
 <div class="api-sig"><b>UeMac</b>(channels, config: UeMacConfig | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L195">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L203">source</a></p>
 <p>Uplink MAC of a UE: triggers buffer status reports and scheduling requests and builds the MAC PDU for a grant.</p>
 <div class="api-meth">
+<h3 class="api-m" id="UeMac.reset">reset</h3>
+<div class="api-sig"><b>reset</b>()</div>
+<p>MAC reset (Clause 5.12): empty the token buckets, stop the timers, forget triggered reports and requests.</p>
 <h3 class="api-m" id="UeMac.tick">tick</h3>
 <div class="api-sig"><b>tick</b>(now: float)</div>
 <p>Look for new data and expired timers; call once per slot before <code>scheduling_request</code>.</p>
@@ -376,14 +389,14 @@
 <div class="api-sig"><b>scheduling_request</b>(now: float) -&gt; bool</div>
 <p>At an SR occasion: True when the UE sends a scheduling request.</p>
 <h3 class="api-m" id="UeMac.build">build</h3>
-<div class="api-sig"><b>build</b>(size: int, now: float) -&gt; bytes</div>
-<p>The MAC PDU for a grant of <code>size</code> bytes.</p>
+<div class="api-sig"><b>build</b>(size: int, now: float, first=()) -&gt; bytes</div>
+<p>The MAC PDU for a grant of <code>size</code> bytes. <code>first</code>: (LCID, bytes) control elements that go before everything else.</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="UplinkView" class="api-h"><span class="k">class</span>UplinkView</h2>
 <div class="api-sig"><b>UplinkView</b>(sr_grant: int = 200, margin: float = 0.03)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L310">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L333">source</a></p>
 <p>What the scheduler knows about one UE's uplink buffer: the last report minus the grants given since then. <code>sr_grant</code>: bytes granted after a scheduling request; <code>margin</code>: share added to a reported size for the headers that a BSR does not count.</p>
 <div class="api-meth">
 <h3 class="api-m" id="UplinkView.request">request</h3>
@@ -403,34 +416,34 @@
 <div class="api-obj">
 <h2 id="encode_mac_pdu" class="api-h"><span class="k">def</span>encode_mac_pdu</h2>
 <div class="api-sig"><b>encode_mac_pdu</b>(size: int, sdus=(), ces=(), uplink: bool = False) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L80">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L86">source</a></p>
 <p>MAC PDU of exactly <code>size</code> bytes. <code>sdus</code>: (LCID, bytes); <code>ces</code>: (LCID, bytes) control elements, placed before the SDUs in the downlink and after them in the uplink (Clause 6.1.2); padding fills the rest.</p>
 </div>
 <div class="api-obj">
 <h2 id="decode_mac_pdu" class="api-h"><span class="k">def</span>decode_mac_pdu</h2>
 <div class="api-sig"><b>decode_mac_pdu</b>(pdu: bytes, uplink: bool = False) -&gt; tuple[list, list, int]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L98">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L104">source</a></p>
 <p>(SDUs, control elements, padding bytes) of a MAC PDU, the first two as (LCID, bytes) lists; ValueError when it is malformed.</p>
 </div>
 <div class="api-obj">
 <h2 id="encode_bsr" class="api-h"><span class="k">def</span>encode_bsr</h2>
 <div class="api-sig"><b>encode_bsr</b>(lcid: int, sizes: dict, present=None) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L125">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L131">source</a></p>
 <p>Body of a BSR control element (Figures 6.1.3.1-1 and 6.1.3.1-2). <code>sizes</code>: LCG -&gt; bytes; <code>present</code> (long truncated BSR): the groups with data, of which only those in <code>sizes</code> are reported, in the order of <code>sizes</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="decode_bsr" class="api-h"><span class="k">def</span>decode_bsr</h2>
 <div class="api-sig"><b>decode_bsr</b>(lcid: int, body: bytes) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L138">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L144">source</a></p>
 <p>LCG -&gt; upper edge of the reported buffer level in bytes. Groups that a truncated report only marks as having data are given as None.</p>
 </div>
 <div class="api-obj">
 <h2 id="prioritize" class="api-h"><span class="k">def</span>prioritize</h2>
 <div class="api-sig"><b>prioritize</b>(channels, room: int, now: float) -&gt; tuple[list, int]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L150">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py#L156">source</a></p>
 <p>Logical channel prioritization (Clause 5.4.3.1): fill <code>room</code> bytes. First every channel with tokens in its bucket, in priority order, up to its prioritised bit rate; then strict priority, channels of equal priority in turn. Returns ([(LCID, MAC SDU)], bytes left).</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (934ca1b) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/mac.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.rlc/"><span>Previous</span>rlc</a><a class="next" href="../../api/propagon.stack.bearers/"><span>Next</span>bearers</a></nav>

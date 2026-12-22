@@ -1,21 +1,29 @@
 <p class="crumb-mod"><code>from propagon.stack import pcap</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py">propagon/stack/pcap.py</a></p>
-<p>Captures of the simulated MAC PDUs for Wireshark.</p>
-<p>Wireshark decodes NR MAC (and the RLC, PDCP and SDAP inside) from UDP packets that start with the text <code>mac-nr</code>. <a href="#write_pcap"><code>write_pcap</code></a> writes this framing (documented in Wireshark's <code>packet-mac-nr.h</code>), and <a href="#wireshark_options"><code>wireshark_options</code></a> gives the settings that tell Wireshark which bearers run on which logical channels.</p>
+<p>Captures of the simulated MAC PDUs and RRC messages for Wireshark.</p>
+<p>Wireshark decodes NR MAC (and the RLC, PDCP and SDAP inside) from UDP packets that start with the text <code>mac-nr</code>. <a href="#write_pcap"><code>write_pcap</code></a> writes this framing (documented in Wireshark's <code>packet-mac-nr.h</code>), and <a href="#wireshark_options"><code>wireshark_options</code></a> gives the settings that tell Wireshark which bearers run on which logical channels, and the keys of ciphered messages. <a href="#write_rrc_pcap"><code>write_rrc_pcap</code></a> writes the RRC messages alone, in the clear.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#write_pcap"><code>write_pcap</code></a></td><td>Write the MAC PDUs that driver (a StackDriver run with record) kept to a pcap file; transport blocks above 64 kB are left out. Returns the number of packets.</td></tr>
+<tr><td><a href="#write_rrc_pcap"><code>write_rrc_pcap</code></a></td><td>Write the RRC messages of a run with connection control to a pcap file, in the clear, one packet per message in the format of exported PDUs (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or keys.</td></tr>
 <tr><td><a href="#wireshark_options"><code>wireshark_options</code></a></td><td>Command line options for wireshark or tshark (from 4.0) that decode a capture: the MAC-NR heuristic, the RLC mode of every logical channel and, when all bearers have the same PDCP SN length (Wireshark has one setting …</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="write_pcap" class="api-h"><span class="k">def</span>write_pcap</h2>
 <div class="api-sig"><b>write_pcap</b>(path, driver, tdd: bool = True) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L38">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L43">source</a></p>
 <p>Write the MAC PDUs that <code>driver</code> (a <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a> run with <code>record</code>) kept to a pcap file; transport blocks above 64 kB are left out. Returns the number of packets.</p>
+</div>
+<div class="api-obj">
+<h2 id="write_rrc_pcap" class="api-h"><span class="k">def</span>write_rrc_pcap</h2>
+<div class="api-sig"><b>write_rrc_pcap</b>(path, driver) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L59">source</a></p>
+<p>Write the RRC messages of a run with connection control to a pcap file, in the clear, one packet per message in the format of exported PDUs (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or keys. Phone <code>u</code> has the address 10.0.0.(u + 1), the network 10.1.0.1; pages and the broadcast of every cell (once, at the start) go to 255.255.255.255. Returns the number of messages.</p>
 </div>
 <div class="api-obj">
 <h2 id="wireshark_options" class="api-h"><span class="k">def</span>wireshark_options</h2>
 <div class="api-sig"><b>wireshark_options</b>(driver) -&gt; list[str]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L54">source</a></p>
-<p>Command line options for <code>wireshark</code> or <code>tshark</code> (from 4.0) that decode a capture: the MAC-NR heuristic, the RLC mode of every logical channel and, when all bearers have the same PDCP SN length (Wireshark has one setting for all), PDCP. Run the driver with <code>sdap=False</code> to see the IP packets too: Wireshark learns about SDAP headers only from RRC messages.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L91">source</a></p>
+<p>Command line options for <code>wireshark</code> or <code>tshark</code> (from 4.0) that decode a capture: the MAC-NR heuristic, the RLC mode of every logical channel and, when all bearers have the same PDCP SN length (Wireshark has one setting for all), PDCP. Run the driver with <code>sdap=False</code> to see the IP packets too: Wireshark does not expect SDAP headers.</p>
+<p>With connection control they also hold the keys. Wireshark checks the integrity of every message with them (<code>tshark -2</code>), but deciphers only under numbers whose security handshake it has seen, and a phone gets a new number with every new key (resumption, handover, re-establishment). With <code>ControlConfig(nea=0)</code> it reads everything.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (934ca1b) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>

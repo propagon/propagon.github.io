@@ -1,0 +1,216 @@
+<p class="crumb-mod"><code>from propagon.stack import rrc</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py">propagon/stack/rrc.py</a></p>
+<p>Radio resource control messages (TS 38.331 V19.5.0): what a cell broadcasts, how radio bearers are configured, and the messages that set up, move, suspend and release a connection.</p>
+<ul><li><a href="#NrCell"><code>NrCell</code></a>: a cell as its master information block and SIB1 describe it; <a href="#NrCell.mib"><code>NrCell.mib</code></a> and <a href="#NrCell.sib1"><code>NrCell.sib1</code></a> give the bytes and <a href="#NrCell.read"><code>NrCell.read</code></a> turns them back into a cell, as a phone does;</li><li><a href="{{docs}}api/propagon.stack.bearers/#RadioBearer"><code>RadioBearer</code></a> with <a href="#bearer_config"><code>bearer_config</code></a>, <a href="#cell_group"><code>cell_group</code></a> and <a href="#read_bearers"><code>read_bearers</code></a>: the settings of PDCP, RLC and MAC on their way to the phone;</li><li><a href="#rrc_message"><code>rrc_message</code></a> and <a href="#read_message"><code>read_message</code></a>: a complete message of a logical channel, from and to Python values;</li><li><a href="#service_request"><code>service_request</code></a>: the NAS message that a phone sends along (TS 24.501).</li></ul>
+<p>The encoding is in <a href="{{docs}}api/propagon.stack.asn1/"><code>propagon.stack.asn1</code></a>; who sends what and when is in <a href="{{docs}}api/propagon.stack.connection/"><code>propagon.stack.connection</code></a>.</p>
+<h2 id="names">Names in <code>propagon.stack.rrc</code></h2>
+<p>Imported here from the submodules, so <code>propagon.stack.rrc.RadioBearer</code> works; each links to its documentation.</p>
+<table class="api-list"><tbody><tr><td><a href="{{docs}}api/propagon.stack.bearers/#RadioBearer"><code>RadioBearer</code></a></td><td>A radio bearer as RRC configures it at both ends. kind: "SRB" or "DRB"; identity; lcid; rlc and pdcp settings; logical channel priority, pbr (bytes/s), bsd (s) and group; flows: QoS flow identifiers (DRB); session: PDU …</td></tr></tbody></table>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PagingConfig"><code>PagingConfig</code></a></td><td>class · When a cell pages (PCCH-Config, TS 38.304 V19.3.0 Clause 7.1): cycle: default paging cycle T (s: 0.32, 0.64, 1.28 or 2.56); frames: paging frames N per cycle as a share of T (1, 1/2, 1/4, 1/8 or 1/16); offset: PF_offset …</td></tr>
+<tr><td><a href="#NrCell"><code>NrCell</code></a></td><td>class · A cell and what its broadcast says about it.</td></tr>
+<tr><td><a href="#RlfTimers"><code>RlfTimers</code></a></td><td>class · Radio link failure in a connected phone (RLF-TimersAndConstants): n310 out-of-sync indications start T310 (s), n311 in-sync indications stop it; after a failure the phone looks for a cell for at most T311 (s).</td></tr>
+<tr><td><a href="#enum_number"><code>enum_number</code></a></td><td>The number in the name of an enumeration value of TS 38.331: times in seconds ("ms2p5" -&gt; 0.0025, "sf10", "rf128"), sizes in bytes ("kB125"), rates in bytes/s ("kBps8"), everything else as it stands ("n4", "t32", …</td></tr>
+<tr><td><a href="#choose"><code>choose</code></a></td><td>The name of the smallest value &gt;= value of the enumeration at path (type name, then field names); the largest one when all are smaller.</td></tr>
+<tr><td><a href="#arfcn"><code>arfcn</code></a></td><td>NR-ARFCN of the raster point next to a frequency in Hz (TS 38.104 V19.6.0 Clause 5.4.2.1).</td></tr>
+<tr><td><a href="#signalling_bearer"><code>signalling_bearer</code></a></td><td>SRB1 or SRB2 with the default configuration of TS 38.331 Clause 9.2.1.</td></tr>
+<tr><td><a href="#bearer_config"><code>bearer_config</code></a></td><td>RadioBearerConfig for a list of RadioBearer. flags: further fields for every bearer (reestablishPDCP, recoverPDCP); security: (ciphering, integrity) algorithm names.</td></tr>
+<tr><td><a href="#cell_group"><code>cell_group</code></a></td><td>CellGroupConfig: RLC and logical channel of every bearer, the MAC settings, drx (DrxConfig, or False to release it), sync: reconfigurationWithSync, rlf timers; reestablish: the RLC entities start again (reestablishRLC).</td></tr>
+<tr><td><a href="#read_cell_group"><code>read_cell_group</code></a></td><td>The MAC settings in a CellGroupConfig: mac (UeMacConfig), drx (DrxConfig, False when it is released), rlf (RlfTimers), sync; None for what is absent.</td></tr>
+<tr><td><a href="#read_bearers"><code>read_bearers</code></a></td><td>The bearers that a RadioBearerConfig and a CellGroupConfig add to the known ones (names); fields that are left out for a signalling bearer have their default values.</td></tr>
+<tr><td><a href="#measurement_config"><code>measurement_config</code></a></td><td>MeasConfig: report when a neighbour is offset_db better than the serving cell for ttt seconds (event A3 of Clause 5.5.4.4).</td></tr>
+<tr><td><a href="#rrc_message"><code>rrc_message</code></a></td><td>A complete message: channel is "BCCH-BCH", "PCCH", "DL-CCCH", "UL-CCCH", "UL-CCCH1", "DL-DCCH" or "UL-DCCH"; name the field of the message there, for example "rrcSetupRequest"; value its information elements; …</td></tr>
+<tr><td><a href="#read_message"><code>read_message</code></a></td><td>(name, information elements, transaction identifier or None) of a message; the inverse of rrc_message.</td></tr>
+<tr><td><a href="#short_mac_i"><code>short_mac_i</code></a></td><td>The 16 bits that prove who asks to go on with a connection in another cell (shortMAC-I of Clause 5.3.7.4, or resumeMAC-I of Clause 5.3.13.3): the end of the message authentication code over the physical identity pci of …</td></tr>
+<tr><td><a href="#service_request"><code>service_request</code></a></td><td>SERVICE REQUEST of the non-access stratum (TS 24.501 V19.9.0 Clause 8.2.16). tmsi: the 48-bit 5G-S-TMSI; service: "data", "signalling", "mobile terminated services" ...; ksi: key set identifier.</td></tr>
+<tr><td><a href="#read_service_request"><code>read_service_request</code></a></td><td>tmsi, service, ksi and count (None without protection) of a SERVICE REQUEST. The key k_amf checks a protected message; its COUNT is the first one after last that ends with the sequence number in the message.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PagingConfig" class="api-h"><span class="k">class</span>PagingConfig</h2>
+<div class="api-sig"><b>PagingConfig</b>(
+    cycle: float = 1.28,
+    frames: float = 1.0,
+    offset: int = 0,
+    occasions: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L88">source</a></p>
+<p>When a cell pages (PCCH-Config, TS 38.304 V19.3.0 Clause 7.1): <code>cycle</code>: default paging cycle T (s: 0.32, 0.64, 1.28 or 2.56); <code>frames</code>: paging frames N per cycle as a share of T (1, 1/2, 1/4, 1/8 or 1/16); <code>offset</code>: PF_offset in frames; <code>occasions</code>: Ns, paging occasions per paging frame (1, 2 or 4).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PagingConfig.occasion">occasion</h3>
+<div class="api-sig"><b>occasion</b>(ue_id: int, cycle: float | None = None) -&gt; tuple[int, int, int]</div>
+<p>(T, first paging frame, index i_s of the paging occasion in it) of a phone with <code>ue_id</code> = 5G-S-TMSI mod 1024; paging frames repeat every T frames. <code>cycle</code>: a shorter cycle of the phone (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NrCell" class="api-h"><span class="k">class</span>NrCell</h2>
+<div class="api-sig"><b>NrCell</b>(
+    pci: int = 1,
+    identity: int = 16,
+    fc: float = 3500000000.0,
+    prbs: int = 273,
+    scs_khz: float = 30,
+    pattern: str = 'DDDSU',
+    special: tuple = (11, 1, 2),
+    band: int | None = None,
+    plmn: str = '00101',
+    area: int = 1,
+    beams: int = 1,
+    access: RaConfig | None = None,
+    paging: PagingConfig = PagingConfig(),
+    timers: dict = lambda: dict(t300=1.0, t301=0.4, t310=1.0, n310=1, t311=3.0, n311=1, t319=1.0)(),
+    barring: tuple | None = None,
+    ssb_power_dbm: int = 18,
+    min_level_dbm: int = -120,
+    ssb_period: float = 0.02
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L110">source</a></p>
+<p>A cell and what its broadcast says about it.</p>
+<p><code>pci</code>: physical cell identity (0 to 1007); <code>identity</code>: 36-bit cell identity; <code>fc</code>: carrier frequency (Hz); <code>prbs</code> / <code>scs_khz</code>: width of the carrier; <code>pattern</code> / <code>special</code>: <code>"FDD"</code> or a TDD pattern, as in <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>; <code>band</code>: operating band (None: the first one of TS 38.104 that holds <code>fc</code>); <code>plmn</code>: country and network code; <code>area</code>: tracking area code; <code>beams</code>: SS/PBCH blocks; <code>access</code>: <a href="{{docs}}api/propagon.stack.random_access/#RaConfig"><code>RaConfig</code></a> (None: one PRACH occasion every 5 ms, 56 preambles for everybody and 8 for handovers); <code>paging</code>: <a href="#PagingConfig"><code>PagingConfig</code></a>; <code>timers</code>: T300, T301, T310, T311 and T319 (s) and the counters N310 and N311; <code>barring</code>: (factor, time in s) of unified access control for data, or None; <code>ssb_power_dbm</code>: power per resource element; <code>min_level_dbm</code>: lowest RSRP to camp on the cell; <code>ssb_period</code> (s).</p>
+<div class="api-meth">
+<h3 class="api-m" id="NrCell.ssb_scs"><span class="k">property</span>ssb_scs</h3>
+
+<h3 class="api-m" id="NrCell.point_a"><span class="k">property</span>point_a</h3>
+<p>NR-ARFCN of the lowest subcarrier of the carrier.</p>
+<h3 class="api-m" id="NrCell.arfcn_dl"><span class="k">property</span>arfcn_dl</h3>
+<p>NR-ARFCN of the SS/PBCH block, here in the middle of the carrier; it goes into the keys of a handover.</p>
+<h3 class="api-m" id="NrCell.rnti">rnti</h3>
+<div class="api-sig"><b>rnti</b>(name: str) -&gt; int</div>
+<p>Value of a fixed RNTI, for example <code>"P-RNTI"</code>.</p>
+<h3 class="api-m" id="NrCell.mib">mib</h3>
+<div class="api-sig"><b>mib</b>(sfn: int = 0) -&gt; bytes</div>
+<p>The master information block (BCCH-BCH-Message) of frame <code>sfn</code>.</p>
+<h3 class="api-m" id="NrCell.sib1">sib1</h3>
+<div class="api-sig"><b>sib1</b>() -&gt; bytes</div>
+<p>System information block 1 (BCCH-DL-SCH-Message).</p>
+<h3 class="api-m" id="NrCell.common">common</h3>
+<div class="api-sig"><b>common</b>() -&gt; dict</div>
+<p>ServingCellConfigCommon: the cell as a handover command describes it to a phone that has not read its SIB1.</p>
+<h3 class="api-m" id="NrCell.read"><span class="k">classmethod</span>read</h3>
+<div class="api-sig"><b>read</b>(sib1: bytes, pci: int, fc: float) -&gt; 'NrCell'</div>
+<p>The cell a phone knows after it found the synchronisation signals of cell <code>pci</code> at <code>fc</code> and read SIB1.</p>
+<h3 class="api-m" id="NrCell.read_common"><span class="k">classmethod</span>read_common</h3>
+<div class="api-sig"><b>read_common</b>(v: dict, fc: float) -&gt; 'NrCell'</div>
+<p>The target cell of a handover command (ServingCellConfigCommon); what only SIB1 tells stays at the defaults.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RlfTimers" class="api-h"><span class="k">class</span>RlfTimers</h2>
+<div class="api-sig"><b>RlfTimers</b>(t310: float = 1.0, n310: int = 1, n311: int = 1, t311: float = 3.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L496">source</a></p>
+<p>Radio link failure in a connected phone (RLF-TimersAndConstants): <code>n310</code> out-of-sync indications start T310 (s), <code>n311</code> in-sync indications stop it; after a failure the phone looks for a cell for at most T311 (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="enum_number" class="api-h"><span class="k">def</span>enum_number</h2>
+<div class="api-sig"><b>enum_number</b>(name: str) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L47">source</a></p>
+<p>The number in the name of an enumeration value of TS 38.331: times in seconds (<code>"ms2p5"</code> -&gt; 0.0025, <code>"sf10"</code>, <code>"rf128"</code>), sizes in bytes (<code>"kB125"</code>), rates in bytes/s (<code>"kBps8"</code>), everything else as it stands (<code>"n4"</code>, <code>"t32"</code>, <code>"sl20"</code>, <code>"kHz30"</code>, <code>"infinity"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="choose" class="api-h"><span class="k">def</span>choose</h2>
+<div class="api-sig"><b>choose</b>(value: float, *path) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L60">source</a></p>
+<p>The name of the smallest value &gt;= <code>value</code> of the enumeration at <code>path</code> (type name, then field names); the largest one when all are smaller.</p>
+</div>
+<div class="api-obj">
+<h2 id="arfcn" class="api-h"><span class="k">def</span>arfcn</h2>
+<div class="api-sig"><b>arfcn</b>(frequency: float) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L77">source</a></p>
+<p>NR-ARFCN of the raster point next to a frequency in Hz (TS 38.104 V19.6.0 Clause 5.4.2.1).</p>
+</div>
+<div class="api-obj">
+<h2 id="signalling_bearer" class="api-h"><span class="k">def</span>signalling_bearer</h2>
+<div class="api-sig"><b>signalling_bearer</b>(identity: int) -&gt; RadioBearer</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L408">source</a></p>
+<p>SRB1 or SRB2 with the default configuration of TS 38.331 Clause 9.2.1.</p>
+</div>
+<div class="api-obj">
+<h2 id="bearer_config" class="api-h"><span class="k">def</span>bearer_config</h2>
+<div class="api-sig"><b>bearer_config</b>(bearers, flags=None, security=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L473">source</a></p>
+<p>RadioBearerConfig for a list of <a href="{{docs}}api/propagon.stack.bearers/#RadioBearer"><code>RadioBearer</code></a>. <code>flags</code>: further fields for every bearer (<code>reestablishPDCP</code>, <code>recoverPDCP</code>); <code>security</code>: (ciphering, integrity) algorithm names.</p>
+</div>
+<div class="api-obj">
+<h2 id="cell_group" class="api-h"><span class="k">def</span>cell_group</h2>
+<div class="api-sig"><b>cell_group</b>(
+    bearers=(),
+    mac: UeMacConfig | None = None,
+    drx=None,
+    sync: dict | None = None,
+    rlf: RlfTimers | None = None,
+    reestablish: bool = False
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L507">source</a></p>
+<p>CellGroupConfig: RLC and logical channel of every bearer, the MAC settings, <code>drx</code> (<a href="{{docs}}api/propagon.stack.drx/#DrxConfig"><code>propagon.stack.DrxConfig</code></a>, or <code>False</code> to release it), <code>sync</code>: reconfigurationWithSync, <code>rlf</code> timers; <code>reestablish</code>: the RLC entities start again (reestablishRLC).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_cell_group" class="api-h"><span class="k">def</span>read_cell_group</h2>
+<div class="api-sig"><b>read_cell_group</b>(v: dict) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L563">source</a></p>
+<p>The MAC settings in a CellGroupConfig: <code>mac</code> (<a href="{{docs}}api/propagon.stack.mac/#UeMacConfig"><code>UeMacConfig</code></a>), <code>drx</code> (<a href="{{docs}}api/propagon.stack.drx/#DrxConfig"><code>propagon.stack.DrxConfig</code></a>, False when it is released), <code>rlf</code> (<a href="#RlfTimers"><code>RlfTimers</code></a>), <code>sync</code>; None for what is absent.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_bearers" class="api-h"><span class="k">def</span>read_bearers</h2>
+<div class="api-sig"><b>read_bearers</b>(config: dict | None, group: dict | None, known=()) -&gt; list[RadioBearer]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L586">source</a></p>
+<p>The bearers that a RadioBearerConfig and a CellGroupConfig add to the <code>known</code> ones (names); fields that are left out for a signalling bearer have their default values.</p>
+</div>
+<div class="api-obj">
+<h2 id="measurement_config" class="api-h"><span class="k">def</span>measurement_config</h2>
+<div class="api-sig"><b>measurement_config</b>(
+    cell: NrCell,
+    offset_db: float = 3.0,
+    hysteresis_db: float = 0.0,
+    ttt: float = 0.16,
+    filter_k: int = 4
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L627">source</a></p>
+<p>MeasConfig: report when a neighbour is <code>offset_db</code> better than the serving cell for <code>ttt</code> seconds (event A3 of Clause 5.5.4.4).</p>
+</div>
+<div class="api-obj">
+<h2 id="rrc_message" class="api-h"><span class="k">def</span>rrc_message</h2>
+<div class="api-sig"><b>rrc_message</b>(
+    channel: str,
+    name: str,
+    value: dict | None = None,
+    transaction: int | None = None
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L650">source</a></p>
+<p>A complete message: <code>channel</code> is <code>"BCCH-BCH"</code>, <code>"PCCH"</code>, <code>"DL-CCCH"</code>, <code>"UL-CCCH"</code>, <code>"UL-CCCH1"</code>, <code>"DL-DCCH"</code> or <code>"UL-DCCH"</code>; <code>name</code> the field of the message there, for example <code>"rrcSetupRequest"</code>; <code>value</code> its information elements; <code>transaction</code>: the transaction identifier (0 to 3) of messages that have one.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_message" class="api-h"><span class="k">def</span>read_message</h2>
+<div class="api-sig"><b>read_message</b>(channel: str, data: bytes) -&gt; tuple[str, dict, int | None]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L671">source</a></p>
+<p>(name, information elements, transaction identifier or None) of a message; the inverse of <a href="#rrc_message"><code>rrc_message</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="short_mac_i" class="api-h"><span class="k">def</span>short_mac_i</h2>
+<div class="api-sig"><b>short_mac_i</b>(
+    key_int: bytes,
+    pci: int,
+    c_rnti: int,
+    identity: int,
+    resume: bool = False
+) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L683">source</a></p>
+<p>The 16 bits that prove who asks to go on with a connection in another cell (shortMAC-I of Clause 5.3.7.4, or resumeMAC-I of Clause 5.3.13.3): the end of the message authentication code over the physical identity <code>pci</code> of the old cell, the C-RNTI there and the <code>identity</code> of the new cell, with the integrity key of the old connection.</p>
+</div>
+<div class="api-obj">
+<h2 id="service_request" class="api-h"><span class="k">def</span>service_request</h2>
+<div class="api-sig"><b>service_request</b>(
+    tmsi: int,
+    service: str = 'data',
+    ksi: int = 0,
+    k_amf: bytes | None = None,
+    count: int = 0
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L696">source</a></p>
+<p>SERVICE REQUEST of the non-access stratum (TS 24.501 V19.9.0 Clause 8.2.16). <code>tmsi</code>: the 48-bit 5G-S-TMSI; <code>service</code>: <code>"data"</code>, <code>"signalling"</code>, <code>"mobile terminated services"</code> ...; <code>ksi</code>: key set identifier. With the key <code>k_amf</code> the message is integrity protected (Clause 9.1.1), and <code>count</code> is its number (NAS COUNT).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_service_request" class="api-h"><span class="k">def</span>read_service_request</h2>
+<div class="api-sig"><b>read_service_request</b>(data: bytes, k_amf: bytes | None = None, last: int = -1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rrc.py#L718">source</a></p>
+<p><code>tmsi</code>, <code>service</code>, <code>ksi</code> and <code>count</code> (None without protection) of a SERVICE REQUEST. The key <code>k_amf</code> checks a protected message; its COUNT is the first one after <code>last</code> that ends with the sequence number in the message.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>

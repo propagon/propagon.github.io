@@ -237,6 +237,16 @@ class _Entity:
         """New data have to wait for a full transmitting window (AM)."""
         return False
 
+    def reestablish(self):
+        """Start again (Clause 5.1.2): drop all data, stop the timers and
+        count from 0; the statistics go on."""
+        stats = self.stats
+        self._again()
+        self.stats = stats
+
+    def _again(self):
+        self.__init__(self.cfg, self.source)
+
     def _next_sdu(self, now: float):
         if self.queue:
             s = self.queue.popleft()
@@ -433,6 +443,9 @@ class RlcAM(_Entity):
         self.t_prohibit = -math.inf
         self.status_pending = False
         self.delayed_poll: int | None = None
+
+    def _again(self):
+        self.__init__(self.cfg, self.source, self.on_ack, self.on_failure)
 
     # -- transmitter --------------------------------------------------------
     def _status_ready(self, now) -> bool:

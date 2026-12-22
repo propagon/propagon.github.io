@@ -11,15 +11,16 @@ from __future__ import annotations
 
 import math
 import struct
+from collections import deque
 from dataclasses import dataclass, replace
 
 from .mac import LCID, LogicalChannel, UeMac, UeMacConfig, decode_bsr, decode_mac_pdu, encode_mac_pdu, prioritize
-from .pdcp import PdcpConfig, PdcpEntity
-from .rlc import RlcConfig, make_rlc
+from .pdcp import PdcpConfig, PdcpEntity, Security
+from .rlc import RlcConfig, RlcTM, make_rlc
 from .sdap import SdapEntity
 from .tables import FiveQI, five_qi
 
-__all__ = ["BearerConfig", "bearer_for", "UserStack", "ip_packets", "ip_tag"]
+__all__ = ["BearerConfig", "RadioBearer", "UserStack", "bearer_for", "ip_packets", "ip_tag", "radio_bearers"]
 
 
 @dataclass
@@ -39,6 +40,51 @@ class BearerConfig:
     @property
     def mode(self) -> str:
         return self.rlc.mode
+
+
+@dataclass
+class RadioBearer:
+    """A radio bearer as RRC configures it at both ends. ``kind``: ``"SRB"``
+    or ``"DRB"``; ``identity``; ``lcid``; ``rlc`` and ``pdcp`` settings;
+    logical channel ``priority``, ``pbr`` (bytes/s), ``bsd`` (s) and
+    ``group``; ``flows``: QoS flow identifiers (DRB); ``session``: PDU session;
+    ``sdap``: SDAP headers are present; ``ciphered`` and ``integrity``: the
+    user data of a DRB are ciphered and integrity protected (signalling
+    bearers always are, once security is active)."""
+    kind: str
+    identity: int
+    lcid: int
+    rlc: RlcConfig
+    pdcp: PdcpConfig
+    priority: int = 8
+    pbr: float = math.inf
+    bsd: float = 0.1
+    group: int = 0
+    flows: tuple = ()
+    session: int = 1
+    sdap: bool = True
+    ciphered: bool = True
+    integrity: bool = False
+
+    @property
+    def name(self) -> str:
+        """``"SRB1"``, ``"DRB2"`` ..."""
+        return f"{self.kind}{self.identity}"
+
+
+def radio_bearers(bearers, flow_bearer=None, sdap: bool = True) -> list[RadioBearer]:
+    """The data radio bearers for a list of :class:`BearerConfig`: DRB i + 1
+    on logical channel 4 + i, with priorities from 4 on and logical channel
+    groups from 1 on in the order of the 5QI priority levels unless a bearer
+    sets its own. ``flow_bearer``: bearer index of every traffic flow (flow f
+    has the QoS flow identifier f + 1); default one bearer per flow."""
+    fb = list(range(len(bearers))) if flow_bearer is None else list(flow_bearer)
+    order = sorted({b.qos.priority for b in bearers})
+    return [RadioBearer(
+        "DRB", i + 1, 4 + i, b.rlc, replace(b.pdcp, sdap_header=int(sdap)),
+        b.priority if b.priority is not None else min(4 + order.index(b.qos.priority), 16), b.pbr, b.bsd,
+        b.group if b.group is not None else min(1 + order.index(b.qos.priority), 7),
+        tuple(f + 1 for f, k in enumerate(fb) if k == i), sdap=sdap, ciphered=False) for i, b in enumerate(bearers)]
 
 
 def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, **rlc_kw) -> BearerConfig:
@@ -100,6 +146,9 @@ def ip_tag(packet: bytes) -> int:
 
 
 # ------------------------------------------------------------------ both ends
+_OTHER = {"DL": "UL", "UL": "DL"}
+
+
 class UserStack:
     """The protocol entities of one user at the network and at the UE.
 
@@ -108,34 +157,132 @@ class UserStack:
     several flows to one bearer. ``sdap``: bearers carry the one-byte SDAP
     header. ``deliver``: called with (direction, packet, time) for every IP
     packet that leaves the stack at the other end. Directions are ``"DL"``
-    and ``"UL"``."""
+    and ``"UL"``.
 
-    def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None, sdap: bool = True):
+    With ``connect=False`` the user starts without bearers. Connection
+    control then sets up each end on its own (:meth:`configure`,
+    :meth:`release`); an end is named by the direction in which it transmits,
+    ``"DL"`` for the network and ``"UL"`` for the phone. ``control`` is
+    called with (direction, logical channel, message, time) for messages that
+    arrive on the common control channel (0) and the signalling bearers (1 to
+    3), ``element`` with (direction, LCID, body, time) for MAC control
+    elements other than buffer status reports."""
+
+    def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None, sdap: bool = True,
+                 connect: bool = True, control=None, element=None):
         self.bearers = list(bearers)
-        fb = list(range(len(self.bearers))) if flow_bearer is None else list(flow_bearer)
-        mapping = {f + 1: 4 + b for f, b in enumerate(fb)}
-        self.sdap = {"DL": SdapEntity(mapping, headers=sdap),                              # by transmitting end
-                     "UL": SdapEntity(mapping, headers=sdap, uplink=True)}
+        self.sdap = {"DL": SdapEntity(headers=set()), "UL": SdapEntity(headers=set(), uplink=True)}
         self.pdcp: dict = {"DL": {}, "UL": {}}
         self.rlc: dict = {"DL": {}, "UL": {}}
         self.channels: dict = {"DL": [], "UL": []}
-        order = sorted({b.qos.priority for b in self.bearers})
-        for i, b in enumerate(self.bearers):
-            lcid = 4 + i
-            prio = b.priority if b.priority is not None else min(4 + order.index(b.qos.priority), 16)
-            group = b.group if b.group is not None else min(1 + order.index(b.qos.priority), 7)
-            cfg = replace(b.pdcp, sdap_header=int(sdap))
-            for d in ("DL", "UL"):
-                p = PdcpEntity(cfg, uplink=d == "UL", acknowledged=b.mode == "AM")
-                kw = dict(on_ack=p.acknowledge) if b.mode == "AM" else {}
-                r = make_rlc(b.rlc, p, **kw)
-                self.pdcp[d][lcid], self.rlc[d][lcid] = p, r
-                self.channels[d].append(LogicalChannel(lcid, r, group, prio, b.pbr, b.bsd))
+        self._paused: dict = {"DL": [], "UL": []}
+        self.elements: deque = deque()                                # downlink MAC control elements to send
         self.ue_mac = UeMac(self.channels["UL"], mac)
-        self.deliver = deliver or (lambda d, packet, now: None)
+        ignore = lambda *_: None                                      # noqa: E731
+        self.deliver, self.control, self.element = deliver or ignore, control or ignore, element or ignore
         self.stats = dict(dl_pdus=0, dl_padding_bytes=0, dl_bytes=0, ul_bytes=0, malformed=0)
+        self._past: list = []                                         # (layer, direction, statistics) of the released
+        self._all, self._rx = [], {"DL": [], "UL": []}
+        self.on_discard = None                                        # called with (packet, time) for discarded packets
+        if connect:
+            for b in radio_bearers(self.bearers, flow_bearer, sdap):
+                for d in ("DL", "UL"):
+                    self.configure(d, b)
+
+    # -- bearers ------------------------------------------------------------
+    def configure(self, end: str, b: RadioBearer, security: Security | None = None, on_failure=None):
+        """Set up a bearer at one ``end``. ``on_failure``: called when an
+        SDU reached the largest number of RLC retransmissions."""
+        if b.lcid in self.rlc[end]:
+            raise ValueError(f"logical channel {b.lcid} is in use")
+        am = b.rlc.mode == "AM"
+        cfg = replace(b.pdcp, sdap_header=int(b.sdap and b.kind == "DRB"), security=security or b.pdcp.security)
+        p = PdcpEntity(cfg, uplink=end == "UL", acknowledged=am)
+        r = make_rlc(b.rlc, p, **(dict(on_ack=p.acknowledge, on_failure=on_failure) if am else {}))
+        self.pdcp[end][b.lcid], self.rlc[end][b.lcid] = p, r
+        self.channels[end].append(LogicalChannel(b.lcid, r, b.group, b.priority, b.pbr, b.bsd))
+        if b.kind == "DRB":
+            p.on_discard = self._discarded
+            s = self.sdap[end]
+            s.mapping.update({q: b.lcid for q in b.flows})
+            if b.sdap:
+                s.headers.add(b.lcid)
+        self._index()
+
+    def release(self, end: str, lcids=None, now: float = 0.0):
+        """Remove bearers (default: all) and the common control channel at
+        one ``end``; what they hold is lost."""
+        for k in list(self.rlc[end]) if lcids is None else lcids:
+            if k in self.pdcp[end]:
+                p = self.pdcp[end].pop(k)
+                self._past.append(("pdcp", end, p.stats))
+                if k >= 4:
+                    head = int(k in self.sdap[end].headers)
+                    for sdu in p.held():
+                        self._discarded(sdu[head:], now)
+            self._past.append(("rlc", end, self.rlc[end].pop(k).stats))
+            s = self.sdap[end]
+            s.mapping = {q: x for q, x in s.mapping.items() if x != k}
+            s.headers.discard(k)
+        self.channels[end][:] = [c for c in self.channels[end] if c.lcid in self.rlc[end]]
+        self._paused[end] = [c for c in self._paused[end] if c.lcid in self.rlc[end]]
+        if end == "DL":
+            self.elements.clear()
+        self._index()
+
+    def pause(self, end: str, keep=()):
+        """Suspend the bearers of one ``end``, except the logical channels in
+        ``keep`` and the common one: they take data but send nothing."""
+        out = [c for c in self.channels[end] if c.lcid and c.lcid not in keep]
+        self._paused[end] += out
+        self.channels[end][:] = [c for c in self.channels[end] if c not in out]
+
+    def resume(self, end: str, lcids=None):
+        """Let suspended bearers (default: all) go on."""
+        out = [c for c in self._paused[end] if lcids is None or c.lcid in lcids]
+        self._paused[end] = [c for c in self._paused[end] if c not in out]
+        self.channels[end][:] = sorted(self.channels[end] + out, key=lambda c: c.lcid)
+
+    def renew(self, end: str, lcid: int, security: Security | None, now: float):
+        """Re-establish RLC and PDCP of a bearer at one ``end`` with new
+        keys. An acknowledged data bearer reports at once what it has."""
+        self.rlc[end][lcid].reestablish()
+        p = self.pdcp[end][lcid]
+        self._up(_OTHER[end], lcid, p.reestablish(security), now)
+        if p.acknowledged and lcid >= 4:
+            p.send_status_report()
+
+    def suspend(self, end: str, now: float):
+        """The connection goes to sleep: suspend every bearer and keep the
+        packets that were not sent."""
+        for lcid, p in self.pdcp[end].items():
+            self.rlc[end][lcid].reestablish()
+            self._up(_OTHER[end], lcid, p.reestablish() if lcid < 4 else p.suspend(now), now)
+        self.pause(end)
+
+    def common(self, message: bytes):
+        """Queue a downlink message on the common control channel (SRB0,
+        transparent mode)."""
+        if 0 not in self.rlc["DL"]:
+            self.rlc["DL"][0] = r = RlcTM(RlcConfig("TM"))
+            self.channels["DL"].append(LogicalChannel(0, r, 0, 0))
+            self._index()
+        self.rlc["DL"][0].submit(message)
+
+    def quiet(self):
+        """Forget what waits outside the bearers: downlink control elements
+        and messages on the common control channel."""
+        self.elements.clear()
+        if 0 in self.rlc["DL"]:
+            self.rlc["DL"][0].reestablish()
+
+    def _index(self):
         self._all = [e for d in ("DL", "UL") for e in self.rlc[d].values()]
-        self._rx = {d: [(k, self.pdcp["UL" if d == "DL" else "DL"][k]) for k in self.pdcp[d]] for d in ("DL", "UL")}
+        self._rx = {d: list(self.pdcp[_OTHER[d]].items()) for d in ("DL", "UL")}
+
+    def _discarded(self, sdu: bytes, now: float):
+        if self.on_discard is not None:
+            self.on_discard(sdu, now)
 
     # -- transmit ---------------------------------------------------------
     def send(self, d: str, flow: int, packet: bytes, now: float):
@@ -143,22 +290,34 @@ class UserStack:
         lcid, pdu = self.sdap[d].pack(flow + 1, packet)
         self.pdcp[d][lcid].submit(pdu, now)
 
+    def signalling(self, d: str) -> bool:
+        """Does signalling wait for its transmission in direction ``d``?"""
+        return bool(self.elements and d == "DL") or any(
+            c.lcid < 4 and (c.rlc.pieces() or (c.rlc.source is not None and c.rlc.source.waiting()))
+            for c in self.channels[d])
+
     def demand(self, d: str, now: float) -> int:
         """Transport block bytes that would empty the buffers of ``d``."""
-        return sum(c.demand(now) for c in self.channels[d])
+        n = sum(c.demand(now) for c in self.channels[d])
+        return n + sum(1 + len(body) for _, body in self.elements) if d == "DL" and self.elements else n
 
-    def build(self, d: str, size: int, now: float) -> tuple[bytes, int]:
-        """(MAC PDU of ``size`` bytes, bytes of it that are not padding)."""
+    def build(self, d: str, size: int, now: float, first=()) -> tuple[bytes, int]:
+        """(MAC PDU of ``size`` bytes, bytes of it that are not padding).
+        ``first``: control elements that must be in an uplink PDU."""
         if d == "UL":
             pad = self.ue_mac.stats["padding_bytes"]
-            pdu = self.ue_mac.build(size, now)
+            pdu = self.ue_mac.build(size, now, first)
             self.stats["ul_bytes"] += size
             return pdu, size - (self.ue_mac.stats["padding_bytes"] - pad)
-        sdus, room = prioritize(self.channels["DL"], size, now)
+        ces, room = [], size
+        while self.elements and room > len(self.elements[0][1]):
+            ces.append(self.elements.popleft())
+            room -= 1 + len(ces[-1][1])
+        sdus, room = prioritize(self.channels["DL"], room, now)
         self.stats["dl_pdus"] += 1
         self.stats["dl_padding_bytes"] += room
         self.stats["dl_bytes"] += size
-        return encode_mac_pdu(size, sdus), size - room
+        return encode_mac_pdu(size, sdus, ces), size - room
 
     # -- receive ------------------------------------------------------------
     def receive(self, d: str, pdu: bytes, now: float) -> dict | None:
@@ -169,21 +328,33 @@ class UserStack:
         except ValueError:
             self.stats["malformed"] += 1
             return None
-        other = "UL" if d == "DL" else "DL"                           # the receiving end's entities
+        other = _OTHER[d]                                             # the receiving end's entities
+        bsr = None
+        for lcid, body in ces:
+            if d == "UL" and LCID.SHORT_TRUNCATED_BSR <= lcid <= LCID.LONG_BSR:
+                bsr = decode_bsr(lcid, body)
+            else:
+                self.element(d, lcid, body, now)
         for lcid, s in sdus:
+            if lcid in (LCID.CCCH, LCID.CCCH_48):
+                self.control(d, 0, s, now)
+                continue
             r = self.rlc[other].get(lcid)
             if r is None:
                 self.stats["malformed"] += 1
                 continue
             for x in r.receive(s, now):
-                self._up(d, lcid, self.pdcp[other][lcid].receive(x, now), now)
-        for lcid, body in ces:
-            if d == "UL" and LCID.SHORT_TRUNCATED_BSR <= lcid <= LCID.LONG_BSR:
-                return decode_bsr(lcid, body)
-        return None
+                p = self.pdcp[other].get(lcid)                         # a message before may have released it
+                if p is not None:
+                    self._up(d, lcid, p.receive(x, now), now)
+        return bsr
 
     def _up(self, d, lcid, sdus, now):
-        sdap = self.sdap["UL" if d == "DL" else "DL"]
+        if lcid < 4:
+            for x in sdus:
+                self.control(d, lcid, x, now)
+            return
+        sdap = self.sdap[_OTHER[d]]
         for x in sdus:
             _, packet = sdap.unpack(lcid, x)
             if packet is not None:
@@ -204,6 +375,8 @@ class UserStack:
         """Nothing is buffered and no timer runs, so :meth:`tick` would do
         nothing."""
         inf = math.inf
+        if self.elements:
+            return False
         for d in ("DL", "UL"):
             for p in self.pdcp[d].values():
                 if p.queue or p.control or p.t_reordering < inf:
@@ -215,13 +388,13 @@ class UserStack:
         return not (m._had or m.sr_pending or m.t_periodic < inf or m.t_retx < inf)
 
     def head_delay(self, d: str, now: float) -> list:
-        """(bearer, waiting time of its oldest packet) for every bearer with
-        waiting data in direction ``d``."""
+        """(bearer, waiting time of its oldest packet) for every data bearer
+        with waiting data in direction ``d``."""
         out = []
-        for b, p in zip(self.bearers, self.pdcp[d].values()):
-            t = p.head_time()
+        for lcid, p in self.pdcp[d].items():
+            t = p.head_time() if lcid >= 4 else None
             if t is not None:
-                out.append((b, now - t))
+                out.append((self.bearers[lcid - 4], now - t))
         return out
 
     def totals(self) -> dict:
@@ -231,8 +404,9 @@ class UserStack:
         for name in ("rlc", "pdcp"):
             for d in ("DL", "UL"):
                 t: dict = {}
-                for e in getattr(self, name)[d].values():
-                    for k, v in e.stats.items():
+                for stats in ([e.stats for e in getattr(self, name)[d].values()]
+                              + [x for layer, way, x in self._past if (layer, way) == (name, d)]):
+                    for k, v in stats.items():
                         t[k] = t.get(k, 0) + v
                 out[f"{name}_{d.lower()}"] = t
         return out

@@ -1,7 +1,8 @@
 """Packet data convergence protocol (TS 38.323 V19.1.0) of a data or
 signalling radio bearer: numbering, optional ciphering and integrity
-protection, discard timer, reordering, duplicate detection, status report
-and data recovery.
+protection, discard timer, reordering, duplicate detection, status report,
+data recovery, and the re-establishment with new keys when a phone changes
+its cell.
 
 SDUs wait in the entity until the RLC transmitter asks for the next PDU, so
 that a packet that expires leaves no gap in the numbering (Clause 5.3 NOTE
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .security import nea2, nia2
 
@@ -67,8 +68,7 @@ class PdcpEntity:
         self.cfg, self.uplink, self.acknowledged = config, uplink, acknowledged
         self.window = 1 << (config.sn_bits - 1)
         self.header = 2 if config.sn_bits == 12 else 3
-        s = config.security
-        self.overhead = self.header + (4 if config.srb or (s is not None and s.integrity) else 0)
+        self._use(config.security)
         # transmitter
         self.queue: deque = deque()                                   # (SDU, arrival time)
         self.queued = 0
@@ -81,8 +81,87 @@ class PdcpEntity:
         self.rx_next = self.rx_deliv = self.rx_reord = 0
         self.t_reordering = math.inf
         self._early: set = set()                                      # delivered out of order
+        self.last: tuple | None = None                                # (COUNT, PDU) received last on an SRB
         self.stats = dict(tx_pdus=0, discarded=0, rx_pdus=0, rx_duplicates=0, integrity_failures=0,
                           reordering_expiries=0, lost=0)
+
+    # -- security -------------------------------------------------------------
+    def _use(self, security: Security | None):
+        """The same keys for every COUNT in both directions."""
+        self._tx_keys = [(0, security)]                               # (first COUNT, keys)
+        self._rx_keys = [(0, security)]
+        self.overhead = self.header + (4 if self.cfg.srb or (security is not None and security.integrity) else 0)
+
+    @staticmethod
+    def _keys(stages, count: int) -> Security | None:
+        if count >= stages[-1][0]:
+            return stages[-1][1]
+        return next(s for first, s in reversed(stages) if count >= first)
+
+    def activate(self, security: Security, sent: int = 0, received: int = 0):
+        """Start the security of a signalling bearer. The next ``sent`` and
+        ``received`` messages are integrity protected but not ciphered, as
+        the first ones after a SecurityModeCommand and the
+        RRCReestablishment are (TS 38.331 Clauses 5.3.4 and 5.3.7);
+        everything after them is both."""
+        plain = replace(security, ciphering=False)
+        tx, rx = self.tx_next + len(self.queue), self.rx_next
+        self._tx_keys += [(tx, plain), (tx + sent, security)]
+        self._rx_keys += [(rx, plain), (rx + received, security)]
+
+    def verify(self, security: Security) -> bool:
+        """Check the message received last, which arrived before the keys
+        were known, with the integrity key of ``security``."""
+        return self.last is not None and self._open(*self.last, replace(security, ciphering=False)) is not None
+
+    # -- re-establishment -------------------------------------------------------
+    def reestablish(self, security: Security | None = None) -> list:
+        """Go on with new keys after a change of the cell (Clause 5.1.2). A
+        signalling bearer drops what it holds; an unacknowledged bearer
+        starts counting at 0 and hands over the SDUs that wait for
+        reordering (the return value); an acknowledged data bearer keeps its
+        COUNT values and sends every SDU again whose delivery was not
+        confirmed."""
+        srb, out = self.cfg.srb, []
+        again = {} if srb else {c: self._sdu(c, p) for c, p in sorted(self.unacked.items())}
+        self.control.clear()
+        self.unacked.clear()
+        if srb:
+            self.queue.clear()
+            self.queued = 0
+        if srb or not self.acknowledged:
+            out = self._restart()
+        self._use(security)
+        for c, sdu in again.items():
+            self.unacked[c] = self._build(c, sdu)
+        self.recover()
+        return out
+
+    def held(self) -> list:
+        """The SDUs whose delivery is not confirmed, oldest first."""
+        return [self._sdu(c, p) for c, p in sorted(self.unacked.items())] + [sdu for sdu, _ in self.queue]
+
+    def suspend(self, now: float = 0.0) -> list:
+        """The connection goes to sleep (Clause 5.1.4): counting starts at 0
+        again; SDUs whose delivery was not confirmed go back to the head of
+        the queue. Returns the received SDUs that waited for reordering."""
+        back = [(self._sdu(c, p), now) for c, p in sorted(self.unacked.items())]
+        self.queue.extendleft(reversed(back))
+        self.queued += sum(len(sdu) for sdu, _ in back)
+        self.control.clear()
+        self.unacked.clear()
+        return self._restart()
+
+    def _restart(self) -> list:
+        """Initial values of the state variables; returns the stored SDUs of
+        a data bearer."""
+        out = [] if self.cfg.srb else [self.rx[c] for c in sorted(self.rx)]
+        self.tx_next = self.rx_next = self.rx_deliv = self.rx_reord = 0
+        self.rx.clear()
+        self._early.clear()
+        self.t_reordering = math.inf
+        self.last = None
+        return out
 
     # -- transmitter ----------------------------------------------------------
     def submit(self, sdu: bytes, now: float = 0.0):
@@ -140,7 +219,7 @@ class PdcpEntity:
         return bytes([dc | sn >> 8, sn & 255]) if self.header == 2 else bytes([dc | sn >> 16, (sn >> 8) & 255, sn & 255])
 
     def _build(self, count: int, sdu: bytes) -> bytes:
-        h, s = self._head(count), self.cfg.security
+        h, s = self._head(count), self._keys(self._tx_keys, count)
         d = 0 if self.uplink else 1
         mac = b""
         if s is not None and s.integrity:
@@ -151,6 +230,20 @@ class PdcpEntity:
             k = self.cfg.sdap_header
             return h + sdu[:k] + nea2(s.key_enc, count, s.bearer, d, sdu[k:] + mac)
         return h + sdu + mac
+
+    def _split(self, count: int, pdu: bytes, s: Security | None, d: int) -> tuple[bytes, bytes]:
+        """(SDU, MAC-I or nothing) of a PDU of direction ``d``."""
+        body = pdu[self.header:]
+        if s is not None and s.ciphering:
+            k = self.cfg.sdap_header
+            body = body[:k] + nea2(s.key_enc, count, s.bearer, d, body[k:])
+        if self.cfg.srb or (s is not None and s.integrity):
+            return body[:-4], body[-4:]
+        return body, b""
+
+    def _sdu(self, count: int, pdu: bytes) -> bytes:
+        """The SDU in one of this entity's own PDUs."""
+        return self._split(count, pdu, self._keys(self._tx_keys, count), 0 if self.uplink else 1)[0]
 
     def _count(self, pdu: bytes) -> int | None:
         """COUNT of one of this entity's unacknowledged data PDUs."""
@@ -190,7 +283,9 @@ class PdcpEntity:
         count = (hfn << bits) | sn if hfn >= 0 else -1
         if count < 0:
             return []
-        sdu = self._open(count, pdu)
+        if self.cfg.srb:
+            self.last = (count, pdu)
+        sdu = self._open(count, pdu, self._keys(self._rx_keys, count))
         if sdu is None:
             self.stats["integrity_failures"] += 1
             return []
@@ -211,17 +306,13 @@ class PdcpEntity:
         out += self._start(now)
         return out
 
-    def _open(self, count: int, pdu: bytes) -> bytes | None:
-        s, h = self.cfg.security, self.header
+    def _open(self, count: int, pdu: bytes, s: Security | None) -> bytes | None:
+        """The SDU in a received PDU, None when its MAC-I is wrong."""
         d = 1 if self.uplink else 0                                   # the peer's direction
-        body = pdu[h:]
-        if s is not None and s.ciphering:
-            k = self.cfg.sdap_header
-            body = body[:k] + nea2(s.key_enc, count, s.bearer, d, body[k:])
+        sdu, mac = self._split(count, pdu, s, d)
         if s is not None and s.integrity:
-            body, mac = body[:-4], body[-4:]
-            return body if nia2(s.key_int, count, s.bearer, d, pdu[:h] + body) == mac else None
-        return body[:-4] if self.cfg.srb else body
+            return sdu if nia2(s.key_int, count, s.bearer, d, pdu[:self.header] + sdu) == mac else None
+        return sdu
 
     def _deliver(self, count: int) -> list:
         """The consecutive SDUs from ``count``; RX_DELIV moves past them."""

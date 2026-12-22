@@ -1,8 +1,9 @@
-"""User plane latency of a single packet, analytically: the evaluation of
-TR 37.910 V19.0.0 Clause 5.7.1 for the IMT-2020 submission, for any TDD
-pattern, numerology, UE capability and mini-slot length.
+"""User plane latency of a single packet and control plane latency of a
+connection that is resumed, analytically: the evaluation of TR 37.910
+V19.0.0 Clause 5.7 for the IMT-2020 submission, for any TDD pattern,
+numerology, UE capability and mini-slot length.
 
-A packet that arrives at a random time waits for the transmitter (half of
+User plane: a packet that arrives at a random time waits for the transmitter (half of
 the PUSCH preparation time N2, TS 38.214), for the next start of a
 transmission time interval (TTI) that fits in symbols of the right
 direction, for the TTI itself and for the receiver (half of the PDSCH
@@ -11,6 +12,12 @@ feedback (or, in the uplink, a new grant) takes one symbol of the other
 direction after the receiver's processing time, and the packet is sent
 again. The uplink is grant free, as in the TR; ``grant="dynamic"`` adds a
 scheduling request and a grant first (not part of the TR).
+
+Control plane: the time from the start of a preamble to the first uplink
+data of a phone that was in RRC_INACTIVE, with a preamble possible in every
+uplink slot. :class:`~propagon.stack.ProtocolBench` and
+:class:`~propagon.stack.DriveTest` run the same procedure message by message
+with a real random access configuration.
 """
 from __future__ import annotations
 
@@ -19,9 +26,10 @@ from functools import lru_cache
 
 import numpy as np
 
-from .tables import l2_tables
+from .tables import l2_tables, l3_tables
 
-__all__ = ["processing_symbols", "tdd_masks", "user_plane_latency", "latency_samples", "compare_tr37910"]
+__all__ = ["processing_symbols", "tdd_masks", "user_plane_latency", "latency_samples", "compare_tr37910",
+           "control_plane_latency", "compare_tr37910_control"]
 
 T_SYMBOL = 2192 / 30.72e6                       # one symbol at 15 kHz with its normal cyclic prefix (s)
 _PATTERNS = {"DUDU": "DU"}
@@ -171,5 +179,67 @@ def compare_tr37910() -> list[dict]:
         r = dict(zip(d["latency_columns"], row))
         v = 1e3 * user_plane_latency(r["link"], r["pattern"], r["scs_khz"], r["capability"], r["mapping"],
                                      r["symbols"], r["p"])
+        out.append(dict(r, propagon_ms=v))
+    return out
+
+
+def control_plane_latency(pattern: str = "FDD", scs_khz: float = 30, capability: int = 1, mapping: str = "A",
+                          symbols: int = 14, prach_symbols: int | None = 2, special=(11, 1, 2),
+                          network: float = 3e-3, phone: float = 7e-3, any_slot: bool = False) -> float:
+    """Mean time (s) from RRC_INACTIVE to uplink data, with the steps of
+    TR 37.910 Table 5.7.2.1-1: preamble (``prach_symbols``, None: 1 ms),
+    N2 symbols until the response, response, N1 + N2 symbols + 0.5 ms until
+    RRCResumeRequest (TS 38.213 Clause 8.3), request, ``network`` seconds of
+    processing, RRCResume, ``phone`` seconds of processing. The response,
+    the request and RRCResume take ``symbols`` symbols each and start where
+    ``mapping`` allows; nothing crosses the end of a slot.
+
+    The mean is over the symbols of the uplink slots in which a preamble can
+    start. With ``any_slot`` the procedure starts in any slot and first waits
+    for an uplink slot."""
+    if mapping not in ("A", "B"):
+        raise ValueError("mapping is 'A' or 'B'")
+    dl, ul = tdd_masks(pattern, special)
+    P, k = len(dl), int(round(scs_khz / 15))
+    ms = 14 * k                                                       # symbols; all symbols of a slot equally long here
+    if prach_symbols is None:
+        n, every = ms, ms                                             # aligned with the subframe
+    else:
+        n, every = int(prach_symbols), 1
+    start = np.array([s for s in range(0, math.lcm(P, every), every) if (n > 14 or s % 14 + n <= 14)
+                      and ul[np.arange(s - s % 14, s - s % 14 + 14 * -(-n // 14)) % P].all()], int)
+    if not len(start):
+        raise ValueError("this preamble does not fit in the uplink of the pattern")
+
+    def send(ready, mask, starts):
+        s = np.ceil(ready - 1e-9).astype(int)
+        wait, length = _next_start(tuple(mask.tolist()), int(symbols), (0,) if symbols == 14 else starts)
+        return s + wait[s % P] + length[s % P]
+
+    down, up = ((0, 1, 2, 3), (0,)) if mapping == "A" else (tuple(range(14)),) * 2
+    n2 = processing_symbols(scs_khz, 1)[1]
+    n1 = l3_tables()["n1_additional"][str(int(round(math.log2(k))))]
+    t = send(start + n + processing_symbols(scs_khz, capability)[1], dl, down)
+    t = send(t + n1 + n2 + 0.5 * ms, ul, up)
+    t = send(t + 1e3 * network * ms, dl, down) + 1e3 * phone * ms
+    waiting = 0.0
+    if any_slot:
+        fits = np.unique(start // 14)
+        N = math.lcm(P, every) // 14
+        waiting = 14 * np.mean([((fits - s) % N).min() for s in range(N)])
+    return float(((t - start).mean() + waiting) * 1e-3 / ms)
+
+
+def compare_tr37910_control() -> list[dict]:
+    """Every value of TR 37.910 Tables 5.7.2.1-2 to -5 (NR control plane
+    latency, ms) next to :func:`control_plane_latency`. The table for DDDSU
+    only fits when the wait for the uplink slot counts, the others only when
+    it does not."""
+    d = l3_tables()
+    out = []
+    for row in d["control_latency"]:
+        r = dict(zip(d["control_latency_columns"], row))
+        v = 1e3 * control_plane_latency(r["pattern"], r["scs_khz"], r["capability"], r["mapping"], r["symbols"],
+                                        r["prach_symbols"] or None, any_slot=r["pattern"] == "DDDSU")
         out.append(dict(r, propagon_ms=v))
     return out

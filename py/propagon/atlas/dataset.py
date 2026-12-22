@@ -24,6 +24,7 @@ from __future__ import annotations
 import copy
 import json
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -141,7 +142,7 @@ class Dataset:
         self._summaries()
         compute_channels(self)
         if self.times is not None:
-            self.time_series(self.times)
+            self.H = self.time_series(self.times).H
         return self
 
     # ---------------------------------------------------------------- users
@@ -173,8 +174,8 @@ class Dataset:
                 setattr(out, k, getattr(self, k)[r])
         for k in _PER_LINK:
             setattr(out, k, getattr(self, k)[np.ix_(t, r)])
-        if self.H is not None:
-            out.H = self.H[np.ix_(t, r)]
+        if self.H is not None:                     # a time series has the instants in front
+            out.H = self.H[np.ix_(t, r)] if self.times is None else self.H[:, t[:, None], r]
         if self.grid is not None:
             out.grid = dict(self.grid, cell=self.grid["cell"][r])
         return out
@@ -295,12 +296,24 @@ class Dataset:
         return out._recompute()
 
     def with_params(self, **sections) -> Dataset:
-        """The same links with other generator parameters (arrays, OFDM, output)."""
+        """The same links with other generator parameters (arrays with their
+        ``orientation``, OFDM, output). ``"toward_center"`` points at the centre of this
+        dataset's devices at the other end."""
+        from .generator import _orientations, merge_section
         out = copy.copy(self)
         out.params = copy.deepcopy(self.params)
         for sec, vals in sections.items():
-            out.params.setdefault(sec, {}).update(vals)
-        from .generator import _orientations  # noqa: F401
+            merge_section(out.params, sec, vals)
+        for end, other in (("tx", "rx"), ("rx", "tx")):
+            vals = sections.get(end + "_array", {})
+            if "orientation" not in vals:
+                continue
+            spec = vals["orientation"]
+            if spec is None or isinstance(spec, str) and spec == "stored":
+                raise ValueError("this dataset does not hold the stored orientations: generate it again")
+            ends = {k: SimpleNamespace(positions=getattr(self, k + "_positions")) for k in ("tx", "rx")}
+            n = len(ends[end].positions)
+            setattr(out, end + "_orientations", _orientations(spec, ends[end], ends[other], np.arange(n)))
         return out._recompute()
 
     # ---------------------------------------------------------------- motion
@@ -329,7 +342,7 @@ class Dataset:
             out.rx_velocities = np.broadcast_to(np.asarray(rx_velocity, float), (self.n_rx, 3)).copy()
         if tx_velocity is not None:
             out.tx_velocities = np.broadcast_to(np.asarray(tx_velocity, float), (self.n_tx, 3)).copy()
-        return out
+        return out if self.times is None else out.time_series(self.times)
 
     def time_series(self, times) -> Dataset:
         """Channels at the instants ``times`` (s): each path turns by its Doppler
@@ -516,8 +529,10 @@ def merge(*datasets) -> Dataset:
     for d in datasets[1:]:
         if d.fc != a.fc or not np.array_equal(d.tx_index, a.tx_index) or d.tx_set != a.tx_set:
             raise ValueError("merge needs the same transmitters and carrier")
-        if (a.H is None) != (d.H is None) or (a.H is not None and a.H.shape[2:] != d.H.shape[2:]):
+        if (a.H is None) != (d.H is None) or (a.H is not None and a.H.shape[-3:] != d.H.shape[-3:]):
             raise ValueError("merge needs the same channel shape (arrays and subcarriers)")
+        if (a.times is None) != (d.times is None) or (a.times is not None and not np.array_equal(a.times, d.times)):
+            raise ValueError("merge needs the same instants")
     out = copy.copy(a)
     out.rx_index = np.concatenate([d.rx_index for d in datasets])
     for k in ("rx_positions", "rx_orientations", "rx_velocities", "_traced_rx_velocities"):
@@ -526,25 +541,16 @@ def merge(*datasets) -> Dataset:
     for k in _PER_LINK:
         setattr(out, k, np.concatenate([getattr(d, k) for d in datasets], axis=1))
     if a.H is not None:
-        out.H = np.concatenate([d.H for d in datasets], axis=1)
+        out.H = np.concatenate([d.H for d in datasets], axis=-4)
     out.rx_set = "+".join(dict.fromkeys(d.rx_set for d in datasets))
     out.grid = None if any(d.grid is None for d in datasets) or len({d.rx_set for d in datasets}) > 1 else \
         dict(a.grid, cell=np.concatenate([d.grid["cell"] for d in datasets]))
     # paths: rebuild tx-major order over the joined receivers
-    n_tx = a.n_tx
-    parts, offs, base = {k: [] for k in a.paths if k != "offsets"}, [np.zeros(1, np.intp)], 0
-    for t in range(n_tx):
+    from .format import merge_flat
+    parts = []
+    for t in range(a.n_tx):
         for d in datasets:
-            rows, o = d._link_rows([t], np.arange(d.n_rx))
-            for k in parts:
-                parts[k].append(d.paths[k][rows])
-            offs.append(o[1:] + base)
-            base += int(o[-1])
-    out.paths = {k: np.concatenate(v) for k, v in parts.items()}
-    D = max((p.shape[1] for p in parts["points"]), default=1)
-    if any(p.shape[1] != D for p in parts["points"]):
-        from .format import merge_flat
-        out.paths = merge_flat([{**{k: parts[k][i] for k in parts}, "offsets": np.r_[0, len(parts["delay"][i])]}
-                                for i in range(len(parts["delay"]))])
-    out.paths["offsets"] = np.concatenate(offs)
+            rows, off = d._link_rows([t], np.arange(d.n_rx))
+            parts.append({**{k: v[rows] for k, v in d.paths.items() if k != "offsets"}, "offsets": off})
+    out.paths = merge_flat(parts)
     return out

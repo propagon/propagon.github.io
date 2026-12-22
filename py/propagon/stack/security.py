@@ -1,16 +1,27 @@
-"""128-NEA2 ciphering and 128-NIA2 integrity protection (TS 33.501 Annex D,
-which reuses 128-EEA2 / 128-EIA2 of TS 33.401 Annex B): AES-128 in counter
-mode and AES-128 CMAC. Pure Python and NumPy, for simulation and for
-checking byte streams; it is not hardened against timing attacks and must
-not protect real traffic.
+"""Security of the access stratum.
+
+* 128-NEA2 ciphering and 128-NIA2 integrity protection (TS 33.501 Annex D,
+  which reuses 128-EEA2 / 128-EIA2 of TS 33.401 Annex B): AES-128 in counter
+  mode and AES-128 CMAC;
+* the keys: :class:`KeyChain` derives the key of every cell that a phone
+  moves to, and the keys of the radio bearers from it (TS 33.501 V19.7.0
+  Clause 6.9.2 and Annexes A.8 to A.11).
+
+Pure Python and NumPy, for simulation and for checking byte streams; it is
+not hardened against timing attacks and must not protect real traffic.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
 
-__all__ = ["aes128_encrypt", "nea2", "nia2"]
+from .tables import l3_tables
+
+__all__ = ["KeyChain", "aes128_encrypt", "algorithm_key", "gnb_key", "kdf", "nea2", "next_hop", "nia2", "target_key"]
 
 
 def _sbox() -> np.ndarray:
@@ -123,3 +134,78 @@ def nia2(key: bytes, count: int, bearer: int, direction: int, data: bytes, bits:
         x = aes128_encrypt(key, x ^ np.frombuffer(msg, np.uint8, 16, 16 * i))[0]
     x = x ^ np.frombuffer(bytes(last), np.uint8) ^ np.frombuffer(k, np.uint8)
     return aes128_encrypt(key, x)[0].tobytes()[:4]
+
+
+# --------------------------------------------------------------------------- keys
+def kdf(key: bytes, clause: str, *parameters: bytes) -> bytes:
+    """Key derivation function of TS 33.501 Annex A: HMAC-SHA-256 over the
+    code FC of the ``clause`` (``"A.8"`` ...) and every parameter followed by
+    its length in two octets."""
+    text = bytes([l3_tables()["keys"]["fc"][clause]])
+    return hmac.new(key, text + b"".join(p + len(p).to_bytes(2, "big") for p in parameters), hashlib.sha256).digest()
+
+
+def algorithm_key(k_gnb: bytes, use: str, algorithm: int = 2) -> bytes:
+    """128-bit key for one ``use`` (``"RRC-enc"``, ``"RRC-int"``, ``"UP-enc"``
+    or ``"UP-int"``; from the key of the core network also ``"NAS-enc"`` or
+    ``"NAS-int"``) with ``algorithm`` 1 to 3, here 2 for AES (Annex A.8)."""
+    kind = l3_tables()["keys"]["algorithm_type"][f"N-{use}-alg"]
+    return kdf(k_gnb, "A.8", bytes([kind]), bytes([algorithm]))[-16:]
+
+
+def gnb_key(k_amf: bytes, nas_count: int = 0) -> bytes:
+    """Initial K_gNB from the key of the core network and the uplink NAS
+    COUNT of the message that asked for the connection (Annex A.9)."""
+    return kdf(k_amf, "A.9", nas_count.to_bytes(4, "big"), b"\x01")
+
+
+def next_hop(k_amf: bytes, sync: bytes) -> bytes:
+    """The next hop key NH after ``sync``: the initial K_gNB or the previous
+    NH (Annex A.10)."""
+    return kdf(k_amf, "A.10", sync)
+
+
+def target_key(key: bytes, pci: int, arfcn: int) -> bytes:
+    """K_gNB for the cell with identity ``pci`` and SS/PBCH block at
+    ``arfcn``, from the current K_gNB or a fresh NH (Annex A.11)."""
+    return kdf(key, "A.11", pci.to_bytes(2, "big"), arfcn.to_bytes(3, "big"))
+
+
+@dataclass
+class KeyChain:
+    """The keys of one end of a connection (TS 33.501 Clause 6.9.2.1.1).
+
+    ``k_amf``: 256-bit key shared by phone and core network; ``nas_count``:
+    uplink NAS COUNT at the start. ``k_gnb`` is the key in use, ``ncc`` its
+    next hop chaining counter (3 bits). ``fresh``: the network holds a next
+    hop key that was not used yet; it gets one when the core network has
+    switched the path after a handover."""
+    k_amf: bytes = bytes(range(32))
+    nas_count: int = 0
+    fresh: bool = False
+
+    def __post_init__(self):
+        self.k_gnb = self._sync = gnb_key(self.k_amf, self.nas_count)
+        self.ncc = self._hops = 0
+
+    def offer(self) -> int:
+        """The counter value for the next key: of the unused next hop key if
+        there is one, else the current value."""
+        return (self.ncc + self.fresh) % 8
+
+    def move(self, ncc: int, pci: int, arfcn: int) -> None:
+        """Take the key for another cell (or the same one again): from the
+        current key when ``ncc`` is the current value, else from the next hop
+        key with that value."""
+        key = self.k_gnb
+        if ncc != self.ncc:
+            while True:
+                self._sync = key = next_hop(self.k_amf, self._sync)
+                self._hops += 1
+                if self._hops % 8 == ncc:
+                    break
+        self.k_gnb, self.ncc, self.fresh = target_key(key, pci, arfcn), ncc, False
+
+    def key(self, use: str) -> bytes:
+        """Key of the radio bearers, see :func:`algorithm_key`."""
+        return algorithm_key(self.k_gnb, use)

@@ -1,0 +1,98 @@
+<p class="crumb-mod"><code>from propagon.stack import drive</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py">propagon/stack/drive.py</a></p>
+<p>Drive test: phones with the whole protocol stack on their way through a network of cells.</p>
+<p><a href="#DriveTest"><code>DriveTest</code></a> joins three parts of Propagon: the received powers and the fading of every cell along a trajectory from <a href="{{docs}}api/propagon.system.mobility/"><code>propagon.system.mobility</code></a>, link adaptation and block errors from a <a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction"><code>propagon.system.LinkAbstraction</code></a>, and the protocols of <a href="{{docs}}api/propagon.stack.control/#ConnectionDriver"><code>propagon.stack.ConnectionDriver</code></a>. A phone measures its cells, reports event A3, gets the handover command as a real RRC message over the radio that is getting worse, reaches the target cell by random access and goes on with its data there. When the message comes too late, the radio link fails and the phone looks for a cell to re-establish the connection.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RadioTrace"><code>RadioTrace</code></a></td><td>class · What a phone receives over time, every 10 ms: from a measurement, a ray tracer or a script.</td></tr>
+<tr><td><a href="#DriveTest"><code>DriveTest</code></a></td><td>class · Phones with the whole stack in a network of cells.</td></tr>
+<tr><td><a href="#DriveResult"><code>DriveResult</code></a></td><td>class · What a DriveTest produced, on top of StackResult. test: the drive test with its cells.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RadioTrace" class="api-h"><span class="k">class</span>RadioTrace</h2>
+<div class="api-sig"><b>RadioTrace</b>(
+    rsrp_dbm: np.ndarray,
+    sinr_db: np.ndarray | None = None,
+    xy: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py#L42">source</a></p>
+<p>What a phone receives over time, every 10 ms: from a measurement, a ray tracer or a script. <code>rsrp_dbm</code>: (frames, cells) received power per resource element; <code>sinr_db</code>: (frames, cells) downlink SINR from each cell, or None: from the RSRP, thermal noise and the load of the drive test; <code>xy</code>: (frames, 2) position (m), if known.</p>
+</div>
+<div class="api-obj">
+<h2 id="DriveTest" class="api-h"><span class="k">class</span>DriveTest</h2>
+<div class="api-sig"><b>DriveTest</b>(
+    net: object,
+    traffic: object,
+    flows: dict,
+    n_users: int = 1,
+    duration: float = 30.0,
+    mobility: object = None,
+    speed_kmh: float = 60.0,
+    control: ControlConfig = ControlConfig(),
+    cell: NrCell | None = None,
+    load: float = 0.5,
+    link: LinkAbstraction | None = None,
+    csi_delay: float = 0.005,
+    target_bler: float = 0.1,
+    p0_dbm: float = -80.0,
+    alpha: float = 0.8,
+    p_max_dbm: float = 23.0,
+    ul_rise_db: float = 3.0,
+    measurement: Handover | None = None,
+    rlm: RadioLinkMonitoring | None = None,
+    capability: int = 1,
+    scheduler: object = 'qos',
+    harq_max_tx: int = 4,
+    seed: int | None = 0,
+    stack: dict = dict(),
+    radio: dict = dict(),
+    traces: list | None = None
+)</div>
+<p class="api-bases">Bases: <code>SlotRadio</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py#L150">source</a></p>
+<p>Phones with the whole stack in a network of cells.</p>
+<p><code>net</code>: a <a href="{{docs}}api/propagon.system.network/#Network"><code>propagon.system.Network</code></a>; <code>traffic</code>: <a href="{{docs}}api/propagon.system.traffic/#Packets"><code>propagon.system.Packets</code></a>; <code>flows</code>: flow name -&gt; 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; <code>mobility</code>: a <a href="{{docs}}api/propagon.system.mobility/#Path"><code>propagon.system.Path</code></a>, <a href="{{docs}}api/propagon.system.mobility/#WrapAround"><code>propagon.system.WrapAround</code></a> (default in a network with wrap-around) or <a href="{{docs}}api/propagon.system.mobility/#Hotspot"><code>propagon.system.Hotspot</code></a> (default elsewhere, a circle around the sites) with <code>speed_kmh</code>; <code>control</code>: <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a>, which sets event A3 and all timers; <code>cell</code>: an <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> with what the cells of the network have in common (duplex pattern, numerology, random access, paging, timers; default: FDD at 15 kHz below 3 GHz, DDDSU at 30 kHz above); every cell gets its own identities.</p>
+<p>Radio: <code>load</code>: share of the time in which the other cells transmit; <code>link</code>: <a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction"><code>propagon.system.LinkAbstraction</code></a> for transport block sizes and errors; <code>csi_delay</code>: age of the channel state the base station works with (s); <code>target_bler</code>: of a first transmission; <code>p0_dbm</code> (per resource block at 15 kHz), <code>alpha</code> and <code>p_max_dbm</code>: uplink power control; <code>ul_rise_db</code>: uplink interference over noise. One layer, two receive branches at both ends, the whole band has one SINR. Assignments and grants on the control channel get lost with the error rates that define the thresholds of radio link monitoring in TS 38.133: 10 % at <code>rlm.q_out_db</code>, 2 % at <code>rlm.q_in_db</code>. <code>measurement</code>: <a href="{{docs}}api/propagon.system.mobility/#Handover"><code>propagon.system.Handover</code></a>, of which the L1 and layer 3 periods and the measurement error count; <code>rlm</code>: <a href="{{docs}}api/propagon.system.mobility/#RadioLinkMonitoring"><code>propagon.system.RadioLinkMonitoring</code></a>, of which the thresholds and windows count; <code>radio</code>: further arguments of <a href="{{docs}}api/propagon.system.mobility/#MobilitySimulation"><code>propagon.system.MobilitySimulation</code></a> (<code>fading</code>, <code>propagation</code>, <code>tracked</code>, <code>ue_height</code> ...). With the same seed the phones have the same ways and channels as there. With <code>traces</code> (a <a href="#RadioTrace"><code>RadioTrace</code></a> for every user) <code>net</code> is the list of the <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> in them, and nothing else is simulated.</p>
+<p><code>scheduler</code>, <code>harq_max_tx</code>, <code>capability</code> and <code>stack</code> as in <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a>. Not modelled: beams, errors of the uplink control channel (scheduling requests, HARQ feedback), and the load that the simulated phones add in other cells.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DriveTest.camp">camp</h3>
+<div class="api-sig"><b>camp</b>(u: int) -&gt; int</div>
+<p>The strongest cell of a phone.</p>
+<h3 class="api-m" id="DriveTest.level">level</h3>
+<div class="api-sig"><b>level</b>(u: int, c: int) -&gt; float</div>
+<p>RSRP (dBm) of a cell, as layer 3 of the phone has it.</p>
+<h3 class="api-m" id="DriveTest.chance">chance</h3>
+<div class="api-sig"><b>chance</b>(
+    u: int,
+    c: int,
+    what: str,
+    power: float = 0.0,
+    grant=None,
+    tries: int = 1
+) -&gt; float</div>
+<p>Probability that a message outside the data channel gets through. Preambles: the 99 % that TS 38.104 asks for when they reach the SNR of its tables, else nothing; responses and paging: the control channel and a small QPSK block with the lowest code rate; Msg3: the block of its grant.</p>
+<h3 class="api-m" id="DriveTest.run">run</h3>
+<div class="api-sig"><b>run</b>() -&gt; 'DriveResult'</div>
+<p>Simulate <code>duration</code> seconds.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DriveResult" class="api-h"><span class="k">class</span>DriveResult</h2>
+<div class="api-sig"><b>DriveResult</b>(test: DriveTest | None = None)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py#L428">source</a></p>
+<p>What a <a href="#DriveTest"><code>DriveTest</code></a> produced, on top of <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a>. <code>test</code>: the drive test with its cells.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DriveResult.times"><span class="k">property</span>times</h3>
+<p>Times of the radio frames (s).</p>
+<h3 class="api-m" id="DriveResult.serving"><span class="k">property</span>serving</h3>
+<p>(users, frames) index of the cell in which each phone has a connection, -1 without one.</p>
+<h3 class="api-m" id="DriveResult.way">way</h3>
+<div class="api-sig"><b>way</b>(u: int = 0) -&gt; np.ndarray</div>
+<p>(frames, 2) position of a phone (m).</p>
+<h3 class="api-m" id="DriveResult.sinr_db">sinr_db</h3>
+<div class="api-sig"><b>sinr_db</b>(u: int = 0, cell: int | None = None) -&gt; np.ndarray</div>
+<p>(frames,) downlink SINR of a phone (dB) from its serving cell (NaN without one) or from <code>cell</code>.</p>
+<h3 class="api-m" id="DriveResult.rsrp_dbm">rsrp_dbm</h3>
+<div class="api-sig"><b>rsrp_dbm</b>(u: int = 0) -&gt; tuple[np.ndarray, dict]</div>
+<p>Times (s) and, per cell index, the RSRP (dBm) that layer 3 of a phone has measured.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>

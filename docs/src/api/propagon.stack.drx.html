@@ -1,0 +1,141 @@
+<p class="crumb-mod"><code>from propagon.stack import drx</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py">propagon/stack/drx.py</a></p>
+<p>Sleep of a phone: discontinuous reception (DRX) and the battery it saves.</p>
+<ul><li><a href="#DrxConfig"><code>DrxConfig</code></a>: the settings, to and from the RRC message DRX-Config of TS 38.331 V19.5.0, with the cycles of 60, 90 or 120 frames per second that Release 18 added for video;</li><li><a href="#Drx"><code>Drx</code></a>: the timers of TS 38.321 V19.5.0 Clause 5.7, which say at any time whether the phone listens to the control channel;</li><li><a href="#PowerModel"><code>PowerModel</code></a>: relative power of a phone in every slot, and the sleep depth that each gap allows (TR 38.840 V16.0.0 Clause 8.1);</li><li><a href="#sleep_study"><code>sleep_study</code></a>: one phone, its packets and its DRX settings: how long packets wait and what the phone consumes;</li><li><a href="#idle_study"><code>idle_study</code></a>: a phone without a connection that wakes up for paging;</li><li><a href="#compare_tr38840"><code>compare_tr38840</code></a>: the calibration of TR 38.840 Clause 8.2.</li></ul>
+<p>Not implemented: the secondary DRX group, wake-up signals (DCP and LP-WUS) and the timers of sidelink, multicast and satellite links.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#DrxConfig"><code>DrxConfig</code></a></td><td>class · Settings of discontinuous reception in connected mode; times in seconds.</td></tr>
+<tr><td><a href="#Drx"><code>Drx</code></a></td><td>class · The DRX timers of one phone. Times are seconds from the start of system frame 0; scs_khz sets the length of slots and symbols; since: when the settings took effect.</td></tr>
+<tr><td><a href="#PowerResult"><code>PowerResult</code></a></td><td>class · power: mean relative power (deep sleep = 1); share: part of the time in every power state; gaps: (first slot, slots, sleep type) of every sleep.</td></tr>
+<tr><td><a href="#PowerModel"><code>PowerModel</code></a></td><td>class · Relative power of a phone, slot by slot (TR 38.840 Tables 18 to 21).</td></tr>
+<tr><td><a href="#SleepResult"><code>SleepResult</code></a></td><td>class · A phone under DRX: PowerResult with the activity of every slot and, per packet, arrival (s) and delay until it is received (s, NaN when the time ran out).</td></tr>
+<tr><td><a href="#sleep_study"><code>sleep_study</code></a></td><td>One phone alone in its cell receives packets under DRX; every packet is decoded at once, as in the calibration of TR 38.840.</td></tr>
+<tr><td><a href="#idle_study"><code>idle_study</code></a></td><td>A phone without a connection: every paging cycle (s) it measures blocks SS/PBCH blocks, 20 ms apart and the last one sync seconds before its paging occasion, looks for a paging message and goes back to sleep.</td></tr>
+<tr><td><a href="#compare_tr38840"><code>compare_tr38840</code></a></td><td>The calibration of TR 38.840 Clause 8.2: share of the time in every power state for file downloads (FTP model 3, 0.1 Mbytes every 200 ms, DRX 160 / 100 / 8 ms) and voice (DRX 40 / 10 / 4 ms), with and without DRX.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="DrxConfig" class="api-h"><span class="k">class</span>DrxConfig</h2>
+<div class="api-sig"><b>DrxConfig</b>(
+    cycle: float = 0.16,
+    on_duration: float = 0.008,
+    inactivity: float = 0.1,
+    start: int = 0,
+    slot_offset: float = 0.0,
+    short_cycle: float | None = None,
+    short_cycles: int = 2,
+    rtt_dl: int = 56,
+    rtt_ul: int = 56,
+    retransmission_dl: int = 24,
+    retransmission_ul: int = 24
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L51">source</a></p>
+<p>Settings of discontinuous reception in connected mode; times in seconds.</p>
+<p><code>cycle</code>: the long cycle, 10 ms to 10.24 s, or the length of a video frame such as <code>1 / 60</code>; <code>on_duration</code>: listening time at the start of a cycle; <code>inactivity</code>: listening time after a grant or assignment for new data; <code>start</code>: offset of the cycle in ms (drx-StartOffset); <code>slot_offset</code>: delay of the on-duration within its subframe (s); <code>short_cycle</code>: a shorter cycle to use first, for <code>short_cycles</code> of its cycles (1 to 16), or None; <code>rtt_dl</code> / <code>rtt_ul</code>: symbols during which no retransmission is expected; <code>retransmission_dl</code> / <code>retransmission_ul</code>: slots during which the phone then listens for one.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DrxConfig.message">message</h3>
+<div class="api-sig"><b>message</b>() -&gt; dict</div>
+<p>The values of DRX-Config. A cycle that is not a whole number of milliseconds also needs <code>extension</code>.</p>
+<h3 class="api-m" id="DrxConfig.extension">extension</h3>
+<div class="api-sig"><b>extension</b>() -&gt; dict | None</div>
+<p>The values of DRX-ConfigExt2 (Release 18) for cycles that are not a whole number of milliseconds, or None.</p>
+<h3 class="api-m" id="DrxConfig.read"><span class="k">classmethod</span>read</h3>
+<div class="api-sig"><b>read</b>(v: dict, extension: dict | None = None) -&gt; 'DrxConfig'</div>
+<p>The settings in a DRX-Config and its extension.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Drx" class="api-h"><span class="k">class</span>Drx</h2>
+<div class="api-sig"><b>Drx</b>(config: DrxConfig, scs_khz: float = 30, since: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L187">source</a></p>
+<p>The DRX timers of one phone. Times are seconds from the start of system frame 0; <code>scs_khz</code> sets the length of slots and symbols; <code>since</code>: when the settings took effect.</p>
+<p>Tell it what happens (<code>new_transmission</code>, <code>harq</code>, <code>command</code>) and ask for the <code>state</code>. Reasons to stay awake that have no timer, such as a pending scheduling request, are names in the set <code>awake</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Drx.new_transmission">new_transmission</h3>
+<div class="api-sig"><b>new_transmission</b>(t: float) -&gt; None</div>
+<p>A PDCCH for new data (either direction) ended at <code>t</code>: the inactivity timer starts again.</p>
+<h3 class="api-m" id="Drx.harq">harq</h3>
+<div class="api-sig"><b>harq</b>(direction: str, process: int, t: float, ok: bool = True) -&gt; None</div>
+<p>A transport block was scheduled in HARQ <code>process</code>. <code>t</code>: end of its feedback (<code>"DL"</code>) or of the transmission itself (<code>"UL"</code>); after the round trip timer the phone listens for a retransmission, in the downlink only when decoding failed (<code>ok=False</code>).</p>
+<h3 class="api-m" id="Drx.acknowledged">acknowledged</h3>
+<div class="api-sig"><b>acknowledged</b>(process: int) -&gt; None</div>
+<p>The network confirmed an uplink process: stop listening for its retransmission.</p>
+<h3 class="api-m" id="Drx.command">command</h3>
+<div class="api-sig"><b>command</b>(t: float, long: bool = False) -&gt; None</div>
+<p>A DRX command (or, with <code>long</code>, a Long DRX command) was received at <code>t</code>: go to sleep at once.</p>
+<h3 class="api-m" id="Drx.reset">reset</h3>
+<div class="api-sig"><b>reset</b>(t: float) -&gt; None</div>
+<p>MAC reset (Clause 5.12) at <code>t</code>: stop all timers.</p>
+<h3 class="api-m" id="Drx.state">state</h3>
+<div class="api-sig"><b>state</b>(t: float) -&gt; tuple[bool, float]</div>
+<p>(is the phone in Active Time, that is: does it listen to the control channel?, time until which this holds at least when nothing happens).</p>
+<h3 class="api-m" id="Drx.active">active</h3>
+<div class="api-sig"><b>active</b>(t: float) -&gt; bool</div>
+<p>Does the phone listen to the control channel at <code>t</code>?</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PowerResult" class="api-h"><span class="k">class</span>PowerResult</h2>
+<div class="api-sig"><b>PowerResult</b>(power: float, share: dict, gaps: tuple = ())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L316">source</a></p>
+<p><code>power</code>: mean relative power (deep sleep = 1); <code>share</code>: part of the time in every power state; <code>gaps</code>: (first slot, slots, sleep type) of every sleep.</p>
+</div>
+<div class="api-obj">
+<h2 id="PowerModel" class="api-h"><span class="k">class</span>PowerModel</h2>
+<div class="api-sig"><b>PowerModel</b>(fr: int = 1, tx_dbm: float = 0.0, ssb: int = 2)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L326">source</a></p>
+<p>Relative power of a phone, slot by slot (TR 38.840 Tables 18 to 21).</p>
+<p><code>fr</code>: frequency range 1 (30 kHz, 100 MHz, 4 receive antennas) or 2 (120 kHz, 100 MHz, 2 antennas); <code>tx_dbm</code>: transmit power in the uplink (FR1). The report has values for 0 and 23 dBm; between them the power grows here in proportion to the transmit power in watts; <code>ssb</code>: SS/PBCH blocks measured in a slot (1 or 2).</p>
+<div class="api-meth">
+<h3 class="api-m" id="PowerModel.evaluate">evaluate</h3>
+<div class="api-sig"><b>evaluate</b>(activity, slot_s: float = 0.0005) -&gt; PowerResult</div>
+<p>Mean power of a phone. <code>activity</code>: one number per slot, the sum of <code>PDCCH</code>, <code>PDSCH</code>, <code>SSB</code>, <code>PUSCH</code> and <code>PUCCH</code>; 0 when it does nothing. Every gap is spent in the sleep state that costs least among those whose transition fits into it.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SleepResult" class="api-h"><span class="k">class</span>SleepResult</h2>
+<div class="api-sig"><b>SleepResult</b>(
+    activity: np.ndarray = None,
+    arrival: np.ndarray = None,
+    delay: np.ndarray = None,
+    slot_s: float = 0.0005
+)</div>
+<p class="api-bases">Bases: <a href="#PowerResult"><code>PowerResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L384">source</a></p>
+<p>A phone under DRX: <a href="#PowerResult"><code>PowerResult</code></a> with the <code>activity</code> of every slot and, per packet, <code>arrival</code> (s) and <code>delay</code> until it is received (s, NaN when the time ran out).</p>
+</div>
+<div class="api-obj">
+<h2 id="sleep_study" class="api-h"><span class="k">def</span>sleep_study</h2>
+<div class="api-sig"><b>sleep_study</b>(
+    config: DrxConfig | None,
+    arrivals,
+    duration: float,
+    size_bytes=100000.0,
+    capacity: float = 868584 / 8,
+    bundle: int | None = None,
+    scs_khz: float = 30,
+    power: PowerModel | None = None,
+    sync: float | None = None
+) -&gt; SleepResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L394">source</a></p>
+<p>One phone alone in its cell receives packets under DRX; every packet is decoded at once, as in the calibration of TR 38.840.</p>
+<p><code>config</code>: None keeps the phone awake; <code>arrivals</code>: packet times (s, sorted); <code>size_bytes</code>: size of all packets or one value for each; <code>capacity</code>: bytes that a slot carries; <code>bundle</code>: at most this many packets in a slot; <code>sync</code>: also measure an SS/PBCH block this long (s) before the on-duration, once per cycle but not more often than every 160 ms.</p>
+</div>
+<div class="api-obj">
+<h2 id="idle_study" class="api-h"><span class="k">def</span>idle_study</h2>
+<div class="api-sig"><b>idle_study</b>(
+    cycle: float = 1.28,
+    paged: float = 0.1,
+    sync: float = 0.01,
+    blocks: int = 1,
+    scs_khz: float = 30,
+    power: PowerModel | None = None
+) -&gt; PowerResult</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L451">source</a></p>
+<p>A phone without a connection: every paging <code>cycle</code> (s) it measures <code>blocks</code> SS/PBCH blocks, 20 ms apart and the last one <code>sync</code> seconds before its paging occasion, looks for a paging message and goes back to sleep. <code>paged</code>: probability that there is one for its group, which costs a slot of data reception.</p>
+</div>
+<div class="api-obj">
+<h2 id="compare_tr38840" class="api-h"><span class="k">def</span>compare_tr38840</h2>
+<div class="api-sig"><b>compare_tr38840</b>(users: int = 60, duration: float = 60.0, seed: int = 0) -&gt; list[dict]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drx.py#L475">source</a></p>
+<p>The calibration of TR 38.840 Clause 8.2: share of the time in every power state for file downloads (FTP model 3, 0.1 Mbytes every 200 ms, DRX 160 / 100 / 8 ms) and voice (DRX 40 / 10 / 4 ms), with and without DRX. Per row the <code>case</code>, the <code>state</code>, the values of the companies (<code>low</code>, <code>median</code>, <code>high</code>, in %) and <code>propagon</code>, from <code>users</code> phones over <code>duration</code> seconds each.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>
