@@ -746,3 +746,35 @@ runner('rp-run', async () => {
   lineChart($('rp-c3'), { xLabel: 'Received power (dBm)', yLabel: 'CDF', yRange: [0, 1], series: [{ name: r.n_beams + ' beams', x: r.cdf.x, y: r.cdf.y }, { name: 'one element', x: r.cdf_single.x, y: r.cdf_single.y, dash: true, color: '#e76624' }] });
   heatmap($('rp-c4'), { z: r.wall.g, x: r.wall.u, y: r.wall.z, xLabel: 'Along the facade (m)', yLabel: 'Height (m)', unit: 'dBm', nullLabel: 'no path', height: 260 });
 });
+
+// Benchmarks: the data files of a task are fetched on its first run only
+const bnFiles = {};
+const BN_SCORE = { 'beam-spatial': 'share of cases where the best beam was found', 'beam-temporal': 'share of cases where the best beam was found',
+  'csi-prediction': 'mean squared error against the channel power (NMSE)', 'positioning': 'error that 90 % of the devices stay under', 'measured-rss': 'RMS error above the noise floor' };
+async function bnLoad(task, split) {
+  const py = await window.propagonRuntime();
+  const need = [`${task}_${split}.npz`];
+  if (task !== 'csi-prediction') need.push(`${task}_train.npz`);
+  await Promise.all(need.map(f => bnFiles[f] = bnFiles[f] || (async () => {
+    const r = await fetch(new URL('../data/benchmarks/v1/' + f, document.baseURI));
+    if (!r.ok) { delete bnFiles[f]; throw new Error('could not download ' + f); }
+    const b = new Uint8Array(await r.arrayBuffer());
+    py.FS.mkdirTree('/home/pyodide/bench');
+    py.FS.writeFile('/home/pyodide/bench/' + f, b);
+  })()));
+}
+runner('bn-run', async () => {
+  const task = $('bn-task').value, split = $('bn-split').value;
+  await bnLoad(task, split);
+  const r = await pgCall('benchmark', { task, split, share: num('bn-share') });
+  const best = r.rows[0];
+  kpi('bn-kpi', [[best.value + ' ' + r.unit, 'best score: ' + best.title], [r.n_test.toLocaleString('en-US'), 'test samples'],
+    [r.n_train ? r.n_train.toLocaleString('en-US') : 'none', 'training samples used'], [r.rows.reduce((a, x) => a + x.seconds, 0).toFixed(1) + ' s', 'run time']]);
+  $('bn-tab').innerHTML = `<p style="color:var(--mute);margin:0 0 12px">${r.question} Score: ${BN_SCORE[task]}, ${r.higher ? 'higher' : 'lower'} is better.</p>` +
+    '<div class="status" style="overflow-x:auto"><table><thead><tr><th>#</th><th>Method</th><th>Score here</th><th>Leaderboard</th><th>Time</th></tr></thead><tbody>' +
+    r.rows.map((x, i) => `<tr><td>${i + 1}</td><td>${x.title}</td><td><b>${x.value}</b> ${r.unit}<br><small style="color:var(--mute);white-space:nowrap">${x.ci[0].toFixed(1)} to ${x.ci[1].toFixed(1)}</small></td><td>${x.published ?? ''}</td><td style="white-space:nowrap">${x.seconds} s</td></tr>`).join('') + '</tbody></table></div>';
+  const C = ['#9aa3ae', '#e76624', '#00a888', '#338ced'];
+  const all = r.curves.flatMap(c => [c.x[1], c.x[97]]), hi = Math.max(...all);
+  lineChart($('bn-c1'), { xLabel: r.xlabel, yLabel: 'Share of samples', yRange: [0, 1.02], xRange: [Math.min(...all), hi], directLabels: false,
+    series: r.curves.map((c, i) => ({ name: c.name, x: c.x.slice(1).filter(v => v <= hi), y: r.y.slice(1), color: C[(i + 4 - r.curves.length) % 4] })) });
+});

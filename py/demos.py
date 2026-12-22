@@ -2789,6 +2789,63 @@ def cost_walk(parameters="indoor-los", length=5.0, gain=True, seed=2):
                 share=[[None if v < -40 else round(float(v), 1) for v in r] for r in db], paths=int(ch.n_paths))
 
 
+def benchmark(task="beam-spatial", split="test", share=1.0, folder="/home/pyodide/bench"):
+    """Benchmarks: the reference methods of one task run on the frozen test data and are
+    scored with the same code as the leaderboard. ``share``: part of the training set used."""
+    import os
+    import time
+    from propagon import benchmarks as B
+    os.environ[B.core.ENV_DIR] = folder
+    t = B.task(task)
+    s = B.load(task, split)
+    methods = {"beam-spatial": ["strongest-measured", "interpolation", "knn", "network"],
+               "beam-temporal": ["strongest-measured", "network-last", "network"],
+               "csi-prediction": ["hold", "ar-beam"],
+               "positioning": ["strongest-station", "time-of-arrival", "fingerprint-knn"],
+               "measured-rss": ["station-mean", "log-distance", "twin", "live-twin"]}[task]
+    info = B.baselines(task)
+    tr, n_full = None, 0
+    if any(info[m]["trained"] for m in methods):
+        tr = B.load(task, "train")
+        n_full = len(tr)
+        rng = np.random.default_rng(0)
+        if task == "measured-rss":                  # whole transmitter positions; a quarter at most, for speed
+            ids = np.unique(tr.inputs["sample"])
+            tr = tr.subset(np.isin(tr.inputs["sample"], rng.permutation(ids)[:max(40, int(len(ids) * share / 4))]))
+        else:
+            tr = tr.subset(np.sort(rng.permutation(n_full)[:max(150, int(n_full * share))]))
+    pub = {r["method"]: r["value"] for r in B.leaderboard(task, split)}
+    rows, curves = [], []
+    q = np.linspace(0, 100, 101)
+    for m in methods:
+        t0 = time.time()
+        p = B.run_baseline(task, m, s, tr)
+        dt = time.time() - t0
+        r = B.score(task, p, s, 100)
+        if task.startswith("beam"):
+            y = s.targets["rsrp"]
+            i = p["scores"].argmax(-1)[..., None]
+            e = (y.max(-1, keepdims=True) - np.take_along_axis(y, i, -1)).ravel()
+        elif task == "positioning":
+            e = np.linalg.norm(p["position"] - s.targets["position"], axis=1)
+        elif task == "csi-prediction":
+            h = s.targets["h"]
+            e = 10 * np.log10((np.abs(p["h"] - h) ** 2).sum((1, 2, 3, 4)) / (np.abs(h) ** 2).sum((1, 2, 3, 4)))
+        else:
+            up = s.targets["rss_dbm"] >= s.inputs["floor_dbm"] + s.meta["margin_db"]
+            e = np.abs(p["rss_dbm"] - s.targets["rss_dbm"])[up]
+        rows.append(dict(method=m, title=info[m]["title"], value=round(r[t.primary], 2), ci=_f(r["ci95"], 2),
+                         published=round(pub[m], 2) if m in pub else None, seconds=round(dt, 1),
+                         more={k: round(v, 2) for k, v in r.items() if isinstance(v, float) and k != t.primary}))
+        curves.append(dict(name=info[m]["title"], x=_f(np.percentile(e, q), 3)))
+    rows.sort(key=lambda r: r["value"], reverse=t.higher)
+    return dict(version=pg.__version__, title=t.title, question=t.question, primary=t.primary, unit=t.unit, higher=t.higher,
+                shift=t.shift, n_test=len(s), n_train=0 if tr is None else len(tr), n_full=n_full, rows=rows, curves=curves,
+                y=_f(q / 100, 2), xlabel={"beam-spatial": "RSRP lost by the chosen beam (dB)", "beam-temporal": "RSRP lost by the chosen beam (dB)",
+                                          "positioning": "Position error (m)", "csi-prediction": "Prediction error of one device (NMSE, dB)",
+                                          "measured-rss": "Absolute error of one link (dB)"}[task])
+
+
 def learned_calibration(n_links=10, site="cnode-ustar-dd-b210", noise_floor=True, prior_factor=1.6, seed=1):
     """v2.23 learned calibration on two published measurement sets. (a) POWDER campus: the
     path loss of every fixed receiver from ``n_links`` training links each, tested on the
