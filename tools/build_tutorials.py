@@ -90,6 +90,7 @@ TUTORIALS = [
     ("v2-16", "core", "2.16", "WINNER II, mmMAGIC, measured cities and satellite fading", ["examples/42_more_scenarios.py"], "scenario-families", "demos/#families"),
     ("v2-17", "core", "2.17", "Editable builders and consistency at both ends", ["examples/43_builders.py"], "builders", "demos/#builders"),
     ("v2-18", "core", "2.18", "Neural radio maps", ["examples/45_neural_radio_maps.py"], "neural-radio-maps", "demos/#neuralmap"),
+    ("v2-22", "core", "2.22", "CSI compression and prediction", ["examples/46_csi_compression_prediction.py"], "csi-compression-prediction", "demos/#csiai"),
     ("v2-19", "core", "2.19", "Replay a drive, plot it and take it to MATLAB", ["examples/44_drive_plots_matlab.py"], "drives-plots-matlab", "demos/#replay"),
     ("v2-21", "core", "2.21", "Compare every channel model on one link", ["examples/47_every_channel_model.py"], "other-models", "demos/#allmodels"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>CSI compression and prediction · Propagon docs</title>
+<meta name="description" content="TR 38.843 CSI feedback: enhanced Type II codebook, two-sided AI models and CSI prediction. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">CSI compression</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>5</i></summary>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</details>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<a href="../scenarios/">Scenarios</a>
+<a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</details>
+<details class="dgroup dfold"><summary><span>6G extensions</span><i>6</i></summary>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+</details>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>15</i></summary>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/">Scene files and viewer</a>
+<a href="../radar/">Radar targets</a>
+<a href="../images-and-fast-maps/">Images and fast maps</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</details>
+<details class="dgroup dfold" open><summary><span>AI, tools and performance</span><i>8</i></summary>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../csi-compression-prediction/" aria-current="page">CSI compression</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>AI, tools and performance</p>
+<h1>CSI compression and prediction</h1> <span class="added">Added in v2.22</span>
+<p><code>propagon.ai.csi</code> adds the two CSI use cases that 3GPP studied in TR 38.843, with the study's benchmarks, small trained models and the company results to compare with. Everything uses the CSI datasets of <a href="../ai-datasets/">v2.1</a>, built with the TR 38.843 Table 6.2.1-1 assumptions (urban macro, 2 GHz, 32 ports, 4 UE antennas, 14 subbands). The score is the SGCS of the layer-1 eigenvector (1 is perfect), averaged over subbands and users.</p>
+<pre><code>from propagon import ai
+from propagon.ai import csi
+
+w = csi.layer1(ai.csi_dataset(500))                 # eigenvectors, 14 subbands x 32 ports
+w_hat, bits = csi.etype2(w, param_combination=1)    # Rel-16 enhanced Type II, 65 bits
+m = csi.csi_models()                                # AI compressors X, Y, Z and the predictor
+w_ai = m["X"](w)                                    # 80-bit two-sided model
+csi.evaluate_compression(w)                         # SGCS against payload
+
+past, fut = csi.prediction_windows(ai.csi_dataset(50, purpose="prediction", speed_kmh=30))
+csi.evaluate_prediction(past, fut, speed_kmh=30)    # last report, Wiener, AI
+csi.compare_38843()                                 # the company results of TR 38.843</code></pre>
+      <h2>Compression</h2>
+      <ul>
+        <li><strong>Benchmark.</strong> <code>etype2</code> is the Rel-16 enhanced Type II codebook of TS 38.214 Sec. 5.2.2.2.5 (rank 1): the eight parameter combinations of Table 5.2.2.2.5-1, the amplitude tables 5.2.2.2.5-2 and -3, 16-PSK phases, and the payload counted from the index ranges of that clause. How a UE chooses beams and coefficients is left open by 3GPP; Propagon keeps the strongest.</li>
+        <li><strong>AI model.</strong> Like several company proposals, the phone first finds the codebook's 4 beams and 7 delay bases (26 bits). A small encoder network then turns the 56 coefficients into 27, 52 or 104 values of 2 bits each (80, 130 or 234 bits in total), and the decoder in the base station turns them back. Trained on 56,000 users.</li>
+      </ul>
+      <h2>Prediction</h2>
+      <ul>
+        <li><strong>Benchmarks.</strong> The nearest historical CSI (the last report) and a Wiener filter, a 4-tap linear predictor fitted at each speed.</li>
+        <li><strong>AI model.</strong> <code>CSIPredictor</code> works in the beam-delay domain, where each tap holds few paths. One small network, shared by all taps, predicts each tap 5 ms ahead from its last four values. It was trained on 10, 30 and 60 km/h together.</li>
+      </ul>
+      <h2>Results against the companies of TR 38.843</h2>
+      <p>On users not used in training. The company figures are the medians of the TR 38.843 V19.0.0 evaluation workbooks (CSI Table 1 rank-1 sheets, 24 entries; Table 6, 36 entries).</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th></th><th>Propagon</th><th>Companies (median)</th></tr></thead>
+        <tbody>
+          <tr><td>Codebook, up to 80 bits</td><td>0.760 (65 bits)</td><td>0.705</td></tr>
+          <tr><td>AI gain over the codebook, up to 80 bits</td><td>+0.051 (80 bits)</td><td>+0.062</td></tr>
+          <tr><td>AI gain, 100 to 140 bits</td><td>+0.023 (130 bits)</td><td>+0.037</td></tr>
+          <tr><td>AI gain, 230 bits and more</td><td>-0.011 (234 bits)</td><td>+0.047</td></tr>
+          <tr><td>Last report, 30 km/h</td><td>0.757</td><td>0.759</td></tr>
+          <tr><td>Wiener filter, 30 km/h</td><td>0.879</td><td>0.944</td></tr>
+          <tr><td>AI gain over the last report, 30 km/h</td><td>+0.170</td><td>+0.172</td></tr>
+          <tr><td>AI gain over the last report, 60 km/h</td><td>+0.068</td><td>+0.098</td></tr>
+        </tbody></table></div>
+      <h2>Limits</h2>
+      <ul>
+        <li>The AI compressors are small dense networks (about 0.2 million weights each, so they run in the browser). Many company models are transformers with millions of weights, and Propagon's do not beat the codebook at the highest payload.</li>
+        <li>Rank 1 only, and no system-level (user throughput) results yet. The bundled models are for this one configuration. <code>train_compressor</code> and <code>train_predictor</code> train new ones on your data, and <code>tools/train_csi.py</code> in the simulator repository rebuilds the bundled ones in about 15 minutes.</li>
+        <li>AI beam prediction (TR 38.843 BM-Case 1 and 2) is in Propagon System 2.1.</li>
+      </ul>
+      <p>See the <a href="../../demos/#csiai">CSI compression and prediction demo</a> and example 46.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/csi-compression-prediction.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../neural-radio-maps/"><span>Previous</span>Neural radio maps</a><a class="next" href="../cli/"><span>Next</span>Setup files and ns-3</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

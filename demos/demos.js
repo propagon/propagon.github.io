@@ -330,6 +330,38 @@ runner('nm-run', async () => {
     { name: 'network, LOS', x: sub(S.d, L), y: sub(S.nn, L), scatter: true, color: '#9fc5ff' }] });
 });
 
+runner('cs-run', async () => {
+  const task = $('cs-task').value;
+  const r = await pgCall('csi_ai', { task, n_ue: num('cs-n'), speed_kmh: Number($('cs-sp').value), seed: num('cs-seed') });
+  const f3 = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+  if (task === 'compression') {
+    const k = r.ai.map(a => [a.sgcs.toFixed(3), 'AI, ' + a.bits + ' bits (codebook ' + a.etype2_same_payload.toFixed(3) + ')']);
+    kpi('cs-kpi', k.concat([[r.n, 'users'], [(r.ms / 1000).toFixed(1) + ' s', 'run time'], ['v' + r.version, 'Propagon']]));
+    $('cs-t1').textContent = 'SGCS against payload: codebook, AI models and the companies of TR 38.843';
+    $('cs-t2').textContent = 'SGCS of each user (CDF), AI model against the codebook at the same payload';
+    const ser = [{ name: 'enhanced Type II codebook', x: r.etype2.map(e => e.bits), y: r.etype2.map(e => e.sgcs), markers: true },
+      { name: 'AI models', x: r.ai.map(a => a.bits), y: r.ai.map(a => a.sgcs), markers: true, color: '#e76624' }];
+    const mid = { X: 60, Y: 120, Z: 240 };
+    ['X', 'Y', 'Z'].forEach(kk => { const c = r.companies[kk]; if (c.bench) ser.push({ name: 'companies ' + kk, x: [mid[kk], mid[kk]], y: [c.bench.p10, c.bench.p90], color: '#888888' }); });
+    lineChart($('cs-c1'), { xLabel: 'Payload (bits)', yLabel: 'Mean SGCS', series: ser });
+    const cs = [];
+    ['X', 'Z'].forEach((kk, i) => { const c = r.cdf[kk]; cs.push({ name: 'AI ' + c.ai_bits + ' bits', x: c.ai, y: r.q, color: i ? '#5fd3a5' : '#e76624' }, { name: 'codebook ' + c.et_bits + ' bits', x: c.et, y: r.q, dash: true, color: i ? '#5fd3a5' : '#e76624' }); });
+    lineChart($('cs-c2'), { xLabel: 'SGCS', yLabel: 'CDF', yRange: [0, 1], series: cs });
+  } else {
+    const c = r.companies || {};
+    kpi('cs-kpi', [[r.r.nearest.sgcs.toFixed(3), 'nearest historical CSI'], [r.r.wiener.sgcs.toFixed(3), 'Wiener filter'], [r.r.ai.sgcs.toFixed(3), 'AI predictor'], [f3(r.r.ai.sgcs - r.r.nearest.sgcs), 'AI gain over the last report'],
+      [c.companies_gain ? f3(c.companies_gain.median) : 'n/a', 'companies, median gain'], [r.r.ai.nmse_db.toFixed(1) + ' dB', 'AI channel NMSE'], [(r.ms / 1000).toFixed(1) + ' s', 'run time'], ['v' + r.version, 'Propagon']]);
+    $('cs-t1').textContent = 'SGCS 5 ms ahead: Propagon and the companies of TR 38.843 at ' + r.speed + ' km/h';
+    $('cs-t2').textContent = 'One channel coefficient over time (real part): true, last report, Wiener, AI';
+    const ser = [{ name: 'Propagon', x: [1, 2, 3], y: [r.r.nearest.sgcs, r.r.wiener.sgcs, r.r.ai.sgcs], scatter: true, color: '#e76624' }];
+    if (c.companies_benchmark1) ser.push({ name: 'companies', x: [1.1, 1.1], y: [c.companies_benchmark1.p10, c.companies_benchmark1.p90], color: '#888888' });
+    if (c.companies_benchmark2) ser.push({ name: 'companies ', x: [2.1, 2.1], y: [c.companies_benchmark2.p10, c.companies_benchmark2.p90], color: '#888888' });
+    lineChart($('cs-c1'), { xLabel: '1 = last report, 2 = Wiener, 3 = AI', yLabel: 'Mean SGCS', series: ser });
+    const T = r.trace;
+    lineChart($('cs-c2'), { xLabel: 'Time (ms)', yLabel: 'Re h / max |h|', series: [{ name: 'true', x: T.t, y: T.true_re }, { name: 'last report', x: T.t, y: T.nearest_re, dash: true, color: '#888888' }, { name: 'Wiener', x: T.t, y: T.wiener_re, dash: true, color: '#5fd3a5' }, { name: 'AI', x: T.t, y: T.ai_re, color: '#e76624' }] });
+  }
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);

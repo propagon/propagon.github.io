@@ -15,6 +15,10 @@ bundled models of TR 38.901 network and link statistics. See
 Module 4 (v2.20): neural radio maps, a convolutional network that predicts the
 path gain on a ground grid from a building map in a fraction of a second,
 trained on the ray tracer. See :mod:`propagon.ai.radiomap`.
+
+Module 5 (v2.22): CSI compression and CSI prediction (TR 38.843), with the
+enhanced Type II codebook, nearest-CSI and Wiener benchmarks and bundled
+models. See :mod:`propagon.ai.csi`.
 """
 from .datasets import (  # noqa: F401
     Dataset,
@@ -56,4 +60,11 @@ from .radiomap import (  # noqa: F401
     radio_map_training_data,
     random_city,
     train_network,
+)
+from . import csi  # noqa: F401
+from .csi import (  # noqa: F401
+    CSICompressor,
+    CSIPredictor,
+    csi_models,
+    etype2,
 )
