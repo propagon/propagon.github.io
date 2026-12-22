@@ -97,6 +97,8 @@ TUTORIALS = [
     ("v2-21", "core", "2.21", "Compare every channel model on one link", ["examples/47_every_channel_model.py"], "other-models", "demos/#allmodels"),
     ("v2-22", "core", "2.22", "Benchmarks for AI channel models", ["examples/48_benchmarks.py"], "benchmarks", "demos/#benchmark"),
     ("v2-23", "core", "2.23", "Learned calibration", ["examples/46_learned_calibration.py"], "learned-calibration", "demos/#learncal"),
+    ("v3-2", "core", "3.2", "Results from other ray tracers", ["examples/60_interop.py"], "ray-tracer-files", "demos/#interop"),
+    ("v3-3", "core", "3.3", "Channels in other link simulators", ["examples/61_link_tools.py"], "link-tools", "demos/#bridges"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),
@@ -463,7 +465,7 @@ def page(t, src, xref, results, docs_titles):
             ver = results[path]["propagon"]
     rel_html, heading = changelog(src, line, release)
     setup = ['<div class="callout"><b>Before you start</b>']
-    need = "propagon[torch]" if torch_needed else "propagon"
+    need = "propagon[torch]" if torch_needed else "propagon[interop]" if line == "core" and release in ("3.2", "3.3") else "propagon"
     setup.append(f"<pre><code class=\"language-shell\">pip install -U {need}</code></pre>")
     bits = []
     if total:
@@ -529,7 +531,7 @@ def notebook(t, src, steps_by_script):
        f"[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)]({COLAB}tutorials/{tid}.ipynb)\n\n"
        f"The tutorial with the expected output of every step: https://propagon.github.io/docs/tutorials/{tid}/")
     torch_needed = any("import torch" in (src / p).read_text() for p in scripts)
-    code("%pip install -q -U " + ("propagon[torch]" if torch_needed else "propagon"))
+    code("%pip install -q -U " + ("propagon[torch]" if torch_needed else "propagon[interop]" if tid in ("v3-2", "v3-3") else "propagon"))
     for path in scripts:
         doc, steps = steps_by_script[path]
         if doc:

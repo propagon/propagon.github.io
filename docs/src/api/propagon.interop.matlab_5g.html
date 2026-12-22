@@ -1,0 +1,56 @@
+<p class="crumb-mod"><code>from propagon.interop import matlab_5g</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_5g.py">propagon/interop/matlab_5g.py</a></p>
+<p>Propagon channels in MATLAB's 5G Toolbox (3.3).</p>
+<p>Two ways, both through one MAT-file (version 7.3) and small MATLAB functions that <a href="{{docs}}api/propagon.interop.matlab_rays/#matlab_tools"><code>matlab_tools</code></a> copies:</p>
+<ul><li><b>The channel itself.</b> <a href="#save_matlab_channel"><code>save_matlab_channel</code></a> writes path gains, path delays and sample times with the shapes the toolbox uses. <code>propagon_apply_channel.m</code> passes a waveform through them and <code>propagon_channel_grid.m</code> gives the channel of every subcarrier and symbol, sized like a perfect channel estimate.</li><li><b>A delay profile.</b> <a href="#cdl_profile"><code>cdl_profile</code></a> and <a href="#tdl_profile"><code>tdl_profile</code></a> turn ray-traced paths, a simulated channel or a TR 38.901 profile into the properties of <code>nrCDLChannel</code> and <code>nrTDLChannel</code> with <code>DelayProfile = 'Custom'</code>. <code>propagon_nr_channel.m</code> creates the object. The toolbox then draws its own random phases, so only the statistics are Propagon's.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#tdl_profile"><code>tdl_profile</code></a></td><td>Properties of nrTDLChannel for a custom profile.</td></tr>
+<tr><td><a href="#cdl_profile"><code>cdl_profile</code></a></td><td>Properties of nrCDLChannel for a custom profile.</td></tr>
+<tr><td><a href="#save_matlab_channel"><code>save_matlab_channel</code></a></td><td>Write a Channel for the 5G Toolbox to a version 7.3 MAT-file.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="tdl_profile" class="api-h"><span class="k">def</span>tdl_profile</h2>
+<div class="api-sig"><b>tdl_profile</b>(
+    source,
+    rx_index: int = 0,
+    fc: float | None = None,
+    max_doppler: float = 0.0,
+    k_factor_db: float = 100.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_5g.py#L83">source</a></p>
+<p>Properties of <code>nrTDLChannel</code> for a custom profile.</p>
+<p><code>source</code>: <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> (receiver <code>rx_index</code>), a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>, or a <a href="{{docs}}api/propagon.cdl/#TDL"><code>propagon.cdl.TDL</code></a> or <a href="{{docs}}api/propagon.cdl/#CDL"><code>CDL</code></a>. Gains are relative to the total power. A line-of-sight path becomes a Rician first tap; <code>k_factor_db</code> is its K-factor when the source has no scattered power at that delay.</p>
+</div>
+<div class="api-obj">
+<h2 id="cdl_profile" class="api-h"><span class="k">def</span>cdl_profile</h2>
+<div class="api-sig"><b>cdl_profile</b>(
+    source,
+    rx_index: int = 0,
+    fc: float | None = None,
+    max_doppler: float = 0.0,
+    k_factor_db: float = 100.0,
+    angle_spreads=None,
+    xpr_db: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_5g.py#L99">source</a></p>
+<p>Properties of <code>nrCDLChannel</code> for a custom profile.</p>
+<p>Every path becomes a cluster with its delay, power and angles (degrees, in the global axes of TR 38.901). <code>angle_spreads</code>: the cluster-wise spreads <code>[C_ASD, C_ASA, C_ZSD, C_ZSA]</code>, zero for traced paths by default and those of the model for a <a href="{{docs}}api/propagon.cdl/#CDL"><code>CDL</code></a>. <code>xpr_db</code>: from the field matrices of traced paths (power-weighted, at most 60 dB) if not given. <code>fc</code> is needed for sources without a carrier. See also <a href="#tdl_profile"><code>tdl_profile</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_matlab_channel" class="api-h"><span class="k">def</span>save_matlab_channel</h2>
+<div class="api-sig"><b>save_matlab_channel</b>(
+    filename,
+    channel,
+    cdl: dict | None = None,
+    tdl: dict | None = None,
+    excess_delay: bool = True
+) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_5g.py#L131">source</a></p>
+<p>Write a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> for the 5G Toolbox to a version 7.3 MAT-file.</p>
+<p>Variables: <code>pathGains</code> (snapshots by paths by transmit by receive antennas, as <code>nrCDLChannel</code> returns them), <code>pathDelays</code> (snapshots by paths, s), <code>sampleTimes</code> (s), <code>carrierFrequency</code>, <code>pathLoss</code> (dB, first snapshot), positions, and the structs <code>cdl</code> and <code>tdl</code> from <a href="#cdl_profile"><code>cdl_profile</code></a> and <a href="#tdl_profile"><code>tdl_profile</code></a> if given (<code>cdl</code> or <code>tdl</code> alone also works with <code>channel=None</code>).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="FORMAT"><td><code>FORMAT</code></td><td><code>'propagon-matlab-channel-1'</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (6e9223e) by <code>tools/build_api.py</code>.</p>

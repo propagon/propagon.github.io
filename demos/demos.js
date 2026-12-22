@@ -593,6 +593,31 @@ runner('mv-run', async () => {
   lineChart($('mv-c4'), { xLabel: 'Doppler (Hz)', yLabel: 'Power (dB)', yRange: [top - 70, top + 3], series: [{ name: 'paths', x: r.spec_f, y: r.spec_db, stems: true }] });
 });
 
+runner('br-run', async () => {
+  const r = await pgCall('link_tools', { source: $('br-s').value, tool: $('br-t').value, user: Number($('br-u').value), columns: Number($('br-n').value) });
+  kpi('br-kpi', [[r.paths, 'paths'], [r.clusters, 'clusters in the CDL profile'], [r.los ? 'yes' : 'no', 'line of sight'],
+    [r.error < 1e-12 ? '< 1e-12' : r.error.toExponential(1), 'relative error of the response'], ['v' + r.version, 'Propagon']]);
+  lineChart($('br-c1'), { xLabel: 'Delay after the first path (ns)', yLabel: 'Path gain (dB)', series: [{ name: 'paths', x: r.delay, y: r.power, scatter: true, color: '#fbb315' }] });
+  lineChart($('br-c2'), { xLabel: 'Frequency offset (MHz)', yLabel: '|H| (dB)', series: [{ name: 'from the arrays', x: r.f, y: r.h, color: '#338ced' },
+    { name: 'Propagon', x: r.f, y: r.ref, color: '#fbb315', dash: true }] });
+  $('br-c3').textContent = r.shapes.map(s => s[0] + '\n  [' + s[1].join(', ') + ']\n  ' + s[2]).join('\n\n');
+  const cell = v => String(v).padStart(9);
+  $('br-c4').textContent = ['cluster', 'delay ns', 'gain dB', 'AoD', 'AoA', 'ZoD', 'ZoA'].map(cell).join('') + '\n' + r.rows.map(q => q.map(cell).join('')).join('\n');
+});
+
+runner('io-run', async () => {
+  const r = await pgCall('interop_check', { tool: $('io-f').value, fc_ghz: Number($('io-g').value), max_depth: Number($('io-d').value), change: $('io-x').value });
+  kpi('io-kpi', [[r.kept + ' of ' + r.total, 'paths kept by the file'], [r.matched + ' of ' + r.total, 'found again by tracing'], [r.only_new, 'new paths not in the file'],
+    [r.max_db === null || Number.isNaN(r.max_db) ? 'none' : r.max_db < 0.001 ? '< 0.001 dB' : r.max_db.toFixed(1) + ' dB', 'largest path gain difference'],
+    [r.ms_io + ' ms', 'write + read'], [r.ms + ' ms', 'trace again'], ['v' + r.version, 'Propagon']]);
+  lineChart($('io-c1'), { xLabel: 'Delay (µs)', yLabel: 'Path gain (dB)', series: [{ name: 'from the file', x: r.imported.x, y: r.imported.y, scatter: true, color: '#fbb315' },
+    { name: 'traced again', x: r.traced.x, y: r.traced.y, scatter: true, color: '#338ced' }] });
+  lineChart($('io-c2'), { xLabel: 'User', yLabel: 'Total gain (dB)', series: [{ name: 'from the file', x: r.users, y: r.total_file, markers: true, color: '#fbb315' },
+    { name: 'traced again', x: r.users, y: r.total_new, markers: true, color: '#338ced' }] });
+  $('io-t').textContent = 'What is in ' + r.shown + ' (written: ' + r.files.map(f => f.name + ' ' + f.kb + ' kB').join(', ') + ')';
+  $('io-c3').textContent = r.text;
+});
+
 let svView = null;
 runner('sv-run', async () => {
   const fmt = $('sv-f').value;

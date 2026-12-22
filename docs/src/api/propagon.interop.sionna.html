@@ -1,0 +1,57 @@
+<p class="crumb-mod"><code>from propagon.interop import sionna</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna.py">propagon/interop/sionna.py</a></p>
+<p>Sionna RT: computed paths in and out (3.2).</p>
+<p>Scenes go through <a href="{{docs}}api/propagon.sceneio/#load_scene"><code>propagon.load_scene</code></a> and <a href="{{docs}}api/propagon.sceneio/#save_scene"><code>propagon.save_scene</code></a> (Mitsuba XML, 2.9). This module adds the paths.</p>
+<p>In the Python environment that runs Sionna RT:</p>
+<pre><code class="language-python">tx_array = PlanarArray(num_rows=1, num_cols=1, pattern="iso", polarization="VH")   # same for rx
+paths = PathSolver()(scene, max_depth=3)
+propagon.interop.save_sionna(paths, "paths.npz")</code></pre>
+<p>Then anywhere (Sionna is not needed):</p>
+<pre><code class="language-python">sc = propagon.interop.load_sionna("paths.npz", scene="scene.xml")
+sc.paths("tx", "rx", sc.carriers[0])     # propagon.Paths</code></pre>
+<p><a href="#load_sionna"><code>load_sionna</code></a> also takes the live <code>Paths</code> object. With one isotropic antenna of two polarizations (<code>"VH"</code> or <code>"cross"</code>) at both ends the full 2x2 field matrix of every path is recovered; with <code>"V"</code> only its vertical entry is known (see <a href="{{docs}}api/propagon.interop.base/#single_polarization"><code>single_polarization</code></a>). Devices must have zero roll and pitch, so that their polarization axes are the global ones.</p>
+<p><a href="#to_sionna"><code>to_sionna</code></a> returns stored paths as arrays with the names, shapes, units and interaction codes of Sionna's own <code>Paths</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#sionna_arrays"><code>sionna_arrays</code></a></td><td>NumPy arrays of a Sionna RT Paths object, as save_sionna writes them: a (rx, rx pol, tx, tx pol, path), all others (rx, tx, path) or (depth, rx, tx, path[, 3]).</td></tr>
+<tr><td><a href="#save_sionna"><code>save_sionna</code></a></td><td>Write a Sionna RT Paths object to a .npz file that load_sionna reads without Sionna.</td></tr>
+<tr><td><a href="#load_sionna"><code>load_sionna</code></a></td><td>Paths computed by Sionna RT as a scenario.</td></tr>
+<tr><td><a href="#to_sionna"><code>to_sionna</code></a></td><td>Paths as arrays laid out like the attributes of Sionna RT's Paths for one isotropic antenna with polarization "VH" at both ends and synthetic_array=True.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="sionna_arrays" class="api-h"><span class="k">def</span>sionna_arrays</h2>
+<div class="api-sig"><b>sionna_arrays</b>(paths) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna.py#L68">source</a></p>
+<p>NumPy arrays of a Sionna RT <code>Paths</code> object, as <a href="#save_sionna"><code>save_sionna</code></a> writes them: <code>a (rx, rx pol, tx, tx pol, path)</code>, all others <code>(rx, tx, path)</code> or <code>(depth, rx, tx, path[, 3])</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_sionna" class="api-h"><span class="k">def</span>save_sionna</h2>
+<div class="api-sig"><b>save_sionna</b>(paths, filename) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna.py#L87">source</a></p>
+<p>Write a Sionna RT <code>Paths</code> object to a <code>.npz</code> file that <a href="#load_sionna"><code>load_sionna</code></a> reads without Sionna.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_sionna" class="api-h"><span class="k">def</span>load_sionna</h2>
+<div class="api-sig"><b>load_sionna</b>(
+    source,
+    scene=None,
+    name: str = 'sionna',
+    tx_set: str = 'tx',
+    rx_set: str = 'rx'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna.py#L97">source</a></p>
+<p>Paths computed by Sionna RT as a scenario.</p>
+<p><code>source</code>: a file from <a href="#save_sionna"><code>save_sionna</code></a>, the arrays of <a href="#sionna_arrays"><code>sionna_arrays</code></a> or <a href="#to_sionna"><code>to_sionna</code></a>, or a live Sionna <code>Paths</code> object. <code>scene</code>: the scene the paths belong to (a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> or a Mitsuba XML file), stored with them and needed to trace again.</p>
+</div>
+<div class="api-obj">
+<h2 id="to_sionna" class="api-h"><span class="k">def</span>to_sionna</h2>
+<div class="api-sig"><b>to_sionna</b>(
+    source,
+    tx_set: str | None = None,
+    rx_set: str | None = None,
+    fc: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna.py#L148">source</a></p>
+<p>Paths as arrays laid out like the attributes of Sionna RT's <code>Paths</code> for one isotropic antenna with polarization <code>"VH"</code> at both ends and <code>synthetic_array=True</code>.</p>
+<p><code>source</code>: a scenario, a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> or a list of them (one per transmitter). Returns <code>a (num_rx, 2, num_tx, 2, num_paths)</code> without the carrier phase, <code>tau</code> (-1 where there is no path), <code>theta_t</code>, <code>phi_t</code>, <code>theta_r</code>, <code>phi_r</code>, <code>doppler</code>, <code>valid</code> <code>(num_rx, num_tx, num_paths)</code>, <code>interactions (depth, num_rx, num_tx, num_paths)</code> with Sionna's codes and <code>vertices</code>. Walls a path passes through are not listed among the interactions, because Propagon keeps only their number.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (6e9223e) by <code>tools/build_api.py</code>.</p>
