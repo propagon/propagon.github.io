@@ -15,7 +15,7 @@ async function ask(url, query, seconds) {
 }
 
 /** The map text, or an Error whose message can be shown; `tried` lists what each server said. */
-export async function download(query, seconds = 40) {
+export async function download(query, seconds = 25) {
   const tried = [];
   for (const url of SERVERS) {
     const a = await ask(url, query, seconds);
