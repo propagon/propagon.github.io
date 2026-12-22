@@ -302,6 +302,22 @@ class Layout:
                     print(f"{len(out)}/{self.n_links} {ch.name}")
         return out
 
+    def builders(self, split_tx: bool = False, segment_length: float | None = 20.0,
+                 overlap: float = 0.5, transition: str = "crossfade", **sim_kw) -> list:
+        """Editable :class:`~propagon.builders.Builder` objects for all paired links, one per
+        scenario (and per transmitter with ``split_tx``). Links of one builder share
+        their random fields. Other keyword arguments go to :class:`~propagon.Simulation`."""
+        from .builders import Builder
+        groups = {}
+        for i in range(len(self.rx)):
+            for j in range(len(self.tx)):
+                if self.pairing[i, j]:
+                    sc = self.link_scenario(i, j)
+                    key = (sc if isinstance(sc, str) else id(sc), j if split_tx else 0)
+                    groups.setdefault(key, (sc, []))[1].append((j, i))
+        return [Builder(self._sim(sc, sim_kw), self.tx, self.rx, pairs, segment_length, overlap,
+                        transition) for sc, pairs in groups.values()]
+
     # ----------------------------------------------------------- KML I/O
     def to_kml(self, path, antennas: bool = False):
         """Write the layout as KML (placemarks for transmitters, receiver

@@ -6,7 +6,7 @@ from .antenna import AntennaArray, array_gain_db  # noqa: F401
 from .geometry import SPEED_OF_LIGHT, wavelength  # noqa: F401
 from .layout import Receiver, Track, Transmitter, hex_sites  # noqa: F401
 from .scenarios import SCENARIOS, get_scenario  # noqa: F401
-from .simulation import Channel, ExtrapolationWarning, Simulation  # noqa: F401
+from .simulation import Channel, ExtrapolationWarning, Simulation, merge_segments  # noqa: F401
 from .ris import RIS  # noqa: F401
 from .xlmimo import StochasticSNS, Visibility, grip_attenuation_db, rayleigh_distance  # noqa: F401
 from .absorption import gaseous_loss_db, specific_attenuation, zenith_attenuation_db  # noqa: F401
@@ -22,6 +22,7 @@ from .params import ScenarioParameters, read_conf  # noqa: F401
 from .scenarios.generic import GenericScenario  # noqa: F401
 from . import builder, consistency, drifting, sos  # noqa: F401
 from .builder import add_paths, channel_lsps, lsp_map, scatterer_channel  # noqa: F401
+from .builders import Builder  # noqa: F401
 from .sos import SoS, DualSoS  # noqa: F401
 from . import arrayant  # noqa: F401
 from .arrayant import PatternArray, read_qdant, write_qdant  # noqa: F401
@@ -70,4 +71,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.16.0"
+__version__ = "2.17.0"

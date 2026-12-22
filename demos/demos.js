@@ -491,6 +491,30 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+runner('bu-run', async () => {
+  const on = $('bu-e').value === '1', ex = num('bu-x'), ey = num('bu-y');
+  const r = await pgCall('builder_studio', { ds_ns: num('bu-ds'), echo: on, echo_x: ex, echo_y: ey, echo_db: num('bu-p'), seed: num('bu-s') });
+  kpi('bu-kpi', [[r.state, 'state of the link'], [r.drawn + ' ns', 'delay spread drawn first'], [r.ds + ' ns', on ? 'with your value and the cluster' : 'with your value'], [r.loss + ' dB', 'loss'],
+    [r.n, 'clusters of the scenario'], ...(on ? [[r.echo_ns + ' ns', 'delay of the added cluster']] : []), ['v' + r.version, 'Propagon']]);
+  const pad = a => { const lo = Math.min(...a), hi = Math.max(...a), d = 0.08 * (hi - lo) + 5; return [lo - d, hi + d]; };
+  const map = [{ name: 'scatterers', x: r.sx, y: r.sy, scatter: true, color: '#338ced' }, { name: 'transmitter', x: [0], y: [0], scatter: true, color: '#e76624' },
+    { name: 'receiver', x: [100], y: [0], scatter: true, color: '#13a688' }];
+  if (on) map.push({ name: 'added cluster', x: [ex], y: [ey], scatter: true, color: '#fbb315' });
+  lineChart($('bu-c1'), { xLabel: 'East (m)', yLabel: 'North (m)', unit: 'm', directLabels: false, xRange: pad(map.flatMap(m => m.x)), yRange: pad(map.flatMap(m => m.y)), series: map });
+  const pick = k => r.kind.map((v, i) => v === k ? i : -1).filter(i => i >= 0);
+  lineChart($('bu-c2'), { xLabel: 'Excess delay (ns)', yLabel: 'Path power (dB)', unit: 'dB', directLabels: false, xRange: [0, Math.max(...r.delay) * 1.05 + 1], yRange: pad(r.power),
+    series: [['scattered paths', 0, '#338ced'], ['direct path', 1, '#13a688'], ['added cluster', 2, '#fbb315']].filter(s => pick(s[1]).length)
+      .map(([name, k, color]) => ({ name, color, scatter: true, x: pick(k).map(i => r.delay[i]), y: pick(k).map(i => r.power[i]) })) });
+});
+
+runner('bt-run', async () => {
+  const r = await pgCall('long_drive_paths', { transition: $('bt-t').value, seed: num('bt-s') });
+  kpi('bt-kpi', [[r.paths.length, 'paths in all'], [Math.min(...r.alive) + ' to ' + Math.max(...r.alive), 'paths within 25 dB at a time'], [r.corr.both[1].toFixed(2), 'correlation 1 m apart, both ends consistent'], ['v' + r.version, 'Propagon']]);
+  heatmap($('bt-c1'), { z: r.paths, x: r.s.filter((_, i) => i % 2 === 0), y: r.paths.map((_, i) => i + 1), xLabel: 'Distance driven (m)', yLabel: 'Path, in order of appearance', unit: 'dB', nullLabel: 'more than 30 dB down', height: 380 });
+  lineChart($('bt-c2'), { xLabel: 'Distance between the transmitters (m)', yLabel: 'Correlation', unit: '', yRange: [-0.2, 1], directLabels: false,
+    series: [{ name: 'consistent at both ends', x: r.step, y: r.corr.both }, { name: 'separate fields per transmitter', x: r.step, y: r.corr.rx, dash: true, color: '#e76624' }] });
+});
+
 runner('fm-run', async () => {
   const state = $('fm-s').value;
   const r = await pgCall('scenario_families', { group: $('fm-g').value, fc_ghz: num('fm-f'), state });

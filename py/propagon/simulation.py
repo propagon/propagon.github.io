@@ -32,6 +32,10 @@ NEAR_FIELD_TABLE = {"UMa": (2, 1.93, 1.33), "UMi": (2, 1.53, 1.42),
                     "InH": (4, 1.25, 1.27), "InF": (4, 1.38, 1.26)}
 
 
+# position of (SF, K, DS, ASD, ASA, ZSD, ZSA) in the order of params.LSPS
+_XPR_ORDER = [2, 1, 0, 3, 4, 5, 6]
+
+
 def _nf_key(name):
     for k in NEAR_FIELD_TABLE:
         if name.startswith(k):
@@ -87,6 +91,7 @@ class Channel:
     segments: list = field(default_factory=list)
     version: str = ""
     name: str = ""
+    element_delays: np.ndarray | None = None    # (T, n_rx, n_tx, P) or None
 
     def __post_init__(self):
         if not self.version:
@@ -119,13 +124,21 @@ class Channel:
         """
         sel = slice(None) if snapshots is None else snapshots
         c = self.coeff[sel]
-        tau = self.delays[sel]
-        if excess_delay:
-            tau = tau - tau.min(axis=-1, keepdims=True)
         if carriers is not None:
             f = np.asarray(carriers, float) * bandwidth
         else:
             f = _backend.subcarrier_frequencies(bandwidth, n_subcarriers)
+        if self.element_delays is not None:    # every antenna pair has its own delays
+            tau = self.element_delays[sel]
+            if excess_delay:
+                tau = tau - tau.min(axis=(1, 2, 3), keepdims=True)
+            T, U, S, Np = c.shape
+            h = _backend.frequency_response(c.reshape(-1, 1, 1, Np), tau.reshape(-1, Np), f,
+                                            as_numpy=as_numpy).reshape(T, U, S, len(f))
+            return h.permute(0, 3, 1, 2) if hasattr(h, "permute") else h.transpose(0, 3, 1, 2)
+        tau = self.delays[sel]
+        if excess_delay:
+            tau = tau - tau.min(axis=-1, keepdims=True)
         return _backend.frequency_response(c, tau, f, as_numpy=as_numpy)
 
     def path_powers(self, snapshot: int = 0):
@@ -147,6 +160,14 @@ class Channel:
     def impulse_response(self, sample_rate: float, n_taps: int, snapshot: int = 0,
                          as_numpy: bool = True):
         """Band-limited (sinc) tapped delay line ``(n_rx, n_tx, n_taps)``."""
+        if self.element_delays is not None:
+            c, tau = self.coeff[snapshot], self.element_delays[snapshot]
+            U, S, Np = c.shape
+            # an extra zero-power path at the common first arrival keeps one time reference
+            t = np.concatenate([tau.reshape(-1, Np), np.full((U * S, 1), tau.min())], axis=1)
+            c = np.concatenate([c.reshape(-1, Np), np.zeros((U * S, 1))], axis=1)
+            return _backend.impulse_response(c[:, None, None], t, sample_rate, n_taps,
+                                             as_numpy=as_numpy).reshape(U, S, n_taps)
         h = _backend.impulse_response(self.coeff[snapshot:snapshot + 1],
                                       self.delays[snapshot:snapshot + 1], sample_rate, n_taps,
                                       as_numpy=as_numpy)
@@ -154,7 +175,7 @@ class Channel:
 
     def save(self, path: str):
         """Save to a compressed ``.npz`` file (read back with :meth:`load`)."""
-        extra = {}
+        extra = {} if self.element_delays is None else {"element_delays": self.element_delays}
         for k, v in self.path_info.items():
             if isinstance(v, np.ndarray) and v.dtype != object:
                 extra["pi_" + k] = v
@@ -180,7 +201,8 @@ class Channel:
                    loss_db=np.atleast_1d(z["loss_db"])[sel] if np.ndim(z["loss_db"]) else z["loss_db"],
                    lsp={}, path_info=info,
                    version=str(z["version"]) if "version" in z.files else "",
-                   name=str(z["name"]) if "name" in z.files else "")
+                   name=str(z["name"]) if "name" in z.files else "",
+                   element_delays=z["element_delays"][sel] if "element_delays" in z.files else None)
 
     def copy(self) -> "Channel":
         import copy as _c
@@ -194,6 +216,10 @@ class Channel:
             new.coeff = new.coeff[:, rx]
         if tx is not None:
             new.coeff = new.coeff[:, :, tx]
+        if self.element_delays is not None:
+            e = self.element_delays[t]
+            e = e if rx is None else e[:, rx]
+            new.element_delays = e if tx is None else e[:, :, tx]
         if snap is not None:
             new.delays = self.delays[t]
             new.times = self.times[t]
@@ -221,6 +247,8 @@ class Channel:
         swapped (valid for a static transmitter)."""
         new = self.copy()
         new.coeff = np.swapaxes(self.coeff, 1, 2)
+        if self.element_delays is not None:
+            new.element_delays = np.swapaxes(self.element_delays, 1, 2)
         tx = np.asarray(self.tx_position, float)
         new.tx_position = self.rx_positions[0].copy() if tx.ndim == 1 else self.rx_positions.copy()
         new.rx_positions = np.broadcast_to(tx, self.rx_positions.shape).copy()
@@ -270,6 +298,8 @@ class Channel:
         new = self.copy()
         new.coeff = lin(amp) * np.exp(1j * ph_i)
         new.delays = lin(self.delays[keep])
+        if self.element_delays is not None:
+            new.element_delays = lin(self.element_delays[keep])
         new.rx_positions = lin(self.rx_positions[keep])
         new.times = np.interp(dst, src, self.times[keep]) if t_out is None else t_out
         if np.ndim(self.loss_db):
@@ -284,13 +314,15 @@ class Channel:
         split over the two neighbouring taps with amplitude weights (1 - f)
         and f, f its fractional delay. ``merge`` adds paths that land on the
         same tap; ``max_taps`` keeps the strongest taps. Delays become shared
-        by all snapshots (the union of the taps used)."""
+        by all snapshots (the union of the taps used). Delays per antenna pair
+        (``element_delays``) are replaced by the path delays."""
         dt = 1.0 / sample_rate
         k = np.floor(self.delays / dt + 1e-9).astype(int)          # (T, P)
         f = self.delays / dt - k
         taps = np.unique(np.concatenate([k.ravel(), (k + 1).ravel()]))
         if not merge:
             new = self.copy()
+            new.element_delays = None
             new.coeff = np.concatenate([self.coeff * (1 - f)[:, None, None, :],
                                         self.coeff * f[:, None, None, :]], -1)
             new.delays = np.concatenate([k, k + 1], -1) * dt
@@ -310,6 +342,7 @@ class Channel:
             strongest = np.sort(np.argsort((np.abs(out) ** 2).sum((0, 1, 2)))[::-1][:max_taps])
             out, taps = out[..., strongest], taps[strongest]
         new = self.copy()
+        new.element_delays = None
         new.coeff = out
         new.delays = np.broadcast_to(taps * dt, (T, taps.size)).copy()
         new.path_info = {}
@@ -334,6 +367,10 @@ def combine_channels(channels, axis: str = "tx") -> Channel:
     shape = (T, sum(sizes), other, P) if ax == 1 else (T, other, sum(sizes), P)
     coeff = np.zeros(shape, complex)
     delays = np.zeros((T, P))
+    elem = None
+    if any(c.element_delays is not None for c in chs):
+        elem = np.broadcast_to(np.concatenate([c.delays for c in chs], -1)[:, None, None],
+                               shape).copy()
     a0, p0 = 0, 0
     for c, n in zip(chs, sizes):
         sl = slice(p0, p0 + c.n_paths)
@@ -342,9 +379,14 @@ def combine_channels(channels, axis: str = "tx") -> Channel:
         else:
             coeff[:, :, a0:a0 + n, sl] = c.coeff
         delays[:, sl] = c.delays
+        if c.element_delays is not None:
+            block = (slice(None), slice(a0, a0 + n)) if ax == 1 else \
+                (slice(None), slice(None), slice(a0, a0 + n))
+            elem[(*block, slice(None), sl) if ax == 1 else (*block, sl)] = c.element_delays
         a0, p0 = a0 + n, p0 + c.n_paths
     new = chs[0].copy()
     new.coeff, new.delays, new.path_info, new.clusters = coeff, delays, {}, None
+    new.element_delays = elem
     return new
 
 
@@ -379,6 +421,28 @@ def _cubic(x, y, xi):
     t = (xi - x[j])[:, None]
     out = y[j] + b[j] * t + c[j] * t ** 2 + d[j] * t ** 3
     return out[:, 0] if one else out
+
+
+@dataclass
+class Scatterers:
+    """Scatterer positions of the rays of one link at its reference position.
+
+    ``last_bounce`` and ``first_bounce`` are ``(R, 3)`` positions (receiver and
+    transmitter side; rays of cluster ``n`` are the rows ``n M`` to ``(n + 1) M``),
+    ``length`` the ``(R,)`` total path lengths [m]. ``length=None`` takes the length
+    of the polyline transmitter - first bounce - last bounce - receiver, as needed after the
+    scatterers were moved."""
+
+    last_bounce: np.ndarray
+    first_bounce: np.ndarray
+    length: np.ndarray | None = None
+
+    def path_length(self, p_rx, p_tx) -> np.ndarray:
+        if self.length is not None:
+            return self.length
+        return (np.linalg.norm(self.last_bounce - p_rx, axis=1)
+                + np.linalg.norm(self.last_bounce - self.first_bounce, axis=1)
+                + np.linalg.norm(self.first_bounce - p_tx, axis=1))
 
 
 # --------------------------------------------------------------------------- #
@@ -439,6 +503,23 @@ class Simulation:
     sample_density: samples per half wavelength used by
         :attr:`samples_per_meter` / :meth:`set_speed` to size tracks
         (1 is the spatial sampling limit; 2 or more allows interpolation).
+    link_consistency: which positions the random fields depend on. ``"rx"``:
+        each transmitter has its own fields over the receiver position, so links to
+        different transmitters are independent. ``"both"``: the LOS state, the
+        large-scale parameters (and with ``ssf_consistency`` the clusters) are reciprocal
+        functions of both positions, so nearby transmitters see similar values and
+        the values stay consistent when either end moves. Default: ``"both"`` for
+        a moving transmitter, ``"rx"`` otherwise (always ``"rx"`` for satellites).
+    k_profile: ``True`` lets the Ricean K-factor of a link with a direct path
+        follow its random field along the track instead of keeping its value
+        at the start of the segment.
+    element_delays: ``True`` also stores a delay for every antenna pair
+        (:attr:`Channel.element_delays`), for arrays that are large compared with
+        the bandwidth's distance resolution (beam squint).
+    spread_matching: ``True`` scales the path delays and angles of every link so
+        that its delay and angular spreads equal the drawn large-scale values (the
+        method of mmMAGIC D2.2 Secs. 4.5.1-4.5.2) instead of the statistical scaling of
+        TR 38.901. ``None`` (default) leaves it to the scenario.
 
     NTN scenarios (TR 38.811, e.g. ``"NTN-Urban"``) take their gaseous
     absorption on the slant path from the scenario (eq. 6.6-8) instead of
@@ -461,7 +542,9 @@ class Simulation:
                  absolute_toa: bool = False, subpath_method: str | None = None,
                  bandwidth: float | None = None, drifting: str = "single",
                  scatterer_min_distance: float | None = None, ground_reflection=None,
-                 polarization: str = "3gpp", anchor_fc: float | None = None):
+                 polarization: str = "3gpp", anchor_fc: float | None = None,
+                 link_consistency: str | None = None, k_profile: bool = False,
+                 element_delays: bool = False, spread_matching: bool | None = None):
         self.scenario: Scenario = get_scenario(scenario, release)
         if autocorrelation not in ("exp", "gauss", "comb") and not callable(autocorrelation):
             raise ValueError("autocorrelation must be 'exp', 'gauss', 'comb' or a callable")
@@ -486,6 +569,14 @@ class Simulation:
         if polarization not in ("3gpp", "geometric"):
             raise ValueError("polarization must be '3gpp' or 'geometric'")
         self.polarization = polarization
+        if link_consistency not in (None, "rx", "both"):
+            raise ValueError("link_consistency must be None, 'rx' or 'both'")
+        if link_consistency == "both" and getattr(self.scenario, "slant_path", False):
+            raise ValueError("link_consistency='both' does not apply to satellite scenarios")
+        self.link_consistency = link_consistency
+        self.k_profile = bool(k_profile)
+        self.element_delays = bool(element_delays)
+        self.spread_matching = spread_matching
         self.anchor_fc = None if anchor_fc is None else float(anchor_fc)
         self._anchor_sim = None
         self.use_3gpp_baseline = bool(use_3gpp_baseline)
@@ -558,13 +649,27 @@ class Simulation:
                 "absolute_delays", "random_initial_phase", "sample_density", "autocorrelation",
                 "n_sinusoids", "sos_dims", "ssf_consistency", "absolute_toa", "subpath_method",
                 "bandwidth", "drifting", "scatterer_min_distance", "ground_reflection",
-                "polarization", "anchor_fc")
+                "polarization", "anchor_fc", "link_consistency", "k_profile", "element_delays",
+                "spread_matching")
         s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
                   getattr(self.scenario, "release", None), repr(self.atmosphere),
                   repr(self.visibility)])
         return zlib.crc32(s.encode())
 
     # ------------------------------------------------------------------ #
+    def _both_ends(self, tx: Transmitter) -> bool:
+        """Whether the random fields depend on both positions of a link."""
+        if getattr(self.scenario, "slant_path", False):
+            return False
+        return tx.moving if self.link_consistency is None else self.link_consistency == "both"
+
+    def _draw(self, name: tuple, tx: Transmitter, corr_dist: float, p_rx, p_tx):
+        """Spatially correlated standard-normal values at the given positions."""
+        if self._both_ends(tx):
+            v = self.fields.multi(("link",) + name, corr_dist, 1, dual=True).normal(p_rx, p_tx)
+            return np.asarray(v, dtype=float)
+        return self.fields.get((name[0], tx.key) + name[1:], corr_dist)(p_rx)
+
     def _link_rng(self, tx: Transmitter, rx: Receiver) -> np.random.Generator:
         keys = [zlib.crc32(repr(tx.key).encode()),
                 zlib.crc32(repr(tuple(np.round(rx.track.positions[0], 3))).encode()),
@@ -614,7 +719,7 @@ class Simulation:
             d_in = 0.0
         d2d_out0 = max(d2d[0] - d_in, 0.0)
         p_los = float(sc.los_probability(d2d_out0, h_ut[0], h_bs=h_bs[0]))
-        g = self.fields.get(("los", tx.key), sc.los_corr_dist)(P[0])
+        g = self._draw(("los",), tx, sc.los_corr_dist, P[0], Ptx[0])
         los = bool(_norm_cdf(g) < p_los)
         if self.scene is not None and not indoor and not sc.indoor:
             los = bool(self.scene.is_los(Ptx[0], P[0]))   # LOS state from the map geometry
@@ -631,8 +736,11 @@ class Simulation:
         # above 100 GHz the LSP tables are held at their 100 GHz values
         params = sc.params(pstate, min(self.fc_ghz, 100.0), float(d2d[0]), float(h_ut[0]), float(h_bs[0]))
         params = self._cluster_count(params, state, rng)
+        if self.spread_matching is not None:
+            params = dataclasses.replace(params, extra=dict(params.extra or {},
+                                                            matched=bool(self.spread_matching)))
 
-        xi = np.stack([self.fields.get(("lsp", tx.key, state, n), params.corr_dist[n])(P)
+        xi = np.stack([self._draw(("lsp", state, n), tx, params.corr_dist[n], P, Ptx)
                        for n in LSP_NAMES], axis=-1)
         x = xi @ psd_sqrt(params.corr).T  # (T, 7)
         lsp = {}
@@ -646,6 +754,17 @@ class Simulation:
         # measured scenarios may keep a weak direct path in NLOS ("nlos_k")
         has_k = state == "LOS" or bool((params.extra or {}).get("nlos_k"))
         lsp["K"] = float(params.mu["K"] + params.sigma["K"] * x[0, 1]) if has_k else -np.inf
+        k_db = params.mu["K"] + params.sigma["K"] * x[:, 1] if has_k and self.k_profile else None
+        rho = (params.extra or {}).get("xpr_corr")
+        if rho is not None and np.any(np.asarray(rho)[:7]):   # XPR correlated with the other LSPs
+            r = np.asarray(rho, dtype=float)[_XPR_ORDER]
+            a = np.linalg.pinv(params.corr) @ r
+            g8 = self._draw(("lsp", state, "XPR"), tx,
+                            max(float(params.extra.get("xpr_lambda") or 50.0), 1e-3), P[0], Ptx[0])
+            q = float(a @ r)       # above 1 when the table's correlations contradict each other
+            v = float(a @ x[0]) / max(np.sqrt(q), 1.0) + \
+                np.sqrt(max(1.0 - q, 0.0)) * float(np.ravel(g8)[0])
+            lsp["XPR"] = float(params.xpr_mu + params.xpr_sigma * v)
 
         u_env = rng.random(2)
         if hasattr(sc, "pathloss_xy"):     # street-grid laws need both distances, not only d_2D
@@ -679,7 +798,7 @@ class Simulation:
             loss = loss + car_loss(rng, rx.in_car == "metallized")
         return dict(state=state, los=los, params=params, lsp=lsp, loss_db=np.asarray(loss),
                     pathloss_db=np.asarray(pl), d2d=d2d, d3d=d3d, d2d_in=d_in, p_los=p_los,
-                    o2i=indoor, substate=pstate, extra_loss_db=extra_loss)
+                    o2i=indoor, substate=pstate, extra_loss_db=extra_loss, k_db=k_db, sf_db=sf)
 
     def _cluster_count(self, params: LinkParams, state: str, rng) -> LinkParams:
         """Apply the number-of-clusters variability model (Sec. 7.6.15)."""
@@ -703,7 +822,8 @@ class Simulation:
 
     # ------------------------------------------------------------------ #
     def run(self, tx: Transmitter, rx: Receiver, segment_length: float | None = 20.0,
-            overlap: float = 0.5, max_chunk: int = 4_000_000) -> Channel:
+            overlap: float = 0.5, max_chunk: int = 4_000_000,
+            transition: str = "crossfade") -> Channel:
         """Generate the channel between ``tx`` and ``rx`` over the whole track.
 
         Tracks longer than 1.5 x ``segment_length`` metres are split into
@@ -713,7 +833,54 @@ class Simulation:
         ``overlap x segment_length`` metres so the channel changes smoothly,
         e.g. when the user walks from LOS into NLOS. ``segment_length=None``
         disables segmentation.
+
+        ``transition`` chooses how the paths of two segments replace each other:
+        ``"crossfade"`` fades all of them over the whole overlap; ``"paired"`` lets
+        clusters die and appear one after the other, each new path replacing an old one
+        of similar power (see :func:`merge_segments`).
         """
+        plan = self._plan(tx, rx, segment_length, overlap)
+        outs = [self._plan_segment(tx, rx, plan, k, max_chunk) for k in range(len(plan))]
+        if len(outs) == 1:
+            return outs[0]
+        ch = _merge(outs, plan, 0, rx.track.n_snapshots, transition, self._pair_seed(tx, rx))
+        ch.times, ch.rx_positions, ch.tx_position = rx.track.times, rx.track.positions, tx.position
+        return ch
+
+    def stream(self, tx: Transmitter, rx: Receiver, segment_length: float | None = 20.0,
+               overlap: float = 0.5, max_chunk: int = 4_000_000, transition: str = "crossfade"):
+        """Generate a long track piece by piece.
+
+        Yields one :class:`Channel` per segment, from the start of the segment to the
+        start of the next one, with the cross-fades already applied. The pieces hold the
+        same samples as :meth:`run`, but only two segments are in memory at a time, so tracks
+        of any length can be written to disk or fed to a receiver as they come. The
+        number of paths may differ between pieces.
+        """
+        plan = self._plan(tx, rx, segment_length, overlap)
+        prev = None
+        for k in range(len(plan)):
+            cur = self._plan_segment(tx, rx, plan, k, max_chunk)
+            if len(plan) == 1:
+                yield cur
+                return
+            a = int(plan[k]["idx"][0])
+            b = int(plan[k + 1]["idx"][0]) if k + 1 < len(plan) else rx.track.n_snapshots
+            first = max(k - 1, 0)
+            outs = [cur] if prev is None else [prev, cur]
+            ch = _merge(outs, plan[first:k + 1], a, b, transition, self._pair_seed(tx, rx), first)
+            ch.times, ch.rx_positions = rx.track.times[a:b], rx.track.positions[a:b]
+            ch.tx_position = tx.position
+            yield ch
+            prev = cur
+
+    def _pair_seed(self, tx, rx) -> list:
+        return [0 if self.seed is None else self.seed, zlib.crc32(repr(tx.key).encode()),
+                zlib.crc32(repr(tuple(np.round(rx.track.positions[0], 3))).encode()), 77]
+
+    def _plan(self, tx, rx, segment_length, overlap) -> list:
+        """Segments of a track: snapshots ``idx``, fade variables ``u_in``/``u_out`` (0 to 1
+        over the overlap with the previous/next segment, or None), scenario and state."""
         T = rx.track.n_snapshots
         P = rx.track.positions
         Ptx = tx.positions(T)
@@ -721,7 +888,7 @@ class Simulation:
             moved = max(np.ptp(P, axis=0).max(), np.ptp(Ptx, axis=0).max()) if T > 1 else 0.0
             if moved > 10.0:
                 warnings.warn("the 3GPP baseline model is meant for movements up to about 10 m; "
-                              f"this track spans {moved:.0f} m", UserWarning, stacklevel=2)
+                              f"this track spans {moved:.0f} m", UserWarning, stacklevel=3)
         if getattr(self.scenario, "slant_path", False):
             # NTN: the LSPs live at the user, and the platform's motion only changes the
             # elevation; start a new segment every 5 deg of elevation change (Tables 6.7.2
@@ -742,85 +909,46 @@ class Simulation:
             specs = user
         elif segment_length is None or s[-1] <= 1.5 * segment_length:
             spec = (user or [{}])[0]
-            sim = self._segment_sim(spec.get("scenario"))
-            seg = sim._segment(tx, rx, np.arange(T), self._link_rng(tx, rx), max_chunk,
-                               force_state=spec.get("state"))
-            seg["channel"].segments = [dict(start=0, stop=T, state=seg["ls"]["state"],
-                                            lsp=seg["ls"]["lsp"], weight=np.ones(T),
-                                            scenario=sim.scenario.name)]
-            return seg["channel"]
+            return [dict(idx=np.arange(T), u_in=None, u_out=None, scenario=spec.get("scenario"),
+                         state=spec.get("state"))]
         else:
             starts = np.arange(0.0, s[-1] - 0.5 * segment_length, segment_length)
             ovls = np.full(max(len(starts) - 1, 0), overlap * segment_length)
             specs = [(user or [{}])[0]] * len(starts)
-        segs, seg_sc = [], []
+        plan = []
         for k, s0 in enumerate(starts):
             s1 = starts[k + 1] + ovls[k] if k + 1 < len(starts) else s[-1] + 1e-9
             idx = np.flatnonzero((s >= s0 - 1e-9) & (s <= s1))
-            f_in = np.ones(idx.size)
-            f_out = np.ones(idx.size)
-            if k > 0:  # fade in
-                u = np.clip((s[idx] - s0) / ovls[k - 1], 0, 1)
-                f_in = np.sin(0.5 * np.pi * u) ** 2
-            if k + 1 < len(starts):  # fade out
-                u = np.clip((s[idx] - starts[k + 1]) / ovls[k], 0, 1)
-                f_out = np.cos(0.5 * np.pi * u) ** 2
-            rng = self._link_rng(tx, rx) if k == 0 else self._segment_rng(tx, rx, k)
-            sim = self._segment_sim(specs[k].get("scenario"))
-            out = sim._segment(tx, rx, idx, rng, max_chunk, force_state=specs[k].get("state"))
-            seg_sc.append(sim.scenario.name)
-            segs.append((idx, f_in * f_out, out, f_in, f_out))
-        # Paths of neighbouring segments are independent and are cross-faded in power
-        # (amplitude sqrt(w)). The LOS path is the same deterministic path in two LOS
-        # segments, so there it is cross-faded in amplitude (w) to keep its power flat.
-        los = [o["channel"].clusters.k_factor > 0 for _, _, o, _, _ in segs]
-        los_amp = []
-        for k, (_, _, _, f_in, f_out) in enumerate(segs):
-            a_in = f_in if k > 0 and los[k - 1] else np.sqrt(f_in)
-            a_out = f_out if k + 1 < len(segs) and los[k + 1] else np.sqrt(f_out)
-            los_amp.append(a_in * a_out)
-        segs = [(idx, w, o) for idx, w, o, _, _ in segs]
+            u_in = np.clip((s[idx] - s0) / ovls[k - 1], 0, 1) if k > 0 else None
+            u_out = np.clip((s[idx] - starts[k + 1]) / ovls[k], 0, 1) \
+                if k + 1 < len(starts) else None
+            plan.append(dict(idx=idx, u_in=u_in, u_out=u_out, scenario=specs[k].get("scenario"),
+                             state=specs[k].get("state")))
+        return plan
 
-        # Column 0 holds the direct path (if any segment has one), so the same deterministic
-        # path stays one path through the cross-fades. The NLOS paths use two banks:
-        # even segments bank A, odd segments bank B.
-        has_los = [o["channel"].clusters.k_factor > 0 for _, _, o in segs]
-        L = 1 if any(has_los) else 0
-        n_nlos = [o["channel"].n_paths - (1 if h else 0) for (_, _, o), h in zip(segs, has_los)]
-        nA = max(n for k, n in enumerate(n_nlos) if k % 2 == 0)
-        nB = max([n for k, n in enumerate(n_nlos) if k % 2 == 1] or [0])
-        ch0 = segs[0][2]["channel"]
-        Ur, Sr = ch0.coeff.shape[1:3]
-        coeff = np.zeros((T, Ur, Sr, L + nA + nB), dtype=complex)
-        delays = np.zeros((T, L + nA + nB))
-        lin = np.zeros(T)
-        for k, (idx, w, out) in enumerate(segs):
-            c = out["channel"]
-            first = 1 if has_los[k] else 0
-            if has_los[k]:
-                coeff[idx, :, :, 0] += los_amp[k][:, None, None] * c.coeff[..., 0]
-                delays[idx, 0] = np.where(w > 0, c.delays[:, 0], delays[idx, 0])
-            off = L + (0 if k % 2 == 0 else nA)
-            sl = slice(off, off + n_nlos[k])
-            coeff[idx, :, :, sl] += np.sqrt(w)[:, None, None, None] * c.coeff[..., first:]
-            delays[idx, sl] = np.where(w[:, None] > 0, c.delays[:, first:], delays[idx, sl])
-            # hold delays of a bank before/after its active range at the edge value
-            delays[: idx[0], sl] = np.where(delays[: idx[0], sl] == 0, c.delays[0, first:],
-                                            delays[: idx[0], sl])
-            lin[idx] += w * 10 ** (-c.loss_db / 10)
-        for p in range(L + nA + nB):  # fill remaining zeros with the last valid delay
-            col = delays[:, p]
-            good = col > 0
-            if good.any():
-                delays[:, p] = np.interp(np.arange(T), np.flatnonzero(good), col[good])
-        ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times,
-                     rx_positions=P, tx_position=tx.position, state=ch0.state, los=ch0.los,
-                     loss_db=-10 * np.log10(lin + 1e-300), lsp=ch0.lsp,
-                     path_info=ch0.path_info, clusters=ch0.clusters)
-        ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1, state=o["ls"]["state"],
-                            lsp=o["ls"]["lsp"], weight=w, scenario=sc)
-                       for (idx, w, o), sc in zip(segs, seg_sc)]
+    def _plan_segment(self, tx, rx, plan, k, max_chunk) -> Channel:
+        rng = self._link_rng(tx, rx) if k == 0 else self._segment_rng(tx, rx, k)
+        sim = self._segment_sim(plan[k]["scenario"])
+        ch = sim._segment(tx, rx, plan[k]["idx"], rng, max_chunk,
+                          force_state=plan[k]["state"])["channel"]
+        idx = plan[k]["idx"]
+        ch.segments = [dict(start=int(idx[0]), stop=int(idx[-1]) + 1, state=ch.state, lsp=ch.lsp,
+                            weight=np.ones(idx.size), scenario=sim.scenario.name)]
         return ch
+
+    def sf_profile(self, tx: Transmitter, rx: Receiver, state: str | None = None) -> dict:
+        """Shadow fading, K-factor and loss at every snapshot of a track:
+        ``distance`` [m], ``SF`` [dB], ``K`` [dB] (-inf without a direct path) and
+        ``loss`` [dB], for the state at the start of the track (or ``state``)."""
+        sim = copy.copy(self)
+        sim.k_profile = True
+        if state is None and rx.track.segments:
+            state = rx.track.segments[0].get("state")
+        ls = sim.large_scale(tx, rx, force_state=state)
+        T = rx.track.n_snapshots
+        k = np.full(T, -np.inf) if ls["k_db"] is None else np.asarray(ls["k_db"], dtype=float)
+        return dict(distance=rx.track.distances, SF=np.asarray(ls["sf_db"], dtype=float), K=k,
+                    loss=np.asarray(ls["loss_db"], dtype=float), state=ls["state"])
 
     def run_multifrequency(self, tx: Transmitter, rx: Receiver, frequencies,
                            method: str = "3gpp", anchor_fc: float | None = None, **kw):
@@ -864,7 +992,10 @@ class Simulation:
                                  scatterer_min_distance=self.scatterer_min_distance,
                                  ground_reflection=self.ground_reflection,
                                  polarization=self.polarization,
-                                 anchor_fc=anchor_fc if method == "alternative" else self.anchor_fc)
+                                 anchor_fc=anchor_fc if method == "alternative" else self.anchor_fc,
+                                 link_consistency=self.link_consistency, k_profile=self.k_profile,
+                                 element_delays=self.element_delays,
+                                 spread_matching=self.spread_matching)
             sim.fields = self.fields
             out.append(sim.run(tx, rx, **kw))
         return out
@@ -897,26 +1028,28 @@ class Simulation:
     def _segment(self, tx: Transmitter, rx: Receiver, idx, rng, max_chunk,
                  force_state: str | None = None) -> dict:
         ls = self.large_scale(tx, rx, rng, idx, force_state=force_state)
+        cl = self._clusters(tx, rx, idx, rng, ls)
+        geo = self._scatterers(tx, rx, idx, rng, cl)
+        return dict(channel=self._coefficients(tx, rx, idx, rng, ls, cl, geo, max_chunk), ls=ls)
+
+    def _clusters(self, tx: Transmitter, rx: Receiver, idx, rng, ls) -> ClusterSet:
+        """Small-scale parameters of one link at its first snapshot."""
         params: LinkParams = ls["params"]
-        T_all = rx.track.n_snapshots
-        P = rx.track.positions[idx]
-        Ptx = tx.positions(T_all)[idx]
-        T = len(P)
         moving_tx = tx.moving
-        p0, t0p = P[0], Ptx[0]
+        p0 = rx.track.positions[idx[0]]
+        t0p = tx.positions(rx.track.n_snapshots)[idx[0]]
         dvec = t0p - p0
-        tz, tp = angles_of(-dvec)  # departure (tx -> rx)
-        rz, rp = angles_of(dvec)   # arrival (rx -> tx)
-        los_angles = dict(aod=np.rad2deg(tp), zod=np.rad2deg(tz),
-                          aoa=np.rad2deg(rp), zoa=np.rad2deg(rz))
+        los_angles = _los_angles(dvec)
         cl_rng, full = rng, False
         if self.ssf_consistency:   # TR 38.901 Sec. 7.6.3.1: spatially consistent SSF draws
             from .consistency import ssf_corr_dist
             from .random_fields import SpatialRNG
             lam = ssf_corr_dist(self.scenario, ls["state"])
             if lam:
-                cl_rng = SpatialRNG(self.fields, ("ssf", tx.key, ls["state"]), p0, lam, rng,
-                                    pos_b=t0p if moving_tx else None)
+                both = self._both_ends(tx)
+                key = ("ssf", ls["state"]) if both else ("ssf", tx.key, ls["state"])
+                cl_rng = SpatialRNG(self.fields, key, p0, lam, rng,
+                                    pos_b=t0p if both or moving_tx else None)
                 full = True
         wb = None
         if (self.subpath_method or (params.extra or {}).get("subpath_method")) == "wideband":
@@ -925,25 +1058,19 @@ class Simulation:
             d_h = float(np.ptp(np.hypot(ep[:, 0], ep[:, 1]))) if ep.shape[0] > 1 else 0.0
             d_v = float(np.ptp(ep[:, 2])) if ep.shape[0] > 1 else 0.0
             wb = dict(bandwidth=self.bandwidth or 100e6, d_h=d_h, d_v=d_v, wavelength=lam0)
-        cl = generate_clusters(params, ls["lsp"], ls["lsp"]["K"] > -np.inf, los_angles,
-                               ls["o2i"], cl_rng,
-                               polarization_variability=self.polarization_variability,
-                               random_phase=self.random_initial_phase,
-                               subpath_method=self.subpath_method, wideband=wb,
-                               full_draws=full, polarization=self.polarization,
-                               alt=self._alt_inputs(tx, rx, idx, rng, ls))
+        return generate_clusters(params, ls["lsp"], ls["lsp"]["K"] > -np.inf, los_angles,
+                                 ls["o2i"], cl_rng,
+                                 polarization_variability=self.polarization_variability,
+                                 random_phase=self.random_initial_phase,
+                                 subpath_method=self.subpath_method, wideband=wb,
+                                 full_draws=full, polarization=self.polarization,
+                                 alt=self._alt_inputs(tx, rx, idx, rng, ls))
 
-        lam = wavelength(self.fc)
-        k0 = 2 * np.pi / lam
-        tx_arr: AntennaArray = tx.array.with_fc(self.fc)
-        rx_arr: AntennaArray = rx.array.with_fc(self.fc)
-        R_tx = rotation_matrix(*tx.orientations(T_all)[idx].T)   # (T, 3, 3)
-        R_rx = rotation_matrix(*rx.track.orientations[idx].T)    # (T, 3, 3)
-        E_tx = tx_arr.positions_gcs(R_tx)                        # (T, S, 3)
-        E_rx = rx_arr.positions_gcs(R_rx)                        # (T, U, 3)
-        U, S = rx_arr.n_elements, tx_arr.n_elements
-
-        # ---- NLOS rays: scatterer geometry ---------------------------------
+    def _scatterers(self, tx: Transmitter, rx: Receiver, idx, rng, cl) -> "Scatterers":
+        """First- and last-bounce scatterers of every ray at the first snapshot."""
+        p0 = rx.track.positions[idx[0]]
+        t0p = tx.positions(rx.track.n_snapshots)[idx[0]]
+        dvec = t0p - p0
         n, M = cl.aod.shape
         R = n * M
         uA0 = unit_vector(np.deg2rad(cl.zoa), np.deg2rad(cl.aoa)).reshape(R, 3)
@@ -975,8 +1102,41 @@ class Simulation:
                 v_s = lbs - t0p[None]
                 uD0 = uD0.copy()
                 uD0[single] = v_s / np.linalg.norm(v_s, axis=1, keepdims=True)
-        scat = p0[None] + r[:, None] * uA0                 # last-bounce scatterers
-        scat_tx = t0p[None] + r_tx[:, None] * uD0          # first-bounce scatterers
+        return Scatterers(last_bounce=p0[None] + r[:, None] * uA0,
+                          first_bounce=t0p[None] + r_tx[:, None] * uD0, length=L)
+
+    def _coefficients(self, tx: Transmitter, rx: Receiver, idx, rng, ls, cl, geo,
+                      max_chunk: int = 4_000_000, ground="auto") -> Channel:
+        """Coefficients and delays along the snapshots ``idx`` from the large-scale
+        parameters ``ls``, the clusters ``cl`` and the scatterers ``geo``."""
+        T_all = rx.track.n_snapshots
+        P = rx.track.positions[idx]
+        Ptx = tx.positions(T_all)[idx]
+        T = len(P)
+        moving_tx = tx.moving
+        p0, t0p = P[0], Ptx[0]
+        dvec = t0p - p0
+        los_angles = _los_angles(dvec)
+        lam = wavelength(self.fc)
+        k0 = 2 * np.pi / lam
+        tx_arr: AntennaArray = tx.array.with_fc(self.fc)
+        rx_arr: AntennaArray = rx.array.with_fc(self.fc)
+        R_tx = rotation_matrix(*tx.orientations(T_all)[idx].T)   # (T, 3, 3)
+        R_rx = rotation_matrix(*rx.track.orientations[idx].T)    # (T, 3, 3)
+        E_tx = tx_arr.positions_gcs(R_tx)                        # (T, S, 3)
+        E_rx = rx_arr.positions_gcs(R_rx)                        # (T, U, 3)
+        U, S = rx_arr.n_elements, tx_arr.n_elements
+
+        # ---- NLOS rays: scatterer geometry ---------------------------------
+        n, M = cl.aod.shape
+        R = n * M
+        d0 = np.linalg.norm(dvec)
+        scat, scat_tx = geo.last_bounce, geo.first_bounce
+        length = geo.path_length(p0, t0p)
+        r = np.linalg.norm(scat - p0, axis=1)
+        r_tx = np.linalg.norm(scat_tx - t0p, axis=1)
+        uA0 = (scat - p0) / np.maximum(r, 1e-9)[:, None]
+        uD0 = (scat_tx - t0p) / np.maximum(r_tx, 1e-9)[:, None]
         group = cl.ray_group.reshape(R)
         k_lin = cl.k_factor
         f_los, f_nlos = _ricean_split(k_lin)
@@ -1022,6 +1182,8 @@ class Simulation:
         off = 1 if k_lin > 0 else 0
         coeff = np.zeros((T, U, S, n_p), dtype=complex)
         delays = np.zeros((T, n_p))
+        extra_rx = np.zeros((T, U, n_p)) if self.element_delays else None
+        extra_tx = np.zeros((T, S, n_p)) if self.element_delays else None
         members = [np.flatnonzero(group == p) for p in range(cl.n_paths)]
 
         per_t = R * (U * (3 if self.spherical_waves else 1) + (S if moving_tx else 0))
@@ -1068,9 +1230,18 @@ class Simulation:
                 coeff[ts, :, :, p + off] = (np.einsum(sub, a_t[:, ids], gt)
                                             + np.einsum(sub, a_p[:, ids], gp))
                 dd = 0.0 if self.use_3gpp_baseline else drift[:, ids]  # baseline: fixed delays
-                delays[ts, p + off] = (d0 + SPEED_OF_LIGHT * tau_r[ids][None]
-                                       + dd).mean(axis=1) / SPEED_OF_LIGHT
-
+                delays[ts, p + off] = (length[ids][None] + dd).mean(axis=1) / SPEED_OF_LIGHT
+                if extra_rx is not None:     # path length changes across the two arrays
+                    e_r = (du - dist[..., None]) if self.spherical_waves else \
+                        -np.einsum("trk,tuk->tru", uA[:, ids], E_rx[ts])
+                    if self.spherical_waves:
+                        e_r = e_r[:, ids]
+                    extra_rx[ts, :, p + off] = e_r.mean(axis=1)
+                    if moving_tx and not self.use_3gpp_baseline:
+                        u_t = vt[:, ids] / dist_t[:, ids, None]
+                    else:
+                        u_t = np.broadcast_to(uD0[None, ids], (len(P[ts]), len(ids), 3))
+                    extra_tx[ts, :, p + off] = -np.einsum("trk,tsk->ts", u_t, E_tx[ts]) / len(ids)
 
         # ---- LOS path -------------------------------------------------------
         if k_lin > 0:
@@ -1094,6 +1265,11 @@ class Simulation:
                          * np.exp(1j * k0 * np.einsum("tk,tsk->ts", -uA, E_tx))[:, None, :])
             coeff[..., 0] = np.sqrt(f_los) * pol * phase
             delays[:, 0] = (d0 if self.use_3gpp_baseline else dist) / SPEED_OF_LIGHT
+            if extra_rx is not None:
+                extra_rx[..., 0] = np.linalg.norm(v[:, None] - E_rx, axis=-1) - \
+                    np.linalg.norm(v, axis=1)[:, None]
+                extra_tx[..., 0] = np.linalg.norm(v[:, None] + E_tx, axis=-1) - \
+                    np.linalg.norm(v, axis=1)[:, None]
 
         # ---- spatial non-stationarity at the TX array -----------------------
         if self.visibility is not None and cl.n_paths:
@@ -1105,7 +1281,8 @@ class Simulation:
                 alpha = self.visibility.factors(tx_arr, p_db, self.scenario.name, vrng)
                 path_cluster = np.zeros(cl.n_paths, dtype=int)
                 for c in range(n):
-                    path_cluster[np.unique(cl.ray_group[c])] = c
+                    g = np.unique(cl.ray_group[c])
+                    path_cluster[g[g >= 0]] = c
                 amp = np.sqrt(alpha)                                   # (clusters(+LOS), S)
                 coeff[..., off:] *= amp[path_cluster + off].T[None, None]
                 if k_lin > 0:
@@ -1114,12 +1291,31 @@ class Simulation:
                 vis = self.visibility.mask(tx_arr, cl.n_paths, vrng)
                 coeff[..., off:] *= vis.T[None, None]          # (S, paths)
         # ---- explicit ground reflection, TR 38.901 Sec. 7.6.8 -------------
-        gr_eps = self._ground_permittivity(tx, rx, P[0]) if k_lin > 0 else None
+        if ground == "auto":
+            ground = self._ground_permittivity(tx, rx, P[0], Ptx[0])
+        gr_eps = ground if k_lin > 0 else None
         if gr_eps is not None:
             g_coeff, g_delay, g_ang = self._ground_path(P, Ptx, R_rx, R_tx, E_rx, E_tx, rx_arr,
                                                         tx_field, gr_eps, k0)
             coeff = np.concatenate([coeff, (np.sqrt(f_los) * g_coeff)[..., None]], axis=-1)
             delays = np.concatenate([delays, g_delay[:, None]], axis=-1)
+            if extra_rx is not None:
+                mirror = np.array([1.0, 1.0, -1.0])
+                ur, ut = Ptx * mirror - P, P * mirror - Ptx
+                d_r = np.linalg.norm(ur, axis=1)[:, None]
+                extra_rx = np.concatenate([extra_rx, (np.linalg.norm(
+                    ur[:, None] - E_rx, axis=-1) - d_r)[..., None]], axis=-1)
+                extra_tx = np.concatenate([extra_tx, (np.linalg.norm(
+                    ut[:, None] - E_tx, axis=-1) - d_r)[..., None]], axis=-1)
+        if ls.get("k_db") is not None and k_lin > 0 and np.isfinite(k_lin):
+            # K-factor along the track: the total power of the paths stays the same
+            k_t = 10 ** (np.asarray(ls["k_db"], dtype=float) / 10)
+            k_t = k_t * k_lin / k_t[0]
+            direct = np.zeros(coeff.shape[-1], dtype=bool)
+            direct[0] = True
+            direct[n_p:] = True                       # the ground reflection follows the LOS path
+            coeff *= np.where(direct[None], np.sqrt(k_t / (k_t + 1.0) / f_los)[:, None],
+                              np.sqrt(1.0 / (k_t + 1.0) / f_nlos)[:, None])[:, None, None]
         if rx.element_loss_db is not None:
             el = np.asarray(rx.element_loss_db, dtype=float)
             if el.shape != (U,):
@@ -1135,6 +1331,15 @@ class Simulation:
             coeff = np.einsum("tusp,sb->tubp", coeff, W_tx)
         if W_rx is not None:
             coeff = np.einsum("tusp,ua->tasp", coeff, W_rx)
+        elem = None
+        if extra_rx is not None:     # a port sees the power-weighted mean of its elements
+            if W_tx is not None:
+                w = np.abs(W_tx) ** 2
+                extra_tx = np.einsum("tsp,sb->tbp", extra_tx, w / np.maximum(w.sum(0), 1e-30))
+            if W_rx is not None:
+                w = np.abs(W_rx) ** 2
+                extra_rx = np.einsum("tup,ua->tap", extra_rx, w / np.maximum(w.sum(0), 1e-30))
+            elem = (extra_rx[:, :, None] + extra_tx[:, None]) / SPEED_OF_LIGHT
 
         # ---- path metadata at the reference position ----------------------
         pw = np.array([cl.ray_powers().reshape(R)[ids].sum() for ids in members]) * f_nlos
@@ -1164,7 +1369,7 @@ class Simulation:
             # TR 38.901 Sec. 7.6.9: NLOS paths arrive later by a lognormal excess delay
             from .consistency import atoa_delay, atoa_params
             lam = atoa_params(self.scenario)["corr_dist"]
-            g = float(np.ravel(self.fields.get(("atoa", tx.key), lam)(P[0]))[0])
+            g = float(np.ravel(self._draw(("atoa",), tx, lam, P[0], Ptx[0]))[0])
             delays = delays + atoa_delay(self.scenario, g)
             info["atoa_delay"] = atoa_delay(self.scenario, g)
         if not self.absolute_delays:  # LOS delay -> 0
@@ -1172,11 +1377,11 @@ class Simulation:
             if self.use_3gpp_baseline:  # delays are frozen: remove the first LOS delay only
                 d_los = np.full_like(d_los, d_los[0])
             delays = delays - (d_los / SPEED_OF_LIGHT)[:, None]
-        ch = Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times[idx],
-                     rx_positions=P, tx_position=t0p, state=ls["state"],
-                     los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
-                     path_info=info, clusters=cl)
-        return dict(channel=ch, ls=ls)
+        return Channel(coeff=coeff, delays=delays, fc=self.fc, times=rx.track.times[idx],
+                       rx_positions=P, tx_position=t0p, state=ls["state"],
+                       los=ls["los"], loss_db=ls["loss_db"], lsp=ls["lsp"],
+                       path_info=info, clusters=cl,
+                       element_delays=None if elem is None else delays[:, None, None] + elem)
 
     def _alt_inputs(self, tx, rx, idx, rng, ls):
         """Anchor-frequency spreads for TR 38.901 Sec. 7.6.5.1 (or None)."""
@@ -1194,7 +1399,7 @@ class Simulation:
         out["key"] = int(round(self.fc / 1e3)) & 0x7FFFFFFF
         return out
 
-    def _ground_permittivity(self, tx, rx, p0):
+    def _ground_permittivity(self, tx, rx, p0, t0p):
         """Complex relative permittivity of the ground for this link, or None."""
         g = self.ground_reflection
         if g is None:
@@ -1209,7 +1414,7 @@ class Simulation:
             return complex(g)
         from .materials import get_material
         if isinstance(g, str) and g == "random":   # spatially consistent choice of ground type
-            u = float(np.ravel(_norm_cdf(self.fields.get(("ground", tx.key), 50.0)(p0)))[0])
+            u = float(np.ravel(_norm_cdf(self._draw(("ground",), tx, 50.0, p0, t0p)))[0])
             g = ("very-dry-ground", "medium-dry-ground", "wet-ground")[min(int(u * 3), 2)]
         return get_material(g).permittivity(self.fc, warn=False)
 
@@ -1315,6 +1520,171 @@ class Simulation:
                     _progress(done, total)
             out.append(row)
         return out
+
+
+def merge_segments(channels, overlap: int, transition: str = "paired", seed: int = 0) -> Channel:
+    """Join channels of consecutive pieces of a track into one channel.
+
+    The last ``overlap`` snapshots of each channel and the first ``overlap`` of the
+    next one are the same instants; there the first channel fades out and the next one
+    fades in. A direct path (column 0 of a LOS channel) is kept as one path.
+
+    ``transition="paired"`` models the birth and death of clusters: the overlap is divided
+    into as many intervals as the channels have paths in common, and in each interval one
+    old path fades out while one new path fades in. Paths are paired by their power rank, so
+    the total power changes little; the weakest paths of the richer channel, which
+    have no partner, share these intervals. ``"crossfade"`` fades all paths over the
+    whole overlap.
+    """
+    chs = list(channels)
+    if not chs:
+        raise ValueError("no channels")
+    n = int(overlap)
+    if n < 0 or any(c.n_snapshots <= n * (2 if 0 < k < len(chs) - 1 else 1)
+                    for k, c in enumerate(chs)):
+        raise ValueError("overlap must be shorter than every channel (half of the inner ones)")
+    if len(chs) == 1:
+        return chs[0].copy()
+    if any(c.coeff.shape[1:3] != chs[0].coeff.shape[1:3] for c in chs):
+        raise ValueError("channels must share antenna ports")
+    plan, start = [], 0
+    ramp = (np.arange(n) + 1.0) / (n + 1.0)
+    for k, c in enumerate(chs):
+        T = c.n_snapshots
+        u_in = np.concatenate([ramp, np.ones(T - n)]) if k > 0 else None
+        u_out = np.concatenate([np.zeros(T - n), ramp]) if k + 1 < len(chs) else None
+        plan.append(dict(idx=np.arange(start, start + T), u_in=u_in, u_out=u_out))
+        start += T - n
+    total = start + n
+    out = _merge(chs, plan, 0, total, transition, [int(seed)])
+    out.times, out.rx_positions = np.zeros(total), np.zeros((total, 3))
+    for p, c in zip(plan, chs):
+        out.times[p["idx"]] = c.times
+        out.rx_positions[p["idx"]] = c.rx_positions
+    if np.ndim(chs[0].tx_position) == 2:
+        out.tx_position = np.zeros((total, 3))
+        for p, c in zip(plan, chs):
+            out.tx_position[p["idx"]] = c.tx_position
+    return out
+
+
+def _has_direct(ch) -> bool:
+    return ch.clusters.k_factor > 0 if ch.clusters is not None else bool(ch.los)
+
+
+def _pair_ramps(p_old, p_new, u, seed):
+    """Fade variables ``(T, n)`` of the old and new paths for a power-matched
+    replacement, one pair after the other; ``u`` runs from 0 to 1 over the overlap."""
+    n_o, n_n = p_old.size, p_new.size
+    m = max(min(n_o, n_n), 1)
+    slot = np.random.default_rng(np.random.SeedSequence(seed)).permutation(m)
+    out = []
+    for p in (p_old, p_new):
+        rank = np.empty(p.size, dtype=int)
+        rank[np.argsort(-p, kind="stable")] = np.arange(p.size)
+        out.append(np.clip(u[:, None] * m - slot[rank % m][None], 0.0, 1.0))
+    return out
+
+
+def _merge(chs, plan, a: int, b: int, transition: str, seed, first: int = 0) -> Channel:
+    """Channel of the snapshots ``a`` to ``b`` from overlapping segments.
+
+    Paths of neighbouring segments are independent and are cross-faded in power
+    (amplitude sqrt(w)). The LOS path is the same deterministic path in two LOS
+    segments, so there it is cross-faded in amplitude (w) to keep its power flat.
+    Column 0 holds the direct path (if any segment has one), so it stays one path
+    through the cross-fades. The other paths use two banks of columns: even segments
+    bank A, odd segments bank B. ``first`` is the number of the first segment."""
+    if transition not in ("crossfade", "paired"):
+        raise ValueError("transition must be 'crossfade' or 'paired'")
+    K = len(chs)
+    los = [_has_direct(c) for c in chs]
+    L = 1 if any(los) else 0
+    f_in = [np.ones(p["idx"].size) if p["u_in"] is None or k == 0
+            else np.sin(0.5 * np.pi * p["u_in"]) ** 2 for k, p in enumerate(plan)]
+    f_out = [np.ones(p["idx"].size) if p["u_out"] is None
+             else np.cos(0.5 * np.pi * p["u_out"]) ** 2 for p in plan]
+    n_nlos = [c.n_paths - (1 if h else 0) for c, h in zip(chs, los)]
+    w_path = [np.repeat((fi * fo)[:, None], n, axis=1) for fi, fo, n in zip(f_in, f_out, n_nlos)]
+    if transition == "paired":
+        w_path = [np.ones((p["idx"].size, n)) for p, n in zip(plan, n_nlos)]
+        for k in range(K - 1):
+            both = np.intersect1d(plan[k]["idx"], plan[k + 1]["idx"])
+            if both.size == 0:
+                continue
+            i_o = np.searchsorted(plan[k]["idx"], both)
+            i_n = np.searchsorted(plan[k + 1]["idx"], both)
+            pw = [np.mean(np.sum(np.abs(c.coeff[i][..., 1 if h else 0:]) ** 2, axis=(1, 2)), axis=0)
+                  for c, i, h in ((chs[k], i_o, los[k]), (chs[k + 1], i_n, los[k + 1]))]
+            r_o, r_n = _pair_ramps(pw[0], pw[1], plan[k]["u_out"][i_o], list(seed) + [first + k])
+            w_path[k][i_o] *= np.cos(0.5 * np.pi * r_o) ** 2
+            w_path[k + 1][i_n] *= np.sin(0.5 * np.pi * r_n) ** 2
+    bank = [(first + k) % 2 for k in range(K)]
+    nA = max([n for n, q in zip(n_nlos, bank) if q == 0] or [0])
+    nB = max([n for n, q in zip(n_nlos, bank) if q == 1] or [0])
+    T = b - a
+    U, S = chs[0].coeff.shape[1:3]
+    P = L + nA + nB
+    coeff = np.zeros((T, U, S, P), dtype=complex)
+    delays = np.zeros((T, P))
+    known = np.zeros((T, P), dtype=bool)
+    elem = np.zeros((T, U, S, P)) if chs[0].element_delays is not None else None
+    lin = np.zeros(T)
+    segments = []
+    for k, c in enumerate(chs):
+        idx = plan[k]["idx"]
+        use = np.flatnonzero((idx >= a) & (idx < b))
+        if use.size == 0:
+            continue
+        t = idx[use] - a
+        w = (f_in[k] * f_out[k])[use]
+        fst = 1 if los[k] else 0
+        if los[k]:
+            a_in = f_in[k] if k > 0 and los[k - 1] else np.sqrt(f_in[k])
+            a_out = f_out[k] if k + 1 < K and los[k + 1] else np.sqrt(f_out[k])
+            coeff[t, :, :, 0] += (a_in * a_out)[use][:, None, None] * c.coeff[use][..., 0]
+            on = w > 0
+            delays[t[on], 0], known[t[on], 0] = c.delays[use[on], 0], True
+            if elem is not None:
+                elem[t[on], :, :, 0] = c.element_delays[use[on]][..., 0]
+        off = L + (0 if bank[k] == 0 else nA)
+        sl = slice(off, off + n_nlos[k])
+        wp = w_path[k][use]
+        coeff[t, :, :, sl] += np.sqrt(wp)[:, None, None] * c.coeff[use][..., fst:]
+        # segments that share a bank do not overlap; a snapshot where both have weight 0
+        # keeps the later one
+        free = (w > 0) | ~known[t, off:off + 1].any(axis=1) if n_nlos[k] else np.zeros(t.size, bool)
+        delays[t[free], sl] = c.delays[use[free], fst:]
+        known[t[free], sl] = True
+        if elem is not None:
+            elem[t[free], :, :, sl] = c.element_delays[use[free]][..., fst:]
+        lin[t] += w * 10 ** (-np.broadcast_to(np.asarray(c.loss_db, dtype=float),
+                                              idx.shape)[use] / 10)
+        src = (c.segments or [{}])[0]
+        segments.append(dict(start=int(idx[use[0]]), stop=int(idx[use[-1]]) + 1, state=c.state,
+                             lsp=c.lsp, weight=w, scenario=src.get("scenario", c.name)))
+    everywhere = np.arange(T)
+    for p in range(P):   # unused snapshots of a column hold the next delay in use (or the last)
+        good = np.flatnonzero(known[:, p])
+        if 0 < good.size < T:
+            src = good[np.minimum(np.searchsorted(good, everywhere), good.size - 1)]
+            delays[:, p] = delays[src, p]
+            if elem is not None:
+                elem[..., p] = elem[src, ..., p]
+    ref = chs[-1] if first > 0 or K == 1 else chs[0]
+    out = Channel(coeff=coeff, delays=delays, fc=ref.fc, times=np.arange(T, dtype=float),
+                  rx_positions=np.zeros((T, 3)), tx_position=ref.tx_position, state=ref.state,
+                  los=ref.los, loss_db=-10 * np.log10(lin + 1e-300), lsp=ref.lsp,
+                  path_info=ref.path_info, clusters=ref.clusters, element_delays=elem)
+    out.segments = segments
+    return out
+
+
+def _los_angles(dvec) -> dict:
+    """Angles [deg] of the direct path; ``dvec`` points from the receiver to the transmitter."""
+    tz, tp = angles_of(-dvec)  # departure (tx -> rx)
+    rz, rp = angles_of(dvec)   # arrival (rx -> tx)
+    return dict(aod=np.rad2deg(tp), zod=np.rad2deg(tz), aoa=np.rad2deg(rp), zoa=np.rad2deg(rz))
 
 
 def _ricean_split(k_lin):
