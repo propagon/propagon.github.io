@@ -1,0 +1,87 @@
+<p class="lead-s">Every car tells the others ten times per second where it is. No base station shares out the channel: each car listens and picks a moment that nobody else has announced. This page shows how many of the messages arrive, what stops the others, and how the results compare with a study of 3GPP.</p>
+<h2 id="example">Example</h2>
+<p>About 150 cars on a highway, each with a message of 300 bytes for everybody:</p>
+<pre><code>import numpy as np
+from propagon.stack import HighwayChannel, Messages, Sidelink
+
+r = Sidelink(HighwayChannel(), Messages(size=300, period=0.1)).run(3.0)
+
+r.prr_at(310)                # share of the messages that arrive 300 m away
+r.reception()                # the same over the distance
+r.losses(320)                # what happened to the others
+np.median(r.delays(320))     # s from the birth of a message to its arrival
+r.busy.mean()                # share of the channel in use</code></pre>
+<p>99.6 % of the messages arrive 300 m away, half of them within 53 ms. Most cars that miss one were sending themselves at that moment, and nobody can listen while sending. The <a href="../../stack/#cars-demo">demo</a> shows the road from above, and for every message who has it and why the others do not.</p>
+<p><code>HighwayChannel</code> is the highway of TR 37.885: 2 km with three lanes in each direction, cars at 140 km/h, their lines of sight and the cars in between. The distances between them are random, so there are about 150 of them. <code>HighwayChannel(Highway(speed_kmh=70))</code> has almost twice as many. <code>DeviceChannel</code> takes devices at any places.</p>
+<h2 id="listen">How a car finds a free moment</h2>
+<p>This is Mode 2 of the 5G sidelink (TS 38.214, TS 38.321):</p>
+<ol>
+<li>A car hears the control messages of the others and remembers for 1.1 s which slots and sub-channels they have reserved, and how strong their signal was.</li>
+<li>When it has something to send, it takes all resources within its delay budget and leaves out the reserved ones. If fewer than a fifth remain, it ignores the weakest reservations until there are enough.</li>
+<li>It picks one of the rest at random, and keeps it for its next 5 to 15 messages. Every message announces the next one.</li>
+<li>Shortly before it uses a resource for the first time, it checks once more whether somebody else has taken it.</li>
+<li>An urgent message may take a resource away from a less urgent one, and in a full channel every car has to be content with a smaller share.</li>
+</ol>
+<p><code>Sidelink(..., mode="random")</code> leaves out the listening, <code>reevaluate=False</code> the check in step 4. The thresholds and shares are in <code>ResourcePool</code>, the limits of a device in <code>TxSettings</code>.</p>
+<h2 id="pays">Listening pays, and so does a good receiver</h2>
+<p>150 cars, 300 bytes 20 times per second, half of the channel in use. Share of the messages that arrive:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>A car</th><th>100 m</th><th>200 m</th><th>300 m</th><th>400 m</th><th>500 m</th></tr></thead><tbody>
+  <tr><td>Listens, rejects interference</td><td><span style="white-space:nowrap">99.2 %</span></td><td><span style="white-space:nowrap">98.9 %</span></td><td><span style="white-space:nowrap">99.5 %</span></td><td><span style="white-space:nowrap">99.2 %</span></td><td><span style="white-space:nowrap">97.5 %</span></td></tr>
+  <tr><td>Listens, takes interference as noise</td><td><span style="white-space:nowrap">98.7 %</span></td><td><span style="white-space:nowrap">96.2 %</span></td><td><span style="white-space:nowrap">91.0 %</span></td><td><span style="white-space:nowrap">88.5 %</span></td><td><span style="white-space:nowrap">87.5 %</span></td></tr>
+  <tr><td>Does not listen, rejects interference</td><td><span style="white-space:nowrap">99.2 %</span></td><td><span style="white-space:nowrap">98.5 %</span></td><td><span style="white-space:nowrap">98.8 %</span></td><td><span style="white-space:nowrap">98.4 %</span></td><td><span style="white-space:nowrap">96.6 %</span></td></tr>
+  <tr><td>Does not listen, takes interference as noise</td><td><span style="white-space:nowrap">90.4 %</span></td><td><span style="white-space:nowrap">81.5 %</span></td><td><span style="white-space:nowrap">76.5 %</span></td><td><span style="white-space:nowrap">73.9 %</span></td><td><span style="white-space:nowrap">70.4 %</span></td></tr>
+</tbody></table></div>
+<p>The four antennas of a car can cancel a few signals that they do not want (<code>SidelinkRadio(receiver="irc")</code>, the default). With receivers that cannot (<code>"mrc"</code>), a car that does not listen before it chooses loses almost every fourth message at 300 m.</p>
+<h2 id="messages">What the cars send</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>You want</th><th>Arguments of <code>Messages</code></th></tr></thead><tbody>
+  <tr><td>Sizes and times of the 3GPP study</td><td><code>Messages.study("periodic 1")</code> to <code>"periodic 3"</code>, <code>"aperiodic 1"</code>, <code>"aperiodic 2"</code></td></tr>
+  <tr><td>Messages for a group, or for one other car</td><td><code>cast="groupcast"</code> or <code>"unicast"</code> with <code>groups=[...]</code>, or <code>within=</code> metres</td></tr>
+  <tr><td>Every message several times</td><td><code>attempts=2</code></td></tr>
+  <tr><td>Repeat only what is missing</td><td><code>feedback="ack"</code> (every receiver confirms) or <code>"nack"</code> (who misses it complains, within <code>range_m</code>)</td></tr>
+  <tr><td>Urgent messages</td><td><code>priority=1</code> to <code>8</code> and <code>budget=</code> in seconds, or <code>qos=</code> one of the PC5 identifiers</td></tr>
+</tbody></table></div>
+<p><b>Say it twice, or ask who has it?</b> Groups of five cars, 400 bytes ten times per second:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>How</th><th>Messages that arrive</th><th>Channel in use</th></tr></thead><tbody>
+  <tr><td>Sent once</td><td><span style="white-space:nowrap">99.80 %</span></td><td><span style="white-space:nowrap">38 %</span></td></tr>
+  <tr><td>Sent twice</td><td><span style="white-space:nowrap">100.00 %</span></td><td><span style="white-space:nowrap">70 %</span></td></tr>
+  <tr><td>Sent 4 times</td><td><span style="white-space:nowrap">100.00 %</span></td><td><span style="white-space:nowrap">92 %</span></td></tr>
+  <tr><td>Everybody confirms</td><td><span style="white-space:nowrap">100.00 %</span></td><td><span style="white-space:nowrap">52 %</span></td></tr>
+  <tr><td>Who misses it complains</td><td><span style="white-space:nowrap">99.83 %</span></td><td><span style="white-space:nowrap">36 %</span></td></tr>
+</tbody></table></div>
+<p>Confirmations are as safe as sending everything twice and take a quarter less of the channel. A receiver can only complain when it has noticed that it missed something.</p>
+<p><b>A video from car to car</b>, over <a href="../stack-sidelink/">a connection of its own</a> and next to the messages of the other 148 cars, takes the channel from 26 to 82 % use. The share of the messages that arrive 300 m away falls from 99.0 to 96.0 %.</p>
+<h2 id="study">The study of 3GPP, repeated</h2>
+<p>For TR 38.885 companies simulated cars on this highway with 18 or 20 MHz at 6 GHz, which choose their resources themselves. Eight of these sets, repeated: the share of the messages that arrive 300 to 320 m away.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Source, note in the report</th><th>Subcarriers</th><th>Every 50 ms: study</th><th>Propagon</th><th>Rejecting</th><th>Random times: study</th><th>Propagon</th><th>Rejecting</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">5, 7a</span></td><td><span style="white-space:nowrap">30 kHz</span></td><td>0.982</td><td>0.998</td><td>0.998</td><td>0.897</td><td>0.996</td><td>0.996</td></tr>
+  <tr><td><span style="white-space:nowrap">6, 8</span></td><td><span style="white-space:nowrap">30 kHz</span></td><td>0.947</td><td>0.976</td><td>1.000</td><td>0.899</td><td>0.839</td><td>0.997</td></tr>
+  <tr><td><span style="white-space:nowrap">6, 8</span></td><td><span style="white-space:nowrap">15 kHz</span></td><td>0.888</td><td>0.913</td><td>1.000</td><td>0.923</td><td>0.793</td><td>0.996</td></tr>
+  <tr><td><span style="white-space:nowrap">7, 9</span></td><td><span style="white-space:nowrap">15 kHz</span></td><td>0.939</td><td>0.910</td><td>0.997</td><td>0.952</td><td>0.682</td><td>0.981</td></tr>
+  <tr><td><span style="white-space:nowrap">9, 16</span></td><td><span style="white-space:nowrap">15 kHz</span></td><td>0.983</td><td>0.896</td><td>0.987</td><td>0.808</td><td>0.672</td><td>0.897</td></tr>
+  <tr><td><span style="white-space:nowrap">9, 17</span></td><td><span style="white-space:nowrap">15 kHz</span></td><td>0.871</td><td>0.700</td><td>0.928</td><td>0.822</td><td>0.650</td><td>0.899</td></tr>
+  <tr><td><span style="white-space:nowrap">11, 22</span></td><td><span style="white-space:nowrap">15 kHz</span></td><td>0.868</td><td>0.910</td><td>0.997</td><td>0.674</td><td>0.665</td><td>0.983</td></tr>
+  <tr><td><span style="white-space:nowrap">13, 24</span></td><td><span style="white-space:nowrap">30 kHz</span></td><td>0.847</td><td>0.976</td><td>1.000</td><td>0.606</td><td>0.839</td><td>0.997</td></tr>
+</tbody></table></div>
+<p>"Propagon" has the receiver that the source describes, which mostly takes interference as noise; "Rejecting" has one that cancels it with its antennas. On average over the eight sets Propagon is 0.01 below the study for periodic messages and 0.06 below it at random times. A single set differs by up to 0.17 and 0.27.</p>
+<p>The report notes that the simulators were not calibrated against each other. For the same traffic their results differ by up to 0.4: all of them lie between 0.85 and 1.00 for periodic messages, and between 0.61 and 1.00 at random times.</p>
+<h2 id="checks">More checks</h2>
+<ul>
+<li>Without listening, the messages that collide are as many as a closed formula says, within 0.015.</li>
+<li>Cars that send at the moment when they should listen miss 5.3 % of the messages in a test case where 5.1 % are expected.</li>
+<li>Every message carries real control information in the bits of TS 38.212, whose size decides how well it can be read.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>A highway, or devices on places of your own. The street grid of TR 37.885 is not included.</li>
+<li>Not included: synchronization signals, power control, resources that a base station hands out (Mode 1), devices that save energy by listening less (partial sensing), devices that coordinate their choices.</li>
+<li>Synchronization, gain control and channel estimation are ideal. Interference between subcarriers from Doppler shifts is left out.</li>
+<li>A message is lost with the probability that information theory gives for its length, 1 dB away from the bound. No decoder runs.</li>
+<li>For a quick look at broadcast messages without the protocols there is also the <a href="../system-ran/">sidelink model of Propagon System</a>.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#cars-demo">Cars that warn each other</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/68_direct_links.py"><code>examples/68_direct_links.py</code></a>, steps 1, 2 and 6, and its <a href="../tutorials/v4-5/">tutorial</a></li>
+<li>The 3GPP study: <a href="https://github.com/propagon/propagon/blob/main/tools/check_sidelink_study.py"><code>tools/check_sidelink_study.py</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.sidelink/"><code>propagon.stack.sidelink</code></a>, <a href="../api/propagon.stack.mode2/"><code>propagon.stack.mode2</code></a>, <a href="../api/propagon.stack.v2x/"><code>propagon.stack.v2x</code></a>, <a href="../api/propagon.stack.pc5/"><code>propagon.stack.pc5</code></a></li>
+</ul>
