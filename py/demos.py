@@ -2625,6 +2625,91 @@ def long_drive_paths(transition="paired", seed=5):
                 paths=[[None if v < -30 else round(float(v), 1) for v in local[::2, i]] for i in order],
                 total=_f(10 * np.log10(p.sum(1) / ref), 1))
 
+
+def replay_drive(route="0 NLOS, 60 LOS, 110 NLOS, 210 LOS, 240 NLOS, 320 LOS, 345 NLOS", height=125.0, scenario="Berlin-UMa",
+                 seed=4):
+    """2.19: a 500 m drive with a hand-made list of LOS and NLOS stretches, and its MATLAB file."""
+    import base64
+    import os
+    import tempfile
+    warnings.simplefilter("ignore")
+    states = []
+    for part in str(route).replace(";", ",").split(","):
+        if not part.strip():
+            continue
+        at, state = part.split()
+        state = state.upper()
+        if state not in ("LOS", "NLOS"):
+            raise ValueError("write every stretch as its start in metres and LOS or NLOS, such as 60 LOS")
+        states.append((min(max(float(at), 0.0), 499.0), state))
+    states.sort()
+    if not states or states[0][0] > 0:
+        states.insert(0, (0.0, "NLOS"))
+    step = 0.5
+    tr = pg.Track.linear(start=[90.0, -80.0, 1.5], heading=-120.0, distance=500.0, spacing=step, speed=10.0)
+    for at, state in states:
+        tr.add_segment(int(at / step), state=state)
+    sim = pg.Simulation(scenario, fc=2.53e9, seed=int(seed))
+    ch = sim.run(pg.Transmitter([0.0, 0.0, float(height)]), pg.Receiver(track=tr))
+    d = np.arange(tr.n_snapshots) * step
+    p = np.asarray(ch.received_power_db())
+    h = ch.frequency_response(20e6, 256, excess_delay=False)[:, :, 0, 0]
+    pdp = 10 * np.log10(np.abs(np.fft.ifft(h, axis=1)) ** 2 + 1e-30)
+    n = int(np.clip(np.percentile(ch.delays.max(1), 90) * 20e6 * 1.15, 40, 200))
+    top = float(pdp.max())
+    los = np.zeros(d.size, bool)
+    ends = [a for a, _ in states[1:]] + [1e9]
+    for (a, s), b in zip(states, ends):
+        los[(d >= a) & (d < b)] = s == "LOS"
+    k = np.ones(9) / 9                                            # average over 4.5 m of fast fading
+    smooth = 10 * np.log10(np.convolve(np.pad(10 ** (p / 10), 4, "edge"), k, "valid"))
+    path = os.path.join(tempfile.mkdtemp(), "drive.mat")
+    pg.save_channels(path, ch, compress=True)
+    with open(path, "rb") as f:
+        mat = f.read()
+    part = pg.load_channels(path, snapshots=slice(0, 100))[(1, 1)]
+    os.remove(path)
+    return dict(version=pg.__version__, d=_f(d[::4], 1), total=_f(smooth[::4], 1), delay=_f(np.arange(n) / 20.0, 2),
+                pdp=[[None if v < top - 55 else round(float(v), 1) for v in row[:n]] for row in pdp[::4]],
+                stretches=[dict(a=a, b=min(b, 500.0), state=s) for (a, s), b in zip(states, ends)],
+                p_los=round(float(np.median(p[los])), 1) if los.any() else None,
+                p_nlos=round(float(np.median(p[~los])), 1) if (~los).any() else None,
+                n=int(ch.n_snapshots), paths=int(ch.n_paths), kb=round(len(mat) / 1024), part=int(part.n_snapshots),
+                mat=base64.b64encode(mat).decode())
+
+
+def steer_beam(rows=4, cols=8, azimuth=25.0, elevation=-10.0, spacing=0.5):
+    """2.19: radiated power of a planar array steered with maximum-ratio transmission."""
+    from propagon.plotting import mrt_pattern
+    arr = pg.AntennaArray(int(rows), int(cols), "V", "3gpp", v_spacing=float(spacing), h_spacing=float(spacing))
+    az, el = np.arange(-90.0, 90.1, 2.0), np.arange(-90.0, 90.1, 2.0)
+    g = mrt_pattern(arr, float(azimuth), float(elevation), az, el, fc=3.5e9)
+    ie, ia = np.unravel_index(np.argmax(g), g.shape)
+    at = float(mrt_pattern(arr, float(azimuth), float(elevation), [float(azimuth)], [float(elevation)], fc=3.5e9)[0, 0])
+    db = 10 * np.log10(np.maximum(g, 1e-9))
+    fine = np.arange(-90.0, 90.1, 0.5)
+    cut = 10 * np.log10(np.maximum(mrt_pattern(arr, float(azimuth), float(elevation), fine, [float(elevation)],
+                                               fc=3.5e9)[0], 1e-9))
+    return dict(version=pg.__version__, az=az.tolist(), el=el.tolist(), peak=round(float(db.max()), 1),
+                at=round(10 * np.log10(at), 1), peak_az=float(az[ia]), peak_el=float(el[ie]), fine=fine.tolist(),
+                cut=_f(np.maximum(cut, db.max() - 40), 1), map=[[round(float(max(v, db.max() - 35)), 1) for v in r] for r in db])
+
+
+def fast_fading_calibration(scenario="UMa", config=2, metric="sv_max", n_ue=150, seed=1):
+    """2.19: the fast-fading calibration of TR 38.901 against the curves of all companies."""
+    from propagon.calibration import PERCENTILES, full_reference, run_full_calibration
+    warnings.simplefilter("ignore")
+    r = run_full_calibration(scenario, 6e9, config=int(config), n_ue=int(n_ue), seed=int(seed))
+    out = {}
+    for m, v in r.metrics.items():
+        ref = full_reference(scenario, 6, m, int(config))
+        if ref is None:
+            continue
+        out[m] = dict(ours=_f(r.percentiles(m), 2), median=_f(ref["median"], 2), low=_f(ref["low"], 2), high=_f(ref["high"], 2),
+                      companies=int(ref["companies"]))
+    return dict(version=pg.__version__, percent=[float(q) for q in PERCENTILES], metrics=out, users=int(n_ue))
+
+
 def benchmark(task="beam-spatial", split="test", share=1.0, folder="/home/pyodide/bench"):
     """Benchmarks: the reference methods of one task run on the frozen test data and are
     scored with the same code as the leaderboard. ``share``: part of the training set used."""

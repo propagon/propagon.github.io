@@ -24,7 +24,7 @@
   <a class="logo" href="../../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../#progress" data-nav="project">Project</a>
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../#progress" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">API</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">metrics</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.17.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.19.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>68</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>70</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -121,10 +121,11 @@
 <a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
 <span class="dtopic">More modules</span>
 <a href="../../api/propagon.builders/">builders</a>
+<a href="../../api/propagon.matfile/">matfile</a>
+<a href="../../api/propagon.plotting/">plotting</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>6</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>5</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
-<a href="../../api/propagon.ai.csi/">csi</a>
 <a href="../../api/propagon.ai.datasets/">datasets</a>
 <a href="../../api/propagon.ai.diff/">diff</a>
 <a href="../../api/propagon.ai.generative/">generative</a>
@@ -279,25 +280,27 @@
 </tbody></table>
 <div class="api-obj">
 <h2 id="rms_delay_spread" class="api-h"><span class="k">def</span>rms_delay_spread</h2>
-<div class="api-sig"><b>rms_delay_spread</b>(delays, powers, axis=-1)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py#L7">source</a></p>
+<div class="api-sig"><b>rms_delay_spread</b>(delays, powers, axis=-1, threshold_db=None, granularity=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py#L21">source</a></p>
 <p>RMS delay spread of a power delay profile along <code>axis</code> (same unit as <code>delays</code>).</p>
+<p><code>threshold_db</code> ignores paths more than this far below the strongest one; <code>granularity</code> (same unit as <code>delays</code>) first merges the paths that fall into one bin of this width, as a receiver of limited bandwidth would see them.</p>
 </div>
 <div class="api-obj">
 <h2 id="circular_angle_spread" class="api-h"><span class="k">def</span>circular_angle_spread</h2>
-<div class="api-sig"><b>circular_angle_spread</b>(angles_deg, powers, axis=-1)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py#L16">source</a></p>
+<div class="api-sig"><b>circular_angle_spread</b>(angles_deg, powers, axis=-1, quantize_deg=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py#L38">source</a></p>
 <p>Circular angle spread in degrees, eq. (A-1) of TR 38.901 Annex A.</p>
+<p><code>quantize_deg</code> first merges the paths that fall into one bin of this width (paths an array of that resolution cannot tell apart).</p>
 </div>
 <div class="api-obj">
 <h2 id="angle_spread_25996" class="api-h"><span class="k">def</span>angle_spread_25996</h2>
 <div class="api-sig"><b>angle_spread_25996</b>(angles_deg, powers)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py#L25">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py#L53">source</a></p>
 <p>Angle spread in degrees per TR 25.996 Annex A (the definition the TR 38.901 Sec. 7.8 full calibration asks for, Table 7.8-2 metric 3).</p>
 <p>sigma_AS = min over Delta of sqrt(sum P theta_mu(Delta)^2 / sum P), where the angles are shifted by Delta and wrapped to [-180, 180) deg, and theta_mu are the wrapped deviations from their power-weighted mean. Unlike the circular standard deviation of <a href="#circular_angle_spread"><code>circular_angle_spread</code></a> (Annex A.1), it stays bounded (at most about 104 deg for uniform angles).</p>
 <p>The minimum equals the smallest power-weighted standard deviation of the angles unwrapped at a cut placed in one of the gaps between neighbouring angles (the second wrap of the deviations is itself such a cut), so it is found from cumulative sums over the sorted angles. <code>angles_deg</code> and <code>powers</code> are 1-D.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (25d6cd6) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (becc5ba) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/metrics.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.radar/"><span>Previous</span>radar</a><a class="next" href="../../api/propagon.analysis/"><span>Next</span>analysis</a></nav>

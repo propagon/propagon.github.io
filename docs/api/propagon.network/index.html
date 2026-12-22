@@ -24,7 +24,7 @@
   <a class="logo" href="../../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../#progress" data-nav="project">Project</a>
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../#progress" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">API</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">network</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.17.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.19.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>68</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>70</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -121,10 +121,11 @@
 <a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
 <span class="dtopic">More modules</span>
 <a href="../../api/propagon.builders/">builders</a>
+<a href="../../api/propagon.matfile/">matfile</a>
+<a href="../../api/propagon.plotting/">plotting</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>6</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>5</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
-<a href="../../api/propagon.ai.csi/">csi</a>
 <a href="../../api/propagon.ai.datasets/">datasets</a>
 <a href="../../api/propagon.ai.diff/">diff</a>
 <a href="../../api/propagon.ai.generative/">generative</a>
@@ -285,15 +286,15 @@
     tx: list = list(),
     rx: list = list(),
     scenario: object = 'UMa',
-    fc: float = 3500000000.0,
+    fc: float | list = 3500000000.0,
     pairing: np.ndarray | None = None,
     reference: tuple = (52.5163, 13.3777, 0.0),
     name: str = 'Layout',
     update_rate: float | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L72">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L73">source</a></p>
 <p>Transmitters, receivers and the scenario of every link.</p>
-<p><code>scenario</code> is one name for all links, a list with one name per receiver, or a matrix <code>[n_rx][n_tx]</code>. <code>pairing</code> (<code>n_rx x n_tx</code> booleans) marks the links to simulate (all by default). <code>reference</code> is the WGS84 <code>(lat, lon, height)</code> of the local origin, used for KML files.</p>
+<p><code>scenario</code> is one name for all links, a list with one name per receiver, or a matrix <code>[n_rx][n_tx]</code>. <code>pairing</code> (<code>n_rx x n_tx</code> booleans) marks the links to simulate (all by default). <code>reference</code> is the WGS84 <code>(lat, lon, height)</code> of the local origin, used for KML files. <code>fc</code> is the carrier frequency in Hz, or a list of several (maps use the first one).</p>
 <div class="api-meth">
 <h3 class="api-m" id="Layout.n_tx"><span class="k">property</span>n_tx</h3>
 
@@ -304,6 +305,20 @@
 <h3 class="api-m" id="Layout.link_scenario">link_scenario</h3>
 <div class="api-sig"><b>link_scenario</b>(i: int, j: int)</div>
 
+<h3 class="api-m" id="Layout.set_scenario">set_scenario</h3>
+<div class="api-sig"><b>set_scenario</b>(
+    scenario,
+    rx=None,
+    tx=None,
+    indoor_fraction: float | None = None,
+    los_corr_dist: float | None = None,
+    rng=None
+) -&gt; np.ndarray</div>
+<p>Assign <code>scenario</code> to the links between the receivers <code>rx</code> and the transmitters <code>tx</code> (indices; default: all).</p>
+<p><code>indoor_fraction</code> puts this share of the receivers <code>rx</code> indoors at random. <code>los_corr_dist</code> replaces the scenario's correlation distance of the LOS state in metres (a small value makes the states of neighbours independent). The LOS states follow the scenario's LOS probability; <code>los_states</code> shows them. Returns the indoor flag of every receiver.</p>
+<h3 class="api-m" id="Layout.los_states">los_states</h3>
+<div class="api-sig"><b>los_states</b>(**sim_kw) -&gt; np.ndarray</div>
+<p>State (<code>"LOS"</code>, <code>"NLOS"</code> or <code>"O2I"</code>) of every link at the start of its track, as <code>get_channels</code> with the same arguments draws it; empty for unpaired links.</p>
 <h3 class="api-m" id="Layout.copy">copy</h3>
 <div class="api-sig"><b>copy</b>() -&gt; 'Layout'</div>
 
@@ -353,12 +368,13 @@
     kind: str = 'quick',
     tx_power_dbm: float = 0.0,
     sim_kw: dict | None = None,
-    scenario=None
+    scenario=None,
+    port=0
 )</div>
-<p>Received power [dBm] over a grid for every transmitter, shape <code>(n_tx, len(y), len(x))</code>. <code>kind</code>: <code>"quick"</code> (path loss and the transmit antenna gain towards the point), <code>"sf"</code> (plus spatially consistent shadow fading), <code>"detailed"</code> (full channel, all paths and both antenna patterns).</p>
+<p>Received power [dBm] over a grid for every transmitter, shape <code>(n_tx, len(y), len(x))</code>. <code>kind</code>: <code>"quick"</code> (path loss and the transmit antenna gain towards the point), <code>"sf"</code> (plus spatially consistent shadow fading), <code>"detailed"</code> (full channel, all paths and both antenna patterns). <code>"phase"</code> returns complex amplitudes in sqrt(mW) instead: the power of <code>"quick"</code> with the phase of the direct path, for a vertically polarized receiver, so that maps of several transmitters can be added coherently. <code>port</code> is the driven transmit port, or a vector of port weights.</p>
 <h3 class="api-m" id="Layout.get_channels">get_channels</h3>
 <div class="api-sig"><b>get_channels</b>(progress: bool = False, **sim_kw) -&gt; dict</div>
-<p>Channels of all paired links: <code>{(rx_name, tx_name): Channel}</code>. Keyword arguments go to <a href="../../api/propagon.simulation/#Simulation"><code>Simulation</code></a>.</p>
+<p>Channels of all paired links: <code>{(rx_name, tx_name): Channel}</code> (lists with one channel per carrier when <code>fc</code> holds several frequencies). Keyword arguments go to <a href="../../api/propagon.simulation/#Simulation"><code>Simulation</code></a>.</p>
 <h3 class="api-m" id="Layout.builders">builders</h3>
 <div class="api-sig"><b>builders</b>(
     split_tx: bool = False,
@@ -369,8 +385,9 @@
 ) -&gt; list</div>
 <p>Editable <a href="../../api/propagon.builders/#Builder"><code>Builder</code></a> objects for all paired links, one per scenario (and per transmitter with <code>split_tx</code>). Links of one builder share their random fields. Other keyword arguments go to <a href="../../api/propagon.simulation/#Simulation"><code>Simulation</code></a>.</p>
 <h3 class="api-m" id="Layout.to_kml">to_kml</h3>
-<div class="api-sig"><b>to_kml</b>(path, antennas: bool = False)</div>
-<p>Write the layout as KML (placemarks for transmitters, receiver tracks and segment starts).</p>
+<div class="api-sig"><b>to_kml</b>(path, antennas: bool = False, res_deg: float = 1.0)</div>
+<p>Write the layout as KML (placemarks for transmitters, receiver tracks and segment starts; pairing when not all links are used).</p>
+<p><code>antennas</code> embeds the antenna patterns, sampled every <code>res_deg</code> degrees, as QDANT elements in the document, and each placemark refers to its antenna by number, so <code>from_kml</code> restores them.</p>
 <h3 class="api-m" id="Layout.from_kml"><span class="k">classmethod</span>from_kml</h3>
 <div class="api-sig"><b>from_kml</b>(path, spacing: float = 0.1, reference=None) -&gt; 'Layout'</div>
 <p>Read a KML layout: <code>tx_</code>/<code>rx_</code> placemarks (points or line strings) and <code>seg_</code> placemarks attached to the closest receiver position. Scenario names ending in <code>_LOS</code>/<code>_NLOS</code> force the state.</p>
@@ -379,16 +396,16 @@
 <div class="api-obj">
 <h2 id="geodetic_to_enu" class="api-h"><span class="k">def</span>geodetic_to_enu</h2>
 <div class="api-sig"><b>geodetic_to_enu</b>(lat, lon, h, ref)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L46">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L47">source</a></p>
 <p>WGS84 latitude/longitude (deg) and height (m) to local east/north/up metres around <code>ref = (lat0, lon0, h0)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="enu_to_geodetic" class="api-h"><span class="k">def</span>enu_to_geodetic</h2>
 <div class="api-sig"><b>enu_to_geodetic</b>(xyz, ref)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L54">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/network.py#L55">source</a></p>
 <p>Inverse of <a href="#geodetic_to_enu"><code>geodetic_to_enu</code></a> (iterative, mm accuracy).</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.18.0 (25d6cd6) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (becc5ba) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/network.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.layout/"><span>Previous</span>layout</a><a class="next" href="../../api/propagon.builder/"><span>Next</span>builder</a></nav>

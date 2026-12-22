@@ -25,6 +25,8 @@
   ``TxjRxi`` are written (angles swapped). Antenna patterns are not included:
   ns-3 applies its own arrays.
 * :func:`export_paths_csv` writes one row per path (any :class:`Paths`).
+* :func:`read_paths_csv` turns such a table, from Propagon or any other ray
+  tracer, into channels.
 * :func:`read_ns3_qd` reads the layout back (round trip, checks).
 """
 from __future__ import annotations
@@ -195,6 +197,53 @@ def read_ns3_qd(folder, scenario: str = "propagon") -> dict:
             k += 7
         links[(int(i), int(j))] = steps
     return dict(config=cfg, nodes=nodes, links=links)
+
+
+def read_paths_csv(filename, fc: float, tx=(0.0, 0.0, 0.0), snapshot_interval: float = 0.0) -> dict:
+    """Channels from the path list of any ray tracer: ``{receiver index: Channel}``.
+
+    The CSV file needs a header with ``delay_s`` and ``gain_db``; ``phase_rad``, ``zod_deg``,
+    ``aod_deg``, ``zoa_deg``, ``aoa_deg`` (0 when absent), ``rx``, ``rx_x``, ``rx_y``, ``rx_z``, ``kind``
+    and ``snapshot`` are optional, in any order: the columns of :func:`export_paths_csv`
+    plus the time step of a moving receiver. ``gain_db`` is the path gain between isotropic
+    antennas and ``phase_rad`` the phase without the propagation term
+    ``exp(-j 2 pi fc delay)``, which is added here. Paths keep their number over the
+    snapshots; missing ones get zero amplitude. The channels are single-antenna."""
+    from .simulation import Channel
+    with open(filename, newline="") as f:
+        rows = list(csv.DictReader(f, skipinitialspace=True))
+    if not rows or not {"delay_s", "gain_db"} <= set(rows[0]):
+        raise ValueError("the file needs a header line with at least delay_s and gain_db")
+    links: dict = {}
+    for r in rows:
+        links.setdefault(int(float(r.get("rx") or 0)), {}).setdefault(
+            int(float(r.get("snapshot") or 0)), []).append(r)
+    out = {}
+    for i, snaps in links.items():
+        steps = sorted(snaps)
+        T, n = len(steps), max(len(v) for v in snaps.values())
+        num = {k: np.zeros((T, n)) for k in ("delay_s", "phase_rad", "zod_deg", "aod_deg", "zoa_deg",
+                                            "aoa_deg")}
+        gain, pos = np.zeros((T, n)), np.zeros((T, 3))
+        los = np.zeros(T, bool)
+        for t, s in enumerate(steps):
+            for m, r in enumerate(snaps[s]):
+                for k, v in num.items():
+                    v[t, m] = float(r.get(k) or 0.0)
+                gain[t, m] = 10 ** (float(r["gain_db"]) / 10)
+                los[t] |= (r.get("kind") or "").strip().lower() == "los"
+            num["delay_s"][t, len(snaps[s]):] = num["delay_s"][t, 0]
+            pos[t] = [float(snaps[s][0].get(k) or 0.0) for k in ("rx_x", "rx_y", "rx_z")]
+        tau = num["delay_s"]
+        coeff = np.sqrt(gain) * np.exp(1j * (num["phase_rad"] - 2 * np.pi * fc * tau))
+        info = {k: num[f"{k}_deg"] if T > 1 else num[f"{k}_deg"][0] for k in ("zod", "aod", "zoa", "aoa")}
+        info["power"] = gain[0] / max(gain[0].sum(), 1e-300)
+        out[i] = Channel(coeff=coeff[:, None, None, :], delays=tau, fc=float(fc),
+                         times=np.asarray(steps, float) * (snapshot_interval or 1.0), rx_positions=pos,
+                         tx_position=np.asarray(tx, float), state="LOS" if los[0] else "NLOS",
+                         los=bool(los[0]), loss_db=-10 * np.log10(np.maximum(gain.sum(1), 1e-300)),
+                         lsp={}, path_info=info, name=f"rx{i}")
+    return out
 
 
 def export_paths_csv(paths, filename) -> int:
