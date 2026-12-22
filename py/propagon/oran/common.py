@@ -32,9 +32,9 @@ def reader(f):
     """For a function that reads what the other end has sent: whatever goes
     wrong in it is :class:`Unreadable`."""
     @wraps(f)
-    def read(*args):
+    def read(*args, **named):
         try:
-            return f(*args)
+            return f(*args, **named)
         except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError, Refused) as e:
             raise Unreadable(f"{f.__name__}: {e!r}") from e
     return read
