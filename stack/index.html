@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Network stack · Propagon</title>
+<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, check latency against 3GPP TR 37.910 and see QoS scheduling under load, running in your browser. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+<style>
+.jny{overflow-x:auto}
+.jny .row{display:grid;grid-template-columns:64px 190px minmax(0,1fr);gap:0 16px;align-items:start;padding:7px 0;border-bottom:1px solid #15191e}
+.jny .t{font:13px/22px "JetBrains Mono",monospace;color:var(--mute);text-align:right}
+.jny .lad{height:22px;width:190px}
+.jny .lad text{font:11px Barlow,sans-serif;fill:var(--mute)}
+.jny .what{font-size:15px;line-height:22px;color:#d5dae1}
+.jny .hd{color:var(--mute);font-size:12px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.jny .gap .what,.jny .gap .t{color:#6b7480}
+.jny details{margin:0}
+.jny summary{cursor:pointer;list-style-position:outside}
+.jny .chips{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 2px}
+.jny .chip{background:#11151a;border-top:3px solid var(--c);padding:3px 7px 4px;font:12px/1.35 "JetBrains Mono",monospace;color:#d5dae1}
+.jny .chip small{display:block;font:11px Barlow,sans-serif;color:var(--mute)}
+.jny table{border-collapse:collapse;margin:8px 0 6px;width:100%}
+.jny td{font:12.5px/1.5 "JetBrains Mono",monospace;padding:3px 14px 3px 0;color:#c9cfd6;vertical-align:top;border-bottom:1px solid #15191e}
+.jny td:last-child{font:14px/1.45 Barlow,sans-serif}
+.jny td i{display:inline-block;width:9px;height:9px;background:var(--c);margin-right:7px}
+.jny .bad{color:#fff}
+@media(max-width:760px){.jny .row{grid-template-columns:44px 74px minmax(0,1fr);gap:0 8px}.jny .lad{width:74px}.jny .t{font-size:11.5px}.jny .hex{display:none}}
+</style>
+</head>
+<body>
+<header class="site" data-page="stack" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Network stack</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Phase 6 · v4.1</span>
+  <h1 style="margin-top:12px">Network stack</h1>
+  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It ships inside the <code>propagon</code> package as <code>propagon.stack</code>. The demos below run the real Python package in your browser.</p>
+
+  <h2 style="margin-top:56px" id="status">Phase 6 · full network stack</h2>
+  <div class="status" style="overflow-x:auto;margin-top:16px"><table>
+    <thead><tr><th>Release</th><th>Status</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><a href="../docs/stack/" style="text-decoration:underline">Layer 2</a></td><td><span class="pill done">Done · v4.1</span></td><td>SDAP, PDCP, RLC and MAC written from the 3GPP specifications: headers, segmentation, retransmissions, ciphering, buffer status reports, scheduling requests and priorities. They run over one cell with a simple radio or over a whole simulated network, in both directions. Checked with 3GPP's own test sequences, against the latency tables of TR 37.910 and with Wireshark as an independent decoder.</td></tr>
+      <tr><td>Connection control</td><td><span class="pill plan">Planned · v4.2</span></td><td>RRC states, system information, random access, paging, connection setup, handover and sleep cycles (DRX).</td></tr>
+      <tr><td>Internet and applications</td><td><span class="pill plan">Planned · v4.3</span></td><td>TCP with modern congestion control, UDP, web, video, XR and voice applications, and the delay of the core network.</td></tr>
+      <tr><td>O-RAN</td><td><span class="pill plan">Planned · v4.4</span></td><td>The E2 interface, so that xApps can watch and steer the simulated network.</td></tr>
+      <tr><td>Edge, sidelink and dual connectivity</td><td><span class="pill plan">Planned · v4.5</span></td><td>Edge servers, direct links between devices, split bearers and packet duplication.</td></tr>
+      <tr><td>Real-time emulation</td><td><span class="pill plan">Planned · v4.6</span></td><td>Real applications send their traffic through the simulated network, live.</td></tr>
+      <tr><td>Co-simulation</td><td><span class="pill plan">Planned · v5.0</span></td><td>Live runs together with ns-3 and OMNeT++.</td></tr>
+    </tbody></table></div>
+
+  <div class="dl-cards" style="margin-top:32px">
+    <a class="dl-card" href="../docs/stack/"><span>Docs</span>Start here</a>
+    <a class="dl-card" href="../docs/stack-protocols/"><span>Docs</span>Protocols and bearers</a>
+    <a class="dl-card" href="../docs/stack-latency/"><span>Docs</span>Latency and scheduling</a>
+    <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
+  </div>
+
+  <p class="status-line" data-runtime-status style="margin-top:40px">The Python runtime loads when you press Run.</p>
+  <section class="demo" id="packet-demo" data-name="Follow a packet">
+    <div class="demo-head"><div><span class="cap">v4.1 · Layer 2</span><h2 style="margin-top:8px">Follow a packet</h2>
+      <p>A few IP packets cross the radio in transport blocks of the size you pick. Every line is one event, every coloured piece is a real part of the transport block with its bytes. Lose a block and see how the protocols react: the bearer for web traffic asks for the missing bytes, the bearer for voice gives the packet up and moves on.</p></div></div>
+    <div class="controls">
+      <label>Direction<select id="pk-dir"><option value="UL" selected>User to network</option><option value="DL">Network to user</option></select></label>
+      <label>Traffic<select id="pk-qi"><option value="9" selected>Web and files (5QI 9)</option><option value="1">Voice (5QI 1)</option><option value="80">Augmented reality (5QI 80)</option></select></label>
+      <label>Packets<input id="pk-n" type="number" value="2" min="1" max="6" step="1"></label>
+      <label>Packet size (bytes)<input id="pk-size" type="number" value="300" min="40" max="1500" step="10"></label>
+      <label>Transport block (bytes)<input id="pk-tb" type="number" value="250" min="50" max="3000" step="10"></label>
+      <label>Lose<select id="pk-lose"><option value="0">Nothing</option><option value="1">Block 1</option><option value="2" selected>Block 2</option><option value="3">Block 3</option></select></label>
+      <button class="btn" type="button" id="pk-run">Run</button>
+    </div>
+    <div class="kpis" id="pk-kpi"></div>
+    <div class="card"><h4>From the first packet to the last byte (pieces are not to scale)</h4><div class="jny" id="pk-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="pk-src"></p>
+  </section>
+
+  <section class="demo" id="latency-demo" data-name="Latency of a packet" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.1 · Latency</span><h2 style="margin-top:8px">How long does a packet take?</h2>
+      <p>One small packet at a random moment, no other traffic. The white line is the analysis that 3GPP used for IMT-2020 (TR 37.910); the blue line is the simulated stack, packet by packet. On a TDD carrier most of the time is spent waiting for a slot of the right direction. Choose scheduling requests to see what asking for uplink resources costs.</p></div></div>
+    <div class="controls">
+      <label>Direction<select id="la-dir"><option value="UL" selected>User to network</option><option value="DL">Network to user</option></select></label>
+      <label>Slot pattern<select id="la-pat"><option>FDD</option><option selected>DDDSU</option><option>DSUUD</option><option value="DUDU">DU</option></select></label>
+      <label>Subcarrier spacing<select id="la-scs"><option value="15">15 kHz</option><option value="30" selected>30 kHz</option><option value="60">60 kHz</option></select></label>
+      <label>Transmission length<select id="la-sym"><option value="14" selected>Slot (14 symbols)</option><option value="7">7 symbols</option><option value="4">4 symbols</option><option value="2">2 symbols</option></select></label>
+      <label>Device<select id="la-cap"><option value="1" selected>Normal processing</option><option value="2">Fast processing</option></select></label>
+      <label>First transmission lost<select id="la-p"><option value="0" selected>Never</option><option value="0.1">10 %</option></select></label>
+      <label>Uplink access<select id="la-acc"><option value="configured" selected>Resources always ready</option><option value="dynamic">Scheduling requests</option></select></label>
+      <button class="btn" type="button" id="la-run">Run</button>
+    </div>
+    <div class="kpis" id="la-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Share of packets delivered within a time</h4><div id="la-c1"></div></div>
+      <div class="card"><h4>Latency against the moment the packet arrives</h4><div id="la-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="la-src"></p>
+  </section>
+
+  <section class="demo" id="deadline-demo" data-name="Deadlines under load" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.1 · Quality of service</span><h2 style="margin-top:8px">Deadlines in a loaded cell</h2>
+      <p>Headsets stream video that must arrive within 10 ms and send their head position back, while the same users download files. The same packets run twice: with a scheduler that only shares the cell fairly, and with one that knows how long each packet has waited and how long it may wait. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Headsets<input id="qs-n" type="number" value="10" min="1" max="20" step="1"></label>
+      <label>Video per headset (Mbit/s)<input id="qs-vid" type="number" value="15" min="5" max="45" step="1"></label>
+      <label>File downloads per user and s<input id="qs-files" type="number" value="4" min="0" max="8" step="0.5"></label>
+      <label>Blocks lost at first try<select id="qs-bler"><option value="0.01">1 %</option><option value="0.1" selected>10 %</option><option value="0.3">30 %</option></select></label>
+      <label>Seed<input id="qs-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="qs-run">Run</button>
+    </div>
+    <div class="kpis" id="qs-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Latency of the video frames</h4><div id="qs-c1"></div></div>
+      <div class="card"><h4>Both schedulers</h4><div class="seglist" style="max-height:none"><table id="qs-tab"></table></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="qs-src"></p>
+  </section>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js"></script>
+<script src="../assets/runtime.js"></script>
+<script src="stack.js"></script>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>

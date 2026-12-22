@@ -536,7 +536,11 @@ class DuplexSimulation:
     stays, so the total power falls with the share of ports kept) or
     ``"total"`` (the kept ports share the full power);
     ``dl_power_offset_db``: downlink power change of every cell (power
-    adaptation); the other parameters as in :class:`SystemSimulation`."""
+    adaptation); ``buffers``: an object that fills the transport blocks
+    instead of ``traffic`` (the protocol stacks of
+    :class:`propagon.stack.StackDriver`; its ``attach(simulation)`` returns
+    the two transmit buffers); the other parameters as in
+    :class:`SystemSimulation`."""
     lb: LinkBudget
     frame: object = None
     traffic: Packets | None = None
@@ -579,6 +583,7 @@ class DuplexSimulation:
     tx_ports: object = None
     port_power: str = "per-txru"
     dl_power_offset_db: float = 0.0
+    buffers: object = None
 
     # ------------------------------------------------------------------ #
     def _frames(self, C):
@@ -825,7 +830,10 @@ class DuplexSimulation:
             pk = Packets.empty(["none"], "mixed")
         pk_dl = pk.only("DL").sort() if pk.direction == "mixed" or "DL" in (pk.flow_dir or []) else Packets.empty()
         pk_ul = pk.only("UL").sort() if pk.direction == "mixed" or "UL" in (pk.flow_dir or []) else Packets.empty()
-        buf = {"DL": _Buffers(pk_dl, U), "UL": _UlBuffers(pk_ul, U, self._ul_release(pk_ul))}
+        if self.buffers is not None:
+            buf = self.buffers.attach(self)
+        else:
+            buf = {"DL": _Buffers(pk_dl, U), "UL": _UlBuffers(pk_ul, U, self._ul_release(pk_ul))}
         # uplink allocation size: "headroom" = no more RBGs than the UE can fill at its open-loop power
         # per PRB; "rate" (default) = the number of RBGs that maximizes the estimated rate when the UE
         # spreads its maximum power over them; "none" = no limit
@@ -921,6 +929,7 @@ class DuplexSimulation:
                     tb.rbgs = np.sort(ks[np.argsort(-rb_db[ks], kind="stable")][:len(tb.rbgs)])
                     owner[d][tb.c, tb.rbgs] = tb.u
                     new[d].append(tb)
+                self.sched.begin(d)
                 for c in range(C):
                     free = ok[c] & (owner[d][c] < 0)
                     if not free.any():
@@ -963,7 +972,7 @@ class DuplexSimulation:
                                                            s["olla"][u], layers=r, max_bits=need[u])
                         if tbs <= 0:
                             continue
-                        segs, bits = buf[d].take(u, float(min(tbs, need[u])), need)
+                        segs, bits = buf[d].fill(u, tbs, need)
                         tb = _DTB(u, c, mcs, tbs, n_prb, ks, segs, bits, n, kind=d, qm=ab.mcs[mcs].qm, ab=ab,
                                   rank=r, pred_db=e_db - s["olla"][u])
                         owner[d][c, ks] = u

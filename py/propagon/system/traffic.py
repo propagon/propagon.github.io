@@ -94,6 +94,15 @@ class Packets:
         p.direction = direction
         return p
 
+    def named(self, name: str, direction: str | None = None) -> "Packets":
+        """The same packets as one flow called ``name``, in the link direction
+        ``direction`` (default: the one they have). Network simulations report
+        and the protocol stack configures flows by name."""
+        d = direction or self.direction
+        if d not in ("DL", "UL"):
+            raise ValueError(f"a flow has the direction 'DL' or 'UL', not {d!r}")
+        return Packets(self.ue, self.t, self.bits, self.pdb, np.zeros(len(self), int), [name], d)
+
     @staticmethod
     def concat(parts) -> "Packets":
         parts = [p for p in parts if p is not None]

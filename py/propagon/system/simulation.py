@@ -229,6 +229,11 @@ class _Buffers:
                     self.drop_t[i] = t
                     self.unsent[u] -= bits[i] - self.sent[i]
 
+    def fill(self, u: int, tbs: int, need: np.ndarray):
+        """Fill a transport block of ``tbs`` bits for user ``u``: (contents,
+        bits of user data in it); ``need`` is updated."""
+        return self.take(u, float(min(tbs, need[u])), need)
+
     def take(self, u: int, bits: float, need: np.ndarray):
         """Fill a transport block of up to ``bits`` bits from user ``u``'s
         queue: returns (segments [(packet, bits)], bits taken); ``need`` is

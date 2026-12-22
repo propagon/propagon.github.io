@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Latency and scheduling · Propagon docs</title>
+<meta name="description" content="User plane latency against TR 37.910, deadlines under load, the QoS-aware scheduler (4.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Latency and scheduling</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.19.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/" aria-current="page">Latency and scheduling</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Latency and scheduling</h1> <span class="added">Added in v4.1</span>
+<p class="lead-s">How long one packet takes, how that compares with 3GPP's own evaluation, what retransmissions cost and how a scheduler that knows deadlines keeps them when the cell is full.</p>
+<h2 id="example">Example</h2>
+<pre><code>from propagon.stack import compare_tr37910, latency_samples, user_plane_latency
+
+user_plane_latency("UL", "DDDSU", scs_khz=30, capability=1, symbols=14, p=0.1)      # seconds
+user_plane_latency("DL", "FDD", scs_khz=30, capability=2, mapping="B", symbols=2)   # 0.29 ms
+latency_samples("UL", "DSUUD", grant="dynamic")      # one value for every arrival time in the pattern
+rows = compare_tr37910()                             # all 3GPP values next to Propagon's</code></pre>
+<h2 id="tr37910">Against 3GPP's evaluation</h2>
+<p>For IMT-2020, 3GPP calculated the user plane latency of NR for many slot patterns, subcarrier spacings, devices and transmission lengths (TR 37.910, Clause 5.7.1). A packet waits for the transmitter, for the next opportunity in the right direction, for the transmission itself and for the receiver; a lost transmission is repeated once. <code>user_plane_latency</code> follows this method for any pattern. Against all 685 NR values of the report:</p>
+<table><thead><tr><th>Slot pattern</th><th>Downlink, mean / largest difference</th><th>Uplink, mean / largest difference</th></tr></thead><tbody>
+  <tr><td>FDD</td><td>0.9 % / 3.5 %</td><td>1.3 % / 8.4 %</td></tr>
+  <tr><td>DDDSU</td><td>2.1 % / 6.7 %</td><td>0.7 % / 2.4 %</td></tr>
+  <tr><td>DSUUD</td><td>2.9 % / 8.7 %</td><td>0.7 % / 4.7 %</td></tr>
+  <tr><td>DUDU</td><td>1.4 % / 6.1 %</td><td>1.3 % / 11.4 %</td></tr>
+</tbody></table>
+<p>The best case, transmissions of two symbols on FDD at 30 kHz with a fast device, takes 0.29 ms. ITU-R asks for 1 ms (URLLC) and 4 ms (eMBB).</p>
+<h2 id="simulated">The simulated stack</h2>
+<p>The analysis is a formula; the stack is a simulation, packet by packet. Without errors and with slots of 0.5 ms they have to agree, and they do. The last column shows what asking for uplink resources adds when a user may ask every 10 slots:</p>
+<table><thead><tr><th>Slot pattern</th><th>Downlink, simulated / analysis</th><th>Uplink with resources ready</th><th>Uplink with scheduling requests, simulated</th></tr></thead><tbody>
+  <tr><td>FDD</td><td>1.14 / 1.14 ms</td><td>1.14 / 1.14 ms</td><td>3.78 ms</td></tr>
+  <tr><td>DDDSU</td><td>1.23 / 1.22 ms</td><td>2.13 / 2.14 ms</td><td>4.58 ms</td></tr>
+  <tr><td>DSUUD</td><td>1.43 / 1.42 ms</td><td>1.75 / 1.74 ms</td><td>4.55 ms</td></tr>
+  <tr><td>DUDU</td><td>1.39 / 1.39 ms</td><td>1.40 / 1.39 ms</td><td>3.94 ms</td></tr>
+</tbody></table>
+<h2 id="retransmissions">When HARQ is not enough</h2>
+<p>One user, 10 % of all transmissions lost, retransmissions no better than first ones. Acknowledged mode repairs what HARQ loses and pays with time; unacknowledged mode loses it:</p>
+<table><thead><tr><th>HARQ transmissions at most</th><th>Acknowledged mode: delivered</th><th>99 % of the packets within</th><th>Unacknowledged mode: delivered</th></tr></thead><tbody>
+  <tr><td>1</td><td>100.00 %</td><td>71 ms</td><td>90.15 %</td></tr>
+  <tr><td>2</td><td>100.00 %</td><td>30 ms</td><td>99.20 %</td></tr>
+  <tr><td>3</td><td>100.00 %</td><td>5 ms</td><td>99.85 %</td></tr>
+  <tr><td>4</td><td>100.00 %</td><td>5 ms</td><td>99.95 %</td></tr>
+</tbody></table>
+<h2 id="deadlines">Deadlines in a loaded cell</h2>
+<p>Ten headsets receive 15 Mbit/s of video that has to arrive within 10 ms, and the same users download files. Share of the video frames in time:</p>
+<table><thead><tr><th>Files per user and second</th><th>Downlink load</th><th>Fair scheduler</th><th>QoS-aware scheduler</th></tr></thead><tbody>
+  <tr><td>1</td><td>55 %</td><td>99.1 %</td><td>100.0 %</td></tr>
+  <tr><td>2</td><td>70 %</td><td>98.1 %</td><td>99.9 %</td></tr>
+  <tr><td>3</td><td>89 %</td><td>95.8 %</td><td>99.6 %</td></tr>
+  <tr><td>4</td><td>92 %</td><td>94.2 %</td><td>99.4 %</td></tr>
+  <tr><td>5</td><td>97 %</td><td>91.0 %</td><td>99.3 %</td></tr>
+</tbody></table>
+<p>The QoS-aware scheduler is proportional fair with an urgency factor (the M-LWDF rule). It multiplies a user's metric by <code>1 + gain × (-log10 of the allowed error rate) × waiting time / delay budget</code> of its most urgent packet. In the uplink the waiting time counts from the user's first report. Acknowledged bearers have no deadline and keep the plain metric.</p>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_network_stack.py"><code>examples/60_network_stack.py</code></a>, steps 2 to 5</li>
+<li>API reference: <a href="../api/propagon.stack.latency/"><code>propagon.stack.latency</code></a>, <a href="../api/propagon.stack.bench/"><code>propagon.stack.bench</code></a>, <a href="../api/propagon.stack.driver/"><code>propagon.stack.driver</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-latency.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-protocols/"><span>Previous</span>Protocols and bearers</a><a class="next" href="../stack-checks/"><span>Next</span>Checks and Wireshark</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#tr37910">Against 3GPP's evaluation</a><a href="#simulated">The simulated stack</a><a href="#retransmissions">When HARQ is not enough</a><a href="#deadlines">Deadlines in a loaded cell</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

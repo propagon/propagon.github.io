@@ -1,0 +1,38 @@
+<p class="crumb-mod"><code>from propagon.stack import bench</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/bench.py">propagon/stack/bench.py</a></p>
+<p>Protocol bench: the layer 2 stacks of one cell over a simple radio.</p>
+<p>The radio has slots, a TDD pattern, resource block groups, a scheduler and HARQ, but no channel: every user has a fixed number of bits per resource block group, and transport blocks fail at random with a given probability. Everything above it (MAC, RLC, PDCP, SDAP) is the real protocol code. This runs in milliseconds and has known answers; use <a href="{{docs}}api/propagon.stack.network/#StackSimulation"><code>propagon.stack.StackSimulation</code></a> for a radio with physics.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ProtocolBench"><code>ProtocolBench</code></a></td><td>class · One cell with a scripted radio.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ProtocolBench" class="api-h"><span class="k">class</span>ProtocolBench</h2>
+<div class="api-sig"><b>ProtocolBench</b>(
+    traffic: object,
+    flows: dict,
+    n_users: int = 1,
+    duration: float = 1.0,
+    pattern: str = 'DDDSU',
+    special: tuple = (11, 1, 2),
+    scs_khz: float = 30,
+    capability: int = 1,
+    rbgs: int = 17,
+    dl_bits: object = 5000.0,
+    ul_bits: object = 2500.0,
+    bler: float = 0.1,
+    retx_gain: float = 10.0,
+    harq_max_tx: int = 4,
+    scheduler: object = 'pf',
+    seed: int | None = 0,
+    stack: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/bench.py#L35">source</a></p>
+<p>One cell with a scripted radio.</p>
+<p><code>traffic</code>: <a href="{{docs}}api/propagon.system.traffic/#Packets"><code>propagon.system.Packets</code></a>; <code>flows</code>: flow name -&gt; 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; <code>pattern</code>: <code>"FDD"</code> or TDD slot letters with <code>special</code> = DL, guard and UL symbols of the S slot (its uplink symbols carry HARQ feedback and scheduling requests, no data); <code>rbgs</code>: resource block groups; <code>dl_bits</code> / <code>ul_bits</code>: bits of a group in a full slot, one value or one per user; <code>bler</code>: error probability of a first transmission, divided by <code>retx_gain</code> for every retransmission; <code>capability</code>: UE processing capability, which sets all processing times as in <a href="{{docs}}api/propagon.stack.latency/"><code>propagon.stack.latency</code></a>; <code>scheduler</code>: <code>"pf"</code>, <code>"rr"</code>, <code>"max-rate"</code>, <code>"qos"</code> or a scheduler; <code>stack</code>: further arguments of <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ProtocolBench.run">run</h3>
+<div class="api-sig"><b>run</b>() -&gt; StackResult</div>
+<p>Simulate <code>duration</code> seconds.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (ba20969) by <code>tools/build_api.py</code>.</p>

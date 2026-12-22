@@ -26,6 +26,7 @@
   const extra = {
     join: { label: 'Get started', at: 'pubs' }, parity: { label: 'Parity', at: 'progress' },
     app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' }, system: { label: 'Propagon System', at: 'demos' },
+    stack: { label: 'Network stack', at: 'demos' },
     forum: { label: 'Forum', at: 'pubs' }, atlasdocs: { label: 'Atlas docs', at: 'atlas' },
   };
   // The top-bar menu each swipe stop belongs to, where the names differ.

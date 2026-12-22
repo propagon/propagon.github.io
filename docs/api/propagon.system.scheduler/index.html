@@ -32,12 +32,12 @@
 <div class="here-menu" id="here-menu" hidden></div>
 </header>
 <main class="page dpage" data-docs-base="../../">
-<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></div></nav>
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></div></nav>
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">scheduler</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
 <div class="dver">Propagon v2.19.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
-<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
 <details class="dgroup dfold"><summary><span><code>propagon</code></span><i>70</i></summary>
@@ -266,6 +266,24 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
+<details class="dgroup dfold"><summary><span><code>propagon.stack</code></span><i>13</i></summary>
+<a href="../../api/propagon.stack/">propagon.stack</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.stack.network/">network</a>
+<a href="../../api/propagon.stack.bench/">bench</a>
+<a href="../../api/propagon.stack.driver/">driver</a>
+<a href="../../api/propagon.stack.latency/">latency</a>
+<span class="dtopic">Protocols</span>
+<a href="../../api/propagon.stack.sdap/">sdap</a>
+<a href="../../api/propagon.stack.pdcp/">pdcp</a>
+<a href="../../api/propagon.stack.rlc/">rlc</a>
+<a href="../../api/propagon.stack.mac/">mac</a>
+<a href="../../api/propagon.stack.bearers/">bearers</a>
+<a href="../../api/propagon.stack.security/">security</a>
+<span class="dtopic">Tables and captures</span>
+<a href="../../api/propagon.stack.tables/">tables</a>
+<a href="../../api/propagon.stack.pcap/">pcap</a>
+</details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.system/">propagon.system</a><span>/</span>Running a simulation</p>
@@ -288,6 +306,9 @@
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L19">source</a></p>
 <p>Base class. <code>allocate</code> returns for every RBG the position of the user (in <code>users</code>) that gets it, or -1.</p>
 <div class="api-meth">
+<h3 class="api-m" id="Scheduler.begin">begin</h3>
+<div class="api-sig"><b>begin</b>(direction: str)</div>
+<p>Called once per slot before the cells are scheduled in <code>direction</code> (<code>"DL"</code> or <code>"UL"</code>).</p>
 <h3 class="api-m" id="Scheduler.allocate">allocate</h3>
 <div class="api-sig"><b>allocate</b>(users, rate, avg, last, need, free, cap=None)</div>
 <p><code>users</code> (n,) candidate user indices; <code>rate</code> (n, K) estimated bits per RBG; <code>avg</code> (n,) average throughput (bit per slot); <code>last</code> (n,) slot each user was last served; <code>need</code> (n,) bits waiting (<code>inf</code> for full buffer); <code>free</code> (K,) RBGs still free; <code>cap</code> (n,) optional largest number of RBGs per user (for example from the uplink power headroom).</p>
@@ -296,7 +317,7 @@
 <div class="api-obj">
 <h2 id="RoundRobin" class="api-h"><span class="k">class</span>RoundRobin</h2>
 <div class="api-sig"><b>RoundRobin</b>(max_users: int | None = None)</div>
-<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L67">source</a></p>
+<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L71">source</a></p>
 <p>Users in the order of the slot they were last served (longest wait first); each takes RBGs until its buffer is covered, so with full buffers one user per slot gets the whole band.</p>
 <div class="api-meth">
 <h3 class="api-m" id="RoundRobin.allocate">allocate</h3>
@@ -308,7 +329,7 @@
 <div class="api-obj">
 <h2 id="MaxRate" class="api-h"><span class="k">class</span>MaxRate</h2>
 <div class="api-sig"><b>MaxRate</b>(max_users: int | None = None)</div>
-<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L80">source</a></p>
+<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L84">source</a></p>
 <p>Highest estimated rate per RBG (maximum throughput, no fairness).</p>
 <div class="api-meth">
 <h3 class="api-m" id="MaxRate.allocate">allocate</h3>
@@ -325,7 +346,7 @@
     window: float = 100.0,
     max_users: int | None = None
 )</div>
-<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L91">source</a></p>
+<p class="api-bases">Bases: <a href="#Scheduler"><code>Scheduler</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L95">source</a></p>
 <p>Frequency-selective proportional fair: each free RBG in turn goes to the user with the largest rate^alpha / average^beta among the users whose buffers are not yet covered (alpha = beta = 1: classic PF). <code>window</code>: averaging time constant in slots for the user throughput.</p>
 <div class="api-meth">
 <h3 class="api-m" id="ProportionalFair.allocate">allocate</h3>
@@ -342,7 +363,7 @@
     min_db: float = -20.0,
     max_db: float = 10.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L142">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L146">source</a></p>
 <p>Outer-loop link adaptation: a per-user SINR offset (dB) that goes down by <code>step_db</code> after a failed first transmission and up by <code>step_db * target / (1 - target)</code> after a successful one, so the first transmissions settle at the target BLER.</p>
 <div class="api-meth">
 <h3 class="api-m" id="OuterLoop.update">update</h3>
@@ -353,10 +374,10 @@
 <div class="api-obj">
 <h2 id="make_scheduler" class="api-h"><span class="k">def</span>make_scheduler</h2>
 <div class="api-sig"><b>make_scheduler</b>(s) -&gt; Scheduler</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L126">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py#L130">source</a></p>
 <p>A scheduler from a name (<code>"pf"</code>, <code>"rr"</code>, <code>"max-rate"</code>) or an instance.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (becc5ba) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.19.0 (ba20969) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/scheduler.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system.simulation/"><span>Previous</span>simulation</a><a class="next" href="../../api/propagon.system.abstraction/"><span>Next</span>abstraction</a></nav>

@@ -1,0 +1,77 @@
+<p class="lead-s">The network stack puts the protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It is <code>propagon.stack</code>, part of the <code>propagon</code> package.</p>
+<h2 id="layers">What it contains</h2>
+<p>Version 4.1 brings layer 2 of the user plane, written from the 3GPP specifications:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Layer</th><th>Specification</th><th>What it does</th></tr></thead><tbody>
+  <tr><td>SDAP</td><td>TS 37.324</td><td>Maps traffic flows to radio bearers</td></tr>
+  <tr><td>PDCP</td><td>TS 38.323</td><td>Numbers, protects and orders the packets; throws away what is too old</td></tr>
+  <tr><td>RLC</td><td>TS 38.322</td><td>Cuts packets to fit the transport blocks, puts them together again, repeats what was lost</td></tr>
+  <tr><td>MAC</td><td>TS 38.321</td><td>Fills transport blocks by priority, reports buffers and asks for uplink resources</td></tr>
+</tbody></table></div>
+<p>Later releases of <a href="../../#stack-plan">Phase 6</a> add connection control with random access and paging, TCP and applications with a core network, O-RAN, edge computing, sidelink, real-time emulation and co-simulation.</p>
+<h2 id="example">Example</h2>
+<p><b>One cell, simple radio.</b> <code>ProtocolBench</code> has slots, a scheduler and HARQ but no channel: every user has a fixed rate and transport blocks fail at random. It runs in seconds and has known answers.</p>
+<pre><code>import numpy as np
+from propagon.stack import ProtocolBench, StackSimulation
+from propagon.system import FTPModel3, Packets, PeriodicTraffic, XRTraffic
+from propagon.system.duplex_sim import FrameConfig, sbfd_scenario
+
+# ten headsets for 2 s: video and head position, next to file downloads
+traffic = Packets.concat([
+    XRTraffic("VR", rate_mbps=15).arrivals(10, 2.0, seed=1).named("video"),
+    PeriodicTraffic.pose_ul().arrivals(10, 2.0, seed=2).named("pose"),
+    FTPModel3(5.0, 1e6).arrivals(10, 2.0, seed=4).named("files")])
+
+r = ProtocolBench(traffic, dict(video=80, pose=3, files=9), n_users=10,
+                  duration=2.0, scheduler="qos",
+                  dl_bits=np.linspace(12000, 40000, 10)).run()
+r.flows()["video"]     # delivered, in time, latency, goodput
+r.overhead()           # headers and padding per delivered byte</code></pre>
+<p><b>A whole network.</b> <code>StackSimulation</code> runs the same protocols over <a href="../system-duplex/">Propagon System's network simulation</a>, downlink and uplink together: 3GPP channels, interference, link adaptation, MIMO, HARQ timing, TDD or subband full duplex.</p>
+<pre><code>radio = sbfd_scenario("UMa-FR1", per_cell=3)
+lb = radio.pop("lb")            # 21 cells, 63 users, TR 38.901 channels
+traffic = Packets.concat([
+    XRTraffic("VR").arrivals(63, 0.45, seed=1).named("video"),
+    PeriodicTraffic.pose_ul().arrivals(63, 0.45, seed=2).named("pose")])
+
+r = StackSimulation(lb, traffic, dict(video=80, pose=3), n_slots=1000,
+                    frame=FrameConfig.tdd(), radio=radio).run()
+r.flows(warmup=0.2)
+r.radio.summary()               # the network simulation below the stack</code></pre>
+<p>The traffic is the table of <a href="../system-traffic/">Propagon System's traffic models</a>. The second argument gives every flow its 5QI, the 3GPP number for a class of service; Propagon builds a fitting radio bearer from it (<a href="../stack-protocols/#bearers">rules</a>).</p>
+<h2 id="packet">What happens to a packet</h2>
+<ol>
+<li>It is cut into IP packets with real IPv4 and UDP headers. A tag in the last bytes lets the statistics follow every packet by its content.</li>
+<li>SDAP adds a byte that names the flow. PDCP keeps the packet until RLC asks for it, so a packet that gets too old leaves no gap in the numbering.</li>
+<li>When the scheduler gives the user a transport block, MAC fills it: guaranteed rates first, then by priority. RLC cuts packets to fit.</li>
+<li>The block crosses the radio with its HARQ retransmissions. Blocks arrive out of order, and a few are lost for good.</li>
+<li>At the other end RLC puts the pieces together and, in acknowledged mode, asks for what is missing. PDCP restores the order and hands the packets up.</li>
+<li>In the uplink the network does not see the user's buffer. The user asks for resources, gets a small grant, reports how much it has, and only then gets what it needs.</li>
+</ol>
+<p>The <a href="../../stack/#packet-demo">first demo</a> shows every one of these steps with the bytes of each transport block.</p>
+<h2 id="network">A network with and without the stack</h2>
+<p>21 urban macro cells at 4 GHz with 63 users. Every user has XR video, head positions, file downloads and uploads, on TDD (DDDSU) or with subband full duplex (XXXXU). The table gives the median latency and the share of packets that arrive in time (within 10 ms for video and head positions, at all for files), after 0.2 s of warm-up:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Frame</th><th>Traffic</th><th>Ideal buffers</th><th>Stack, same scheduler</th><th>Stack, QoS-aware scheduler</th></tr></thead><tbody>
+  <tr><td>TDD</td><td><span style="white-space:nowrap">XR video</span></td><td><span style="white-space:nowrap">2.35 ms, 96.6 %</span></td><td><span style="white-space:nowrap">2.69 ms, 98.2 %</span></td><td><span style="white-space:nowrap">2.71 ms, 97.9 %</span></td></tr>
+  <tr><td>TDD</td><td><span style="white-space:nowrap">Head position</span></td><td><span style="white-space:nowrap">4.35 ms, 89.2 %</span></td><td><span style="white-space:nowrap">5.37 ms, 97.4 %</span></td><td><span style="white-space:nowrap">5.34 ms, 97.5 %</span></td></tr>
+  <tr><td>TDD</td><td><span style="white-space:nowrap">File downloads</span></td><td><span style="white-space:nowrap">7.27 ms, 100.0 %</span></td><td><span style="white-space:nowrap">7.69 ms, 100.0 %</span></td><td><span style="white-space:nowrap">8.37 ms, 100.0 %</span></td></tr>
+  <tr><td>TDD</td><td><span style="white-space:nowrap">File uploads</span></td><td><span style="white-space:nowrap">13.12 ms, 81.0 %</span></td><td><span style="white-space:nowrap">15.71 ms, 78.6 %</span></td><td><span style="white-space:nowrap">14.88 ms, 76.2 %</span></td></tr>
+  <tr><td>Subband full duplex</td><td><span style="white-space:nowrap">XR video</span></td><td><span style="white-space:nowrap">2.49 ms, 96.4 %</span></td><td><span style="white-space:nowrap">2.83 ms, 96.8 %</span></td><td><span style="white-space:nowrap">2.83 ms, 96.7 %</span></td></tr>
+  <tr><td>Subband full duplex</td><td><span style="white-space:nowrap">Head position</span></td><td><span style="white-space:nowrap">1.85 ms, 93.7 %</span></td><td><span style="white-space:nowrap">3.63 ms, 98.0 %</span></td><td><span style="white-space:nowrap">3.61 ms, 98.2 %</span></td></tr>
+  <tr><td>Subband full duplex</td><td><span style="white-space:nowrap">File downloads</span></td><td><span style="white-space:nowrap">9.13 ms, 100.0 %</span></td><td><span style="white-space:nowrap">9.51 ms, 100.0 %</span></td><td><span style="white-space:nowrap">10.81 ms, 100.0 %</span></td></tr>
+  <tr><td>Subband full duplex</td><td><span style="white-space:nowrap">File uploads</span></td><td><span style="white-space:nowrap">7.58 ms, 92.9 %</span></td><td><span style="white-space:nowrap">11.30 ms, 92.9 %</span></td><td><span style="white-space:nowrap">10.71 ms, 90.5 %</span></td></tr>
+</tbody></table></div>
+<p>"Ideal buffers" is the network simulation alone: one queue per user, no headers, no uplink requests, and bits that HARQ loses return to the queue at once. The stack costs time, most of all in the uplink, where users have to ask first. But its bearers have priorities: with one queue per user a head position waits behind a file upload (402 of the 425 late ones on TDD did). Headers take 1.7 % of the downlink and 4.9 % of the uplink bytes on TDD, padding 0.7 % and 7.4 %.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Users are connected from the start. Random access, paging, handover and sleep cycles come with v4.2, the core network's delay and TCP with v4.3.</li>
+<li>Not implemented: header compression, duplication and split bearers, PDU sets, power headroom reports, the newest RLC timers of Release 19 and the exact timing of configured grants.</li>
+<li>Scheduling requests and grants always arrive; errors on the control channels are not simulated.</li>
+<li>The network simulation has TDD, subband full duplex and dynamic TDD; FDD is in <code>ProtocolBench</code>.</li>
+<li>Ciphering and integrity protection are correct but slow (about 50 and 1.6 Mbit/s in Python) and off by default. They must not protect real traffic.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_network_stack.py"><code>examples/60_network_stack.py</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.network/"><code>propagon.stack.network</code></a>, <a href="../api/propagon.stack.bench/"><code>propagon.stack.bench</code></a>, <a href="../api/propagon.stack.driver/"><code>propagon.stack.driver</code></a></li>
+</ul>

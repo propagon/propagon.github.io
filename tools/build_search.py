@@ -10,7 +10,7 @@ The search box in the top bar of every page (assets/search.js) loads this file. 
             live demo, example script). Built from docs/src and docs/nav.json, so it follows
             the pages when they change.
   section   the h2 sections of longer docs pages (install, quick start, ...)
-  demo      every live demo on /demos/, /link/ and /system/ and the home page sections
+  demo      every live demo on /demos/, /link/, /system/ and /stack/ and the home page sections
   tutorial  the Colab notebooks in notebooks/
   example   the example scripts listed on docs/examples
 
@@ -161,8 +161,10 @@ def main():
     demos = page_sections(ROOT / "demos" / "index.html", "demos/")
     link_secs = page_sections(ROOT / "link" / "index.html", "link/")
     sys_secs = page_sections(ROOT / "system" / "index.html", "system/")
+    stack_secs = page_sections(ROOT / "stack" / "index.html", "stack/")
     home = page_sections(ROOT / "index.html", "")
-    for label, secs in (("Live demo", demos), ("Propagon Link demo", link_secs), ("Propagon System demo", sys_secs), ("Home", home)):
+    for label, secs in (("Live demo", demos), ("Propagon Link demo", link_secs), ("Propagon System demo", sys_secs), ("Network stack demo", stack_secs),
+                        ("Home", home)):
         for sid, r in secs.items():
             if sid in ("docs", "roadmap") and label != "Home":
                 continue
@@ -170,7 +172,7 @@ def main():
 
     def demo_link(u):
         page, _, sid = u.partition("#")
-        table = {"demos/": demos, "link/": link_secs, "system/": sys_secs}.get(page)
+        table = {"demos/": demos, "link/": link_secs, "system/": sys_secs, "stack/": stack_secs}.get(page)
         if table is None or sid not in table:
             return None
         return ["demo", "Live demo: " + table[sid]["t"], u]
@@ -225,7 +227,7 @@ def main():
             links = []
             if p.get("colab"):
                 links.append(nb_link(p["colab"], p.get("title")))
-            for m in re.finditer(r'href="\.\./\.\./((?:demos|link|system)/#[a-z0-9-]+)"', body):
+            for m in re.finditer(r'href="\.\./\.\./((?:demos|link|system|stack)/#[a-z0-9-]+)"', body):
                 links.append(demo_link(m.group(1)))
             for key in examples_by_doc.get(slug, []):
                 links.append(ex_link(key))
