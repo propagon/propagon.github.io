@@ -12,14 +12,28 @@ Module 3: generative channel models, a conditional diffusion model in NumPy with
 bundled models of TR 38.901 network and link statistics. See
 :mod:`propagon.ai.generative`.
 
-Module 4 (v2.20): neural radio maps, a convolutional network that predicts the
+Module 4 (v2.18): neural radio maps, a convolutional network that predicts the
 path gain on a ground grid from a building map in a fraction of a second,
 trained on the ray tracer. See :mod:`propagon.ai.radiomap`.
 
 Module 5 (v2.24): CSI compression and CSI prediction (TR 38.843), with the
 enhanced Type II codebook, nearest-CSI and Wiener benchmarks and bundled
 models. See :mod:`propagon.ai.csi`.
+
+Module 6 (v2.23): learned calibration, model parameters and wall materials fitted to
+measurements by gradient descent or Hamiltonian Monte Carlo, with their
+uncertainty. See :mod:`propagon.ai.calibration` and :mod:`propagon.ai.bayes`.
 """
+from .bayes import LogNormal, Normal, Posterior, Problem, Uniform  # noqa: F401
+from .bayes import fit as fit_posterior  # noqa: F401
+from .calibration import (  # noqa: F401
+    glass_wall_measurements,
+    infer_materials,
+    infer_pathloss,
+    infer_reflections,
+    infer_table,
+    reflection_loss_db,
+)
 from .datasets import (  # noqa: F401
     Dataset,
     beam_dataset,
