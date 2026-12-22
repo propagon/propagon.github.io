@@ -1,0 +1,69 @@
+<p>Version 3.3 hands Propagon channels to the link simulators people already use. It works for every kind of channel: 3GPP scenarios, ray-traced paths, stored <a href="../scenario-files/">scenarios</a>, and results <a href="../ray-tracer-files/">imported from other ray tracers</a>.</p>
+<table><thead><tr><th>Tool</th><th>Use</th><th>What it receives</th></tr></thead><tbody>
+<tr><td>Sionna PHY</td><td><code>CIRSource</code></td><td>Impulse responses for its <code>CIRDataset</code></td></tr>
+<tr><td>NeoRadium</td><td><code>neoradium_channel</code></td><td>An object of its own <code>ChannelModel</code> class</td></tr>
+<tr><td>MATLAB 5G Toolbox</td><td><code>save_matlab_channel</code>, <code>cdl_profile</code>, <code>tdl_profile</code></td><td>A MAT-file, custom delay profiles, and MATLAB functions</td></tr>
+<tr><td>Any Python simulator</td><td><code>cir_arrays</code></td><td>Plain NumPy arrays</td></tr>
+</tbody></table>
+<pre><code>pip install "propagon[interop]"        # adds SciPy and h5py, used for the MATLAB files</code></pre>
+<p>Install Sionna or NeoRadium yourself, in the same environment. Propagon does not contain or install them.</p>
+<h2>Sionna PHY</h2>
+<pre><code>from propagon import interop
+from sionna.phy.channel import OFDMChannel
+
+src = interop.CIRSource.from_scenario(sc, tx_array=bs, rx_array=ue, num_time_steps=14,
+                                      sampling_frequency=28e3, normalize=True)
+model = src.dataset(batch_size=64)                    # a Sionna CIRDataset
+channel = OFDMChannel(model, resource_grid)           # Sionna's own block</code></pre>
+<ul>
+  <li><code>CIRSource(channels)</code> also takes a list of channels, or a function that draws new ones on every pass.</li>
+  <li>Use <code>tx_index=[0, 1]</code> and <code>num_rx=2</code> for several base stations and users in one sample.</li>
+  <li><code>normalize=True</code> gives every link unit mean power. Without it the path loss stays in the gains.</li>
+  <li>For Sionna RT, write the scene with <code>pg.save_scene(scene, "scene.xml")</code>.</li>
+</ul>
+<h2>NeoRadium</h2>
+<pre><code>from neoradium import Carrier
+
+bwp = Carrier(startRb=0, numRbs=25, spacing=30).curBwp
+ch = paths.to_channel(bs, ue, rx_index=[0], times=np.arange(21) * 0.5e-3)[0]
+channel = interop.neoradium_channel(ch, bwp)
+received = channel.applyToSignal(waveform)            # or applyToGrid, getChannelMatrix
+channel.goNext()                                      # next slot</code></pre>
+<ul>
+  <li>For a longer trajectory pass a list of channels and <code>interval</code>, the time between its points in seconds.</li>
+  <li>Gains follow the snapshots in <code>times</code> and are held after the last one. Delays are updated every slot.</li>
+  <li>NeoRadium scales channels to unit power by default. Keep the path loss with <code>normalizeGains=False, normalizeOutput=False</code>.</li>
+  <li>NeoRadium is an InterDigital product with <a href="https://github.com/InterDigitalInc/NeoRadium/blob/main/LICENSE">a licence of its own</a>, which limits its use to fundamental research and excludes commercial use. Check that it allows what you plan.</li>
+</ul>
+<h2>MATLAB 5G Toolbox</h2>
+<p>One MAT-file (version 7.3) carries the channel itself, a delay profile, or both. <code>interop.matlab_tools("folder")</code> copies the MATLAB functions.</p>
+<pre><code># in Python
+interop.save_matlab_channel("channel.mat", ch, cdl=interop.cdl_profile(paths, 0), tdl=interop.tdl_profile(paths, 0))
+interop.matlab_tools("folder")
+
+% in MATLAB
+y = propagon_apply_channel(txWaveform, sampleRate, "channel.mat");   % the channel itself
+H = propagon_channel_grid("channel.mat", 30e3, 24*12);               % every subcarrier
+cdl = propagon_nr_channel("channel.mat", "CDL");                     % nrCDLChannel, custom profile
+s = propagon_read_scenario("city.pgs", 1);                           % a Propagon scenario file</code></pre>
+<ul>
+  <li><strong>The channel itself</strong> keeps Propagon's phases, antennas and path loss.</li>
+  <li><strong>A delay profile</strong> keeps only delays, powers and angles. The toolbox draws its own random phases, and you set the antennas there.</li>
+  <li>Profiles also come from TR 38.901, for example <code>cdl_profile(CDL.from_3gpp("D"), fc=3.5e9)</code>.</li>
+</ul>
+<h2>Any other Python simulator</h2>
+<pre><code>a, tau = interop.cir_arrays(ch)
+# a:   [num_rx, num_rx_ant, num_tx, num_tx_ant, num_paths, num_time_steps], complex
+# tau: [num_rx, num_tx, num_paths], seconds after the first path
+H = np.einsum("ruxvpt,rxpf->ruxvtf", a, np.exp(-2j * np.pi * tau[..., None] * f))</code></pre>
+<p>Carrier phase, antennas and path loss are all in <code>a</code>. The change of the delays over time is in its phases.</p>
+<h2>What was checked</h2>
+<table><thead><tr><th>Tool</th><th>Check</th><th>Difference from Propagon</th></tr></thead><tbody>
+<tr><td>Sionna 2.2.1</td><td>Its OFDM channel, 50 ray-traced links</td><td>1.2e-15 (relative)</td></tr>
+<tr><td>NeoRadium 0.5.3</td><td>Its channel matrix, 12 links over 10 slots, default filter</td><td>at most 0.5 %</td></tr>
+<tr><td>NeoRadium 0.5.3</td><td>The same with <code>filterLen=64, delayQuantSize=4096</code></td><td>at most 0.009 %</td></tr>
+<tr><td>NeoRadium 0.5.3</td><td>One slot of an OFDM waveform, default filter</td><td>-54 dB</td></tr>
+<tr><td>GNU Octave</td><td>The MATLAB functions, time and frequency response</td><td>below 1e-9 (relative)</td></tr>
+</tbody></table>
+<p>The 5G Toolbox itself was not run, because we have no MATLAB licence. The property names follow its documentation, and Octave ran the functions with stand-ins for <code>nrCDLChannel</code> and <code>nrTDLChannel</code>.</p>
+<p>Try it: <a href="../../demos/#bridges">link simulator demo</a>. Example <code>examples/61_link_tools.py</code> makes all of these, and <code>tools/compare_link_tools.py</code> repeats the Sionna and NeoRadium checks.</p>

@@ -80,6 +80,7 @@
 <a href="../../gradients/">Gradients</a>
 <a href="../../scene-files/">Scene files and viewer</a>
 <a href="../../ray-tracer-files/">Other ray tracers</a>
+<a href="../../link-tools/">Link simulators</a>
 <a href="../../radar/">Radar targets</a>
 <a href="../../images-and-fast-maps/">Images and fast maps</a>
 <a href="../../terrain/">Materials and terrain</a>
@@ -93,6 +94,7 @@
 <a href="../../dataset-generator/">Dataset generator</a>
 <a href="../../dataset-tools/">Dataset tools</a>
 <a href="../../city-pipeline/">City pipeline</a>
+<a href="../../scenario-library/">Library 1: 100 cities</a>
 </div>
 <div class="dgroup"><p>AI, tools and performance</p>
 <a href="../../ai-datasets/">AI/ML datasets</a>
@@ -185,6 +187,7 @@
 <a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
 <a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
 <a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
 </details>
 <details class="dgroup dfold"><summary>Tutorials: Propagon Link</summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -251,8 +254,12 @@
 <a href="../../api/propagon.interop.aodt/">interop.aodt</a>
 <a href="../../api/propagon.interop.base/">interop.base</a>
 <a href="../../api/propagon.interop.insite/">interop.insite</a>
+<a href="../../api/propagon.interop.mat73/">interop.mat73</a>
+<a href="../../api/propagon.interop.matlab_5g/">interop.matlab_5g</a>
 <a href="../../api/propagon.interop.matlab_rays/" aria-current="page">interop.matlab_rays</a>
+<a href="../../api/propagon.interop.neoradium/">interop.neoradium</a>
 <a href="../../api/propagon.interop.sionna/">interop.sionna</a>
+<a href="../../api/propagon.interop.sionna_phy/">interop.sionna_phy</a>
 <a href="../../api/propagon.interop.usd/">interop.usd</a>
 <a href="../../api/propagon.isac/">isac</a>
 <a href="../../api/propagon.isac_calibration/">isac_calibration</a>
@@ -445,7 +452,7 @@ propagon.interop.save_matlab(sc, "from_propagon.mat")</code></pre>
 <p>A ray holds one path loss <code>PL</code> (dB) and one phase shift <code>phi</code> (rad): its gain is <code>10^(-PL/20) exp(j phi)</code> in MATLAB's time convention <code>exp(-j w t)</code>, the complex conjugate of Propagon's. It is stored as the vertical to vertical entry of the field matrix. Scenes: MATLAB and Propagon both read glTF (<code>.glb</code>). Needs SciPy.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
-<tr><td><a href="#matlab_tools"><code>matlab_tools</code></a></td><td>Copy propagon_export_rays.m and propagon_import_rays.m to folder; add that folder to MATLAB's path.</td></tr>
+<tr><td><a href="#matlab_tools"><code>matlab_tools</code></a></td><td>Copy Propagon's MATLAB functions to folder; add that folder to MATLAB's path. propagon_export_rays and propagon_import_rays exchange rays, propagon_read_scenario reads .pgs files, propagon_nr_channel, …</td></tr>
 <tr><td><a href="#load_matlab"><code>load_matlab</code></a></td><td>Rays saved in MATLAB with propagon_export_rays as a scenario.</td></tr>
 <tr><td><a href="#save_matlab"><code>save_matlab</code></a></td><td>Write one link of a scenario to a MAT-file that propagon_import_rays.m turns into comm.Ray objects (and load_matlab reads back).</td></tr>
 </tbody></table>
@@ -453,7 +460,7 @@ propagon.interop.save_matlab(sc, "from_propagon.mat")</code></pre>
 <h2 id="matlab_tools" class="api-h"><span class="k">def</span>matlab_tools</h2>
 <div class="api-sig"><b>matlab_tools</b>(folder) -&gt; list</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L40">source</a></p>
-<p>Copy <code>propagon_export_rays.m</code> and <code>propagon_import_rays.m</code> to <code>folder</code>; add that folder to MATLAB's path.</p>
+<p>Copy Propagon's MATLAB functions to <code>folder</code>; add that folder to MATLAB's path. <code>propagon_export_rays</code> and <code>propagon_import_rays</code> exchange rays, <code>propagon_read_scenario</code> reads <code>.pgs</code> files, <code>propagon_nr_channel</code>, <code>propagon_apply_channel</code> and <code>propagon_channel_grid</code> use the files of <a href="../../api/propagon.interop.matlab_5g/#save_matlab_channel"><code>propagon.interop.save_matlab_channel</code></a> with the 5G Toolbox.</p>
 </div>
 <div class="api-obj">
 <h2 id="load_matlab" class="api-h"><span class="k">def</span>load_matlab</h2>
@@ -466,7 +473,7 @@ propagon.interop.save_matlab(sc, "from_propagon.mat")</code></pre>
     tx_set: str = 'tx',
     rx_set: str = 'rx'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L54">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L57">source</a></p>
 <p>Rays saved in MATLAB with <code>propagon_export_rays</code> as a scenario.</p>
 <p><code>source</code>: the MAT-file (or a dict with its variables). <code>scene</code>: the scene of the rays, a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a> or a file for <a href="../../api/propagon.sceneio/#load_scene"><code>propagon.load_scene</code></a>. <code>origin</code>: <code>(latitude, longitude, height)</code> of the local origin for rays in geographic coordinates (default: below the first transmitter, at height 0 of the WGS 84 ellipsoid).</p>
 <p><code>phase</code>: <code>"matlab"</code> reads phase shifts in MATLAB's convention, <code>"total"</code> as <code>-2 pi fc tau</code> plus the phases of the interactions, <code>"path"</code> as those of the interactions only; <code>"auto"</code> decides from the line-of-sight rays and takes <code>"matlab"</code> if there are fewer than three.</p>
@@ -481,7 +488,7 @@ propagon.interop.save_matlab(sc, "from_propagon.mat")</code></pre>
     tx_set: str | None = None,
     rx_set: str | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L140">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L143">source</a></p>
 <p>Write one link of a scenario to a MAT-file that <code>propagon_import_rays.m</code> turns into <code>comm.Ray</code> objects (and <a href="#load_matlab"><code>load_matlab</code></a> reads back).</p>
 <p>Path loss and phase shift are those of the vertical to vertical gain, in MATLAB's convention; the variable <code>field</code> holds the whole 2x2 matrices. Paths without vertical gain are left out. <code>comm.Ray</code> cannot hold walls a path passes through (their loss is kept) or scattering points (such paths become delay and angles).</p>
 </div>
@@ -489,10 +496,10 @@ propagon.interop.save_matlab(sc, "from_propagon.mat")</code></pre>
 <table class="api-list"><tbody>
 <tr id="FORMAT"><td><code>FORMAT</code></td><td><code>'propagon-matlab-rays-1'</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (b68b6d4) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (c46c969) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.interop.insite/"><span>Previous</span>interop.insite</a><a class="next" href="../../api/propagon.interop.sionna/"><span>Next</span>interop.sionna</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.interop.matlab_5g/"><span>Previous</span>interop.matlab_5g</a><a class="next" href="../../api/propagon.interop.neoradium/"><span>Next</span>interop.neoradium</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#matlab_tools">matlab_tools</a><a href="#load_matlab">load_matlab</a><a href="#save_matlab">save_matlab</a><a href="#constants">Constants</a></nav>
 </div>

@@ -1,0 +1,111 @@
+<p class="lead-s">Propagon channels in other link simulators: Sionna PHY, NeoRadium and MATLAB's 5G Toolbox, from the same ray-traced or 3GPP channels.</p>
+<p>Needs <code>pip install propagon[interop]</code>. Sionna and NeoRadium are optional: their steps are skipped if they are not installed. NeoRadium has its own licence. Writes to the folder <code>link_files</code>.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon[interop]</code></pre>
+<p>The code below ran in 2 s on a 4-core CPU without a GPU, with Propagon 2.13.1; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg
+from propagon import atlas, interop
+from propagon.cdl import CDL
+
+out = Path("link_files")
+out.mkdir(exist_ok=True)
+fc = 3.5e9
+bs, ue = pg.AntennaArray(rows=2, cols=4, polarization="X"), pg.AntennaArray(rows=1, cols=2)</code></pre>
+<h2 id="step-2">2. Ray-traced channels</h2>
+<p>One site and moving users in a small city.</p>
+<pre><code class="language-python">scene = pg.city_grid(3, 3, seed=2)
+rng = np.random.default_rng(0)
+xy = np.c_[rng.uniform(-100, 100, (80, 2)), np.full(80, 1.5)]
+users = atlas.DeviceSet("ue", xy[scene.inside(xy) &lt; 0], velocities=[10.0, 0.0, 0.0])
+sc = atlas.trace_scenario("city", scene, {"bs": np.array([[-42.0, -42.0, 10.0]])}, {"ue": users}, fc, max_depth=3)
+print(sc)</code></pre>
+<pre class="out">Scenario('city', 9 buildings, carriers [3.5] GHz, tx {'bs': 1}, rx {'ue': 25}, 344 paths)</pre>
+<h2 id="step-3">3. A source for Sionna</h2>
+<p>Impulse responses with antennas, 14 OFDM symbols in time.</p>
+<pre><code class="language-python">src = interop.CIRSource.from_scenario(sc, tx_array=bs, rx_array=ue, num_time_steps=14, sampling_frequency=28e3,
+                                      normalize=True)
+print(src)
+a, tau = next(src())
+print("a  [num_rx, num_rx_ant, num_tx, num_tx_ant, num_paths, num_time_steps]:", a.shape)
+print("tau [num_rx, num_tx, num_paths]:", tau.shape)</code></pre>
+<pre class="out">CIRSource(num_rx=1, num_rx_ant=2, num_tx=1, num_tx_ant=16, num_paths=25, num_time_steps=14)
+a  [num_rx, num_rx_ant, num_tx, num_tx_ant, num_paths, num_time_steps]: (1, 2, 1, 16, 25, 14)
+tau [num_rx, num_tx, num_paths]: (1, 1, 25)</pre>
+<h2 id="step-4">4. The same source from 3GPP channels, drawn anew on every pass</h2>
+<pre><code class="language-python">sim = pg.Simulation("UMi", fc=fc, seed=1)
+
+
+def drops():
+    for k in range(64):
+        x, y = rng.uniform(20, 150, 2)
+        yield sim.run(pg.Transmitter(position=[0, 0, 10], array=bs), pg.Receiver(position=[x, y, 1.5], array=ue, name=f"u{k}"))
+
+
+print(interop.CIRSource(drops, normalize=True))</code></pre>
+<pre class="out">CIRSource(num_rx=1, num_rx_ant=2, num_tx=1, num_tx_ant=16, num_paths=23, num_time_steps=1)</pre>
+<h2 id="step-5">5. Inside Sionna</h2>
+<p>A CIRDataset for its OFDM channel.</p>
+<pre><code class="language-python">try:
+    from sionna.phy.channel import OFDMChannel  # noqa: F401
+    from sionna.phy.ofdm import ResourceGrid  # noqa: F401
+    model = src.dataset(batch_size=8)
+    a8, tau8 = model()
+    print("Sionna batch:", tuple(a8.shape), tuple(tau8.shape))
+except ImportError:
+    print("Sionna is not installed: src.dataset(batch_size=8) would give its CIRDataset")</code></pre>
+<pre class="out">Sionna is not installed: src.dataset(batch_size=8) would give its CIRDataset</pre>
+<h2 id="step-6">6. Inside NeoRadium</h2>
+<p>Its own channel-model class, along a trajectory.</p>
+<pre><code class="language-python">track = sc.paths("bs", "ue", fc, 0).to_channel(bs, ue, times=np.arange(21) * 0.5e-3)
+moving = max(track, key=lambda c: c.n_paths)
+try:
+    from neoradium import Carrier
+    bwp = Carrier(startRb=0, numRbs=25, spacing=30).curBwp
+    model = interop.neoradium_channel(moving, bwp)
+    for slot in range(3):
+        print(f"NeoRadium slot {slot}: channel matrix {model.getChannelMatrix().shape}")
+        model.goNext()
+except ImportError:
+    print("NeoRadium is not installed: neoradium_channel(channel, bwp) would give its ChannelModel")</code></pre>
+<pre class="out">NeoRadium is not installed: neoradium_channel(channel, bwp) would give its ChannelModel</pre>
+<h2 id="step-7">7. MATLAB 5G Toolbox</h2>
+<p>The channel itself, and custom delay profiles.</p>
+<pre><code class="language-python">paths = sc.paths("bs", "ue", fc, 0)
+i = int(np.argmax(paths.n_paths))
+ch = paths.to_channel(bs, ue, rx_index=[i], times=np.arange(20) * 0.5e-3)[0]
+cdl = interop.cdl_profile(paths, i, max_doppler=117.0)
+tdl = interop.tdl_profile(paths, i, max_doppler=117.0)
+interop.save_matlab_channel(out / "channel.mat", ch, cdl=cdl, tdl=tdl)
+print(f"channel.mat: {(out / 'channel.mat').stat().st_size // 1024} kB, {len(cdl['PathDelays'])} clusters, "
+      f"line of sight: {cdl['HasLOSCluster']}")
+print("CDL-D as nrCDLChannel properties: K-factor "
+      f"{interop.cdl_profile(CDL.from_3gpp('D'), fc=fc)['KFactorFirstCluster']:.1f} dB")</code></pre>
+<pre class="out">channel.mat: 196 kB, 25 clusters, line of sight: True
+CDL-D as nrCDLChannel properties: K-factor 13.3 dB</pre>
+<h2 id="step-8">8. The MATLAB functions, and a scenario file for the MATLAB reader</h2>
+<pre><code class="language-python">sc.save(out / "city.pgs")
+for f in interop.matlab_tools(out):
+    print(f.name)</code></pre>
+<pre class="out">propagon_apply_channel.m
+propagon_channel_grid.m
+propagon_export_rays.m
+propagon_import_rays.m
+propagon_nr_channel.m
+propagon_read_scenario.m</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}link-tools/">Link simulators</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#bridges">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/61_link_tools.py"><code>examples/61_link_tools.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v3-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.atlas.format/#DeviceSet"><code>atlas.DeviceSet</code></a> <a href="{{docs}}api/propagon.atlas/"><code>atlas</code></a> <a href="{{docs}}api/propagon.atlas.format/#trace_scenario"><code>atlas.trace_scenario</code></a> <a href="{{docs}}api/propagon.interop/"><code>interop</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.cdl/#CDL.from_3gpp"><code>CDL.from_3gpp</code></a> <a href="{{docs}}api/propagon.cdl/#CDL"><code>CDL</code></a> <a href="{{docs}}api/propagon.interop.matlab_rays/#matlab_tools"><code>interop.matlab_tools</code></a></p>

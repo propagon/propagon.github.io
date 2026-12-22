@@ -2496,3 +2496,48 @@ def interop_check(tool="insite", fc_ghz=3.5, max_depth=2, change="none"):
                 imported=dots(file_paths), traced=dots(new), users=list(range(1, len(rx) + 1)),
                 total_file=_f(10 * np.log10(g[0]), 2), total_new=_f(10 * np.log10(np.maximum(g[1], 1e-30)), 2),
                 version=pg.__version__)
+
+
+def link_tools(source="city", tool="sionna", user=1, columns=4):
+    """3.3: one Propagon channel as Sionna, NeoRadium and the 5G Toolbox receive it."""
+    from propagon import atlas, interop
+    warnings.simplefilter("ignore")
+    fc = 3.5e9
+    bs, ue = pg.AntennaArray(rows=1, cols=int(columns)), pg.AntennaArray(rows=1, cols=2)
+    times = np.arange(14) / 28e3
+    if source == "city":
+        rx = np.array([[40.0, -40.0, 1.5], [0.0, -42.0, 1.5], [-42.0, 30.0, 1.5], [40.0, 20.0, 1.5], [-100.0, -40.0, 1.5]])
+        sc = atlas.trace_scenario("city", pg.city_grid(3, 3, seed=2), {"bs": np.array([[-42.0, -42.0, 10.0]])},
+                                  {"ue": atlas.DeviceSet("ue", rx, velocities=[10.0, 0.0, 0.0])}, fc, max_depth=2)
+        origin = sc.paths("bs", "ue", fc, 0)
+        i = int(user) - 1
+        ch = origin.to_channel(bs, ue, rx_index=[i], times=times)[0]
+    else:
+        ch = pg.Simulation("UMi", fc=fc, seed=int(user)).run(
+            pg.Transmitter(position=[0, 0, 10], array=bs), pg.Receiver(position=[60, 25, 1.5], array=ue))
+        origin, i = ch, 0
+    a, tau = interop.cir_arrays(ch, dtype=np.complex128)
+    f = (np.arange(272) - 136) * 360e3 / 4
+    h = a[0, 0, 0, 0, :, 0] @ np.exp(-2j * np.pi * tau[0, 0][:, None] * f)
+    d = ch.delays[0] - ch.delays[0].min()
+    ref = ch.coeff[0, 0, 0] @ np.exp(-2j * np.pi * d[:, None] * f)
+    gains = np.transpose(ch.coeff, (0, 3, 2, 1))
+    if tool == "sionna":
+        shapes = [["a", list(a.shape), "num_rx, num_rx_ant, num_tx, num_tx_ant, num_paths, num_time_steps"],
+                  ["tau (s)", list(tau.shape), "num_rx, num_tx, num_paths"]]
+    elif tool == "neoradium":
+        shapes = [["path gains", [15, *ch.coeff.shape[1:]], "symbols + 1, receive antennas, transmit antennas, paths (per slot)"],
+                  ["path delays (ns)", [ch.n_paths], "paths"]]
+    else:
+        shapes = [["pathGains", list(gains.shape), "snapshots, paths, transmit antennas, receive antennas"],
+                  ["pathDelays (s)", list(ch.delays.shape), "snapshots, paths"], ["sampleTimes (s)", [len(gains), 1], "snapshots"]]
+    prof = interop.cdl_profile(origin, i, fc=fc)
+    n = min(len(prof["PathDelays"]), 12)
+    rows = [[k + 1, *[round(float(prof[c][k]) * s, 1) for c, s in (("PathDelays", 1e9), ("AveragePathGains", 1), ("AnglesAoD", 1),
+             ("AnglesAoA", 1), ("AnglesZoD", 1), ("AnglesZoA", 1))]] for k in range(n)]
+    p = np.mean(np.abs(ch.coeff[0]) ** 2, axis=(0, 1))
+    keep = p > p.max() * 1e-6
+    return dict(shapes=shapes, rows=rows, clusters=len(prof["PathDelays"]), los=bool(prof["HasLOSCluster"]),
+                delay=_f(d[keep] * 1e9, 1), power=_f(10 * np.log10(p[keep]), 2), f=_f(f / 1e6, 2),
+                h=_f(20 * np.log10(np.abs(h)), 3), ref=_f(20 * np.log10(np.abs(ref)), 3), paths=int(ch.n_paths),
+                error=float(np.abs(h - ref).max() / np.abs(ref).max()), version=pg.__version__)

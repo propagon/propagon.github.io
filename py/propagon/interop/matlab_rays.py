@@ -38,8 +38,11 @@ _CODES = {0: 0, 1: INTER_REFLECTION, 2: INTER_DIFFRACTION, 3: INTER_SCATTERING, 
 
 
 def matlab_tools(folder) -> list:
-    """Copy ``propagon_export_rays.m`` and ``propagon_import_rays.m`` to
-    ``folder``; add that folder to MATLAB's path."""
+    """Copy Propagon's MATLAB functions to ``folder``; add that folder to
+    MATLAB's path. ``propagon_export_rays`` and ``propagon_import_rays`` exchange
+    rays, ``propagon_read_scenario`` reads ``.pgs`` files, ``propagon_nr_channel``,
+    ``propagon_apply_channel`` and ``propagon_channel_grid`` use the files of
+    :func:`propagon.interop.save_matlab_channel` with the 5G Toolbox."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     return [Path(shutil.copy(f, folder)) for f in sorted((Path(__file__).parent / "matlab").glob("*.m"))]

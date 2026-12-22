@@ -1,0 +1,70 @@
+<p class="crumb-mod"><code>from propagon.interop import sionna_phy</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna_phy.py">propagon/interop/sionna_phy.py</a></p>
+<p>Propagon channels as channel models of Sionna PHY (3.3).</p>
+<p>Sionna's link-level blocks take channel impulse responses <code>(a, tau)</code> from any Python generator through <code>sionna.phy.channel.CIRDataset</code>. <a href="#CIRSource"><code>CIRSource</code></a> is such a generator for Propagon channels of every kind: 3GPP and measurement-based channels of <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a>, ray-traced paths, stored scenarios and imported ones:</p>
+<pre><code class="language-python">src = CIRSource.from_scenario(sc, tx_array=bs, rx_array=ue)     # or CIRSource(list_of_channels)
+model = src.dataset(batch_size=64)                              # a sionna CIRDataset
+channel = OFDMChannel(model, resource_grid)                     # Sionna's own block</code></pre>
+<p><code>a</code> has the shape <code>[num_rx, num_rx_ant, num_tx, num_tx_ant, num_paths, num_time_steps]</code> and includes antennas, path loss and carrier phase; <code>tau</code> is <code>[num_rx, num_tx, num_paths]</code> in seconds. Only <a href="#CIRSource.dataset"><code>CIRSource.dataset</code></a> imports Sionna.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CIRSource"><code>CIRSource</code></a></td><td>class · A source of impulse responses for Sionna's CIRDataset.</td></tr>
+<tr><td><a href="#cir_arrays"><code>cir_arrays</code></a></td><td>Arrays (a, tau) of one Channel, or of a list over receivers of lists over transmitters.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CIRSource" class="api-h"><span class="k">class</span>CIRSource</h2>
+<div class="api-sig"><b>CIRSource</b>(
+    channels,
+    num_paths: int | None = None,
+    num_time_steps: int | None = None,
+    excess_delay: bool = True,
+    normalize: bool = False,
+    dtype=np.complex64,
+    probe: int = 32
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna_phy.py#L72">source</a></p>
+<p>A source of impulse responses for Sionna's <code>CIRDataset</code>.</p>
+<p><code>channels</code>: a list of samples, or a function without arguments that returns an iterator over them (called again for every pass, so it can draw new channels each time). A sample is a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>, or a list over receivers of lists over transmitters.</p>
+<p><code>num_paths</code>: paths per link; default is the largest number in a list, and for functions that of the first <code>probe</code> samples (links with more keep their strongest). <code>normalize=True</code> scales every sample to an average gain of one per antenna pair and link, as Sionna's 3GPP models have. The other arguments are those of <a href="#cir_arrays"><code>cir_arrays</code></a>.</p>
+<p>Calling the object returns the generator.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CIRSource.from_scenario"><span class="k">classmethod</span>from_scenario</h3>
+<div class="api-sig"><b>from_scenario</b>(
+    scenario,
+    tx_array=None,
+    rx_array=None,
+    fc: float | None = None,
+    tx_set: str | None = None,
+    rx_set: str | None = None,
+    tx_index=0,
+    num_rx: int = 1,
+    num_time_steps: int = 1,
+    sampling_frequency: float = 1.0,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    seed: int = 0,
+    **kw
+)</div>
+<p>Channels between the devices of an <a href="{{docs}}api/propagon.atlas.format/#Scenario"><code>propagon.atlas.Scenario</code></a>, without tracing again.</p>
+<p><code>tx_index</code>: one transmitter or a list (their number becomes <code>num_tx</code>). <code>num_rx</code> receivers are grouped at random into each sample (a new grouping every pass); receivers without a path to any of the transmitters are left out. <code>num_time_steps</code> snapshots at <code>sampling_frequency</code> (Hz) follow the Doppler shifts of the paths.</p>
+<h3 class="api-m" id="CIRSource.__call__">__call__</h3>
+<div class="api-sig"><b>__call__</b>()</div>
+
+<h3 class="api-m" id="CIRSource.dataset">dataset</h3>
+<div class="api-sig"><b>dataset</b>(batch_size: int, **kw)</div>
+<p>A <code>sionna.phy.channel.CIRDataset</code> over these channels: use it as the channel model of <code>OFDMChannel</code>, <code>TimeChannel</code> or your own code. <code>kw</code> goes to its constructor (<code>precision</code>, <code>device</code>).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="cir_arrays" class="api-h"><span class="k">def</span>cir_arrays</h2>
+<div class="api-sig"><b>cir_arrays</b>(
+    sample,
+    num_paths: int | None = None,
+    num_time_steps: int | None = None,
+    excess_delay: bool = True,
+    dtype=np.complex64
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/sionna_phy.py#L35">source</a></p>
+<p>Arrays <code>(a, tau)</code> of one <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>, or of a list over receivers of lists over transmitters.</p>
+<p><code>num_paths</code> pads links with zero paths, or keeps the strongest ones. <code>num_time_steps</code> takes that many snapshots from the start. With <code>excess_delay</code> the earliest arrival at each receiver becomes delay zero (the receiver's timing; delay differences between transmitters are kept). Delays are those of the first snapshot; their change over time is in the phases of <code>a</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (c46c969) by <code>tools/build_api.py</code>.</p>
