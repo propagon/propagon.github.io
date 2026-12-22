@@ -1,0 +1,82 @@
+<p class="crumb-mod"><code>from propagon.itu import terrestrial</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/itu/terrestrial.py">propagon/itu/terrestrial.py</a></p>
+<p>Path-specific terrestrial prediction: ITU-R P.1812-8 and P.452-18.</p>
+<ul><li><a href="#p1812"><code>p1812</code></a> predicts the wanted signal of a base station over a terrain profile (30 MHz to 6 GHz, 0.25 to 3,000 km), for a chosen percentage of time and of locations.</li><li><a href="#p452"><code>p452</code></a> predicts interference between two stations on the ground (100 MHz to 50 GHz) for 0.001 % to 50 % of the time, clear air. Scattering by rain (Sec. 5 of P.452-18) is not included.</li></ul>
+<p>Both combine line of sight, delta-Bullington diffraction, tropospheric scatter and ducting. They are written from the text of the Recommendations and checked against the validation files that ITU-R Study Group 3 publishes (<code>tools/validate_itu.py</code>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TerrestrialLoss"><code>TerrestrialLoss</code></a></td><td>class · Result of p1812 or p452.</td></tr>
+<tr><td><a href="#field_strength_dbuvm"><code>field_strength_dbuvm</code></a></td><td>Field strength [dB(uV/m)] for 1 kW e.r.p. from a basic transmission loss, P.1812-8 eq. (70).</td></tr>
+<tr><td><a href="#p1812"><code>p1812</code></a></td><td>Basic transmission loss over terrain, Recommendation ITU-R P.1812-8.</td></tr>
+<tr><td><a href="#p452"><code>p452</code></a></td><td>Interference between stations on the ground in clear air, Recommendation ITU-R P.452-18, Sec. 4.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TerrestrialLoss" class="api-h"><span class="k">class</span>TerrestrialLoss</h2>
+<div class="api-sig"><b>TerrestrialLoss</b>(loss: float, free_space: float, parts: dict, path: dict)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/terrestrial.py#L29">source</a></p>
+<p>Result of <a href="#p1812"><code>p1812</code></a> or <a href="#p452"><code>p452</code></a>.</p>
+<p><code>loss</code> [dB] basic transmission loss not exceeded for the asked percentages; <code>parts</code> the losses of the single mechanisms; <code>path</code> the parameters of the path profile.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TerrestrialLoss.mechanism"><span class="k">property</span>mechanism</h3>
+<p>Name of the strongest mechanism.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="field_strength_dbuvm" class="api-h"><span class="k">def</span>field_strength_dbuvm</h2>
+<div class="api-sig"><b>field_strength_dbuvm</b>(loss_db, fc)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/terrestrial.py#L49">source</a></p>
+<p>Field strength [dB(uV/m)] for 1 kW e.r.p. from a basic transmission loss, P.1812-8 eq. (70).</p>
+</div>
+<div class="api-obj">
+<h2 id="p1812" class="api-h"><span class="k">def</span>p1812</h2>
+<div class="api-sig"><b>p1812</b>(
+    profile: PathProfile,
+    fc: float,
+    h_tx: float,
+    h_rx: float,
+    time: float = 50.0,
+    locations: float = 50.0,
+    pol: str = 'V',
+    delta_n: float = 45.0,
+    n0: float = 325.0,
+    latitude: float = 45.0,
+    sigma_loc: float | None = None,
+    resolution: float = 100.0,
+    coast=None
+) -&gt; TerrestrialLoss</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/terrestrial.py#L147">source</a></p>
+<p>Basic transmission loss over terrain, Recommendation ITU-R P.1812-8.</p>
+<p class="api-sec">Parameters</p>
+<dl class="api-params">
+<dt>profile</dt><dd><p>PathProfile Terrain (and clutter) between the terminals.</p></dd>
+<dt>fc</dt><dd><p>float Carrier frequency [Hz], 30 MHz to 6 GHz.</p></dd>
+<dt>h_tx, h_rx</dt><dd><p>float Antenna heights above ground [m].</p></dd>
+<dt>time, locations</dt><dd><p>float Percentages of time (1 to 50) and of locations (1 to 99) for which the returned loss is not exceeded.</p></dd>
+<dt>delta_n, n0</dt><dd><p>float Refractivity lapse rate [N-units/km] and sea-level refractivity [N-units] at the path centre; <a href="{{docs}}api/propagon.itu/#refractivity"><code>propagon.itu.refractivity</code></a> reads them from the ITU-R world maps.</p></dd>
+<dt>latitude</dt><dd><p>float Latitude of the path centre [deg].</p></dd>
+<dt>sigma_loc</dt><dd><p>float, optional Standard deviation of the location variability [dB]. By default eq. (64) for a square of <code>resolution</code> metres, reduced with height above the clutter at the receiver (eq. 65).</p></dd>
+<dt>coast</dt><dd><p>tuple, optional Distances [km] of both terminals from the coast; taken from the zones of the profile by default.</p></dd>
+</dl>
+</div>
+<div class="api-obj">
+<h2 id="p452" class="api-h"><span class="k">def</span>p452</h2>
+<div class="api-sig"><b>p452</b>(
+    profile: PathProfile,
+    fc: float,
+    h_tx: float,
+    h_rx: float,
+    time: float = 50.0,
+    pol: str = 'V',
+    gain_tx: float = 0.0,
+    gain_rx: float = 0.0,
+    delta_n: float = 45.0,
+    n0: float = 325.0,
+    latitude: float = 45.0,
+    pressure: float = 1013.25,
+    temperature: float = 288.15,
+    coast=None
+) -&gt; TerrestrialLoss</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/itu/terrestrial.py#L196">source</a></p>
+<p>Interference between stations on the ground in clear air, Recommendation ITU-R P.452-18, Sec. 4.</p>
+<p><code>fc</code> [Hz] 100 MHz to 50 GHz, <code>time</code> percentage of the average year (0.001 to 50) for which the returned basic transmission loss is not exceeded, <code>gain_tx</code> / <code>gain_rx</code> antenna gains towards the horizon [dBi] (they only enter the aperture coupling loss of troposcatter). <code>pressure</code> [hPa, dry air] and <code>temperature</code> [K] set the gaseous attenuation (P.676). Clutter within 50 m of a terminal is ignored, as the Recommendation asks. Other parameters as in <a href="#p1812"><code>p1812</code></a>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.23.0 (3f1534c) by <code>tools/build_api.py</code>.</p>

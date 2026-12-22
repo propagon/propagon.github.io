@@ -1,0 +1,104 @@
+<p class="crumb-mod"><code>from propagon import cost2100</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cost2100.py">propagon/cost2100.py</a></p>
+<p>COST 2100 channel model with its massive-MIMO extension.</p>
+<p>A geometry-based model that places clusters in the simulation area once and lets every user look at the same ones. A cluster is seen from inside its <b>visibility region</b>, a disc on the ground, so users that walk or stand close together share clusters in a natural way, and links to several base stations can share <b>common clusters</b>. Two published extensions make it fit large arrays and dense users:</p>
+<ul><li><b>visibility regions along the array</b>: a cluster is seen by a stretch of the array only, with exponential length and a power slope (births per metre are Poisson);</li><li><b>a gain function per multipath component</b>: each component fades in and out around its own point on the ground, on the scale of metres.</li></ul>
+<p>Parameter sets (<a href="#parameter_sets"><code>parameter_sets</code></a>, all near 2.6 GHz) come from Flordelis et al., arXiv:1905.04931 Table II, and MAMMOET deliverable D1.2 Table 7.1; the extensions follow the equations of the first (its eqs. (4), (14), (40)).</p>
+<p>What the publications leave to the user, and what Propagon does by default: cluster positions (in the papers they are set as measured) are drawn from the excess delay, uniform up to the cut-off delay, a departure direction within <code>bs_sector</code> degrees of the user side and a uniform arrival direction; the overall level follows a path loss law (<code>pathloss</code>) with the average power of all clusters and the LOS ray normalised to it; the share of common clusters (<code>bs_common</code>) has no published default and is 0. Local clusters are not included, because the parameter sets have none.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Cluster"><code>Cluster</code></a></td><td>class · One cluster as a base station sees it. bs_points and ms_points are the scattering points (N, 3) seen from the two ends (equal for a single-bounce cluster) and link_delay the delay between them (s).</td></tr>
+<tr><td><a href="#COST2100Model"><code>COST2100Model</code></a></td><td>class · A COST 2100 environment: clusters for one or more base stations over an area.</td></tr>
+<tr><td><a href="#parameter_sets"><code>parameter_sets</code></a></td><td>The published parameter sets: {name: {parameter: value}}.</td></tr>
+<tr><td><a href="#visibility_gain"><code>visibility_gain</code></a></td><td>Amplitude gain of a cluster at distance (m) from the centre of its visibility region: 1 inside, 0 outside, with a smooth transition of width transition that ends at radius (1/2 at radius - transition).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Cluster" class="api-h"><span class="k">class</span>Cluster</h2>
+<div class="api-sig"><b>Cluster</b>(
+    bs_points: np.ndarray,
+    ms_points: np.ndarray,
+    link_delay: float,
+    vr: np.ndarray,
+    shadow_db: float,
+    phases: np.ndarray,
+    xpr: np.ndarray,
+    mpc_centres: np.ndarray | None,
+    mpc_width: np.ndarray | None,
+    bs_range: tuple = (-np.inf, np.inf),
+    bs_slope: float = 0.0,
+    single: bool = False,
+    common: bool = False,
+    spreads: tuple = ()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cost2100.py#L62">source</a></p>
+<p>One cluster as a base station sees it. <code>bs_points</code> and <code>ms_points</code> are the scattering points (N, 3) seen from the two ends (equal for a single-bounce cluster) and <code>link_delay</code> the delay between them (s). <code>vr</code> holds the centres of its visibility regions (V, 2), <code>bs_range</code> the visible stretch of the array (m, along its axis) with <code>bs_slope</code> in dB/m.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Cluster.n_mpc"><span class="k">property</span>n_mpc</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="COST2100Model" class="api-h"><span class="k">class</span>COST2100Model</h2>
+<div class="api-sig"><b>COST2100Model</b>(
+    parameters='outdoor-los',
+    fc: float = 2600000000.0,
+    bs=(0.0, 0.0, 10.0),
+    area=((20.0, 120.0), (-50.0, 50.0)),
+    seed=None,
+    ue_height: float = 1.5,
+    array_length: float = 0.0,
+    array_axis=(0.0, 1.0, 0.0),
+    mpc_gain: bool = True,
+    bs_common: float = 0.0,
+    vr_per_cluster: int = 1,
+    single_bounce: float = 0.5,
+    bs_sector: float | None = None,
+    pathloss='default'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cost2100.py#L102">source</a></p>
+<p>A COST 2100 environment: clusters for one or more base stations over an area.</p>
+<p class="api-sec">Parameters</p>
+<dl class="api-params">
+<dt>parameters</dt><dd><p>a name of <a href="#parameter_sets"><code>parameter_sets</code></a> or a dictionary with the same keys</p></dd>
+<dt>fc</dt><dd><p>carrier frequency (Hz); the published sets hold near 2.6 GHz</p></dd>
+<dt>bs</dt><dd><p>base station positions <code>(3,)</code> or <code>(B, 3)</code> (m)</p></dd>
+<dt>area</dt><dd><p><code>((x0, x1), (y0, y1))</code> in which users will move (m)</p></dd>
+<dt>seed</dt><dd><p>random seed; the same seed gives the same environment</p></dd>
+<dt>ue_height</dt><dd><p>height of the users the clusters are laid out for (m)</p></dd>
+<dt>array_length, array_axis</dt><dd><p>extent (m) and direction of a physically large array. Used by the sets with visibility regions along the array</p></dd>
+<dt>mpc_gain</dt><dd><p><code>False</code> turns the gain function of the single components off</p></dd>
+<dt>bs_common</dt><dd><p>share of the clusters of the first base station that every other one sees too (same scatterers, same visibility region)</p></dd>
+<dt>vr_per_cluster</dt><dd><p>visibility regions per cluster; above 1, users in distant places see the same cluster</p></dd>
+<dt>single_bounce</dt><dd><p>share of single-bounce clusters (the others are twin clusters)</p></dd>
+<dt>bs_sector</dt><dd><p>half width (deg) of the departure directions around the user side</p></dd>
+<dt>pathloss</dt><dd><p>scenario name (its path loss law), <code>None</code> (free space) or a function <code>f(d3d_m, fc_hz) -&gt; dB</code>. Default: UMi outdoors, InH indoors</p></dd>
+</dl>
+<div class="api-meth">
+<h3 class="api-m" id="COST2100Model.visible_clusters"><span class="k">property</span>visible_clusters</h3>
+<p>Average number of clusters a user sees (summed over the whole array).</p>
+<h3 class="api-m" id="COST2100Model.vr_density"><span class="k">property</span>vr_density</h3>
+<p>Visibility regions per square metre.</p>
+<h3 class="api-m" id="COST2100Model.visible">visible</h3>
+<div class="api-sig"><b>visible</b>(positions, b: int = 0, threshold: float = 0.1)</div>
+<p>Which clusters of base station <code>b</code> each position (N, 2 or 3) sees: a boolean <code>(N, clusters)</code> with amplitude gain above <code>threshold</code>.</p>
+<h3 class="api-m" id="COST2100Model.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(rx, tx=None, b: int = 0, threshold_db: float = 60.0)</div>
+<p><a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> from base station <code>b</code> to the receiver <code>rx</code> along its track. <code>tx</code> (a <a href="{{docs}}api/propagon.layout/#Transmitter"><code>Transmitter</code></a>) gives the array; its position must be the one of the base station. Distances are exact for every antenna element at both ends (spherical waves). Components more than <code>threshold_db</code> below the strongest at all snapshots are dropped.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="parameter_sets" class="api-h"><span class="k">def</span>parameter_sets</h2>
+<div class="api-sig"><b>parameter_sets</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cost2100.py#L41">source</a></p>
+<p>The published parameter sets: <code>{name: {parameter: value}}</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="visibility_gain" class="api-h"><span class="k">def</span>visibility_gain</h2>
+<div class="api-sig"><b>visibility_gain</b>(distance, radius: float, transition: float, wavelength: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cost2100.py#L50">source</a></p>
+<p>Amplitude gain of a cluster at <code>distance</code> (m) from the centre of its visibility region: 1 inside, 0 outside, with a smooth transition of width <code>transition</code> that ends at <code>radius</code> (1/2 at <code>radius - transition</code>).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.23.0 (3f1534c) by <code>tools/build_api.py</code>.</p>

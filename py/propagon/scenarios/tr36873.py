@@ -65,7 +65,7 @@ class _O2I36873:
     o2i_sf_sigma = 7.0
     o2i_models = ("36.873",)
 
-    def draw_d_in(self, rng, dmax=25.0):
+    def draw_d_in(self, rng, dmax=25.0, fc=None):
         """d_2D-in ~ U(0, 25 m) (Sec. 7.2.3, notes 3 and 5)."""
         return float(rng.uniform(0.0, dmax))
 

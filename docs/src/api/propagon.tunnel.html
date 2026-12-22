@@ -1,0 +1,72 @@
+<p class="crumb-mod"><code>from propagon import tunnel</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/tunnel.py">propagon/tunnel.py</a></p>
+<p>Radio propagation in straight tunnels, mines and corridors.</p>
+<p>Above its cut-off a tunnel guides waves far beyond the range of free space. Two views of the same physics, for a rectangular cross-section:</p>
+<ul><li>rays: every wall reflection is an image of the transmitter (<a href="#Tunnel.trace"><code>Tunnel.trace</code></a>), good at all distances, with delays and angles;</li><li>modes: far away only the least attenuated modes survive (<a href="#Tunnel.mode_attenuation"><code>Tunnel.mode_attenuation</code></a>), which gives the loss per metre.</li></ul>
+<p>A mode is a set of plane waves that hit the walls at fixed grazing angles. Its attenuation is the reflection loss at that angle times the number of reflections per metre, so both views use the same Fresnel coefficients and agree without fitted constants. Walls may be rough: the specular reflection then drops by the Rayleigh factor <code>exp(-2 (k s sin psi)^2)</code> for a height deviation <code>s</code>; the scattered power is not followed.</p>
+<p>Curves, junctions, vehicles in the tunnel and arched cross-sections are not covered: use the rectangle of equal area for an arch, and the ray tracer (<a href="{{docs}}api/propagon.raytrace/"><code>propagon.raytrace</code></a>) for other shapes.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TunnelRays"><code>TunnelRays</code></a></td><td>class · Rays to N receivers: complex gain (N, R) between isotropic antennas (carrier phase included), delay [s] (N, R), unit departure and arrival directions (N, R, 3; arrival points back to the source) and the number of …</td></tr>
+<tr><td><a href="#Tunnel"><code>Tunnel</code></a></td><td>class · A straight rectangular tunnel along x: width along y (centred on 0), height along z (floor at 0), walls and floor/ceiling of a material name or a complex relative permittivity (negative imaginary part = loss), roughness …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TunnelRays" class="api-h"><span class="k">class</span>TunnelRays</h2>
+<div class="api-sig"><b>TunnelRays</b>(
+    gain: np.ndarray,
+    delay: np.ndarray,
+    departure: np.ndarray,
+    arrival: np.ndarray,
+    reflections: np.ndarray,
+    fc: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tunnel.py#L44">source</a></p>
+<p>Rays to <code>N</code> receivers: complex <code>gain</code> (N, R) between isotropic antennas (carrier phase included), <code>delay</code> [s] (N, R), unit <code>departure</code> and <code>arrival</code> directions (N, R, 3; arrival points back to the source) and the number of <code>reflections</code> (R, 2) on the side walls and floor/ceiling.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TunnelRays.loss">loss</h3>
+<div class="api-sig"><b>loss</b>(coherent: bool = True) -&gt; np.ndarray</div>
+<p>Path loss [dB]: with the interference of the rays, or their power sum.</p>
+<h3 class="api-m" id="TunnelRays.delay_spread">delay_spread</h3>
+<div class="api-sig"><b>delay_spread</b>() -&gt; np.ndarray</div>
+<p>RMS delay spread [s].</p>
+<h3 class="api-m" id="TunnelRays.doppler">doppler</h3>
+<div class="api-sig"><b>doppler</b>(velocity) -&gt; np.ndarray</div>
+<p>Doppler shift [Hz] of every ray (N, R) for a receiver velocity [m/s].</p>
+<h3 class="api-m" id="TunnelRays.frequency_response">frequency_response</h3>
+<div class="api-sig"><b>frequency_response</b>(offsets) -&gt; np.ndarray</div>
+<p>Response (N, F) at frequency <code>offsets</code> [Hz] from the carrier.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Tunnel" class="api-h"><span class="k">class</span>Tunnel</h2>
+<div class="api-sig"><b>Tunnel</b>(
+    width: float,
+    height: float,
+    walls: object = 'concrete',
+    floor: object = None,
+    roughness: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/tunnel.py#L80">source</a></p>
+<p>A straight rectangular tunnel along x: <code>width</code> along y (centred on 0), <code>height</code> along z (floor at 0), walls and floor/ceiling of a material name or a complex relative permittivity (negative imaginary part = loss), <code>roughness</code> [m] standard deviation of the wall surface.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Tunnel.mode_attenuation">mode_attenuation</h3>
+<div class="api-sig"><b>mode_attenuation</b>(fc: float, m: int = 1, n: int = 1, pol: str = 'v') -&gt; float</div>
+<p>Attenuation [dB/m] of the mode with <code>m</code> half waves across the width and <code>n</code> across the height. For a horizontal field, smooth walls and small angles this is the known <code>4.343 lambda^2 (m^2 e1/(a^3 sqrt(e1-1)) + n^2/(b^3 sqrt(e2-1)))</code>.</p>
+<h3 class="api-m" id="Tunnel.cutoff">cutoff</h3>
+<div class="api-sig"><b>cutoff</b>() -&gt; float</div>
+<p>Frequency [Hz] below which no mode propagates.</p>
+<h3 class="api-m" id="Tunnel.trace">trace</h3>
+<div class="api-sig"><b>trace</b>(
+    tx,
+    rx,
+    fc: float,
+    pol: str = 'v',
+    max_reflections=None,
+    floor_db: float = 80.0
+) -&gt; TunnelRays</div>
+<p>All rays from <code>tx</code> (3,) to <code>rx</code> (N, 3) with up to <code>max_reflections</code> on each pair of walls (a number, or one for the side walls and one for floor and ceiling). By default enough are taken for the rays left out to lie <code>floor_db</code> below the direct one at the largest distance. <code>pol</code> is the field direction, <code>"v"</code> or <code>"h"</code>.</p>
+<h3 class="api-m" id="Tunnel.loss">loss</h3>
+<div class="api-sig"><b>loss</b>(tx, rx, fc: float, pol: str = 'v', coherent: bool = True, **kw) -&gt; np.ndarray</div>
+<p>Path loss [dB] between isotropic antennas (see <code>trace</code>).</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.23.0 (3f1534c) by <code>tools/build_api.py</code>.</p>

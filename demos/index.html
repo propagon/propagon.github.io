@@ -367,6 +367,57 @@
     </div>
   </section>
 
+  <section class="demo" id="allmodels" data-name="Terrain, COST 2100, measured models">
+    <div class="demo-head"><div><span class="cap">Release · v2.21 · every other channel model</span><h2 style="margin-top:8px">A hill, a walk and a room full of clusters</h2>
+      <p>Version 2.21 adds the channel models that planners, broadcasters and measurement groups use. Three of them run here.
+      <ul>
+        <li><b>Terrain:</b> the ITU-R model P.1812 and Longley-Rice see the hill. The extended Hata formula only knows distance and heights.</li>
+        <li><b>Measured statistics:</b> a user walks through a street, a city, the countryside or a factory at millimetre waves.</li>
+        <li><b>COST 2100:</b> clusters stand at fixed places, and a user sees each one only from its own region.</li>
+      </ul></p></div></div>
+    <h3>Signal behind a hill</h3>
+    <div class="controls">
+      <label>Hill height (m)<input id="hl-h" type="number" value="90" min="0" max="400" step="10"></label>
+      <label>Hill at (km)<input id="hl-x" type="number" value="8" min="2" max="18" step="1"></label>
+      <label>Carrier (MHz)<input id="hl-f" type="number" value="900" min="50" max="3000" step="50"></label>
+      <label>Mast height (m)<input id="hl-t" type="number" value="30" min="10" max="200" step="5"></label>
+      <label>Ground cover (P.1812)<select id="hl-c"><option value="none" selected>None</option><option value="suburban">Suburb</option><option value="urban">City</option></select></label>
+      <button class="btn" type="button" id="hl-run">Run</button>
+    </div>
+    <div class="kpis" id="hl-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Terrain and the straight line between the antennas</h4><div id="hl-c1"></div></div>
+      <div class="card"><h4>Median loss along the route</h4><div id="hl-c2"></div></div>
+    </div>
+    <h3 style="margin-top:36px">Walk through measured statistics</h3>
+    <p style="color:var(--mute);max-width:820px">Every 12.5 m brings new clusters, which replace the old ones one at a time. Each path keeps its reflecting walls in between, so its delay and phase change as they would in the street.</p>
+    <div class="controls">
+      <label>Place<select id="wk-s"><option value="UMi" selected>Street</option><option value="UMa">City, roof antenna</option><option value="RMa">Countryside</option><option value="InF">Factory</option></select></label>
+      <label>Carrier (GHz)<select id="wk-f"><option value="28" selected>28</option><option value="142">142</option></select></label>
+      <label>Direct view<select id="wk-l"><option value="draw" selected>Drawn</option><option value="LOS">Always</option><option value="NLOS">Never</option></select></label>
+      <label>User is<select id="wk-b"><option value="none" selected>Outdoors</option><option value="low">Behind plain glass</option><option value="high">Behind coated glass</option></select></label>
+      <label>Seed<input id="wk-r" type="number" value="7" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="wk-run">Run</button>
+    </div>
+    <div class="kpis" id="wk-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Power relative to the strongest path (dB)</h4><div id="wk-c1"></div></div>
+      <div class="card"><h4>Path loss along the walk</h4><div id="wk-c2"></div></div>
+    </div>
+    <h3 style="margin-top:36px">Clusters that belong to places (COST 2100)</h3>
+    <div class="controls">
+      <label>Environment<select id="co-p"><option value="indoor-los" selected>Room, direct view</option><option value="outdoor-los">Outdoors, direct view</option><option value="outdoor-nlos">Outdoors, blocked</option></select></label>
+      <label>Seed<input id="co-s" type="number" value="2" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="co-run">Run</button>
+    </div>
+    <div class="kpis" id="co-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Visible clusters along the walk</h4><div id="co-c1"></div></div>
+      <div class="card"><h4>Share of the received power, 12 strongest clusters (dB)</h4><div id="co-c2"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/other-models/" style="text-decoration:underline">terrain, COST 2100 and other models</a>, <a href="../docs/statistical-model/" style="text-decoration:underline">measurement-based model</a>.</p>
+  </section>
+
   <section class="demo" id="replay" data-name="Replay a drive, steer a beam">
     <div class="demo-head"><div><span class="cap">Release · v2.19 · QuaDRiGa complete</span><h2 style="margin-top:8px">Replay a drive and take it to MATLAB</h2>
       <p>You know from a drive test where the car saw the transmitter. Write down the stretches, and Propagon generates a channel that follows them.
@@ -989,7 +1040,7 @@
   </section>
 
   <section class="demo" id="benchmark" data-name="AI benchmarks">
-    <div class="demo-head"><div><span class="cap">Module · v2.22 · Benchmarks</span><h2 style="margin-top:8px">Which method is really better?</h2>
+    <div class="demo-head"><div><span class="cap">Module · v2.23 · Benchmarks</span><h2 style="margin-top:8px">Which method is really better?</h2>
       <p>Two papers can only be compared when they use the same data and the same score. Propagon's benchmarks fix both: eight tasks with frozen data, fixed splits and one scoring rule. This demo runs five of them in your browser:
       <ul>
         <li><b>Data:</b> the page downloads the published files of the task (0.5 to 3.5 MB, 19 MB for positioning) and checks them against their checksums.</li>

@@ -515,6 +515,41 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+// ---- v2.21: terrain, measured statistics, COST 2100 ----
+runner('hl-run', async () => {
+  const r = await pgCall('hill_link', { height: num('hl-h'), at: num('hl-x'), fc_mhz: num('hl-f'), h_tx: num('hl-t'), clutter: $('hl-c').value });
+  const last = k => r.loss[k][r.loss[k].length - 1];
+  kpi('hl-kpi', [[last('ITU-R P.1812') + ' dB', 'P.1812 at 20 km'], [last('Longley-Rice') + ' dB', 'Longley-Rice at 20 km'],
+    [last('Free space') + ' dB', 'free space at 20 km'], [r.blocked ? 'blocked' : 'clear', 'straight line to 20 km'], ['v' + r.version, 'Propagon']]);
+  const lo = Math.min(...r.ground) - 10, hi = Math.max(...r.ground, ...r.ray) + 15;
+  lineChart($('hl-c1'), { xLabel: 'Distance (km)', yLabel: 'Height (m)', unit: 'm', yRange: [lo, hi], directLabels: false,
+    areas: [{ x: [...r.x, r.x[r.x.length - 1], r.x[0]], y: [...r.ground, lo, lo], color: '#13a688', name: '' }],
+    series: [{ name: 'ground', x: r.x, y: r.ground, color: '#13a688' }, { name: 'straight line', x: r.x, y: r.ray, color: '#338ced' }] });
+  const col = { 'ITU-R P.1812': '#338ced', 'Longley-Rice': '#e76624', 'Extended Hata': '#fbb315', 'Free space': '#13a688' };
+  const all = Object.values(r.loss).flat();
+  lineChart($('hl-c2'), { xLabel: 'Distance (km)', yLabel: 'Loss (dB)', unit: 'dB', yRange: [Math.min(...all) - 5, Math.max(...all) + 5], directLabels: false,
+    series: Object.keys(col).map(k => ({ name: k, x: r.d, y: r.loss[k], color: col[k] })) });
+});
+runner('wk-run', async () => {
+  const r = await pgCall('street_walk', { scenario: $('wk-s').value, fc_ghz: num('wk-f'), los: $('wk-l').value, building: $('wk-b').value, seed: num('wk-r') });
+  kpi('wk-kpi', [[r.segments.length, 'channel segments'], [r.segments.filter(s => s.state === 'LOS').length, 'of them with direct view'],
+    [r.median_ds + ' ns', 'median delay spread'], [Math.min(...r.loss) + ' to ' + Math.max(...r.loss) + ' dB', 'path loss'], ['v' + r.version, 'Propagon']]);
+  heatmap($('wk-c1'), { z: r.pdp, x: r.delay, y: r.d, xLabel: 'Excess delay (ns)', yLabel: 'Distance walked (m)', unit: 'dB', nullLabel: 'more than 30 dB down' });
+  const lo = Math.min(...r.loss) - 5, hi = Math.max(...r.loss) + 5;
+  lineChart($('wk-c2'), { xLabel: 'Distance walked (m)', yLabel: 'Path loss (dB)', unit: 'dB', yRange: [lo, hi], directLabels: false,
+    areas: r.segments.filter(s => s.state === 'LOS').map((s, i) => ({ x: [s.a, s.b, s.b, s.a], y: [lo, lo, hi, hi], color: '#13a688', name: i ? '' : 'direct view' })),
+    series: [{ name: 'path loss', x: r.d, y: r.loss, color: '#338ced' }] });
+});
+runner('co-run', async () => {
+  const r = await pgCall('cost_walk', { parameters: $('co-p').value, seed: num('co-s') });
+  const end = r.d[r.d.length - 1];
+  kpi('co-kpi', [[r.visible[0], 'clusters visible at the start'], [r.kept[r.kept.length - 1], 'of them still visible after ' + end + ' m'],
+    [r.mean, 'visible on average in this set'], [r.paths, 'paths along the walk'], ['v' + r.version, 'Propagon']]);
+  lineChart($('co-c1'), { xLabel: 'Distance walked (m)', yLabel: 'Clusters', unit: '', yRange: [0, Math.max(...r.visible) + 3], directLabels: false,
+    series: [{ name: 'visible', x: r.d, y: r.visible, color: '#338ced' }, { name: 'visible since the start', x: r.d, y: r.kept, color: '#e76624' }] });
+  heatmap($('co-c2'), { z: r.share, x: r.clusters, y: r.d, xLabel: 'Cluster', yLabel: 'Distance walked (m)', unit: 'dB', nullLabel: 'below -40 dB' });
+});
+
 let drMat = null;
 runner('rv-run', async () => {
   const r = await pgCall('replay_drive', { route: $('rv-r').value, height: num('rv-h'), scenario: $('rv-m').value, seed: num('rv-s') });
