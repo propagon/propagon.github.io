@@ -1,0 +1,69 @@
+<p class="lead-s">Phones with the whole protocol stack on their way through a network: they measure, report, receive the handover command as a real message over a link that is getting worse, and go on with their data in the next cell. If the command comes too late, the link breaks and they have to find back.</p>
+<h2 id="example">Example</h2>
+<p><code>DriveTest</code> takes signal levels from anywhere, such as a measurement, a <a href="../ray-tracing/">ray tracer</a> or a script:</p>
+<pre><code>import math
+import numpy as np
+from propagon.stack import ControlConfig, DriveTest, NrCell, RadioTrace
+from propagon.system import PeriodicTraffic
+
+# received power from two cells, one value every 10 ms
+t = np.arange(1000) / 100
+levels = np.stack([-80 - 3 * t, -110 + 3 * t], 1)
+cells = [NrCell(pci=10, identity=0x100), NrCell(pci=20, identity=0x200)]
+
+call = PeriodicTraffic(20, 160).arrivals(1, 10.0, seed=1)
+r = DriveTest(cells, call.named("call", "DL"), dict(call=1), duration=10.0,
+              traces=[RadioTrace(levels)],
+              control=ControlConfig(inactivity=math.inf, offset_db=3.0,
+                                    ttt=0.160)).run()
+r.moves()                   # handovers and re-establishments
+r.moves()[0].interruption   # seconds without a link
+r.failures()                # expired timers and lost links
+r.packets("DL")             # arrival and delivery of every packet
+r.serving, r.sinr_db()      # the cell and the SINR of every radio frame</code></pre>
+<p>It also takes a <a href="../system-layouts/">network</a>. The phones then drive through it on the channels of <a href="../system-mobility/">Propagon System's mobility simulation</a>:</p>
+<pre><code>from propagon.system import Hotspot, network_36839
+
+# five phones around a small cell inside a macro network, 60 km/h
+net = network_36839("hotspot")
+pico = net.cells[net.cells_in("pico")[0]].position[:2]
+data = PeriodicTraffic(100, 500).arrivals(5, 10.0, seed=1)
+r = DriveTest(net, data.named("data"), dict(data=9), n_users=5,
+              duration=10.0, mobility=Hotspot(pico, 100.0), speed_kmh=60,
+              control=ControlConfig(inactivity=math.inf)).run()
+len(r.moves()), r.flows()["data"]["delivered"]</code></pre>
+<h2 id="steps">What happens at the border of a cell</h2>
+<ol>
+<li>The phone filters the levels of its cells as in TS 38.331. When a neighbour is stronger than its own cell by <code>offset_db</code> for the time <code>ttt</code> (event A3), it sends a measurement report.</li>
+<li>The base station prepares the target cell, 50 ms by default, and sends the handover command: identities, keys and, if one is free, a preamble that nobody else uses.</li>
+<li>The phone leaves its cell, synchronises to the new one, and sends its preamble there. From the new cell it goes on with its data; the old cell forwards what the phone did not get.</li>
+<li>If the link breaks first, the phone notices after the timer T310, looks for the best cell and re-establishes its connection there with new keys. Too many RLC retransmissions, a failed random access or a target cell that does not answer lead to the same.</li>
+</ol>
+<h2 id="call">A call at 90 km/h</h2>
+<p>A car passes two sites 500 m apart, with a voice packet every 20 ms in each direction:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Case</th><th>What happens</th><th>Time without a link</th><th>Voice packets lost of 980</th></tr></thead><tbody>
+  <tr><td>Preamble of its own in the new cell</td><td>handover</td><td>45 ms</td><td>0</td></tr>
+  <tr><td>Preambles shared with other phones</td><td>handover</td><td>51 ms</td><td>0</td></tr>
+  <tr><td>No handover in time</td><td>the link is lost and re-established</td><td>294 ms</td><td>33</td></tr>
+</tbody></table></div>
+<p>TS 38.133 allows 62 ms from the old cell to the first preamble in the new one: 20 ms of processing, 20 ms for the synchronisation signals, up to 20 ms until a preamble occasion and 2 ms of margin.</p>
+<h2 id="model">Against the calibrated mobility model</h2>
+<p>Propagon System has a <a href="../system-mobility/">mobility simulation</a> that was calibrated against TR 36.839. It decides about handovers with rules instead of messages. Both on the same ways and channels:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Network</th><th>Phone time</th><th>Handovers, real messages</th><th>Handovers, model</th><th>Lost links, real messages</th><th>Failures, model</th></tr></thead><tbody>
+  <tr><td>Macro cells, 30 km/h, parameter set 3</td><td>1,280 s</td><td>132</td><td>133</td><td>0</td><td>0</td></tr>
+  <tr><td>Macro and small cells, 60 km/h, set 1</td><td>400 s</td><td>39</td><td>32</td><td>5</td><td>14</td></tr>
+  <tr><td>Macro and small cells, 60 km/h, set 3</td><td>400 s</td><td>69</td><td>67</td><td>0</td><td>8</td></tr>
+</tbody></table></div>
+<p>With macro cells a phone changes its cell 0.103 times per second; the average of the companies in TR 36.839 is 0.088. The rule of TR 36.839 counts a handover as failed as soon as the signal stays below a threshold. The real messages are repeated by HARQ and RLC, and more of them get through.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>One SINR for the whole band and one value every 10 ms, one layer, no beams, and other cells with a constant load.</li>
+<li>Scheduling requests and HARQ feedback always arrive. Assignments and grants get lost with the error rates that define radio link monitoring in TS 38.133.</li>
+<li>Not implemented: conditional handover, handover triggered by layer 1 or 2, two active protocol stacks (DAPS), dual connectivity and measurement gaps.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#handover-demo">Handover during a call</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/61_connection_control.py"><code>examples/61_connection_control.py</code></a>, steps 7 to 9</li>
+<li>API reference: <a href="../api/propagon.stack.drive/"><code>propagon.stack.drive</code></a>, <a href="../api/propagon.stack.connection/"><code>propagon.stack.connection</code></a>, <a href="../api/propagon.stack.control/"><code>propagon.stack.control</code></a></li>
+</ul>

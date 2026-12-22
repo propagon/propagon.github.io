@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Connecting a phone · Propagon docs</title>
+<meta name="description" content="Broadcast, paging, random access and the RRC messages of TS 38.331, setup times against TR 37.910, and thousands of devices at once (4.2). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Connecting a phone</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<div class="dgroup"><p>Network stack</p>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/" aria-current="page">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Connecting a phone</h1> <span class="added">Added in v4.2</span>
+<p class="lead-s">A phone that nobody uses has no connection. This page shows how a phone in <a href="../stack/">the network stack</a> gets one: broadcast and paging, random access, the messages of TS 38.331 in their real bits, security, release and suspension, and what happens when thousands of devices ask at the same time.</p>
+<h2 id="example">Example</h2>
+<p>With <code>control=ControlConfig(...)</code> the users of <code>ProtocolBench</code> are phones that start without a connection. Everything else stays the same:</p>
+<pre><code>from propagon.stack import ControlConfig, DrxConfig, ProtocolBench
+from propagon.system import PeriodicTraffic
+
+# a message of 1,000 bytes for each of four phones every 5 s
+traffic = PeriodicTraffic(5000, 1000).arrivals(4, 30.0, seed=1)
+r = ProtocolBench(traffic.named("chat", "DL"), dict(chat=9), n_users=4,
+                  duration=30.0,
+                  control=ControlConfig(inactivity=2.0,
+                                        drx=DrxConfig())).run()
+r.states(0)          # idle, connected, inactive, connected, ...
+for m in r.messages(0)[:9]:            # the RRC messages of phone 0
+    print(f"{m.sent:7.4f} {m.direction} {m.name:27} {m.data.hex()}")
+r.connections(0)     # when it asked, preambles, when it was connected
+r.power(0).power     # mean power of the phone, deep sleep = 1</code></pre>
+<h2 id="steps">What happens when a packet arrives</h2>
+<ol>
+<li><b>Paging.</b> A packet for a phone without a connection waits for the paging occasion of that phone, which follows from its temporary identity and its paging cycle. The phone wakes up for one synchronisation block and this occasion, and sleeps on when nobody calls.</li>
+<li><b>Random access.</b> The phone sends a preamble in the next occasion of its beam. The base station answers in the response window. If two phones chose the same preamble, both send their request in the same slot, and contention resolution tells them who was meant. The others wait for a random time and try again with more power.</li>
+<li><b>Setup.</b> <code>RRCSetupRequest</code>, <code>RRCSetup</code>, <code>RRCSetupComplete</code> with a service request for the core network, <code>SecurityModeCommand</code>, and <code>RRCReconfiguration</code> with the radio bearers. Each end configures itself only with what it decodes from the other one.</li>
+<li><b>Data.</b> The packet goes out. Between packets the phone follows its <a href="../stack-sleep/">sleep cycles</a>.</li>
+<li><b>Release.</b> After <code>inactivity</code> seconds without data the base station suspends the connection (<code>RRC_INACTIVE</code>) or releases it. A suspended phone comes back with one message in each direction and new keys.</li>
+</ol>
+<p>The <a href="../../stack/#connect-demo">demo</a> shows these steps for one packet, with the bytes and every field of each message.</p>
+<h2 id="settings">Settings</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Class</th><th>What it sets</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>ControlConfig</code></span></td><td>Time until an unused connection ends (<code>inactivity</code>), suspension or release (<code>suspend</code>), <code>paging_cycle</code>, sleep cycles (<code>drx</code>), ciphering and integrity, event A3 for <a href="../stack-handover/">handovers</a>, timers of radio link failure, and the time that network, core network and phone need for an answer</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>NrCell</code></span></td><td>What the cell broadcasts in MIB and SIB1: identities, carrier, TDD pattern, beams, random access, paging, timers</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>RaConfig</code>,</span><br><span style="white-space:nowrap"><code>PrachConfig</code></span></td><td>Random access: occasions (the tables of TS 38.211), number of preambles, power, response window, contention timer</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>PagingConfig</code></span></td><td>Paging frames and occasions of TS 38.304</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>DrxConfig</code></span></td><td>Sleep cycles of TS 38.321</td></tr>
+</tbody></table></div>
+<p>A phone needs the processing times that TS 38.331 allows, 10 ms for most messages. <code>ControlConfig(phone=0.5)</code> is a phone that needs half of them.</p>
+<h2 id="messages">Any message of the standard</h2>
+<p>All 2,820 types of TS 38.331 V19.5.0 come from the specification itself, so messages that the simulation never sends can be encoded and read, too:</p>
+<pre><code>from propagon.stack import (NrCell, read_message, rrc_describe,
+                            rrc_message)
+
+data = rrc_message("UL-CCCH", "rrcSetupRequest", {
+    "ue-Identity": {"randomValue": "0" * 39},
+    "establishmentCause": "mo-Data", "spare": "0"})
+read_message("UL-CCCH", data)                  # name, values, transaction
+print(rrc_describe("RRCSetupRequest-IEs"))     # as the standard defines it
+read_message("BCCH-DL-SCH", NrCell().sib1())   # what a cell broadcasts</code></pre>
+<h2 id="setup-time">Setup time against 3GPP</h2>
+<p>For IMT-2020, 3GPP calculated how long a suspended phone needs until its first uplink data (TR 37.910, Clause 5.7.2.1). <code>control_plane_latency</code> follows that method. All 284 NR values of the report:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Slot pattern</th><th>Values</th><th>Mean difference</th><th>Largest difference</th></tr></thead><tbody>
+  <tr><td>FDD</td><td>94</td><td>0.7 %</td><td>5.9 %</td></tr>
+  <tr><td>DDDSU</td><td>30</td><td>1.1 %</td><td>11.8 %</td></tr>
+  <tr><td>DSUUD</td><td>80</td><td>0.8 %</td><td>8.9 %</td></tr>
+  <tr><td>DUDU</td><td>80</td><td>0.5 %</td><td>2.7 %</td></tr>
+</tbody></table></div>
+<p>The report's values lie between 11.3 and 18.5 ms; ITU-R asks for 20 ms. They assume a preamble occasion in every uplink slot. A resumption in the simulation takes about 27 ms on DDDSU: the default cell has an occasion every 5 ms, and the phone has 10 ms for <code>RRCResume</code>, not 7.</p>
+<h2 id="crowd">Thousands of devices at once</h2>
+<p><code>RachLoad</code> simulates one random access channel with every device on it: preambles, collisions, limited responses, retransmissions, backoff and access barring.</p>
+<pre><code>from propagon.stack import RachLoad, beta_arrivals
+
+start = beta_arrivals(30_000, 10.0, 1)         # 30,000 devices within 10 s
+RachLoad.study_37868("fdd").run(start, 1).summary()     # the 3GPP study
+RachLoad.nr().run(start, 1).success                     # a 5G cell: 0.61
+RachLoad.nr(barring=(0.5, 4.0)).run(start, 1).success   # with barring: 1.0</code></pre>
+<p>With the LTE cell of 3GPP's study on machine-type communication (TR 37.868, FDD) it gives the results of that study. 3GPP / Propagon:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Devices</th><th>Arrivals</th><th>Preambles with a collision</th><th>Devices that get in</th><th>Mean delay</th></tr></thead><tbody>
+  <tr><td>5,000</td><td><span style="white-space:nowrap">even, 60 s</span></td><td>0.01 / 0.01 %</td><td>100 / 100 %</td><td><span style="white-space:nowrap">25.6 / 25.7 ms</span></td></tr>
+  <tr><td>30,000</td><td><span style="white-space:nowrap">even, 60 s</span></td><td>0.22 / 0.23 %</td><td>100 / 100 %</td><td><span style="white-space:nowrap">27.4 / 27.1 ms</span></td></tr>
+  <tr><td>5,000</td><td><span style="white-space:nowrap">burst, 10 s</span></td><td>0.45 / 0.38 %</td><td>100 / 100 %</td><td><span style="white-space:nowrap">29.1 / 28.2 ms</span></td></tr>
+  <tr><td>10,000</td><td><span style="white-space:nowrap">burst, 10 s</span></td><td>1.98 / 1.80 %</td><td>100 / 100 %</td><td><span style="white-space:nowrap">34.6 / 32.8 ms</span></td></tr>
+  <tr><td>30,000</td><td><span style="white-space:nowrap">burst, 10 s</span></td><td>47.76 / 46.06 %</td><td>29.5 / 31.3 %</td><td><span style="white-space:nowrap">76.8 / 68.2 ms</span></td></tr>
+</tbody></table></div>
+<p>The TDD tables of the report agree as well, except one: with 10,000 devices in 10 s the study gives 83 % success and Propagon 98 %. That cell works at the edge of collapse; if the special subframe carries no random access responses, Propagon gives 73 %. The report does not say what it assumed.</p>
+<p>A 5G cell with 64 preambles every 5 ms serves 10,000 devices in 10 s without a loss, but only 61 % of 30,000. Barring that sends half of the devices away for 4 s at a time lets all of them in, after a mean wait of 4 s. If nine of ten have to wait, the mean wait grows to 36 s.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Connection control works on <code>ProtocolBench</code> and <code>DriveTest</code>. In <code>StackSimulation</code> users stay connected to their cell.</li>
+<li>The core network is a delay that sends the service accept and new keys. Registration and sessions are not simulated.</li>
+<li>Broadcast, random access responses, requests and paging take no resources away from the data.</li>
+<li>Not implemented: rejection and redirection, small data transmission without a connection, two-step random access, capability exchange, broadcast beyond SIB1.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#connect-demo">Connect a phone</a>, <a href="../../stack/#access-demo">Everybody at once</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/61_connection_control.py"><code>examples/61_connection_control.py</code></a>, steps 1 to 3</li>
+<li>API reference: <a href="../api/propagon.stack.connection/"><code>propagon.stack.connection</code></a>, <a href="../api/propagon.stack.control/"><code>propagon.stack.control</code></a>, <a href="../api/propagon.stack.rrc/"><code>propagon.stack.rrc</code></a>, <a href="../api/propagon.stack.asn1/"><code>propagon.stack.asn1</code></a>, <a href="../api/propagon.stack.random_access/"><code>propagon.stack.random_access</code></a>, <a href="../api/propagon.stack.rach_load/"><code>propagon.stack.rach_load</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/stack-connection.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../stack-latency/"><span>Previous</span>Latency and scheduling</a><a class="next" href="../stack-sleep/"><span>Next</span>Sleep and battery</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#example">Example</a><a href="#steps">What happens when a packet arrives</a><a href="#settings">Settings</a><a href="#messages">Any message of the standard</a><a href="#setup-time">Setup time against 3GPP</a><a href="#crowd">Thousands of devices at once</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

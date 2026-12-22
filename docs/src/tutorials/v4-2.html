@@ -1,0 +1,236 @@
+<p class="lead-s">The network stack, connection control: phones that connect, sleep, get paged and move between cells, with the real messages of TS 38.331.</p>
+<p>Follows the messages of one phone, checks the set-up times, the random access channel and the power of a phone against 3GPP reports, shows what sleep cycles cost and save, and compares handovers with the calibrated mobility model. Runs in about 4 minutes; pass a file name to save the results as JSON.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 66 s on a 4-core CPU without a GPU, with Propagon 2.21.0; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import math
+import sys
+
+import numpy as np
+
+from propagon.stack import (ControlConfig, DriveTest, DrxConfig, NrCell, PowerModel, ProtocolBench, RachLoad,
+                            RadioTrace, beta_arrivals, compare_tr37868, compare_tr37910_control, compare_tr38840,
+                            read_message, write_rrc_pcap)
+from propagon.system import Handover, MobilitySimulation, Packets, TapFading, network_36839
+from propagon.system.mobility import Hotspot
+
+OUT = {}
+
+
+def packets(times, n_bytes, name, direction, users=0, budget=math.inf):
+    """Packets of one flow at the given times."""
+    n = len(times)
+    return Packets(np.broadcast_to(users, n).astype(int), np.asarray(times, float),
+                   np.broadcast_to(8.0 * np.asarray(n_bytes, float), n).copy(), np.full(n, budget), np.zeros(n, int),
+                   [name], direction)</code></pre>
+<h2 id="step-2">2. A message arrives for a phone in idle mode</h2>
+<p>Paging, random access, connection, security, data.</p>
+<pre><code class="language-python">run = ProtocolBench(packets([0.5], 200, "chat", "DL"), {"chat": 9}, duration=2.0, control=ControlConfig()).run()
+OUT["ladder"] = [dict(ms=round(1e3 * s.sent, 1), direction=s.direction, name=s.name, bytes=len(s.data))
+                 for s in run.messages()]
+for m in OUT["ladder"]:
+    print(f"{m['ms']:8.1f} ms  {'network' if m['direction'] == 'DL' else 'phone  '}  {m['name']:28s} {m['bytes']:3d} "
+          "bytes")
+OUT["packet_ms"] = round(1e3 * float(run.packets("DL")["done"][0] - 0.5), 1)
+print("the packet arrives after", OUT["packet_ms"], "ms; most of it is the wait for the paging occasion")
+request = run.messages()[1]
+print("inside the request:", read_message("UL-CCCH", request.data)[1])</code></pre>
+<pre class="out">   990.0 ms  network  paging                         8 bytes
+   990.5 ms  phone    rrcSetupRequest                6 bytes
+  1003.2 ms  network  rrcSetup                      22 bytes
+  1014.2 ms  phone    rrcSetupComplete              25 bytes
+  1028.2 ms  network  securityModeCommand            3 bytes
+  1034.2 ms  phone    securityModeComplete           2 bytes
+  1038.2 ms  network  rrcReconfiguration            74 bytes
+  1049.2 ms  phone    rrcReconfigurationComplete     2 bytes
+the packet arrives after 551.2 ms; most of it is the wait for the paging occasion
+inside the request: {'ue-Identity': {'ng-5G-S-TMSI-Part1': '100000100001111000010011100001011100011'}, 'establishmentCause': 'mt-Access', 'spare': '0'}</pre>
+<h2 id="step-3">3. Connection set-up times</h2>
+<p>Every value of the 3GPP self evaluation (TR 37.910)</p>
+<pre><code class="language-python">rows = compare_tr37910_control()
+OUT["tr37910_control"] = []
+for pattern in ("FDD", "DDDSU", "DSUUD", "DUDU"):
+    e = [r["propagon_ms"] / r["ms"] - 1 for r in rows if r["pattern"] == pattern]
+    OUT["tr37910_control"].append(dict(pattern=pattern, values=len(e), mean_error=round(float(np.mean(np.abs(e))), 4),
+                                       max_error=round(float(np.max(np.abs(e))), 4)))
+    print(f"{pattern:6s} {len(e):3d} values, mean difference {100 * np.mean(np.abs(e)):.1f} %, largest "
+          f"{100 * np.max(np.abs(e)):.1f} %")</code></pre>
+<pre class="out">FDD     94 values, mean difference 0.7 %, largest 5.9 %
+DDDSU   30 values, mean difference 1.1 %, largest 11.9 %
+DSUUD   80 values, mean difference 0.8 %, largest 8.9 %
+DUDU    80 values, mean difference 0.5 %, largest 2.7 %</pre>
+<h2 id="step-4">4. Thousands of devices ask for a connection within ten seconds</h2>
+<p>The simulation behind TR 37.868, then NR.</p>
+<pre><code class="language-python">OUT["tr37868"] = compare_tr37868()
+for r in OUT["tr37868"]:
+    if r["duplex"] == "fdd" and r["measure"].startswith(("Access Success", "Access Delay (ms): Av", "Collision")):
+        when = "spread over 60 s" if r["model"] == 1 else "burst of 10 s"
+        print(f"{when:16s} {r['devices']:6d} devices  {r['measure']:27s} 3GPP {r['tr']:6.2f}  "
+              f"Propagon {r['propagon']:6.2f}")
+OUT["nr_load"] = []
+for devices, barring in ((10_000, None), (30_000, None), (30_000, (0.5, 4.0)), (30_000, (0.1, 4.0))):
+    r = RachLoad.nr(barring=barring).run(beta_arrivals(devices, 10.0, 1), 1)
+    x = r.summary()
+    OUT["nr_load"].append(dict(devices=devices, barring=barring, success=round(x["success"], 4),
+                               delay_ms=round(x["delay_ms"]["mean"], 1), barred_s=round(float(np.mean(r.barred_s)), 1)))
+    print(OUT["nr_load"][-1])</code></pre>
+<pre class="out">spread over 60 s   5000 devices  Collision Probability       3GPP   0.01  Propagon   0.01
+spread over 60 s   5000 devices  Access Success Probability  3GPP 100.00  Propagon 100.00
+spread over 60 s   5000 devices  Access Delay (ms): Average  3GPP  25.60  Propagon  25.67
+spread over 60 s  10000 devices  Collision Probability       3GPP   0.03  Propagon   0.02
+spread over 60 s  10000 devices  Access Success Probability  3GPP 100.00  Propagon 100.00
+spread over 60 s  10000 devices  Access Delay (ms): Average  3GPP  26.05  Propagon  25.93
+spread over 60 s  30000 devices  Collision Probability       3GPP   0.22  Propagon   0.23
+spread over 60 s  30000 devices  Access Success Probability  3GPP 100.00  Propagon 100.00
+spread over 60 s  30000 devices  Access Delay (ms): Average  3GPP  27.35  Propagon  27.11
+burst of 10 s      5000 devices  Collision Probability       3GPP   0.45  Propagon   0.38
+burst of 10 s      5000 devices  Access Success Probability  3GPP 100.00  Propagon 100.00
+burst of 10 s      5000 devices  Access Delay (ms): Average  3GPP  29.06  Propagon  28.18
+burst of 10 s     10000 devices  Collision Probability       3GPP   1.98  Propagon   1.80
+burst of 10 s     10000 devices  Access Success Probability  3GPP 100.00  Propagon 100.00
+burst of 10 s     10000 devices  Access Delay (ms): Average  3GPP  34.65  Propagon  32.84
+burst of 10 s     30000 devices  Collision Probability       3GPP  47.76  Propagon  46.06
+burst of 10 s     30000 devices  Access Success Probability  3GPP  29.50  Propagon  31.34
+burst of 10 s     30000 devices  Access Delay (ms): Average  3GPP  76.81  Propagon  68.18
+{'devices': 10000, 'barring': None, 'success': 1.0, 'delay_ms': 34.6, 'barred_s': 0.0}
+{'devices': 30000, 'barring': None, 'success': 0.6099, 'delay_ms': 165.9, 'barred_s': 0.0}
+{'devices': 30000, 'barring': (0.5, 4.0), 'success': 1.0, 'delay_ms': 41.8, 'barred_s': 4.0}
+{'devices': 30000, 'barring': (0.1, 4.0), 'success': 1.0, 'delay_ms': 22.4, 'barred_s': 36.2}</pre>
+<h2 id="step-5">5. The power of a phone</h2>
+<p>Propagon among the companies of TR 38.840.</p>
+<pre><code class="language-python">OUT["tr38840"] = compare_tr38840()
+for r in OUT["tr38840"]:
+    print(f"{r['case']:16s} {r['state']:12s} companies {r['low']:6.2f} to {r['high']:6.2f} %, median "
+          f"{r['median']:6.2f} %, Propagon {r['propagon']:6.2f} %")</code></pre>
+<pre class="out">FTP, w/o C-DRX   PDCCH only   companies  99.71 to  99.80 %, median  99.75 %, Propagon  99.75 %
+FTP, w/o C-DRX   PDCCH+PDSCH  companies   0.20 to   0.29 %, median   0.25 %, Propagon   0.25 %
+FTP, w/o C-DRX   Micro sleep  companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+FTP, w/o C-DRX   Light sleep  companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+FTP, w/o C-DRX   Deep sleep   companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+FTP, w/ C-DRX    PDCCH only   companies  32.85 to  38.20 %, median  34.98 %, Propagon  35.27 %
+FTP, w/ C-DRX    PDCCH+PDSCH  companies   0.20 to   0.29 %, median   0.25 %, Propagon   0.25 %
+FTP, w/ C-DRX    Micro sleep  companies   0.00 to   0.04 %, median   0.02 %, Propagon   0.02 %
+FTP, w/ C-DRX    Light sleep  companies   0.00 to   0.17 %, median   0.14 %, Propagon   0.15 %
+FTP, w/ C-DRX    Deep sleep   companies  61.60 to  66.80 %, median  64.63 %, Propagon  64.31 %
+VoIP, w/o C-DRX  PDCCH only   companies  98.43 to  98.92 %, median  98.60 %, Propagon  98.61 %
+VoIP, w/o C-DRX  PDCCH+PDSCH  companies   1.08 to   1.57 %, median   1.40 %, Propagon   1.39 %
+VoIP, w/o C-DRX  Micro sleep  companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+VoIP, w/o C-DRX  Light sleep  companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+VoIP, w/o C-DRX  Deep sleep   companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+VoIP, w/ C-DRX   PDCCH only   companies  14.43 to  32.40 %, median  20.36 %, Propagon  21.64 %
+VoIP, w/ C-DRX   PDCCH+PDSCH  companies   0.40 to   1.96 %, median   1.08 %, Propagon   1.06 %
+VoIP, w/ C-DRX   Micro sleep  companies   0.00 to   0.00 %, median   0.00 %, Propagon   0.00 %
+VoIP, w/ C-DRX   Light sleep  companies   0.00 to  26.50 %, median   0.41 %, Propagon   0.67 %
+VoIP, w/ C-DRX   Deep sleep   companies  39.60 to  85.16 %, median  77.54 %, Propagon  76.63 %</pre>
+<h2 id="step-6">6. Sleep between video frames</h2>
+<p>60 frames per second, 30 Mbit/s, 15 ms for every frame.</p>
+<pre><code class="language-python">rng, n = np.random.default_rng(1), 60 * 10
+at = 1.010 + np.arange(n) / 60 + np.clip(rng.normal(0, 2e-3, n), -4e-3, 4e-3)                     # jitter of TR 38.838
+video = packets(at, np.round(30e6 / 60 / 8 * np.clip(rng.normal(1, 0.105, n), 0.5, 1.5)), "video", "DL")
+traffic = Packets.concat([video, packets([0.1], 100, "start", "UL")])                             # connects first
+OUT["sleep"] = []
+for name, drx in (("always awake", None),
+                  ("cycle of 40 ms", DrxConfig(0.040, 0.010, 0.010)),
+                  ("cycle of 10 ms", DrxConfig(0.010, 0.004, 0.004)),
+                  ("one video frame, wakes with it", DrxConfig(1 / 60, 0.010, 0.004, start=6)),
+                  ("one video frame, wakes too late", DrxConfig(1 / 60, 0.010, 0.004, start=15))):
+    r = ProtocolBench(traffic, {"video": 80, "start": 9}, duration=11.2, bler=0.1,
+                      control=ControlConfig(drx=drx, inactivity=math.inf)).run()
+    p, slot = r.packets("DL"), r.driver.clock.slot_s
+    late = np.where(np.isnan(p["done"]), math.inf, p["done"] - p["t"])
+    power = PowerModel().evaluate(r.driver.activity[0][round(1 / slot):round(11 / slot)], slot).power
+    OUT["sleep"].append(dict(setting=name, in_time=round(float(np.mean(late &lt;= 0.015)), 4),
+                             median_ms=round(1e3 * float(np.median(late)), 1), power=round(power, 1)))
+    print(OUT["sleep"][-1])</code></pre>
+<pre class="out">{'setting': 'always awake', 'in_time': 1.0, 'median_ms': 5.3, 'power': 137.1}
+{'setting': 'cycle of 40 ms', 'in_time': 0.5483, 'median_ms': 9.0, 'power': 87.1}
+{'setting': 'cycle of 10 ms', 'in_time': 0.9683, 'median_ms': 6.4, 'power': 123.4}
+{'setting': 'one video frame, wakes with it', 'in_time': 1.0, 'median_ms': 5.3, 'power': 125.6}
+{'setting': 'one video frame, wakes too late', 'in_time': 0.7533, 'median_ms': 9.7, 'power': 116.8}</pre>
+<h2 id="step-7">7. A message every 8 seconds</h2>
+<p>How long should a phone stay connected after the last one?</p>
+<pre><code class="language-python">users, seconds = 4, 60.0
+n = rng.poisson(users * seconds / 8)
+chat = packets(np.sort(rng.uniform(0.5, seconds - 2, n)), 1000, "chat", "DL", rng.integers(users, size=n))
+OUT["stay"] = []
+for wait, drx in ((0.5, DrxConfig()), (5.0, DrxConfig()), (20.0, DrxConfig()), (5.0, None)):
+    r = ProtocolBench(chat, {"chat": 9}, users, seconds, control=ControlConfig(inactivity=wait, drx=drx)).run()
+    f = r.flows()["chat"]
+    OUT["stay"].append(dict(seconds=wait, drx=drx is not None, delay_ms=round(f["mean_ms"]), messages=len(r.messages()),
+                            power=round(float(np.mean([r.power(u).power for u in range(users)])), 2)))
+    print(OUT["stay"][-1])</code></pre>
+<pre class="out">{'seconds': 0.5, 'drx': True, 'delay_ms': 512, 'messages': 178, 'power': 4.82}
+{'seconds': 5.0, 'drx': True, 'delay_ms': 235, 'messages': 85, 'power': 6.81}
+{'seconds': 20.0, 'drx': True, 'delay_ms': 155, 'messages': 42, 'power': 8.86}
+{'seconds': 5.0, 'drx': False, 'delay_ms': 187, 'messages': 86, 'power': 44.23}</pre>
+<h2 id="step-8">8. A phone in a car passes two street sites during a call</h2>
+<p>90 km/h, 500 m from site to site.</p>
+<pre><code class="language-python">seconds, metres = 20.0, 90 / 3.6 * np.arange(2000) / 100
+trace = RadioTrace(np.stack([15 - 128.1 - 37.6 * np.log10(np.hypot(metres - x, 30) / 1000) for x in (0, 500)], 1))
+call = Packets.concat([packets(np.arange(0.2, seconds - 0.2, 0.02), 160, d.lower(), d) for d in ("DL", "UL")])
+cells = [NrCell(pci=10, identity=0x100), NrCell(pci=20, identity=0x200)]
+OUT["drive"] = []
+for name, how in (("own preamble in the new cell", {}), ("shared preambles", dict(dedicated=False)),
+                  ("no handover: the link is lost", dict(offset_db=15.0, ttt=5.12))):
+    drive = DriveTest(cells, call, {"dl": 1, "ul": 1}, duration=seconds, traces=[trace], seed=1,
+                      control=ControlConfig(inactivity=math.inf, **how)).run()
+    (move,), p = drive.moves(), drive.packets("DL")
+    OUT["drive"].append(dict(case=name, kind=move.kind, interruption_ms=round(1e3 * move.interruption, 1),
+                             lost=int(np.isnan(p["done"]).sum()),
+                             longest_ms=round(1e3 * float(np.nanmax(p["done"] - p["t"])))))
+    print(OUT["drive"][-1])</code></pre>
+<pre class="out">{'case': 'own preamble in the new cell', 'kind': 'handover', 'interruption_ms': 45.3, 'lost': 0, 'longest_ms': 61}
+{'case': 'shared preambles', 'kind': 'handover', 'interruption_ms': 50.8, 'lost': 0, 'longest_ms': 61}
+{'case': 'no handover: the link is lost', 'kind': 'reestablishment', 'interruption_ms': 294.2, 'lost': 33, 'longest_ms': 81}</pre>
+<h2 id="step-9">9. Handovers of the real messages and of the calibrated mobility model on the same</h2>
+<p>Handovers of the real messages and of the calibrated mobility model on the same ways and channels (TR 36.839)</p>
+<pre><code class="language-python">OUT["handovers"] = []
+for case, speed, number, users, seeds in (("macro-only", 30, 3, 8, (100, 101, 102, 103)),
+                                          ("hotspot", 60, 1, 10, (100,)), ("hotspot", 60, 3, 10, (100,))):
+    net, rule, seconds = network_36839(case), Handover.set_36839(number), 40.0
+    around = Hotspot(net.cells[net.cells_in("pico")[0]].position[:2], 100.0) if case == "hotspot" else None
+    ticks = np.arange(0.05, seconds - 0.05, 0.2)
+    data = packets(np.tile(ticks, users), 500, "x", "DL", np.repeat(np.arange(users), len(ticks))).sort()
+    count = dict(case=case, speed=speed, set=number, user_seconds=users * seconds * len(seeds), handovers=0,
+                 lost_links=0, model_handovers=0, model_failures=0, delivered=[])
+    for seed in seeds:
+        r = DriveTest(net, data, {"x": 9}, users, seconds, around, speed, load=1.0, seed=seed,
+                      radio=dict(fading=TapFading("ETU", 2, 15e3)),
+                      control=ControlConfig(offset_db=rule.a3_offset_db, ttt=rule.ttt, filter_k=rule.filter_k,
+                                            inactivity=math.inf)).run()
+        m = MobilitySimulation(net, rule, around, speed_kmh=speed, duration=seconds, n_ues=users, seed=seed,
+                               fading=TapFading("ETU", 2, 15e3)).run()
+        count["handovers"] += sum(x.kind == "handover" and x.arrived is not None for x in r.moves())
+        count["lost_links"] += sum(x.kind == "reestablishment" for x in r.moves())
+        count["model_handovers"] += m.n_ho()
+        count["model_failures"] += m.n_hof()
+        count["delivered"].append(r.flows()["x"]["delivered"])
+    count["delivered"] = round(float(np.mean(count["delivered"])), 4)
+    OUT["handovers"].append(count)
+    print(count)</code></pre>
+<pre class="out">{'case': 'macro-only', 'speed': 30, 'set': 3, 'user_seconds': 1280.0, 'handovers': 132, 'lost_links': 0, 'model_handovers': 133, 'model_failures': 0, 'delivered': 1.0}
+{'case': 'hotspot', 'speed': 60, 'set': 1, 'user_seconds': 400.0, 'handovers': 39, 'lost_links': 5, 'model_handovers': 32, 'model_failures': 14, 'delivered': 1.0}
+{'case': 'hotspot', 'speed': 60, 'set': 3, 'user_seconds': 400.0, 'handovers': 69, 'lost_links': 0, 'model_handovers': 67, 'model_failures': 8, 'delivered': 1.0}</pre>
+<h2 id="step-10">10. The connection messages of the drive for Wireshark</h2>
+<p>No settings needed.</p>
+<pre><code class="language-python">print(write_rrc_pcap("connections.pcap", drive.driver), "messages in connections.pcap")
+
+if len(sys.argv) &gt; 1:
+    with open(sys.argv[1], "w", encoding="utf-8") as f:
+        json.dump(OUT, f, indent=1)
+        f.write("\n")</code></pre>
+<pre class="out">16 messages in connections.pcap</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}stack-connection/">Connecting a phone</a></li>
+<li>Try it in your browser: <a href="{{root}}stack/#connect-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/61_connection_control.py"><code>examples/61_connection_control.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.system.traffic/#Packets"><code>Packets</code></a> <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a> <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a> <a href="{{docs}}api/propagon.stack.rrc/#read_message"><code>read_message</code></a> <a href="{{docs}}api/propagon.stack.latency/#compare_tr37910_control"><code>compare_tr37910_control</code></a> <a href="{{docs}}api/propagon.stack.rach_load/#compare_tr37868"><code>compare_tr37868</code></a> <a href="{{docs}}api/propagon.stack.rach_load/#RachLoad.nr"><code>RachLoad.nr</code></a> <a href="{{docs}}api/propagon.stack.rach_load/#RachLoad"><code>RachLoad</code></a> <a href="{{docs}}api/propagon.stack.rach_load/#beta_arrivals"><code>beta_arrivals</code></a> <a href="{{docs}}api/propagon.stack.drx/#compare_tr38840"><code>compare_tr38840</code></a> <a href="{{docs}}api/propagon.system.traffic/#Packets.concat"><code>Packets.concat</code></a> <a href="{{docs}}api/propagon.stack.drx/#DrxConfig"><code>DrxConfig</code></a> <a href="{{docs}}api/propagon.stack.drx/#PowerModel"><code>PowerModel</code></a> <a href="{{docs}}api/propagon.stack.drive/#RadioTrace"><code>RadioTrace</code></a> <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>DriveTest</code></a> <a href="{{docs}}api/propagon.system.mobility/#network_36839"><code>network_36839</code></a> <a href="{{docs}}api/propagon.system.mobility/#Handover.set_36839"><code>Handover.set_36839</code></a> <a href="{{docs}}api/propagon.system.mobility/#Handover"><code>Handover</code></a> <a href="{{docs}}api/propagon.system.mobility/#Hotspot"><code>Hotspot</code></a> <a href="{{docs}}api/propagon.system.mobility/#TapFading"><code>TapFading</code></a> <a href="{{docs}}api/propagon.system.mobility/#MobilitySimulation"><code>MobilitySimulation</code></a> <a href="{{docs}}api/propagon.stack.pcap/#write_rrc_pcap"><code>write_rrc_pcap</code></a></p>

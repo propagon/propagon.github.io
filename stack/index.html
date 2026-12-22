@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon</title>
-<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, check latency against 3GPP TR 37.910 and see QoS scheduling under load, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, trade sleep against delay and hand a call over to the next cell, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -36,6 +36,19 @@
 .jny td i{display:inline-block;width:9px;height:9px;background:var(--c);margin-right:7px}
 .jny .bad{color:#fff}
 .jny .short{display:none}
+.jny b{font-weight:500;color:#f2f4f7;overflow-wrap:anywhere}
+.jny .sz{color:var(--mute);font:12.5px "JetBrains Mono",monospace;margin-left:8px}
+.jny .nt{display:block;color:var(--mute);font-size:14px;line-height:20px}
+.jny .hexs{font:12.5px/1.55 "JetBrains Mono",monospace;color:#c9cfd6;margin:8px 0 6px;overflow-wrap:anywhere}
+.jny pre{font:12.5px/1.5 "JetBrains Mono",monospace;color:#9aa3ae;background:#06080a;border:1px solid #15191e;margin:4px 0 8px;padding:10px 12px;max-height:320px;overflow:auto}
+.long-t .row{grid-template-columns:72px 190px minmax(0,1fr)}
+.phz{--side:250px;display:flex;align-items:center;gap:12px;margin:10px 0;color:var(--mute);font-size:14px}
+.phz .n{flex:0 0 132px}
+.phz.on .n,.phz.on .v{color:#f2f4f7}
+.phz .pb{display:flex;gap:2px;height:26px}
+.phz .pb span{display:flex;align-items:center;justify-content:center;font:12.5px "JetBrains Mono",monospace;color:#0a0c0f;min-width:0;overflow:hidden}
+.phz .pb span:last-child{border-radius:0 4px 4px 0}
+.phz .v{font:13px "JetBrains Mono",monospace;white-space:nowrap}
 @media(max-width:760px){
 .jny .row{grid-template-columns:44px 74px minmax(0,1fr);gap:0 8px}
 .jny .lad{width:74px}
@@ -49,6 +62,14 @@
 .jny td{display:block;border:0;padding:0}
 .jny td:last-child{grid-column:1/-1;order:3}
 .jny .hex{grid-column:1/-1;order:4;color:var(--mute);overflow-wrap:anywhere}
+.long-t .row{grid-template-columns:48px 74px minmax(0,1fr);gap:0 8px}
+.jny .nt{font-size:13.5px}
+.long-t pre,.long-t .hexs{margin-left:-138px}
+.jny:not(.long-t) pre,.jny:not(.long-t) .hexs{margin-left:-134px}
+.phz{--side:0px;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:14px 0}
+.phz .n{flex:0 0 auto}
+.phz .pb{order:3;flex:0 0 auto}
+.phz::after{content:"";flex:1 0 0;order:4}
 }
 </style>
 </head>
@@ -67,16 +88,16 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Phase 6 · v4.1</span>
+  <span class="cap">Phase 6 · v4.1 to v4.2</span>
   <h1 style="margin-top:12px">Network stack</h1>
-  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It ships inside the <code>propagon</code> package as <code>propagon.stack</code>. The demos below run the real Python package in your browser.</p>
+  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard. It ships inside the <code>propagon</code> package as <code>propagon.stack</code>. The demos below run the real Python package in your browser.</p>
 
   <h2 style="margin-top:56px" id="status">Phase 6 · full network stack</h2>
   <div class="status" style="overflow-x:auto;margin-top:16px"><table>
     <thead><tr><th>Release</th><th>Status</th><th>What it covers</th></tr></thead>
     <tbody>
       <tr><td><a href="../docs/stack/" style="text-decoration:underline">Layer 2</a></td><td><span class="pill done">Done · v4.1</span></td><td>SDAP, PDCP, RLC and MAC written from the 3GPP specifications: headers, segmentation, retransmissions, ciphering, buffer status reports, scheduling requests and priorities. They run over one cell with a simple radio or over a whole simulated network, in both directions. Checked with 3GPP's own test sequences, against the latency tables of TR 37.910 and with Wireshark as an independent decoder.</td></tr>
-      <tr><td>Connection control</td><td><span class="pill plan">Planned · v4.2</span></td><td>RRC states, system information, random access, paging, connection setup, handover and sleep cycles (DRX).</td></tr>
+      <tr><td><a href="../docs/stack-connection/" style="text-decoration:underline">Connection control</a></td><td><span class="pill done">Done · v4.2</span></td><td>The RRC layer with all messages of TS 38.331 in the bits of the air interface: system information, paging, random access, connection setup, security, release and suspension, handover, lost links and sleep cycles (DRX) with the battery they save. Phones start without a connection, in one cell or on their way through a network. Compared with the numbers of four 3GPP reports, 19 conformance test cases, an independent ASN.1 encoder and Wireshark.</td></tr>
       <tr><td>Internet and applications</td><td><span class="pill plan">Planned · v4.3</span></td><td>TCP with modern congestion control, UDP, web, video, XR and voice applications, and the delay of the core network.</td></tr>
       <tr><td>O-RAN</td><td><span class="pill plan">Planned · v4.4</span></td><td>The E2 interface, so that xApps can watch and steer the simulated network.</td></tr>
       <tr><td>Edge, sidelink and dual connectivity</td><td><span class="pill plan">Planned · v4.5</span></td><td>Edge servers, direct links between devices, split bearers and packet duplication.</td></tr>
@@ -88,6 +109,9 @@
     <a class="dl-card" href="../docs/stack/"><span>Docs</span>Start here</a>
     <a class="dl-card" href="../docs/stack-protocols/"><span>Docs</span>Protocols and bearers</a>
     <a class="dl-card" href="../docs/stack-latency/"><span>Docs</span>Latency and scheduling</a>
+    <a class="dl-card" href="../docs/stack-connection/"><span>Docs</span>Connecting a phone</a>
+    <a class="dl-card" href="../docs/stack-sleep/"><span>Docs</span>Sleep and battery</a>
+    <a class="dl-card" href="../docs/stack-handover/"><span>Docs</span>Handover and drive tests</a>
     <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
   </div>
 
@@ -147,6 +171,84 @@
       <div class="card"><h4>Both schedulers</h4><div class="seglist" style="max-height:none"><table id="qs-tab"></table></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="qs-src"></p>
+  </section>
+
+  <section class="demo" id="connect-demo" data-name="Connect a phone" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Connections</span><h2 style="margin-top:8px">Connect a phone</h2>
+      <p>A phone that nobody uses has no connection. When a packet comes, the network calls the phone, the phone asks for access with a preamble, and both agree on channels, security and bearers before the packet can go. These are the real messages, with their bytes and every field. A suspended phone keeps its settings and comes back much faster.</p></div></div>
+    <div class="controls">
+      <label>What starts it<select id="cn-dir"><option value="DL" selected>A packet for the phone</option><option value="UL">A packet from the phone</option></select></label>
+      <label>The phone was<select id="cn-state"><option value="idle" selected>Idle</option><option value="suspended">Suspended</option></select></label>
+      <label>Listens for calls every<select id="cn-pag"><option value="0.32">0.32 s</option><option value="0.64">0.64 s</option><option value="1.28" selected>1.28 s</option><option value="2.56">2.56 s</option></select></label>
+      <label>Slot pattern<select id="cn-pat"><option selected>DDDSU</option><option>DSUUD</option><option>FDD</option></select></label>
+      <label>Preambles lost<select id="cn-lose"><option value="0" selected>None</option><option value="1">1</option><option value="2">2</option></select></label>
+      <label>Seed<input id="cn-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="cn-run">Run</button>
+    </div>
+    <div class="kpis" id="cn-kpi"></div>
+    <div class="card"><h4>Where the time goes, without the wait for the call</h4><div id="cn-c2"></div></div>
+    <div class="card" style="margin-top:28px"><h4>Every message</h4><div class="jny long-t" id="cn-c1"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="cn-src"></p>
+  </section>
+
+  <section class="demo" id="access-demo" data-name="Crowded access" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Random access</span><h2 style="margin-top:8px">Everybody at once</h2>
+      <p>Power comes back in a city and thousands of meters call the network within ten seconds. All of them share a few dozen preambles. When two devices choose the same one, both have to try again, and the retries cause more collisions. Access barring sends some of the devices away for a few seconds before they may try. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Devices<input id="ra-n" type="number" value="30000" min="1000" max="50000" step="1000"></label>
+      <label>Cell<select id="ra-net"><option value="nr" selected>5G, 30 kHz, DDDSU</option><option value="lte">LTE, as in the 3GPP study</option></select></label>
+      <label>Access barring<select id="ra-bar"><option value="0">Off</option><option value="0.75">1 of 4 waits</option><option value="0.5" selected>Half of them wait</option><option value="0.25">3 of 4 wait</option></select></label>
+      <label>Seed<input id="ra-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="ra-run">Run</button>
+    </div>
+    <div class="kpis" id="ra-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Who has a connection</h4><div id="ra-c1"></div></div>
+      <div class="card"><h4>How often preambles collide</h4><div id="ra-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="ra-src"></p>
+  </section>
+
+  <section class="demo" id="sleep-demo" data-name="Sleep against delay" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Battery</span><h2 style="margin-top:8px">Sleep against delay</h2>
+      <p>Listening costs a phone a third of the power of receiving data, even when nothing comes. With sleep cycles (DRX) it wakes up only now and then, and packets wait for it. Release 18 added cycles as long as one video frame: set the wake-up right and every frame arrives in time; move it by a few milliseconds and frames come late.</p></div></div>
+    <div class="controls">
+      <label>Data<select id="dz-app"><option value="video" selected>Video, 60 frames per second</option><option value="voice">Voice</option><option value="chat">Chat, a message every 2 s</option></select></label>
+      <label>Sleep cycle<select id="dz-len"><option value="none">Always awake</option><option value="10">10 ms</option><option value="frame" selected>One video frame, 16.7 ms</option><option value="20">20 ms</option><option value="40">40 ms</option><option value="80">80 ms</option><option value="160">160 ms</option><option value="320">320 ms</option></select></label>
+      <label>Wakes up at (ms)<input id="dz-start" type="number" value="6" min="0" max="319" step="1"></label>
+      <label>Listens for<select id="dz-on"><option value="2">2 ms</option><option value="4">4 ms</option><option value="6">6 ms</option><option value="8">8 ms</option><option value="10" selected>10 ms</option></select></label>
+      <label>After data, for<select id="dz-stay"><option value="2">2 ms</option><option value="4" selected>4 ms</option><option value="10">10 ms</option><option value="20">20 ms</option><option value="50">50 ms</option><option value="100">100 ms</option></select></label>
+      <label>Seed<input id="dz-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="dz-run">Run</button>
+    </div>
+    <div class="kpis" id="dz-kpi"></div>
+    <div class="card"><h4>What the phone does</h4><div id="dz-c1"></div></div>
+    <div class="grid2" style="margin-top:28px">
+      <div class="card"><h4>Delay of the packets</h4><div id="dz-c2"></div></div>
+      <div class="card"><h4>The whole run</h4><div class="seglist" style="max-height:none"><table id="dz-tab"></table></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="dz-src"></p>
+  </section>
+
+  <section class="demo" id="handover-demo" data-name="Handover during a call" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.2 · Moving</span><h2 style="margin-top:8px">Handover during a call</h2>
+      <p>A phone in a car or a train leaves one cell and enters the next. It reports when the new cell is stronger, and the network answers with a handover command over the link that is getting worse. At 500 km/h, or when the network waits too long, the command never arrives: the link breaks and the phone has to find back by itself. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>Speed<select id="hv-v"><option value="30">30 km/h</option><option value="50">50 km/h</option><option value="90" selected>90 km/h</option><option value="120">120 km/h</option><option value="250">250 km/h</option><option value="500">500 km/h</option></select></label>
+      <label>Report when stronger by (dB)<input id="hv-off" type="number" value="3" min="0" max="15" step="0.5"></label>
+      <label>for at least<select id="hv-ttt"><option value="0">0 ms</option><option value="40">40 ms</option><option value="80">80 ms</option><option value="160" selected>160 ms</option><option value="320">320 ms</option><option value="640">640 ms</option><option value="1280">1,280 ms</option></select></label>
+      <label>Shadow fading<select id="hv-sf"><option value="0" selected>None</option><option value="3">3 dB</option><option value="6">6 dB</option></select></label>
+      <label>Preamble in the new cell<select id="hv-pre"><option value="own" selected>Reserved for the phone</option><option value="shared">Shared with all phones</option></select></label>
+      <label>Seed<input id="hv-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="hv-run">Run</button>
+    </div>
+    <div class="kpis" id="hv-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>What the phone measures</h4><div id="hv-c1"></div></div>
+      <div class="card"><h4>Delay of the voice packets around the first change</h4><div id="hv-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>What was said</h4><div class="jny" id="hv-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="hv-src"></p>
   </section>
 </div>
 </main>

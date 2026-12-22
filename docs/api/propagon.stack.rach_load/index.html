@@ -286,6 +286,7 @@
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
 <a href="../../api/propagon.stack.bench/">bench</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
 <a href="../../api/propagon.stack.driver/">driver</a>
 <a href="../../api/propagon.stack.latency/">latency</a>
 <span class="dtopic">Protocols</span>
@@ -295,22 +296,21 @@
 <a href="../../api/propagon.stack.mac/">mac</a>
 <a href="../../api/propagon.stack.bearers/">bearers</a>
 <a href="../../api/propagon.stack.security/">security</a>
-<span class="dtopic">Tables and captures</span>
-<a href="../../api/propagon.stack.tables/">tables</a>
-<a href="../../api/propagon.stack.pcap/">pcap</a>
-<span class="dtopic">More modules</span>
-<a href="../../api/propagon.stack.asn1/">asn1</a>
+<span class="dtopic">Connection control</span>
 <a href="../../api/propagon.stack.connection/">connection</a>
 <a href="../../api/propagon.stack.control/">control</a>
-<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.random_access/">random_access</a>
 <a href="../../api/propagon.stack.drx/">drx</a>
 <a href="../../api/propagon.stack.rach_load/" aria-current="page">rach_load</a>
-<a href="../../api/propagon.stack.random_access/">random_access</a>
+<span class="dtopic">Messages, tables and captures</span>
 <a href="../../api/propagon.stack.rrc/">rrc</a>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.tables/">tables</a>
+<a href="../../api/propagon.stack.pcap/">pcap</a>
 </details>
 </aside>
 <article class="doc">
-<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>More modules</p>
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Connection control</p>
 <h1 class="mod">propagon.stack.rach_load</h1>
 <p class="crumb-mod"><code>from propagon.stack import rach_load</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py">propagon/stack/rach_load.py</a></p>
 <p>Many phones on one random access channel: collisions, retries, barring and delay.</p>
@@ -336,7 +336,7 @@
     opportunities: int,
     barred_s: np.ndarray
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L32">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L33">source</a></p>
 <p>Outcome per device: <code>start</code> of the first attempt (s), <code>delay</code> until Msg4 is received (s, NaN when it failed), preambles <code>sent</code>. Per PRACH slot: time <code>t</code>, preambles <code>attempts</code>, <code>used</code> (chosen by one phone or more), <code>collided</code> (chosen by several) and <code>answered</code>. <code>opportunities</code>: preambles offered between the first attempt and the last completion; <code>collisions</code> among them.</p>
 <div class="api-meth">
 <h3 class="api-m" id="RachLoadResult.success"><span class="k">property</span>success</h3>
@@ -372,7 +372,7 @@
     collision: str = 'no response',
     barring: tuple | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L72">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L73">source</a></p>
 <p>The random access channel of a cell and its limits, in slots.</p>
 <p><code>slot_s</code>; <code>dl</code> / <code>ul</code>: slots of a period that can carry responses and Msg4 / Msg3; <code>prach</code>: PRACH occasions per slot of a period of <code>len(prach)</code> slots; <code>preambles</code> per occasion; <code>max_transmissions</code>; <code>detection</code>: probability that a preamble which nobody else chose is detected at its i-th transmission (a function of i, or a number); <code>response_wait</code>: slots from the PRACH slot to the first response slot, <code>window</code>: response window; <code>grants</code>: phones per response; <code>pdcch</code>: control channels per slot for responses and Msg4 (None: no limit); <code>msg3_wait</code>: slots from the response to Msg3, <code>msg4_wait</code>: from Msg3 to Msg4; <code>contention_timer</code> (slots); <code>backoff</code> (s); <code>harq_error</code>, <code>harq_max</code>, <code>harq_rtt</code> (slots): HARQ of Msg3 and Msg4; <code>collision</code>: <code>"no response"</code> (the network cannot decode a preamble sent twice, TR 37.868) or <code>"msg3"</code> (it answers, and the Msg3 of the phones collide); <code>barring</code>: (factor, time in s) of unified access control: a phone starts with probability <code>factor</code>, else it waits 0.7 to 1.3 times the barring time and tries again (TS 38.331 Clause 5.3.14.5).</p>
 <div class="api-meth">
@@ -403,19 +403,19 @@
     a: float = 3.0,
     b: float = 4.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L25">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L26">source</a></p>
 <p>Start times (s) of <code>n</code> devices that wake up together: Beta(3, 4) over <code>duration</code> (TR 37.868 Clause 6.1.1).</p>
 </div>
 <div class="api-obj">
 <h2 id="compare_tr37868" class="api-h"><span class="k">def</span>compare_tr37868</h2>
 <div class="api-sig"><b>compare_tr37868</b>(devices=(5000, 10000, 30000), seed: int = 1) -&gt; list[dict]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L307">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py#L316">source</a></p>
 <p>The published LTE results of TR 37.868 (Tables 6.4.1.1.1 and 6.4.1.2.1) next to the simulation: rows with <code>duplex</code>, traffic <code>model</code> (1: uniform over 60 s, 2: Beta over 10 s), <code>devices</code>, <code>measure</code>, <code>tr</code> and <code>propagon</code>.</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (5befee3) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/rach_load.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.drx/"><span>Previous</span>drx</a><a class="next" href="../../api/propagon.stack.random_access/"><span>Next</span>random_access</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.drx/"><span>Previous</span>drx</a><a class="next" href="../../api/propagon.stack.rrc/"><span>Next</span>rrc</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#RachLoadResult">RachLoadResult</a><a href="#RachLoad">RachLoad</a><a href="#beta_arrivals">beta_arrivals</a><a href="#compare_tr37868">compare_tr37868</a></nav>
 </div>

@@ -10,8 +10,9 @@ import numpy as np
 
 import propagon
 from propagon import stack as st
+from propagon.scenarios import get_scenario
 from propagon.stack.tables import l2_tables
-from propagon.system import FTPModel3, Packets, PeriodicTraffic, XRTraffic
+from propagon.system import FTPModel3, Packets, PeriodicTraffic, VoIPTraffic, XRTraffic
 
 
 def _f(x, nd=3):
@@ -295,3 +296,374 @@ def deadlines(users=10, video_mbps=15.0, files=4.0, bler=0.1, seconds=1.0, seed=
             status=int(tot["rlc_dl"]["status_rx"]), lost_blocks=int(tot["lost_blocks"]["DL"])))
     out.update(users=U, budget_ms=10, ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
     return out
+
+
+# ------------------------------------------------------------ connect a phone
+def _packets(t, n_bytes, name, direction, budget=math.inf):
+    """Packets of one phone at the times ``t`` (s)."""
+    t = np.atleast_1d(np.asarray(t, float))
+    n = len(t)
+    return Packets(np.zeros(n, int), t, np.broadcast_to(8.0 * np.asarray(n_bytes, float), (n,)).copy(), np.full(n, budget),
+                   np.zeros(n, int), [name], direction)
+
+
+def _tree(v, depth=0, out=None, most=400):
+    """A decoded message as indented lines."""
+    out = [] if out is None else out
+    pad = "  " * depth
+    items = v.items() if isinstance(v, dict) else ((f"[{i}]", x) for i, x in enumerate(v))
+    for k, x in items:
+        if len(out) >= most:
+            break
+        if isinstance(x, (dict, list)) and len(x):
+            digits = isinstance(x, list) and all(isinstance(q, int) and 0 <= q < 10 for q in x)      # country codes
+            if digits:
+                out.append(f"{pad}{k}: " + "".join(map(str, x)))
+                continue
+            out.append(f"{pad}{k}")
+            _tree(x, depth + 1, out, most)
+        else:
+            if isinstance(x, (bytes, bytearray)):
+                x = x.hex(" ")
+            elif isinstance(x, str) and len(x) > 8 and set(x) <= {"0", "1"}:                         # a bit string
+                x = f"0x{int(x, 2):0{-(-len(x) // 4)}x} ({len(x)} bits)"
+            out.append(f"{pad}{k}" + ("" if x is None or x == {} else f": {x}"))
+    return out
+
+
+_MESSAGES = {
+    "paging": "calls the phone by its temporary identity",
+    "rrcSetupRequest": "who asks, and why",
+    "rrcResumeRequest": "the number of the stored connection, and a code that proves whose it is",
+    "rrcSetup": "a first channel for messages. The block repeats the request, which ends the random access",
+    "rrcResume": "the stored connection goes on. The block repeats the request, which ends the random access",
+    "rrcSetupComplete": "with the phone's service request to the core network inside",
+    "rrcResumeComplete": "the connection is back",
+    "securityModeCommand": "which ciphering and integrity protection to use",
+    "securityModeComplete": "from now on every message is protected",
+    "rrcReconfiguration": "the bearer for the data, what to measure, how to sleep",
+    "rrcReconfigurationComplete": "ready for data"}
+_CHANNEL = {("DL", "PCCH"): "PCCH", ("UL", "CCCH"): "UL-CCCH", ("DL", "CCCH"): "DL-CCCH", ("UL", "DCCH"): "UL-DCCH",
+            ("DL", "DCCH"): "DL-DCCH"}
+
+
+class _WatchedBench(st.ProtocolBench):
+    """A bench without block errors that loses the first ``lose`` preambles
+    sent after ``begin`` and notes what the random access does."""
+    lose, begin = 0, 0.0
+
+    def _loop(self, drv, n_cells=1):
+        self.drv, self.seen = drv, []
+        return super()._loop(drv, n_cells)
+
+    def chance(self, u, cell, what, **how):
+        d, ok = self.drv, True
+        if d.now < self.begin or what not in ("preamble", "response"):
+            return 1.0
+        c, ra = d.cells[cell], d.links[u].ra
+        if what == "preamble":
+            ok = sum(e["what"] == "preamble" for e in self.seen) >= self.lose
+            end = d.now - c.n2 * c.symbol
+            self.seen.append(dict(what=what, t=end, ok=ok, preamble=ra.preamble, power=how["power"],
+                                  start=end - c.cell.access.prach.duration))
+        else:
+            self.seen.append(dict(what=what, t=d.now, ok=True))
+        return float(ok)
+
+
+def _connect(start, suspended, pattern, cycle, lose, seed):
+    """One phone that gets a connection for a packet of 200 bytes."""
+    rng = np.random.default_rng(int(seed))
+    t0 = 2.0 + float(rng.uniform(0, cycle))
+    parts = [_packets([t0], 200, "packet", start)]
+    flows = dict(packet=9)
+    if suspended:                                                     # an earlier packet, then half a second of silence
+        parts.append(_packets([0.05], 200, "before", "UL"))
+        flows["before"] = 9
+    b = _WatchedBench(Packets.concat(parts), flows, duration=t0 + 2 * cycle + 1.0, pattern=pattern, bler=0.0,
+                      seed=int(seed), scs_khz=15 if pattern == "FDD" else 30, stack=dict(record=True),
+                      control=st.ControlConfig(paging_cycle=cycle, inactivity=0.5))
+    b.lose, b.begin = int(lose), t0
+    r = b.run()
+    d, link = r.driver, r.driver.links[0]
+    ms = lambda t: round(1e3 * (t - t0), 2)  # noqa: E731
+    c = next(c for c in r.connections() if c.asked >= t0)
+    done = c.first
+    ev = [dict(t=0.0, kind="packet", dir=start, text="a packet of 200 bytes waits " +
+               ("in the network" if start == "DL" else "in the phone"))]
+    sent = [e for e in b.seen if e["what"] == "preamble"]
+    for i, e in enumerate(sent):
+        ev.append(dict(t=ms(e["t"]), kind="preamble" if e["ok"] else "lost", dir="UL",
+                       text=f"preamble {e['preamble']}" + ("" if e["ok"] else ", not heard"),
+                       note="a short signal that needs no permission" if i == 0 else
+                       "no answer came, so the phone tries again with more power"))
+    for t, way, u, h, n, pdu, kind, rnti, ue in d.log:
+        if kind == 2 and t0 <= t < done:
+            (rar,), _ = st.decode_rar(pdu)
+            ev.append(dict(t=ms(t + d.clock.slot_s), kind="response", dir="DL", size=len(pdu), hex=_hex(pdu, 60),
+                           text="random access response",
+                           note=f"heard preamble {rar.preamble}. The phone gets the temporary number {rar.tc_rnti:#06x} and "
+                                "an uplink slot",
+                           tree=[f"preamble: {rar.preamble}", f"timing advance: {rar.ta}",
+                                 f"uplink grant: {rar.grant.bytes(b.cell.prbs)} bytes, MCS {rar.grant.mcs}",
+                                 f"temporary C-RNTI: {rar.tc_rnti:#06x}"]))
+    n_bytes = msgs = 0
+    for m in r.messages():
+        if m.received is None or not t0 <= m.received <= done + 1e-3 or m.name == "rrcRelease":
+            continue
+        name, value, _ = st.read_message(_CHANNEL[m.direction, m.channel], m.data)
+        ev.append(dict(t=ms(m.received), kind="message", dir=m.direction, size=len(m.data), hex=_hex(m.data, 120),
+                       text=name[:3].upper() + name[3:] if name.startswith("rrc") else name[0].upper() + name[1:],
+                       note=_MESSAGES.get(name, ""), tree=_tree(value) if isinstance(value, dict) else []))
+        n_bytes, msgs = n_bytes + len(m.data), msgs + 1
+    ev.append(dict(t=ms(done), kind="deliver", dir=start, text="the packet arrives " +
+                   ("at the phone" if start == "DL" else "in the network")))
+    order = dict(packet=0, message=1, response=1, preamble=1, lost=1, deliver=2)
+    ev.sort(key=lambda e: (e["t"], order[e["kind"]]))
+    # what the time went for
+    got = {m.name: m.received for m in r.messages() if m.received is not None and m.received >= t0}
+    called = got.get("paging", t0)
+    reached = next(t for t, _ in link.arrivals if t >= t0)
+    marks = [("Waiting for the call", t0, called), ("Random access", called, reached)]
+    if "securityModeComplete" in got:
+        safe = got["securityModeComplete"]
+        marks += [("Connection", reached, c.connected), ("Core network and security", c.connected, safe),
+                  ("Data bearer and packet", safe, done)]
+    else:
+        marks += [("Connection", reached, c.connected), ("Data bearer and packet", c.connected, done)]
+    return dict(events=ev, phases=[dict(name=k, ms=round(1e3 * (y - x), 1)) for k, x, y in marks], total_ms=ms(done),
+                called_ms=ms(called), busy_ms=round(1e3 * (done - called), 1), messages=msgs, bytes=n_bytes,
+                preambles=c.preambles, kind=c.kind)
+
+
+def connect(start="DL", state="idle", pattern="DDDSU", cycle=1.28, lose=0, seed=1):
+    """The messages that bring a phone from idle mode, or from a suspended
+    connection, to its first packet; both ways for comparison."""
+    t0 = time.time()
+    runs = {k: _connect(start, k == "suspended", pattern, float(cycle), lose, seed) for k in ("idle", "suspended")}
+    keep = ("phases", "total_ms", "busy_ms", "messages", "bytes")
+    out = dict(runs[state], runs={k: {q: v[q] for q in keep} for k, v in runs.items()})
+    out.update(cycle=float(cycle), ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+    return out
+
+
+# ------------------------------------------------------------- crowded access
+def crowded(devices=30000, cell="nr", barring="0.5", seed=1):
+    """Devices that wake up within 10 s and share one random access channel,
+    without and with access barring (factor ``barring``, 4 s)."""
+    t0 = time.time()
+    n = int(devices)
+    start = st.beta_arrivals(n, 10.0, int(seed))
+    runs, edge = [], None
+    for factor in [None] + ([float(barring)] if float(barring) > 0 else []):
+        bar = None if factor is None else (factor, 4.0)
+        load = st.RachLoad.nr(barring=bar) if cell == "nr" else st.RachLoad.study_37868("fdd", barring=bar)
+        r = load.run(start, int(seed))
+        s, ok = r.summary(), np.isfinite(r.delay)
+        done = np.sort((r.start + r.delay)[ok])
+        if edge is None or done.size:
+            edge = max(edge or 12.0, min(60.0, float(np.quantile(done, 0.995)) if done.size else 12.0))
+        runs.append(dict(factor=factor, success=round(100 * s["success"], 1), preambles=round(s["preambles"]["mean"], 2),
+                         collisions=round(100 * s["collision_probability"], 1), delay_ms=round(s["delay_ms"]["mean"], 1),
+                         wait_s=round(float(r.barred_s.mean()), 1), last_s=round(float(done[-1]), 1), done=done, r=r))
+    edge = float(math.ceil(edge / 4) * 4)
+    x = np.linspace(0, edge, 121)
+    bins = np.linspace(0, edge, 61)
+    for q in runs:
+        r, done = q.pop("r"), q.pop("done")
+        q["through"] = _f(100 * np.searchsorted(done, x, "right") / n, 2)
+        m = load.preambles * (r.used * 0 + 1)
+        a, b = np.histogram(r.t, bins, weights=r.collided)[0], np.histogram(r.t, bins, weights=m)[0]
+        q["collided"] = _f(100 * a / np.maximum(b, 1), 2)
+    tr = None
+    if cell == "lte":
+        k = st.l3_tables()["rach_study"]["fdd"]
+        if n in k["devices"]:
+            tr = next(v[k["devices"].index(n)] for m, name, v in k["results"]
+                      if m == 2 and name == "Access Success Probability")
+    return dict(runs=runs, x=_f(x), awake=_f(100 * np.searchsorted(start, x, "right") / n, 2),
+                mid=_f((bins[1:] + bins[:-1]) / 2), per_second=round(float(load.prach.sum() / (len(load.prach) * load.slot_s))), preambles=int(load.preambles),
+                devices=n, tr=tr, ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+# ------------------------------------------------------------ sleep and delay
+_AWAKE: dict = {}                                                     # runs without sleep, by application and seed
+
+
+def _application(app, seed):
+    """(packets, 5QI, budget in s, seconds, start of the count)"""
+    rng = np.random.default_rng(int(seed))
+    if app == "video":                                                # 60 frames per second with the jitter of TR 38.838
+        n = 4 * 60
+        t = 1.010 + np.arange(n) / 60 + np.clip(rng.normal(0, 2e-3, n), -4e-3, 4e-3)
+        size = np.round(30e6 / 60 / 8 * np.clip(rng.normal(1, 0.105, n), 0.5, 1.5))
+        return _packets(t, size, app, "DL"), 80, 0.015, 5.1
+    if app == "voice":
+        p = VoIPTraffic().arrivals(1, 9.0, seed=int(seed) + 3)
+        return _packets(1.0 + p.t, p.bits / 8, app, "DL"), 1, 0.100, 10.2
+    n = 15                                                            # a message every 2 s
+    return _packets(1.0 + np.sort(rng.uniform(0, 30.0, n)), 1000, app, "DL"), 9, 0.300, 31.5
+
+
+def _sleep_run(app, drx, seed):
+    p, qi, budget, seconds = _application(app, seed)
+    traffic = Packets.concat([p, _packets([0.05], 100, "first", "UL")])                 # the phone connects first
+    r = st.ProtocolBench(traffic, {app: qi, "first": 9}, duration=seconds, bler=0.1, seed=int(seed),
+                         control=st.ControlConfig(drx=drx, inactivity=math.inf)).run()
+    q, slot = r.packets("DL"), r.driver.clock.slot_s
+    delay = np.where(np.isnan(q["done"]), np.inf, q["done"] - q["t"])
+    a, b = round(1.0 / slot), round((seconds - 0.2) / slot)
+    model = st.PowerModel()
+    return dict(t=q["t"], done=q["done"], delay=delay, slot=slot, activity=r.driver.activity[0], model=model, budget=budget,
+                first=a, power=model.evaluate(r.driver.activity[0][a:b], slot))
+
+
+def sleeping(app="video", cycle="frame", on=8, start=6, stay=4, seed=1):
+    """A phone that sleeps between packets (DRX) against one that is always
+    awake: delay, power and what it does slot by slot."""
+    t0 = time.time()
+    drx = None
+    if cycle != "none":
+        length = 1 / 60 if cycle == "frame" else 1e-3 * float(cycle)
+        drx = st.DrxConfig(length, min(float(on) * 1e-3, length), float(stay) * 1e-3,
+                           start=int(start) % math.ceil(1e3 * length))
+    if (app, seed) not in _AWAKE:
+        _AWAKE[app, seed] = _sleep_run(app, None, seed)
+    awake = _AWAKE[app, seed]
+    this = _sleep_run(app, drx, seed) if drx else awake
+    out = dict(runs=[])
+    for name, x in (("always awake", awake), ("with sleep", this)):
+        ok, s = x["delay"][np.isfinite(x["delay"])], x["power"].share
+        out["runs"].append(dict(
+            name=name, power=round(x["power"].power, 1), in_time=round(100 * float(np.mean(x["delay"] <= x["budget"])), 1),
+            arrived=round(100 * len(ok) / len(x["delay"]), 1), median_ms=round(1e3 * float(np.median(ok)), 1),
+            p95_ms=round(1e3 * float(np.quantile(ok, 0.95)), 1),
+            cdf=_cdf(1e3 * ok, len(ok) / len(x["delay"])), share={k: round(100 * v, 1) for k, v in s.items()}))
+    # some cycles in detail
+    span = {"video": 0.100, "voice": 0.200, "chat": 2.0}[app]
+    if drx:
+        span = min(max(span, 3 * drx.cycle), 2.0)
+    k = np.flatnonzero(this["t"] > 1.0 + (0.8 if app != "chat" else 0.0))[0]
+    a = max(this["t"][k] - 0.15 * span, 1.0)
+    slot, act = this["slot"], this["activity"]
+    i, j = round(a / slot), min(round((a + span) / slot), len(act))
+    part, model = act[i:j], this["model"]
+    names = ("sleep", "listen", "receive", "send")
+    kind = np.where(part == 0, 0, np.where(part & st.drx.PDSCH > 0, 2, np.where(part & (st.drx.PUSCH | st.drx.PUCCH) > 0, 3, 1)))
+    level = model.table[part].astype(float)
+    whole = model.evaluate(act[this["first"]:], slot)
+    depth = {k: p for k, p, *_ in model.sleep}
+    for first, count, how in whole.gaps:
+        x = first + this["first"] - i
+        if x + count > 0 and x < len(level):
+            level[max(x, 0):x + count] = depth[how]
+    runs, at = [], 0                                                  # [kind, slots, power units]
+    for q in range(1, len(part) + 1):
+        if q == len(part) or kind[q] != kind[at] or level[q] != level[at]:
+            runs.append([names[kind[at]], q - at, round(float(level[at]), 1)])
+            at = q
+    t = this["t"]
+    w = (t < i * slot + span) & (np.where(np.isfinite(this["done"]), this["done"], np.inf) > i * slot)
+    shown = [[round(1e3 * (x - i * slot), 2), None if np.isnan(y) else round(1e3 * (y - i * slot), 2),
+              bool(z > this["budget"])] for x, y, z in zip(t[w], this["done"][w], this["delay"][w])]
+    out.update(span_ms=round(1e3 * (j - i) * slot, 2), slot_ms=1e3 * slot, timeline=runs, packets=shown,
+               budget_ms=round(1e3 * awake["budget"]), app=app, count=len(t),
+               cycle_ms=None if drx is None else round(1e3 * drx.cycle, 2),
+               ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+    return out
+
+
+# ----------------------------------------------------- handover during a call
+def _levels_on_the_way(speed, seconds, start, shadow_db, seed):
+    """RSRP (dBm) every 10 ms of two sites that are 500 m apart, on a road
+    30 m beside them: UMa path loss without line of sight at 3.5 GHz, 18 dBm
+    per subcarrier, 8 dBi, shadow fading with a correlation distance of 50 m."""
+    x = start + speed / 3.6 * np.arange(round(100 * seconds)) / 100
+    d = np.stack([np.hypot(x - site, 30.0) for site in (0.0, 500.0)], 1)
+    loss, _ = get_scenario("UMa").pathloss(d, np.hypot(d, 23.5), 25.0, 1.5, 3.5, np.zeros(d.shape, bool))
+    level = 18.0 + 8.0 - loss
+    if shadow_db > 0:
+        a = math.exp(-(speed / 3.6 / 100) / 50.0)
+        z = np.random.default_rng([int(seed), 7]).standard_normal(level.shape)
+        s = np.empty_like(z)
+        s[0] = z[0]
+        for i in range(1, len(z)):
+            s[i] = a * s[i - 1] + math.sqrt(1 - a * a) * z[i]
+        level = level + shadow_db * s
+    return level
+
+
+def _dbm(index):
+    return index - 156                                                # TS 38.133 Table 10.1.6.1-1
+
+
+def moving(speed=90, offset=3.0, ttt=160, shadow=0.0, dedicated=True, seed=1):
+    """A phone in a call passes the border between two cells."""
+    t0 = time.time()
+    speed, names = float(speed), {10: "A", 20: "B"}
+    v = speed / 3.6
+    way = max(min(340.0 / v, 12.0), 120.0 / v, 4.5)                    # seconds of the call, one second before it
+    seconds = round(way + 1.0, 1)
+    level = _levels_on_the_way(speed, seconds, 250.0 - v * (0.35 * way + 1.0), float(shadow), seed)
+    at = np.arange(1.0, seconds - 0.1, 0.020)
+    call = Packets.concat([_packets(at, 160, "down", "DL"), _packets(at + 0.010, 160, "up", "UL")])
+    cells = [st.NrCell(pci=10, identity=0x100), st.NrCell(pci=20, identity=0x200)]
+    r = st.DriveTest(cells, call, {"down": 1, "up": 1}, duration=seconds, traces=[st.RadioTrace(level)], seed=int(seed),
+                     control=st.ControlConfig(inactivity=math.inf, offset_db=float(offset), ttt=1e-3 * float(ttt),
+                                              dedicated=bool(dedicated))).run()
+    t, heard = r.rsrp_dbm(0)
+    ev, ordered = [], False
+    for m in r.messages():
+        name, v, _ = st.read_message(_CHANNEL[m.direction, m.channel], m.data)
+        text, tree = None, _tree(v) if isinstance(v, dict) else []
+        if name == "measurementReport":
+            q = v["measResults"]
+            near = q["measResultNeighCells"]["measResultListNR"][0]
+            own, other = (x["measResult"]["cellResults"]["resultsSSB-Cell"]["rsrp"]
+                          for x in (q["measResultServingMOList"][0]["measResultServingCell"], near))
+            b = names[near["physCellId"]]
+            text = f"Report: cell {b} at {_dbm(other)} dBm, cell {'A' if b == 'B' else 'B'} at {_dbm(own)} dBm"
+        elif name == "rrcReconfiguration" and any("reconfigurationWithSync" in x for x in tree):
+            own = any("ra-PreambleIndex" in x for x in tree)
+            text = "Handover command" + (", with a preamble for this phone alone" if own else "")
+            ordered = m.received is not None
+        elif name == "rrcReconfigurationComplete" and ordered:
+            text, ordered = "Handover complete", False
+        elif name == "rrcReestablishmentRequest":
+            text, ordered = "Request to go on with the old connection", False
+        elif name == "rrcReestablishment":
+            text = "The connection goes on, with new keys"
+        if text:
+            when = m.sent if name == "measurementReport" else m.received or m.sent
+            ev.append(dict(t=round(when, 3), dir=m.direction, text=text, lost=m.received is None, size=len(m.data),
+                           hex=_hex(m.data, 120), tree=tree))
+    moves = []
+    for m in r.moves():
+        a, b = names[m.source], None if m.target is None else names[m.target]
+        moves.append(dict(kind=m.kind, source=a, target=b, left=round(m.left, 3),
+                          arrived=None if m.arrived is None else round(m.arrived, 3),
+                          ms=None if m.arrived is None else round(1e3 * m.interruption, 1)))
+        ev.append(dict(t=round(m.left, 3), dir=None, text=f"The phone leaves cell {a}" if m.kind == "handover"
+                       else f"The link to cell {a} is lost"))
+        if m.arrived is not None:
+            ev.append(dict(t=round(m.arrived, 3), dir=None, text=f"The phone is in cell {b}"))
+    ev.sort(key=lambda e: e["t"])
+    # packets: time in the network, and those that never arrived
+    late, lost, total, worst = {}, 0, 0, 0.0
+    first = r.moves()[0] if r.moves() else None
+    lo, hi = (0.0, seconds)
+    if first is not None:
+        lo, hi = max(first.left - 0.4, 0.0), min((first.arrived or first.left + 0.5) + 0.4, seconds)
+    for d in ("DL", "UL"):
+        q = r.packets(d)
+        delay = 1e3 * (q["done"] - q["t"])
+        miss = np.isnan(delay) & (q["t"] < seconds - 0.2)
+        lost, total = lost + int(miss.sum()), total + len(delay)
+        worst = max(worst, float(np.nanmax(delay)) if np.isfinite(delay).any() else 0.0)
+        k = (q["t"] >= lo) & (q["t"] <= hi)
+        late[d] = dict(t=_f(q["t"][k]), ms=_f(delay[k], 2), lost=_f(q["t"][k & miss]))
+    n = max(1, len(t) // 300)
+    return dict(t=_f(t[::n], 2), a=_f(heard[0][::n], 1), b=_f(heard[1][::n], 1), seconds=seconds,
+                zoom=[round(lo, 3), round(hi, 3)], moves=moves, events=ev, packets=late, lost=lost, total=total, worst_ms=round(worst, 1),
+                failures=[[round(a, 3), why] for a, _, why in r.failures()], ms=round(1e3 * (time.time() - t0)),
+                version=propagon.__version__)

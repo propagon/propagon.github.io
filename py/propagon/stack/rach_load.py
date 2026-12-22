@@ -11,6 +11,7 @@ access configuration, TDD pattern and processing times of a 5G cell.
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -198,8 +199,16 @@ class RachLoad:
             return n // P * P + np.where(i < slots.size, slots[np.minimum(i, slots.size - 1)], P + slots[0])
 
         todo: dict[int, list] = {}                                    # PRACH slot -> device arrays
+        table = slots.tolist()
 
         def plan(dev, t):
+            if len(dev) < 8:                                          # the same without arrays, which is faster
+                for d, x in zip(dev.tolist(), t.tolist()):
+                    m = math.ceil(x / slot - 1e-9)
+                    i = bisect_left(table, m % P)
+                    s = m // P * P + (table[i] if i < len(table) else P + table[0])
+                    todo.setdefault(s, []).append([d])
+                return
             n = occasion(t)
             for s in np.unique(n):
                 todo.setdefault(int(s), []).append(dev[n == s])
