@@ -367,6 +367,74 @@ def _cp_ar(s, order=4, ridge=0.03):
     return {"h": _element_domain(p)}
 
 
+def _taps(h):
+    """(N, T, 4, 2, 16) to beams and delay taps, (N, 4, 2, 16, T): DFT over the array and the four PRBs."""
+    return np.moveaxis(np.fft.fft(_beam_domain(h.astype(complex)), axis=2, norm="ortho"), 1, -1)
+
+
+def _unit(x):
+    """Series of ten snapshots at unit power with a real last one, as 21 real numbers (the last is
+    the level), and the complex factor taken out."""
+    level = np.sqrt(np.mean(np.abs(x) ** 2, -1, keepdims=True))
+    c = level * np.exp(1j * np.angle(x[..., -1:]))
+    z = x / c
+    return np.concatenate([z.real, z.imag, np.log10(level)], -1), c
+
+
+def _random_waves(power, rng, v_max=66.0, fc=2e9):
+    """One series of 14 snapshots per entry of ``power``: one to four clusters of ten waves (15
+    degrees of azimuth spread) met at a random speed up to ``v_max`` km/h. Returns ten noisy
+    snapshots and the four that follow."""
+    n = len(power)
+    p = np.exp(-3 * rng.random((n, 4, 1))) * (np.arange(4)[:, None] < rng.integers(1, 5, (n, 1, 1)))
+    az = rng.uniform(0, 2 * np.pi, (n, 4, 1)) + math.radians(15) * rng.laplace(0, 0.5 ** 0.5, (n, 4, 10))
+    doppler = rng.uniform(0, v_max / 3.6 * fc / 299792458.0, (n, 1, 1)) * np.cos(az)
+    turn = np.exp(2j * np.pi * 5e-3 * doppler)
+    a = np.sqrt(p) * np.exp(2j * np.pi * rng.random(az.shape))
+    h = np.empty((n, 14), complex)
+    for k in range(14):
+        h[:, k] = a.sum((1, 2))
+        a = a * turn
+    h *= np.sqrt(np.maximum(power - 0.01, 1e-4) / (10 * p.sum((1, 2))))[:, None]
+    noise = rng.standard_normal((n, 10)) + 1j * rng.standard_normal((n, 10))
+    return h[:, :10] + math.sqrt(0.005) * noise, h[:, 10:]
+
+
+def _cp_fit(s, tr, waves):
+    # one network for all beams, delay taps and antennas: it sees the past of a single series
+    x, y = (np.reshape(_taps(h), (-1, h.shape[1])) for h in (tr.inputs["h"], tr.targets["h"]))
+    if waves:
+        rng = np.random.default_rng(0)
+        pw = rng.permutation(np.mean(np.abs(x) ** 2, -1))
+        more = [_random_waves(pw[k:k + 20000], rng) for k in range(0, len(pw), 20000)]
+        x = np.concatenate([x] + [a for a, _ in more])
+        y = np.concatenate([y] + [b for _, b in more])
+    f, c = _unit(x)
+    w = np.abs(c) ** 2                                               # strong series decide the error
+    t = np.concatenate([(y / c).real, (y / c).imag, np.minimum(w / w.mean(), 20)], 1)
+    # the conjugate (opposite Doppler shifts) is just as likely
+    f = np.concatenate([f, f * np.r_[np.ones(10), -np.ones(10), 1]]).astype(np.float32)
+    t = np.concatenate([t, t * np.r_[np.ones(4), -np.ones(4), 1]]).astype(np.float32)
+
+    def loss(o, t):
+        return 2 * t[:, 8:] * (o - t[:, :8]) / len(o)
+    net = _fit_dense(f, t, loss, (21, 192, 192, 8), epochs=10 if waves else 20, batch=512)
+    f, c = _unit(_taps(s.inputs["h"]))
+    o = net(f.reshape(-1, 21)).reshape(*f.shape[:-1], 8)
+    p = np.moveaxis((o[..., :4] + 1j * o[..., 4:]) * c, -1, 1)
+    return {"h": _element_domain(np.fft.ifft(p, axis=2, norm="ortho"))}
+
+
+@_register("csi-prediction", "network", "Dense network per beam and delay tap, trained at 30 km/h", True)
+def _cp_net(s, tr):
+    return _cp_fit(s, tr, False)
+
+
+@_register("csi-prediction", "network-any-speed", "Dense network per beam and delay tap, trained at 0 to 66 km/h", True)
+def _cp_net_any(s, tr):
+    return _cp_fit(s, tr, True)
+
+
 # --------------------------------------------------------------------------- #
 # Beams
 # --------------------------------------------------------------------------- #

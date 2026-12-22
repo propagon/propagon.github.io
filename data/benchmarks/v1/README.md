@@ -1,7 +1,7 @@
 # Propagon AI benchmarks, edition v1
 
 32 frozen files: eight tasks, each with train, val, test and shift. Load them with `propagon.benchmarks`
-(Propagon 2.23 or later), which checks their SHA-256 checksums. Guide: https://propagon.github.io/docs/benchmarks/
+(Propagon 2.22 or later), which checks their SHA-256 checksums. Guide: https://propagon.github.io/docs/benchmarks/
 
 These files never change. A different recipe becomes a new edition in its own folder.
 
