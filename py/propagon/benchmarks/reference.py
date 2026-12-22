@@ -193,7 +193,7 @@ def _real_network(epochs=40):
     return train_network(map_inputs(tr), tr.targets["excess_db"], build_network(seed=1), epochs=epochs, batch=6)[0]
 
 
-@_register("radio-map", "network-real", "The same network trained on the benchmark's real cities (PyTorch)")
+@_register("radio-map", "network-real", "Neural radio map trained on the benchmark's real cities (PyTorch)")
 def _rm_real(s):
     ex, pp = _net_predict(_real_network(), map_inputs(s))
     return {"excess_db": np.clip(ex, -10, s.meta["cap_db"]), "path": pp}

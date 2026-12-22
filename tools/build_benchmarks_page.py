@@ -3,8 +3,8 @@
     python3 tools/build_benchmarks_page.py --src ../propagon
 
 Reads propagon/benchmarks/data/leaderboard_v1.json and index_v1.json and the task list (needs NumPy),
-writes benchmarks/index.html and data/benchmarks/leaderboard.json, and checks that the data files in
-data/benchmarks/v1/ are the ones of the index. Then run tools/build_docs.py.
+writes benchmarks/index.html, data/benchmarks/leaderboard.json and the table in docs/src/benchmarks.html, and
+checks that the data files in data/benchmarks/v1/ are the ones of the index. Then run tools/build_docs.py.
 """
 import argparse
 import hashlib
@@ -38,8 +38,11 @@ DATA = {"radio-map": "The scenario library: 100 cities ray-traced at 3.5 GHz, th
         "positioning": "3GPP TR 38.843 factory hall (InF-DH, 120 x 60 m) at 3.5 GHz with 100 MHz and thermal noise.",
         "materials": "Generated street scenes with three wall classes, ray-traced, 1 dB of measurement noise.",
         "measured-rss": "POWDER outdoor signal-strength measurements at 462.7 MHz, University of Utah (CC BY 4.0)."}
-LABEL = {"sgcs": "mean SGCS", "nmse_db": "NMSE", "top1": "best beam found", "rmse_db": "RMSE", "error_90_m": "error, 90 % of devices",
-         "eps_error_pct": "median permittivity error"}
+LABEL = {"sgcs": "Mean SGCS", "nmse_db": "NMSE", "top1": "Best beam found", "rmse_db": "RMSE", "error_90_m": "Error, 90 % of devices",
+         "eps_error_pct": "Median permittivity error"}
+SCORE = {"sgcs": "Mean SGCS over the three budgets (squared cosine similarity, 1 is perfect)", "nmse_db": "NMSE in dB, against the noiseless channel",
+         "top1": "Share of cases where the best beam is found", "rmse_db": "RMSE in dB",
+         "error_90_m": "Position error that 90 % of the devices stay under", "eps_error_pct": "Median error of the permittivity"}
 esc = html.escape
 
 
@@ -74,7 +77,7 @@ def section(t):
     <p>{esc(t.question)}</p>
     <dl><dt>Data</dt><dd>{esc(DATA[t.name])}</dd>
     <dt>Shift</dt><dd>{esc(t.shift[0].upper() + t.shift[1:])}.</dd>
-    <dt>Score</dt><dd>{esc(LABEL[t.primary])}{esc(f" in {t.unit}" if t.unit != "SGCS" else "")}, {"higher" if t.higher else "lower"} is better.</dd>
+    <dt>Score</dt><dd>{esc(SCORE[t.primary])}; {"higher" if t.higher else "lower"} is better.</dd>
     <dt>Files</dt><dd>{files}; {size:.1f} MB</dd></dl></div>
   <div class="atable"><table><thead><tr><th>#</th><th>Method</th><th>Test</th><th>Shift</th></tr></thead><tbody>
 {table(t)}
@@ -115,7 +118,7 @@ bench.score("beam-spatial", pred)                # the scoring rule of this page
   <section class="bt" id="enter"><div class="bh"><h2>Add your method</h2>
     <p>Train on <b>train</b>, choose on <b>val</b>, then predict <b>test</b> and <b>shift</b> once. The labels are public, so the list rests on open, repeatable entries.</p></div>
     <div><ol class="bo"><li>Save both predictions with <code>bench.save_predictions</code>.</li>
-    <li>Write the entry: <code>propagon benchmark entry TASK NAME --test a.npz --shift b.npz --by "You" --code URL</code></li>
+    <li>Write the entry: <code>propagon benchmark entry TASK NAME <span class="nw">--test a.npz</span> <span class="nw">--shift b.npz</span> <span class="nw">--by "You"</span> <span class="nw">--code URL</span></code></li>
     <li>Open a pull request on <a href="https://github.com/propagon/propagon">GitHub</a> that adds the entry to <code>propagon/benchmarks/data/leaderboard_v1.json</code>, with links to the code and both prediction files.</li>
     <li>We recompute the scores with <code>propagon benchmark verify</code> and merge the entry if they match.</li></ol>
     <p class="anote">Rules, metrics and file formats: <a href="../docs/benchmarks/">benchmark guide</a>. Try five tasks in your browser: <a href="../demos/#benchmark">live demo</a>. City data: ODbL 1.0, with the sources of the <a href="../atlas/">scenario library</a> (Overture Maps Foundation, OpenStreetMap contributors, Copernicus DEM). Measurements: POWDER outdoor RSS dataset, Mitchell, Baset, Kasera and Bhaskara, University of Utah, <a href="https://doi.org/10.5281/zenodo.10962857">doi:10.5281/zenodo.10962857</a>, CC BY 4.0; surface model: State of Utah LiDAR.</p></div>
@@ -123,4 +126,34 @@ bench.score("beam-spatial", pred)                # the scoring rule of this page
 </section>
 """
 (ROOT / "benchmarks/index.html").write_text(head + body + foot)
+
+# the short table and the size in the guide
+SIMPLE = {"radio-map": "3gpp-umi", "csi-compression": "type1", "csi-prediction": "hold", "beam-spatial": "strongest-measured",
+          "beam-temporal": "strongest-measured", "positioning": "strongest-station", "materials": "all-concrete",
+          "measured-rss": "log-distance"}
+
+
+def brief(t):
+    r = {sp: {q["method"]: q for q in B.leaderboard(t.name, sp)} for sp in ("test", "shift")}
+    ref = [q for q in r["test"].values() if q["method"] in B.baselines(t.name)]
+    lo, hi = r["test"][SIMPLE[t.name]], ref[0]
+    return (f'<tr><td><a href="../../benchmarks/#{t.name}"><code style="white-space:nowrap">{t.name}</code></a><br><small>{esc(LABEL[t.primary])}, '
+            f'{"higher" if t.higher else "lower"} is better</small></td>'
+            f'<td>{num(lo["value"], t)}{unit(t)}<br><small>{esc(lo["title"])}</small></td>'
+            f'<td><b>{num(hi["value"], t)}</b>{unit(t)}<br><small>{esc(hi["title"])}</small></td>'
+            f'<td>{num(r["shift"][hi["method"]]["value"], t)}{unit(t)}</td></tr>')
+
+
+def fill(s, key, new):
+    a, b = f"<!-- bench:{key} -->", f"<!-- /bench:{key} -->"
+    return s[:s.index(a) + len(a)] + new + s[s.index(b):]
+
+
+guide = ROOT / "docs/src/benchmarks.html"
+s = guide.read_text()
+s = fill(s, "mb", f"{total:.0f}")
+s = fill(s, "table", '\n<div class="status" style="overflow-x:auto"><table>\n<thead><tr><th>Task</th><th>A simple rule</th>'
+         '<th>Best reference method</th><th>The same method on shift</th></tr></thead>\n<tbody>\n'
+         + "\n".join(brief(t) for t in B.tasks()) + "\n</tbody></table></div>\n")
+guide.write_text(s)
 print("benchmarks/index.html:", len(entries), "entries")

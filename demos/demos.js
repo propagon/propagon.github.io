@@ -688,7 +688,7 @@ const BN_SCORE = { 'beam-spatial': 'share of cases where the best beam was found
 async function bnLoad(task, split) {
   const py = await window.propagonRuntime();
   const need = [`${task}_${split}.npz`];
-  if (['beam-spatial', 'beam-temporal', 'measured-rss'].includes(task)) need.push(`${task}_train.npz`);
+  if (task !== 'csi-prediction') need.push(`${task}_train.npz`);
   await Promise.all(need.map(f => bnFiles[f] = bnFiles[f] || (async () => {
     const r = await fetch(new URL('../data/benchmarks/v1/' + f, document.baseURI));
     if (!r.ok) { delete bnFiles[f]; throw new Error('could not download ' + f); }

@@ -177,7 +177,7 @@ def _m_csi_compression(s, p):
 
 
 def _db(v):
-    return float(10 * np.log10(np.mean(v)))
+    return float(10 * np.log10(max(np.mean(v), 1e-12)))                  # a perfect prediction: -120 dB
 
 
 def _m_csi_prediction(s, p):
@@ -297,7 +297,8 @@ TASKS = {t.name: t for t in (
          {"eps": (3,), "gain_new": (200,)}, "eps_error_pct", "%", False,
          "28 GHz instead of 3.5 GHz", _m_materials),
     Task("measured-rss", "Real measurements",
-         "Predict the signal strength measured on a university campus for transmitters in blocks never measured before.",
+         "Predict the signal strength measured on a university campus for transmitters in blocks "
+         "never measured before.",
          {"rss_dbm": ()}, "rmse_db", "dB", False, "measured in November, training data from April and July",
          _m_measured_rss, {"std_db": ()}, "sample"),
 )}

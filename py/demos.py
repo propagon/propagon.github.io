@@ -2722,7 +2722,7 @@ def benchmark(task="beam-spatial", split="test", share=1.0, folder="/home/pyodid
     methods = {"beam-spatial": ["strongest-measured", "interpolation", "knn", "network"],
                "beam-temporal": ["strongest-measured", "network-last", "network"],
                "csi-prediction": ["hold", "ar-beam"],
-               "positioning": ["strongest-station", "time-of-arrival"],
+               "positioning": ["strongest-station", "time-of-arrival", "fingerprint-knn"],
                "measured-rss": ["station-mean", "log-distance", "twin", "live-twin"]}[task]
     info = B.baselines(task)
     tr, n_full = None, 0
