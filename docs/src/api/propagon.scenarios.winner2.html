@@ -1,0 +1,164 @@
+<p class="crumb-mod"><code>from propagon.scenarios import winner2</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py">propagon/scenarios/winner2.py</a></p>
+<p>WINNER II channel models (IST-4-027756 D1.1.2 V1.2, 2008), 2-6 GHz.</p>
+<p>========== ============================================== ===================== name       environment                                    states ========== ============================================== ===================== WINNER-A1  indoor office (corridors and rooms)            LOS, NLOS WINNER-B1  urban microcell, street grid                   LOS, NLOS, O2I (= B4) WINNER-B3  large indoor hall                              LOS, NLOS WINNER-B4  urban microcell to indoor                      O2I WINNER-C1  suburban macrocell                             LOS, NLOS WINNER-C2  urban macrocell                                LOS, NLOS, O2I (= C4) WINNER-C4  urban macrocell to indoor                      O2I WINNER-D1  rural macrocell                                LOS, NLOS ========== ============================================== =====================</p>
+<p>Path loss: Table 4-4; LOS probability: Table 4-7; large- and small-scale parameters: Tables 4-5 and 4-6 (<code>data/winner2_tables.json</code>, extracted by <code>tools/extract_winner2_tables.py</code>). The procedure is the one TR 38.901 later inherited, with these differences: only A1 and the outdoor-to-indoor links have elevation spreads (drawn like the azimuths, from a wrapped Gaussian), B1 NLOS delays are uniform up to 800 ns, and sub-cluster delays are 0, 5 and 10 ns. The other scenarios are two-dimensional: every path has the zenith angle of the direct line.</p>
+<p>Choices the report leaves open: the distance d is taken as the 3-D distance; the wall angle of a B4 link is drawn uniformly from 0 to 90 degrees unless <code>wall_angle_deg</code> is given; the indoor distance is U(0, 25 m) as in ITU-R M.2135. Frequencies are in GHz inside this module.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Winner2"><code>Winner2</code></a></td><td>class · Base class of the WINNER II scenarios.</td></tr>
+<tr><td><a href="#WinnerA1"><code>WinnerA1</code></a></td><td>class · WINNER II A1, indoor office. n_walls walls (NLOS, &gt;= 1) of type walls ("light" or "heavy") and n_floors floors between the terminals; room_to_room=True selects the optional through-wall law.</td></tr>
+<tr><td><a href="#WinnerB1"><code>WinnerB1</code></a></td><td>class · WINNER II B1, urban microcell with BS antennas below the rooftops.</td></tr>
+<tr><td><a href="#WinnerB4"><code>WinnerB4</code></a></td><td>class · WINNER II B4: every receiver is indoors, the BS is a B1 microcell.</td></tr>
+<tr><td><a href="#WinnerB3"><code>WinnerB3</code></a></td><td>class · WINNER II B3, large indoor hall (factory, airport, station).</td></tr>
+<tr><td><a href="#WinnerC1"><code>WinnerC1</code></a></td><td>class · WINNER II C1, suburban macrocell.</td></tr>
+<tr><td><a href="#WinnerC2"><code>WinnerC2</code></a></td><td>class · WINNER II C2, urban macrocell; indoor receivers get the model C4.</td></tr>
+<tr><td><a href="#WinnerC4"><code>WinnerC4</code></a></td><td>class · WINNER II C4: every receiver is indoors, the BS is a C2 macrocell.</td></tr>
+<tr><td><a href="#WinnerD1"><code>WinnerD1</code></a></td><td>class · WINNER II D1, rural macrocell.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The WINNER II Table 4-5 / 4-6 values bundled with Propagon.</td></tr>
+<tr><td><a href="#link_params_2d"><code>link_params_2d</code></a></td><td>LinkParams from one table column (mu, sigma, corr, corr_dist, cluster values). Missing elevation spreads become zero.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Winner2" class="api-h"><span class="k">class</span>Winner2</h2>
+<div class="api-sig"><b>Winner2</b>(...)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L99">source</a></p>
+<p>Base class of the WINNER II scenarios.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Winner2.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="Winner2.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs) -&gt; LinkParams</div>
+
+<h3 class="api-m" id="Winner2.draw_d_in">draw_d_in</h3>
+<div class="api-sig"><b>draw_d_in</b>(rng, dmax=25.0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WinnerA1" class="api-h"><span class="k">class</span>WinnerA1</h2>
+<div class="api-sig"><b>WinnerA1</b>(
+    n_walls: int = 1,
+    walls: str = 'light',
+    n_floors: int = 0,
+    room_to_room: bool = False
+)</div>
+<p class="api-bases">Bases: <a href="#Winner2"><code>Winner2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L139">source</a></p>
+<p>WINNER II A1, indoor office. <code>n_walls</code> walls (NLOS, &gt;= 1) of type <code>walls</code> (<code>"light"</code> or <code>"heavy"</code>) and <code>n_floors</code> floors between the terminals; <code>room_to_room=True</code> selects the optional through-wall law.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WinnerA1.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="WinnerA1.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WinnerB1" class="api-h"><span class="k">class</span>WinnerB1</h2>
+<div class="api-sig"><b>WinnerB1</b>(
+    street_width: float = 20.0,
+    street_bearing_deg: float = 0.0,
+    wall_angle_deg: float | None = None
+)</div>
+<p class="api-bases">Bases: <a href="#Winner2"><code>Winner2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L179">source</a></p>
+<p>WINNER II B1, urban microcell with BS antennas below the rooftops.</p>
+<p>The NLOS path loss belongs to a rectangular street grid: d1 is the distance along the BS street and d2 the one along the crossing street. <a href="{{docs}}api/propagon.simulation/#Simulation"><code>Simulation</code></a> takes them from the positions (streets run along x and y, turned by <code>street_bearing_deg</code>). Links within half a <code>street_width</code> of the BS street get the LOS law. <a href="{{docs}}api/propagon.pathloss/"><code>pathloss</code></a>, which only knows the distance, assumes d1 = d2.</p>
+<p>Receivers marked <code>indoor</code> get the outdoor-to-indoor model B4: the B1 loss plus 14 + 15 (1 - cos theta)^2 dB for the wall and 0.5 dB per indoor metre.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WinnerB1.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="WinnerB1.street_loss">street_loss</h3>
+<div class="api-sig"><b>street_loss</b>(d1, d2, h_bs, h_ut, fc)</div>
+<p>NLOS path loss [dB] for the leg lengths <code>d1</code> and <code>d2</code> (m).</p>
+<h3 class="api-m" id="WinnerB1.pathloss_xy">pathloss_xy</h3>
+<div class="api-sig"><b>pathloss_xy</b>(dx, dy, d3d, h_bs, h_ut, fc, los)</div>
+<p>Path loss with d1 and d2 taken from the horizontal offsets (m).</p>
+<h3 class="api-m" id="WinnerB1.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="WinnerB1.o2i_loss_db">o2i_loss_db</h3>
+<div class="api-sig"><b>o2i_loss_db</b>(fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WinnerB4" class="api-h"><span class="k">class</span>WinnerB4</h2>
+<div class="api-sig"><b>WinnerB4</b>(...)</div>
+<p class="api-bases">Bases: <a href="#WinnerB1"><code>WinnerB1</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L247">source</a></p>
+<p>WINNER II B4: every receiver is indoors, the BS is a B1 microcell.</p>
+</div>
+<div class="api-obj">
+<h2 id="WinnerB3" class="api-h"><span class="k">class</span>WinnerB3</h2>
+<div class="api-sig"><b>WinnerB3</b>(...)</div>
+<p class="api-bases">Bases: <a href="#Winner2"><code>Winner2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L254">source</a></p>
+<p>WINNER II B3, large indoor hall (factory, airport, station).</p>
+<div class="api-meth">
+<h3 class="api-m" id="WinnerB3.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="WinnerB3.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WinnerC1" class="api-h"><span class="k">class</span>WinnerC1</h2>
+<div class="api-sig"><b>WinnerC1</b>(...)</div>
+<p class="api-bases">Bases: <a href="#Winner2"><code>Winner2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L274">source</a></p>
+<p>WINNER II C1, suburban macrocell.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WinnerC1.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WinnerC2" class="api-h"><span class="k">class</span>WinnerC2</h2>
+<div class="api-sig"><b>WinnerC2</b>(...)</div>
+<p class="api-bases">Bases: <a href="#Winner2"><code>Winner2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L288">source</a></p>
+<p>WINNER II C2, urban macrocell; <code>indoor</code> receivers get the model C4.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WinnerC2.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="WinnerC2.o2i_loss_db">o2i_loss_db</h3>
+<div class="api-sig"><b>o2i_loss_db</b>(fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WinnerC4" class="api-h"><span class="k">class</span>WinnerC4</h2>
+<div class="api-sig"><b>WinnerC4</b>(...)</div>
+<p class="api-bases">Bases: <a href="#WinnerC2"><code>WinnerC2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L309">source</a></p>
+<p>WINNER II C4: every receiver is indoors, the BS is a C2 macrocell.</p>
+</div>
+<div class="api-obj">
+<h2 id="WinnerD1" class="api-h"><span class="k">class</span>WinnerD1</h2>
+<div class="api-sig"><b>WinnerD1</b>(...)</div>
+<p class="api-bases">Bases: <a href="#Winner2"><code>Winner2</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L316">source</a></p>
+<p>WINNER II D1, rural macrocell.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WinnerD1.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L44">source</a></p>
+<p>The WINNER II Table 4-5 / 4-6 values bundled with Propagon.</p>
+</div>
+<div class="api-obj">
+<h2 id="link_params_2d" class="api-h"><span class="k">def</span>link_params_2d</h2>
+<div class="api-sig"><b>link_params_2d</b>(s: dict, state: str, xpr, extra=None) -&gt; LinkParams</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/winner2.py#L53">source</a></p>
+<p><a href="{{docs}}api/propagon.scenarios.tr38901/#LinkParams"><code>LinkParams</code></a> from one table column (<code>mu</code>, <code>sigma</code>, <code>corr</code>, <code>corr_dist</code>, cluster values). Missing elevation spreads become zero.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="FLAT"><td><code>FLAT</code></td><td><code>-3.0</code></td></tr>
+<tr id="SCENARIOS_WINNER2"><td><code>SCENARIOS_WINNER2</code></td><td><code>{c.name: c for c in (WinnerA1, WinnerB1, WinnerB3, WinnerB4, WinnerC1, WinnerC2, Winner...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (8de1eff) by <code>tools/build_api.py</code>.</p>

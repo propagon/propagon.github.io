@@ -1,0 +1,48 @@
+<p class="crumb-mod"><code>from propagon.scenarios import mmmagic</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/mmmagic.py">propagon/scenarios/mmmagic.py</a></p>
+<p>Final channel model of the EU project mmMAGIC (deliverable D2.2, May 2017), 2-100 GHz.</p>
+<p><code>mmMAGIC-UMi</code> (street canyon and open square; LOS, NLOS, and O2I for indoor receivers) and <code>mmMAGIC-Indoor</code> (office and airport; LOS and NLOS). The parameters are Table 4.2 (<code>data/mmmagic_tables.json</code>, extracted by <code>tools/extract_mmmagic_tables.py</code>): few clusters, fitted to measurements and ray tracing from 2 to 86 GHz.</p>
+<p>What differs from TR 38.901:</p>
+<ul><li>Path generation (Secs. 4.5.1-4.5.2): the direct path is path 1 of N, and delays and angles are scaled so that the spreads of every link equal the drawn values.</li><li>Sub-paths (Sec. 4.5.3, <code>subpath_method="mmmagic"</code>): each ray has its own exponential delay and a power that falls with it.</li><li>Building penetration (Sec. 4.3.1): the 3GPP glass and concrete mix plus 20 dB times elevation / 90 deg, 5 dB for the azimuth, an indoor loss of 0.5-1.5 dB/m beyond a room of 2-4 m, and a lognormal spread of 4 + 0.08 f dB.</li></ul>
+<p>The polarization model of Sec. 4.5.4 is <code>Simulation(polarization="geometric")</code> and the ground reflection of Sec. 4.6.1 <code>Simulation(ground_reflection=...)</code>.</p>
+<p>Choices the report leaves open: the LOS probability is the one of TR 38.901 (as the report says, UMi and mixed office); the mean cluster count 4.25 of indoor LOS is rounded to 4; the missing cluster delay spread of indoor NLOS is the 3.91 ns of TR 38.901; the missing O2I zenith spread of departure is the UMi NLOS one; the elevation angle is that of the straight line; the lognormal spread, fitted for traditional buildings, is also used for thermally efficient ones.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#MmMagicUMi"><code>MmMagicUMi</code></a></td><td>class · mmMAGIC urban micro, with outdoor-to-indoor (Receiver(indoor=True); high_loss=True for thermally efficient buildings).</td></tr>
+<tr><td><a href="#MmMagicIndoor"><code>MmMagicIndoor</code></a></td><td>class · mmMAGIC indoor (office and airport).</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The mmMAGIC D2.2 Table 4.2 values bundled with Propagon.</td></tr>
+<tr><td><a href="#penetration_loss_db"><code>penetration_loss_db</code></a></td><td>Building penetration loss of D2.2 eqs. (4-2) to (4-4) in dB, fc in GHz.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="MmMagicUMi" class="api-h"><span class="k">class</span>MmMagicUMi</h2>
+<div class="api-sig"><b>MmMagicUMi</b>(...)</div>
+<p class="api-bases">Bases: <code>_MmMagic</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/mmmagic.py#L112">source</a></p>
+<p>mmMAGIC urban micro, with outdoor-to-indoor (<code>Receiver(indoor=True)</code>; <code>high_loss=True</code> for thermally efficient buildings).</p>
+<div class="api-meth">
+<h3 class="api-m" id="MmMagicUMi.o2i_loss_db">o2i_loss_db</h3>
+<div class="api-sig"><b>o2i_loss_db</b>(fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="MmMagicIndoor" class="api-h"><span class="k">class</span>MmMagicIndoor</h2>
+<div class="api-sig"><b>MmMagicIndoor</b>(...)</div>
+<p class="api-bases">Bases: <code>_MmMagic</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/mmmagic.py#L128">source</a></p>
+<p>mmMAGIC indoor (office and airport).</p>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/mmmagic.py#L42">source</a></p>
+<p>The mmMAGIC D2.2 Table 4.2 values bundled with Propagon.</p>
+</div>
+<div class="api-obj">
+<h2 id="penetration_loss_db" class="api-h"><span class="k">def</span>penetration_loss_db</h2>
+<div class="api-sig"><b>penetration_loss_db</b>(fc, d_in, rng, elevation_deg=0.0, efficient=False) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/mmmagic.py#L55">source</a></p>
+<p>Building penetration loss of D2.2 eqs. (4-2) to (4-4) in dB, <code>fc</code> in GHz.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SCENARIOS_MMMAGIC"><td><code>SCENARIOS_MMMAGIC</code></td><td><code>{c.name: c for c in (MmMagicUMi, MmMagicIndoor)}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (8de1eff) by <code>tools/build_api.py</code>.</p>
