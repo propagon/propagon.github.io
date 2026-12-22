@@ -2,6 +2,8 @@
 const cap = () => window.Capacitor;
 export const native = () => !!(cap() && cap().isNativePlatform && cap().isNativePlatform());
 export const platform = () => (cap() ? cap().getPlatform() : 'web');
+/** Which look to wear: the iPhone's, or Material on everything else that is not made by Apple. */
+export const look = () => (native() ? platform() : /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'ios' : 'android');
 const plugin = name => cap().Plugins[name];
 
 export async function location() {
@@ -38,6 +40,9 @@ export async function shareFile(name, data, type) {
 }
 
 export function tap() { if (native()) plugin('Haptics')?.impact({ style: 'LIGHT' }).catch(() => {}); }
+
+/** The faint click of a control that moved one step. */
+export function tick() { if (native()) plugin('Haptics')?.selectionChanged().catch(() => {}); }
 
 /** Android back button: `f` returns true when it closed something. */
 export function onBack(f) {
