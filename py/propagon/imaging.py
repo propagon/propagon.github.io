@@ -208,7 +208,7 @@ def render(scene, camera: Camera | None = None, paths=None, radio_map=None, widt
            metric: str = "rss", values=None, vmin=None, vmax=None, rx_index=None, max_paths: int = 400,
            dynamic_range_db: float = 40.0, line_width: float = 2.0, transmitters=None, receivers=None,
            device_radius_px: float = 5.0, haze: float = 0.0004, seed: int = 0, filename: str | None = None,
-           return_info: bool = False):
+           return_info: bool = False, object_colors: dict | None = None, ground_colors=None):
     """Ray-traced image ``(height, width, 3)`` uint8 of ``scene``.
 
     ``camera``: a :class:`Camera` (default :meth:`Camera.overview`).
@@ -222,7 +222,10 @@ def render(scene, camera: Camera | None = None, paths=None, radio_map=None, widt
     ``transmitters``/``receivers``: extra ``(N, 3)`` positions drawn as dots
     (red and white; a path set's transmitter and receivers are added). With
     ``filename`` the image is also saved as PNG; ``return_info`` also returns
-    the colour range and timings."""
+    the colour range and timings. ``object_colors``: ``{object name: (r, g, b)}``
+    from 0 to 1, paint for scene objects. ``ground_colors``: a function from
+    ground points ``(N, 2)`` to colours ``(N, 3)`` from 0 to 1 (streets and
+    crosswalks, see :mod:`propagon.multimodal`), on the ground plane or terrain."""
     import time
 
     from .rtcore import BVH
@@ -241,6 +244,12 @@ def render(scene, camera: Camera | None = None, paths=None, radio_map=None, widt
         colors[k] = cache[key]
     # roofs a little lighter
     colors = np.where((kinds == 1)[:, None], np.minimum(colors * 1.08, 1), colors)
+    if object_colors and n_scene:
+        names = list(scene.objects)
+        tob = scene.triangle_objects()
+        for k, c in object_colors.items():
+            if k in names:
+                colors[tob == names.index(k)] = c
     spec = np.array([("glass" in scene.materials[int(m)].name or "metal" in scene.materials[int(m)].name)
                      for m in mats], bool) if n_scene else np.zeros(0, bool)
     info = {}
@@ -255,6 +264,10 @@ def render(scene, camera: Camera | None = None, paths=None, radio_map=None, widt
     ground_col = _material_color(scene.ground_material, "ground") ** _G
     is_map = np.r_[np.zeros(n_scene, bool), np.ones(len(all_tris) - n_scene, bool)]
     spec = np.r_[spec, np.zeros(len(all_tris) - n_scene, bool)]
+    is_terrain = np.zeros(len(all_tris), bool)
+    terrain = getattr(scene, "terrain", None)
+    if ground_colors is not None and terrain is not None and n_scene:
+        is_terrain[:n_scene] = (kinds == 2) & np.all(np.abs(tris[..., 2] - terrain.height(tris[..., 0], tris[..., 1])) < 1e-6, axis=1)
     occ = BVH(tris) if n_scene else None                     # shadows / occlusion: buildings only
     vis = BVH(all_tris) if len(all_tris) else None
     nrm = np.cross(all_tris[:, 1] - all_tris[:, 0], all_tris[:, 2] - all_tris[:, 0]) if len(all_tris) else np.zeros((0, 3))
@@ -295,7 +308,11 @@ def render(scene, camera: Camera | None = None, paths=None, radio_map=None, widt
             g = tr == -2
             n = np.where(g[:, None], [[0.0, 0.0, 1.0]], nrm[np.maximum(tr, 0)])
             n = np.where((np.sum(n * d[ii], 1) > 0)[:, None], -n, n)
-            base = np.where(g[:, None], ground_col, all_col[np.maximum(tr, 0)])
+            base = np.where(g[:, None], ground_col, all_col[np.maximum(tr, 0)] if len(all_col) else ground_col)
+            if ground_colors is not None:
+                gt = g | is_terrain[np.maximum(tr, 0)] if n_scene else g
+                if gt.any():
+                    base[gt] = np.asarray(ground_colors(P[gt, :2]), float) ** _G
             mapped = ~g & is_map[np.maximum(tr, 0)]
             Po = P + 1e-2 * n
             lit = np.clip(n @ L, 0, None)

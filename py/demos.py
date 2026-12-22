@@ -3,6 +3,7 @@
 Each returns plain Python lists/dicts so the page can plot them. They run the
 real Propagon package (loaded into Pyodide) - nothing is precomputed.
 """
+import os
 import warnings
 
 import numpy as np
@@ -1866,6 +1867,66 @@ def neural_map(city_seed=7, tx_kind="rooftop", layout="random", compare=True, se
     return out
 
 
+def csi_ai(task="compression", n_ue=200, speed_kmh=30.0, seed=1):
+    """v2.24 CSI compression and prediction (TR 38.843): the enhanced Type II
+    codebook against the bundled two-sided AI models (SGCS against payload), or
+    the nearest historical CSI and a Wiener filter against the AI predictor,
+    with the company results of the TR 38.843 workbooks."""
+    import time
+    from propagon import ai
+    from propagon.ai import csi as C
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    models = C.csi_models()
+    out = dict(version=pg.__version__, task=task)
+    if task == "compression":
+        n = int(np.clip(n_ue, 50, 600))
+        w = C.layer1(ai.csi_dataset(n, seed=int(seed) + 70_000))
+        t_data = time.time() - t0
+        ev = C.evaluate_compression(w, {k: models[k] for k in "XYZ"})
+        cmp_ = C.compare_38843(ev)
+        q = np.linspace(0.01, 0.99, 41)
+        cdf = {}
+        for k in "XYZ":
+            m = models[k]
+            s_ai = C.sgcs_subband(m(w), w).mean(1)
+            lo, hi = C.PAYLOAD_RANGES[k]
+            best = max([e for e in ev["etype2"] if e["bits"] <= m.payload], key=lambda e: e["sgcs"])
+            wh, _ = C.etype2(w, best["param_combination"])
+            s_et = C.sgcs_subband(wh, w).mean(1)
+            cdf[k] = dict(ai=_f(np.quantile(s_ai, q), 3), et=_f(np.quantile(s_et, q), 3), pc=best["param_combination"],
+                          et_bits=best["bits"], ai_bits=m.payload)
+        out.update(etype2=ev["etype2"], ai=ev["ai"], cdf=cdf, q=_f(q, 3), n=n, ms_data=round(t_data * 1e3),
+                   companies={k: dict(bench=v["companies_benchmark"], gain=v["companies_gain"])
+                              for k, v in cmp_["compression"].items()})
+    else:
+        sp = float(speed_kmh)
+        n = int(np.clip(n_ue, 10, 30))
+        ds = ai.csi_dataset(n, purpose="prediction", speed_kmh=sp, seed=int(seed) + 80_000)
+        past, fut = C.prediction_windows(ds)
+        t_data = time.time() - t0
+        r = C.evaluate_prediction(past, fut, models["predictor"], speed_kmh=sp)
+        cmp_ = C.compare_38843(None, {sp: r})["prediction"].get(sp)
+        # one channel coefficient over time: the strongest beam-delay tap of the first UE
+        a = np.asarray(models["predictor"].info["wiener"][min(models["predictor"].info["wiener"],
+                                                              key=lambda k: abs(float(k) - sp))])
+        a = a[:, 0] + 1j * a[:, 1]
+        Hs = C.subband_channel(ds["H"][:1])[0]                        # (T, S, rx, P)
+        T = Hs.shape[0]
+        win = np.stack([Hs[t:t + 4] for t in range(T - 4)])
+        tgt = Hs[4:]
+        pa, pw, pn = models["predictor"](win), C.predict_wiener(win, a), win[:, -1]
+        k = np.unravel_index(np.argmax(np.abs(tgt[0])), tgt[0].shape)
+        sel = lambda x: x[(slice(None),) + k]  # noqa: E731
+        ts = np.arange(4, T) * 5.0
+        sc = np.abs(sel(tgt)).max()
+        out.update(r=r, n=n, speed=sp, ms_data=round(t_data * 1e3), companies=cmp_,
+                   trace=dict(t=_f(ts, 1), true_re=_f(sel(tgt).real / sc, 3), ai_re=_f(sel(pa).real / sc, 3),
+                              wiener_re=_f(sel(pw).real / sc, 3), nearest_re=_f(sel(pn).real / sc, 3)))
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return out
+
+
 def gpu_raytrace(blocks=6, sites=3, res=28, max_depth=2, diffraction=True, compare=True, seed=1):
     """2.4 ray-tracing engine: the same city traced with the 2.3 brute-force tests and
     the 2.4 BVH engine (same paths, timing), then all sites in one trace_many call
@@ -2787,6 +2848,388 @@ def cost_walk(parameters="indoor-los", length=5.0, gain=True, seed=2):
     return dict(version=pg.__version__, d=_f(tr.distances, 2), visible=seen.sum(1).astype(int).tolist(), kept=keep,
                 clusters=list(range(1, len(order) + 1)), mean=round(float(m.visible_clusters), 1),
                 share=[[None if v < -40 else round(float(v), 1) for v in r] for r in db], paths=int(ch.n_paths))
+
+
+def benchmark(task="beam-spatial", split="test", share=1.0, folder="/home/pyodide/bench"):
+    """Benchmarks: the reference methods of one task run on the frozen test data and are
+    scored with the same code as the leaderboard. ``share``: part of the training set used."""
+    import os
+    import time
+    from propagon import benchmarks as B
+    os.environ[B.core.ENV_DIR] = folder
+    t = B.task(task)
+    s = B.load(task, split)
+    methods = {"beam-spatial": ["strongest-measured", "interpolation", "knn", "network"],
+               "beam-temporal": ["strongest-measured", "network-last", "network"],
+               "csi-prediction": ["hold", "ar-beam"],
+               "positioning": ["strongest-station", "time-of-arrival", "fingerprint-knn"],
+               "measured-rss": ["station-mean", "log-distance", "twin", "live-twin"]}[task]
+    info = B.baselines(task)
+    tr, n_full = None, 0
+    if any(info[m]["trained"] for m in methods):
+        tr = B.load(task, "train")
+        n_full = len(tr)
+        rng = np.random.default_rng(0)
+        if task == "measured-rss":                  # whole transmitter positions; a quarter at most, for speed
+            ids = np.unique(tr.inputs["sample"])
+            tr = tr.subset(np.isin(tr.inputs["sample"], rng.permutation(ids)[:max(40, int(len(ids) * share / 4))]))
+        else:
+            tr = tr.subset(np.sort(rng.permutation(n_full)[:max(150, int(n_full * share))]))
+    pub = {r["method"]: r["value"] for r in B.leaderboard(task, split)}
+    rows, curves = [], []
+    q = np.linspace(0, 100, 101)
+    for m in methods:
+        t0 = time.time()
+        p = B.run_baseline(task, m, s, tr)
+        dt = time.time() - t0
+        r = B.score(task, p, s, 100)
+        if task.startswith("beam"):
+            y = s.targets["rsrp"]
+            i = p["scores"].argmax(-1)[..., None]
+            e = (y.max(-1, keepdims=True) - np.take_along_axis(y, i, -1)).ravel()
+        elif task == "positioning":
+            e = np.linalg.norm(p["position"] - s.targets["position"], axis=1)
+        elif task == "csi-prediction":
+            h = s.targets["h"]
+            e = 10 * np.log10((np.abs(p["h"] - h) ** 2).sum((1, 2, 3, 4)) / (np.abs(h) ** 2).sum((1, 2, 3, 4)))
+        else:
+            up = s.targets["rss_dbm"] >= s.inputs["floor_dbm"] + s.meta["margin_db"]
+            e = np.abs(p["rss_dbm"] - s.targets["rss_dbm"])[up]
+        rows.append(dict(method=m, title=info[m]["title"], value=round(r[t.primary], 2), ci=_f(r["ci95"], 2),
+                         published=round(pub[m], 2) if m in pub else None, seconds=round(dt, 1),
+                         more={k: round(v, 2) for k, v in r.items() if isinstance(v, float) and k != t.primary}))
+        curves.append(dict(name=info[m]["title"], x=_f(np.percentile(e, q), 3)))
+    rows.sort(key=lambda r: r["value"], reverse=t.higher)
+    return dict(version=pg.__version__, title=t.title, question=t.question, primary=t.primary, unit=t.unit, higher=t.higher,
+                shift=t.shift, n_test=len(s), n_train=0 if tr is None else len(tr), n_full=n_full, rows=rows, curves=curves,
+                y=_f(q / 100, 2), xlabel={"beam-spatial": "RSRP lost by the chosen beam (dB)", "beam-temporal": "RSRP lost by the chosen beam (dB)",
+                                          "positioning": "Position error (m)", "csi-prediction": "Prediction error of one device (NMSE, dB)",
+                                          "measured-rss": "Absolute error of one link (dB)"}[task])
+
+
+def learned_calibration(n_links=10, site="cnode-ustar-dd-b210", noise_floor=True, prior_factor=1.6, seed=1):
+    """v2.23 learned calibration on two published measurement sets. (a) POWDER campus: the
+    path loss of every fixed receiver from ``n_links`` training links each, tested on the
+    dataset's own random test split against least squares per receiver. (b) 22 reflections off
+    a glass wall at 234 and 318 GHz: permittivity and reflection loss with intervals."""
+    import time
+    from propagon import ai
+    from propagon.ai import bayes
+    from propagon.ai import calibration as C
+    from system_demos import _twin_data
+    warnings.simplefilter("ignore")
+    rng = np.random.default_rng(int(seed))
+    n = int(np.clip(n_links, 2, 50))
+    sampler = dict(chains=4, draws=1000, warmup=500, seed=int(seed))
+    D = _twin_data()
+    data, noise = D["data"], D["noise"]
+    s = data.site.astype(str)
+    d = np.hypot(*(data.tx[data.sample] - data.rx).T)
+    floor = np.array([noise.get(v, np.nan) for v in s]) + 3
+    use = np.isfinite(floor) & (d > 10)
+    test = D["test"]["random"][data.sample]
+    rss = np.maximum(data.rss, floor)
+    below = data.rss < floor
+    names = sorted(set(s[use].tolist()))
+    site = site if site in names else names[0]
+    tr = np.concatenate([rng.permutation(np.flatnonzero(use & ~test & (s == v)))[:n] for v in names])
+    if not noise_floor:
+        tr = tr[~below[tr]]
+    t0 = time.time()
+    p = ai.infer_pathloss(d[tr], -rss[tr], site=s[tr], censored=below[tr], **sampler)
+    t_path = time.time() - t0
+    fitted = [v for v in names if v in set(s[tr].tolist())]
+    Y, M, L = [], [], []
+    inside, total = 0, 0
+    for v in fitted:
+        te = use & test & (s == v)
+        q = p.predict(d[te], site=v)
+        lim = -floor[te]
+        y = -rss[te]
+        k = tr[(s[tr] == v) & ~below[tr]]
+        X = np.c_[np.ones(len(k)), np.log10(d[k])]
+        ls = (np.c_[np.ones(te.sum()), np.log10(d[te])] @ np.linalg.lstsq(X, -rss[k], rcond=None)[0]
+              if len(k) >= 3 else np.full(te.sum(), np.nan))
+        Y.append(y)
+        M.append(np.minimum(q["mean"], lim))
+        L.append(np.minimum(ls, lim))
+        inside += int(np.sum((y >= np.minimum(q["low"], lim)) & (y <= np.minimum(q["high"], lim))))
+        total += len(y)
+    Y, M, L = map(np.concatenate, (Y, M, L))
+    L = np.where(np.isfinite(L), L, np.nanmedian(L))
+    rms = lambda e: round(float(np.sqrt(np.mean(e ** 2))), 1)                     # noqa: E731
+    dd = np.geomspace(max(20.0, d[use].min()), d[use].max(), 40)
+    show = site if site in fitted else fitted[0]
+    q = p.predict(dd, site=show)
+    te = np.flatnonzero(use & test & (s == show))
+    te = rng.permutation(te)[:250]
+    k = tr[s[tr] == show]
+    ex = []
+    for v in fitted:
+        m, lo, hi = p.site(v)["exponent"]
+        ex.append(dict(site=v, m=round(m, 2), lo=round(lo, 2), hi=round(hi, 2)))
+    m, lo, hi = p.site(None)["exponent"]
+    out = dict(version=pg.__version__, site=show, n_train=int(len(tr)), n_below=int(below[tr].sum()),
+               n_test=int(total), rmse=rms(M - Y), rmse_ls=rms(L - Y), cover=round(100 * inside / total),
+               sigma=round(p.median("sigma"), 1), t_path=round(t_path, 1), ok=bool(p.converged),
+               rhat=round(max(p.rhat.values()), 3),
+               curve=dict(d=_f(dd, 1), mean=_f(-q["mean"], 1), low=_f(-q["low"], 1), high=_f(-q["high"], 1),
+                          floor=round(float(floor[k][0]), 1)),
+               train=dict(d=_f(d[k], 1), y=_f(rss[k], 1)), test=dict(d=_f(d[te], 1), y=_f(rss[te], 1)),
+               exponents=ex, new=[round(m, 2), round(lo, 2), round(hi, 2)])
+
+    loss, inc, f, rx = ai.glass_wall_measurements()
+    itu = pg.get_material("itu-glass")
+    e0 = itu.relative_permittivity(f[0])
+    pf = float(np.clip(prior_factor, 1.1, 3.0))
+    prior = bayes.LogNormal(e0, pf, shift=1.0)
+    t0 = time.time()
+    g = ai.infer_reflections(inc, loss, f, "itu-glass", group=rx, priors={"itu-glass.eps_r": prior}, **sampler)
+    x = np.linspace(2, 14, 61)
+    c = 0.5 * (x[1:] + x[:-1])
+    pr = 1 + (e0 - 1) * pf ** rng.standard_normal(200000)
+    hist = lambda v: _f(np.histogram(v, x)[0] / len(v) / (x[1] - x[0]), 4)        # noqa: E731
+    a = np.linspace(0, 80, 41)
+    lo, hi = g.interval("itu-glass.eps_r")
+    out["glass"] = dict(t=round(time.time() - t0, 1), eps=round(g.median("itu-glass.eps_r"), 1), lo=round(lo, 1),
+                        hi=round(hi, 1), itu=round(float(e0), 1), x=_f(c, 2), prior=hist(pr),
+                        post=hist(g["itu-glass.eps_r"]), learned=round(100 * g.learned("itu-glass.eps_r")),
+                        sigma_learned=round(100 * g.learned("itu-glass.sigma")), a=_f(a, 1), ok=bool(g.converged),
+                        bands=[])
+    for fq in sorted(set(f.tolist())):
+        b = g.loss("itu-glass", a, fc=fq)
+        m = f == fq
+        out["glass"]["bands"].append(dict(
+            ghz=round(fq / 1e9), mean=_f(b["mean"], 2), low=_f(b["low"], 2), high=_f(b["high"], 2),
+            itu=_f(C.reflection_loss_db(a, itu.relative_permittivity(fq), itu.conductivity(fq), fq), 2),
+            inc=_f(inc[m], 1), loss=_f(loss[m], 2)))
+    return out
+
+def model_hub(model_id="neural-radio-map"):
+    """v3.0 model hub: the card of one trained model, its file hash and its
+    check rerun in the browser, against the value on the card."""
+    import time
+    from propagon.ai import hub
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    c = hub.card(model_id)
+    hash_ok = hub.sha256(c.path()) == c.sha256
+    t1 = time.time()
+    v = hub.run_check(model_id, hub.SPECS[model_id].load(None))
+    t2 = time.time()
+    ok = bool(hash_ok and abs(v - c.check["value"]) <= c.check["tolerance"])
+    d = c.to_dict()
+    return dict(version=pg.__version__, card=d, hash_ok=bool(hash_ok), value=float(v), expected=c.check["value"],
+                ok=ok, ms_hash=round((t1 - t0) * 1e3), ms_check=round((t2 - t1) * 1e3),
+                all=[dict(id=x.id, name=x.name, task=x.task) for x in hub.models()])
+
+
+_MM = {}
+
+
+def _mm_place(place):
+    """Scene, streets and the roadside unit's place (a junction) of a demo map."""
+    from propagon import multimodal as mm
+    if place not in _MM:
+        if place == "oakland":
+            f = os.path.join(os.path.dirname(__file__), "data", "west_oakland.osm")
+            scene = pg.from_osm(f)
+            net = mm.streets_from_osm(f, origin=scene.origin)
+            c = np.mean(np.array(scene.bounds())[:, :2], axis=0)
+            junctions = np.nonzero(net.degree >= 3)[0]
+            at = net.nodes[junctions[np.argmin(np.linalg.norm(net.nodes[junctions] - c, axis=1))]]
+            net = net.clip((at[0] - 130, at[0] + 130), (at[1] - 130, at[1] + 130)).largest_component()
+        else:
+            scene, net, at = pg.city_grid(4, 4, seed=2, material="itu-brick"), mm.grid_streets(4, 4), np.zeros(2)
+        _MM[place] = scene, net, at
+    return _MM[place]
+
+
+def multimodal_scene(place="grid", sensor="rsu", picture="rgb", vehicles=24, people=16, frame=0, fog=0.0, beams=32, seed=1):
+    """3.1: traffic on streets, one camera, one LiDAR and the ray-traced
+    channels to every road user at the same moment."""
+    import base64
+    import tempfile
+    import time
+    from propagon import multimodal as mm
+    warnings.simplefilter("ignore")
+    if int(vehicles) + int(people) < 1:
+        raise ValueError("add at least one vehicle or person")
+    scene, net, at = _mm_place(place)
+    t0 = time.perf_counter()
+    traffic = mm.simulate_traffic(net, int(vehicles), int(people), duration=10.0, dt=0.5, seed=int(seed), scene=scene)
+    ms_traffic = round(1e3 * (time.perf_counter() - t0))
+    i = int(np.clip(round(float(frame) / 0.5), 0, len(traffic) - 1))
+    corner = np.r_[at - 9.3, 6.0]
+    size = dict(width=384, height=216, samples=1)
+    host = None
+    if sensor == "car":
+        cars = [n for k, n in enumerate(traffic.names) if traffic.kinds[k] == "car" and traffic.present[i, k]]
+        if not cars:
+            raise ValueError("no car is on the streets at this moment; add vehicles")
+        host = min(cars, key=lambda n: np.linalg.norm(traffic.position[i, traffic.index(n), :2] - at))
+        cam = mm.CameraSensor("camera", (0.3, 0, 1.6), host=host, pitch=3, fov_deg=50, **size)
+        lid = mm.Lidar("lidar", (-0.3, 0, 1.9), host=host, channels=16, azimuth_step=1.0, extinction=float(fog))
+    elif sensor == "drone":
+        cam = mm.CameraSensor("camera", (*at, 49.5), pitch=89.9, fov_deg=60, **size)
+        lid = mm.Lidar("lidar", (*at, 49.5), channels=32, fov_deg=(-89.0, -40.0), azimuth_step=2.0, extinction=float(fog))
+    else:
+        cam = mm.CameraSensor("camera", tuple(corner), yaw=45, pitch=18, fov_deg=65, **size)
+        lid = mm.Lidar("lidar", tuple(corner), channels=24, fov_deg=(-60.0, 5.0), azimuth_step=1.0, extinction=float(fog))
+    t0 = time.perf_counter()
+    seq = mm.record(scene, traffic, {"rsu": tuple(corner)}, "all", 28e9, cameras=[cam], lidars=[lid], streets=net,
+                    times=[traffic.times[i]], rgb=picture == "rgb", max_depth=1, diffraction=True)
+    ms_record = round(1e3 * (time.perf_counter() - t0))
+    shot, sweep = seq.data("camera", 0), seq.data("lidar", 0)
+    if picture == "labels":
+        img = mm.colorize_labels(shot["labels"])
+    elif picture == "depth":
+        d = shot["depth"]                                  # near is bright, on a log scale; the sky is black
+        near, far = np.percentile(d[np.isfinite(d)], [1, 99]) if np.isfinite(d).any() else (1.0, 2.0)
+        g = 40 + 215 * (1 - np.log(np.clip(d, near, far) / near) / max(np.log(far / near), 1e-6))
+        img = np.repeat(np.where(np.isfinite(d), g, 0).astype(np.uint8)[..., None], 3, axis=2)
+    else:
+        img = shot["rgb"]
+    f = os.path.join(tempfile.mkdtemp(), "camera.png")
+    pg.save_png(img, f)
+    png = base64.b64encode(open(f, "rb").read()).decode()
+    t = seq.link_table("rsu")
+    now = seq.traffic
+    ok = t["present"][0]
+    state = np.where(t["blocker"][0] == -1, 0, np.where(t["blocker"][0] == -2, 1, 2))
+    P = seq.beam_powers("rsu", n_beams=int(beams), orientation=(45, 0, 0))[0]
+    users = []
+    for k, n in enumerate(seq.receivers):
+        if not ok[k]:
+            continue
+        j = now.index(n)
+        L, W = now.dims[j][:2]
+        a = np.deg2rad(now.heading[0, j])
+        c = np.array([[L, W], [L, -W], [-L, -W], [-L, W]]) / 2 @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+        c = c + now.position[0, j, :2]
+        g = float(t["gain_db"][0, k])
+        users.append(dict(name=n, state=int(state[k]), x=_f(c[:, 0], 2), y=_f(c[:, 1], 2), d=round(float(t["distance"][0, k]), 1),
+                          gain=round(g, 1) if np.isfinite(g) else None, beam=int(P[k].argmax()) if np.isfinite(P[k]).any() else None))
+    lo, hi = at - 105.0, at + 105.0
+    polys = []
+    for b in scene.buildings:
+        q = b.footprint
+        if (q.max(0) > lo).all() and (q.min(0) < hi).all():
+            polys.append([_f(np.r_[q[:, 0], q[0, 0]], 1), _f(np.r_[q[:, 1], q[0, 1]], 1)])
+    pts = sweep["world"]
+    gap = traffic.min_clearance(i)
+    gap = np.inf if gap is None else float(gap)
+    street = [[_f(s.line[:, 0], 1), _f(s.line[:, 1], 1), round(2 * float(s.half_width), 1)] for s in net.streets]
+    return dict(png=png, users=users, polys=polys, streets=street, lo=_f(lo), hi=_f(hi), rsu=_f(corner), host=host,
+                px=_f(pts[:, 0], 1), py=_f(pts[:, 1], 1), pl=[int(v) for v in sweep["labels"]], n_lidar=len(pts),
+                n_boxes=len(shot["boxes"]), clearance=round(gap, 2) if np.isfinite(gap) else None,
+                t=float(traffic.times[i]), ms_traffic=ms_traffic, ms_record=ms_record, version=pg.__version__)
+
+
+def interop_check(tool="insite", fc_ghz=3.5, max_depth=2, change="none"):
+    """3.2: write traced paths and their city in another tool's format, read them
+    back, trace the imported (or a changed) city again and compare path by path."""
+    import os
+    import tempfile
+    import time
+    from propagon import atlas, interop
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    city = pg.city_grid(3, 3, seed=2)
+    tx = np.array([[-42.0, -42.0, 10.0]])
+    rx = np.array([[40.0, -40.0, 1.5], [0.0, -42.0, 1.5], [-42.0, 30.0, 1.5], [40.0, 20.0, 1.5], [-100.0, -40.0, 1.5]])
+    ours = atlas.trace_scenario("city", city, {"bs": tx}, {"ue": rx}, fc, max_depth=int(max_depth), mixed=True,
+                                wall_model="slab")
+    d = tempfile.mkdtemp()
+    t0 = time.perf_counter()
+    if tool == "insite":
+        interop.save_insite(ours, d)
+        files = sorted((f, os.path.getsize(os.path.join(d, f))) for f in os.listdir(d))
+        back = interop.load_insite(d, fc=fc)
+        name = next(f for f, _ in files if ".paths." in f)
+        with open(os.path.join(d, name)) as fh:
+            text = "".join(fh.readlines()[21:60])
+    else:
+        arrays = interop.to_sionna(ours)
+        f = os.path.join(d, "paths.npz")
+        np.savez_compressed(f, **arrays)
+        pg.save_scene(city, os.path.join(d, "scene.xml"), fc=fc)
+        files = [(g, os.path.getsize(os.path.join(d, g))) for g in ("paths.npz", "scene.xml")]
+        back = interop.load_sionna(f, scene=os.path.join(d, "scene.xml"))
+        name = "paths.npz"
+        text = "\n".join("%-13s %-22s %s" % (k, v.shape, v.dtype) for k, v in arrays.items())
+    ms_io = round(1e3 * (time.perf_counter() - t0))
+    link = back.links[0]
+    file_paths = back.paths(link["tx_set"], link["rx_set"], link["fc"], 0)
+    kept = interop.compare_paths(ours.paths("bs", "ue", fc, 0), file_paths)
+    if change != "none":                                  # what a wrong scene looks like
+        other = pg.city_grid(3, 3, seed=2)
+        if change == "metal":
+            for k in range(len(other.buildings)):
+                other.set_material(k, "itu-metal")
+        else:
+            other.remove(4)                              # the block in the middle
+        back.set_scene(other)
+    t0 = time.perf_counter()
+    r = interop.regenerate(back)
+    ms = round(1e3 * (time.perf_counter() - t0))
+
+    def dots(p):
+        ok = p.valid & (np.abs(p.a[..., 0, 0]) > 1e-9)
+        return dict(x=_f(p.delay[ok] * 1e6, 4), y=_f(20 * np.log10(np.abs(p.a[..., 0, 0][ok])), 2))
+    new = r["paths"][0]
+    g = [np.sum(np.where(p.valid, np.abs(p.a[..., 0, 0]) ** 2, 0), 1) for p in (file_paths, new)]
+    return dict(files=[dict(name=a, kb=round(b / 1024, 1)) for a, b in files], text=text, shown=name, ms_io=ms_io, ms=ms,
+                kept=kept["matched"], total=int(file_paths.valid.sum()), matched=r["matched"], only_file=r["only_a"],
+                only_new=r["only_b"], max_db=r["path_gain_diff_db"]["max"], error=r["field_error"],
+                imported=dots(file_paths), traced=dots(new), users=list(range(1, len(rx) + 1)),
+                total_file=_f(10 * np.log10(g[0]), 2), total_new=_f(10 * np.log10(np.maximum(g[1], 1e-30)), 2),
+                version=pg.__version__)
+
+
+def link_tools(source="city", tool="sionna", user=1, columns=4):
+    """3.3: one Propagon channel as Sionna, NeoRadium and the 5G Toolbox receive it."""
+    from propagon import atlas, interop
+    warnings.simplefilter("ignore")
+    fc = 3.5e9
+    bs, ue = pg.AntennaArray(rows=1, cols=int(columns)), pg.AntennaArray(rows=1, cols=2)
+    times = np.arange(14) / 28e3
+    if source == "city":
+        rx = np.array([[40.0, -40.0, 1.5], [0.0, -42.0, 1.5], [-42.0, 30.0, 1.5], [40.0, 20.0, 1.5], [-100.0, -40.0, 1.5]])
+        sc = atlas.trace_scenario("city", pg.city_grid(3, 3, seed=2), {"bs": np.array([[-42.0, -42.0, 10.0]])},
+                                  {"ue": atlas.DeviceSet("ue", rx, velocities=[10.0, 0.0, 0.0])}, fc, max_depth=2)
+        origin = sc.paths("bs", "ue", fc, 0)
+        i = int(user) - 1
+        ch = origin.to_channel(bs, ue, rx_index=[i], times=times)[0]
+    else:
+        ch = pg.Simulation("UMi", fc=fc, seed=int(user)).run(
+            pg.Transmitter(position=[0, 0, 10], array=bs), pg.Receiver(position=[60, 25, 1.5], array=ue))
+        origin, i = ch, 0
+    a, tau = interop.cir_arrays(ch, dtype=np.complex128)
+    f = (np.arange(272) - 136) * 360e3 / 4
+    h = a[0, 0, 0, 0, :, 0] @ np.exp(-2j * np.pi * tau[0, 0][:, None] * f)
+    d = ch.delays[0] - ch.delays[0].min()
+    ref = ch.coeff[0, 0, 0] @ np.exp(-2j * np.pi * d[:, None] * f)
+    gains = np.transpose(ch.coeff, (0, 3, 2, 1))
+    if tool == "sionna":
+        shapes = [["a", list(a.shape), "num_rx, num_rx_ant, num_tx, num_tx_ant, num_paths, num_time_steps"],
+                  ["tau (s)", list(tau.shape), "num_rx, num_tx, num_paths"]]
+    elif tool == "neoradium":
+        shapes = [["path gains", [15, *ch.coeff.shape[1:]], "symbols + 1, receive antennas, transmit antennas, paths (per slot)"],
+                  ["path delays (ns)", [ch.n_paths], "paths"]]
+    else:
+        shapes = [["pathGains", list(gains.shape), "snapshots, paths, transmit antennas, receive antennas"],
+                  ["pathDelays (s)", list(ch.delays.shape), "snapshots, paths"], ["sampleTimes (s)", [len(gains), 1], "snapshots"]]
+    prof = interop.cdl_profile(origin, i, fc=fc)
+    n = min(len(prof["PathDelays"]), 12)
+    rows = [[k + 1, *[round(float(prof[c][k]) * s, 1) for c, s in (("PathDelays", 1e9), ("AveragePathGains", 1), ("AnglesAoD", 1),
+             ("AnglesAoA", 1), ("AnglesZoD", 1), ("AnglesZoA", 1))]] for k in range(n)]
+    p = np.mean(np.abs(ch.coeff[0]) ** 2, axis=(0, 1))
+    keep = p > p.max() * 1e-6
+    return dict(shapes=shapes, rows=rows, clusters=len(prof["PathDelays"]), los=bool(prof["HasLOSCluster"]),
+                delay=_f(d[keep] * 1e9, 1), power=_f(10 * np.log10(p[keep]), 2), f=_f(f / 1e6, 2),
+                h=_f(20 * np.log10(np.abs(h)), 3), ref=_f(20 * np.log10(np.abs(ref)), 3), paths=int(ch.n_paths),
+                error=float(np.abs(h - ref).max() / np.abs(ref).max()), version=pg.__version__)
 
 
 _CROSS_TOOL = {}

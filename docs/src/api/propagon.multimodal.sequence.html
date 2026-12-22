@@ -1,0 +1,106 @@
+<p class="crumb-mod"><code>from propagon.multimodal import sequence</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sequence.py">propagon/multimodal/sequence.py</a></p>
+<p>Multimodal sequences (3.1): traffic, camera, LiDAR and ray-traced channels of the same moments.</p>
+<pre><code class="language-python">&gt;&gt;&gt; seq = mm.record(scene, traffic, transmitters={"rsu": (-9, -9, 6)}, receivers="vehicle", carriers=28e9,
+...                 cameras=[cam], lidars=[lidar], streets=net)
+&gt;&gt;&gt; seq.save("crossing.pgq")
+&gt;&gt;&gt; t = seq.link_table("rsu")                 # LOS, blocker, gain, Doppler of every user and frame
+&gt;&gt;&gt; p = seq.beam_powers("rsu", n_beams=32)    # labels for vision-aided beam prediction</code></pre>
+<p>A <code>.pgq</code> file is a ZIP of a JSON manifest, NumPy arrays, PNG images and the static scene as a Propagon scenario file (<code>scene.pgs</code>), readable without Propagon.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Sequence"><code>Sequence</code></a></td><td>class · Recorded frames of one scene. Make one with record or load_sequence.</td></tr>
+<tr><td><a href="#antenna_offset"><code>antenna_offset</code></a></td><td>Where a road user carries its antenna, in its own frame (m): 0.1 m above the roof of a vehicle, in the hand 0.4 m in front of a pedestrian at 0.8 of the body height.</td></tr>
+<tr><td><a href="#load_sequence"><code>load_sequence</code></a></td><td>Open a .pgq file. Channels and sensor data are read when first used.</td></tr>
+<tr><td><a href="#record"><code>record</code></a></td><td>Play traffic through scene and record, at every time, the ray-traced paths, the camera images and the LiDAR sweeps.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Sequence" class="api-h"><span class="k">class</span>Sequence</h2>
+<div class="api-sig"><b>Sequence</b>(name='sequence')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sequence.py#L56">source</a></p>
+<p>Recorded frames of one scene. Make one with <a href="#record"><code>record</code></a> or <a href="#load_sequence"><code>load_sequence</code></a>.</p>
+<p><code>times (F,)</code>; <code>traffic</code> the road users at those times; <code>transmitters</code> (names); <code>receivers</code> (names); <code>tx_positions (F, n_tx, 3)</code>; <code>rx_positions (F, n_rx, 3)</code> (NaN when absent); <code>blocker[tx] (F, n_rx)</code>: what stands in the straight line, -1 nothing, -2 a building or the ground, -3 user absent, otherwise the index of the road user in <code>traffic</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sequence.tx_positions"><span class="k">property</span>tx_positions</h3>
+
+<h3 class="api-m" id="Sequence.rx_positions"><span class="k">property</span>rx_positions</h3>
+
+<h3 class="api-m" id="Sequence.blocker"><span class="k">property</span>blocker</h3>
+
+<h3 class="api-m" id="Sequence.scene">scene</h3>
+<div class="api-sig"><b>scene</b>(frame: int | None = None)</div>
+<p>The static scene, or the scene with the road users of <code>frame</code> in place.</p>
+<h3 class="api-m" id="Sequence.view">view</h3>
+<div class="api-sig"><b>view</b>(frame: int) -&gt; View</div>
+<p>The <a href="{{docs}}api/propagon.multimodal.sensors/#View"><code>View</code></a> of a frame, for more sensors at the same moment.</p>
+<h3 class="api-m" id="Sequence.paths">paths</h3>
+<div class="api-sig"><b>paths</b>(frame: int, tx=None, fc=None)</div>
+<p><a href="{{docs}}api/propagon.raytrace/#Paths"><code>propagon.Paths</code></a> from transmitter <code>tx</code> to every receiver at <code>frame</code>.</p>
+<h3 class="api-m" id="Sequence.data">data</h3>
+<div class="api-sig"><b>data</b>(sensor: str, frame: int) -&gt; dict | None</div>
+<p>What a camera or LiDAR recorded at <code>frame</code> (see <a href="{{docs}}api/propagon.multimodal.sensors/#CameraSensor.capture"><code>CameraSensor.capture</code></a>, <a href="{{docs}}api/propagon.multimodal.sensors/#Lidar.scan"><code>Lidar.scan</code></a>); None while its host is not in the area.</p>
+<h3 class="api-m" id="Sequence.link_table">link_table</h3>
+<div class="api-sig"><b>link_table</b>(tx=None, fc=None) -&gt; dict</div>
+<p>Arrays <code>(F, n_rx)</code> for every frame and receiver: <code>present</code>, <code>los</code> (the direct path exists), <code>blocker</code> (see the class), <code>gain_db</code> (all paths, powers added; -inf without a path), <code>delay_spread</code> (s), <code>distance</code> (m) and <code>max_doppler</code> (Hz).</p>
+<h3 class="api-m" id="Sequence.beam_powers">beam_powers</h3>
+<div class="api-sig"><b>beam_powers</b>(
+    tx=None,
+    fc=None,
+    n_beams: int = 32,
+    az_range=(-60.0, 60.0),
+    orientation=(0.0, 0.0, 0.0),
+    array=None,
+    rx_array=None
+) -&gt; np.ndarray</div>
+<p>Received power <code>(F, n_rx, n_beams)</code> in dB per 1 W for each beam of a transmit codebook: <code>n_beams</code> azimuths over <code>az_range</code> around the panel's <code>orientation</code> (bearing, downtilt, slant). <code>array</code>: an <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>propagon.AntennaArray</code></a> (default 1 by <code>n_beams / 2</code> 3GPP elements). Path powers are added, the mean over a wide band. The best beam is <code>argmax</code> over the last axis; users without a path are -inf.</p>
+<h3 class="api-m" id="Sequence.samples">samples</h3>
+<div class="api-sig"><b>samples</b>(tx=None, fc=None, sensor: str | None = None) -&gt; list</div>
+<p><code>(frame, receiver index)</code> of every usable training sample: the user is present, has a path, and <code>sensor</code> has data in that frame.</p>
+<h3 class="api-m" id="Sequence.to_torch">to_torch</h3>
+<div class="api-sig"><b>to_torch</b>(sensor: str, tx=None, fc=None, target: str = 'beam', **beams)</div>
+<p>A PyTorch map-style dataset of <code>(input, position, target)</code>: the camera image <code>(3, H, W)</code> from 0 to 1 or the LiDAR points <code>(N, 4)</code> with intensity (batch size 1, or your own collate function), the receiver's position in the scene, and as <code>target</code> the best <code>"beam"</code> index (<code>beams</code>: arguments of <code>beam_powers</code>), <code>"blocked"</code> (0 or 1) or <code>"gain"</code> (dB).</p>
+<h3 class="api-m" id="Sequence.save">save</h3>
+<div class="api-sig"><b>save</b>(path) -&gt; str</div>
+<p>Write the sequence (<code>.pgq</code>). Returns the path.</p>
+<h3 class="api-m" id="Sequence.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="antenna_offset" class="api-h"><span class="k">def</span>antenna_offset</h2>
+<div class="api-sig"><b>antenna_offset</b>(kind: str, dims) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sequence.py#L35">source</a></p>
+<p>Where a road user carries its antenna, in its own frame (m): 0.1 m above the roof of a vehicle, in the hand 0.4 m in front of a pedestrian at 0.8 of the body height.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_sequence" class="api-h"><span class="k">def</span>load_sequence</h2>
+<div class="api-sig"><b>load_sequence</b>(path) -&gt; Sequence</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sequence.py#L356">source</a></p>
+<p>Open a <code>.pgq</code> file. Channels and sensor data are read when first used.</p>
+</div>
+<div class="api-obj">
+<h2 id="record" class="api-h"><span class="k">def</span>record</h2>
+<div class="api-sig"><b>record</b>(
+    scene,
+    traffic: Trajectories | None = None,
+    transmitters=None,
+    receivers=None,
+    carriers=(28000000000.0,),
+    cameras=(),
+    lidars=(),
+    streets: StreetNetwork | None = None,
+    times=None,
+    tracer=None,
+    shape: str = 'body',
+    rgb: bool = True,
+    max_paths: int | None = 50,
+    seed: int = 0,
+    name: str = 'sequence',
+    progress=None,
+    **tracer_kw
+) -&gt; Sequence</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/sequence.py#L400">source</a></p>
+<p>Play <code>traffic</code> through <code>scene</code> and record, at every time, the ray-traced paths, the camera images and the LiDAR sweeps.</p>
+<p><code>transmitters</code>: <code>{name: position}</code> of base stations or roadside units; a road user's name as the value puts the transmitter on it (vehicle to vehicle). <code>receivers</code>: <code>"vehicle"</code>, <code>"person"</code>, <code>"all"</code>, a kind such as <code>"bus"</code>, names, or <code>{name: position}</code> for fixed ones (positions and road users can be mixed in one dict). Antennas sit as in <a href="#antenna_offset"><code>antenna_offset</code></a>. <code>times</code>: seconds in the traffic's clock (default all of its samples). <code>carriers</code> in Hz. <code>tracer</code>: a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>propagon.RayTracer</code></a> on <code>scene</code>, or its keywords (default two reflections with diffraction). Doppler comes from the speeds of the users and of everything the paths touch. The scene is left as it was.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (0d6e429) by <code>tools/build_api.py</code>.</p>

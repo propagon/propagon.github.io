@@ -9,7 +9,7 @@
 <tr><td><a href="#ldpc_segmentation"><code>ldpc_segmentation</code></a></td><td>Code block segmentation for LDPC (TS 38.212 Clause 5.2.2).</td></tr>
 <tr><td><a href="#parity_check_matrix"><code>parity_check_matrix</code></a></td><td>Dense lifted parity-check matrix H (rows*Z x cols*Z), for small Z and tests.</td></tr>
 <tr><td><a href="#ldpc_encode"><code>ldpc_encode</code></a></td><td>Encode systematic bits c (..., K = 22Z or 10Z) into d (..., N = 66Z or 50Z).</td></tr>
-<tr><td><a href="#ldpc_decode"><code>ldpc_decode</code></a></td><td>Layered LDPC decoding of rate-recovered LLRs llr (..., N) of d.</td></tr>
+<tr><td><a href="#ldpc_decode"><code>ldpc_decode</code></a></td><td>LDPC decoding of rate-recovered LLRs llr (..., N) of d.</td></tr>
 <tr><td><a href="#ldpc_observable"><code>ldpc_observable</code></a></td><td>Which bits of c (..., K) any channel information reaches, as erasure decoding finds it.</td></tr>
 <tr><td><a href="#ldpc_k0"><code>ldpc_k0</code></a></td><td>Starting position k0 of redundancy version rv (Table 5.4.2.1-2).</td></tr>
 <tr><td><a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a></td><td>Bit selection and bit interleaving (TS 38.212 Clause 5.4.2): d (..., N) -&gt; f (..., E).</td></tr>
@@ -63,11 +63,12 @@
     algorithm: str = 'bp',
     alpha: float = 0.75,
     beta: float = 0.5,
-    early_stop: bool = True
+    early_stop: bool = True,
+    schedule: str = 'layered'
 ) -&gt; LDPCResult</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L235">source</a></p>
-<p>Layered LDPC decoding of rate-recovered LLRs <code>llr</code> (..., N) of <code>d</code>.</p>
-<p><code>algorithm</code>: <code>"bp"</code> exact sum-product (tanh rule, default), <code>"nms"</code> normalised min-sum (factor <code>alpha</code>), <code>"oms"</code> offset min-sum (<code>beta</code>) or <code>"ms"</code> plain min-sum. Rows whose parity bits were never transmitted are skipped (they cannot change the result).  A block stops when all its parity checks hold (<code>early_stop</code>).  Blocks are decoded together, in batches of at most <code>MAX_BATCH_MESSAGES</code> messages.</p>
+<p>LDPC decoding of rate-recovered LLRs <code>llr</code> (..., N) of <code>d</code>.</p>
+<p><code>algorithm</code>: <code>"bp"</code> exact sum-product (tanh rule, default), <code>"nms"</code> normalised min-sum (factor <code>alpha</code>), <code>"oms"</code> offset min-sum (<code>beta</code>) or <code>"ms"</code> plain min-sum. <code>schedule="layered"</code> takes the parity checks row by row, each with the results of the rows before it; <code>"flooding"</code> updates all checks at once, as Sionna and MATLAB do by default, which takes more iterations to converge. Rows whose parity bits were never transmitted are skipped (they cannot change the result).  A block stops when all its parity checks hold (<code>early_stop</code>).  Blocks are decoded together, in batches of at most <code>MAX_BATCH_MESSAGES</code> messages.</p>
 </div>
 <div class="api-obj">
 <h2 id="ldpc_observable" class="api-h"><span class="k">def</span>ldpc_observable</h2>
@@ -78,14 +79,14 @@
     n_filler: int = 0,
     max_iter: int = 20
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L264">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L270">source</a></p>
 <p>Which bits of <code>c</code> (..., K) any channel information reaches, as erasure decoding finds it.</p>
 <p><code>llr</code> are rate-recovered LLRs (..., N) as for <a href="#ldpc_decode"><code>ldpc_decode</code></a>.  A bit is observed when its LLR is not zero (filler bits are known), or when a parity check has it as its only unobserved bit, repeated over the rows in the decoder's order for up to <code>max_iter</code> iterations.  These are the bits that belief propagation leaves at exactly zero; testing the decoder's output for zeros instead would also catch saturated messages that cancel at high SNR, where every bit is observed.</p>
 </div>
 <div class="api-obj">
 <h2 id="ldpc_k0" class="api-h"><span class="k">def</span>ldpc_k0</h2>
 <div class="api-sig"><b>ldpc_k0</b>(rv: int, bg: int, ncb: int, Z: int) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L350">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L364">source</a></p>
 <p>Starting position k0 of redundancy version <code>rv</code> (Table 5.4.2.1-2).</p>
 </div>
 <div class="api-obj">
@@ -100,7 +101,7 @@
     n_filler: int = 0,
     ncb=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L374">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L388">source</a></p>
 <p>Bit selection and bit interleaving (TS 38.212 Clause 5.4.2): <code>d</code> (..., N) -&gt; <code>f</code> (..., E).</p>
 </div>
 <div class="api-obj">
@@ -115,7 +116,7 @@
     ncb=None,
     buffer=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L385">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py#L399">source</a></p>
 <p>Soft inverse of <a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a>: LLRs (..., E) -&gt; LLRs of <code>d</code> (..., N).</p>
 <p>Repeated bits add up; bits never sent are 0; filler bits get <code>LLR_KNOWN</code>.  Pass the LLRs of earlier transmissions of the same block as <code>buffer</code> to combine them (HARQ).</p>
 </div>
@@ -125,4 +126,4 @@
 <tr id="LLR_KNOWN"><td><code>LLR_KNOWN</code></td><td><code>1000.0</code></td></tr>
 <tr id="MAX_BATCH_MESSAGES"><td><code>MAX_BATCH_MESSAGES</code></td><td><code>1 &lt;&lt; 22</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (c9c4750) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (0d6e429) by <code>tools/build_api.py</code>.</p>

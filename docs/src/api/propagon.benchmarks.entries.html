@@ -1,0 +1,59 @@
+<p class="crumb-mod"><code>from propagon.benchmarks import entries</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py">propagon/benchmarks/entries.py</a></p>
+<p>Leaderboards: entries, their verification and the tables.</p>
+<p>An entry is a small JSON document with the method, who made it, where its code is, its scores and the SHA-256 checksum of its prediction files. <a href="#entry"><code>entry</code></a> writes one from predictions, <a href="#verify"><code>verify</code></a> recomputes every score from the prediction files, and <a href="#leaderboard"><code>leaderboard</code></a> ranks the entries that ship with Propagon (<code>data/leaderboard_v1.json</code>) plus any you pass in.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#save_predictions"><code>save_predictions</code></a></td><td>Write predictions as a compressed .npz (floats as float32, complex as complex64).</td></tr>
+<tr><td><a href="#load_predictions"><code>load_predictions</code></a></td><td>The arrays written by save_predictions.</td></tr>
+<tr><td><a href="#entry"><code>entry</code></a></td><td>A leaderboard entry. predictions maps "test" and "shift" to predictions ({array: values} or a file of save_predictions); both are required.</td></tr>
+<tr><td><a href="#verify"><code>verify</code></a></td><td>Recompute an entry from its predictions; returns the problems found (empty: it holds).</td></tr>
+<tr><td><a href="#leaderboard"><code>leaderboard</code></a></td><td>The entries of a task ranked by its primary metric on split. extra: your own entries to rank with the published ones. Entries whose 95 % interval contains the score of the entry in first place are marked "ties_first".</td></tr>
+<tr><td><a href="#format_table"><code>format_table</code></a></td><td>The leaderboard of a task as plain text.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="save_predictions" class="api-h"><span class="k">def</span>save_predictions</h2>
+<div class="api-sig"><b>save_predictions</b>(path, predictions: dict) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py#L21">source</a></p>
+<p>Write predictions as a compressed <code>.npz</code> (floats as float32, complex as complex64).</p>
+</div>
+<div class="api-obj">
+<h2 id="load_predictions" class="api-h"><span class="k">def</span>load_predictions</h2>
+<div class="api-sig"><b>load_predictions</b>(path) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py#L33">source</a></p>
+<p>The arrays written by <a href="#save_predictions"><code>save_predictions</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="entry" class="api-h"><span class="k">def</span>entry</h2>
+<div class="api-sig"><b>entry</b>(
+    name: str,
+    method: str,
+    predictions: dict,
+    title: str = '',
+    by: str = '',
+    code: str = '',
+    training_data: str = '',
+    notes: str = '',
+    date: str | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py#L61">source</a></p>
+<p>A leaderboard entry. <code>predictions</code> maps <code>"test"</code> and <code>"shift"</code> to predictions (<code>{array: values}</code> or a file of <a href="#save_predictions"><code>save_predictions</code></a>); both are required. <code>code</code> is a link to the code that made them, <code>training_data</code> says what the method was trained on.</p>
+</div>
+<div class="api-obj">
+<h2 id="verify" class="api-h"><span class="k">def</span>verify</h2>
+<div class="api-sig"><b>verify</b>(ent: dict, predictions: dict, tol: float = 0.001) -&gt; list[str]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py#L83">source</a></p>
+<p>Recompute an entry from its predictions; returns the problems found (empty: it holds).</p>
+</div>
+<div class="api-obj">
+<h2 id="leaderboard" class="api-h"><span class="k">def</span>leaderboard</h2>
+<div class="api-sig"><b>leaderboard</b>(name: str, split: str = 'test', extra=()) -&gt; list[dict]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py#L117">source</a></p>
+<p>The entries of a task ranked by its primary metric on <code>split</code>. <code>extra</code>: your own entries to rank with the published ones. Entries whose 95 % interval contains the score of the entry in first place are marked <code>"ties_first"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="format_table" class="api-h"><span class="k">def</span>format_table</h2>
+<div class="api-sig"><b>format_table</b>(name: str, split: str = 'test', extra=()) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/entries.py#L137">source</a></p>
+<p>The leaderboard of a task as plain text.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (0d6e429) by <code>tools/build_api.py</code>.</p>

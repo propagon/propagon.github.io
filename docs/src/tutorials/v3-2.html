@@ -1,0 +1,100 @@
+<p class="lead-s">Ray-tracing results from and to other tools: Sionna RT, Wireless InSite, NVIDIA's Aerial Omniverse Digital Twin and MATLAB, all in Propagon's scenario format.</p>
+<p>Needs <code>pip install propagon[interop]</code> (SciPy, PyArrow and OpenUSD). None of the other tools has to be installed: this script writes their files itself and reads them back. Writes to the folder <code>interop_files</code>.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon[interop]</code></pre>
+<p>The code below ran in 2 s on a 4-core CPU without a GPU, with Propagon 2.13.1; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+import propagon as pg
+from propagon import atlas, interop
+
+out = Path("interop_files")
+fc = 3.5e9</code></pre>
+<h2 id="step-2">2. A scenario traced by Propagon</h2>
+<p>Two sites and terminals in a small city.</p>
+<pre><code class="language-python">scene = pg.city_grid(3, 3, seed=2)
+rng = np.random.default_rng(0)
+ue = np.c_[rng.uniform(-100, 100, (80, 2)), np.full(80, 1.5)]
+ue = ue[scene.inside(ue) &lt; 0]
+sites = np.array([[-42.0, -42.0, 10.0], [40.0, -42.0, 12.0]])
+sc = atlas.trace_scenario("city", scene, {"bs": sites}, {"ue": ue}, fc, max_depth=2, mixed=True, wall_model="slab")
+ours = [sc.paths("bs", "ue", fc, j) for j in range(2)]
+print(f"{len(ue)} terminals, {sum(int(p.valid.sum()) for p in ours)} paths")
+
+
+def report(tool, imported, polarization):
+    link = imported.links[0]
+    paths = [imported.paths(link["tx_set"], link["rx_set"], link["fc"], j) for j in range(2)]
+    r = interop.compare_paths(ours, paths, polarization=polarization)
+    print(f"{tool:16s} {r['matched']} paths matched, {r['only_a'] + r['only_b']} not; "
+          f"largest gain difference {r['path_gain_diff_db']['max']:.1e} dB, "
+          f"delay {r['max_delay_diff_s'] * 1e12:.1e} ps")</code></pre>
+<pre class="out">25 terminals, 1815 paths</pre>
+<h2 id="step-3">3. Wireless InSite</h2>
+<p>City and terrain files, transmitter and receiver sets, .p2m results.</p>
+<pre><code class="language-python">interop.save_insite(sc, out / "insite")
+print(sorted(f.name for f in (out / "insite").iterdir())[:4], "...")
+insite = interop.load_insite(out / "insite", fc=fc)
+report("Wireless InSite", insite, "vv")</code></pre>
+<pre class="out">['city.city', 'city.paths.t001_01.r002.p2m', 'city.paths.t002_01.r002.p2m', 'city.pl.t001_01.r002.p2m'] ...
+Wireless InSite  1815 paths matched, 0 not; largest gain difference 5.0e-05 dB, delay 5.1e-03 ps</pre>
+<h2 id="step-4">4. Aerial Omniverse Digital Twin</h2>
+<p>Parquet tables and an OpenUSD stage.</p>
+<pre><code class="language-python">interop.save_aodt(sc, out / "aodt", power_w=20.0)
+aodt = interop.load_aodt(out / "aodt", scene=out / "aodt" / "scene.usd")
+rep = aodt.meta["import_report"]
+print("length unit:", rep["meters_per_unit"], "m; radiated power:", rep["radiated_power"], "; polarization:",
+      rep["polarization"])
+report("AODT", aodt, "full")</code></pre>
+<pre class="out">length unit: 0.01 m; radiated power: removed ; polarization: full
+AODT             1815 paths matched, 0 not; largest gain difference 8.0e-07 dB, delay 1.3e-02 ps</pre>
+<h2 id="step-5">5. MATLAB</h2>
+<p>Comm.Ray objects through a MAT-file and two small MATLAB functions.</p>
+<pre><code class="language-python">interop.save_matlab(sc, out / "rays.mat")
+pg.save_scene(scene, out / "scene.glb")
+print("MATLAB functions:", [f.name for f in interop.matlab_tools(out)])
+matlab = interop.load_matlab(out / "rays.mat", scene=out / "scene.glb")
+report("MATLAB", matlab, "vv")</code></pre>
+<pre class="out">MATLAB functions: ['propagon_export_rays.m', 'propagon_import_rays.m']
+MATLAB           1815 paths matched, 0 not; largest gain difference 4.1e-07 dB, delay 6.2e-03 ps</pre>
+<h2 id="step-6">6. Sionna RT</h2>
+<p>Arrays with the names, shapes and codes of its Paths object.</p>
+<pre><code class="language-python">arrays = interop.to_sionna(sc)
+print({k: arrays[k].shape for k in ("a", "tau", "interactions", "vertices")})
+sionna = interop.load_sionna(arrays, scene=scene)
+report("Sionna RT", sionna, "full")</code></pre>
+<pre class="out">{'a': (25, 2, 2, 2, 59), 'tau': (25, 2, 59), 'interactions': (3, 25, 2, 59), 'vertices': (3, 25, 2, 59, 3)}
+Sionna RT        1815 paths matched, 0 not; largest gain difference 0.0e+00 dB, delay 0.0e+00 ps</pre>
+<h2 id="step-7">7. Trace the imported scene again</h2>
+<p>Does Propagon find the same channel in the other tool's files?</p>
+<pre><code class="language-python">for tool, q in (("Wireless InSite", insite), ("AODT", aodt), ("MATLAB", matlab)):
+    r = interop.regenerate(q)
+    print(f"{tool:16s} {r['matched']} of {r['matched'] + r['only_a']} imported paths found again, "
+          f"field error {r['field_error']:.1e}")</code></pre>
+<pre class="out">Wireless InSite  1815 of 1815 imported paths found again, field error 1.9e-05
+AODT             1815 of 1815 imported paths found again, field error 5.7e-05
+MATLAB           1815 of 1815 imported paths found again, field error 5.1e-08</pre>
+<h2 id="step-8">8. An import is a normal scenario</h2>
+<p>Channels, datasets, one .pgs file.</p>
+<pre><code class="language-python">bs = pg.AntennaArray(rows=4, cols=4)
+ch = insite.paths("tx1", "rx2", fc, 0).to_channel(tx_array=bs, rx_index=[0])[0]
+print("channel coefficients (times, rx, tx, paths):", ch.coeff.shape)
+insite.save(out / "city.pgs")
+print("saved", (out / "city.pgs").stat().st_size // 1024, "kB")</code></pre>
+<pre class="out">channel coefficients (times, rx, tx, paths): (1, 1, 16, 57)
+saved 105 kB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}ray-tracer-files/">Other ray tracers</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#interop">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_interop.py"><code>examples/60_interop.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v3-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.atlas.format/#trace_scenario"><code>atlas.trace_scenario</code></a> <a href="{{docs}}api/propagon.atlas/"><code>atlas</code></a> <a href="{{docs}}api/propagon.interop.base/#compare_paths"><code>interop.compare_paths</code></a> <a href="{{docs}}api/propagon.interop/"><code>interop</code></a> <a href="{{docs}}api/propagon.interop.insite/#save_insite"><code>interop.save_insite</code></a> <a href="{{docs}}api/propagon.interop.insite/#load_insite"><code>interop.load_insite</code></a> <a href="{{docs}}api/propagon.interop.aodt/#save_aodt"><code>interop.save_aodt</code></a> <a href="{{docs}}api/propagon.interop.aodt/#load_aodt"><code>interop.load_aodt</code></a> <a href="{{docs}}api/propagon.interop.matlab_rays/#save_matlab"><code>interop.save_matlab</code></a> <a href="{{docs}}api/propagon.sceneio/#save_scene"><code>pg.save_scene</code></a> <a href="{{docs}}api/propagon.interop.matlab_rays/#matlab_tools"><code>interop.matlab_tools</code></a> <a href="{{docs}}api/propagon.interop.matlab_rays/#load_matlab"><code>interop.load_matlab</code></a> <a href="{{docs}}api/propagon.interop.sionna/#to_sionna"><code>interop.to_sionna</code></a> <a href="{{docs}}api/propagon.interop.sionna/#load_sionna"><code>interop.load_sionna</code></a> <a href="{{docs}}api/propagon.interop.base/#regenerate"><code>interop.regenerate</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a></p>

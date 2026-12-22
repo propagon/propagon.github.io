@@ -541,7 +541,10 @@ def save_mitsuba(scene: Scene, path, fc: float | None = None, ground_size="auto"
         mat = m["material"]
         if mat.name in mats:
             continue
-        mid = "mat-" + re.sub(r"[^A-Za-z0-9_.-]+", "_", mat.name)
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", mat.name)
+        if "itu-" + slug.replace("_", "-") in MATERIALS:      # Sionna RT refuses "mat-concrete" and the like
+            slug = "propagon-" + slug
+        mid = "mat-" + slug
         mats[mat.name] = mid
         extra = f'    <float name="scattering_coefficient" value="{float(S[mat.name]):g}"/>\n' if mat.name in S else ""
         it = _itu_type(mat)

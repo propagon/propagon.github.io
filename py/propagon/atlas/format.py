@@ -625,6 +625,55 @@ class Scenario:
                                                          prune.get("threshold_db")))
         return self
 
+    def set_object_velocities(self, velocities: dict):
+        """New velocities (m/s) of scene objects by name, for example ``{"car": (0, 14, 0)}``.
+        The paths stay and their Doppler shifts follow, as in a new trace. Changes this
+        scenario and returns it."""
+        from ..raytrace import path_doppler
+        objects = self.scene().objects
+        missing = sorted(set(velocities) - set(objects))
+        if missing:
+            raise KeyError(f"no scene object {', '.join(missing)}; this scene has: {', '.join(objects) or 'none'}")
+        before = [o.copy() for o in objects.values()]
+        for name, v in velocities.items():
+            objects[name].velocity = v
+        zero = np.zeros(3)
+        for l in self.links:
+            change = []
+            for t in range(len(self.device_set(l["tx_set"]))):
+                p = self.paths(l["tx_set"], l["rx_set"], l["fc"], t)
+                old, new = (path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, zero, zero, objs)
+                            for objs in (before, objects.values()))
+                change.append((new - old)[p.valid])
+            key = l["key"] + "/doppler"
+            self._arrays[key] = (self.array(key) + np.concatenate(change)).astype(np.float32)
+        self.set_scene(self.scene())
+        return self
+
+    def objects_at(self, points, tol: float = 5e-3) -> list[str]:
+        """What lies at ``points (N, 3)``, such as the points where a path meets the scene:
+        the name of a scene object, the name of a building or ``"building 3"`` (its index),
+        ``"mesh"``, ``"terrain"``, ``"ground"``, or ``""`` for a point in the air. ``tol`` in metres."""
+        from ..raytrace import _on_triangles
+        scene, points = self.scene(), np.asarray(points, float).reshape(-1, 3)
+        terrain, names = getattr(scene, "terrain", None), np.full(len(points), "", object)
+        if terrain is not None:
+            names[np.abs(points[:, 2] - terrain.height(points[:, 0], points[:, 1])) <= tol] = "terrain"
+        else:
+            names[np.abs(points[:, 2] - scene.ground_z) <= tol] = "ground"
+        objects = list(scene.objects)
+        for block in scene._all_blocks():
+            corners = block["tris"].reshape(-1, 3)
+            near = np.nonzero(np.all((points >= corners.min(0) - tol) & (points <= corners.max(0) + tol), axis=1))[0]
+            hit = near[_on_triangles(points[near], block["tris"], tol)]
+            if block.get("obj", -1) >= 0:
+                names[hit] = objects[block["obj"]]
+            elif block["building"] >= 0:
+                names[hit] = scene.buildings[block["building"]].name or f"building {block['building']}"
+            else:
+                names[hit[names[hit] == ""]] = "mesh"
+        return names.tolist()
+
     # ---------------------------------------------------------------- summary
     def summary(self) -> dict:
         s = dict(name=self.name, carriers_ghz=[c / 1e9 for c in self.carriers],
@@ -638,6 +687,27 @@ class Scenario:
             if k in self.meta:
                 s[k] = self.meta[k]
         return s
+
+    def scene_stats(self) -> dict:
+        """Buildings of the scene in numbers: count, heights (m), footprint areas (m2),
+        volume (m3), the share of the ground they cover inside their bounding box, and
+        the relief of the terrain (m)."""
+        scene = self.scene()
+        if scene is None:
+            raise ValueError("this scenario holds no scene")
+        out = dict(n_buildings=scene.n_buildings, n_triangles=scene.n_triangles, n_objects=len(scene.objects))
+        if scene.buildings:
+            h = np.array([b.height for b in scene.buildings])
+            a = np.abs([b.area for b in scene.buildings])
+            xy = np.concatenate([b.footprint for b in scene.buildings])
+            span = np.ptp(xy, axis=0)
+            stat = lambda x: dict(min=float(x.min()), median=float(np.median(x)), mean=float(x.mean()), max=float(x.max()))  # noqa: E731
+            out.update(height_m=stat(h), footprint_m2=stat(a), volume_m3=float(a @ h), size_m=span.tolist(),
+                       built_up_share=float(a.sum() / span.prod()))
+        if getattr(scene, "terrain", None) is not None:
+            z = np.asarray(scene.terrain.z)
+            out["terrain_relief_m"] = float(np.nanmax(z) - np.nanmin(z))
+        return out
 
     def __repr__(self):
         s = self.summary()

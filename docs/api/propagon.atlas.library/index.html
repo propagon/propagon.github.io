@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">library</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v3.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>84</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>96</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -134,16 +134,33 @@
 <a href="../../api/propagon.calibration_36873/">calibration_36873</a>
 <a href="../../api/propagon.isac_calibration/">isac_calibration</a>
 <a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<span class="dtopic">Import and export</span>
+<a href="../../api/propagon.interop/">interop</a>
+<a href="../../api/propagon.interop.aodt/">interop.aodt</a>
+<a href="../../api/propagon.interop.base/">interop.base</a>
+<a href="../../api/propagon.interop.detect/">interop.detect</a>
+<a href="../../api/propagon.interop.insite/">interop.insite</a>
+<a href="../../api/propagon.interop.mat73/">interop.mat73</a>
+<a href="../../api/propagon.interop.matlab_5g/">interop.matlab_5g</a>
+<a href="../../api/propagon.interop.matlab_rays/">interop.matlab_rays</a>
+<a href="../../api/propagon.interop.neoradium/">interop.neoradium</a>
+<a href="../../api/propagon.interop.sionna/">interop.sionna</a>
+<a href="../../api/propagon.interop.sionna_phy/">interop.sionna_phy</a>
+<a href="../../api/propagon.interop.usd/">interop.usd</a>
 <span class="dtopic">More modules</span>
 <a href="../../api/propagon.builders/">builders</a>
 <a href="../../api/propagon.matfile/">matfile</a>
 <a href="../../api/propagon.plotting/">plotting</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>5</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>9</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.bayes/">bayes</a>
+<a href="../../api/propagon.ai.calibration/">calibration</a>
+<a href="../../api/propagon.ai.csi/">csi</a>
 <a href="../../api/propagon.ai.datasets/">datasets</a>
 <a href="../../api/propagon.ai.diff/">diff</a>
 <a href="../../api/propagon.ai.generative/">generative</a>
+<a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
 <details class="dgroup dfold" open><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
@@ -154,6 +171,22 @@
 <a href="../../api/propagon.atlas.generator/">generator</a>
 <a href="../../api/propagon.atlas.library/" aria-current="page">library</a>
 <a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.multimodal</code></span><i>7</i></summary>
+<a href="../../api/propagon.multimodal/">propagon.multimodal</a>
+<a href="../../api/propagon.multimodal.bodies/">bodies</a>
+<a href="../../api/propagon.multimodal.catalog/">catalog</a>
+<a href="../../api/propagon.multimodal.sensors/">sensors</a>
+<a href="../../api/propagon.multimodal.sequence/">sequence</a>
+<a href="../../api/propagon.multimodal.streets/">streets</a>
+<a href="../../api/propagon.multimodal.traffic/">traffic</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.benchmarks</code></span><i>5</i></summary>
+<a href="../../api/propagon.benchmarks/">propagon.benchmarks</a>
+<a href="../../api/propagon.benchmarks.cli/">cli</a>
+<a href="../../api/propagon.benchmarks.core/">core</a>
+<a href="../../api/propagon.benchmarks.entries/">entries</a>
+<a href="../../api/propagon.benchmarks.reference/">reference</a>
 </details>
 <details class="dgroup dfold"><summary><span><code>propagon.link</code></span><i>50</i></summary>
 <a href="../../api/propagon.link/">propagon.link</a>
@@ -328,29 +361,32 @@
     max_los=None,
     min_buildings=None,
     min_users=None,
+    min_transmitters=None,
+    bs_to_bs=None,
+    max_bytes=None,
     library=None,
     sort: str = 'name'
 ) -&gt; list[dict]</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L84">source</a></p>
 <p>Library scenarios matching every given filter.</p>
-<p><code>text</code>: words found in the name, city or country; <code>carrier</code>: Hz (or GHz when below 1000) that the scenario holds; <code>near=(lat, lon, km)</code>; <code>bbox=(south, west, north, east)</code>; <code>min_los</code> / <code>max_los</code>: share of users in line of sight at <code>carrier</code> (or at any carrier); <code>sort</code>: <code>"name"</code>, <code>"distance"</code> (with <code>near</code>), <code>"size"</code> or <code>"los"</code>.</p>
+<p><code>text</code>: words found in the name, city or country; <code>carrier</code>: Hz (or GHz when below 1000) that the scenario holds; <code>near=(lat, lon, km)</code>; <code>bbox=(south, west, north, east)</code>; <code>min_los</code> / <code>max_los</code>: share of users in line of sight at <code>carrier</code> (or at any carrier); <code>bs_to_bs=True</code>: with paths between base stations; <code>max_bytes</code>: file size; <code>sort</code>: <code>"name"</code>, <code>"distance"</code> (with <code>near</code>), <code>"size"</code> or <code>"los"</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="scenario_url" class="api-h"><span class="k">def</span>scenario_url</h2>
 <div class="api-sig"><b>scenario_url</b>(name: str) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L148">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L155">source</a></p>
 <p>Download URL of the library scenario <code>name</code> (the index entry's base URL, or <code>$PROPAGON_ATLAS_URL</code>, plus its file name).</p>
 </div>
 <div class="api-obj">
 <h2 id="download" class="api-h"><span class="k">def</span>download</h2>
 <div class="api-sig"><b>download</b>(name: str, force: bool = False, progress=None, chunk: int = 1 &lt;&lt; 20) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L157">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L164">source</a></p>
 <p>Download a library scenario into the cache (resuming a partial file) and check its SHA-256 checksum. Returns the local path.</p>
 </div>
 <div class="api-obj">
 <h2 id="is_library_name" class="api-h"><span class="k">def</span>is_library_name</h2>
 <div class="api-sig"><b>is_library_name</b>(name) -&gt; bool</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L198">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L205">source</a></p>
 <p>A bare name (no file of that name, no folder, no <code>.pgs</code>) means a library scenario.</p>
 </div>
 <div class="api-obj">
@@ -365,7 +401,7 @@
     title: str = '',
     license: str = 'ODbL-1.0'
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L204">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L211">source</a></p>
 <p>Join the <code>index.json</code> files written by <a href="../../api/propagon.atlas.city/#build_cities"><code>build_cities</code></a> into one library index (for <code>atlas/data/library_&lt;name&gt;.json</code> or the download site).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -373,7 +409,7 @@
 <tr id="ENV_CACHE"><td><code>ENV_CACHE</code></td><td><code>'PROPAGON_ATLAS_CACHE'</code></td></tr>
 <tr id="ENV_URL"><td><code>ENV_URL</code></td><td><code>'PROPAGON_ATLAS_URL'</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.21.0 (c9c4750) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (0d6e429) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.atlas.generator/"><span>Previous</span>generator</a><a class="next" href="../../api/propagon.atlas.special/"><span>Next</span>special</a></nav>

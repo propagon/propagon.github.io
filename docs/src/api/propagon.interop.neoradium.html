@@ -1,0 +1,22 @@
+<p class="crumb-mod"><code>from propagon.interop import neoradium</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/interop/neoradium.py">propagon/interop/neoradium.py</a></p>
+<p>Propagon channels as channel models of NeoRadium (3.3).</p>
+<p><a href="#neoradium_channel"><code>neoradium_channel</code></a> returns an object of NeoRadium's own <code>ChannelModel</code> class whose path gains and delays come from Propagon, so NeoRadium's 5G NR transmitters, receivers and channel estimators run on 3GPP, ray-traced, stored or imported channels, also along a user's trajectory:</p>
+<pre><code class="language-python">from neoradium import Carrier
+bwp = Carrier(startRb=0, numRbs=25, spacing=30).curBwp
+channel = neoradium_channel(ch, bwp)               # a propagon.Channel
+received = channel.applyToSignal(waveform)
+channel.goNext()                                   # next slot</code></pre>
+<p>NeoRadium is an InterDigital product with a licence of its own, which limits what it may be used for. Propagon does not contain, install or change it: install it yourself and check that its licence allows your use.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#neoradium_channel"><code>neoradium_channel</code></a></td><td>A NeoRadium ChannelModel with the paths of Propagon channels.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="neoradium_channel" class="api-h"><span class="k">def</span>neoradium_channel</h2>
+<div class="api-sig"><b>neoradium_channel</b>(channels, bwp, interval: float | None = None, **kwargs)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/neoradium.py#L57">source</a></p>
+<p>A NeoRadium <code>ChannelModel</code> with the paths of Propagon channels.</p>
+<p><code>channels</code>: one <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a>, whose snapshots (<code>times</code>) give the fading, or a list of them for points of a trajectory that the user reaches every <code>interval</code> seconds. <code>bwp</code>: NeoRadium's bandwidth part. Gains are interpolated linearly between snapshots and held after the last one; delays are updated every slot, relative to the earliest path.</p>
+<p>Other arguments go to NeoRadium's <code>ChannelModel</code>. Its <code>normalizeGains</code> (on by default) scales every channel to unit mean power; with <code>normalizeGains=False, normalizeOutput=False</code> the path loss stays in. A link without paths is a total blockage: NeoRadium then returns zeros.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 3.3.0 (0d6e429) by <code>tools/build_api.py</code>.</p>

@@ -130,12 +130,25 @@
     {
      "feature": "Pre-trained models",
      "generators": "A foundation model for wireless channels to start from.",
-     "propagon": "The model hub is planned for version 3.0.",
-     "api": [],
-     "tests": [],
+     "propagon": "Ten trained models with their data, accuracy and limits: channel generators, a radio map, CSI compression and prediction, and neural receivers.",
+     "api": [
+      "ai.hub.models",
+      "ai.hub.load",
+      "ai.hub.verify"
+     ],
+     "tests": [
+      "test_ai_hub.py::test_every_model_has_a_complete_card",
+      "test_ai_hub.py::test_verify_reproduces_the_card"
+     ],
      "release": "3.0",
-     "status": "planned",
-     "links": []
+     "status": "partial",
+     "note": "No general foundation model for channels.",
+     "links": [
+      [
+       "Model hub",
+       "docs/model-hub/"
+      ]
+     ]
     }
    ]
   },
@@ -253,7 +266,7 @@
     {
      "feature": "Import from the MATLAB ray tracer",
      "generators": "A converter for exported rays, without the scene.",
-     "propagon": "Import and export of its ray objects, with the scene when you pass it.",
+     "propagon": "Import and export of its ray objects, with the scene when you pass it, checked in MATLAB R2026b.",
      "api": [
       "interop.load_matlab",
       "interop.save_matlab"
@@ -831,6 +844,205 @@
    ]
   },
   {
+   "id": "sensors",
+   "title": "Cameras, LiDAR, radar and traffic",
+   "about": "Other data of the same moments, next to the channels.",
+   "rows": [
+    {
+     "feature": "Traffic on the streets",
+     "generators": "Vehicles from a separate traffic or driving simulator.",
+     "propagon": "Cars, vans, buses, trucks and pedestrians from a built-in traffic model, or from SUMO files.",
+     "api": [
+      "multimodal.simulate_traffic",
+      "multimodal.read_sumo_fcd"
+     ],
+     "tests": [
+      "test_multimodal.py::test_idm_published_behaviour",
+      "test_multimodal.py::test_trajectories_resample_and_sumo_round_trip"
+     ],
+     "release": "3.1",
+     "status": "done",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Camera images",
+     "generators": "Pictures from 3D software or a driving simulator, some with depth and labels.",
+     "propagon": "Color, depth, labels and boxes of every object, from the same scene the paths are traced in.",
+     "api": [
+      "multimodal.CameraSensor"
+     ],
+     "tests": [
+      "test_multimodal.py::test_camera_geometry",
+      "test_multimodal.py::test_camera_image_paints_objects_and_streets"
+     ],
+     "release": "3.1",
+     "status": "partial",
+     "note": "The pictures are plain: light and shadow, but no textures.",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "LiDAR point clouds",
+     "generators": "Point clouds from a sensor simulator.",
+     "propagon": "Rings, range noise, fog and labels, and a sweep that moves with its vehicle. The surface reflectivities are assumed values that you can replace.",
+     "api": [
+      "multimodal.Lidar"
+     ],
+     "tests": [
+      "test_multimodal.py::test_lidar",
+      "test_multimodal.py::test_lidar_on_a_moving_host"
+     ],
+     "release": "3.1",
+     "status": "done",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Radar",
+     "generators": "Radar signals or detections of the same scene.",
+     "propagon": "Echoes of any vehicle, person or drone, with delay, Doppler shift and polarization, and range-Doppler maps for many waveforms.",
+     "api": [
+      "radar.radar_echoes",
+      "radar.rcs",
+      "link.range_doppler"
+     ],
+     "tests": [
+      "test_radar.py::test_mesh_target_far_field_equals_rcs",
+      "test_radar.py::test_ground_gives_four_echoes"
+     ],
+     "release": "2.9",
+     "status": "partial",
+     "note": "A recorded sequence does not contain radar: you compute it for the scene of each moment.",
+     "links": [
+      [
+       "Radar",
+       "docs/radar/"
+      ]
+     ]
+    },
+    {
+     "feature": "Positions and motion sensors",
+     "generators": "Positions, some with GPS errors and readings of motion sensors.",
+     "propagon": "The exact position, heading, speed and turn rate of every road user at every moment.",
+     "api": [
+      "multimodal.Trajectories"
+     ],
+     "tests": [
+      "test_multimodal.py::test_trajectories_resample_and_sumo_round_trip"
+     ],
+     "release": "3.1",
+     "status": "partial",
+     "note": "No model of GPS or motion-sensor errors.",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Weather",
+     "generators": "Rain, fog or darkness in the pictures, in some.",
+     "propagon": "Rain and gas losses for the radio paths, and fog for LiDAR.",
+     "api": [
+      "rain_loss",
+      "gaseous_loss_db",
+      "multimodal.Lidar"
+     ],
+     "tests": [
+      "test_tcsl.py::test_rain_p838_table5",
+      "test_multimodal.py::test_lidar"
+     ],
+     "release": "1.15, 3.1",
+     "status": "partial",
+     "note": "Not in the camera pictures, and each sensor has its own setting.",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Labels for learning",
+     "generators": "The best beam, and whether the line of sight is blocked.",
+     "propagon": "The power of every beam, and the building or road user that blocks each link.",
+     "api": [
+      "multimodal.Sequence.beam_powers",
+      "multimodal.Sequence.link_table"
+     ],
+     "tests": [
+      "test_multimodal.py::test_beams_point_at_the_user",
+      "test_multimodal.py::test_a_person_blocks_the_link"
+     ],
+     "release": "3.1",
+     "status": "ahead",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "All sensors at the same moments",
+     "generators": "Synchronized samples, in folders of files.",
+     "propagon": "One call plays the traffic and stores the paths, pictures, point clouds and positions of every moment in one file, with a PyTorch dataset.",
+     "api": [
+      "multimodal.record",
+      "multimodal.load_sequence",
+      "multimodal.Sequence.to_torch"
+     ],
+     "tests": [
+      "test_multimodal.py::test_sequence_file_round_trip",
+      "test_multimodal.py::test_sequence_torch"
+     ],
+     "release": "3.1",
+     "status": "done",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    },
+    {
+     "feature": "Sensors in real cities",
+     "generators": "A few prepared streets or towns.",
+     "propagon": "Any scenario file or city of the library, with its streets from OpenStreetMap.",
+     "api": [
+      "multimodal.city_sequence",
+      "multimodal.streets_from_osm"
+     ],
+     "tests": [
+      "test_multimodal.py::test_city_sequence_on_a_real_map_format",
+      "test_multimodal.py::test_streets_from_osm"
+     ],
+     "release": "3.1",
+     "status": "ahead",
+     "links": [
+      [
+       "Cameras, LiDAR and traffic",
+       "docs/multimodal/"
+      ]
+     ]
+    }
+   ]
+  },
+  {
    "id": "out",
    "title": "Using the data elsewhere",
    "about": "Files and adapters for other tools.",
@@ -859,7 +1071,7 @@
     {
      "feature": "MATLAB",
      "generators": "An example script for the 5G Toolbox.",
-     "propagon": "MAT-files with functions that build TDL, CDL and ray-based 5G Toolbox channels.",
+     "propagon": "MAT-files with functions that build TDL, CDL and ray-based 5G Toolbox channels, checked in MATLAB R2026b.",
      "api": [
       "interop.save_matlab_channel",
       "interop.tdl_profile",

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Camera, LiDAR and traffic · Propagon docs</title>
+<meta name="description" content="Moving traffic, camera pictures, depth, labels, LiDAR and channels of the same moments (v3.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="atlasdocs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Atlas docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Atlas menu</button><span class="dbar-t">Camera, LiDAR and traffic</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v3.3.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../atlas/">Browse the 100 cities</a></div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../scenario-files/">Scenario files</a>
+<a href="../dataset-generator/">Dataset generator</a>
+<a href="../dataset-tools/">Dataset tools</a>
+<a href="../city-pipeline/">City pipeline</a>
+<a href="../scenario-library/">Library 1: 100 cities</a>
+<a href="../multimodal/" aria-current="page">Camera, LiDAR and traffic</a>
+<a href="../scenario-coverage/">Scenario coverage</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../scenario-library/">Atlas</a></p>
+<h1>Camera, LiDAR and traffic</h1> <span class="added">Added in v3.1</span>
+<p>Version 3.1 adds the other senses of a 6G system. Vehicles and people move through the streets, and at every moment a camera, a LiDAR and the ray tracer look at the same 3D scene. The result is one sequence of pictures, depth, labels, LiDAR points, positions and channels that belong together. Use it for beam prediction from images, blockage prediction, sensing with several sensors, and vehicle links. <a href="../../demos/#multimodal">Try it in the browser</a>.</p>
+<pre><code>import propagon as pg
+from propagon import multimodal as mm
+
+scene = pg.city_grid(4, 4, seed=2, material="itu-brick")
+streets = mm.grid_streets(4, 4)
+traffic = mm.simulate_traffic(streets, vehicles=24, pedestrians=16, duration=3, dt=0.2, seed=1)
+
+rsu = (-9.3, -9.3, 6.0)                                    # a roadside unit at the junction
+camera = mm.CameraSensor("camera", rsu, yaw=45, pitch=18, fov_deg=65, width=640, height=360)
+lidar = mm.Lidar("lidar", rsu, fov_deg=(-60, 5))
+
+seq = mm.record(scene, traffic, transmitters={"rsu": rsu}, receivers="all", carriers=28e9,
+                cameras=[camera], lidars=[lidar], streets=streets)
+seq.save("crossing")                                       # one file: crossing.pgq
+seq = mm.load_sequence("crossing.pgq")</code></pre>
+<p><img src="../../data/render/multimodal_camera.png" alt="Simulated camera picture of a junction with cars and crosswalks" style="width:100%;border-radius:8px"></p>
+<p><img src="../../data/render/multimodal_labels.png" alt="The same picture with one colour per kind of object" style="width:100%;border-radius:8px"></p>
+<h2 id="streets">Streets</h2>
+<ul>
+  <li><code>grid_streets(n_x, n_y)</code> fits the city of <code>pg.city_grid</code> with the same numbers.</li>
+  <li><code>streets_from_osm(file, origin=scene.origin)</code> reads lanes, one-way streets and speed limits from an OpenStreetMap extract. <code>fetch_streets(lat, lon, radius_m)</code> downloads them. Show the credit &copy; OpenStreetMap contributors with results made from them.</li>
+  <li>Give the streets to <code>record</code> as well, and the camera sees road, sidewalk and crosswalks.</li>
+</ul>
+<h2 id="traffic">Traffic</h2>
+<ul>
+  <li><strong>Vehicles.</strong> Cars, vans, buses and trucks follow the intelligent driver model with the parameters of its paper (Treiber, Hennecke and Helbing 2000, Table I). They stop at signals, wait for crossing traffic and turn along curves.</li>
+  <li><strong>People.</strong> Adults and children walk with the social force model (Helbing and Moln&aacute;r 1995) on the sidewalks and use the crosswalks.</li>
+  <li><strong>SUMO.</strong> <code>read_sumo_fcd(file)</code> plays floating-car data from SUMO. <code>traffic.to_sumo_fcd(file)</code> and <code>streets.to_sumo(folder)</code> go the other way.</li>
+  <li><code>traffic.resample(times)</code> gives any time step, and <code>traffic.place(scene, i)</code> puts one moment in a scene for your own ray tracing.</li>
+</ul>
+<h2 id="sensors">Camera and LiDAR</h2>
+<ul>
+  <li><strong>Camera.</strong> <code>CameraSensor</code> gives the picture, the depth, a label and an object number on every pixel, 2D and 3D boxes, and the camera matrices. <code>depth_to_points</code> turns depth back into 3D points.</li>
+  <li><strong>LiDAR.</strong> <code>Lidar</code> gives points with range, intensity, ring, time and label. Fog, range noise and lost points can be set. With <code>motion=True</code> the sweep bends with the vehicle, as in a real scan.</li>
+  <li>Both take <code>host="car 3"</code> to sit on a road user; otherwise they stand still in the scene.</li>
+</ul>
+<h2 id="channels">Channels and labels</h2>
+<pre><code>t = seq.link_table("rsu")                    # per moment and user: line of sight, blocker, path gain,
+                                             # delay spread, distance, Doppler
+best = seq.beam_powers("rsu", n_beams=32, orientation=(45, 0, 0)).argmax(-1)
+p = seq.paths(0, "rsu")                      # propagon.Paths of the first moment
+data = seq.to_torch("camera", "rsu", n_beams=32, orientation=(45, 0, 0))   # (image, position, best beam)</code></pre>
+<ul>
+  <li>Transmitters and receivers can be fixed or on road users, so vehicle-to-vehicle links work the same way. Path delays, angles and Doppler shifts come from the ray tracer.</li>
+  <li><code>blocker</code> says why a link has no direct path: a building, or which road user stands in the way.</li>
+  <li>People have a radio material: the four-term Cole-Cole model of dry skin (Gabriel et al. 1996).</li>
+</ul>
+<h2 id="cities">In any city</h2>
+<pre><code>seq = mm.city_sequence("chicago-loop", vehicles=40, pedestrians=30, frames=20)   # a scenario file or library city
+seq = mm.multimodal_preset("platoon", frames=20)     # or "crossing", "drive", "drone"</code></pre>
+<p><code>city_sequence</code> takes the buildings, base stations and carrier from a <a href="../scenario-files/">scenario file</a> and downloads the streets around it, unless you give <code>streets=</code>.</p>
+<h2 id="checks">Checks</h2>
+<ul>
+  <li><strong>Against SUMO 1.29.</strong> Ten cars leaving a queue stay within 0.1 mm of SUMO's own intelligent driver model over 60 s. SUMO also drives on the streets that Propagon exports (<code>tools/compare_sumo.py</code>, <code>docs/traffic-benchmark.json</code> in the simulator repository).</li>
+  <li><strong>No collisions.</strong> In 32 runs of 60 s with 45 vehicles and 30 people, on three street grids and a real Oakland map, no two vehicles overlapped.</li>
+  <li><strong>One scene.</strong> The line of sight found by the ray tracer equals the one seen geometrically for every tested link, and delay and Doppler of the direct path match the distance and its rate of change.</li>
+  <li><strong>A library city.</strong> In the Chicago Loop, road users about 2 m from the users stored in the library have the same median path gain within 0.6 dB from each of the three base stations (the medians cover 1 to 12 pairs).</li>
+  <li><strong>Skin.</strong> The permittivity is within 0.06 of published values at 28, 60 and 73 GHz.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>LiDAR reflectivities are assumed values, not measurements. Replace them with <code>reflectivity=</code>.</li>
+  <li>Clothing is not modelled, buses and trucks are rigid, and vehicles do not change lanes.</li>
+  <li>Pictures are shaded 3D scenes without textures. They are not photographs.</li>
+</ul>
+<p>The scenarios with sensors are listed with all others in <a href="../scenario-coverage/">Scenario coverage</a>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/multimodal.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../scenario-library/"><span>Previous</span>Library 1: 100 cities</a><a class="next" href="../scenario-coverage/"><span>Next</span>Scenario coverage</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#streets">Streets</a><a href="#traffic">Traffic</a><a href="#sensors">Camera and LiDAR</a><a href="#channels">Channels and labels</a><a href="#cities">In any city</a><a href="#checks">Checks</a><a href="#limits">Limits</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

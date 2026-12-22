@@ -1,0 +1,96 @@
+<p class="lead-s">Learned calibration (AI part 2): fit wall materials, path loss and a scenario table to measurements, and get the uncertainty with every value.</p>
+<p>Parts 1, 3 and 4 simulate their measurements, so the true answer is known; part 2 uses 22 published reflections off a real glass wall at 234 and 318 GHz. NumPy only.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 33 s on a 4-core CPU without a GPU, with Propagon 2.20.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v2.23 added</h2>
+<ul><li>New <code>propagon.ai.calibration</code>: model parameters fitted to measurements with their uncertainty. <code>infer_materials</code> (permittivity, conductivity, thickness, roughness and scattering of a ray-traced scene, from path gains or single multipath powers), <code>infer_reflections</code> (from reflection losses at known angles), <code>infer_pathloss</code> (many sites that share what they have in common, links below the noise floor, extra predictors, shadowing correlated along the route), <code>infer_table</code> (delay-spread, angular-spread, K-factor and XPR distributions, starting from a 3GPP table). Results go back into the scene, a prediction with intervals, or a scenario table.</li><li>New <code>propagon.ai.bayes</code>: priors, gradient descent with a Gaussian approximation, and Hamiltonian Monte Carlo with convergence checks, in NumPy, for any log-likelihood with a gradient.</li><li>Real glass wall at 234 and 318 GHz (22 reflections from published hall measurements, bundled as <code>data/hall_reflections.json</code>): permittivity 5.6 with a 90 % interval of 4.5 to 7.2; ITU-R P.2040 gives 6.6 at 234 GHz and 5.8 at 318 GHz.</li><li>Real campus with 25 receivers (POWDER dataset): from 3 measurements per receiver, 7.4 dB RMS on the dataset's test links against 10.9 dB for least squares; with 50, 6.3 against 6.8 dB. 93 to 95 % of the test links fall in the 90 % interval.</li><li><code>tools/check_calibration.py</code> (simulated fits with known answers, an independent sampler, both real datasets; results in <code>docs/learned-calibration.json</code>), <code>tools/extract_hall_reflections.py</code>, example 46.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import ai
+from propagon.measurement import _scaled
+from propagon.scenarios.generic import bundled_table
+
+rng = np.random.default_rng(1)</code></pre>
+<h2 id="step-2">2. Wall and ground permittivity from the multipath powers of a few street links</h2>
+<pre><code class="language-python">fc = 3.5e9
+scene = pg.city_grid(3, 3, seed=2)
+rt = pg.RayTracer(scene, max_depth=2)
+tx = np.array([0.0, 40.0, 25.0])
+rx = np.c_[rng.uniform(-100, 100, 12), rng.choice([-40.0, 40.0], 12) + rng.uniform(-6, 6, 12), np.full(12, 1.5)]
+library = scene.materials[0]                                    # the city's walls: 38.901 concrete
+scene.materials[0] = _scaled(library, 1.3, 1.0)                 # the real walls have eps_r 6.9 instead of 5.3
+P = rt.trace(tx, rx, fc)
+meas = [pg.measurement_from_paths(P, i, noise_db=2.0, rng=rng) for i in np.flatnonzero(P.valid.any(1))]
+scene.materials[0] = library                                    # what we believe before measuring
+post = ai.infer_materials(rt, meas, ["concrete", "medium-dry-ground"], observable="paths")
+print(post.summary())
+print(f"true wall eps_r 6.90. Narrowed by the data: eps_r {post.learned('concrete.eps_r'):.0%}, "
+      f"conductivity {post.learned('concrete.sigma'):.0%}\n")
+band = post.predict(rt, tx, [[55.0, 38.0, 1.5]])                # a place that was not measured
+print(f"path gain at a new place: {band['mean'][0]:.1f} dB, 90 % interval {band['low'][0]:.1f} "
+      f"to {band['high'][0]:.1f} dB\n")</code></pre>
+<pre class="out">                            median    90% low   90% high  R-hat    ESS
+concrete.eps_r               6.672      5.361      7.717  1.009    540
+medium-dry-ground.eps_r      13.53      10.35      14.83  1.008    571
+concrete.sigma             0.09576    0.01475     0.5676  1.009    442
+medium-dry-ground.sigma     0.2152    0.04341     0.4822  1.000   1514
+noise_db                     1.879       1.54      2.358  1.001   1991
+true wall eps_r 6.90. Narrowed by the data: eps_r 71%, conductivity 0%
+
+path gain at a new place: -76.6 dB, 90 % interval -79.6 to -73.8 dB</pre>
+<h2 id="step-3">3. A real glass wall at 234 and 318 GHz, compared with the ITU-R P.2040 glass</h2>
+<pre><code class="language-python">loss_db, incidence, f, receiver = ai.glass_wall_measurements()
+glass = ai.infer_reflections(incidence, loss_db, f, "itu-glass", group=receiver)
+lo, hi = glass.interval("itu-glass.eps_r")
+itu = pg.get_material("itu-glass").relative_permittivity(234e9)
+print(f"glass wall, {len(loss_db)} reflections: eps_r {glass.median('itu-glass.eps_r'):.1f} "
+      f"(90 % interval {lo:.1f} to {hi:.1f}); ITU-R P.2040 gives {itu:.1f}\n")</code></pre>
+<pre class="out">glass wall, 22 reflections: eps_r 5.6 (90 % interval 4.5 to 7.2); ITU-R P.2040 gives 6.6</pre>
+<h2 id="step-4">4. Path loss of five sites, one with 4 measurements, a third of the links below</h2>
+<p>Path loss of five sites, one with 4 measurements, a third of the links below the noise floor</p>
+<pre><code class="language-python">site = np.repeat(["A", "B", "C", "D", "new"], [80, 80, 80, 80, 4])
+exponent = dict(A=2.9, B=3.3, C=3.1, D=3.5, new=3.2)
+d = 10 ** rng.uniform(1.5, 3.0, len(site))
+loss = 110 + 10 * np.array([exponent[s] for s in site]) * np.log10(d / 150) + 7 * rng.standard_normal(len(d))
+limit = np.quantile(loss, 0.67)                                 # the largest loss the receiver can still measure
+below = loss &gt; limit
+pl = ai.infer_pathloss(d, np.minimum(loss, limit), site=site, censored=below)
+cut = ai.infer_pathloss(d[~below], loss[~below], site=site[~below])
+print(f"mean exponent: {pl.median('exponent'):.2f} with the links below the floor, "
+      f"{cut.median('exponent'):.2f} when they are left out (true mean {np.mean(list(exponent.values())):.2f})")
+for s in ("A", "new", None):
+    m, lo, hi = pl.site(s)["exponent"]
+    print(f"  {'a site never measured' if s is None else 'site ' + s:22s} exponent {m:.2f} ({lo:.2f} to {hi:.2f})")</code></pre>
+<pre class="out">mean exponent: 3.38 with the links below the floor, 2.60 when they are left out (true mean 3.20)
+  site A                 exponent 3.00 (2.57 to 3.38)
+  site new               exponent 3.61 (3.03 to 4.89)
+  a site never measured  exponent 3.38 (2.57 to 4.29)</pre>
+<h2 id="step-5">5. A 3GPP scenario table updated with 15 measured delay spreads, then simulated</h2>
+<pre><code class="language-python">base = bundled_table("3GPP_38.901_UMa_NLOS")
+mu, sd = base.lsp_moments("DS", 6.0)
+ds = mu - 0.3 + 0.8 * sd * rng.standard_normal(15)              # this city: half the median delay spread
+tab = ai.infer_table(base, {"DS": ds}, fc=6e9)
+new = tab.parameters()
+print(f"\nmedian delay spread: 3GPP {1e9 * 10 ** mu:.0f} ns, measured {1e9 * 10 ** ds.mean():.0f} ns, "
+      f"fitted table {1e9 * 10 ** new.lsp_moments('DS', 6.0)[0]:.0f} ns")
+city = pg.GenericScenario({"LOS": bundled_table("3GPP_38.901_UMa_LOS"), "NLOS": new}, los_probability="UMa",
+                          name="MyCity")
+ch = pg.Simulation(city, fc=6e9, seed=1).run(pg.Transmitter([0, 0, 25]), pg.Receiver(position=[300, 0, 1.5]))
+print("channel from the fitted table:", ch.coeff.shape)</code></pre>
+<pre class="out">median delay spread: 3GPP 364 ns, measured 175 ns, fitted table 183 ns
+channel from the fitted table: (1, 1, 1, 24)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}learned-calibration/">Learned calibration</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#learncal">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/46_learned_calibration.py"><code>examples/46_learned_calibration.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v2-23.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.measurement/#measurement_from_paths"><code>pg.measurement_from_paths</code></a> <a href="{{docs}}api/propagon.ai.calibration/#infer_materials"><code>ai.infer_materials</code></a> <a href="{{docs}}api/propagon.ai/"><code>ai</code></a> <a href="{{docs}}api/propagon.ai.calibration/#glass_wall_measurements"><code>ai.glass_wall_measurements</code></a> <a href="{{docs}}api/propagon.ai.calibration/#infer_reflections"><code>ai.infer_reflections</code></a> <a href="{{docs}}api/propagon.materials/#get_material"><code>pg.get_material</code></a> <a href="{{docs}}api/propagon.ai.calibration/#infer_pathloss"><code>ai.infer_pathloss</code></a> <a href="{{docs}}api/propagon.scenarios.generic/#bundled_table"><code>bundled_table</code></a> <a href="{{docs}}api/propagon.ai.calibration/#infer_table"><code>ai.infer_table</code></a> <a href="{{docs}}api/propagon.scenarios.generic/#GenericScenario"><code>pg.GenericScenario</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a></p>

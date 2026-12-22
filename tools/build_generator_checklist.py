@@ -52,8 +52,9 @@ def main():
     version = tuple(map(int, json.loads((DOCS / "nav.json").read_text(encoding="utf-8"))["version"].split(".")[:2]))
     rows = [r for g in groups for r in g["rows"]]
     count = {k: sum(r["status"] == k for r in rows) for k in PILL}
-    out = ['<p>Dataset generators turn stored ray-traced scenarios into channels for machine learning and link studies. This page '
-           "lists every feature we found in the code and documentation of today's generators, and what Propagon has for it.</p>",
+    out = ['<p>Dataset generators turn stored ray-traced scenarios into channels for machine learning and link studies. Some '
+           "also add camera, LiDAR and radar data. This page lists every feature we found in the code, documentation and papers of "
+           "today's generators, and what Propagon has for it.</p>",
            '<p>The list is checked by a program: <a href="' + TESTS + 'test_generator_checklist.py">a test</a> in the Propagon '
            "repository fails if a function named here does not exist, or if a row says Propagon has a feature that no test covers.</p>",
            '<div class="kpis" style="gap:28px;margin:22px 0">' + "".join(f"<div><b>{n}</b> {t}</div>" for n, t in [
