@@ -1,0 +1,58 @@
+<p class="crumb-mod"><code>from propagon.interop import matlab_rays</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py">propagon/interop/matlab_rays.py</a></p>
+<p>MATLAB's ray tracer (Communications and Antenna Toolbox): rays in and out (3.2).</p>
+<p><code>comm.Ray</code> objects cannot be read from a MAT-file outside MATLAB, so two small MATLAB functions come with Propagon; <a href="#matlab_tools"><code>matlab_tools</code></a> copies them to a folder.</p>
+<p>In MATLAB:</p>
+<pre><code class="language-python">rays = raytrace(tx, rx, propagationModel("raytracing", MaxNumReflections=2));
+propagon_export_rays("rays.mat", rays, tx, rx)
+rays = propagon_import_rays("from_propagon.mat");      % comm.Ray objects</code></pre>
+<p>In Python:</p>
+<pre><code class="language-python">sc = propagon.interop.load_matlab("rays.mat", scene="scene.glb")
+propagon.interop.save_matlab(sc, "from_propagon.mat")</code></pre>
+<p>A ray holds one path loss <code>PL</code> (dB) and one phase shift <code>phi</code> (rad): its gain is <code>10^(-PL/20) exp(j phi)</code> in MATLAB's time convention <code>exp(-j w t)</code>, the complex conjugate of Propagon's. It is stored as the vertical to vertical entry of the field matrix. Scenes: MATLAB and Propagon both read glTF (<code>.glb</code>). Needs SciPy.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#matlab_tools"><code>matlab_tools</code></a></td><td>Copy propagon_export_rays.m and propagon_import_rays.m to folder; add that folder to MATLAB's path.</td></tr>
+<tr><td><a href="#load_matlab"><code>load_matlab</code></a></td><td>Rays saved in MATLAB with propagon_export_rays as a scenario.</td></tr>
+<tr><td><a href="#save_matlab"><code>save_matlab</code></a></td><td>Write one link of a scenario to a MAT-file that propagon_import_rays.m turns into comm.Ray objects (and load_matlab reads back).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="matlab_tools" class="api-h"><span class="k">def</span>matlab_tools</h2>
+<div class="api-sig"><b>matlab_tools</b>(folder) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L40">source</a></p>
+<p>Copy <code>propagon_export_rays.m</code> and <code>propagon_import_rays.m</code> to <code>folder</code>; add that folder to MATLAB's path.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_matlab" class="api-h"><span class="k">def</span>load_matlab</h2>
+<div class="api-sig"><b>load_matlab</b>(
+    source,
+    scene=None,
+    name: str = 'matlab',
+    origin=None,
+    phase: str = 'auto',
+    tx_set: str = 'tx',
+    rx_set: str = 'rx'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L54">source</a></p>
+<p>Rays saved in MATLAB with <code>propagon_export_rays</code> as a scenario.</p>
+<p><code>source</code>: the MAT-file (or a dict with its variables). <code>scene</code>: the scene of the rays, a <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> or a file for <a href="{{docs}}api/propagon.sceneio/#load_scene"><code>propagon.load_scene</code></a>. <code>origin</code>: <code>(latitude, longitude, height)</code> of the local origin for rays in geographic coordinates (default: below the first transmitter, at height 0 of the WGS 84 ellipsoid).</p>
+<p><code>phase</code>: <code>"matlab"</code> reads phase shifts in MATLAB's convention, <code>"total"</code> as <code>-2 pi fc tau</code> plus the phases of the interactions, <code>"path"</code> as those of the interactions only; <code>"auto"</code> decides from the line-of-sight rays and takes <code>"matlab"</code> if there are fewer than three.</p>
+<p>Transmitters and receivers without any ray keep their position when the file has it. Rays of several carriers become one link per carrier.</p>
+</div>
+<div class="api-obj">
+<h2 id="save_matlab" class="api-h"><span class="k">def</span>save_matlab</h2>
+<div class="api-sig"><b>save_matlab</b>(
+    scenario,
+    filename,
+    fc: float | None = None,
+    tx_set: str | None = None,
+    rx_set: str | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/interop/matlab_rays.py#L140">source</a></p>
+<p>Write one link of a scenario to a MAT-file that <code>propagon_import_rays.m</code> turns into <code>comm.Ray</code> objects (and <a href="#load_matlab"><code>load_matlab</code></a> reads back).</p>
+<p>Path loss and phase shift are those of the vertical to vertical gain, in MATLAB's convention; the variable <code>field</code> holds the whole 2x2 matrices. Paths without vertical gain are left out. <code>comm.Ray</code> cannot hold walls a path passes through (their loss is kept) or scattering points (such paths become delay and angles).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="FORMAT"><td><code>FORMAT</code></td><td><code>'propagon-matlab-rays-1'</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.13.1 (b68b6d4) by <code>tools/build_api.py</code>.</p>

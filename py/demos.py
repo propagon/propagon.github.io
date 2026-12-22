@@ -2435,3 +2435,64 @@ def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, ele
                 before=[int(v) for v in before.valid.sum(1)], after=[int(v) for v in paths.valid.sum(1)],
                 x=_f(x, 1), z=[[None if not np.isfinite(v) else round(float(v), 1) for v in row] for row in grid],
                 polys=polys, kernels=bool(getattr(__import__("propagon.kernels", fromlist=["x"]), "HAVE_NUMBA", False)))
+
+
+def interop_check(tool="insite", fc_ghz=3.5, max_depth=2, change="none"):
+    """3.2: write traced paths and their city in another tool's format, read them
+    back, trace the imported (or a changed) city again and compare path by path."""
+    import os
+    import tempfile
+    import time
+    from propagon import atlas, interop
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    city = pg.city_grid(3, 3, seed=2)
+    tx = np.array([[-42.0, -42.0, 10.0]])
+    rx = np.array([[40.0, -40.0, 1.5], [0.0, -42.0, 1.5], [-42.0, 30.0, 1.5], [40.0, 20.0, 1.5], [-100.0, -40.0, 1.5]])
+    ours = atlas.trace_scenario("city", city, {"bs": tx}, {"ue": rx}, fc, max_depth=int(max_depth), mixed=True,
+                                wall_model="slab")
+    d = tempfile.mkdtemp()
+    t0 = time.perf_counter()
+    if tool == "insite":
+        interop.save_insite(ours, d)
+        files = sorted((f, os.path.getsize(os.path.join(d, f))) for f in os.listdir(d))
+        back = interop.load_insite(d, fc=fc)
+        name = next(f for f, _ in files if ".paths." in f)
+        with open(os.path.join(d, name)) as fh:
+            text = "".join(fh.readlines()[21:60])
+    else:
+        arrays = interop.to_sionna(ours)
+        f = os.path.join(d, "paths.npz")
+        np.savez_compressed(f, **arrays)
+        pg.save_scene(city, os.path.join(d, "scene.xml"), fc=fc)
+        files = [(g, os.path.getsize(os.path.join(d, g))) for g in ("paths.npz", "scene.xml")]
+        back = interop.load_sionna(f, scene=os.path.join(d, "scene.xml"))
+        name = "paths.npz"
+        text = "\n".join("%-13s %-22s %s" % (k, v.shape, v.dtype) for k, v in arrays.items())
+    ms_io = round(1e3 * (time.perf_counter() - t0))
+    link = back.links[0]
+    file_paths = back.paths(link["tx_set"], link["rx_set"], link["fc"], 0)
+    kept = interop.compare_paths(ours.paths("bs", "ue", fc, 0), file_paths)
+    if change != "none":                                  # what a wrong scene looks like
+        other = pg.city_grid(3, 3, seed=2)
+        if change == "metal":
+            for k in range(len(other.buildings)):
+                other.set_material(k, "itu-metal")
+        else:
+            other.remove(4)                              # the block in the middle
+        back.set_scene(other)
+    t0 = time.perf_counter()
+    r = interop.regenerate(back)
+    ms = round(1e3 * (time.perf_counter() - t0))
+
+    def dots(p):
+        ok = p.valid & (np.abs(p.a[..., 0, 0]) > 1e-9)
+        return dict(x=_f(p.delay[ok] * 1e6, 4), y=_f(20 * np.log10(np.abs(p.a[..., 0, 0][ok])), 2))
+    new = r["paths"][0]
+    g = [np.sum(np.where(p.valid, np.abs(p.a[..., 0, 0]) ** 2, 0), 1) for p in (file_paths, new)]
+    return dict(files=[dict(name=a, kb=round(b / 1024, 1)) for a, b in files], text=text, shown=name, ms_io=ms_io, ms=ms,
+                kept=kept["matched"], total=int(file_paths.valid.sum()), matched=r["matched"], only_file=r["only_a"],
+                only_new=r["only_b"], max_db=r["path_gain_diff_db"]["max"], error=r["field_error"],
+                imported=dots(file_paths), traced=dots(new), users=list(range(1, len(rx) + 1)),
+                total_file=_f(10 * np.log10(g[0]), 2), total_new=_f(10 * np.log10(np.maximum(g[1], 1e-30)), 2),
+                version=pg.__version__)
