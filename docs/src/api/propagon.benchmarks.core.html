@@ -1,0 +1,141 @@
+<p class="crumb-mod"><code>from propagon.benchmarks import core</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py">propagon/benchmarks/core.py</a></p>
+<p>Benchmark tasks: data files, metrics and scoring.</p>
+<p>A task names its inputs, the arrays a method must predict and one *primary* metric that ranks the leaderboard. The data is a set of frozen <code>.npz</code> files (edition v1, built by <code>tools/build_benchmarks.py</code>); <a href="#load"><code>load</code></a> downloads a file once and checks its SHA-256 checksum, so everyone scores on the same bytes. <a href="#score"><code>score</code></a> is the only scoring code: it checks the shape of the predictions, computes every metric and gives a 95 % bootstrap interval of the primary one, resampling whole groups (a city, a street scene, a transmitter position) where samples of one group are related.</p>
+<p>Test labels are public. The benchmark relies on open, repeatable entries, not on hidden data: do not train on or select with <code>test</code> and <code>shift</code>; use <code>val</code> for that.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Split"><code>Split</code></a></td><td>class · One split of one task: inputs (what a method may use), targets (what it must predict), aux (extra labels for analysis, not to be used by a method) and meta.</td></tr>
+<tr><td><a href="#Task"><code>Task</code></a></td><td>class · A benchmark task. predict maps every array a method must return to its shape after the sample axis; optional arrays unlock extra metrics. primary ranks the leaderboard (higher: larger is better).</td></tr>
+<tr><td><a href="#data_dir"><code>data_dir</code></a></td><td>Folder of the data files: $PROPAGON_BENCH_DIR or ~/.cache/propagon/benchmarks/v1.</td></tr>
+<tr><td><a href="#index"><code>index</code></a></td><td>The bundled index of the data files: size, SHA-256 checksum and sample count of each.</td></tr>
+<tr><td><a href="#download"><code>download</code></a></td><td>Fetch one data file into data_dir (kept if it is already there) and check its SHA-256 checksum. Returns the path.</td></tr>
+<tr><td><a href="#load"><code>load</code></a></td><td>One split of a task as arrays: inputs, targets, aux and meta. Decibel values are float32 with NaN for 'no value'; channels are complex64.</td></tr>
+<tr><td><a href="#tasks"><code>tasks</code></a></td><td>All tasks, in leaderboard order.</td></tr>
+<tr><td><a href="#task"><code>task</code></a></td><td>The task called name.</td></tr>
+<tr><td><a href="#check"><code>check</code></a></td><td>The predictions as arrays, after checking names, shapes, finite values and (for CSI compression) the payload; raises ValueError with what is wrong.</td></tr>
+<tr><td><a href="#score"><code>score</code></a></td><td>Score predictions ({array name: array}, one row per sample) on split.</td></tr>
+<tr><td><a href="#evaluate_codec"><code>evaluate_codec</code></a></td><td>Predictions of a CSI codec with the payload counted from the bits it really sends.</td></tr>
+<tr><td><a href="#material_scene"><code>material_scene</code></a></td><td>The street scene of one materials sample: buildings with footprint (B, 4, 2), height (B,) and wall class material (B,) (-1: no building) on a concrete ground, with relative permittivity eps and conductivity sigma (S/m) …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Split" class="api-h"><span class="k">class</span>Split</h2>
+<div class="api-sig"><b>Split</b>(
+    task: str,
+    name: str,
+    inputs: dict,
+    targets: dict,
+    aux: dict = dict(),
+    meta: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L39">source</a></p>
+<p>One split of one task: <code>inputs</code> (what a method may use), <code>targets</code> (what it must predict), <code>aux</code> (extra labels for analysis, not to be used by a method) and <code>meta</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Split.subset">subset</h3>
+<div class="api-sig"><b>subset</b>(idx) -&gt; Split</div>
+<p>The samples <code>idx</code> (map arrays, which have no sample axis, are kept whole).</p>
+<h3 class="api-m" id="Split.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; str</div>
+<p>Names, shapes and types of the arrays, one per line.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Task" class="api-h"><span class="k">class</span>Task</h2>
+<div class="api-sig"><b>Task</b>(
+    name: str,
+    title: str,
+    question: str,
+    predict: dict,
+    primary: str,
+    unit: str,
+    higher: bool,
+    shift: str,
+    metric: object,
+    optional: dict = dict(),
+    group: str | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L250">source</a></p>
+<p>A benchmark task. <code>predict</code> maps every array a method must return to its shape after the sample axis; <code>optional</code> arrays unlock extra metrics. <code>primary</code> ranks the leaderboard (<code>higher</code>: larger is better).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Task.groups">groups</h3>
+<div class="api-sig"><b>groups</b>(s: Split)</div>
+<p>The group index of every sample (its own number without a group).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="data_dir" class="api-h"><span class="k">def</span>data_dir</h2>
+<div class="api-sig"><b>data_dir</b>() -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L69">source</a></p>
+<p>Folder of the data files: <code>$PROPAGON_BENCH_DIR</code> or <code>~/.cache/propagon/benchmarks/v1</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="index" class="api-h"><span class="k">def</span>index</h2>
+<div class="api-sig"><b>index</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L74">source</a></p>
+<p>The bundled index of the data files: size, SHA-256 checksum and sample count of each.</p>
+</div>
+<div class="api-obj">
+<h2 id="download" class="api-h"><span class="k">def</span>download</h2>
+<div class="api-sig"><b>download</b>(name: str, split: str) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L83">source</a></p>
+<p>Fetch one data file into <a href="#data_dir"><code>data_dir</code></a> (kept if it is already there) and check its SHA-256 checksum. Returns the path.</p>
+</div>
+<div class="api-obj">
+<h2 id="load" class="api-h"><span class="k">def</span>load</h2>
+<div class="api-sig"><b>load</b>(name: str, split: str = 'train') -&gt; Split</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L118">source</a></p>
+<p>One split of a task as arrays: <code>inputs</code>, <code>targets</code>, <code>aux</code> and <code>meta</code>. Decibel values are float32 with NaN for 'no value'; channels are complex64.</p>
+</div>
+<div class="api-obj">
+<h2 id="tasks" class="api-h"><span class="k">def</span>tasks</h2>
+<div class="api-sig"><b>tasks</b>() -&gt; list[Task]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L307">source</a></p>
+<p>All tasks, in leaderboard order.</p>
+</div>
+<div class="api-obj">
+<h2 id="task" class="api-h"><span class="k">def</span>task</h2>
+<div class="api-sig"><b>task</b>(name: str) -&gt; Task</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L312">source</a></p>
+<p>The task called <code>name</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="check" class="api-h"><span class="k">def</span>check</h2>
+<div class="api-sig"><b>check</b>(name: str, pred: dict, n: int) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L319">source</a></p>
+<p>The predictions as arrays, after checking names, shapes, finite values and (for CSI compression) the payload; raises <code>ValueError</code> with what is wrong.</p>
+</div>
+<div class="api-obj">
+<h2 id="score" class="api-h"><span class="k">def</span>score</h2>
+<div class="api-sig"><b>score</b>(
+    name: str,
+    predictions: dict,
+    split: str | Split = 'test',
+    n_boot: int = 200
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L345">source</a></p>
+<p>Score <code>predictions</code> (<code>{array name: array}</code>, one row per sample) on <code>split</code>.</p>
+<p>Returns every metric of the task plus <code>primary</code> (its name) and <code>ci95</code>, the 95 % bootstrap interval of the primary metric over <code>n_boot</code> resamples of the groups (0 skips it).</p>
+</div>
+<div class="api-obj">
+<h2 id="evaluate_codec" class="api-h"><span class="k">def</span>evaluate_codec</h2>
+<div class="api-sig"><b>evaluate_codec</b>(codec, split: str | Split = 'test') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L365">source</a></p>
+<p>Predictions of a CSI codec with the payload counted from the bits it really sends.</p>
+<p><code>codec(budget)</code> returns an object with <code>encode(w) -&gt; (N, B) array of 0 and 1</code> and <code>decode(bits) -&gt; (N, 14, 32)</code>; the decoder sees nothing but the bits. The result goes to <a href="#score"><code>score</code></a> with task <code>"csi-compression"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="material_scene" class="api-h"><span class="k">def</span>material_scene</h2>
+<div class="api-sig"><b>material_scene</b>(footprint, height, material, eps, sigma)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/benchmarks/core.py#L383">source</a></p>
+<p>The street scene of one <code>materials</code> sample: buildings with <code>footprint</code> (B, 4, 2), <code>height</code> (B,) and wall class <code>material</code> (B,) (-1: no building) on a concrete ground, with relative permittivity <code>eps</code> and conductivity <code>sigma</code> (S/m) per class.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="EDITION"><td><code>EDITION</code></td><td><code>'v1'</code></td></tr>
+<tr id="SPLITS"><td><code>SPLITS</code></td><td><code>('train', 'val', 'test', 'shift')</code></td></tr>
+<tr id="SCORED"><td><code>SCORED</code></td><td><code>('test', 'shift')</code></td></tr>
+<tr id="PAYLOADS"><td><code>PAYLOADS</code></td><td><code>(64, 128, 256)</code></td></tr>
+<tr id="ENV_DIR"><td><code>ENV_DIR</code></td><td><code>'PROPAGON_BENCH_DIR'</code></td></tr>
+<tr id="ENV_URL"><td><code>ENV_URL</code></td><td><code>'PROPAGON_BENCH_URL'</code></td></tr>
+<tr id="TASKS"><td><code>TASKS</code></td><td><code>{t.name: t for t in (Task('radio-map', 'Radio maps of real cities', 'Given the building...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.24.0 (4b1460c) by <code>tools/build_api.py</code>.</p>

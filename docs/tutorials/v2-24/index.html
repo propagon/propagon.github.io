@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v2.24 · CSI compression and prediction</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.21.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v2.22.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>47</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>48</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -92,6 +92,7 @@
 <a href="../../tutorials/v2-24/" aria-current="page">v2.24 · CSI compression and prediction</a>
 <a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
 <a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -142,7 +143,7 @@
 <p>The code below ran in 34 s on a 4-core CPU without a GPU, with Propagon 2.24.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.24 added</h2>
-<ul><li>New <code>propagon.ai.csi</code> for the CSI use cases of TR 38.843 Sec. 6.2. <code>etype2</code>: the Rel-16 enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the amplitude tables and 16-PSK, payload from the index ranges). <code>CSICompressor</code>: a two-sided network that compresses the codebook's coefficients (the bits for its bases include their order); bundled models for 80, 129 and 234 bits (2, 4 and 4 beams; 3, 5 and 7 delay bases) beat the codebook by 0.055 and 0.016 SGCS at the first two and are 0.013 below it at the third.</li><li>CSI prediction: <code>prediction_windows</code>, nearest historical CSI, <code>fit_wiener</code> / <code>predict_wiener</code> and <code>CSIPredictor</code> (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h: SGCS 0.757, 0.879 and 0.927.</li><li><code>compare_38843</code> puts the results next to the company results of the TR 38.843 V19.0.0 workbooks (<code>data/ai_csi_38843.json</code>, <code>tools/extract_38843_csi.py</code>); bundled models in <code>data/csi_models.json</code> (<code>tools/train_csi.py</code>, 15 min on 4 cores); example 46.</li></ul>
+<ul><li>New <code>propagon.ai.csi</code> for the CSI use cases of TR 38.843 Sec. 6.2. <code>etype2</code>: the Rel-16 enhanced Type II codebook (TS 38.214 Sec. 5.2.2.2.5, rank 1, paramCombination 1-8, the amplitude tables and 16-PSK, payload from the index ranges). <code>CSICompressor</code>: a two-sided network that compresses the codebook's coefficients (the bits for its bases include their order); bundled models for 80, 129 and 234 bits (2, 4 and 4 beams; 3, 5 and 7 delay bases) beat the codebook by 0.055 and 0.016 SGCS at the first two and are 0.013 below it at the third.</li><li>CSI prediction: <code>prediction_windows</code>, nearest historical CSI, <code>fit_wiener</code> / <code>predict_wiener</code> and <code>CSIPredictor</code> (beam-delay domain, one small network for all taps). 5 ms ahead at 30 km/h: SGCS 0.757, 0.879 and 0.927.</li><li><code>compare_38843</code> puts the results next to the company results of the TR 38.843 V19.0.0 workbooks (<code>data/ai_csi_38843.json</code>, <code>tools/extract_38843_csi.py</code>); bundled models in <code>data/csi_models.json</code> (<code>tools/train_csi.py</code>, 15 min on 4 cores); example 46.</li><li>Benchmarks: the <code>csi-compression / network</code> reference method (<code>NetworkCodec</code>, the report as real bits) on the leaderboard, trained at the benchmark's 64, 128 and 256 bits (made by the AI benchmarks work).</li></ul>
 <p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
 <h2 id="step-1">Set up</h2>
 <p>Import Propagon and make what the later steps share.</p>
