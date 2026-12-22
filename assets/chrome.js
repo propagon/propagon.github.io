@@ -11,6 +11,7 @@
   // Site sections in swipe order. Hash links live on the home page.
   const items = [
     { k: 'home', label: 'Home', href: '#top' },
+    { k: 'overview', label: 'Overview', href: 'overview/' },
     { k: 'tech', label: 'Technology', href: '#thz' },
     { k: 'progress', label: 'Progress', href: '#progress' },
     { k: 'next', label: 'Roadmap', href: '#next' },
@@ -157,7 +158,7 @@
   const build = data => {
     if (menu) {
       const now = menuOf[extra[cur] ? extra[cur].at : cur] || (extra[cur] ? extra[cur].at : cur);
-      menu.innerHTML = `<a class="mhome" href="${onHome ? '#top' : base}">Home</a>` + data.map(m =>
+      menu.innerHTML = `<a class="mhome" href="${onHome ? '#top' : base}">Home</a>` + data.map(m => !m.columns.length ? `<a class="mhome" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''} href="${esc(to(m.href))}">${esc(m.label)}</a>` :
         `<details name="site-menu" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''}><summary>${esc(m.label)}</summary>${m.home ? `<a class="mall" href="${esc(to(m.href))}">${esc(m.home)}</a>` : ''}` +
         m.columns.map(c => `<p>${esc(c.title)}</p><div>${c.links.map(item).join('')}</div>`).join('') +
         (m.row ? `<p>More</p><div>${m.row.map(item).join('')}</div>` : '') + '</details>').join('');
@@ -181,7 +182,7 @@
     const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
     data.forEach(m => {
       const link = links.find(a => a.dataset.nav === m.key);
-      if (!link) return;
+      if (!link || !m.columns.length) return;
       const panel = document.createElement('div');
       panel.className = 'mega';
       panel.id = 'menu-' + m.key;

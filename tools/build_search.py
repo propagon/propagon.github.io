@@ -207,6 +207,11 @@ def main():
             r["hd"] = " ".join(heads)
         recs.append(r)
 
+    # The overview page
+    ov = (ROOT / "overview" / "index.html").read_text()
+    recs.append({"k": "section", "t": "What is Propagon? · Overview", "u": "overview/", "s": "Overview",
+                 "d": strip(re.search(r'<p class="lead">(.*?)</p>', ov, re.S)[1]), "c": "", "x": prose(ov[ov.index("<main"):])[:900]})
+
     # Docs pages
     used = set()
     for g in nav["groups"]:
