@@ -988,6 +988,34 @@
     </div>
   </section>
 
+  <section class="demo" id="learncal" data-name="Learned calibration">
+    <div class="demo-head"><div><span class="cap">Module · v2.24 · Learned calibration</span><h2 style="margin-top:8px">Fit the model to measurements, and know how sure you are</h2>
+      <p>Propagon 2.24 fits model parameters to measurements and returns every value with its uncertainty. This demo runs it on two published measurement sets:
+      <ul>
+        <li><b>A real campus at 462.7 MHz.</b> 25 receivers of the POWDER testbed (University of Utah) heard a transmitter that moved around the campus. The fit gets only a few links per receiver and predicts the power of thousands of test links it never saw. Receivers with little data borrow from the others.</li>
+        <li><b>Links below the noise floor.</b> About 40 % of the links were too weak to measure. The fit uses the fact that they were too weak. Set "Weak links" to "left out" to see what happens without them.</li>
+        <li><b>A real glass wall at 234 and 318 GHz.</b> 22 reflections measured in a hall of the University of Oulu narrow down the permittivity of the glass. The conductivity stays unknown, because reflections at these frequencies hardly depend on it, and the fit says so.</li>
+      </ul>
+      Everything is computed in your browser with Hamiltonian Monte Carlo, a method that draws samples of all parameter values that agree with the data. Data: POWDER RSS dataset (Mitchell et al., doi:10.5281/zenodo.10962857) and Lafir et al., doi:10.5281/zenodo.22924163, both CC BY 4.0.</p></div></div>
+    <div class="controls">
+      <label>Links per receiver<input id="lc-n" type="number" value="10" min="2" max="50" step="1"></label>
+      <label>Receiver shown<select id="lc-site"><option>bookstore-nuc2-b210</option><option>cbrssdr1-bes-comp</option><option>cbrssdr1-fm-comp</option><option>cbrssdr1-honors-comp</option><option>cbrssdr1-hospital-comp</option><option>cbrssdr1-smt-comp</option><option>cbrssdr1-ustar-comp</option><option>cnode-guesthouse-dd-b210</option><option>cnode-mario-dd-b210</option><option>cnode-moran-dd-b210</option><option selected>cnode-ustar-dd-b210</option><option>cnode-wasatch-dd-b210</option><option>ebc-nuc1-b210</option><option>garage-nuc1-b210</option><option>garage-nuc2-b210</option><option>guesthouse-nuc2-b210</option><option>humanities-nuc2-b210</option><option>law73-nuc1-b210</option><option>law73-nuc2-b210</option><option>madsen-nuc1-b210</option><option>madsen-nuc2-b210</option><option>moran-nuc2-b210</option><option>sagepoint-nuc1-b210</option><option>sagepoint-nuc2-b210</option><option>web-nuc1-b210</option></select></label>
+      <label>Weak links<select id="lc-floor"><option value="1" selected>used as "below the floor"</option><option value="0">left out</option></select></label>
+      <label>Prior spread, glass<input id="lc-prior" type="number" value="1.6" min="1.1" max="3" step="0.1"></label>
+      <label>Seed<input id="lc-seed" type="number" value="1" step="1"></label>
+      <button class="btn" type="button" id="lc-run">Run</button>
+    </div>
+    <div class="kpis" id="lc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Campus: predicted power of one receiver</h4><div id="lc-c1"></div></div>
+      <div class="card"><h4>Campus: path-loss exponent of every receiver</h4><div id="lc-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Glass wall: permittivity before and after the measurements</h4><div id="lc-c3"></div></div>
+      <div class="card"><h4>Glass wall: reflection loss, fit and measurements</h4><div id="lc-c4"></div></div>
+    </div>
+  </section>
+
   <section class="demo" id="gpu" data-name="GPU backends">
     <div class="demo-head"><div><span class="cap">Module · Compute backends, v1.0</span><h2 style="margin-top:8px">Wideband massive MIMO, fast</h2>
       <p>Turning path coefficients into an OFDM channel is the heaviest step of a wideband MIMO study: every subcarrier, every antenna pair, every path. Propagon 1.0 computes it as a chunked batched matrix product on NumPy, PyTorch or CuPy:
