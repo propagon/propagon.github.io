@@ -329,11 +329,18 @@ def _r2c(x, shape):
 # --------------------------------------------------------------------------- #
 # Two-sided CSI compression model
 # --------------------------------------------------------------------------- #
-def basis_bits(L: int, M: int, n_subbands: int, n1: int = 8, n2: int = 2, o1: int = 4, o2: int = 4) -> int:
+def basis_bits(L: int, M: int, n_subbands: int, n1: int = 8, n2: int = 2, o1: int = 4, o2: int = 4,
+               ordered: bool = True) -> int:
     """Bits that tell the base station the beams and delay bases: i1,1, i1,2 and i1,6
-    of TS 38.214 Sec. 5.2.2.2.5 (N3 <= 19)."""
+    of TS 38.214 Sec. 5.2.2.2.5 (N3 <= 19), which say which ones were chosen. With
+    ``ordered`` (what :class:`CSICompressor` needs, because its coefficients come
+    in power order) also the order of the L beams and the M delay bases,
+    ceil(log2 L!) + ceil(log2 M!) bits."""
     lg = lambda x: int(math.ceil(math.log2(max(x, 1))))  # noqa: E731
-    return lg(o1 * o2) + lg(_ncr(n1 * n2, L)) + lg(_ncr(n_subbands - 1, M - 1))
+    bits = lg(o1 * o2) + lg(_ncr(n1 * n2, L)) + lg(_ncr(n_subbands - 1, M - 1))
+    if ordered:
+        bits += lg(math.factorial(L)) + lg(math.factorial(M))
+    return bits
 
 
 def _coefficients(w, L, M):
@@ -349,8 +356,10 @@ class CSICompressor:
     """Two-sided CSI compression of layer-1 eigenvectors (subbands x ports).
 
     Like several company proposals in TR 38.843, the UE first finds the
-    enhanced Type II bases (L beams, M delay bases, reported with their own
-    :func:`basis_bits`). The network then compresses the 2 L M coefficients:
+    enhanced Type II bases (L beams, M delay bases), sorted by power. They are
+    reported with :func:`basis_bits` (44 bits for L = 4, M = 7), which counts
+    which bases were chosen and their order, since the decoder needs both.
+    The network then compresses the 2 L M coefficients:
     the encoder (UE) maps them to ``n_latent`` values in [0, 1], each sent with
     ``bits`` bits, and the decoder (base station) maps the bits back to
     coefficients. Payload = basis bits + n_latent x bits."""

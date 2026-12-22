@@ -105,7 +105,7 @@
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a><span>/</span>AI, tools and performance</p>
-<h1>CSI compression and prediction</h1> <span class="added">Added in v2.22</span>
+<h1>CSI compression and prediction</h1> <span class="added">Added in v2.24</span>
 <p><code>propagon.ai.csi</code> adds the two CSI use cases that 3GPP studied in TR 38.843, with the study's benchmarks, small trained models and the company results to compare with. Everything uses the CSI datasets of <a href="../ai-datasets/">v2.1</a>, built with the TR 38.843 Table 6.2.1-1 assumptions (urban macro, 2 GHz, 32 ports, 4 UE antennas, 14 subbands). The score is the SGCS of the layer-1 eigenvector (1 is perfect), averaged over subbands and users.</p>
 <pre><code>from propagon import ai
 from propagon.ai import csi
@@ -122,7 +122,7 @@ csi.compare_38843()                                 # the company results of TR 
       <h2>Compression</h2>
       <ul>
         <li><strong>Benchmark.</strong> <code>etype2</code> is the Rel-16 enhanced Type II codebook of TS 38.214 Sec. 5.2.2.2.5 (rank 1): the eight parameter combinations of Table 5.2.2.2.5-1, the amplitude tables 5.2.2.2.5-2 and -3, 16-PSK phases, and the payload counted from the index ranges of that clause. How a UE chooses beams and coefficients is left open by 3GPP; Propagon keeps the strongest.</li>
-        <li><strong>AI model.</strong> Like several company proposals, the phone first finds the codebook's 4 beams and 7 delay bases (26 bits). A small encoder network then turns the 56 coefficients into 27, 52 or 104 values of 2 bits each (80, 130 or 234 bits in total), and the decoder in the base station turns them back. Trained on 56,000 users.</li>
+        <li><strong>AI model.</strong> Like several company proposals, the phone first finds the codebook's 4 beams and 7 delay bases, sorted by power. Reporting them takes 44 bits: 26 say which were chosen and 18 give their order, which the decoder needs. A small encoder network then turns the 56 coefficients into 18, 43 or 95 values of 2 bits each (80, 130 or 234 bits in total), and the decoder in the base station turns them back. Trained on 56,000 users.</li>
       </ul>
       <h2>Prediction</h2>
       <ul>
@@ -134,10 +134,10 @@ csi.compare_38843()                                 # the company results of TR 
       <div class="status" style="overflow-x:auto"><table>
         <thead><tr><th></th><th>Propagon</th><th>Companies (median)</th></tr></thead>
         <tbody>
-          <tr><td>Codebook, up to 80 bits</td><td>0.760 (65 bits)</td><td>0.705</td></tr>
-          <tr><td>AI gain over the codebook, up to 80 bits</td><td>+0.051 (80 bits)</td><td>+0.062</td></tr>
-          <tr><td>AI gain, 100 to 140 bits</td><td>+0.023 (130 bits)</td><td>+0.037</td></tr>
-          <tr><td>AI gain, 230 bits and more</td><td>-0.011 (234 bits)</td><td>+0.047</td></tr>
+          <tr><td>Codebook, up to 80 bits</td><td>0.757 (65 bits)</td><td>0.705</td></tr>
+          <tr><td>AI gain over the codebook, up to 80 bits</td><td>+0.020 (80 bits)</td><td>+0.062</td></tr>
+          <tr><td>AI gain, 100 to 140 bits</td><td>+0.009 (130 bits)</td><td>+0.037</td></tr>
+          <tr><td>AI gain, 230 bits and more</td><td>-0.013 (234 bits)</td><td>+0.047</td></tr>
           <tr><td>Last report, 30 km/h</td><td>0.757</td><td>0.759</td></tr>
           <tr><td>Wiener filter, 30 km/h</td><td>0.879</td><td>0.944</td></tr>
           <tr><td>AI gain over the last report, 30 km/h</td><td>+0.170</td><td>+0.172</td></tr>
@@ -145,7 +145,7 @@ csi.compare_38843()                                 # the company results of TR 
         </tbody></table></div>
       <h2>Limits</h2>
       <ul>
-        <li>The AI compressors are small dense networks (about 0.2 million weights each, so they run in the browser). Many company models are transformers with millions of weights, and Propagon's do not beat the codebook at the highest payload.</li>
+        <li>The AI compressors are small dense networks (about 0.2 million weights each, so they run in the browser). Many company models are transformers with millions of weights. Propagon's gain much less than the company median and do not beat the codebook at the highest payload.</li>
         <li>Rank 1 only, and no system-level (user throughput) results yet. The bundled models are for this one configuration. <code>train_compressor</code> and <code>train_predictor</code> train new ones on your data, and <code>tools/train_csi.py</code> in the simulator repository rebuilds the bundled ones in about 15 minutes.</li>
         <li>AI beam prediction (TR 38.843 BM-Case 1 and 2) is in Propagon System 2.1.</li>
       </ul>

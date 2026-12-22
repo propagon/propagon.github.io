@@ -307,7 +307,7 @@
 <tr><td><a href="#select_bases"><code>select_bases</code></a></td><td>The spatial and delay bases of an enhanced Type II report: the beam group and the L orthogonal DFT beams with the most power over both polarizations, and the M DFT delay bases with the most power.</td></tr>
 <tr><td><a href="#reconstruct"><code>reconstruct</code></a></td><td>Eigenvectors (N, S, ports) from beams, delay bases and coefficients (N, 2, L, M).</td></tr>
 <tr><td><a href="#etype2"><code>etype2</code></a></td><td>Rank-1 enhanced Type II report of eigenvectors w (N, subbands, ports) and its reconstruction at the base station. Returns (w_hat, payload_bits).</td></tr>
-<tr><td><a href="#basis_bits"><code>basis_bits</code></a></td><td>Bits that tell the base station the beams and delay bases: i1,1, i1,2 and i1,6 of TS 38.214 Sec. 5.2.2.2.5 (N3 &lt;= 19).</td></tr>
+<tr><td><a href="#basis_bits"><code>basis_bits</code></a></td><td>Bits that tell the base station the beams and delay bases: i1,1, i1,2 and i1,6 of TS 38.214 Sec. 5.2.2.2.5 (N3 &lt;= 19), which say which ones were chosen.</td></tr>
 <tr><td><a href="#train_compressor"><code>train_compressor</code></a></td><td>Train a CSICompressor on eigenvectors (N, subbands, ports): the normalised squared error of the coefficients, with the scalar quantizer trained by the straight-through estimator. Needs PyTorch.</td></tr>
 <tr><td><a href="#to_beam_delay"><code>to_beam_delay</code></a></td><td>(N, S, ports) -&gt; beam-delay domain (N, S, ports): unitary 2-D DFT over the N1 x N2 ports of each polarization and DFT over subbands.</td></tr>
 <tr><td><a href="#from_beam_delay"><code>from_beam_delay</code></a></td><td>Inverse of to_beam_delay.</td></tr>
@@ -357,9 +357,9 @@
     bits: int = 2,
     info=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L348">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L355">source</a></p>
 <p>Two-sided CSI compression of layer-1 eigenvectors (subbands x ports).</p>
-<p>Like several company proposals in TR 38.843, the UE first finds the enhanced Type II bases (L beams, M delay bases, reported with their own <a href="#basis_bits"><code>basis_bits</code></a>). The network then compresses the 2 L M coefficients: the encoder (UE) maps them to <code>n_latent</code> values in [0, 1], each sent with <code>bits</code> bits, and the decoder (base station) maps the bits back to coefficients. Payload = basis bits + n_latent x bits.</p>
+<p>Like several company proposals in TR 38.843, the UE first finds the enhanced Type II bases (L beams, M delay bases), sorted by power. They are reported with <a href="#basis_bits"><code>basis_bits</code></a> (44 bits for L = 4, M = 7), which counts which bases were chosen and their order, since the decoder needs both. The network then compresses the 2 L M coefficients: the encoder (UE) maps them to <code>n_latent</code> values in [0, 1], each sent with <code>bits</code> bits, and the decoder (base station) maps the bits back to coefficients. Payload = basis bits + n_latent x bits.</p>
 <div class="api-meth">
 <h3 class="api-m" id="CSICompressor.payload"><span class="k">property</span>payload</h3>
 
@@ -383,7 +383,7 @@
 <div class="api-obj">
 <h2 id="CSIPredictor" class="api-h"><span class="k">class</span>CSIPredictor</h2>
 <div class="api-sig"><b>CSIPredictor</b>(net: MLP, n_obs: int = 4, horizon: int = 1, info=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L534">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L543">source</a></p>
 <p>Predicts the subband channel <code>horizon</code> CSI periods ahead from the last <code>n_obs</code> snapshots. The channel is moved to the beam-delay domain, where each tap holds few paths; a small network shared by all taps maps the tap's recent history (relative to its newest value) to its next value.</p>
 <div class="api-meth">
 <h3 class="api-m" id="CSIPredictor.__call__">__call__</h3>
@@ -488,10 +488,11 @@
     n1: int = 8,
     n2: int = 2,
     o1: int = 4,
-    o2: int = 4
+    o2: int = 4,
+    ordered: bool = True
 ) -&gt; int</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L332">source</a></p>
-<p>Bits that tell the base station the beams and delay bases: i1,1, i1,2 and i1,6 of TS 38.214 Sec. 5.2.2.2.5 (N3 &lt;= 19).</p>
+<p>Bits that tell the base station the beams and delay bases: i1,1, i1,2 and i1,6 of TS 38.214 Sec. 5.2.2.2.5 (N3 &lt;= 19), which say which ones were chosen. With <code>ordered</code> (what <a href="#CSICompressor"><code>CSICompressor</code></a> needs, because its coefficients come in power order) also the order of the L beams and the M delay bases, ceil(log2 L!) + ceil(log2 M!) bits.</p>
 </div>
 <div class="api-obj">
 <h2 id="train_compressor" class="api-h"><span class="k">def</span>train_compressor</h2>
@@ -509,43 +510,43 @@
     seed: int = 0,
     log=None
 ) -&gt; CSICompressor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L397">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L406">source</a></p>
 <p>Train a <a href="#CSICompressor"><code>CSICompressor</code></a> on eigenvectors (N, subbands, ports): the normalised squared error of the coefficients, with the scalar quantizer trained by the straight-through estimator. Needs PyTorch.</p>
 </div>
 <div class="api-obj">
 <h2 id="to_beam_delay" class="api-h"><span class="k">def</span>to_beam_delay</h2>
 <div class="api-sig"><b>to_beam_delay</b>(w, n1: int = 8, n2: int = 2)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L446">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L455">source</a></p>
 <p>(N, S, ports) -&gt; beam-delay domain (N, S, ports): unitary 2-D DFT over the N1 x N2 ports of each polarization and DFT over subbands.</p>
 </div>
 <div class="api-obj">
 <h2 id="from_beam_delay" class="api-h"><span class="k">def</span>from_beam_delay</h2>
 <div class="api-sig"><b>from_beam_delay</b>(y, n1: int = 8, n2: int = 2)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L460">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L469">source</a></p>
 <p>Inverse of <a href="#to_beam_delay"><code>to_beam_delay</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="prediction_windows" class="api-h"><span class="k">def</span>prediction_windows</h2>
 <div class="api-sig"><b>prediction_windows</b>(ds, n_obs: int = 4, horizon: int = 1, subband_prb: int = 4)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L473">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L482">source</a></p>
 <p>Observation windows and targets from a <code>purpose="prediction"</code> CSI dataset: past (N, n_obs, S, rx, ports) subband channels and the channel <code>horizon</code> CSI periods after the last one (N, S, rx, ports).</p>
 </div>
 <div class="api-obj">
 <h2 id="predict_nearest" class="api-h"><span class="k">def</span>predict_nearest</h2>
 <div class="api-sig"><b>predict_nearest</b>(past)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L501">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L510">source</a></p>
 <p>Benchmark 1: the nearest historical CSI.</p>
 </div>
 <div class="api-obj">
 <h2 id="fit_wiener" class="api-h"><span class="k">def</span>fit_wiener</h2>
 <div class="api-sig"><b>fit_wiener</b>(past, fut)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L506">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L515">source</a></p>
 <p>Benchmark 2: one complex linear predictor, h(t + 1) = sum_k a_k h(t - k), shared by all channel coefficients, fitted by least squares (normalised per sample). Returns the coefficients a (n_obs,), oldest first.</p>
 </div>
 <div class="api-obj">
 <h2 id="predict_wiener" class="api-h"><span class="k">def</span>predict_wiener</h2>
 <div class="api-sig"><b>predict_wiener</b>(past, a)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L518">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L527">source</a></p>
 <p class="api-nodoc">No description yet.</p>
 </div>
 <div class="api-obj">
@@ -561,43 +562,43 @@
     log=None,
     horizon: int = 1
 ) -&gt; CSIPredictor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L566">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L575">source</a></p>
 <p>Train a <a href="#CSIPredictor"><code>CSIPredictor</code></a> on windows from <a href="#prediction_windows"><code>prediction_windows</code></a> with the power-weighted squared error of each tap (the NMSE of the channel). Needs PyTorch.</p>
 </div>
 <div class="api-obj">
 <h2 id="score_prediction" class="api-h"><span class="k">def</span>score_prediction</h2>
 <div class="api-sig"><b>score_prediction</b>(pred, fut)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L610">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L619">source</a></p>
 <p>Mean layer-1 SGCS per subband and NMSE (dB) of a predicted subband channel.</p>
 </div>
 <div class="api-obj">
 <h2 id="csi_models" class="api-h"><span class="k">def</span>csi_models</h2>
 <div class="api-sig"><b>csi_models</b>(path=None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L623">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L632">source</a></p>
 <p>The bundled models (<code>data/csi_models.json</code>): compressors <code>"X"</code>, <code>"Y"</code> and <code>"Z"</code> for the three payload ranges and the <code>"predictor"</code>, trained by <code>tools/train_csi.py</code> on <a href="../../api/propagon.ai.datasets/#csi_dataset"><code>propagon.ai.csi_dataset</code></a> data (TR 38.843 Table 6.2.1-1 UMa assumptions at 2 GHz).</p>
 </div>
 <div class="api-obj">
 <h2 id="evaluate_compression" class="api-h"><span class="k">def</span>evaluate_compression</h2>
 <div class="api-sig"><b>evaluate_compression</b>(w, models=None, param_combinations=range(1, 9)) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L635">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L644">source</a></p>
 <p>SGCS against payload for the enhanced Type II codebook and the AI models on eigenvectors <code>w</code> (N, subbands, ports).</p>
 </div>
 <div class="api-obj">
 <h2 id="evaluate_prediction" class="api-h"><span class="k">def</span>evaluate_prediction</h2>
 <div class="api-sig"><b>evaluate_prediction</b>(past, fut, predictor=None, wiener=None, speed_kmh=None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L657">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L666">source</a></p>
 <p>SGCS and NMSE of the nearest historical CSI, the Wiener predictor and the AI predictor. <code>wiener</code>: predictor coefficients (see <a href="#fit_wiener"><code>fit_wiener</code></a>); by default those stored with the bundled model for <code>speed_kmh</code> (it was fitted separately at 10, 30 and 60 km/h).</p>
 </div>
 <div class="api-obj">
 <h2 id="companies_38843" class="api-h"><span class="k">def</span>companies_38843</h2>
 <div class="api-sig"><b>companies_38843</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L677">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L686">source</a></p>
 <p>Company results of the TR 38.843 V19.0.0 CSI workbooks (see <code>tools/extract_38843_csi.py</code>).</p>
 </div>
 <div class="api-obj">
 <h2 id="compare_38843" class="api-h"><span class="k">def</span>compare_38843</h2>
 <div class="api-sig"><b>compare_38843</b>(compression=None, prediction=None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L689">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py#L698">source</a></p>
 <p>Propagon's results next to the spread of the company results: for each payload range the codebook SGCS and the AI gain; for prediction, at each UE speed, benchmark-1 (nearest historical CSI) SGCS and the AI gain over it. <code>compression</code> is an <a href="#evaluate_compression"><code>evaluate_compression</code></a> result; <code>prediction</code> a dict speed_kmh -&gt; <a href="#evaluate_prediction"><code>evaluate_prediction</code></a> result.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -608,7 +609,7 @@
 <tr id="DIFF_AMPLITUDES"><td><code>DIFF_AMPLITUDES</code></td><td><code>np.array([2 ** (-(7 - k) / 2) for k in range(8)])</code></td></tr>
 <tr id="PAYLOAD_RANGES"><td><code>PAYLOAD_RANGES</code></td><td><code>{'X': (0, 80), 'Y': (100, 140), 'Z': (230, 10 ** 6)}</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 2.22.0 (e7c2323) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 2.24.0 (dabbe40) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/ai/csi.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.ai/"><span>Previous</span>propagon.ai</a><a class="next" href="../../api/propagon.ai.datasets/"><span>Next</span>datasets</a></nav>
