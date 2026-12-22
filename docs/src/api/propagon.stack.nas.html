@@ -1,0 +1,53 @@
+<p class="crumb-mod"><code>from propagon.stack import nas</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/nas.py">propagon/stack/nas.py</a></p>
+<p>Messages between a phone and the core network, the non-access stratum (TS 24.501 V19.9.0). RRC messages carry them.</p>
+<p>They are integrity protected with the key <code>k_amf</code> that both ends share, but not ciphered, so that network tools can read them. Without the key they are plain.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#service_request"><code>service_request</code></a></td><td>SERVICE REQUEST of the non-access stratum (TS 24.501 V19.9.0 Clause 8.2.16). tmsi: the 48-bit 5G-S-TMSI; service: "data", "signalling", "mobile terminated services" ...; ksi: key set identifier.</td></tr>
+<tr><td><a href="#read_service_request"><code>read_service_request</code></a></td><td>tmsi, service, ksi and count (None without protection) of a SERVICE REQUEST. The key k_amf checks a protected message; its COUNT is the first one after last that ends with the sequence number in the message.</td></tr>
+<tr><td><a href="#change_command"><code>change_command</code></a></td><td>PDU SESSION MODIFICATION COMMAND (Clause 8.3.9) that tells the phone to look for its edge servers again (EAS rediscovery indication, TS 23.548 Clause 6.2.3.3): those with one of the addresses (IPv4), without addresses …</td></tr>
+<tr><td><a href="#change_answer"><code>change_answer</code></a></td><td>PDU SESSION MODIFICATION COMPLETE (Clause 8.3.10), the answer of the phone.</td></tr>
+<tr><td><a href="#read_session_message"><code>read_session_message</code></a></td><td>name, session and count of a message made by change_command or change_answer, and the servers to look for again: a list of (lowest, highest) address, None for all of them. k_amf and last as for read_service_request.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="service_request" class="api-h"><span class="k">def</span>service_request</h2>
+<div class="api-sig"><b>service_request</b>(
+    tmsi: int,
+    service: str = 'data',
+    ksi: int = 0,
+    k_amf: bytes | None = None,
+    count: int = 0
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nas.py#L49">source</a></p>
+<p>SERVICE REQUEST of the non-access stratum (TS 24.501 V19.9.0 Clause 8.2.16). <code>tmsi</code>: the 48-bit 5G-S-TMSI; <code>service</code>: <code>"data"</code>, <code>"signalling"</code>, <code>"mobile terminated services"</code> ...; <code>ksi</code>: key set identifier. With the key <code>k_amf</code> the message is integrity protected (Clause 9.1.1), and <code>count</code> is its number (NAS COUNT).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_service_request" class="api-h"><span class="k">def</span>read_service_request</h2>
+<div class="api-sig"><b>read_service_request</b>(data: bytes, k_amf: bytes | None = None, last: int = -1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nas.py#L62">source</a></p>
+<p><code>tmsi</code>, <code>service</code>, <code>ksi</code> and <code>count</code> (None without protection) of a SERVICE REQUEST. The key <code>k_amf</code> checks a protected message; its COUNT is the first one after <code>last</code> that ends with the sequence number in the message.</p>
+</div>
+<div class="api-obj">
+<h2 id="change_command" class="api-h"><span class="k">def</span>change_command</h2>
+<div class="api-sig"><b>change_command</b>(
+    addresses=(),
+    session: int = 1,
+    k_amf: bytes | None = None,
+    count: int = 0
+) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nas.py#L90">source</a></p>
+<p>PDU SESSION MODIFICATION COMMAND (Clause 8.3.9) that tells the phone to look for its edge servers again (EAS rediscovery indication, TS 23.548 Clause 6.2.3.3): those with one of the <code>addresses</code> (IPv4), without addresses all of them. <code>session</code>: identity of the PDU session; <code>k_amf</code> and <code>count</code> as for <a href="#service_request"><code>service_request</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="change_answer" class="api-h"><span class="k">def</span>change_answer</h2>
+<div class="api-sig"><b>change_answer</b>(session: int = 1, k_amf: bytes | None = None, count: int = 0) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nas.py#L106">source</a></p>
+<p>PDU SESSION MODIFICATION COMPLETE (Clause 8.3.10), the answer of the phone.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_session_message" class="api-h"><span class="k">def</span>read_session_message</h2>
+<div class="api-sig"><b>read_session_message</b>(data: bytes, k_amf: bytes | None = None, last: int = -1) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/nas.py#L113">source</a></p>
+<p><code>name</code>, <code>session</code> and <code>count</code> of a message made by <a href="#change_command"><code>change_command</code></a> or <a href="#change_answer"><code>change_answer</code></a>, and the <code>servers</code> to look for again: a list of (lowest, highest) address, None for all of them. <code>k_amf</code> and <code>last</code> as for <a href="#read_service_request"><code>read_service_request</code></a>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (be03b50) by <code>tools/build_api.py</code>.</p>
