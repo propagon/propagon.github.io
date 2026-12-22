@@ -387,6 +387,9 @@ def _scatterers(scene, target, fc, material, shadowing, near_field, max_facets):
         if target not in scene.objects:
             raise KeyError(f"no object named {target!r} in the scene")
         target = scene.objects[target]
+    if hasattr(target, "scattering_centres"):                 # propagon.fullwave.FullWaveObject
+        cen = target.scattering_centres(fc, near_field)
+        return target.name, cen, dict(model="full wave", unknowns=target.model.n_unknowns)
     if isinstance(target, SceneObject):
         tris = target.world_triangles()
         c = tris.reshape(-1, 3).mean(0)
@@ -441,7 +444,8 @@ def _scatterers(scene, target, fc, material, shadowing, near_field, max_facets):
                 return np.sqrt(np.maximum(sig, 0))[:, None, None] * _cpm(target.xpr_db, len(ki), rng)
             out.append(dict(position=target.position + R @ pl, velocity=target.velocity, smat=smat, size=0.0, remove=False))
         return target.name, out, dict(points=len(target.points))
-    raise TypeError("target is a SceneObject (or its name), a propagon.isac.SensingTarget or a PointTarget")
+    raise TypeError("target is a SceneObject (or its name), a propagon.isac.SensingTarget, a PointTarget or a "
+                    "propagon.fullwave.FullWaveObject")
 
 
 def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=None,
@@ -465,7 +469,9 @@ def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=No
       before the scattering point's own segment (as Sionna RT's absorbing
       target body); ``"all"`` also blocks that segment, so a point on the
       far side of the body is hidden; ``False`` blocks nothing;
-    * a :class:`PointTarget`: scattering points with any RCS.
+    * a :class:`PointTarget`: scattering points with any RCS;
+    * a :class:`propagon.fullwave.FullWaveObject`: a body solved by the method
+      of moments (all bounces, edges and creeping waves on the target).
 
     ``max_depth``: if given, the largest total number of interactions of an
     echo, the scattering on the target included (as Sionna RT's RCS solver);
@@ -510,7 +516,7 @@ def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=No
         A_in = np.nonzero(pa.valid[0])[0]
         L_in = pa.delay[0] * SPEED_OF_LIGHT
         L_out = pb.delay * SPEED_OF_LIGHT
-        far = 2 * cen["size"] ** 2 / lam
+        far = cen.get("near_below", 2 * cen["size"] ** 2 / lam)
         for i in range(N):
             B = np.nonzero(pb.valid[i])[0]
             if not len(A_in) or not len(B):

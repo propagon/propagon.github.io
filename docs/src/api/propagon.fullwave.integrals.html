@@ -1,0 +1,42 @@
+<p class="crumb-mod"><code>from propagon.fullwave import integrals</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/integrals.py">propagon/fullwave/integrals.py</a></p>
+<p>Integrals of the free-space Green's function over flat triangles.</p>
+<p><code>G = exp(-j k R) / (4 pi R)</code> with the time convention <code>exp(j w t)</code>. For a source triangle <code>T'</code> and an observation point <code>r</code> the solver needs</p>
+<ul><li><code>g0 = int G dS'</code>,</li><li><code>g1 = int G r' dS'</code> and</li><li><code>gg = int grad G dS'</code> (gradient with respect to <code>r</code>).</li></ul>
+<p>Far away, a three-point rule is enough. Close by, the static part <code>1 / (4 pi R)</code> is integrated in closed form (Wilton et al., "Potential integrals for uniform and linear source distributions on polygonal and polyhedral domains", IEEE Trans. Antennas Propag. 32(3), 1984) and only the smooth remainder is integrated numerically.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#triangle_points"><code>triangle_points</code></a></td><td>Points (Q, n, 3) and weights (n,) (sum one) of the n-point rule on triangles T (Q, 3, 3).</td></tr>
+<tr><td><a href="#inner_far"><code>inner_far</code></a></td><td>g0 (M, Q), g1 (M, Q, 3) and gg (M, Q, 3) (or None) by plain quadrature, for every point r (M, 3) and triangle T (Q, 3, 3).</td></tr>
+<tr><td><a href="#static_integrals"><code>static_integrals</code></a></td><td>Closed-form int 1/R, int (rho' - rho)/R and grad int 1/R.</td></tr>
+<tr><td><a href="#inner_near"><code>inner_near</code></a></td><td>As inner_far with the static part in closed form, for paired points and triangles: r (P, M, 3), T (P, 3, 3); returns arrays (P, M), (P, M, 3), (P, M, 3).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="triangle_points" class="api-h"><span class="k">def</span>triangle_points</h2>
+<div class="api-sig"><b>triangle_points</b>(T, n: int)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/integrals.py#L39">source</a></p>
+<p>Points <code>(Q, n, 3)</code> and weights <code>(n,)</code> (sum one) of the <code>n</code>-point rule on triangles <code>T (Q, 3, 3)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="inner_far" class="api-h"><span class="k">def</span>inner_far</h2>
+<div class="api-sig"><b>inner_far</b>(r, T, area, k, n: int = 3, gradient: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/integrals.py#L45">source</a></p>
+<p><code>g0 (M, Q)</code>, <code>g1 (M, Q, 3)</code> and <code>gg (M, Q, 3)</code> (or <code>None</code>) by plain quadrature, for every point <code>r (M, 3)</code> and triangle <code>T (Q, 3, 3)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="static_integrals" class="api-h"><span class="k">def</span>static_integrals</h2>
+<div class="api-sig"><b>static_integrals</b>(r, T)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/integrals.py#L66">source</a></p>
+<p>Closed-form <code>int 1/R</code>, <code>int (rho' - rho)/R</code> and <code>grad int 1/R</code>.</p>
+<p><code>r (..., 3)</code> and <code>T (..., 3, 3)</code> broadcast over the leading axes; <code>rho</code> is the projection of <code>r</code> on the plane of the triangle. Returns <code>(I0, I1, Ig, rho)</code>; on the triangle itself the gradient is its principal value.</p>
+</div>
+<div class="api-obj">
+<h2 id="inner_near" class="api-h"><span class="k">def</span>inner_near</h2>
+<div class="api-sig"><b>inner_near</b>(r, T, area, k, n: int = 7, gradient: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/integrals.py#L114">source</a></p>
+<p>As <a href="#inner_far"><code>inner_far</code></a> with the static part in closed form, for paired points and triangles: <code>r (P, M, 3)</code>, <code>T (P, 3, 3)</code>; returns arrays <code>(P, M)</code>, <code>(P, M, 3)</code>, <code>(P, M, 3)</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="RULES"><td><code>RULES</code></td><td><code>{n: (np.array([w for w, _ in r]), np.array([p for _, p in r])) for n, r in _R.items()}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (baab1fc) by <code>tools/build_api.py</code>.</p>

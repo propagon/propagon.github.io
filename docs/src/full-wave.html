@@ -1,0 +1,79 @@
+<p>A ray tracer takes an antenna as a finished pattern and a wall as large and flat. Both break down for things about as large as the wavelength: a hand around a phone, a mirror next to an antenna, a lamp post, a person at the edge of a beam. <code>propagon.fullwave</code> solves Maxwell's equations for such bodies with the method of moments and gives the result back to the ray tracer, either as an antenna pattern or as an object that scatters every traced path.</p>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon import fullwave as fw
+
+fc = 3e9
+lam = pg.wavelength(fc)
+
+# an antenna: impedance, matching, gain, and its pattern for every simulator of Propagon
+body, port = fw.dipole(0.47 * lam, radius=0.002 * lam)
+s = fw.Model(body, port).solve(fc)
+s.impedance()                                     # ohm
+s.s_matrix(50)                                    # reflection into a 50 ohm cable
+s.efficiency()                                    # radiated over input power
+tx = pg.Transmitter(position=(0, 0, 10), array=s.pattern_array())
+
+# an object in a ray-traced link
+rt = pg.RayTracer(pg.city_grid(3, 3, seed=2), max_depth=2)
+post = fw.FullWaveObject(fw.cylinder(0.05, 0.5, lam / 7), fc, position=(-40, -20, 5.8))
+paths = fw.trace_with_objects(rt, [-42, -42, 10], [[-38, 5, 1.5]], post, fc)
+paths.gain_db(coherent=True)</code></pre>
+      <h2 id="antennas">Antennas next to other things</h2>
+      <p>A <code>Model</code> takes one or more bodies and the ports that feed them. Everything in it is solved together, so an antenna changes when something stands next to it.</p>
+<pre><code>antenna, port = fw.dipole(0.15, radius=0.001, segments=16)                      # 0.9 GHz
+head = fw.sphere(0.09, 0.03, center=(0.11, 0, 0), material=41.5 - 19.4j)       # 2 cm away
+near = fw.Model([antenna, head], port).solve(0.9e9)
+near.efficiency()                       # about 52 %: the rest heats the liquid
+near.pattern_array("gain").gain_dbi()
+near.fields([[0.0, 0.05, 0.0]])         # E and H at any point outside the bodies</code></pre>
+      <ul>
+        <li><strong>Bodies.</strong> A <code>Body</code> is a triangle mesh in meters. Without a material it is a perfect conductor, open or closed. With a complex permittivity, or the name of a Propagon material, it is a closed dielectric body with losses.</li>
+        <li><strong>Shapes.</strong> <code>plate</code>, <code>box</code>, <code>sphere</code>, <code>cylinder</code>, <code>revolve</code> (any body of revolution), <code>almond</code> and <code>strip</code>. <code>refine</code> turns an object of a scene, or any mesh, into one with edges short enough for the solver. <code>merge</code> joins several parts into one conductor.</li>
+        <li><strong>Antennas.</strong> <code>dipole</code>, <code>monopole</code>, <code>yagi</code>, <code>loop</code> and <code>patch</code> return a body and its port. A wire of radius <em>a</em> is a metal strip 4<em>a</em> wide, which has the same inductance and capacitance.</li>
+        <li><strong>Several ports.</strong> Each port is one element. <code>z_matrix</code> and <code>s_matrix</code> hold the coupling between them, and <code>pattern_array</code> returns every pattern as it is with the other elements in place.</li>
+        <li><strong>Ground.</strong> <code>Model(..., ground=True)</code> adds an infinite metal plane at <code>z = 0</code>.</li>
+      </ul>
+      <h2 id="objects">Objects in a traced scene</h2>
+      <p>The scene is traced without the object. Every path that reaches the object is then scattered into every path that leaves it, with the exact scattering matrix of the object:</p>
+      <ul>
+        <li>The matrix holds everything the object does to a wave: reflection, diffraction, waves that creep around it, resonance, and penetration. It also holds the shadow. Behind the object the scattered field cancels the direct one, so a person who blocks a link needs no extra rule.</li>
+        <li>Close to the object the waves are spherical, and the solver uses the field of a source at its real place. Far away it uses plane waves. Propagon chooses by distance.</li>
+        <li>The object can move and turn. The matrix is solved once, and each new pose only costs the scattering.</li>
+        <li>Objects work in <code>radar_echoes</code> too, so a radar sees multiple bounces inside the target, which <a href="../radar/">physical optics</a> leaves out. In the example script, a corner reflector with sides of two wavelengths has 5.1 dBsm with the solver. The textbook formula for large corners gives 7.8 dBsm, and single-bounce physical optics &minus;29.9 dBsm.</li>
+      </ul>
+      <h2 id="checks">Checks</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Compared with</th><th>Case</th><th>Difference</th></tr></thead>
+        <tbody>
+          <tr><td>Exact series for spheres (Mie)</td><td>Metal, and dielectric with losses, 0.25 to 0.4 wavelengths in radius</td><td>0.001 to 0.03 dB on average, at most 0.09 dB</td></tr>
+          <tr><td>NEC-2, a public wire-antenna code</td><td>Dipoles, monopole, five-element Yagi, loop</td><td>Gain within 0.01 dB; impedance of the dipoles within 7 &Omega;, of the Yagi within 20 &Omega;</td></tr>
+          <tr><td>The whole scene solved at once</td><td>Metal box and dielectric cylinder in a link, with and without metal ground, 3 to 15 wavelengths from the antennas</td><td>0.4 to 3.7 % of the field (0.4 dB at most); without the object the field is wrong by 50 to 120 %</td></tr>
+          <tr><td>Published radar measurements</td><td>Metal almond, 25 cm long, at 3.5, 5.1, 7 and 10.25 GHz, 181 directions, two polarizations, two measurements</td><td>0.6 to 1.7 dB on average. The two measurements are 0.6 to 1.4 dB from each other</td></tr>
+          <tr><td>Reference solutions of the same benchmark</td><td>Metal almond</td><td>0.2 to 0.6 dB</td></tr>
+          <tr><td>Published radar measurements</td><td>Solid resin almond at 2.58 GHz</td><td>0.4 to 0.5 dB</td></tr>
+        </tbody></table></div>
+      <p style="margin-top:18px">Radar cross section of the metal almond around the horizon. The tip points to 0 degrees.</p>
+      <p><label>Frequency <select id="alm-f"><option value="0">3.5 GHz</option><option value="1" selected>7 GHz</option><option value="2">10.25 GHz</option></select></label> <label>Polarization <select id="alm-p"><option value="V" selected>vertical</option><option value="H">horizontal</option></select></label></p>
+      <div id="alm-chart"></div>
+      <p style="font-size:14px;color:var(--mute)">Measured curves: Austin RCS Benchmark Suite, Copyright 2023 The University of Texas at Austin, measured at the Rye Canyon range (J. T. Kelley et al., IEEE Antennas and Propagation Magazine 62(1), 2020). The <a href="../../data/fullwave-almond.json">data file</a> carries the licence notice.</p>
+      <p>All checks are in <code>tools/check_fullwave.py</code>, which downloads the measurements. The results are in <code>docs/fullwave-benchmark.json</code>.</p>
+      <h2 id="limits">Size and limits</h2>
+      <ul>
+        <li>The mesh needs about ten edges per wavelength, and memory grows with the square of the number of unknowns. A metal surface of 20 square wavelengths has about 7,000 unknowns and takes under a minute on four cores. With <code>pip install "propagon[fast]"</code> the matrix fills about ten times faster.</li>
+        <li>That fits a phone, a sign, a drone or a lamp post at mobile frequencies. It does not fit a whole car at 28 GHz. Use the ray tracer or physical optics for bodies much larger than the wavelength.</li>
+        <li>A dielectric body has one material and must not touch other bodies. Metal has no loss.</li>
+        <li>Waves that go from the object to the scene and back to the object are left out, and so are waves between two objects. Put two objects that stand close together into one <code>Model</code>.</li>
+        <li>The impedance of a wire antenna depends on how its feed is modeled. Expect a few ohms of difference between any two codes, and more for antennas with a strong resonance such as the Yagi.</li>
+      </ul>
+      <p>Try it: <a href="../../demos/#fullwave">full-wave demo</a>. Example: <code>examples/80_full_wave.py</code>. Functions: <a href="../api/propagon.fullwave/"><code>propagon.fullwave</code></a>.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+(async () => {
+  const d = await (await fetch('../../data/fullwave-almond.json')).json(), f = document.getElementById('alm-f'), p = document.getElementById('alm-p');
+  const draw = () => { const c = d.cases[f.value][p.value], x = c.propagon.map((_, i) => i * d.step_deg);
+    PGCharts.lineChart(document.getElementById('alm-chart'), { title: 'Radar cross section of the almond', xLabel: 'Azimuth (degrees)', yLabel: 'RCS (dBsm)', unit: 'dBsm', xRange: [0, 180], directLabels: false, series: [
+      { name: 'Measured, first set', x, y: c.measured1, scatter: true, color: '#fbb315' }, { name: 'Measured, second set', x, y: c.measured2, scatter: true, color: '#e76624' }, { name: 'Propagon', x, y: c.propagon, color: '#338ced' }] }); };
+  f.onchange = p.onchange = draw; draw();
+})();
+</script>

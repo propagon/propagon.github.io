@@ -2507,6 +2507,103 @@ def radar_targets(target="car", fc_ghz=77.0, speed_kmh=50.0, max_depth=1):
                 peak_rcs=round(float(np.nanmax(vv)), 1), median_rcs=round(float(np.nanmedian(vv)), 1))
 
 
+def full_wave(antenna="dipole", neighbour="head", gap_cm=2.0, fc_ghz=0.9):
+    """7.1: an antenna solved by the method of moments, alone and next to
+    another body: impedance over frequency, pattern, field map."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc, gap = float(fc_ghz) * 1e9, float(gap_cm) / 100
+    lam = pg.wavelength(fc)
+    t0 = time.perf_counter()
+    if antenna == "yagi":
+        body, port = fw.yagi(np.array([0.482, 0.442, 0.428]) * lam, np.array([0.2, 0.2]) * lam, 0.003 * lam, segments=10)
+        front = 0.4 * lam
+    elif antenna == "loop":
+        body, port = fw.loop(1.05 * lam / (2 * np.pi), 0.002 * lam, segments=28)
+        R = np.array([[0.0, 0, 1], [1, 0, 0], [0, 1, 0]])            # stand it up, its axis along x
+        body, port = body.moved(rotation=R), port.moved(rotation=R)
+        front = 0.0
+    else:
+        body, port = fw.dipole(0.47 * lam, 0.002 * lam, segments=14)
+        front = 0.0
+    other, outline = None, None
+    if neighbour == "head":                                          # tissue-like liquid, 0.9 GHz values
+        r = 0.09
+        sigma = 0.97
+        other = fw.sphere(r, 0.075, center=(front + gap + r, 0, 0),
+                          material=41.5 - 1j * sigma / (2 * np.pi * fc * 8.854187817e-12))
+        t = np.linspace(0, 2 * np.pi, 49)
+        outline = (front + gap + r + r * np.cos(t), r * np.sin(t))
+    elif neighbour == "plate":
+        w = 0.5 * lam
+        other = fw.plate(w, w, w / 6)
+        other = other.moved((front + gap, 0, 0), np.array([[0.0, 0, 1], [0, 1, 0], [-1, 0, 0]]))
+        outline = (np.full(2, front + gap), np.array([-w / 2, w / 2]))
+    alone = fw.Model(body, port)
+    both = alone if other is None else fw.Model([body, other], port)
+    f = np.linspace(0.8, 1.2, 9) * fc
+    s11, z = [], []
+    for model in ((alone,) if other is None else (alone, both)):
+        zz = np.array([model.solve(x).impedance() for x in f])
+        z.append(zz)
+        s11.append(20 * np.log10(np.abs((zz - 50) / (zz + 50))))
+    sol0 = alone.solve(fc)
+    sol = sol0 if other is None else both.solve(fc)
+    ph = np.radians(np.arange(-180, 181, 5.0))
+
+    def cut(q):
+        F = q.far_field(np.pi / 2, ph)[..., 0]
+        return 10 * np.log10(np.maximum(4 * np.pi * (np.abs(F) ** 2).sum(-1) / (2 * fw.ETA0) / q.input_power()[0], 1e-6))
+    h, mid = 0.22, 0.5 * front + (0.05 if other is not None else 0.0)     # half height of the map, its centre (m)
+    gy, gx = np.linspace(-h, h, 41), mid + np.linspace(-1.45 * h, 1.45 * h, 59)
+    X, Y = np.meshgrid(gx, gy)
+    P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, 0.03 * lam)]
+    keep = np.ones(X.size, bool)
+    if neighbour == "head":                                          # the solver knows the field outside
+        keep = np.linalg.norm(P - [front + gap + 0.09, 0, 0], axis=1) > 0.092
+    e = sol.fields(P[keep])[0][:, :, 0] / np.sqrt(2 * sol.input_power()[0])        # for 1 W into the antenna, rms
+    E = np.full(X.size, np.nan)
+    E[keep] = 20 * np.log10(np.linalg.norm(e, axis=1))
+    ms = round(1e3 * (time.perf_counter() - t0))
+    z0, z1 = sol0.impedance(), sol.impedance()
+    return dict(version=pg.__version__, unknowns=both.n_unknowns, ms=ms, f_mhz=_f(f / 1e6, 1), s11=[_f(x, 2) for x in s11],
+                z=[round(z1.real, 1), round(z1.imag, 1)], z0=[round(z0.real, 1), round(z0.imag, 1)],
+                eff=round(100 * float(sol.efficiency()[0]), 1), az=_f(np.degrees(ph), 0), g0=_f(cut(sol0), 2),
+                g=None if other is None else _f(cut(sol), 2), x=_f(100 * gx, 2), y=_f(100 * gy, 2),
+                e=[[None if np.isnan(v) else round(float(v), 1) for v in row] for row in E.reshape(X.shape)],
+                e_hi=round(float(np.nanpercentile(E, 99.5)), 1),
+                outline=None if outline is None else [_f(100 * outline[0], 2), _f(100 * outline[1], 2)])
+
+
+def object_shadow(size=1.0, fc_ghz=3.0):
+    """7.1: received power behind a metal box: the ray tracer alone, and with
+    the box solved by the method of moments."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    lam = pg.wavelength(fc)
+    w, y = float(size) * lam, np.linspace(-0.8, 0.8, 65)
+    tx, rx = np.array([-1.0, 0, 0]), np.c_[np.full(65, 1.0), y, np.zeros(65)]
+    t0 = time.perf_counter()
+    empty = pg.Scene()
+    empty.ground_plane = False
+    rt = pg.RayTracer(empty, max_depth=1)
+    free = rt.trace(tx, rx, fc).gain_db(coherent=True)
+    box = fw.FullWaveObject(fw.box((w / 2, w, w), lam / 7), fc, name="box")
+    full = fw.trace_with_objects(rt, tx, rx, box, fc).gain_db(coherent=True) - free
+    ms = round(1e3 * (time.perf_counter() - t0))
+    plain = pg.Scene()                                               # the same box as an ordinary object of the scene
+    plain.ground_plane = False
+    m = fw.box((w / 2, w, w), 10.0)
+    plain.add_mesh(m.vertices, fw.mom.orient(m.vertices, m.faces), material="itu-metal")
+    rays = pg.RayTracer(plain, max_depth=1, diffraction=True).trace(tx, rx, fc).gain_db(coherent=True) - free
+    ok = lambda v: [round(float(a), 2) if np.isfinite(a) and a > -40 else None for a in v]      # noqa: E731
+    return dict(version=pg.__version__, unknowns=box.model.n_unknowns, ms=ms, y=_f(y, 3), full=ok(full), rays=ok(rays),
+                width_cm=round(100 * w, 1), deepest=round(float(full.min()), 1), middle=round(float(full[32]), 1))
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""

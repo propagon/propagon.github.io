@@ -40,7 +40,7 @@
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>96</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>103</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -105,6 +105,14 @@
 <a href="../../api/propagon.measurement/">measurement</a>
 <a href="../../api/propagon.rtcore/">rtcore</a>
 <a href="../../api/propagon.kernels/">kernels</a>
+<span class="dtopic">Full-wave solver</span>
+<a href="../../api/propagon.fullwave/">fullwave</a>
+<a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
+<a href="../../api/propagon.fullwave.join/">fullwave.join</a>
+<a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
+<a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -517,14 +525,14 @@
     min_gain_db: float | None = None,
     max_facets: int = 200000
 ) -&gt; RadarEchoes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L447">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L451">source</a></p>
 <p>Echoes of <code>target</code> from the transmitter <code>tx (3,)</code> to receivers <code>rx (N, 3)</code>, through the ray-traced scene (see the module notes).</p>
 <p><code>target</code>:</p>
-<ul><li>a <a href="../../api/propagon.objects/#SceneObject"><code>SceneObject</code></a> (or its name in <code>rt.scene</code>): physical-optics RCS of its mesh. It is taken out of the scene while tracing (it does not block its own echoes) and put back after. <code>material="auto"</code> uses the object's own material (a metal: perfect conductor);</li><li>a <a href="../../api/propagon.isac/#SensingTarget"><code>propagon.isac.SensingTarget</code></a>: the TR 38.901 Clause 7.9.2 RCS model with its scattering points (one or five) and the XPR of its class (random phases; <code>near_field="deterministic"</code> drops the cross-polarisation). With <code>self_blocking=True</code> the target's box blocks the parts of its echoes that would pass through it after or before the scattering point's own segment (as Sionna RT's absorbing target body); <code>"all"</code> also blocks that segment, so a point on the far side of the body is hidden; <code>False</code> blocks nothing;</li><li>a <a href="#PointTarget"><code>PointTarget</code></a>: scattering points with any RCS.</li></ul>
+<ul><li>a <a href="../../api/propagon.objects/#SceneObject"><code>SceneObject</code></a> (or its name in <code>rt.scene</code>): physical-optics RCS of its mesh. It is taken out of the scene while tracing (it does not block its own echoes) and put back after. <code>material="auto"</code> uses the object's own material (a metal: perfect conductor);</li><li>a <a href="../../api/propagon.isac/#SensingTarget"><code>propagon.isac.SensingTarget</code></a>: the TR 38.901 Clause 7.9.2 RCS model with its scattering points (one or five) and the XPR of its class (random phases; <code>near_field="deterministic"</code> drops the cross-polarisation). With <code>self_blocking=True</code> the target's box blocks the parts of its echoes that would pass through it after or before the scattering point's own segment (as Sionna RT's absorbing target body); <code>"all"</code> also blocks that segment, so a point on the far side of the body is hidden; <code>False</code> blocks nothing;</li><li>a <a href="#PointTarget"><code>PointTarget</code></a>: scattering points with any RCS;</li><li>a <code>propagon.fullwave.FullWaveObject</code>: a body solved by the method of moments (all bounces, edges and creeping waves on the target).</li></ul>
 <p><code>max_depth</code>: if given, the largest total number of interactions of an echo, the scattering on the target included (as Sionna RT's RCS solver); the two traced legs have up to <code>rt.max_depth</code> each. <code>min_gain_db</code> drops echoes weaker than that (power gain).</p>
 <p><code>near_field</code> (mesh targets): <code>True</code> evaluates the target with spherical waves from the image source of every incoming path and towards the image receiver of every outgoing one (exact for paths of plane reflections), after splitting the mesh into facets smaller than a third of the Fresnel zone (at most <code>max_facets</code>); <code>False</code> uses the far-field scattering matrix; <code>"auto"</code> picks the near field when a path is shorter than the far-field distance <code>2 D^2 / lambda</code>. Returns <a href="#RadarEchoes"><code>RadarEchoes</code></a>.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (baab1fc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/radar.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.isac/"><span>Previous</span>isac</a><a class="next" href="../../api/propagon.metrics/"><span>Next</span>metrics</a></nav>

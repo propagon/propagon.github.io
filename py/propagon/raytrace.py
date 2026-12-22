@@ -79,7 +79,8 @@ from .scene import Scene
 
 KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING = 0, 1, 2, 3, 4
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
-              5: "random cluster", 6: "statistical"}   # 5: propagon.hybrid, 6: propagon.tcsl
+              5: "random cluster", 6: "statistical",   # 5: propagon.hybrid, 6: propagon.tcsl
+              7: "object"}                              # 7: propagon.fullwave
 GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3

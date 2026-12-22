@@ -1,0 +1,209 @@
+<p class="crumb-mod"><code>from propagon.fullwave import shapes</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py">propagon/fullwave/shapes.py</a></p>
+<p>Meshes for the full-wave solver: plates, boxes, spheres, bodies of revolution, wires (as narrow strips) and ready-made antennas.</p>
+<p>Every generator returns a <a href="{{docs}}api/propagon.fullwave.mom/#Body"><code>Body</code></a> (and a <a href="{{docs}}api/propagon.fullwave.mom/#Port"><code>Port</code></a> for antennas) in metres. <code>h</code> is the largest edge length; a tenth of the wavelength in the material is a good start.</p>
+<p>A wire of radius <code>a</code> is a strip of width <code>4 a</code>, which has the same inductance and capacitance per metre (Butler, "The equivalent radius of a narrow conducting strip", IEEE Trans. Antennas Propag. 30(4), 1982).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#merge"><code>merge</code></a></td><td>One conductor (or one dielectric) made of several meshes.</td></tr>
+<tr><td><a href="#grid_lines"><code>grid_lines</code></a></td><td>Grid lines from lo to hi that pass through the points in through and are at most h apart. Where two of those points are close together, the spacing starts small and grows by growth.</td></tr>
+<tr><td><a href="#plate"><code>plate</code></a></td><td>Flat rectangular sheet of metal in the plane z.</td></tr>
+<tr><td><a href="#box"><code>box</code></a></td><td>Closed box size = (x, y, z).</td></tr>
+<tr><td><a href="#sphere"><code>sphere</code></a></td><td>Closed sphere with the exact volume of the round one.</td></tr>
+<tr><td><a href="#revolve"><code>revolve</code></a></td><td>Body made by turning profile (points (radius, z)) about the z axis. Ends with radius zero are closed by a tip; squash scales the y axis (elliptic cross-section).</td></tr>
+<tr><td><a href="#cylinder"><code>cylinder</code></a></td><td>Closed upright cylinder (elliptic with squash), centred at center.</td></tr>
+<tr><td><a href="#almond"><code>almond</code></a></td><td>The NASA almond, a public radar benchmark (Woo et al., IEEE Antennas Propag. Mag. 35(1), 1993), tip along +x.</td></tr>
+<tr><td><a href="#strip"><code>strip</code></a></td><td>Narrow metal strip along a polyline points (P, 3). segments: cells per piece (a number, or one per piece); across: the width direction.</td></tr>
+<tr><td><a href="#dipole"><code>dipole</code></a></td><td>Straight wire of length along axis, fed in the middle: (body, port) (only the body with fed=False).</td></tr>
+<tr><td><a href="#monopole"><code>monopole</code></a></td><td>Wire that stands on a conductor at base, fed at its foot: (body, port). The conductor is the ground plane of the Model or a mesh with an edge under the foot: build it with through lines at the two ends of the foot (base …</td></tr>
+<tr><td><a href="#yagi"><code>yagi</code></a></td><td>Yagi-Uda antenna that points to +x with elements along z: elements are their lengths from the reflector to the last director, spacings the distances between neighbours.</td></tr>
+<tr><td><a href="#loop"><code>loop</code></a></td><td>Circular loop in the x-y plane, fed on the +x side: (body, port).</td></tr>
+<tr><td><a href="#patch"><code>patch</code></a></td><td>Patch antenna in air above a conductor: a length (x) by width (y) sheet at height, fed by a vertical strip feed metres from its centre along x.</td></tr>
+<tr><td><a href="#refine"><code>refine</code></a></td><td>The same surface with every edge split until none is longer than h; neighbours stay connected. body: a Body, a SceneObject or (vertices, faces).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="merge" class="api-h"><span class="k">def</span>merge</h2>
+<div class="api-sig"><b>merge</b>(*bodies) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L22">source</a></p>
+<p>One conductor (or one dielectric) made of several meshes.</p>
+</div>
+<div class="api-obj">
+<h2 id="grid_lines" class="api-h"><span class="k">def</span>grid_lines</h2>
+<div class="api-sig"><b>grid_lines</b>(
+    lo: float,
+    hi: float,
+    h: float,
+    through=(),
+    growth: float = 1.8
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L30">source</a></p>
+<p>Grid lines from <code>lo</code> to <code>hi</code> that pass through the points in <code>through</code> and are at most <code>h</code> apart. Where two of those points are close together, the spacing starts small and grows by <code>growth</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="plate" class="api-h"><span class="k">def</span>plate</h2>
+<div class="api-sig"><b>plate</b>(
+    size_x: float,
+    size_y: float,
+    h: float,
+    z: float = 0.0,
+    through_x=(),
+    through_y=(),
+    center=(0.0, 0.0),
+    material=None,
+    name='plate'
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L84">source</a></p>
+<p>Flat rectangular sheet of metal in the plane <code>z</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="box" class="api-h"><span class="k">def</span>box</h2>
+<div class="api-sig"><b>box</b>(
+    size,
+    h: float,
+    center=(0.0, 0.0, 0.0),
+    through_x=(),
+    through_y=(),
+    through_z=(),
+    material=None,
+    name='box'
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L94">source</a></p>
+<p>Closed box <code>size = (x, y, z)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sphere" class="api-h"><span class="k">def</span>sphere</h2>
+<div class="api-sig"><b>sphere</b>(
+    radius: float,
+    h: float,
+    center=(0.0, 0.0, 0.0),
+    material=None,
+    name='sphere'
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L121">source</a></p>
+<p>Closed sphere with the exact volume of the round one.</p>
+</div>
+<div class="api-obj">
+<h2 id="revolve" class="api-h"><span class="k">def</span>revolve</h2>
+<div class="api-sig"><b>revolve</b>(
+    profile,
+    h: float,
+    center=(0.0, 0.0, 0.0),
+    material=None,
+    name='body of revolution',
+    squash: float = 1.0
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L134">source</a></p>
+<p>Body made by turning <code>profile</code> (points <code>(radius, z)</code>) about the z axis. Ends with radius zero are closed by a tip; <code>squash</code> scales the y axis (elliptic cross-section).</p>
+</div>
+<div class="api-obj">
+<h2 id="cylinder" class="api-h"><span class="k">def</span>cylinder</h2>
+<div class="api-sig"><b>cylinder</b>(
+    radius: float,
+    height: float,
+    h: float,
+    center=(0.0, 0.0, 0.0),
+    squash: float = 1.0,
+    material=None,
+    name='cylinder'
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L183">source</a></p>
+<p>Closed upright cylinder (elliptic with <code>squash</code>), centred at <code>center</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="almond" class="api-h"><span class="k">def</span>almond</h2>
+<div class="api-sig"><b>almond</b>(length: float = 9.936 * 0.0254, h: float = 0.01, name='almond') -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L190">source</a></p>
+<p>The NASA almond, a public radar benchmark (Woo et al., IEEE Antennas Propag. Mag. 35(1), 1993), tip along +x.</p>
+</div>
+<div class="api-obj">
+<h2 id="strip" class="api-h"><span class="k">def</span>strip</h2>
+<div class="api-sig"><b>strip</b>(
+    points,
+    width: float,
+    segments,
+    across=None,
+    closed: bool = False,
+    name='strip'
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L261">source</a></p>
+<p>Narrow metal strip along a polyline <code>points (P, 3)</code>. <code>segments</code>: cells per piece (a number, or one per piece); <code>across</code>: the width direction.</p>
+</div>
+<div class="api-obj">
+<h2 id="dipole" class="api-h"><span class="k">def</span>dipole</h2>
+<div class="api-sig"><b>dipole</b>(
+    length: float,
+    radius: float | None = None,
+    width: float | None = None,
+    segments: int = 20,
+    center=(0.0, 0.0, 0.0),
+    axis=(0.0, 0.0, 1.0),
+    across=None,
+    fed: bool = True,
+    name='dipole'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L285">source</a></p>
+<p>Straight wire of <code>length</code> along <code>axis</code>, fed in the middle: <code>(body, port)</code> (only the body with <code>fed=False</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="monopole" class="api-h"><span class="k">def</span>monopole</h2>
+<div class="api-sig"><b>monopole</b>(
+    height: float,
+    radius: float | None = None,
+    width: float | None = None,
+    segments: int = 10,
+    base=(0.0, 0.0, 0.0),
+    axis=(0.0, 0.0, 1.0),
+    across=(1.0, 0.0, 0.0),
+    name='monopole'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L300">source</a></p>
+<p>Wire that stands on a conductor at <code>base</code>, fed at its foot: <code>(body, port)</code>. The conductor is the ground plane of the <a href="{{docs}}api/propagon.fullwave.mom/#Model"><code>Model</code></a> or a mesh with an edge under the foot: build it with <code>through</code> lines at the two ends of the foot (<code>base -/+ across width / 2</code>) and at its own coordinate across them.</p>
+</div>
+<div class="api-obj">
+<h2 id="yagi" class="api-h"><span class="k">def</span>yagi</h2>
+<div class="api-sig"><b>yagi</b>(
+    elements,
+    spacings,
+    radius: float,
+    driven: int = 1,
+    segments: int = 14,
+    center=(0.0, 0.0, 0.0),
+    name='yagi'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L315">source</a></p>
+<p>Yagi-Uda antenna that points to +x with elements along z: <code>elements</code> are their lengths from the reflector to the last director, <code>spacings</code> the distances between neighbours.</p>
+</div>
+<div class="api-obj">
+<h2 id="loop" class="api-h"><span class="k">def</span>loop</h2>
+<div class="api-sig"><b>loop</b>(
+    radius: float,
+    wire_radius: float,
+    segments: int = 32,
+    center=(0.0, 0.0, 0.0),
+    name='loop'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L333">source</a></p>
+<p>Circular loop in the x-y plane, fed on the +x side: <code>(body, port)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="patch" class="api-h"><span class="k">def</span>patch</h2>
+<div class="api-sig"><b>patch</b>(
+    length: float,
+    width: float,
+    height: float,
+    feed: float,
+    h: float,
+    probe_width: float | None = None,
+    ground=None,
+    center=(0.0, 0.0, 0.0),
+    name='patch'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L344">source</a></p>
+<p>Patch antenna in air above a conductor: a <code>length</code> (x) by <code>width</code> (y) sheet at <code>height</code>, fed by a vertical strip <code>feed</code> metres from its centre along x. <code>ground</code>: <code>None</code> for the infinite ground plane of the <a href="{{docs}}api/propagon.fullwave.mom/#Model"><code>Model</code></a>, or the <code>(x, y)</code> size of a finite one, which is then part of the body. Returns <code>(body, port)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="refine" class="api-h"><span class="k">def</span>refine</h2>
+<div class="api-sig"><b>refine</b>(body, h: float) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L367">source</a></p>
+<p>The same surface with every edge split until none is longer than <code>h</code>; neighbours stay connected. <code>body</code>: a <a href="{{docs}}api/propagon.fullwave.mom/#Body"><code>Body</code></a>, a <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a> or <code>(vertices, faces)</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (baab1fc) by <code>tools/build_api.py</code>.</p>

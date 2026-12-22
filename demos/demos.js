@@ -818,6 +818,22 @@ runner('im-run', async () => {
     points: { x: [-42], y: [-42], name: 'transmitter (10 m)' }, nullLabel: 'inside a building or no ray', height: 400 });
 });
 
+runner('fw-run', async () => {
+  const near = $('fw-n').value, r = await pgCall('full_wave', { antenna: $('fw-a').value, neighbour: near, gap_cm: num('fw-g') });
+  const b = await pgCall('object_shadow', { size: Number($('fw-w').value) });
+  const ohm = z => z[0].toFixed(0) + (z[1] < 0 ? ' − j' : ' + j') + Math.abs(z[1]).toFixed(0) + ' Ω', what = near === 'head' ? 'next to the head' : 'next to the plate';
+  const mid = Math.floor(r.f_mhz.length / 2), top = r.g || r.g0;
+  kpi('fw-kpi', [[ohm(r.z0), 'impedance, alone'], ...(r.g ? [[ohm(r.z), 'impedance, ' + what]] : []), [r.eff.toFixed(0) + ' %', 'of the power is radiated'],
+    [Math.max(...top).toFixed(1) + ' dBi', 'largest gain in the plane'], [r.s11[r.s11.length - 1][mid].toFixed(1) + ' dB', 'reflected at 900 MHz'],
+    [b.deepest + ' dB', 'deepest shadow of the ' + b.width_cm + ' cm box'], [r.unknowns + ' and ' + b.unknowns, 'unknowns'], [r.ms + ' and ' + b.ms + ' ms', 'solver time'], ['v' + r.version, 'Propagon']]);
+  const pair = (a, c, x) => c ? [{ name: 'Alone', x, y: a, dash: true, color: '#fbb315' }, { name: what[0].toUpperCase() + what.slice(1), x, y: c, color: '#338ced' }] : [{ name: 'Alone', x, y: a, color: '#fbb315' }];
+  lineChart($('fw-c1'), { xLabel: 'Frequency (MHz)', yLabel: 'Reflected power, S11 (dB)', unit: 'dB', directLabels: false, series: pair(r.s11[0], r.s11[1], r.f_mhz) });
+  lineChart($('fw-c2'), { xLabel: near === 'none' ? 'Azimuth (degrees)' : 'Azimuth (degrees, 0 = towards the ' + near + ')', yLabel: 'Gain (dBi)', unit: 'dBi', xRange: [-180, 180], yRange: [Math.max(-25, Math.min(...r.g0, ...top) - 2), Math.max(...r.g0, ...top) + 2], directLabels: false, series: pair(r.g0, r.g, r.az) });
+  heatmap($('fw-c3'), { z: r.e, x: r.x, y: r.y, xLabel: 'x (cm)', yLabel: 'y (cm)', unit: 'dBV/m', hi: r.e_hi, floor: 35, height: 400, polys: r.outline ? [r.outline] : [], polyColor: '#ffffff', polyWidth: 2, nullLabel: 'inside the ball' });
+  lineChart($('fw-c4'), { xLabel: 'Position of the receiver (m)', yLabel: 'Change against no box (dB)', unit: 'dB', directLabels: false, xRange: [-0.8, 0.8], series: [
+    { name: 'Ray tracer with the solved box', x: b.y, y: b.full.map(v => v ?? NaN), color: '#338ced' }, { name: 'Ray tracer alone, edge diffraction', x: b.y, y: b.rays.map(v => v ?? NaN), dash: true, color: '#e76624' }] });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],
