@@ -70,7 +70,7 @@ class _O2I36873:
         """d_2D-in ~ U(0, 25 m) (Sec. 7.2.3, notes 3 and 5)."""
         return float(rng.uniform(0.0, dmax))
 
-    def o2i_loss_db(self, fc, d2d_in, rng, rx=None):
+    def o2i_loss_db(self, fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0):
         """PL_tw + PL_in = 20 + 0.5 d_2D-in dB (Sec. 7.2.3)."""
         return 20.0 + 0.5 * float(d2d_in)
 

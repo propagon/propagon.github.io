@@ -10,7 +10,8 @@ from .simulation import Channel, ExtrapolationWarning, Simulation  # noqa: F401
 from .ris import RIS  # noqa: F401
 from .xlmimo import StochasticSNS, Visibility, grip_attenuation_db, rayleigh_distance  # noqa: F401
 from .absorption import gaseous_loss_db, specific_attenuation, zenith_attenuation_db  # noqa: F401
-from . import absorption, ntn  # noqa: F401
+from . import absorption, lms, ntn  # noqa: F401
+from .lms import LandMobileSatellite  # noqa: F401  (2.16)
 from .scenarios.tr38811 import NTN  # noqa: F401
 from . import isac  # noqa: F401
 from .isac import ISACChannel, ISACSimulation, SensingNode, SensingTarget, Wall  # noqa: F401
@@ -69,4 +70,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "2.14.0"
+__version__ = "2.16.0"
