@@ -1,0 +1,120 @@
+<p class="lead-s">Model hub: every trained model in Propagon, with a model card.</p>
+<p>Lists the models, prints one card, loads a model, reruns its check to confirm the card's value on this machine, and packs your own model with its card.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 s on a 4-core CPU without a GPU, with Propagon 2.24.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v3.0 added</h2>
+<ul><li>New <code>propagon.ai.hub</code>: every trained model in Propagon (two generative channel models, the neural radio map, three CSI compressors, the CSI predictor and three neural receivers) with a model card: training data, valid range, accuracy on unseen data next to the classical method or the 3GPP companies, limits, size and SHA-256. <code>models</code>, <code>card</code>, <code>load</code> (checks the hash), <code>table</code>, <code>ModelCard.markdown</code>.</li><li><code>verify(id)</code> reruns a short check with fixed seeds and compares it with the card, so anyone can confirm a card's value; all ten take about 20 s.</li><li>Your own models: <code>save_model</code> packs a model with its card, <code>load_file</code> refuses a changed file, <code>register</code> adds a folder to the hub, <code>fetch</code> downloads from an index (by default https://propagon.github.io/models/index.json) and checks the SHA-256.</li><li><code>tools/build_model_cards.py</code> writes <code>propagon/data/model_cards.json</code>. Example 49.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import tempfile
+import warnings
+from pathlib import Path
+
+from propagon.ai import hub
+
+warnings.simplefilter("ignore")</code></pre>
+<h2 id="step-2">2. Every trained model, with its headline result</h2>
+<pre><code class="language-python">print(hub.table())</code></pre>
+<pre class="out">| Model | Task | Headline result | Size | Since |
+|---|---|---|---|---|
+| `channel-statistics-diffusion` | channel | Median KS distance to the generator: 0.0395 | 201 kB | 2.3.0 |
+| `channel-link-diffusion` | channel | Median KS distance to the generator, all outputs: 0.0414 | 203 kB | 2.3.0 |
+| `neural-radio-map` | radio map | LOS RMSE against the ray tracer: 1.14 dB | 355 kB | 2.18.0 |
+| `csi-compressor-80` | CSI | Mean SGCS (layer 1): 0.777 | 1750 kB | 2.24.0 |
+| `csi-compressor-130` | CSI | Mean SGCS (layer 1): 0.84 | 1750 kB | 2.24.0 |
+| `csi-compressor-234` | CSI | Mean SGCS (layer 1): 0.882 | 1750 kB | 2.24.0 |
+| `csi-predictor` | CSI | Gain at 30 km/h over the last report: 0.17 SGCS | 1750 kB | 2.24.0 |
+| `neural-receiver-qpsk` | receiver | BMD rate, 1 DM-RS, 120 km/h, 8 dB: 0.897 | 443 kB | Link 2.3.0 |
+| `neural-receiver-16qam` | receiver | BMD rate, 1 DM-RS, 120 km/h, 15 dB: 0.831 | 444 kB | Link 2.3.0 |
+| `neural-receiver-64qam` | receiver | BMD rate, 1 DM-RS, 120 km/h, 20 dB: 0.764 | 447 kB | Link 2.3.0 |</pre>
+<h2 id="step-3">3. One model card</h2>
+<p>Training data, valid range, accuracy and limits.</p>
+<pre><code class="language-python">card = hub.card("neural-radio-map")
+print(card.markdown())</code></pre>
+<pre class="out"># Neural radio map (`neural-radio-map`)
+
+Predicts a 4 m coverage and path-loss map of a 256 x 256 m area from the building map and the transmitter position, about 50 times faster than the ray tracer it learned from.
+
+- **Task:** radio map
+- **Since:** Propagon 2.18.0
+- **Load:** `propagon.ai.hub.load("neural-radio-map")` (propagon.ai.neural_radio_map())
+- **Weights:** `data/neural_radiomap.json`, 355 kB, 131,874 parameters
+- **SHA-256:** `8441b37ad86221b8aacb0c642ca3c64c6c1c672da398ac182a3901541892be5c`
+- **Licence:** Same licence as Propagon
+- **Inputs:** Scene with buildings, transmitter position (x, y, z)
+- **Outputs:** gain (dB) per 4 m cell and a no-path flag
+
+## Training data
+
+- **Data:** 1240 generated cities traced by RayTracer(max_depth=2, diffraction=True)
+- **Carrier (GHz):** 3.5
+- **Receiver height (m):** 1.5
+- **Epochs:** 60
+- **Model:** dilated residual CNN, 32 channels
+
+## Valid range
+
+- **Area:** 256 x 256 m, 4 m cells
+- **Carrier:** 3.5 GHz
+- **Receiver height:** 1.5 m
+- **Buildings:** flat-roofed blocks
+
+## Accuracy
+
+| Metric | Value | Reference | Test data |
+|---|---|---|---|
+| LOS RMSE against the ray tracer | 1.14 dB |  | 10 unseen generated cities |
+| NLOS RMSE | 10.6 dB |  | same cities |
+| NLOS median absolute error | 4.25 dB |  | same cities |
+| Cells with no path flagged | 0.685  |  | same cities |
+| Time per 256 x 256 m map | 0.07 s | 3.98 ray tracer | 4-core CPU |
+
+## Limits
+
+- NLOS error is large, partly because traced maps jump sharply from cell to cell.
+- Trained at 3.5 GHz only, with reflections and diffraction up to two interactions.
+- On a regular Manhattan grid the RMSE is 6.9 dB.
+
+## Intended uses
+
+- Fast first look at coverage before tracing
+- Site-planning loops that need many maps
+
+## Reproducible check
+
+LOS RMSE against the ray tracer on one unseen city (dB): 0.839 (tolerance 0.05). Run `hub.verify("neural-radio-map")`.</pre>
+<h2 id="step-4">4. Load a model (its weight file must match the SHA-256 on the card)</h2>
+<pre><code class="language-python">rx = hub.load("neural-receiver-16qam")
+print("loaded", type(rx).__name__, "for", rx.scheme)</code></pre>
+<pre class="out">loaded NeuralReceiver for 16qam</pre>
+<h2 id="step-5">5. Rerun the card's check</h2>
+<p>The same value on any machine.</p>
+<pre><code class="language-python">for mid in ("neural-receiver-16qam", "csi-compressor-80", "channel-link-diffusion"):
+    r = hub.verify(mid)
+    print(f"  {mid:24s} hash {'ok' if r['hash_ok'] else 'BAD'}  check {r['value']:.4f} "
+          f"(card {r['expected']:.4f})  {'ok' if r['ok'] else 'DIFFERENT'}  {r['seconds']:.1f} s")</code></pre>
+<pre class="out">  neural-receiver-16qam    hash ok  check 0.8279 (card 0.8279)  ok  0.2 s
+  csi-compressor-80        hash ok  check 0.7692 (card 0.7692)  ok  1.5 s
+  channel-link-diffusion   hash ok  check 0.1015 (card 0.1015)  ok  0.2 s</pre>
+<h2 id="step-6">6. Pack your own model with its card, then add the folder to the hub</h2>
+<pre><code class="language-python">pred = hub.load("csi-predictor")
+mine = hub.ModelCard.from_dict(dict(hub.card("csi-predictor").to_dict(), id="my-csi-predictor",
+                                    name="My CSI predictor", summary="A copy, to show the file format."))
+folder = Path(tempfile.mkdtemp())
+hub.save_model(folder / "my-csi-predictor.json", mine, pred.to_dict())
+print("registered:", hub.register(folder))
+print("now", len(hub.models()), "models in the hub")</code></pre>
+<pre class="out">registered: ['my-csi-predictor']
+now 11 models in the hub</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}model-hub/">Model hub</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#modelhub">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/49_model_hub.py"><code>examples/49_model_hub.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v3-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.ai.hub/#table"><code>hub.table</code></a> <a href="{{docs}}api/propagon.ai.hub/"><code>hub</code></a> <a href="{{docs}}api/propagon.ai.hub/#card"><code>hub.card</code></a> <a href="{{docs}}api/propagon.ai.hub/#load"><code>hub.load</code></a> <a href="{{docs}}api/propagon.ai.hub/#verify"><code>hub.verify</code></a> <a href="{{docs}}api/propagon.ai.hub/#ModelCard.from_dict"><code>hub.ModelCard.from_dict</code></a> <a href="{{docs}}api/propagon.ai.hub/#ModelCard"><code>hub.ModelCard</code></a> <a href="{{docs}}api/propagon.ai.hub/#save_model"><code>hub.save_model</code></a> <a href="{{docs}}api/propagon.ai.hub/#register"><code>hub.register</code></a> <a href="{{docs}}api/propagon.ai.hub/#models"><code>hub.models</code></a></p>

@@ -393,6 +393,37 @@ runner('cs-run', async () => {
   }
 });
 
+const mhEsc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mhNum = v => typeof v === 'number' ? (Math.abs(v) >= 1e4 ? v.toLocaleString('en-US') : Number(v.toPrecision(3)).toString()) : mhEsc(v);
+const mhList = (title, o) => { const k = Object.keys(o || {}); return k.length ? `<p class="mh-h">${title}</p><ul>` + k.map(x => `<li><b>${mhEsc(x)}:</b> ${Array.isArray(o[x]) ? o[x].map(mhNum).join(', ') : mhNum(o[x])}</li>`).join('') + '</ul>' : ''; };
+async function mhWeights(id) {           // receiver weights are fetched on first use, as on the Link page
+  const m = /^neural-receiver-(.*)$/.exec(id);
+  if (!m) return;
+  const py = await window.propagonRuntime(), f = `propagon/link/data/neural_rx_${m[1]}.json`, path = '/home/pyodide/' + f;
+  if (py.FS.analyzePath(path).exists) return;
+  const res = await fetch(new URL('../py/' + f, location.href));
+  if (!res.ok) throw new Error('could not load the receiver weights');
+  py.FS.writeFile(path, await res.text());
+}
+runner('mh-run', async () => {
+  const id = $('mh-id').value;
+  await mhWeights(id);
+  const r = await pgCall('model_hub', { model_id: id });
+  const c = r.card;
+  kpi('mh-kpi', [[r.value.toFixed(4), 'check, rerun here'], [r.expected.toFixed(4), 'value on the card'], [r.ok ? 'match' : 'different', 'result'], [r.hash_ok ? 'ok' : 'changed', 'SHA-256 of the weights'],
+    [c.parameters.toLocaleString('en-US'), 'weights'], [(c.size_bytes / 1e3).toFixed(0) + ' kB', 'file'], [(r.ms_check / 1000).toFixed(1) + ' s', 'check time'], ['v' + r.version, 'Propagon']]);
+  const ms = c.metrics.filter(m => typeof m.value === 'number');
+  const ser = [{ name: 'model', x: ms.map((_, i) => i + 1), y: ms.map(m => m.value), scatter: true, color: '#e76624' }];
+  const ref = ms.map((m, i) => [i + 1, m.reference]).filter(p => typeof p[1] === 'number');
+  if (ref.length) ser.push({ name: 'reference', x: ref.map(p => p[0]), y: ref.map(p => p[1]), scatter: true, color: '#9aa3ae' });
+  $('mh-t1').textContent = 'Accuracy on unseen data: ' + ms.map((m, i) => (i + 1) + ' = ' + m.name + (m.unit ? ' (' + m.unit + ')' : '') + (m.reference_name ? ', reference: ' + m.reference_name : '')).join('; ');
+  lineChart($('mh-c1'), { xLabel: 'Metric (see the title)', yLabel: 'Value', series: ser });
+  $('mh-card').innerHTML = `<p><b>${mhEsc(c.name)}</b> <code>${mhEsc(c.id)}</code>, since ${mhEsc(c.introduced)}</p><p>${mhEsc(c.summary)}</p>`
+    + mhList('Training data', c.training) + mhList('Valid range', c.valid)
+    + '<p class="mh-h">Limits</p><ul>' + c.limits.map(x => `<li>${mhEsc(x)}</li>`).join('') + '</ul>'
+    + `<p class="mh-h">Check</p><p>${mhEsc(c.check.what)}. Load it with <code>hub.load("${mhEsc(c.id)}")</code>.</p><p class="mh-sha">SHA-256 ${mhEsc(c.sha256)}</p>`;
+});
+
 runner('gp-run', async () => {
   const r = await pgCall('gpu', { bandwidth_mhz: num('gp-bw'), n_sc: num('gp-n'), rows: num('gp-r'), cols: num('gp-c'), precision: $('gp-p').value, seed: num('gp-seed') });
   kpi('gp-kpi', [[r.shape.join(' x '), 'H (time, freq, rx, tx)'], [r.t_einsum + ' ms', 'plain einsum formula'], [r.t_sel + ' ms', 'Propagon engine, ' + r.precision], [r.speedup + 'x', 'speed-up on this CPU'], [r.sel_err, 'max rel. error, ' + r.precision], ['v' + r.version, 'Propagon']]);
@@ -810,3 +841,6 @@ runner('bn-run', async () => {
   lineChart($('bn-c1'), { xLabel: r.xlabel, yLabel: 'Share of samples', yRange: [0, 1.02], xRange: [Math.min(...all), hi], directLabels: false,
     series: r.curves.map((c, i) => ({ name: c.name, x: c.x.slice(1).filter(v => v <= hi), y: r.y.slice(1), color: C[(i + 4 - r.curves.length) % 4] })) });
 });
+
+{ const m = new URLSearchParams(location.search).get('model');     // demos/?model=<id>#modelhub picks the model
+  if (m && $('mh-id') && [...$('mh-id').options].some(o => o.value === m)) $('mh-id').value = m; }

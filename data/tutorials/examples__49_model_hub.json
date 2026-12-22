@@ -1,0 +1,37 @@
+{
+ "cells": [
+  {
+   "out": "",
+   "secs": 0.3,
+   "error": null
+  },
+  {
+   "out": "| Model | Task | Headline result | Size | Since |\n|---|---|---|---|---|\n| `channel-statistics-diffusion` | channel | Median KS distance to the generator: 0.0395 | 201 kB | 2.3.0 |\n| `channel-link-diffusion` | channel | Median KS distance to the generator, all outputs: 0.0414 | 203 kB | 2.3.0 |\n| `neural-radio-map` | radio map | LOS RMSE against the ray tracer: 1.14 dB | 355 kB | 2.18.0 |\n| `csi-compressor-80` | CSI | Mean SGCS (layer 1): 0.777 | 1750 kB | 2.24.0 |\n| `csi-compressor-130` | CSI | Mean SGCS (layer 1): 0.84 | 1750 kB | 2.24.0 |\n| `csi-compressor-234` | CSI | Mean SGCS (layer 1): 0.882 | 1750 kB | 2.24.0 |\n| `csi-predictor` | CSI | Gain at 30 km/h over the last report: 0.17 SGCS | 1750 kB | 2.24.0 |\n| `neural-receiver-qpsk` | receiver | BMD rate, 1 DM-RS, 120 km/h, 8 dB: 0.897 | 443 kB | Link 2.3.0 |\n| `neural-receiver-16qam` | receiver | BMD rate, 1 DM-RS, 120 km/h, 15 dB: 0.831 | 444 kB | Link 2.3.0 |\n| `neural-receiver-64qam` | receiver | BMD rate, 1 DM-RS, 120 km/h, 20 dB: 0.764 | 447 kB | Link 2.3.0 |\n\n",
+   "secs": 0.0,
+   "error": null
+  },
+  {
+   "out": "# Neural radio map (`neural-radio-map`)\n\nPredicts a 4 m coverage and path-loss map of a 256 x 256 m area from the building map and the transmitter position, about 50 times faster than the ray tracer it learned from.\n\n- **Task:** radio map\n- **Since:** Propagon 2.18.0\n- **Load:** `propagon.ai.hub.load(\"neural-radio-map\")` (propagon.ai.neural_radio_map())\n- **Weights:** `data/neural_radiomap.json`, 355 kB, 131,874 parameters\n- **SHA-256:** `8441b37ad86221b8aacb0c642ca3c64c6c1c672da398ac182a3901541892be5c`\n- **Licence:** Same licence as Propagon\n- **Inputs:** Scene with buildings, transmitter position (x, y, z)\n- **Outputs:** gain (dB) per 4 m cell and a no-path flag\n\n## Training data\n\n- **Data:** 1240 generated cities traced by RayTracer(max_depth=2, diffraction=True)\n- **Carrier (GHz):** 3.5\n- **Receiver height (m):** 1.5\n- **Epochs:** 60\n- **Model:** dilated residual CNN, 32 channels\n\n## Valid range\n\n- **Area:** 256 x 256 m, 4 m cells\n- **Carrier:** 3.5 GHz\n- **Receiver height:** 1.5 m\n- **Buildings:** flat-roofed blocks\n\n## Accuracy\n\n| Metric | Value | Reference | Test data |\n|---|---|---|---|\n| LOS RMSE against the ray tracer | 1.14 dB |  | 10 unseen generated cities |\n| NLOS RMSE | 10.6 dB |  | same cities |\n| NLOS median absolute error | 4.25 dB |  | same cities |\n| Cells with no path flagged | 0.685  |  | same cities |\n| Time per 256 x 256 m map | 0.07 s | 3.98 ray tracer | 4-core CPU |\n\n## Limits\n\n- NLOS error is large, partly because traced maps jump sharply from cell to cell.\n- Trained at 3.5 GHz only, with reflections and diffraction up to two interactions.\n- On a regular Manhattan grid the RMSE is 6.9 dB.\n\n## Intended uses\n\n- Fast first look at coverage before tracing\n- Site-planning loops that need many maps\n\n## Reproducible check\n\nLOS RMSE against the ray tracer on one unseen city (dB): 0.839 (tolerance 0.05). Run `hub.verify(\"neural-radio-map\")`.\n\n",
+   "secs": 0.0,
+   "error": null
+  },
+  {
+   "out": "loaded NeuralReceiver for 16qam\n",
+   "secs": 0.1,
+   "error": null
+  },
+  {
+   "out": "  neural-receiver-16qam    hash ok  check 0.8279 (card 0.8279)  ok  0.2 s\n  csi-compressor-80        hash ok  check 0.7692 (card 0.7692)  ok  1.5 s\n  channel-link-diffusion   hash ok  check 0.1015 (card 0.1015)  ok  0.2 s\n",
+   "secs": 1.8,
+   "error": null
+  },
+  {
+   "out": "registered: ['my-csi-predictor']\nnow 11 models in the hub\n",
+   "secs": 0.0,
+   "error": null
+  }
+ ],
+ "propagon": "2.24.0",
+ "hash": "16c20c450888a691",
+ "script": "examples/49_model_hub.py"
+}

@@ -1,0 +1,850 @@
+{
+ "format": "propagon-model-cards",
+ "version": 1,
+ "propagon": "3.0.0",
+ "created_by": "tools/build_model_cards.py",
+ "models": [
+  {
+   "id": "channel-statistics-diffusion",
+   "name": "Channel statistics diffusion model",
+   "task": "channel",
+   "summary": "Samples the network statistics of a 3GPP calibration drop (coupling loss, geometry, delay and angle spreads) for a scenario and carrier, as the TR 38.901 generator would produce them.",
+   "file": "data/genchan_statistics.json",
+   "introduced": "2.3.0",
+   "loader": "propagon.ai.statistics_model()",
+   "inputs": "scenario (UMa, UMi, InH), carrier frequency (GHz), number of users",
+   "outputs": "coupling loss (dB), geometry (dB), DS (ns), ASD, ASA, ZSD, ZSA (deg) per user",
+   "training": {
+    "Data": "TR 38.901 Rel-18 calibration drops from Propagon's generator",
+    "Scenarios": [
+     "UMa",
+     "UMi",
+     "InH"
+    ],
+    "Carriers (GHz)": [
+     2.0,
+     3.5,
+     4.5,
+     8.0,
+     12.0,
+     18.0,
+     24.0,
+     40.0,
+     50.0,
+     60.0,
+     80.0,
+     100.0
+    ],
+    "Users per drop": 2000,
+    "Model": "conditional DDPM, NumPy"
+   },
+   "valid": {
+    "Scenarios": "UMa, UMi, InH-Office-Open",
+    "Carrier": "2 to 100 GHz"
+   },
+   "metrics": [
+    {
+     "name": "Median KS distance to the generator",
+     "value": 0.03949999999999998,
+     "unit": "",
+     "data": "UMa, UMi, InH at 6, 30, 70 GHz (carriers not trained on), 2000 users each"
+    },
+    {
+     "name": "Coupling loss, median distance to the 3GPP curves",
+     "value": 1.1738159729603268,
+     "unit": "dB",
+     "reference": 0.6943634146881124,
+     "reference_name": "generator",
+     "data": "5th-95th percentiles, same drops"
+    },
+    {
+     "name": "DS, median distance to the 3GPP curves",
+     "value": 33.17210110466144,
+     "unit": "ns",
+     "reference": 34.11585994771505,
+     "reference_name": "generator",
+     "data": "same drops"
+    }
+   ],
+   "limits": [
+    "Reproduces Propagon's TR 38.901 generator, not measurements.",
+    "At carriers it was not trained on, its percentiles are at most 1.2 dB, 1.7 ns or 2.9 deg further from the 3GPP calibration curves than the generator's own.",
+    "Diffusion tails give rare outliers: use percentiles (1st to 99th) rather than extremes.",
+    "Sampling 1,000 users in the browser is slower than running the generator."
+   ],
+   "uses": [
+    "Fast statistics for system-level studies",
+    "Example of training a generative channel model"
+   ],
+   "parameters": 37733,
+   "size_bytes": 200983,
+   "sha256": "2b393605bdda6735e122f2378718cc6f240dcaa03660ce0fd17666fb49091d68",
+   "check": {
+    "what": "median KS distance to a fresh generator drop, UMa 30 GHz, 400 users",
+    "value": 0.08500000000000002,
+    "tolerance": 0.02
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/generative-models/",
+   "source": "builtin"
+  },
+  {
+   "id": "channel-link-diffusion",
+   "name": "Link statistics diffusion model",
+   "task": "channel",
+   "summary": "Samples path loss with shadowing and the five spreads of one link, given scenario, carrier, distance, UT height and LOS, NLOS or O2I state.",
+   "file": "data/genchan_link.json",
+   "introduced": "2.3.0",
+   "loader": "propagon.ai.link_model()",
+   "inputs": "scenario, carrier (GHz), 2D distance (m), UT height (m), state",
+   "outputs": "loss (dB), DS (ns), ASD, ASA, ZSD, ZSA (deg)",
+   "training": {
+    "Data": "TR 38.901 Rel-18 path loss and correlated LSPs (Sec. 7.5 steps 1-4)",
+    "Scenarios": [
+     "UMa",
+     "UMi",
+     "InH"
+    ],
+    "States": [
+     "LOS",
+     "NLOS",
+     "O2I"
+    ],
+    "Carriers (GHz)": [
+     2.0,
+     3.5,
+     4.5,
+     8.0,
+     12.0,
+     18.0,
+     24.0,
+     40.0,
+     50.0,
+     60.0,
+     80.0,
+     100.0
+    ],
+    "Model": "conditional DDPM, NumPy"
+   },
+   "valid": {
+    "Distance": "10 m to 1 km (UMa), 500 m (UMi), 100 m (InH)",
+    "Carrier": "2 to 100 GHz"
+   },
+   "metrics": [
+    {
+     "name": "Median KS distance to the generator, all outputs",
+     "value": 0.04137038470811563,
+     "unit": "",
+     "data": "UMa, UMi, InH at 6, 30, 70 GHz, LOS / NLOS / O2I, 3000 links each"
+    },
+    {
+     "name": "Median KS distance, loss_db",
+     "value": 0.03407759052920342,
+     "unit": "",
+     "data": "same links"
+    },
+    {
+     "name": "Median KS distance, ds",
+     "value": 0.035398230088495575,
+     "unit": "",
+     "data": "same links"
+    },
+    {
+     "name": "Median KS distance, asd",
+     "value": 0.04673922415857901,
+     "unit": "",
+     "data": "same links"
+    },
+    {
+     "name": "Median KS distance, asa",
+     "value": 0.05593129323566884,
+     "unit": "",
+     "data": "same links"
+    },
+    {
+     "name": "Median KS distance, zsd",
+     "value": 0.04221635883905012,
+     "unit": "",
+     "data": "same links"
+    },
+    {
+     "name": "Median KS distance, zsa",
+     "value": 0.038189533239038204,
+     "unit": "",
+     "data": "same links"
+    }
+   ],
+   "limits": [
+    "Learns the generator's statistics, including its model limits.",
+    "Links are independent: no spatial consistency between nearby users."
+   ],
+   "uses": [
+    "Drop-in statistics for link budgets and quick system studies"
+   ],
+   "parameters": 38124,
+   "size_bytes": 203183,
+   "sha256": "aca849bb781a4d95c637301a396e689236279e3154656b9c8aefcf39c8e1af7f",
+   "check": {
+    "what": "median KS distance to generator links, UMa 30 GHz, 400 links",
+    "value": 0.10148514851485146,
+    "tolerance": 0.02
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/generative-models/",
+   "source": "builtin"
+  },
+  {
+   "id": "neural-radio-map",
+   "name": "Neural radio map",
+   "task": "radio map",
+   "summary": "Predicts a 4 m coverage and path-loss map of a 256 x 256 m area from the building map and the transmitter position, about 50 times faster than the ray tracer it learned from.",
+   "file": "data/neural_radiomap.json",
+   "introduced": "2.18.0",
+   "loader": "propagon.ai.neural_radio_map()",
+   "inputs": "Scene with buildings, transmitter position (x, y, z)",
+   "outputs": "gain (dB) per 4 m cell and a no-path flag",
+   "training": {
+    "Data": "1240 generated cities traced by RayTracer(max_depth=2, diffraction=True)",
+    "Carrier (GHz)": 3.5,
+    "Receiver height (m)": 1.5,
+    "Epochs": 60,
+    "Model": "dilated residual CNN, 32 channels"
+   },
+   "valid": {
+    "Area": "256 x 256 m, 4 m cells",
+    "Carrier": "3.5 GHz",
+    "Receiver height": "1.5 m",
+    "Buildings": "flat-roofed blocks"
+   },
+   "metrics": [
+    {
+     "name": "LOS RMSE against the ray tracer",
+     "value": 1.143,
+     "unit": "dB",
+     "data": "10 unseen generated cities"
+    },
+    {
+     "name": "NLOS RMSE",
+     "value": 10.583,
+     "unit": "dB",
+     "data": "same cities"
+    },
+    {
+     "name": "NLOS median absolute error",
+     "value": 4.255,
+     "unit": "dB",
+     "data": "same cities"
+    },
+    {
+     "name": "Cells with no path flagged",
+     "value": 0.685,
+     "unit": "",
+     "data": "same cities"
+    },
+    {
+     "name": "Time per 256 x 256 m map",
+     "value": 0.07,
+     "unit": "s",
+     "reference": 3.975,
+     "reference_name": "ray tracer",
+     "data": "4-core CPU"
+    }
+   ],
+   "limits": [
+    "NLOS error is large, partly because traced maps jump sharply from cell to cell.",
+    "Trained at 3.5 GHz only, with reflections and diffraction up to two interactions.",
+    "On a regular Manhattan grid the RMSE is 6.9 dB.",
+    "On the real cities of the radio-map benchmark it is 13.8 dB RMS (4th of 5); the same network trained on those cities reaches 10.4 dB. Retrain it on real maps for real sites."
+   ],
+   "uses": [
+    "Fast first look at coverage before tracing",
+    "Site-planning loops that need many maps"
+   ],
+   "parameters": 131874,
+   "size_bytes": 354871,
+   "sha256": "8441b37ad86221b8aacb0c642ca3c64c6c1c672da398ac182a3901541892be5c",
+   "check": {
+    "what": "LOS RMSE against the ray tracer on one unseen city (dB)",
+    "value": 0.839092304564521,
+    "tolerance": 0.05
+   },
+   "benchmarks": [
+    {
+     "task": "radio-map",
+     "method": "network-generated",
+     "split": "test",
+     "metric": "rmse_db",
+     "value": 13.7746,
+     "unit": "dB",
+     "rank": 4,
+     "of": 5,
+     "best": "Neural radio map trained on the benchmark's real cities (PyTorch)",
+     "best_value": 10.3993,
+     "higher_is_better": false
+    },
+    {
+     "task": "radio-map",
+     "method": "network-generated",
+     "split": "shift",
+     "metric": "rmse_db",
+     "value": 8.9314,
+     "unit": "dB",
+     "rank": 2,
+     "of": 5,
+     "best": "Neural radio map trained on the benchmark's real cities (PyTorch)",
+     "best_value": 8.7741,
+     "higher_is_better": false
+    }
+   ],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/neural-radio-maps/",
+   "source": "builtin"
+  },
+  {
+   "id": "csi-compressor-80",
+   "name": "CSI compressor, 80 bits",
+   "task": "CSI",
+   "summary": "Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 80-bit report (TR 38.843 payload range X).",
+   "file": "data/csi_models.json",
+   "introduced": "2.24.0",
+   "loader": "propagon.ai.csi_models()[\"X\"]",
+   "inputs": "layer-1 precoders, 14 subbands x 32 ports (complex)",
+   "outputs": "reconstructed precoders, same shape",
+   "training": {
+    "Data": "csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz",
+    "Users": 56000,
+    "Epochs": 100,
+    "Model": "MLP on the coefficients of 2 beams x 3 delay bases, 256 hidden, 29 latents x 2 bits"
+   },
+   "valid": {
+    "Antenna": "32 ports (8 x 2 x 2 pol)",
+    "Scenario": "UMa 2 GHz, TR 38.843 Table 6.2.1-1",
+    "Subbands": 14
+   },
+   "metrics": [
+    {
+     "name": "Mean SGCS (layer 1)",
+     "value": 0.8118514008908244,
+     "unit": "",
+     "reference": 0.7566319216055399,
+     "reference_name": "eType II at the same payload",
+     "data": "2000 unseen users"
+    },
+    {
+     "name": "Gain over the codebook",
+     "value": 0.05521947928528448,
+     "unit": "SGCS",
+     "reference": 0.062,
+     "reference_name": "TR 38.843 companies' median",
+     "data": "same users"
+    },
+    {
+     "name": "Payload",
+     "value": 80,
+     "unit": "bits",
+     "data": "22 basis bits + 29 latents of 2 bits"
+    }
+   ],
+   "limits": [
+    "Gains are smaller than the TR 38.843 companies' median.",
+    "Trained on one scenario and antenna layout only."
+   ],
+   "uses": [
+    "Baseline for AI CSI feedback studies",
+    "Reference for the AI benchmarks"
+   ],
+   "parameters": 159285,
+   "size_bytes": 1605030,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "check": {
+    "what": "mean SGCS on 150 unseen users",
+    "value": 0.8025630973558856,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/csi-compression-prediction/",
+   "source": "builtin"
+  },
+  {
+   "id": "csi-compressor-129",
+   "name": "CSI compressor, 129 bits",
+   "task": "CSI",
+   "summary": "Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 129-bit report (TR 38.843 payload range Y).",
+   "file": "data/csi_models.json",
+   "introduced": "2.24.0",
+   "loader": "propagon.ai.csi_models()[\"Y\"]",
+   "inputs": "layer-1 precoders, 14 subbands x 32 ports (complex)",
+   "outputs": "reconstructed precoders, same shape",
+   "training": {
+    "Data": "csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz",
+    "Users": 56000,
+    "Epochs": 100,
+    "Model": "MLP on the coefficients of 4 beams x 5 delay bases, 256 hidden, 46 latents x 2 bits"
+   },
+   "valid": {
+    "Antenna": "32 ports (8 x 2 x 2 pol)",
+    "Scenario": "UMa 2 GHz, TR 38.843 Table 6.2.1-1",
+    "Subbands": 14
+   },
+   "metrics": [
+    {
+     "name": "Mean SGCS (layer 1)",
+     "value": 0.8472781838551975,
+     "unit": "",
+     "reference": 0.8314955975011266,
+     "reference_name": "eType II at the same payload",
+     "data": "2000 unseen users"
+    },
+    {
+     "name": "Gain over the codebook",
+     "value": 0.015782586354070927,
+     "unit": "SGCS",
+     "reference": 0.037,
+     "reference_name": "TR 38.843 companies' median",
+     "data": "same users"
+    },
+    {
+     "name": "Payload",
+     "value": 129,
+     "unit": "bits",
+     "data": "37 basis bits + 46 latents of 2 bits"
+    }
+   ],
+   "limits": [
+    "Gains are smaller than the TR 38.843 companies' median.",
+    "Trained on one scenario and antenna layout only."
+   ],
+   "uses": [
+    "Baseline for AI CSI feedback studies",
+    "Reference for the AI benchmarks"
+   ],
+   "parameters": 196734,
+   "size_bytes": 1605030,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "check": {
+    "what": "mean SGCS on 150 unseen users",
+    "value": 0.8388345230462579,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/csi-compression-prediction/",
+   "source": "builtin"
+  },
+  {
+   "id": "csi-compressor-234",
+   "name": "CSI compressor, 234 bits",
+   "task": "CSI",
+   "summary": "Autoencoder that compresses the Rel-16 eType II coefficients of a 32-port channel into a fixed 234-bit report (TR 38.843 payload range Z).",
+   "file": "data/csi_models.json",
+   "introduced": "2.24.0",
+   "loader": "propagon.ai.csi_models()[\"Z\"]",
+   "inputs": "layer-1 precoders, 14 subbands x 32 ports (complex)",
+   "outputs": "reconstructed precoders, same shape",
+   "training": {
+    "Data": "csi_dataset TR 38.843 Table 6.2.1-1, UMa 2 GHz",
+    "Users": 56000,
+    "Epochs": 100,
+    "Model": "MLP on the coefficients of 4 beams x 7 delay bases, 256 hidden, 95 latents x 2 bits"
+   },
+   "valid": {
+    "Antenna": "32 ports (8 x 2 x 2 pol)",
+    "Scenario": "UMa 2 GHz, TR 38.843 Table 6.2.1-1",
+    "Subbands": 14
+   },
+   "metrics": [
+    {
+     "name": "Mean SGCS (layer 1)",
+     "value": 0.8815868570731241,
+     "unit": "",
+     "reference": 0.894794858675849,
+     "reference_name": "eType II at the same payload",
+     "data": "2000 unseen users"
+    },
+    {
+     "name": "Gain over the codebook",
+     "value": -0.01320800160272484,
+     "unit": "SGCS",
+     "reference": 0.04675,
+     "reference_name": "TR 38.843 companies' median",
+     "data": "same users"
+    },
+    {
+     "name": "Payload",
+     "value": 234,
+     "unit": "bits",
+     "data": "44 basis bits + 95 latents of 2 bits"
+    }
+   ],
+   "limits": [
+    "Gains are smaller than the TR 38.843 companies' median.",
+    "Trained on one scenario and antenna layout only.",
+    "Below the codebook at this payload."
+   ],
+   "uses": [
+    "Baseline for AI CSI feedback studies",
+    "Reference for the AI benchmarks"
+   ],
+   "parameters": 238287,
+   "size_bytes": 1605030,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "check": {
+    "what": "mean SGCS on 150 unseen users",
+    "value": 0.8749195246763855,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/csi-compression-prediction/",
+   "source": "builtin"
+  },
+  {
+   "id": "csi-predictor",
+   "name": "CSI predictor",
+   "task": "CSI",
+   "summary": "Predicts the next CSI report (5 ms ahead) from the last four, tap by tap in the beam-delay domain.",
+   "file": "data/csi_models.json",
+   "introduced": "2.24.0",
+   "loader": "propagon.ai.csi_models()[\"predictor\"]",
+   "inputs": "past 4 subband channels (rx x 32 ports x 14 subbands)",
+   "outputs": "next subband channel",
+   "training": {
+    "Data": "csi_dataset(purpose='prediction'), UMa 2 GHz",
+    "Speeds (km/h)": [
+     10.0,
+     30.0,
+     60.0
+    ],
+    "Windows": 9600,
+    "Model": "per-tap MLP, 64 hidden"
+   },
+   "valid": {
+    "Speed": "10 to 60 km/h",
+    "Report period": "5 ms"
+   },
+   "metrics": [
+    {
+     "name": "Gain at 30 km/h over the last report",
+     "value": 0.17047457181309478,
+     "unit": "SGCS",
+     "reference": 0.172,
+     "reference_name": "TR 38.843 companies' median",
+     "data": "unseen users, 5 ms period"
+    },
+    {
+     "name": "SGCS at 10 km/h",
+     "value": 0.9968003362449622,
+     "unit": "",
+     "reference": 0.9323992649459095,
+     "reference_name": "last report",
+     "data": "unseen users, 5 ms period"
+    },
+    {
+     "name": "SGCS at 30 km/h",
+     "value": 0.927055255692354,
+     "unit": "",
+     "reference": 0.7565806838792593,
+     "reference_name": "last report",
+     "data": "unseen users, 5 ms period"
+    },
+    {
+     "name": "SGCS at 60 km/h",
+     "value": 0.8296755407050198,
+     "unit": "",
+     "reference": 0.761530933111395,
+     "reference_name": "last report",
+     "data": "unseen users, 5 ms period"
+    }
+   ],
+   "limits": [
+    "At 10 km/h a Wiener filter is as good or better.",
+    "One step ahead only."
+   ],
+   "uses": [
+    "Ageing compensation for CSI feedback studies"
+   ],
+   "parameters": 4802,
+   "size_bytes": 1605030,
+   "sha256": "6be15834fa8c0ef51783a26f4cca091630df5a5f59c50722dcdb1aec8c126b6d",
+   "check": {
+    "what": "SGCS of the next report at 30 km/h, 40 unseen users",
+    "value": 0.9051081202100134,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/csi-compression-prediction/",
+   "source": "builtin"
+  },
+  {
+   "id": "neural-receiver-qpsk",
+   "name": "Neural receiver, QPSK",
+   "task": "receiver",
+   "summary": "Convolutional receiver for QPSK PDSCH that replaces channel estimation, equalisation and demapping, and keeps working on fast channels with a single DM-RS symbol.",
+   "file": "link/data/neural_rx_qpsk.json",
+   "introduced": "Link 2.3.0",
+   "loader": "propagon.link.neural.load_receiver(\"qpsk\")",
+   "inputs": "received resource grid on 2 antennas, LMMSE estimate, DM-RS",
+   "outputs": "bit LLRs",
+   "training": {
+    "Data": "TDL-B and TDL-C slots",
+    "Delay spread (ns)": [
+     30.0,
+     300.0
+    ],
+    "Speed (km/h)": [
+     0.0,
+     500.0
+    ],
+    "SNR (dB)": [
+     -4.0,
+     16.0
+    ],
+    "Steps": 4000,
+    "PRBs": 6,
+    "SCS (kHz)": 30
+   },
+   "valid": {
+    "Layers": 1,
+    "Receive antennas": 2,
+    "Carrier": "around 4 GHz",
+    "Bandwidth": "any number of PRBs at 30 kHz"
+   },
+   "metrics": [
+    {
+     "name": "BMD rate, 1 DM-RS, 120 km/h, 8 dB",
+     "value": 0.897,
+     "unit": "",
+     "reference": 0.827,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 120 km/h, 0 dB",
+     "value": 0.5313,
+     "unit": "",
+     "reference": 0.4655,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 30 km/h, 8 dB",
+     "value": 0.9763,
+     "unit": "",
+     "reference": 0.9769,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 30 km/h, 0 dB",
+     "value": 0.6578,
+     "unit": "",
+     "reference": 0.6667,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    }
+   ],
+   "limits": [
+    "One layer only, no PT-RS tracking.",
+    "On slow channels with two DM-RS symbols it is no better than LMMSE."
+   ],
+   "uses": [
+    "High-speed links with sparse pilots",
+    "Starting point for training your own receiver"
+   ],
+   "parameters": 163492,
+   "size_bytes": 443380,
+   "sha256": "abd55d62fc08f17fe6644a599d84f3fc1d0ebf6b31bfd1700575b564692792f3",
+   "check": {
+    "what": "BMD rate on 8 TDL-A slots, 120 km/h, 12 dB",
+    "value": 0.9555891881634896,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/link-neural/",
+   "source": "builtin"
+  },
+  {
+   "id": "neural-receiver-16qam",
+   "name": "Neural receiver, 16QAM",
+   "task": "receiver",
+   "summary": "Convolutional receiver for 16QAM PDSCH that replaces channel estimation, equalisation and demapping, and keeps working on fast channels with a single DM-RS symbol.",
+   "file": "link/data/neural_rx_16qam.json",
+   "introduced": "Link 2.3.0",
+   "loader": "propagon.link.neural.load_receiver(\"16qam\")",
+   "inputs": "received resource grid on 2 antennas, LMMSE estimate, DM-RS",
+   "outputs": "bit LLRs",
+   "training": {
+    "Data": "TDL-B and TDL-C slots",
+    "Delay spread (ns)": [
+     30.0,
+     300.0
+    ],
+    "Speed (km/h)": [
+     0.0,
+     500.0
+    ],
+    "SNR (dB)": [
+     -2.0,
+     22.0
+    ],
+    "Steps": 4000,
+    "PRBs": 6,
+    "SCS (kHz)": 30
+   },
+   "valid": {
+    "Layers": 1,
+    "Receive antennas": 2,
+    "Carrier": "around 4 GHz",
+    "Bandwidth": "any number of PRBs at 30 kHz"
+   },
+   "metrics": [
+    {
+     "name": "BMD rate, 1 DM-RS, 120 km/h, 15 dB",
+     "value": 0.8305,
+     "unit": "",
+     "reference": 0.5436,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 120 km/h, 5 dB",
+     "value": 0.5302,
+     "unit": "",
+     "reference": 0.4589,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 30 km/h, 15 dB",
+     "value": 0.9844,
+     "unit": "",
+     "reference": 0.9703,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 30 km/h, 5 dB",
+     "value": 0.6159,
+     "unit": "",
+     "reference": 0.6185,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    }
+   ],
+   "limits": [
+    "One layer only, no PT-RS tracking.",
+    "On slow channels with two DM-RS symbols it is no better than LMMSE."
+   ],
+   "uses": [
+    "High-speed links with sparse pilots",
+    "Starting point for training your own receiver"
+   ],
+   "parameters": 164200,
+   "size_bytes": 443614,
+   "sha256": "aa434a84210782a69eb381f5a45f22897d7a0d497450d89ebf2a32aad2772e91",
+   "check": {
+    "what": "BMD rate on 8 TDL-A slots, 120 km/h, 12 dB",
+    "value": 0.8278564346198442,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/link-neural/",
+   "source": "builtin"
+  },
+  {
+   "id": "neural-receiver-64qam",
+   "name": "Neural receiver, 64QAM",
+   "task": "receiver",
+   "summary": "Convolutional receiver for 64QAM PDSCH that replaces channel estimation, equalisation and demapping, and keeps working on fast channels with a single DM-RS symbol.",
+   "file": "link/data/neural_rx_64qam.json",
+   "introduced": "Link 2.3.0",
+   "loader": "propagon.link.neural.load_receiver(\"64qam\")",
+   "inputs": "received resource grid on 2 antennas, LMMSE estimate, DM-RS",
+   "outputs": "bit LLRs",
+   "training": {
+    "Data": "TDL-B and TDL-C slots",
+    "Delay spread (ns)": [
+     30.0,
+     300.0
+    ],
+    "Speed (km/h)": [
+     0.0,
+     500.0
+    ],
+    "SNR (dB)": [
+     2.0,
+     28.0
+    ],
+    "Steps": 4000,
+    "PRBs": 6,
+    "SCS (kHz)": 30
+   },
+   "valid": {
+    "Layers": 1,
+    "Receive antennas": 2,
+    "Carrier": "around 4 GHz",
+    "Bandwidth": "any number of PRBs at 30 kHz"
+   },
+   "metrics": [
+    {
+     "name": "BMD rate, 1 DM-RS, 120 km/h, 20 dB",
+     "value": 0.7644,
+     "unit": "",
+     "reference": 0.4611,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 120 km/h, 10 dB",
+     "value": 0.5027,
+     "unit": "",
+     "reference": 0.349,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 30 km/h, 20 dB",
+     "value": 0.9358,
+     "unit": "",
+     "reference": 0.8987,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    },
+    {
+     "name": "BMD rate, 1 DM-RS, 30 km/h, 10 dB",
+     "value": 0.6205,
+     "unit": "",
+     "reference": 0.6167,
+     "reference_name": "LMMSE",
+     "data": "TDL-A (not trained on)"
+    }
+   ],
+   "limits": [
+    "One layer only, no PT-RS tracking.",
+    "On slow channels with two DM-RS symbols it is no better than LMMSE."
+   ],
+   "uses": [
+    "High-speed links with sparse pilots",
+    "Starting point for training your own receiver"
+   ],
+   "parameters": 164908,
+   "size_bytes": 447164,
+   "sha256": "53a573a3c05d820101d38c41d494f3dc0c32f844671162c1c59d88d854c222d1",
+   "check": {
+    "what": "BMD rate on 8 TDL-A slots, 120 km/h, 12 dB",
+    "value": 0.5805726543731482,
+    "tolerance": 0.002
+   },
+   "benchmarks": [],
+   "license": "Apache-2.0, as Propagon",
+   "docs": "https://propagon.github.io/docs/link-neural/",
+   "source": "builtin"
+  }
+ ]
+}
