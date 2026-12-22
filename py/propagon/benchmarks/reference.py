@@ -255,7 +255,9 @@ class KLTCodec:
     payload bits, ``decode`` rebuilds the directions from them alone."""
 
     def __init__(self, w_train, budget: int):
-        x = self._align(np.asarray(w_train))
+        w = self._smooth(np.asarray(w_train))
+        self.port = int(np.argmax(np.mean(np.abs(w.mean(1)) ** 2, 0)))   # its phase is the reference of every report
+        x = self._real(w)
         self.mean = x.mean(0)
         _, sv, vt = np.linalg.svd(x - self.mean, full_matrices=False)
         k = min(budget, len(sv))
@@ -272,21 +274,21 @@ class KLTCodec:
         self.step = np.array([0, 1.596, 0.996, 0.586, 0.335, 0.188, 0.104, 0.0569, 0.0308])
 
     @staticmethod
-    def _align(w):
+    def _smooth(w):
         w = w / np.linalg.norm(w, axis=-1, keepdims=True)
-        w = w.copy()
         for k in range(1, w.shape[1]):                               # smooth phase over the subbands
             c = np.sum(w[:, k - 1].conj() * w[:, k], -1, keepdims=True)
             w[:, k] *= np.exp(-1j * np.angle(c))
-        m = w.mean(1)
-        j = np.argmax(np.mean(np.abs(m) ** 2, 0))
-        w = w * np.exp(-1j * np.angle(m[:, j]))[:, None, None]
+        return w
+
+    def _real(self, w):
+        w = w * np.exp(-1j * np.angle(w.mean(1)[:, self.port]))[:, None, None]
         x = w.reshape(len(w), -1)
         return np.concatenate([x.real, x.imag], 1)
 
     def encode(self, w):
         """Payload bits (N, budget) of the directions ``w`` (N, 14, 32)."""
-        c = (self._align(np.asarray(w)) - self.mean) @ self.v.T / self.sd
+        c = (self._real(self._smooth(np.asarray(w))) - self.mean) @ self.v.T / self.sd
         out = []
         for j in range(self.k):
             b = min(self.bits[j], 8)
