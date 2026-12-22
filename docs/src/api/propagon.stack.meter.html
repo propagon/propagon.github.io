@@ -1,0 +1,124 @@
+<p class="crumb-mod"><code>from propagon.stack import meter</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/meter.py">propagon/stack/meter.py</a></p>
+<p>Performance measurements of the base stations, as their operators know them: the counters of TS 28.552 (V19.9.0) and TS 38.314 (V19.0.0), and the ones that O-RAN adds in ETSI TS 104 300 Clause 7.10.</p>
+<p>A <a href="#Meter"><code>Meter</code></a> watches a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or a <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> while it runs and counts. Everything can be read for a time span, a cell or a whole base station, and most measurements also for one phone, one network slice and one 5QI; <a href="#measurements"><code>measurements</code></a> lists them. The controllers of <a href="{{docs}}api/propagon.oran/"><code>propagon.oran</code></a> see the network through a meter.</p>
+<p>Where the standards leave something open:</p>
+<ul><li>Resource blocks are counted in units of one block and one symbol, as TS 38.314 does, and averages are taken over the symbols of a direction. A block with data of several bearers is split between them by bytes.</li><li>A throughput is measured over bursts: from the first transmission after an empty buffer until the last data before the slot that empties it. A burst that still runs contributes with every block that has arrived, so a download shows up before it ends.</li><li>A bearer has one queue, in PDCP. The delay in the base station (<code>DRB.RlcSduDelayDl</code>) begins when a packet arrives there.</li><li>Data count as transmitted when HARQ has confirmed them, also on bearers with acknowledged mode. Times end with the transmission, not with the confirmation.</li><li>Phones and connections are looked at once in every 10 ms, at a moment that wanders through this interval, because much traffic is periodic itself.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Measurement"><code>Measurement</code></a></td><td>class · A performance measurement. name and unit as in the standard; source: the clause that defines it; text: what it says; real: its value is a real number, else an integer; phone: it can be taken for one phone; bearer: it …</td></tr>
+<tr><td><a href="#Meter"><code>Meter</code></a></td><td>class · The counters of all base stations of a simulation.</td></tr>
+<tr><td><a href="#sinr_index"><code>sinr_index</code></a></td><td>The number that stands for an SINR in a report, 0 to 127 (TS 38.133 Table 10.1.16.1-1).</td></tr>
+<tr><td><a href="#measurements"><code>measurements</code></a></td><td>All measurements that a Meter can take, by name (Measurement).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Measurement" class="api-h"><span class="k">class</span>Measurement</h2>
+<div class="api-sig"><b>Measurement</b>(
+    name: str,
+    unit: str,
+    source: str,
+    text: str,
+    value: object = None,
+    real: bool = False,
+    phone: bool = True,
+    bearer: bool = False,
+    bins: tuple = ()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/meter.py#L65">source</a></p>
+<p>A performance measurement. <code>name</code> and <code>unit</code> as in the standard; <code>source</code>: the clause that defines it; <code>text</code>: what it says; <code>real</code>: its value is a real number, else an integer; <code>phone</code>: it can be taken for one phone; <code>bearer</code>: it can be split by network slice and 5QI; <code>bins</code>: for a distribution, the value ranges of its up to three dimensions (index -&gt; first and last value).</p>
+</div>
+<div class="api-obj">
+<h2 id="Meter" class="api-h"><span class="k">class</span>Meter</h2>
+<div class="api-sig"><b>Meter</b>(
+    period: float = 0.1,
+    sampling: float = 0.01,
+    power: PowerModel | None = None,
+    watts: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/meter.py#L133">source</a></p>
+<p>The counters of all base stations of a simulation.</p>
+<p>Give it to a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> as <code>meter</code>. <code>period</code>: the state of all counters is kept this often (s), so that <code>value</code> and <code>series</code> can look back; <code>sampling</code>: phones are looked at once in every such interval (s); <code>power</code>: the power model of a cell (<a href="{{docs}}api/propagon.system.energy/#PowerModel"><code>propagon.system.PowerModel</code></a>), which gives relative values; <code>watts</code>: the power of one unit of that model, which turns them into the measurements <code>PEE.AvgPower</code> and <code>PEE.Energy</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Meter.attach">attach</h3>
+<div class="api-sig"><b>attach</b>(radio)</div>
+<p>Begin to count; called by the simulation before its first slot.</p>
+<h3 class="api-m" id="Meter.watch">watch</h3>
+<div class="api-sig"><b>watch</b>(u: int, end: str, lcid: int)</div>
+<p>A bearer of phone <code>u</code> was set up at one end.</p>
+<h3 class="api-m" id="Meter.row">row</h3>
+<div class="api-sig"><b>row</b>(cell: int, u: int, lcid: int) -&gt; int</div>
+<p>The row of the table for a cell, a phone and a logical channel.</p>
+<h3 class="api-m" id="Meter.count">count</h3>
+<div class="api-sig"><b>count</b>(cell: int, u: int, name: str, n: int = 1)</div>
+<p><code>n</code> more events <code>name</code> in a cell; <code>u</code>: its phone or -1.</p>
+<h3 class="api-m" id="Meter.entered">entered</h3>
+<div class="api-sig"><b>entered</b>(u: int, lcid: int, size: int)</div>
+<p>A downlink SDU of <code>size</code> bytes entered PDCP.</p>
+<h3 class="api-m" id="Meter.left">left</h3>
+<div class="api-sig"><b>left</b>(u: int, lcid: int, sdus: list)</div>
+<p>Uplink SDUs left PDCP.</p>
+<h3 class="api-m" id="Meter.built">built</h3>
+<div class="api-sig"><b>built</b>(d: str, block, t: float)</div>
+<p>A block with new data was built for the slot that starts at <code>t</code>.</p>
+<h3 class="api-m" id="Meter.sent">sent</h3>
+<div class="api-sig"><b>sent</b>(d: str, block, n: int, end: float, ok: bool, over: bool)</div>
+<p>A block was sent in slot <code>n</code>, which ended at <code>end</code>; <code>over</code>: it failed and is given up.</p>
+<h3 class="api-m" id="Meter.switched">switched</h3>
+<div class="api-sig"><b>switched</b>(cell: int, on: bool)</div>
+<p>A cell was switched on or off.</p>
+<h3 class="api-m" id="Meter.where">where</h3>
+<div class="api-sig"><b>where</b>(u: int) -&gt; tuple[int, str]</div>
+<p>(cell, state) of a phone as the network knows it.</p>
+<h3 class="api-m" id="Meter.snapshot">snapshot</h3>
+<div class="api-sig"><b>snapshot</b>() -&gt; _Snapshot</div>
+<p>The state of all counters now.</p>
+<h3 class="api-m" id="Meter.used">used</h3>
+<div class="api-sig"><b>used</b>(u: int) -&gt; set</div>
+<p>The logical channels in which a phone has had data so far.</p>
+<h3 class="api-m" id="Meter.finish">finish</h3>
+<div class="api-sig"><b>finish</b>(t_end: float)</div>
+<p>The run is over.</p>
+<h3 class="api-m" id="Meter.between">between</h3>
+<div class="api-sig"><b>between</b>(
+    a: _Snapshot,
+    b: _Snapshot,
+    name: str,
+    cell=None,
+    user: int | None = None,
+    slice: Slice | int | None = None,
+    five_qi: int | None = None,
+    bins: tuple | None = None
+)</div>
+<p>The measurement <code>name</code> between two snapshots; the other arguments as for <code>value</code>.</p>
+<h3 class="api-m" id="Meter.value">value</h3>
+<div class="api-sig"><b>value</b>(
+    name: str,
+    start: float = 0.0,
+    stop: float | None = None,
+    cell=None,
+    user: int | None = None,
+    slice: Slice | int | None = None,
+    five_qi: int | None = None,
+    bins: tuple | None = None
+)</div>
+<p>The measurement <code>name</code> (see <a href="#measurements"><code>measurements</code></a>) from <code>start</code> to <code>stop</code> (s, multiples of <code>period</code>), in its own unit. <code>cell</code>: index or indices, default all; <code>user</code>, <code>slice</code> and <code>five_qi</code>: only for one phone, slice (or all slices of a service type, a number) or 5QI; <code>bins</code>: indices of the bins of a distribution. None: there is nothing to report.</p>
+<h3 class="api-m" id="Meter.series">series</h3>
+<div class="api-sig"><b>series</b>(name: str, **of) -&gt; tuple[np.ndarray, np.ndarray]</div>
+<p>(end of every period in s, the measurement in it); <code>of</code> as for <code>value</code>. NaN: nothing to report.</p>
+<h3 class="api-m" id="Meter.power">power</h3>
+<div class="api-sig"><b>power</b>(cell: int, start: float = 0.0, stop: float | None = None) -&gt; float</div>
+<p>Mean power of a cell in the units of the power model (deep sleep: 1), by TR 38.864 Clause 5.1: with an SS/PBCH block every 20 ms while it is switched on, else in deep sleep. In a paired band only the downlink counts.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="sinr_index" class="api-h"><span class="k">def</span>sinr_index</h2>
+<div class="api-sig"><b>sinr_index</b>(db: float) -&gt; int</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/meter.py#L58">source</a></p>
+<p>The number that stands for an SINR in a report, 0 to 127 (TS 38.133 Table 10.1.16.1-1).</p>
+</div>
+<div class="api-obj">
+<h2 id="measurements" class="api-h"><span class="k">def</span>measurements</h2>
+<div class="api-sig"><b>measurements</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/meter.py#L682">source</a></p>
+<p>All measurements that a <a href="#Meter"><code>Meter</code></a> can take, by name (<a href="#Measurement"><code>Measurement</code></a>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

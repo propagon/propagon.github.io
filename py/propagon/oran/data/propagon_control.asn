@@ -1,0 +1,164 @@
+-- The control model of Propagon for the O-RAN E2 interface, version 1
+--
+-- The O-RAN ALLIANCE has service models for control (E2SM-RC and E2SM-CCC). ETSI has not published them, so this one is
+-- Propagon's own. It has what a controller needs to steer a simulated network, and uses the elements that all service
+-- models share (ETSI TS 104 040). Encoding: aligned variant of the packed encoding rules, as everything on E2.
+--
+-- Object identifier: {joint-iso-itu-t(2) uuid(25) 250502134225836605573211270783635367234}
+
+PROPAGON-CONTROL DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS CGI, NR-PCI, RANfunction-Name, RIC-Style-Name, RIC-Style-Type, S-NSSAI, UEID
+FROM E2SM-COMMON-IEs;
+
+maxCells    INTEGER ::= 512
+maxLevels   INTEGER ::= 64
+maxPhones   INTEGER ::= 65535
+maxSlices   INTEGER ::= 1024
+maxStyles   INTEGER ::= 63
+
+-- Seconds since 1 January 1900 and the fraction of a second (IETF RFC 5905), rounded to milliseconds
+Time ::= OCTET STRING (SIZE (8))
+
+-- ------------------------------------------------------------- the RAN function definition
+Control-Function ::= SEQUENCE {
+    name            RANfunction-Name,
+    reportStyles    Styles,             -- 1: phones and the cells they hear, periodic
+    insertStyles    Styles,             -- 1: the target cell of a handover
+    controlStyles   Styles,             -- 1: handover, 2: slice shares, 3: cell on or off, 4: cell offset, 5: answer
+    policyStyles    Styles,             -- 1: preferred cells
+    queryStyles     Styles,             -- 1: state of cells
+    cells           SEQUENCE (SIZE (1..maxCells)) OF Cell,
+    ...
+}
+
+Styles ::= SEQUENCE (SIZE (0..maxStyles)) OF SEQUENCE {
+    type            RIC-Style-Type,
+    name            RIC-Style-Name,
+    ...
+}
+
+Cell ::= SEQUENCE {
+    cell            CGI,
+    pci             NR-PCI,
+    carrier         INTEGER (0..3279165),           -- NR-ARFCN of its SS/PBCH blocks
+    blocks          INTEGER (1..275),               -- resource blocks
+    on              BOOLEAN,                        -- is it switched on?
+    ...
+}
+
+-- ------------------------------------------------------------- subscriptions
+Event-Trigger ::= CHOICE {
+    periodic        INTEGER (10..60000),            -- milliseconds, for a report
+    handover        NULL,                           -- a phone reports a better cell, for an insert or a policy
+    ...
+}
+
+Action-Definition ::= CHOICE {
+    phones          NULL,                           -- report style 1
+    target          NULL,                           -- insert style 1
+    preference      Preference,                     -- policy style 1
+    ...
+}
+
+Preference ::= SEQUENCE {
+    phones          SEQUENCE (SIZE (1..maxPhones)) OF UEID OPTIONAL,    -- absent: all
+    slice           S-NSSAI OPTIONAL,                                   -- only phones that use this slice
+    kind            ENUMERATED { shall, prefer, avoid, forbid, ... },
+    cells           SEQUENCE (SIZE (1..maxCells)) OF CGI,
+    ...
+}
+
+-- ------------------------------------------------------------- indications
+Indication-Header ::= SEQUENCE {
+    time            Time,
+    ...
+}
+
+Indication-Message ::= CHOICE {
+    phones          SEQUENCE (SIZE (0..maxPhones)) OF Phone,
+    handover        SEQUENCE {
+        phone           UEID,
+        cell            CGI,                        -- where it is now
+        candidates      SEQUENCE (SIZE (1..maxLevels)) OF Level,        -- as the phone has reported them, best first
+        ...
+    },
+    ...
+}
+
+Phone ::= SEQUENCE {
+    phone           UEID,
+    cell            CGI,
+    slices          SEQUENCE (SIZE (0..maxSlices)) OF S-NSSAI,          -- in which it has had data
+    levels          SEQUENCE (SIZE (0..maxLevels)) OF Level,            -- what it has reported last
+    ...
+}
+
+Level ::= SEQUENCE {
+    cell            CGI,
+    rsrp            INTEGER (0..127),               -- TS 38.133 Table 10.1.6.1-1
+    age             INTEGER (0..65535),             -- milliseconds since the phone has reported it
+    ...
+}
+
+-- ------------------------------------------------------------- control
+Control-Header ::= SEQUENCE {
+    style           RIC-Style-Type,
+    ...
+}
+
+Control-Message ::= CHOICE {
+    handover        SEQUENCE { phone UEID, target CGI, ... },
+    shares          SEQUENCE {
+        cell            CGI,
+        direction       ENUMERATED { downlink, uplink, ... },
+        shares          SEQUENCE (SIZE (1..maxSlices)) OF Share,
+        ...
+    },
+    power           SEQUENCE { cell CGI, on BOOLEAN, ... },
+    offset          SEQUENCE { cell CGI, neighbour CGI, offset INTEGER (-24..24), ... },                -- dB
+    answer          CHOICE { target CGI, stay NULL, ... },              -- to an insert, with its call process ID
+    ...
+}
+
+-- Percent of the resource blocks (TS 28.541 Clause 4.3.36); without them the slice has no limits
+Share ::= SEQUENCE {
+    slice           S-NSSAI,
+    ratio           SEQUENCE {
+        minimum         INTEGER (0..100),
+        maximum         INTEGER (0..100),
+        dedicated       INTEGER (0..100),
+        ...
+    } OPTIONAL,
+    ...
+}
+
+Control-Outcome ::= SEQUENCE {
+    time            Time,                           -- when it was carried out
+    moved           INTEGER (0..maxPhones) OPTIONAL,                    -- phones that had to leave the cell before
+    ...
+}
+
+-- ------------------------------------------------------------- queries
+Query-Header ::= SEQUENCE {
+    style           RIC-Style-Type,
+    ...
+}
+
+Query-Definition ::= SEQUENCE {
+    cells           SEQUENCE (SIZE (1..maxCells)) OF CGI,
+    ...
+}
+
+Query-Outcome ::= SEQUENCE (SIZE (1..maxCells)) OF SEQUENCE {
+    cell            CGI,
+    on              BOOLEAN,
+    phones          INTEGER (0..maxPhones),         -- connected
+    downlink        SEQUENCE (SIZE (0..maxSlices)) OF Share,
+    uplink          SEQUENCE (SIZE (0..maxSlices)) OF Share,
+    offsets         SEQUENCE (SIZE (0..maxCells)) OF SEQUENCE { neighbour CGI, offset INTEGER (-24..24), ... },
+    ...
+}
+
+END

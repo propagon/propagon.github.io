@@ -21,6 +21,8 @@
     hysteresis_db: float = 0.0,
     ttt: float = 0.16,
     filter_k: int = 4,
+    a5_dbm: tuple = (-112.0, -108.0),
+    report_period: float | None = None,
     dedicated: bool = True,
     t304: float = 1.0,
     ciphering: bool = False,
@@ -36,14 +38,14 @@
 )</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/connection.py#L36">source</a></p>
 <p>How the network runs its connections and how fast everybody is; times in seconds.</p>
-<p><code>inactivity</code>: the network ends a connection after this time without data (<code>inf</code>: never); <code>suspend</code>: it then keeps the context (RRC_INACTIVE), otherwise the phone becomes idle; <code>paging_cycle</code>: paging cycle of a suspended phone (0.32 to 2.56); <code>drx</code>: sleep cycles in connected mode (<a href="{{docs}}api/propagon.stack.drx/#DrxConfig"><code>propagon.stack.DrxConfig</code></a>); <code>mac</code> and <code>rlf</code>: settings of the phone's MAC and of radio link failure; <code>offset_db</code>, <code>hysteresis_db</code>, <code>ttt</code> and <code>filter_k</code>: event A3, which triggers handovers; <code>dedicated</code>: handovers get a preamble of their own; <code>t304</code>: longest time for a handover; <code>ciphering</code> and <code>integrity</code>: protection of the user data (signalling always is protected); <code>nea</code>: the ciphering algorithm, 2 (AES) or 0 (none, as in test networks: Wireshark then reads everything without keys).</p>
+<p><code>inactivity</code>: the network ends a connection after this time without data (<code>inf</code>: never); <code>suspend</code>: it then keeps the context (RRC_INACTIVE), otherwise the phone becomes idle; <code>paging_cycle</code>: paging cycle of a suspended phone (0.32 to 2.56); <code>drx</code>: sleep cycles in connected mode (<a href="{{docs}}api/propagon.stack.drx/#DrxConfig"><code>propagon.stack.DrxConfig</code></a>); <code>mac</code> and <code>rlf</code>: settings of the phone's MAC and of radio link failure; <code>offset_db</code>, <code>hysteresis_db</code>, <code>ttt</code> and <code>filter_k</code>: event A3, which triggers handovers; <code>a5_dbm</code>: thresholds (dBm) of event A5, which triggers handovers to another carrier when the serving cell is worse than the first and the other cell better than the second; <code>report_period</code>: phones report all cells that they hear this often (0.12 to 40.96, None: never); <code>dedicated</code>: handovers get a preamble of their own; <code>t304</code>: longest time for a handover; <code>ciphering</code> and <code>integrity</code>: protection of the user data (signalling always is protected); <code>nea</code>: the ciphering algorithm, 2 (AES) or 0 (none, as in test networks: Wireshark then reads everything without keys).</p>
 <p>Processing: <code>phone</code>: share of the time that TS 38.331 and TS 38.133 allow a phone that it really needs (1: a phone that just meets the standard); <code>network</code>: time a base station needs for a message; <code>core</code>: from a request to the core network until its answer; <code>xn</code>: one way between two base stations; <code>preparation</code>: from a measurement report to the handover command, with the request to the target cell.</p>
 <p><code>msg3_bytes</code>: size of the grant in a random access response (twice as much for a phone with a preamble of its own), <code>msg3_transmissions</code>: its longest HARQ sequence.</p>
 </div>
 <div class="api-obj">
 <h2 id="PhoneRrc" class="api-h"><span class="k">class</span>PhoneRrc</h2>
 <div class="api-sig"><b>PhoneRrc</b>(link, config: ControlConfig, cell: NrCell, tmsi: int, k_amf: bytes, rng)</div>
-<p class="api-bases">Bases: <code>_End</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/connection.py#L202">source</a></p>
+<p class="api-bases">Bases: <code>_End</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/connection.py#L208">source</a></p>
 <p>The end in the phone. <code>cell</code>: the <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> it camps on, read from the broadcast; <code>tmsi</code>: its 48-bit identity (5G-S-TMSI); <code>k_amf</code>: the key it shares with the core network.</p>
 <p><code>state</code> is <code>"idle"</code>, <code>"inactive"</code> or <code>"connected"</code>; <code>procedure</code> names what is going on (<code>"setup"</code>, <code>"resume"</code>, <code>"handover"</code>, <code>"reestablishment"</code>) or is None; <code>failures</code> lists (time, cause).</p>
 <div class="api-meth">
@@ -70,18 +72,21 @@
 <p>Radio link monitoring (Clause 5.3.10.1): indications of the physical layer, once per 10 ms.</p>
 <h3 class="api-m" id="PhoneRrc.measure">measure</h3>
 <div class="api-sig"><b>measure</b>(levels: dict)</div>
-<p>Filtered RSRP (dBm) of the cells by physical identity: look for event A3 (Clause 5.5.4.4) and report it.</p>
+<p>Filtered RSRP (dBm) of the cells by physical identity: send the periodic reports, and look for the events A3 (Clause 5.5.4.4) and A5 (Clause 5.5.4.6).</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="NetworkRrc" class="api-h"><span class="k">class</span>NetworkRrc</h2>
 <div class="api-sig"><b>NetworkRrc</b>(link, config: ControlConfig, bearers, tmsi: int, k_amf: bytes)</div>
-<p class="api-bases">Bases: <code>_End</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/connection.py#L584">source</a></p>
+<p class="api-bases">Bases: <code>_End</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/connection.py#L622">source</a></p>
 <p>The end in the network, for one phone. <code>bearers</code>: the data radio bearers it gets; <code>tmsi</code> and <code>k_amf</code> as in the core network.</p>
-<p><code>state</code> is <code>"idle"</code> (no context), <code>"connecting"</code>, <code>"connected"</code>, <code>"leaving"</code> (release sent) or <code>"inactive"</code>; <code>cell</code>: where the phone is, as far as the network knows; <code>handovers</code> lists (time of the command, old cell, new cell, time of the phone's arrival or None).</p>
+<p><code>state</code> is <code>"idle"</code> (no context), <code>"connecting"</code>, <code>"connected"</code>, <code>"leaving"</code> (release sent) or <code>"inactive"</code>; <code>cell</code>: where the phone is, as far as the network knows; <code>target</code>: where the last handover leads (<code>procedure</code> is <code>"handover"</code> as long as it lasts); <code>handovers</code> lists (time of the command, old cell, new cell, time of the phone's arrival or None); <code>heard</code>: physical cell identity -&gt; (number of the RSRP in the last report about it, time).</p>
 <div class="api-meth">
 <h3 class="api-m" id="NetworkRrc.expected_rnti"><span class="k">property</span>expected_rnti</h3>
 <p>The identity with which the phone will report in the target cell of a handover.</p>
+<h3 class="api-m" id="NetworkRrc.measure_anew">measure_anew</h3>
+<div class="api-sig"><b>measure_anew</b>()</div>
+<p>Tell the phone when it has to measure or report something else from now on.</p>
 <h3 class="api-m" id="NetworkRrc.release">release</h3>
 <div class="api-sig"><b>release</b>()</div>
 <p>RRCRelease (Clause 5.3.8), with or without suspension.</p>
@@ -91,9 +96,12 @@
 <h3 class="api-m" id="NetworkRrc.exhausted">exhausted</h3>
 <div class="api-sig"><b>exhausted</b>()</div>
 <p>The phone does not answer any more: wait whether it comes back.</p>
+<h3 class="api-m" id="NetworkRrc.prepare">prepare</h3>
+<div class="api-sig"><b>prepare</b>(target: NrCell) -&gt; bool</div>
+<p>Send the phone to another cell: ask that cell for resources first (<code>preparation</code>). Returns False when this is not possible now.</p>
 <h3 class="api-m" id="NetworkRrc.arrives">arrives</h3>
 <div class="api-sig"><b>arrives</b>()</div>
 <p>The phone reached the target cell, which serves it from now on.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 3.0.0 (ad0a8f5) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

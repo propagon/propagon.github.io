@@ -80,6 +80,8 @@ class PdcpEntity:
         self.tx_next = 0
         self.unacked: dict[int, bytes] = {}                           # COUNT -> PDU
         self.on_discard = None                                        # called with (SDU, time) for expired SDUs
+        self.on_lost = None                                           # called with the number of missing SDUs
+        self.born: float | None = None                                # when the SDU of the last PDU arrived
         # receiver
         self.rx: dict[int, bytes] = {}
         self.rx_next = self.rx_deliv = self.rx_reord = 0
@@ -209,6 +211,7 @@ class PdcpEntity:
         """The next PDU for the RLC entity, or None. The transmitter never
         has more than half of the SN space outstanding (Clause 5.2.1)."""
         self._drop_expired(now)
+        self.born = None
         if self.control:
             return self.control.popleft()
         while True:
@@ -223,7 +226,7 @@ class PdcpEntity:
                 sdu = out
                 break
             self._dropped(sdu, now)
-        count = self.tx_next
+        count, self.born = self.tx_next, arrival
         self.tx_next += 1
         pdu = self._build(count, sdu)
         if self.acknowledged:
@@ -356,7 +359,10 @@ class PdcpEntity:
         """Expiry of t-Reordering (Clause 5.2.2.2)."""
         low = sorted(c for c in self.rx if c < self.rx_reord)
         early = sum(c < self.rx_reord for c in self._early)
-        self.stats["lost"] += self.rx_reord - self.rx_deliv - len(low) - early
+        lost = self.rx_reord - self.rx_deliv - len(low) - early
+        self.stats["lost"] += lost
+        if lost and self.on_lost is not None:
+            self.on_lost(lost)
         out = [self.rx.pop(c) for c in low]
         self._early = {c for c in self._early if c >= self.rx_reord}
         return out + self._deliver(self.rx_reord)

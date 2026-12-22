@@ -72,8 +72,10 @@ class _Side:
     def arrive(self, t: float, drop_expired: bool = False):
         self.driver._slot(self.d, t)
 
-    def fill(self, u: int, tbs: int, need: np.ndarray):
-        return self.driver._fill(self.d, u, int(tbs), need)
+    def fill(self, u: int, tbs: int, need: np.ndarray, parts: dict | None = None):
+        """``parts``: resource block groups by slice, in a cell where slices
+        have shares."""
+        return self.driver._fill(self.d, u, int(tbs), need, parts)
 
     def valid(self, u: int, segs) -> bool:
         """Is a block that waits for its retransmission still of use? Not
@@ -104,7 +106,8 @@ class StackDriver:
     """Protocol stacks of ``n_users`` users fed by ``traffic`` (a table of
     packets, or None) and by ``apps``.
 
-    ``flows``: traffic flow name -> 5QI, :class:`FiveQI` or
+    ``flows``: traffic flow name -> 5QI, :class:`FiveQI`, a pair of one of
+    them and a network slice (:class:`Slice`), or
     :class:`BearerConfig`; flows with the same value share a bearer, and so
     do apps (:class:`propagon.stack.App`) with the same ``qos``.
     ``internet``: the way to the servers of the apps (:class:`Internet`);
@@ -146,7 +149,8 @@ class StackDriver:
         for v in [flows[name] for name in pk.names] + list(wanted.values()):
             if key(v) not in keys:
                 keys.append(key(v))
-                self.bearers.append(v if isinstance(v, BearerConfig) else bearer_for(v, harq_s))
+                qi, sl = v if isinstance(v, tuple) else (v, None)
+                self.bearers.append(v if isinstance(v, BearerConfig) else bearer_for(qi, harq_s, slice=sl))
             self.flow_bearer.append(keys.index(key(v)))
         app_flows = [len(pk.names) + list(wanted).index(key(a.qos)) for a in apps]
         self.stacks = [self._make_stack(u, mac, sdap) for u in range(self.n_users)]
@@ -183,6 +187,7 @@ class StackDriver:
         self.clock: SlotClock | None = None
         self.group = np.zeros(self.n_users, int)
         self.now, self.n = 0.0, 0
+        self.meter = None                                             # a propagon.stack.Meter that counts
         self.gateway = Gateway(self, apps, app_flows, internet, capture) if apps else None
 
     def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:
@@ -247,6 +252,26 @@ class StackDriver:
     def _wanted(self, u: int, t: float) -> float:
         """Bits that wait for user ``u`` and may be sent now."""
         return 8.0 * self.stacks[u].demand("DL", t)
+
+    def waiting(self, d: str, u: int) -> dict:
+        """Bytes that wait for user ``u`` by network slice, as far as the
+        network knows. None: signalling, and an uplink request that does not
+        say what for."""
+        s, v = self.stacks[u], self.views[u]
+        if d == "DL" or self.grant == "configured":
+            return s.waiting(d, self.now)
+        of = {c.group: s.slices.get(c.lcid) for c in reversed(s.channels["UL"])}
+        out, left = {}, math.ceil(v.bytes)
+        for g in sorted(v.groups, reverse=True):                      # the phone sends what is most urgent first
+            size = v.groups[g]
+            k = left if size is None else min(math.ceil((1 + v.margin) * size), left)
+            if k:
+                out[of.get(g)] = out.get(of.get(g), 0) + k
+                left -= k
+        if left:
+            first = of.get(min(v.groups)) if v.groups else None
+            out[first] = out.get(first, 0) + left
+        return dict(reversed(out.items()))
 
     def _until(self, t: float):
         """Everything that happens until ``t``: transport blocks that were
@@ -325,9 +350,12 @@ class StackDriver:
     def _requested(self, u: int):
         """User ``u`` sent a scheduling request in this slot."""
 
-    def _fill(self, d: str, u: int, tbs: int, need: np.ndarray):
+    def _fill(self, d: str, u: int, tbs: int, need: np.ndarray, parts: dict | None = None):
         s, t = self.stacks[u], self.now
-        pdu, used = s.build(d, tbs // 8, t)
+        if parts is not None:
+            total = sum(parts.values())
+            parts = {sl: k / total for sl, k in parts.items()}
+        pdu, used = s.build(d, tbs // 8, t, parts=parts)
         order = None
         if d == "UL":
             order = self.views[u].granted(tbs // 8)

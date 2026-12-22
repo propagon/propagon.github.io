@@ -97,10 +97,11 @@ class Move:
 class RadioCell:
     """A cell of the simulated radio. ``cell``: its :class:`NrCell`;
     ``heard``: the same cell as phones read it from its broadcast, whose two
-    messages are ``mib`` and ``sib1``."""
+    messages are ``mib`` and ``sib1``; ``closed``: it accepts no handovers."""
 
     def __init__(self, driver: "ConnectionDriver", index: int, cell: NrCell):
         self.driver, self.index, self.cell = driver, index, cell
+        self.carrier, self.closed = cell.arfcn_dl, False
         self.mib, self.sib1 = cell.mib(), cell.sib1()
         self.heard = NrCell.read(self.sib1, cell.pci, cell.fc)
         self.slot_s = driver.clock.slot_s
@@ -169,6 +170,10 @@ class RadioCell:
                 found.setdefault(o.rnti, set()).add(ra.preamble)
         if not found:
             return
+        if d.meter is not None:
+            for k in (k for ks in found.values() for k in ks):
+                group = "Ded" if k >= self.cell.access.preambles else "A"
+                d.meter.count(self.index, -1, f"RACH.Preamble{group}Cell")
         n, P = self.downlink_slot(d.now), len(self.ul)
         while (row := next((r for r, k in self.msg3 if self.ul[(n + k) % P]), None)) is None:
             n = self.downlink_slot((n + 1) * self.slot_s)
@@ -459,6 +464,11 @@ class Link:
             self.after(0.0, self.phone.connect)
 
     # -- signalling --------------------------------------------------------------------------
+    def count(self, name: str, cell: NrCell):
+        """One more event ``name`` in a cell, for a :class:`Meter`."""
+        if self.driver.meter is not None:
+            self.driver.meter.count(self.driver.cell(cell.pci).index, self.u, name)
+
     def send(self, side: str, name: str, message: bytes):
         """Send a message on SRB1."""
         self.signals.append(Signal(self.u, side, "DCCH", name, message, self.now))
@@ -686,6 +696,41 @@ class Link:
         c = self.driver.cell(pci)
         return None if c is None else c.cell
 
+    def carrier(self, pci: int) -> int | None:
+        """NR-ARFCN of a cell."""
+        c = self.driver.cell(pci)
+        return None if c is None else c.carrier
+
+    def others(self, cell: NrCell) -> list:
+        """Cells on other carriers than ``cell``."""
+        f = self.carrier(cell.pci)
+        return [c.cell for c in self.driver.cells if c.carrier != f]
+
+    def offsets(self, cell: NrCell) -> dict:
+        """Cell individual offsets for phones in ``cell``: physical cell
+        identity -> dB, 0 for cells that only have one elsewhere."""
+        table = self.driver.offsets
+        return {**{p: 0 for row in table.values() for p in row}, **table.get(cell.pci, {})}
+
+    def report_period(self, cell: NrCell) -> float | None:
+        """How often phones in ``cell`` report all cells that they hear (s),
+        None: never. ``driver.reporting`` can ask for it, or for more."""
+        asked = [x for x in (self.cfg.report_period, self.driver.reporting.get(cell.station)) if x]
+        return min(asked, default=None)
+
+    def admits(self, cell: NrCell) -> bool:
+        """Does a cell accept handovers? Not while it is being closed."""
+        return not self.driver.cell(cell.pci).closed
+
+    def choose(self, cells: list, go):
+        """The network has to choose one of ``cells``, best first, for the
+        phone and to call ``go`` with it. ``driver.adviser`` may do this in
+        its place."""
+        if self.driver.adviser is None:
+            go(cells[0])
+        else:
+            self.driver.adviser(self.u, cells, go)
+
     def reserve(self, target: NrCell, dedicated: bool) -> tuple[int, int | None]:
         """An identity in the target cell and, if there is one left, a
         preamble for this phone alone."""
@@ -859,6 +904,9 @@ class ConnectionDriver(StackDriver):
         self.linked[:] = False
         self.activity = np.zeros((self.n_users, 0), np.uint8)
         self.cells: list[RadioCell] = []
+        self.offsets: dict = {}                                       # serving PCI -> {neighbour PCI: dB}
+        self.reporting: dict = {}                                     # base station -> how often phones report (s)
+        self.adviser = None                                           # who chooses the target cells, see Link.choose
         self.ue_keys: list = []                                       # per number in the capture: [user, KeyChain]
 
     def _make_stack(self, u: int, mac, sdap: bool) -> UserStack:
@@ -967,9 +1015,9 @@ class ConnectionDriver(StackDriver):
     def _requested(self, u: int):
         self.links[u].requested()
 
-    def _fill(self, d: str, u: int, tbs: int, need: np.ndarray):
+    def _fill(self, d: str, u: int, tbs: int, need: np.ndarray, parts: dict | None = None):
         self.links[u].new_block(d)
-        out = super()._fill(d, u, tbs, need)
+        out = super()._fill(d, u, tbs, need, parts)
         if d == "UL":
             self.links[u].built()
         return out

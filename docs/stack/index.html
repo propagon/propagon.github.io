@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon docs</title>
-<meta name="description" content="Real 5G protocols over a simulated radio: what happens to a packet, one cell or a whole network, results and limits (4.1 to 4.3). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="Real 5G protocols over a simulated radio: what happens to a packet, one cell or a whole network, results and limits (4.1 to 4.4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -24,7 +24,7 @@
   <a class="logo" href="../../" aria-label="Propagon home">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
   <div class="links">
-    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../#progress" data-nav="project">Project</a>
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
   </div>
   <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
   <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Overview</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v2.22.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -51,15 +51,18 @@
 <a href="../stack-internet/">Internet and applications</a>
 <a href="../stack-tcp/">TCP and queues</a>
 <a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
 <a href="../stack-checks/">Checks and Wireshark</a>
 </div>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a></p>
 <h1>Network stack</h1> <span class="added">Added in v4.1</span>
-<p class="lead-s">The network stack puts the protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It is <code>propagon.stack</code>, part of the <code>propagon</code> package.</p>
+<p class="lead-s">The network stack puts the protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. It is <code>propagon.stack</code> and <code>propagon.oran</code>, part of the <code>propagon</code> package from version 4.4.0 on.</p>
 <h2 id="layers">What it contains</h2>
-<p>Layer 2 of the user plane (version 4.1), connection control (version 4.2) and the internet with its applications (version 4.3), written from the specifications of 3GPP and the IETF:</p>
+<p>Layer 2 of the user plane (version 4.1), connection control (version 4.2), the internet with its applications (version 4.3) and O-RAN (version 4.4), written from the specifications of 3GPP, the IETF and the O-RAN ALLIANCE:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Layer</th><th>Specification</th><th>What it does</th></tr></thead><tbody>
   <tr><td>SDAP</td><td>TS 37.324</td><td>Maps traffic flows to radio bearers</td></tr>
   <tr><td>PDCP</td><td>TS 38.323</td><td>Numbers, protects and orders the packets; throws away what is too old</td></tr>
@@ -70,8 +73,10 @@
   <tr><td>Paging and sleep</td><td>TS 38.304, TS 38.321</td><td>Let a phone sleep most of the time and still find it</td></tr>
   <tr><td>IP, UDP, TCP</td><td>RFC 791, 768, 9293, 8985, 8312</td><td>Carry the packets of the applications to a server and back, as fast as the path allows</td></tr>
   <tr><td>Applications</td><td>RFC 1035, 8446, 3550</td><td>Open web pages, stream videos, make calls, play games, load files</td></tr>
+  <tr><td>Measurements and slices</td><td>TS 28.552, TS 28.541</td><td>Count what happens in a cell, and divide it between groups of phones</td></tr>
+  <tr><td>E2 and xApps</td><td>ETSI TS 104 039, TS 104 300, TS 104 301</td><td>Connect the base stations to a controller whose programs watch and steer them</td></tr>
 </tbody></table></div>
-<p>Later releases of <a href="../../#stack-plan">Phase 6</a> add O-RAN, edge computing, sidelink, real-time emulation and co-simulation.</p>
+<p>Later releases of <a href="../../releases/#stack-plan">Phase 6</a> add edge computing, sidelink, dual connectivity, real-time emulation and co-simulation.</p>
 <h2 id="example">Example</h2>
 <p><b>One cell, simple radio.</b> <code>ProtocolBench</code> has slots, a scheduler and HARQ but no channel: every user has a fixed rate and transport blocks fail at random. It runs in seconds and has known answers.</p>
 <pre><code>import numpy as np
@@ -104,7 +109,7 @@ r.radio.summary()               # the network simulation below the stack</code><
 <p>The traffic is the table of <a href="../system-traffic/">Propagon System's traffic models</a>. The second argument gives every flow its 5QI, the 3GPP number for a class of service; Propagon builds a fitting radio bearer from it (<a href="../stack-protocols/#bearers">rules</a>).</p>
 <p><b>Phones that connect, sleep and move.</b> With <code>control=ControlConfig()</code> the users of <code>ProtocolBench</code> are phones that <a href="../stack-connection/">start without a connection</a> and <a href="../stack-sleep/">sleep between packets</a>. <code>DriveTest</code> sends them <a href="../stack-handover/">through a network</a>, from cell to cell.</p>
 <p><b>Phones with applications.</b> <code>apps=[WebPage(), Call(), Video()]</code> gives them <a href="../stack-internet/">web pages, calls and videos</a> in place of a traffic table, over a <a href="../stack-tcp/">TCP that was compared with Linux</a>, and with <a href="../stack-quality/">scores for what people hear and see</a>.</p>
-<p><b>Phones with applications.</b> <code>apps=[WebPage(), Call(), Video()]</code> gives them <a href="../stack-internet/">web pages, calls and videos</a> in place of a traffic table, over a <a href="../stack-tcp/">TCP that was compared with Linux</a>, and with <a href="../stack-quality/">scores for what people hear and see</a>.</p>
+<p><b>Networks with a controller.</b> <code>ric=Ric([MyXApp()])</code> connects the base stations to an <a href="../stack-oran/">O-RAN controller</a>. Its xApps, yours or the <a href="../stack-xapps/">ready-made ones</a>, read <a href="../stack-measurements/">measurements</a>, hand phones over, divide cells between slices and switch cells off.</p>
 <h2 id="packet">What happens to a packet</h2>
 <ol>
 <li>It is cut into IP packets with real IPv4 and UDP headers. A tag in the last bytes lets the statistics follow every packet by its content.</li>
@@ -139,8 +144,8 @@ r.radio.summary()               # the network simulation below the stack</code><
 </ul>
 <h2 id="try">Try it</h2>
 <ul>
-<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a>, <a href="../../stack/#web-demo">Open a web page</a></li>
-<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_network_stack.py"><code>examples/60_network_stack.py</code></a></li>
+<li>Live demos in your browser: <a href="../../stack/#packet-demo">Follow a packet</a>, <a href="../../stack/#latency-demo">How long does a packet take?</a>, <a href="../../stack/#deadline-demo">Deadlines in a loaded cell</a>, <a href="../../stack/#web-demo">Open a web page</a>, <a href="../../stack/#xapp-demo">Write an xApp</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/63_network_stack.py"><code>examples/63_network_stack.py</code></a></li>
 <li>API reference: <a href="../api/propagon.stack.network/"><code>propagon.stack.network</code></a>, <a href="../api/propagon.stack.bench/"><code>propagon.stack.bench</code></a>, <a href="../api/propagon.stack.driver/"><code>propagon.stack.driver</code></a></li>
 </ul>
 

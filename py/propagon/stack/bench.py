@@ -21,7 +21,9 @@ from .control import ConnectionDriver
 from .driver import QosScheduler, SlotClock, StackDriver, StackResult
 from .internet import Internet
 from .latency import _PATTERNS, processing_symbols, tdd_masks
+from .meter import Meter
 from .rrc import NrCell
+from .slices import SliceShares
 
 __all__ = ["ProtocolBench"]
 
@@ -35,16 +37,35 @@ class _Block:
     segs: object
     bits: float
     how: object = None                                                # what the radio wants to know again
+    parts: dict | None = None                                         # its groups by slice, where slices have shares
     tx: int = 0
     due: int = 0
+    log: object = None                                                # what the meter keeps about it
 
 
 class SlotRadio:
     """What the simple radios have in common: cells with the same duplex
     pattern, the times of HARQ, and a scheduler that shares the ``rbgs``
-    resource block groups of every cell. A subclass says how many bits a
-    group carries (:meth:`_rates`), how large a transport block gets
-    (:meth:`_size`) and whether it is decoded (:meth:`_decoded`)."""
+    resource block groups of every cell (one number, or one per cell),
+    within the limits that ``slices`` sets for network slices. A subclass
+    says how many bits a group carries (:meth:`_rates`), how large a
+    transport block gets (:meth:`_size`) and whether it is decoded
+    (:meth:`_decoded`).
+
+    ``meter``: a :class:`Meter` that counts what the base stations do;
+    ``ric``: a controller, an object whose method ``connect(radio)`` is
+    called before the first slot (see :mod:`propagon.oran`).
+
+    ``actions``: (time in s, function) pairs; every function is called at its
+    time with the radio, for example to switch a cell off. While it runs,
+    ``shares`` (:class:`SliceShares`) has the resource shares of the slices,
+    ``asleep`` says which cells are switched off, ``turns`` counts the slots
+    per direction, and ``used`` and ``avail`` the resource block groups per
+    direction and cell."""
+    slices: dict | None = None
+    actions: tuple = ()
+    meter: Meter | None = None
+    ric: object = None
 
     def _timing(self):
         """Slots, symbols and processing times from ``scs_khz``,
@@ -113,32 +134,104 @@ class SlotRadio:
         """Is the block, sent for the ``block.tx``-th time, decoded?"""
         raise NotImplementedError
 
-    def _share(self, d: str, cand, rate, avg: dict, last: dict, need, free: int, n: int) -> list:
-        """(user, number of groups) of the new blocks of a cell with ``free``
-        groups in slot ``n``. ``rate``: bits per group of every candidate."""
-        cap = self._limits(d, cand, n)
+    def _modulation(self, block: _Block) -> tuple | None:
+        """(rank, number of the MCS table, MCS, modulation order) of a
+        block, if there are such."""
+
+    def _reception(self, u: int, c: int) -> tuple | None:
+        """(RSRP in dBm, SINR in dB) of cell ``c`` at a phone now, if
+        there are such."""
+
+    def _grant(self, d: str, cand, rate, avg: dict, last: dict, need, free: int, cap) -> np.ndarray:
+        """Groups for every candidate when the scheduler shares ``free`` of
+        them. ``rate``: bits per group, ``need``: bits that wait, ``cap``:
+        largest number of groups or None, all per candidate."""
         if len(cand) == 1 and type(self.sched) in _BUILT_IN:          # nobody to share with: the same result, faster
-            r, left, k = float(rate[0]), float(need[cand[0]]), 0
+            r, left, k = float(rate[0]), float(need[0]), 0
             most = free if cap is None else min(free, max(int(cap[0]), 1))
             while left > 0 and k < most:
                 left -= r
                 k += 1
-            return [(int(cand[0]), k)]
-        alloc = self.sched.allocate(cand, np.repeat(rate[:, None], self.rbgs, 1), avg[d][cand], last[d][cand],
-                                    need[cand], np.arange(self.rbgs) < free, cap)
-        return [(int(cand[i]), int(np.sum(alloc == i))) for i in np.unique(alloc[alloc >= 0])]
+            return np.array([k])
+        K = max(self._most_groups, free)
+        alloc = self.sched.allocate(cand, np.repeat(rate[:, None], K, 1), avg[d][cand], last[d][cand], need,
+                                    np.arange(K) < free, cap)
+        return np.bincount(alloc[alloc >= 0], minlength=len(cand))
+
+    def _share(self, d: str, c: int, cand, rate, avg: dict, last: dict, need, free: int, n: int, held: dict) -> list:
+        """(user, number of groups, groups by slice or None) of the new
+        blocks of cell ``c`` with ``free`` groups in slot ``n``. ``rate``:
+        bits per group of every candidate; ``held``: slice -> groups that
+        retransmissions use."""
+        cap = self._limits(d, cand, n)
+        if not self.shares.table(c, d):
+            k = self._grant(d, cand, rate, avg, last, need[cand], free, cap)
+            return [(int(u), int(x), None) for u, x in zip(cand, k) if x]
+        who, of, bits = [], [], []                                    # one request per user and slice
+        for i, u in enumerate(cand):
+            for sl, b in self._driver.waiting(d, int(u)).items():
+                who.append(i)
+                of.append(sl)
+                bits.append(8.0 * b)
+
+        def ask(idx: list, groups: int, got) -> list:
+            """The scheduler sees one request per user."""
+            left = {i: max(bits[i] - got[i] * rate[who[i]], 0.0) for i in idx}
+            room = None if cap is None else [max(int(x), 1) for x in cap]
+            if room is not None:
+                for i, k in enumerate(got):
+                    room[who[i]] -= int(k)
+            users = [j for j in dict.fromkeys(who[i] for i in idx) if room is None or room[j] > 0]
+            if not users:
+                return [0] * len(idx)
+            wish = np.array([sum(x for i, x in left.items() if who[i] == j) for j in users])
+            k = dict(zip(users, self._grant(d, cand[users], rate[users], avg, last, wish, groups,
+                                            None if room is None else np.array([room[j] for j in users]))))
+            out = []
+            for i in idx:
+                j = who[i]
+                out.append(min(math.ceil(left[i] / rate[j] - 1e-9), int(k.get(j, 0))))
+                if out[-1]:
+                    k[j] -= out[-1]
+            return out
+
+        parts: dict = {}
+        for i, sl, k in zip(who, of, self.shares.divide(c, d, self.turns[d], of, free, held, ask)):
+            if k:
+                parts.setdefault(int(cand[i]), {})[sl] = int(k)
+        return [(u, sum(p.values()), p) for u, p in parts.items()]
 
     # -- run ----------------------------------------------------------------------
+    def sleep(self, cell: int, asleep: bool = True):
+        """Switch a cell off, or on again."""
+        if self.meter is not None and bool(self.asleep[cell]) != bool(asleep):
+            self.meter.switched(cell, not asleep)
+        self.asleep[cell] = asleep
+
     def _loop(self, drv, n_cells: int = 1) -> dict:
         """All slots; returns the share of the groups used by direction."""
         self.clock = self._clock(n_cells)
         self.sched = QosScheduler() if self.scheduler == "qos" else make_scheduler(self.scheduler)
+        self._driver, U, P, sym = drv, drv.n_users, len(self.pat), self.slot_s / 14
+        groups = np.broadcast_to(np.asarray(self.rbgs, int), (n_cells,)).copy()
+        self._most_groups = int(groups.max())
+        self.shares, self.asleep = SliceShares(groups, self.slices), np.zeros(n_cells, bool)
+        self.turns = {"DL": 0, "UL": 0}
+        self.used = used = {d: np.zeros(n_cells) for d in ("DL", "UL")}
+        self.avail = avail = {d: np.zeros(n_cells) for d in ("DL", "UL")}
         buf = drv.attach(self)
-        U, K, P, sym = drv.n_users, self.rbgs, len(self.pat), self.slot_s / 14
+        if self.ric is not None and self.meter is None:
+            self.meter = Meter()
+        meter = self.meter
+        if meter is not None:
+            meter.attach(self)
+        if self.ric is not None:
+            self.ric.connect(self)
+        for when, what in self.actions:
+            drv.at(when, lambda what=what: what(self))
         avg = {d: np.ones(U) for d in buf}
         last = {d: np.full(U, -1) for d in buf}
         waiting: dict = {"DL": [], "UL": []}
-        used, avail = {"DL": 0, "UL": 0}, {"DL": 0, "UL": 0}
         beta = 1.0 / getattr(self.sched, "window", 100.0)
         ways = [[d for d, on in (("DL", "DSF"), ("UL", "UF")) if kind in on] for kind in self.pat]
         n, N = 0, int(round(self.duration / self.slot_s))
@@ -148,34 +241,47 @@ class SlotRadio:
             buf["UL"].arrive(t)
             share = self.special[0] / 14 if kind == "S" else 1.0
             end = t + (self.special[0] * sym if kind == "S" else self.slot_s)
+            on = np.where(self.asleep, 0, groups)
             for d in ways[n % P]:
-                avail[d] += n_cells * K
-                now, free, got = [], np.full(n_cells, K), np.zeros(U)
+                avail[d] += on
+                now, free, got, held = [], on.copy(), np.zeros(U), {}
                 for b in [b for b in waiting[d] if b.due <= n]:       # retransmissions first
+                    c = int(drv.group[b.u])
                     if not buf[d].valid(b.u, b.segs):
                         waiting[d].remove(b)
-                    elif b.rbgs <= free[drv.group[b.u]] and buf[d].listens(b.u):
-                        free[drv.group[b.u]] -= b.rbgs
+                    elif b.rbgs <= free[c] and buf[d].listens(b.u):
+                        free[c] -= b.rbgs
+                        for sl, k in (b.parts or {}).items():
+                            held.setdefault(c, {})[sl] = held.get(c, {}).get(sl, 0) + k
                         now.append(b)
                         waiting[d].remove(b)
                 self.sched.begin(d)
                 need = buf[d].unsent.copy()
                 wants = np.flatnonzero(need > 0)
                 for c in np.unique(drv.group[wants]) if wants.size else ():
+                    if not free[c]:
+                        continue
                     cand = wants[drv.group[wants] == c]
                     rate = self._rates(d, cand, n, share)
                     cand, rate = cand[rate > 0], rate[rate > 0]
-                    if not (cand.size and free[c]):
+                    if not cand.size:
                         continue
-                    for u, k in self._share(d, cand, rate, avg, last, need, int(free[c]), n):
+                    for u, k, parts in self._share(d, int(c), cand, rate, avg, last, need, int(free[c]), n,
+                                                   held.pop(int(c), {})):
                         tbs, how = self._size(d, u, k, need[u], n, share)
-                        segs, bits = buf[d].fill(u, tbs, need)
-                        now.append(_Block(u, k, segs, bits, how))
+                        segs, bits = buf[d].fill(u, tbs, need, parts)
+                        now.append(_Block(u, k, segs, bits, how, parts))
+                        if meter is not None:
+                            meter.built(d, now[-1], t)
                         last[d][u] = n
+                for c, k in held.items():                             # only retransmissions
+                    self.shares.divide(c, d, self.turns[d], [], 0, k, None)
                 for b in now:
-                    used[d] += b.rbgs
+                    used[d][drv.group[b.u]] += b.rbgs
                     b.tx += 1
                     ok = self._decoded(d, b, n)
+                    if meter is not None:
+                        meter.sent(d, b, n, end, ok, not ok and b.tx >= self.harq_max_tx)
                     buf[d].attempt(b.u, b.segs, end, ok)
                     if ok:
                         got[b.u] += b.bits
@@ -186,16 +292,20 @@ class SlotRadio:
                         b.due = self._retransmission(d, n)
                         waiting[d].append(b)
                 avg[d] = (1 - beta) * avg[d] + beta * got
+                self.turns[d] += 1
             n += 1
             if not (waiting["DL"] or waiting["UL"]):                  # nothing to do until the next event
                 stop = int(min(N, drv.next_event() / self.slot_s + 1e-6))
                 while n < stop:
                     for d in ways[n % P]:
-                        avail[d] += n_cells * K
+                        avail[d] += on
                         avg[d] *= 1 - beta
+                        self.turns[d] += 1
                     n += 1
         drv.finish(N * self.slot_s)
-        return {d: used[d] / max(avail[d], 1) for d in used}
+        if meter is not None:
+            meter.finish(N * self.slot_s)
+        return {d: float(used[d].sum() / max(avail[d].sum(), 1)) for d in used}
 
 
 @dataclass
@@ -206,14 +316,20 @@ class ProtocolBench(SlotRadio):
     5QI or :class:`BearerConfig`; ``pattern``: ``"FDD"`` or TDD slot letters
     with ``special`` = DL, guard and UL symbols of the S slot (its uplink
     symbols carry HARQ feedback and scheduling requests, no data);
-    ``rbgs``: resource block groups; ``dl_bits`` / ``ul_bits``: bits of a
+    ``rbgs``: resource block groups of ``rbg_prbs`` blocks; ``dl_bits`` / ``ul_bits``: bits of a
     group in a full slot, one value or one per user; ``bler``: error
     probability of a first transmission, divided by ``retx_gain`` for every
     retransmission; ``capability``: UE processing capability, which sets all
     processing times as in :mod:`propagon.stack.latency`; ``scheduler``:
     ``"pf"``, ``"rr"``, ``"max-rate"``, ``"qos"`` or a scheduler;
+    ``slices``: network slice (:class:`Slice`) -> its share of the resource
+    blocks (:class:`RrmPolicyRatio`), for the bearers that name a slice;
+    ``actions``: (time in s, function) pairs, each function is called with
+    the bench at its time, for example to change ``shares`` of the slices;
     ``apps``: applications on the phones (:mod:`propagon.stack.apps`), which
     can replace the traffic; ``internet``: the way to their servers;
+    ``meter``: a :class:`Meter` for the measurements of the base station;
+    ``ric``: a controller that is connected to it (:mod:`propagon.oran`);
     ``stack``: further arguments of :class:`StackDriver`.
 
     With ``control`` (:class:`ControlConfig`) the users are phones that start
@@ -234,25 +350,33 @@ class ProtocolBench(SlotRadio):
     retx_gain: float = 10.0
     harq_max_tx: int = 4
     scheduler: object = "pf"
+    slices: dict | None = None
     seed: int | None = 0
     stack: dict = field(default_factory=dict)
     control: ControlConfig | None = None
     cell: NrCell | None = None
     apps: list = field(default_factory=list)
     internet: Internet | None = None
+    actions: list = field(default_factory=list)
+    rbg_prbs: int = 16
+    meter: Meter | None = None
+    ric: object = None
 
     def __post_init__(self):
         self._timing()
         self.serving = np.zeros(self.n_users, int)
         if self.control is not None:
             if self.cell is None:
-                fc = 28e9 if self.scs_khz > 60 else 2.14e9 if self.pattern.upper() == "FDD" else 3.5e9
-                self.cell = NrCell(fc=fc, scs_khz=self.scs_khz, pattern=self.pattern, special=self.special,
-                                   prbs={15: 106, 30: 273}.get(self.scs_khz, 66))
+                self.cell = self._nr_cell({15: 106, 30: 273}.get(self.scs_khz, 66))
             elif (self.cell.pattern, tuple(self.cell.special), self.cell.scs_khz) != (
                     self.pattern, tuple(self.special), self.scs_khz):
                 raise ValueError("the cell needs the pattern and subcarrier spacing of the radio")
             self.cells = [self.cell]
+
+    def _nr_cell(self, prbs: int) -> NrCell:
+        """A cell with the slots of this radio."""
+        fc = 28e9 if self.scs_khz > 60 else 2.14e9 if self.pattern.upper() == "FDD" else 3.5e9
+        return NrCell(fc=fc, prbs=prbs, scs_khz=self.scs_khz, pattern=self.pattern, special=self.special)
 
     def _rates(self, d, users, n, share):
         return share * self._rate[d][users]

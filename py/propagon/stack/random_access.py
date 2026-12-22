@@ -260,11 +260,14 @@ class RarGrant:
     @classmethod
     def for_bytes(cls, n_bytes: int, prbs: int, time: int = 0, mcs: int = 0, start: int = 0) -> "RarGrant":
         """The smallest grant for ``n_bytes`` in a bandwidth part of ``prbs``
-        resource blocks, from block ``start`` on (type 1 allocation)."""
-        for n in range(1, min(prbs // 2, 1 + (1 << 14) // prbs)):
-            g = cls(frequency=prbs * (n - 1) + start, time=time, mcs=mcs)
-            if g.bytes(prbs) >= n_bytes:
-                return g
+        resource blocks, from block ``start`` on (type 1 allocation, at most
+        half of the blocks and one); a higher MCS than ``mcs`` only when
+        this is not enough."""
+        for m in range(mcs, 16):
+            for n in range(1, min(prbs // 2 + 1, prbs - start, ((1 << 14) - 1 - start) // prbs + 1) + 1):
+                g = cls(frequency=prbs * (n - 1) + start, time=time, mcs=m)
+                if g.bytes(prbs) >= n_bytes:
+                    return g
         raise ValueError(f"no grant of a random access response holds {n_bytes} bytes")
 
     def bytes(self, prbs: int) -> int:

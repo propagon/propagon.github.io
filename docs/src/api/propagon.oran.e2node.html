@@ -1,0 +1,103 @@
+<p class="crumb-mod"><code>from propagon.oran import e2node</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/e2node.py">propagon/oran/e2node.py</a></p>
+<p>The base station's end of the E2 interface: E2AP v04.00 (ETSI TS 104 039) with service models on top.</p>
+<p>An <a href="#E2Node"><code>E2Node</code></a> tells the controller which functions it offers, keeps the subscriptions and hands requests to the <a href="#ServiceModel"><code>ServiceModel</code></a> that they are for. Everything arrives and leaves as bytes.</p>
+<p>Not implemented: changes of a subscription, start and end times, updates of the functions or of the configuration, several transport links, and the removal of the interface. Such a request gets an Error Indication.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NodeAction"><code>NodeAction</code></a></td><td>class · An action of a subscription. kind: "report", "insert" or "policy"; definition: its action definition in the service model; then: for an insert, "continue" or "wait" (what to do when no answer comes) and wait, the time …</td></tr>
+<tr><td><a href="#NodeSubscription"><code>NodeSubscription</code></a></td><td>class · A subscription as the base station keeps it. trigger: the event trigger definition; actions: list of NodeAction; open: False as soon as it is deleted.</td></tr>
+<tr><td><a href="#ServiceModel"><code>ServiceModel</code></a></td><td>class · A function of a base station that the controller can use: the base class of E2 service models. Every base station has an instance of its own; node is its E2Node.</td></tr>
+<tr><td><a href="#E2Node"><code>E2Node</code></a></td><td>class · The E2 interface of one base station.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NodeAction" class="api-h"><span class="k">class</span>NodeAction</h2>
+<div class="api-sig"><b>NodeAction</b>(
+    id: int,
+    kind: str,
+    definition: bytes = b'',
+    then: str | None = None,
+    wait: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/e2node.py#L24">source</a></p>
+<p>An action of a subscription. <code>kind</code>: <code>"report"</code>, <code>"insert"</code> or <code>"policy"</code>; <code>definition</code>: its action definition in the service model; <code>then</code>: for an insert, <code>"continue"</code> or <code>"wait"</code> (what to do when no answer comes) and <code>wait</code>, the time to wait for it (s).</p>
+</div>
+<div class="api-obj">
+<h2 id="NodeSubscription" class="api-h"><span class="k">class</span>NodeSubscription</h2>
+<div class="api-sig"><b>NodeSubscription</b>(
+    node: 'E2Node',
+    request: tuple,
+    function: int,
+    trigger: bytes,
+    actions: list,
+    open: bool = True,
+    count: int = 0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/e2node.py#L37">source</a></p>
+<p>A subscription as the base station keeps it. <code>trigger</code>: the event trigger definition; <code>actions</code>: list of <a href="#NodeAction"><code>NodeAction</code></a>; <code>open</code>: False as soon as it is deleted.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NodeSubscription.indicate">indicate</h3>
+<div class="api-sig"><b>indicate</b>(
+    action: int,
+    header: bytes,
+    message: bytes,
+    kind: str = 'report',
+    call: bytes | None = None
+)</div>
+<p>Send a RIC Indication for one of its actions. <code>call</code>: the call process identifier of an insert.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ServiceModel" class="api-h"><span class="k">class</span>ServiceModel</h2>
+<div class="api-sig"><b>ServiceModel</b>(...)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/e2node.py#L62">source</a></p>
+<p>A function of a base station that the controller can use: the base class of E2 service models. Every base station has an instance of its own; <code>node</code> is its <a href="#E2Node"><code>E2Node</code></a>.</p>
+<p>A model of yours sets <code>oid</code>, <code>name</code> and <code>description</code> and implements the services that it has. To say no it raises <a href="{{docs}}api/propagon.oran.common/#Refused"><code>Refused</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ServiceModel.attach">attach</h3>
+<div class="api-sig"><b>attach</b>(node: 'E2Node')</div>
+<p>The base station starts.</p>
+<h3 class="api-m" id="ServiceModel.definition">definition</h3>
+<div class="api-sig"><b>definition</b>() -&gt; bytes</div>
+<p>The RAN function definition, which the controller gets first.</p>
+<h3 class="api-m" id="ServiceModel.subscribe">subscribe</h3>
+<div class="api-sig"><b>subscribe</b>(s: NodeSubscription) -&gt; dict</div>
+<p>Begin to serve a subscription. Returns the actions that are refused: {identity: <a href="{{docs}}api/propagon.oran.common/#Refused"><code>Refused</code></a>}.</p>
+<h3 class="api-m" id="ServiceModel.unsubscribe">unsubscribe</h3>
+<div class="api-sig"><b>unsubscribe</b>(s: NodeSubscription)</div>
+<p>The subscription <code>s</code> has ended (<code>s.open</code> is False).</p>
+<h3 class="api-m" id="ServiceModel.control">control</h3>
+<div class="api-sig"><b>control</b>(header: bytes, message: bytes, call: bytes | None, done)</div>
+<p>Carry out a control request. <code>call</code>: the call process that it answers; <code>done(outcome)</code> (bytes or None) has to be called when it has been carried out, <code>done(refused=...)</code> when that failed.</p>
+<h3 class="api-m" id="ServiceModel.query">query</h3>
+<div class="api-sig"><b>query</b>(header: bytes, definition: bytes) -&gt; bytes</div>
+<p>The answer to a query.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="E2Node" class="api-h"><span class="k">class</span>E2Node</h2>
+<div class="api-sig"><b>E2Node</b>(radio, station: int, cells: dict, models, out)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/e2node.py#L117">source</a></p>
+<p>The E2 interface of one base station.</p>
+<p><code>radio</code>: the simulation; <code>station</code>: its 32-bit identity; <code>cells</code>: index -&gt; <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>propagon.stack.NrCell</code></a> of its cells; <code>models</code>: its service models, one after the other they get the function identities 1, 2, ...; <code>out(node, bytes)</code> sends a message to the controller.</p>
+<div class="api-meth">
+<h3 class="api-m" id="E2Node.cell">cell</h3>
+<div class="api-sig"><b>cell</b>(identity: int) -&gt; int</div>
+<p>The index of a cell of this base station.</p>
+<h3 class="api-m" id="E2Node.serves">serves</h3>
+<div class="api-sig"><b>serves</b>(user: int, states=('connected', 'inactive')) -&gt; int | None</div>
+<p>The index of the cell where a phone is, None when it isn't here or in another state.</p>
+<h3 class="api-m" id="E2Node.send">send</h3>
+<div class="api-sig"><b>send</b>(name: str, elements: dict)</div>
+<p>Send a message of E2AP.</p>
+<h3 class="api-m" id="E2Node.set_up">set_up</h3>
+<div class="api-sig"><b>set_up</b>()</div>
+<p>The transport link is up: E2 Setup (Clause 8.3.1).</p>
+<h3 class="api-m" id="E2Node.disconnect">disconnect</h3>
+<div class="api-sig"><b>disconnect</b>()</div>
+<p>The transport link is lost: the base station goes on alone.</p>
+<h3 class="api-m" id="E2Node.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(data: bytes)</div>
+<p>A message of the controller has arrived.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

@@ -112,6 +112,15 @@ class _Stream:
         while self.parts and self.parts[0][0] + self.parts[0][2] <= upto:
             self.parts.popleft()
 
+    def cut(self, end: int):
+        while self.parts and self.parts[-1][0] >= end:
+            self.parts.pop()
+        if self.parts:
+            a, data, n = self.parts.pop()
+            n = min(n, end - a)
+            self.parts.append((a, data if data is None else data[:n], n))
+        self.end = min(self.end, end)
+
 
 class TcpEndpoint:
     """One end of a TCP connection.
@@ -212,6 +221,10 @@ class TcpEndpoint:
             self.state = "CLOSED"
             self._timers.clear()
         self._push()
+
+    def drop(self):
+        """Forget what was written and not sent yet."""
+        self.stream.cut(self.stream.end - self.unsent)
 
     @property
     def unsent(self) -> int:

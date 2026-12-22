@@ -172,22 +172,27 @@ class TlsSession:
 @dataclass(kw_only=True)
 class Download(App):
     """One file from the server over one TCP connection, without TLS.
-    ``size``: bytes (default: until the simulation ends).
+    ``size``: bytes (default: until the simulation ends); ``until``: the
+    sender stops at this time (s) even if there is more, as in a speed test.
 
     ``finished`` (s), ``arrivals``: (time, bytes) at the receiver, ``sender``
     and ``receiver``: the :class:`TcpEndpoint` objects."""
     size: float = math.inf
+    until: float = math.inf
     kind = "download"
     way = "DL"
 
     def begin(self):
         self.finished, self.arrivals, self.received = None, [], 0
         self.sender = self.receiver = None
+        self._size = self.size
         self.server.listen(80, self._accept, self.tcp)
         up = self.way == "UL"
         self.near = self.phone.connect(self.server.address, 80, self.tcp, on_data=None if up else self._data,
                                        on_open=lambda: self.near.write(100) if not up else self._send(self.near))
         self.sender, self.receiver = (self.near, None) if up else (None, self.near)
+        if self.until < math.inf:
+            self.later(self.until - self.start, self._stop)
 
     def _accept(self, end):
         if self.way == "UL":
@@ -197,12 +202,22 @@ class Download(App):
 
     def _send(self, end):
         end.on_data = lambda _: None
-        end.write(int(min(self.size, 1 << 50)))
+        if self.now < self.until:
+            end.write(int(min(self.size, 1 << 50)))
+
+    def _stop(self):
+        if self.finished is None and self.sender is not None:
+            self.sender.drop()
+            self._size = self.sender.stream.end
+            self._look()
 
     def _data(self, data):
         self.received += len(data)
         self.arrivals.append((self.now, len(data)))
-        if self.received >= self.size and self.finished is None:
+        self._look()
+
+    def _look(self):
+        if self.received >= self._size and self.finished is None:
             self.finished = self.now
             self.sender.close()
 

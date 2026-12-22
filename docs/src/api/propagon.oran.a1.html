@@ -1,0 +1,121 @@
+<p class="crumb-mod"><code>from propagon.oran import a1</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py">propagon/oran/a1.py</a></p>
+<p>A1 policies: what an operator wants from a controller, written down as JSON (ETSI TS 103 988 V9.0.0, the A1 type definitions of the O-RAN ALLIANCE).</p>
+<p>A policy has a type, for example <code>ORAN_SliceSLATarget_3.0.0</code>, and a body with a scope ("for this slice") and statements ("at least 20 Mbit/s"). The body is checked against the JSON schema that the standard defines for the type. Functions write the four types that the xApps of Propagon follow:</p>
+<pre><code class="language-python">p = slice_policy(Slice(1), guaranteed_dl=20e6)
+p.body        # {'scope': {'sliceId': {'sst': 1, ...}}, 'sliceSlaObjectives': {'guaDlThptPerSlice': 20000.0}}</code></pre>
+<p>A <code>propagon.oran.Ric</code> hands policies to its xApps; how that went is in the <code>status</code> of the policy.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Policy"><code>Policy</code></a></td><td>class · An A1 policy. type: policy type identifier; body: the policy object; id: chosen by who creates it, by default a number.</td></tr>
+<tr><td><a href="#policy_types"><code>policy_types</code></a></td><td>Identifier of an A1 policy type -&gt; its JSON schema as a compound document (ETSI TS 103 988 Clause 7.2), which other validators understand, too.</td></tr>
+<tr><td><a href="#policy_problems"><code>policy_problems</code></a></td><td>What is wrong with the body of a policy; an empty list: nothing.</td></tr>
+<tr><td><a href="#slice_policy"><code>slice_policy</code></a></td><td>Targets for a network slice (ORAN_SliceSLATarget_3.0.0): throughput of the whole slice (bit/s), downlink delay of a packet (s), priority (1: highest). cells: only there (NrCell or 36-bit identities).</td></tr>
+<tr><td><a href="#steering_policy"><code>steering_policy</code></a></td><td>Which cells a phone, or the phones that use a slice, shall use (ORAN_TrafficSteeringPreference_4.0.1). The cells (NrCell or 36-bit identities) in prefer and avoid come in descending order of importance.</td></tr>
+<tr><td><a href="#load_policy"><code>load_policy</code></a></td><td>Keep the mean use of resource blocks for data in a cell at target (0 to 1) by moving load to the cells to (ORAN_LoadBalancing_1.0.2).</td></tr>
+<tr><td><a href="#energy_policy"><code>energy_policy</code></a></td><td>Save energy in cells (ORAN_EnergySaving_2.0.0): saving (0 to 1) of what they use now; never_off cells stay on, rather_on cells are the last to go, most important first; a cell may save only while its use of resource …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Policy" class="api-h"><span class="k">class</span>Policy</h2>
+<div class="api-sig"><b>Policy</b>(
+    type: str,
+    body: dict,
+    id: str = '',
+    status: dict = lambda: {'enforceStatus': 'NOT_ENFORCED', 'enforceReason': 'OTHER_REASON'}(),
+    history: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L109">source</a></p>
+<p>An A1 policy. <code>type</code>: policy type identifier; <code>body</code>: the policy object; <code>id</code>: chosen by who creates it, by default a number. <code>status</code>: the policy status object of the standard (<code>enforceStatus</code>, <code>enforceReason</code>); <code>history</code>: (time in s, status) for every change.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Policy.from_json"><span class="k">classmethod</span>from_json</h3>
+<div class="api-sig"><b>from_json</b>(type: str, text: str, id: str = '') -&gt; 'Policy'</div>
+<p>A policy whose body is JSON text.</p>
+<h3 class="api-m" id="Policy.to_json">to_json</h3>
+<div class="api-sig"><b>to_json</b>(indent: int | None = None) -&gt; str</div>
+<p>The body as JSON text.</p>
+<h3 class="api-m" id="Policy.set_status">set_status</h3>
+<div class="api-sig"><b>set_status</b>(time: float, enforced: bool, reason: str = 'OTHER_REASON')</div>
+<p>What the controller reports: the policy is enforced, or not (<code>reason</code>: <code>"SCOPE_NOT_APPLICABLE"</code>, <code>"STATEMENT_NOT_APPLICABLE"</code> or <code>"OTHER_REASON"</code>).</p>
+<h3 class="api-m" id="Policy.enforced"><span class="k">property</span>enforced</h3>
+<p>The controller follows it.</p>
+<h3 class="api-m" id="Policy.slice"><span class="k">property</span>slice</h3>
+<p>The slice in its scope.</p>
+<h3 class="api-m" id="Policy.phone"><span class="k">property</span>phone</h3>
+<p>The number of the phone in its scope.</p>
+<h3 class="api-m" id="Policy.cells"><span class="k">property</span>cells</h3>
+<p>Identities of the cells in its scope.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="policy_types" class="api-h"><span class="k">def</span>policy_types</h2>
+<div class="api-sig"><b>policy_types</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L37">source</a></p>
+<p>Identifier of an A1 policy type -&gt; its JSON schema as a compound document (ETSI TS 103 988 Clause 7.2), which other validators understand, too.</p>
+</div>
+<div class="api-obj">
+<h2 id="policy_problems" class="api-h"><span class="k">def</span>policy_problems</h2>
+<div class="api-sig"><b>policy_problems</b>(type: str, body: dict) -&gt; list[str]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L97">source</a></p>
+<p>What is wrong with the body of a policy; an empty list: nothing.</p>
+</div>
+<div class="api-obj">
+<h2 id="slice_policy" class="api-h"><span class="k">def</span>slice_policy</h2>
+<div class="api-sig"><b>slice_policy</b>(
+    slice: Slice | int,
+    guaranteed_dl: float | None = None,
+    guaranteed_ul: float | None = None,
+    max_dl: float | None = None,
+    max_ul: float | None = None,
+    max_dl_delay: float | None = None,
+    priority: int | None = None,
+    cells=None,
+    plmn: str = '00101',
+    id: str = '',
+    **more
+) -&gt; Policy</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L201">source</a></p>
+<p>Targets for a network slice (<code>ORAN_SliceSLATarget_3.0.0</code>): throughput of the whole slice (bit/s), downlink delay of a packet (s), <code>priority</code> (1: highest). <code>cells</code>: only there (<a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>propagon.stack.NrCell</code></a> or 36-bit identities). <code>more</code>: further attributes of <code>sliceSlaObjectives</code> in the units of the standard.</p>
+</div>
+<div class="api-obj">
+<h2 id="steering_policy" class="api-h"><span class="k">def</span>steering_policy</h2>
+<div class="api-sig"><b>steering_policy</b>(
+    phone: int | None = None,
+    slice: Slice | int | None = None,
+    shall=(),
+    prefer=(),
+    avoid=(),
+    forbid=(),
+    plmn: str = '00101',
+    id: str = ''
+) -&gt; Policy</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L220">source</a></p>
+<p>Which cells a phone, or the phones that use a slice, shall use (<code>ORAN_TrafficSteeringPreference_4.0.1</code>). The cells (<a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>propagon.stack.NrCell</code></a> or 36-bit identities) in <code>prefer</code> and <code>avoid</code> come in descending order of importance.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_policy" class="api-h"><span class="k">def</span>load_policy</h2>
+<div class="api-sig"><b>load_policy</b>(
+    cell,
+    target: float,
+    to,
+    uplink: bool = False,
+    plmn: str = '00101',
+    id: str = ''
+) -&gt; Policy</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L233">source</a></p>
+<p>Keep the mean use of resource blocks for data in a cell at <code>target</code> (0 to 1) by moving load to the cells <code>to</code> (<code>ORAN_LoadBalancing_1.0.2</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="energy_policy" class="api-h"><span class="k">def</span>energy_policy</h2>
+<div class="api-sig"><b>energy_policy</b>(
+    cells,
+    saving: float | None = None,
+    never_off=(),
+    rather_on=(),
+    max_dl: float | None = None,
+    max_ul: float | None = None,
+    plmn: str = '00101',
+    id: str = ''
+) -&gt; Policy</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/a1.py#L243">source</a></p>
+<p>Save energy in <code>cells</code> (<code>ORAN_EnergySaving_2.0.0</code>): <code>saving</code> (0 to 1) of what they use now; <code>never_off</code> cells stay on, <code>rather_on</code> cells are the last to go, most important first; a cell may save only while its use of resource blocks is at most <code>max_dl</code> and <code>max_ul</code> (0 to 1).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

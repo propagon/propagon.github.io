@@ -7,7 +7,7 @@
 <tr><td><a href="#Signal"><code>Signal</code></a></td><td>class · An RRC message on its way. user; direction; logical channel ("CCCH", "DCCH", "PCCH"); name and data (bytes) of the message; sent: when it was handed to the lower layers, received: when the other end had it (s, None: …</td></tr>
 <tr><td><a href="#Connection"><code>Connection</code></a></td><td>class · One attempt of a phone to get a connection, and what became of it; times in seconds, None: did not happen.</td></tr>
 <tr><td><a href="#Move"><code>Move</code></a></td><td>class · A connection that went on after its radio link had ended. user; kind: "handover" or "reestablishment"; source and target: physical cell identities (target None: no cell found); left: when the phone stopped to listen to …</td></tr>
-<tr><td><a href="#RadioCell"><code>RadioCell</code></a></td><td>class · A cell of the simulated radio. cell: its NrCell; heard: the same cell as phones read it from its broadcast, whose two messages are mib and sib1.</td></tr>
+<tr><td><a href="#RadioCell"><code>RadioCell</code></a></td><td>class · A cell of the simulated radio. cell: its NrCell; heard: the same cell as phones read it from its broadcast, whose two messages are mib and sib1; closed: it accepts no handovers.</td></tr>
 <tr><td><a href="#Link"><code>Link</code></a></td><td>class · One phone between the two ends of its connection control and the radio: phone (PhoneRrc) and network (NetworkRrc).</td></tr>
 <tr><td><a href="#ConnectionDriver"><code>ConnectionDriver</code></a></td><td>class · Protocol stacks with connection control. control: ControlConfig; seed: random access, detection and phone identities; the other parameters as for StackDriver.</td></tr>
 </tbody></table>
@@ -62,7 +62,7 @@
 <h2 id="RadioCell" class="api-h"><span class="k">class</span>RadioCell</h2>
 <div class="api-sig"><b>RadioCell</b>(driver: 'ConnectionDriver', index: int, cell: NrCell)</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L97">source</a></p>
-<p>A cell of the simulated radio. <code>cell</code>: its <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a>; <code>heard</code>: the same cell as phones read it from its broadcast, whose two messages are <code>mib</code> and <code>sib1</code>.</p>
+<p>A cell of the simulated radio. <code>cell</code>: its <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a>; <code>heard</code>: the same cell as phones read it from its broadcast, whose two messages are <code>mib</code> and <code>sib1</code>; <code>closed</code>: it accepts no handovers.</p>
 <div class="api-meth">
 <h3 class="api-m" id="RadioCell.rnti">rnti</h3>
 <div class="api-sig"><b>rnti</b>() -&gt; int</div>
@@ -90,7 +90,7 @@
 <div class="api-obj">
 <h2 id="Link" class="api-h"><span class="k">class</span>Link</h2>
 <div class="api-sig"><b>Link</b>(driver: 'ConnectionDriver', u: int, bearers, tmsi: int, k_amf: bytes)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L239">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L244">source</a></p>
 <p>One phone between the two ends of its connection control and the radio: <code>phone</code> (<a href="{{docs}}api/propagon.stack.connection/#PhoneRrc"><code>PhoneRrc</code></a>) and <code>network</code> (<a href="{{docs}}api/propagon.stack.connection/#NetworkRrc"><code>NetworkRrc</code></a>).</p>
 <p><code>tuned</code>: the cell in which the phone listens to an identity of its own; <code>served</code>: the cell in which the network schedules the phone; data flow when both are the same. <code>states</code>: (time, state) of the phone; <code>signals</code>: its messages (<a href="#Signal"><code>Signal</code></a>); <code>held</code>: packets that wait for a connection.</p>
 <div class="api-meth">
@@ -147,6 +147,9 @@
 <h3 class="api-m" id="Link.wake">wake</h3>
 <div class="api-sig"><b>wake</b>()</div>
 <p>The phone may try to connect (again).</p>
+<h3 class="api-m" id="Link.count">count</h3>
+<div class="api-sig"><b>count</b>(name: str, cell: NrCell)</div>
+<p>One more event <code>name</code> in a cell, for a <a href="{{docs}}api/propagon.stack.meter/#Meter"><code>Meter</code></a>.</p>
 <h3 class="api-m" id="Link.send">send</h3>
 <div class="api-sig"><b>send</b>(side: str, name: str, message: bytes)</div>
 <p>Send a message on SRB1.</p>
@@ -192,6 +195,24 @@
 <h3 class="api-m" id="Link.cell">cell</h3>
 <div class="api-sig"><b>cell</b>(pci: int) -&gt; NrCell | None</div>
 <p>The neighbour with this identity.</p>
+<h3 class="api-m" id="Link.carrier">carrier</h3>
+<div class="api-sig"><b>carrier</b>(pci: int) -&gt; int | None</div>
+<p>NR-ARFCN of a cell.</p>
+<h3 class="api-m" id="Link.others">others</h3>
+<div class="api-sig"><b>others</b>(cell: NrCell) -&gt; list</div>
+<p>Cells on other carriers than <code>cell</code>.</p>
+<h3 class="api-m" id="Link.offsets">offsets</h3>
+<div class="api-sig"><b>offsets</b>(cell: NrCell) -&gt; dict</div>
+<p>Cell individual offsets for phones in <code>cell</code>: physical cell identity -&gt; dB, 0 for cells that only have one elsewhere.</p>
+<h3 class="api-m" id="Link.report_period">report_period</h3>
+<div class="api-sig"><b>report_period</b>(cell: NrCell) -&gt; float | None</div>
+<p>How often phones in <code>cell</code> report all cells that they hear (s), None: never. <code>driver.reporting</code> can ask for it, or for more.</p>
+<h3 class="api-m" id="Link.admits">admits</h3>
+<div class="api-sig"><b>admits</b>(cell: NrCell) -&gt; bool</div>
+<p>Does a cell accept handovers? Not while it is being closed.</p>
+<h3 class="api-m" id="Link.choose">choose</h3>
+<div class="api-sig"><b>choose</b>(cells: list, go)</div>
+<p>The network has to choose one of <code>cells</code>, best first, for the phone and to call <code>go</code> with it. <code>driver.adviser</code> may do this in its place.</p>
 <h3 class="api-m" id="Link.reserve">reserve</h3>
 <div class="api-sig"><b>reserve</b>(target: NrCell, dedicated: bool) -&gt; tuple[int, int | None]</div>
 <p>An identity in the target cell and, if there is one left, a preamble for this phone alone.</p>
@@ -236,7 +257,7 @@
     seed=0,
     **kw
 )</div>
-<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L836">source</a></p>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/control.py#L881">source</a></p>
 <p>Protocol stacks with connection control. <code>control</code>: <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a>; <code>seed</code>: random access, detection and phone identities; the other parameters as for <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>StackDriver</code></a>.</p>
 <p>The radio gives <code>cells</code>, a list of <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a>; optionally <code>camp(user)</code>: index of the best cell for a phone without a connection, <code>level(user, cell index)</code>: its RSRP (dBm), <code>beam(user, cell index)</code> and <code>chance(user, cell index, what, **how)</code>: probability that a <code>"preamble"</code> (<code>power</code>: its target power, dBm), a <code>"response"</code>, a <code>"msg3"</code> (<code>grant</code>: its <a href="{{docs}}api/propagon.stack.random_access/#RarGrant"><code>RarGrant</code></a>, <code>tries</code>: how often it was sent) or a <code>"paging"</code> message gets through. <code>links</code> has a <a href="#Link"><code>Link</code></a> for every user, <code>activity</code> (users, slots) what its phone does in every slot, in the bits of <a href="{{docs}}api/propagon.stack.drx/#PowerModel"><code>propagon.stack.PowerModel</code></a>.</p>
 <div class="api-meth">
@@ -295,4 +316,4 @@
 <p>(time, user, cause) of everything that went wrong in the phones: an expired timer (<code>"T300"</code>, <code>"T301"</code>, <code>"T310"</code>, <code>"T311"</code>, <code>"T319"</code>), <code>"handoverFailure"</code> (T304), <code>"RLC"</code> (no acknowledgement), <code>"random access"</code>, <code>"integrity"</code> or <code>"no data"</code>.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 3.0.0 (ad0a8f5) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

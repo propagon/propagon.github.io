@@ -1,0 +1,148 @@
+<p class="crumb-mod"><code>from propagon.oran import kpm</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py">propagon/oran/kpm.py</a></p>
+<p>The measurement model of the E2 interface, E2SM-KPM v06.00 (ETSI TS 104 300 V6.0.0): what a controller asks for, and what a base station reports.</p>
+<p>The controller describes what it wants with a <a href="#KpmAction"><code>KpmAction</code></a> and reads the answers with <a href="#read_reports"><code>read_reports</code></a>; the base station's side is <a href="#KpmModel"><code>KpmModel</code></a>, which takes the values from a <a href="{{docs}}api/propagon.stack.meter/#Meter"><code>propagon.stack.Meter</code></a>. All six report styles are there: a whole cell (1), one phone (2), phones that meet a condition per measurement (3) or one for all (4), a list of phones (5), and several of these in one (255).</p>
+<p>What the standard leaves open: the subcounters that KPM has no label for, such as the cause of a connection, stay in the name of the measurement; a measurement without a cell is taken over all cells of the base station; a phone belongs to the cell in which it is at the end of a granularity period. Refused: <code>min</code>, <code>max</code> and <code>avg</code> labels, ranges of labels, bins other than those of the function definition, and conditions on RSRQ, CQI, the uplink RSRP or the aggregate bit rate.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Label"><code>Label</code></a></td><td>class · Which part of a measurement. slice: of one network slice, or of all slices of a service type (a whole number); five_qi: of the flows with this 5QI; bins: the bins of a distribution, up to three numbers; total: …</td></tr>
+<tr><td><a href="#Condition"><code>Condition</code></a></td><td>class · A condition for phones. what: "rsrp" (the last reported level of the serving cell, value in dBm), "5qi", "slice" (Slice or service type) or "gbr" (a flow with a guaranteed bit rate); test: "=", "&gt;", "&lt;" or "present"; …</td></tr>
+<tr><td><a href="#KpmAction"><code>KpmAction</code></a></td><td>class · What a controller wants to know: a KPM action definition.</td></tr>
+<tr><td><a href="#KpmJobs"><code>KpmJobs</code></a></td><td>class · Several actions in one (style 255): the base station accepts all of them or none. jobs: identity (from 1) -&gt; KpmAction; single: their reports come in one message.</td></tr>
+<tr><td><a href="#KpmReport"><code>KpmReport</code></a></td><td>class · One report. action: the KpmAction that asked for it; start: when the collection of its first value began (s); values: phone, or None for the cell as a whole -&gt; {(name, Label): list with one value per granularity …</td></tr>
+<tr><td><a href="#KpmModel"><code>KpmModel</code></a></td><td>class · The function "KPM Monitor" of a base station. names: its reports repeat the list of measurements, as most products do; without it they are shorter. shortest: the shortest period that it accepts (s).</td></tr>
+<tr><td><a href="#kpm_trigger"><code>kpm_trigger</code></a></td><td>The event trigger definition for a report every period seconds (whole milliseconds).</td></tr>
+<tr><td><a href="#read_reports"><code>read_reports</code></a></td><td>The reports in a RIC Indication that action has asked for.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Label" class="api-h"><span class="k">class</span>Label</h2>
+<div class="api-sig"><b>Label</b>(
+    slice: Slice | int | None = None,
+    five_qi: int | None = None,
+    bins: tuple | None = None,
+    total: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L42">source</a></p>
+<p>Which part of a measurement. <code>slice</code>: of one network slice, or of all slices of a service type (a whole number); <code>five_qi</code>: of the flows with this 5QI; <code>bins</code>: the bins of a distribution, up to three numbers; <code>total</code>: everything since the start of the subscription, not only since the last value.</p>
+</div>
+<div class="api-obj">
+<h2 id="Condition" class="api-h"><span class="k">class</span>Condition</h2>
+<div class="api-sig"><b>Condition</b>(
+    what: str = '5qi',
+    test: str = 'present',
+    value: object = None,
+    or_next: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L58">source</a></p>
+<p>A condition for phones. <code>what</code>: <code>"rsrp"</code> (the last reported level of the serving cell, <code>value</code> in dBm), <code>"5qi"</code>, <code>"slice"</code> (<a href="{{docs}}api/propagon.stack.slices/#Slice"><code>Slice</code></a> or service type) or <code>"gbr"</code> (a flow with a guaranteed bit rate); <code>test</code>: <code>"="</code>, <code>"&gt;"</code>, <code>"&lt;"</code> or <code>"present"</code>; <code>or_next</code>: it is enough when this condition or the next one is met, otherwise both have to be. A phone has a 5QI or a slice as soon as it has had data there; <code>present</code> is true for every phone, except that <code>"gbr"</code> has no other test and is true for phones with such a flow.</p>
+</div>
+<div class="api-obj">
+<h2 id="KpmAction" class="api-h"><span class="k">class</span>KpmAction</h2>
+<div class="api-sig"><b>KpmAction</b>(
+    measurements: object,
+    granularity: float = 0.1,
+    cell: int | None = None,
+    phones: object = None,
+    where: object = None,
+    only: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L78">source</a></p>
+<p>What a controller wants to know: a KPM action definition.</p>
+<p class="api-sec">Parameters</p>
+<p>measurements: Names (see <a href="{{docs}}api/propagon.stack.meter/#measurements"><code>propagon.stack.measurements</code></a>), or a dict: name -&gt; <a href="#Label"><code>Label</code></a> or a list of them. granularity: float There is one value for every period of this length (s, whole milliseconds). cell: int, optional 36-bit identity of the cell. Default: all cells of the base station. phones: int or list, optional One phone (style 2) or several (style 5); default: the cell as a whole (style 1). where: list or dict, optional Only phones that meet these conditions, one after the other: a list of <a href="#Condition"><code>Condition</code></a> for all measurements (style 4), or a dict with a list for every measurement (style 3). only: dict, optional Name -&gt; list of (test, value), all of which a value has to pass to be reported, for example <code>{"RRU.PrbDl": [("&gt;", 80)]}</code>; with a third entry True this test or the next one is enough. A report without any value is not sent. Not with style 3.</p>
+<div class="api-meth">
+<h3 class="api-m" id="KpmAction.style"><span class="k">property</span>style</h3>
+<p>The report style (Clause 7.4.1).</p>
+<h3 class="api-m" id="KpmAction.keys"><span class="k">property</span>keys</h3>
+<p>(name, <a href="#Label"><code>Label</code></a>) of the values, in the order of a record.</p>
+<h3 class="api-m" id="KpmAction.element">element</h3>
+<div class="api-sig"><b>element</b>() -&gt; dict</div>
+<p>The E2SM-KPM-ActionDefinition.</p>
+<h3 class="api-m" id="KpmAction.encode">encode</h3>
+<div class="api-sig"><b>encode</b>() -&gt; bytes</div>
+<p>The action definition as bytes.</p>
+<h3 class="api-m" id="KpmAction.read"><span class="k">classmethod</span>read</h3>
+<div class="api-sig"><b>read</b>(v: dict) -&gt; 'KpmAction'</div>
+<p>From a decoded E2SM-KPM-ActionDefinition.</p>
+<h3 class="api-m" id="KpmAction.decode"><span class="k">classmethod</span>decode</h3>
+<div class="api-sig"><b>decode</b>(data: bytes) -&gt; 'KpmAction | KpmJobs'</div>
+<p>From bytes; an integrated report (style 255) gives <a href="#KpmJobs"><code>KpmJobs</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="KpmJobs" class="api-h"><span class="k">class</span>KpmJobs</h2>
+<div class="api-sig"><b>KpmJobs</b>(jobs: dict, single: bool = True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L223">source</a></p>
+<p>Several actions in one (style 255): the base station accepts all of them or none. <code>jobs</code>: identity (from 1) -&gt; <a href="#KpmAction"><code>KpmAction</code></a>; <code>single</code>: their reports come in one message.</p>
+<div class="api-meth">
+<h3 class="api-m" id="KpmJobs.encode">encode</h3>
+<div class="api-sig"><b>encode</b>() -&gt; bytes</div>
+<p>The action definition as bytes.</p>
+<h3 class="api-m" id="KpmJobs.read"><span class="k">classmethod</span>read</h3>
+<div class="api-sig"><b>read</b>(v: dict) -&gt; 'KpmJobs'</div>
+<p>From a decoded E2SM-KPM-ActionDefinition. A job may be the common definition with another cell or other phones.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="KpmReport" class="api-h"><span class="k">class</span>KpmReport</h2>
+<div class="api-sig"><b>KpmReport</b>(
+    action: KpmAction,
+    start: float,
+    values: dict,
+    job: int | None = None,
+    node: int | None = None,
+    cell: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L386">source</a></p>
+<p>One report. <code>action</code>: the <a href="#KpmAction"><code>KpmAction</code></a> that asked for it; <code>start</code>: when the collection of its first value began (s); <code>values</code>: phone, or None for the cell as a whole -&gt; {(name, <a href="#Label"><code>Label</code></a>): list with one value per granularity period}, where None says that there was nothing to report; <code>job</code>: its number in a <a href="#KpmJobs"><code>KpmJobs</code></a>. A controller adds <code>node</code>, the identity of the base station, and <code>cell</code>, the physical identity of the cell (None: the whole base station).</p>
+<div class="api-meth">
+<h3 class="api-m" id="KpmReport.end"><span class="k">property</span>end</h3>
+<p>When the collection of the last value ended (s).</p>
+<h3 class="api-m" id="KpmReport.phones"><span class="k">property</span>phones</h3>
+<p>The phones in the report.</p>
+<h3 class="api-m" id="KpmReport.series">series</h3>
+<div class="api-sig"><b>series</b>(name: str, phone: int | None = None, **label) -&gt; list</div>
+<p>All values of a measurement, one per granularity period; <code>label</code>: the fields of <a href="#Label"><code>Label</code></a>.</p>
+<h3 class="api-m" id="KpmReport.get">get</h3>
+<div class="api-sig"><b>get</b>(name: str, phone: int | None = None, **label)</div>
+<p>The last value of a measurement, None: nothing to report.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="KpmModel" class="api-h"><span class="k">class</span>KpmModel</h2>
+<div class="api-sig"><b>KpmModel</b>(names: bool = True, shortest: float = 0.01)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel"><code>ServiceModel</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L556">source</a></p>
+<p>The function "KPM Monitor" of a base station. <code>names</code>: its reports repeat the list of measurements, as most products do; without it they are shorter. <code>shortest</code>: the shortest period that it accepts (s).</p>
+<div class="api-meth">
+<h3 class="api-m" id="KpmModel.phone">phone</h3>
+<div class="api-sig"><b>phone</b>(u: int) -&gt; dict</div>
+<p>The identity of a phone in the messages.</p>
+<h3 class="api-m" id="KpmModel.definition">definition</h3>
+<div class="api-sig"><b>definition</b>() -&gt; bytes</div>
+<p>The RAN function definition, which the controller gets first.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.definition"><code>ServiceModel.definition</code></a>.</p>
+<h3 class="api-m" id="KpmModel.fits">fits</h3>
+<div class="api-sig"><b>fits</b>(u: int, conditions) -&gt; bool</div>
+<p>Does a phone meet the conditions?</p>
+<h3 class="api-m" id="KpmModel.subscribe">subscribe</h3>
+<div class="api-sig"><b>subscribe</b>(s: NodeSubscription) -&gt; dict</div>
+<p>Begin to serve a subscription. Returns the actions that are refused: {identity: <a href="{{docs}}api/propagon.oran.common/#Refused"><code>Refused</code></a>}.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.oran.e2node/#ServiceModel.subscribe"><code>ServiceModel.subscribe</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="kpm_trigger" class="api-h"><span class="k">def</span>kpm_trigger</h2>
+<div class="api-sig"><b>kpm_trigger</b>(period: float) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L260">source</a></p>
+<p>The event trigger definition for a report every <code>period</code> seconds (whole milliseconds).</p>
+</div>
+<div class="api-obj">
+<h2 id="read_reports" class="api-h"><span class="k">def</span>read_reports</h2>
+<div class="api-sig"><b>read_reports</b>(
+    action: 'KpmAction | KpmJobs',
+    header: bytes,
+    message: bytes
+) -&gt; list[KpmReport]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/kpm.py#L438">source</a></p>
+<p>The reports in a RIC Indication that <code>action</code> has asked for.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

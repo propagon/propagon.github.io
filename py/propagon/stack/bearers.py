@@ -19,6 +19,7 @@ from .mac import LCID, LogicalChannel, UeMac, UeMacConfig, decode_bsr, decode_ma
 from .pdcp import PdcpConfig, PdcpEntity, Security
 from .rlc import RlcConfig, RlcTM, make_rlc
 from .sdap import SdapEntity
+from .slices import Slice
 from .tables import FiveQI, five_qi
 
 __all__ = ["BearerConfig", "RadioBearer", "UserStack", "bearer_for", "ip_packets", "ip_tag", "radio_bearers"]
@@ -28,7 +29,8 @@ __all__ = ["BearerConfig", "RadioBearer", "UserStack", "bearer_for", "ip_packets
 class BearerConfig:
     """A data radio bearer. ``qos``: its 5QI characteristics (``pdb_s`` and
     ``per`` drive the statistics and the QoS scheduler); ``priority``,
-    ``pbr`` (bytes/s), ``bsd`` (s) and ``group``: logical channel settings.
+    ``pbr`` (bytes/s), ``bsd`` (s) and ``group``: logical channel settings;
+    ``slice``: the network slice (:class:`Slice`) of its PDU session.
     The bearer's LCID is given by :class:`UserStack` (4 for the first)."""
     qos: FiveQI
     rlc: RlcConfig
@@ -37,6 +39,7 @@ class BearerConfig:
     pbr: float = 0.0
     bsd: float = 0.1
     group: int | None = None
+    slice: Slice = Slice()
 
     @property
     def mode(self) -> str:
@@ -77,18 +80,23 @@ def radio_bearers(bearers, flow_bearer=None, sdap: bool = True) -> list[RadioBea
     """The data radio bearers for a list of :class:`BearerConfig`: DRB i + 1
     on logical channel 4 + i, with priorities from 4 on and logical channel
     groups from 1 on in the order of the 5QI priority levels unless a bearer
-    sets its own. ``flow_bearer``: bearer index of every traffic flow (flow f
-    has the QoS flow identifier f + 1); default one bearer per flow."""
+    sets its own. Every slice is a PDU session with logical channel groups of
+    its own. ``flow_bearer``: bearer index of every traffic flow (flow f has
+    the QoS flow identifier f + 1); default one bearer per flow."""
     fb = list(range(len(bearers))) if flow_bearer is None else list(flow_bearer)
     order = sorted({b.qos.priority for b in bearers})
+    slices = list(dict.fromkeys(b.slice for b in bearers))
+    groups = sorted({(slices.index(b.slice), b.qos.priority) for b in bearers})
     return [RadioBearer(
         "DRB", i + 1, 4 + i, b.rlc, replace(b.pdcp, sdap_header=int(sdap)),
         b.priority if b.priority is not None else min(4 + order.index(b.qos.priority), 16), b.pbr, b.bsd,
-        b.group if b.group is not None else min(1 + order.index(b.qos.priority), 7),
-        tuple(f + 1 for f, k in enumerate(fb) if k == i), sdap=sdap, ciphered=False) for i, b in enumerate(bearers)]
+        b.group if b.group is not None else min(1 + groups.index((slices.index(b.slice), b.qos.priority)), 7),
+        tuple(f + 1 for f, k in enumerate(fb) if k == i), slices.index(b.slice) + 1, sdap=sdap, ciphered=False)
+        for i, b in enumerate(bearers)]
 
 
-def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, queue: QueueConfig | None = None, **rlc_kw) -> BearerConfig:
+def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, queue: QueueConfig | None = None,
+               slice: Slice | None = None, **rlc_kw) -> BearerConfig:
     """Radio bearer for a 5QI (Propagon's own rules).
 
     Acknowledged mode (18-bit SN) when the 5QI asks for an error rate of
@@ -100,7 +108,8 @@ def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, queue: QueueConfig | Non
     that RLC still repeats when it expires would be thrown away). GBR flows
     get an infinite prioritised bit rate, the others 8 kbyte/s. ``queue``:
     limit and management of the queue at the transmitting end, by default it
-    takes everything; ``rlc_kw`` replaces RLC parameters."""
+    takes everything; ``slice``: its network slice; ``rlc_kw`` replaces RLC
+    parameters."""
     q = qi if isinstance(qi, FiveQI) else five_qi(qi)
     if q.per <= 1.01e-6 and q.pdb_s >= 0.05:
         rlc = RlcConfig("AM", 18, t_reassembly=2 * harq_s, t_poll_retransmit=4 * harq_s, t_status_prohibit=harq_s,
@@ -110,7 +119,7 @@ def bearer_for(qi: int | FiveQI, harq_s: float = 0.010, queue: QueueConfig | Non
         rlc = RlcConfig("UM", 12, t_reassembly=2 * harq_s)
         pdcp = PdcpConfig(12, discard_timer=q.pdb_s, t_reordering=2 * harq_s)
     pdcp.queue = queue
-    return BearerConfig(q, replace(rlc, **rlc_kw), pdcp, pbr=math.inf if q.gbr else 8000.0)
+    return BearerConfig(q, replace(rlc, **rlc_kw), pdcp, pbr=math.inf if q.gbr else 8000.0, slice=slice or Slice())
 
 
 # ------------------------------------------------------------------- IP packets
@@ -174,6 +183,7 @@ class UserStack:
     def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None, sdap: bool = True,
                  connect: bool = True, control=None, element=None):
         self.bearers = list(bearers)
+        self.slices = {4 + i: b.slice for i, b in enumerate(self.bearers)}
         self.sdap = {"DL": SdapEntity(headers=set()), "UL": SdapEntity(headers=set(), uplink=True)}
         self.pdcp: dict = {"DL": {}, "UL": {}}
         self.rlc: dict = {"DL": {}, "UL": {}}
@@ -186,6 +196,8 @@ class UserStack:
         self.stats = dict(dl_pdus=0, dl_padding_bytes=0, dl_bytes=0, ul_bytes=0, malformed=0)
         self._past: list = []                                         # (layer, direction, statistics) of the released
         self._all, self._rx = [], {"DL": [], "UL": []}
+        self.content: list = []                                       # (LCID, MAC SDU) of the last downlink PDU
+        self.meter, self.user = None, 0                               # who counts, see propagon.stack.meter
         self.on_discard = None                                        # called with (packet, time) for discarded packets
         if connect:
             for b in radio_bearers(self.bearers, flow_bearer, sdap):
@@ -211,6 +223,8 @@ class UserStack:
             s.mapping.update({q: b.lcid for q in b.flows})
             if b.sdap:
                 s.headers.add(b.lcid)
+        if self.meter is not None:
+            self.meter.watch(self.user, end, b.lcid)
         self._index()
 
     def release(self, end: str, lcids=None, now: float = 0.0):
@@ -292,6 +306,8 @@ class UserStack:
     def send(self, d: str, flow: int, packet: bytes, now: float):
         """An IP packet of ``flow`` enters the stack in direction ``d``."""
         lcid, pdu = self.sdap[d].pack(flow + 1, packet)
+        if self.meter is not None and d == "DL":
+            self.meter.entered(self.user, lcid, len(pdu))
         self.pdcp[d][lcid].submit(pdu, now)
 
     def signalling(self, d: str) -> bool:
@@ -305,9 +321,22 @@ class UserStack:
         n = sum(c.demand(now) for c in self.channels[d])
         return n + sum(1 + len(body) for _, body in self.elements) if d == "DL" and self.elements else n
 
-    def build(self, d: str, size: int, now: float, first=()) -> tuple[bytes, int]:
+    def waiting(self, d: str, now: float) -> dict:
+        """Like :meth:`demand`, by network slice; None: signalling."""
+        out: dict = {}
+        for c in self.channels[d]:
+            n = c.demand(now)
+            if n:
+                s = self.slices.get(c.lcid)
+                out[s] = out.get(s, 0) + n
+        if d == "DL" and self.elements:
+            out[None] = out.get(None, 0) + sum(1 + len(body) for _, body in self.elements)
+        return out
+
+    def build(self, d: str, size: int, now: float, first=(), parts=None) -> tuple[bytes, int]:
         """(MAC PDU of ``size`` bytes, bytes of it that are not padding).
-        ``first``: control elements that must be in an uplink PDU."""
+        ``first``: control elements that must be in an uplink PDU;
+        ``parts``: slice -> share of a downlink PDU that it may fill."""
         if d == "UL":
             pad = self.ue_mac.stats["padding_bytes"]
             pdu = self.ue_mac.build(size, now, first)
@@ -317,11 +346,24 @@ class UserStack:
         while self.elements and room > len(self.elements[0][1]):
             ces.append(self.elements.popleft())
             room -= 1 + len(ces[-1][1])
-        sdus, room = prioritize(self.channels["DL"], room, now)
+        sdus, room = prioritize(self.channels["DL"], room, now) if parts is None else self._portions(parts, room, now)
+        self.content = sdus
         self.stats["dl_pdus"] += 1
         self.stats["dl_padding_bytes"] += room
         self.stats["dl_bytes"] += size
         return encode_mac_pdu(size, sdus, ces), size - room
+
+    def _portions(self, parts: dict, room: int, now: float) -> tuple[list, int]:
+        """Fill ``room`` bytes: signalling, the share of every slice, and
+        with what is left anything."""
+        out, total = [], room
+        for s, share in [(None, 1.0), *((s, x) for s, x in parts.items() if s is not None)]:
+            most = min(int(total * share), room)
+            sdus, left = prioritize([c for c in self.channels["DL"] if self.slices.get(c.lcid) == s], most, now)
+            out += sdus
+            room -= most - left
+        sdus, room = prioritize(self.channels["DL"], room, now)
+        return out + sdus, room
 
     # -- receive ------------------------------------------------------------
     def receive(self, d: str, pdu: bytes, now: float) -> dict | None:
@@ -358,6 +400,8 @@ class UserStack:
             for x in sdus:
                 self.control(d, lcid, x, now)
             return
+        if self.meter is not None and d == "UL":
+            self.meter.left(self.user, lcid, sdus)
         sdap = self.sdap[_OTHER[d]]
         for x in sdus:
             _, packet = sdap.unpack(lcid, x)

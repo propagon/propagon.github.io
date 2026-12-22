@@ -34,8 +34,9 @@ from .security import algorithm_key, nia2
 from .tables import l3_tables
 
 __all__ = ["NrCell", "PagingConfig", "RadioBearer", "RlfTimers", "arfcn", "bearer_config", "cell_group", "choose",
-           "enum_number", "measurement_config", "read_bearers", "read_cell_group", "read_message",
-           "read_service_request", "rrc_message", "service_request", "short_mac_i", "signalling_bearer"]
+           "enum_number", "measurement_config", "read_bearers", "read_cell_group", "read_measurements", "read_message",
+           "read_service_request", "rrc_message", "rsrp_dbm", "rsrp_index", "service_request", "short_mac_i",
+           "signalling_bearer"]
 
 
 # ------------------------------------------------------------ enumerated values
@@ -84,6 +85,15 @@ def arfcn(frequency: float) -> int:
     raise ValueError("the NR raster ends at 100 GHz")
 
 
+def raster_frequency(number: int) -> float:
+    """Frequency (Hz) of an NR-ARFCN."""
+    rows = [r for r in l3_tables()["raster"] if r[4] <= number]
+    if not rows:
+        raise ValueError(f"{number} is not an NR-ARFCN")
+    _, _, step, offset, first = max(rows, key=lambda r: r[4])
+    return 1e6 * offset + 1e3 * step * (number - first)
+
+
 @dataclass(frozen=True)
 class PagingConfig:
     """When a cell pages (PCCH-Config, TS 38.304 V19.3.0 Clause 7.1):
@@ -111,8 +121,9 @@ class NrCell:
     """A cell and what its broadcast says about it.
 
     ``pci``: physical cell identity (0 to 1007); ``identity``: 36-bit cell
-    identity; ``fc``: carrier frequency (Hz); ``prbs`` / ``scs_khz``: width of
-    the carrier; ``pattern`` / ``special``: ``"FDD"`` or a TDD pattern, as in
+    identity, which begins with the 32 bits of its base station; ``fc``:
+    carrier frequency (Hz); ``prbs`` / ``scs_khz``: width of the carrier;
+    ``pattern`` / ``special``: ``"FDD"`` or a TDD pattern, as in
     :class:`propagon.stack.ProtocolBench`; ``band``: operating band (None: the
     first one of TS 38.104 that holds ``fc``); ``plmn``: country and network
     code; ``area``: tracking area code; ``beams``: SS/PBCH blocks;
@@ -155,6 +166,11 @@ class NrCell:
             fdd = self.pattern.upper() == "FDD"
             ul = None if fdd else tdd_masks(self.pattern, self.special)[1]
             self.access = RaConfig(prach_for(ul, self.scs_khz, fr2=self.fc > 24e9), preambles=56)
+
+    @property
+    def station(self) -> int:
+        """Identity of the base station (gNB) to which the cell belongs."""
+        return self.identity >> 4
 
     @property
     def ssb_scs(self) -> str:
@@ -392,12 +408,13 @@ class NrCell:
         return cell
 
     @classmethod
-    def read_common(cls, v: dict, fc: float) -> "NrCell":
+    def read_common(cls, v: dict) -> "NrCell":
         """The target cell of a handover command (ServingCellConfigCommon);
         what only SIB1 tells stays at the defaults."""
         info = v["downlinkConfigCommon"]["frequencyInfoDL"]
         cell = cls._from_parts(v.get("tdd-UL-DL-ConfigurationCommon"), info["scs-SpecificCarrierList"][0],
-                               v["uplinkConfigCommon"]["initialUplinkBWP"], info["frequencyBandList"][0], fc)
+                               v["uplinkConfigCommon"]["initialUplinkBWP"], info["frequencyBandList"][0],
+                               raster_frequency(info["absoluteFrequencySSB"]))
         cell.pci, cell.ssb_power_dbm = v["physCellId"], v["ss-PBCH-BlockPower"]
         cell.beams = next(iter(v["ssb-PositionsInBurst"].values())).count("1")
         cell.ssb_period = enum_number(v["ssb-periodicityServingCell"])
@@ -625,25 +642,106 @@ def read_bearers(config: dict | None, group: dict | None, known=()) -> list[Radi
 
 
 def measurement_config(cell: NrCell, offset_db: float = 3.0, hysteresis_db: float = 0.0, ttt: float = 0.16,
-                       filter_k: int = 4) -> dict:
-    """MeasConfig: report when a neighbour is ``offset_db`` better than the
-    serving cell for ``ttt`` seconds (event A3 of Clause 5.5.4.4)."""
-    trigger = {"eventId": {"eventA3": {
-        "a3-Offset": {"rsrp": round(2 * offset_db)}, "reportOnLeave": False, "hysteresis": round(2 * hysteresis_db),
-        "timeToTrigger": choose(ttt, "TimeToTrigger"), "useAllowedCellList": False}},
-               "rsType": "ssb", "reportInterval": "ms240", "reportAmount": "infinity",
-               "reportQuantityCell": {"rsrp": True, "rsrq": False, "sinr": False}, "maxReportCells": 4,
-               "includeBeamMeasurements": False}
-    return {"measObjectToAddModList": [{"measObjectId": 1, "measObject": {"measObjectNR": {
-        "ssbFrequency": cell.arfcn_dl, "ssbSubcarrierSpacing": cell.ssb_scs,
-        "smtc1": {"periodicityAndOffset": {f"sf{1e3 * cell.ssb_period:g}": 0}, "duration": "sf5"},
-        "referenceSignalConfig": {"ssb-ConfigMobility": {"deriveSSB-IndexFromCell": True}}, "quantityConfigIndex": 1,
-        "offsetMO": {}}}}],
-        "reportConfigToAddModList": [{"reportConfigId": 1, "reportConfig": {"reportConfigNR": {
-            "reportType": {"eventTriggered": trigger}}}}],
-        "measIdToAddModList": [{"measId": 1, "measObjectId": 1, "reportConfigId": 1}],
-        "quantityConfig": {"quantityConfigNR-List": [{"quantityConfigCell": {
-            "ssb-FilterConfig": {"filterCoefficientRSRP": f"fc{filter_k}"}, "csi-RS-FilterConfig": {}}}]}}
+                       filter_k: int = 4, others=(), a5_dbm: tuple = (-112.0, -108.0), offsets: dict | None = None,
+                       period: float | None = None) -> dict:
+    """MeasConfig for a phone in ``cell``: report when a neighbour is
+    ``offset_db`` better than the serving cell for ``ttt`` seconds (event A3
+    of Clause 5.5.4.4).
+
+    ``others``: cells on other carriers. They are reported when the serving
+    cell is worse than ``a5_dbm[0]`` and one of them better than
+    ``a5_dbm[1]`` (event A5 of Clause 5.5.4.6). ``offsets``: physical cell
+    identity -> cell individual offset (dB, from -24 to 24), which counts as
+    if that cell had a stronger signal; ``period``: all cells are reported
+    this often, too (s, 0.12 to 40.96).
+
+    The carriers have the same numbers in every message: carrier k, in the
+    order of frequency, is measurement object k + 1 with the measurement
+    identities 2 k + 1 for its event and 2 k + 2 for periodic reports. A
+    message for the next cell can therefore replace the one before."""
+    carriers = {c.arfcn_dl: c for c in (*others, cell)}
+    of = {}
+    for pci, x in (offsets or {}).items():
+        f = next((c.arfcn_dl for c in others if c.pci == pci), cell.arfcn_dl)
+        of.setdefault(f, []).append({"physCellId": pci, "cellIndividualOffset": {
+            "rsrpOffsetSSB": choose(x, "Q-OffsetRange")}})
+    common = {"rsType": "ssb", "reportInterval": "ms240", "reportAmount": "infinity",
+              "reportQuantityCell": {"rsrp": True, "rsrq": False, "sinr": False}, "maxReportCells": 4,
+              "includeBeamMeasurements": False}
+    rule = {"reportOnLeave": False, "hysteresis": round(2 * hysteresis_db),
+            "timeToTrigger": choose(ttt, "TimeToTrigger"), "useAllowedCellList": False}
+    reports = [{"eventTriggered": {"eventId": {"eventA3": {"a3-Offset": {"rsrp": round(2 * offset_db)}, **rule}},
+                                   **common}}]
+    if len(carriers) > 1:
+        reports.append({"eventTriggered": {"eventId": {"eventA5": {
+            "a5-Threshold1": {"rsrp": round(a5_dbm[0]) + 156}, "a5-Threshold2": {"rsrp": round(a5_dbm[1]) + 156},
+            **rule}}, **common}})
+    if period:
+        reports.append({"periodical": {**common, "reportInterval": choose(period, "ReportInterval"),
+                                       "maxReportCells": 8, "useAllowedCellList": False}})
+    objects, ids = [], []
+    for k, (f, c) in enumerate(sorted(carriers.items())):
+        extra = {"cellsToAddModList": of[f]} if f in of else {}
+        objects.append({"measObjectId": k + 1, "measObject": {"measObjectNR": {
+            "ssbFrequency": f, "ssbSubcarrierSpacing": c.ssb_scs,
+            "smtc1": {"periodicityAndOffset": {f"sf{1e3 * c.ssb_period:g}": 0}, "duration": "sf5"},
+            "referenceSignalConfig": {"ssb-ConfigMobility": {"deriveSSB-IndexFromCell": True}},
+            "quantityConfigIndex": 1, "offsetMO": {}, **extra}}})
+        ids.append({"measId": 2 * k + 1, "measObjectId": k + 1, "reportConfigId": 1 if f == cell.arfcn_dl else 2})
+        if period:
+            ids.append({"measId": 2 * k + 2, "measObjectId": k + 1, "reportConfigId": len(reports)})
+    return {"measObjectToAddModList": objects,
+            "reportConfigToAddModList": [{"reportConfigId": k + 1, "reportConfig": {"reportConfigNR": {
+                "reportType": r}}} for k, r in enumerate(reports)],
+            "measIdToAddModList": ids,
+            "quantityConfig": {"quantityConfigNR-List": [{"quantityConfigCell": {
+                "ssb-FilterConfig": {"filterCoefficientRSRP": f"fc{filter_k}"}, "csi-RS-FilterConfig": {}}}]}}
+
+
+def read_measurements(config: dict, before: dict | None = None) -> dict:
+    """What a phone keeps of a MeasConfig, on top of what it had
+    ``before`` (Clause 5.5.2), in dB, dBm and seconds: ``objects``: number ->
+    ``arfcn`` and ``offsets`` (physical cell identity -> dB); ``reports``:
+    number -> ``event`` (``"A3"``, ``"A5"`` or None: periodic), its values,
+    ``interval`` and ``cells``; ``ids``: measurement identity -> (object,
+    report); ``filter_k``."""
+    old = before or dict(objects={}, reports={}, ids={}, filter_k=4)
+    out = dict(objects=dict(old["objects"]), reports=dict(old["reports"]), ids=dict(old["ids"]),
+               filter_k=old["filter_k"])
+    for x in config.get("measObjectToAddModList", ()):
+        nr = x["measObject"]["measObjectNR"]
+        have = out["objects"].get(x["measObjectId"], dict(offsets={}))["offsets"]
+        out["objects"][x["measObjectId"]] = dict(arfcn=nr["ssbFrequency"], offsets={**have, **{
+            c["physCellId"]: enum_number(c["cellIndividualOffset"].get("rsrpOffsetSSB", "dB0"))
+            for c in nr.get("cellsToAddModList", ())}})
+    for x in config.get("reportConfigToAddModList", ()):
+        (kind, r), = x["reportConfig"]["reportConfigNR"]["reportType"].items()
+        row = dict(event=None, interval=enum_number(r["reportInterval"]), cells=r["maxReportCells"])
+        if kind == "eventTriggered":
+            (name, e), = r["eventId"].items()
+            row.update(event=name[5:], hysteresis=e["hysteresis"] / 2, ttt=enum_number(e["timeToTrigger"]))
+            if name == "eventA3":
+                row["offset"] = e["a3-Offset"]["rsrp"] / 2
+            else:
+                row["thresholds"] = tuple(e[f"a5-Threshold{k}"]["rsrp"] - 156 for k in (1, 2))
+        out["reports"][x["reportConfigId"]] = row
+    for x in config.get("measIdToAddModList", ()):
+        out["ids"][x["measId"]] = (x["measObjectId"], x["reportConfigId"])
+    if "quantityConfig" in config:
+        f = config["quantityConfig"]["quantityConfigNR-List"][0]["quantityConfigCell"]["ssb-FilterConfig"]
+        out["filter_k"] = int(f["filterCoefficientRSRP"][2:])
+    return out
+
+
+def rsrp_index(dbm: float) -> int:
+    """The number that stands for an RSRP in a report, 0 to 126 (TS 38.133
+    Table 10.1.6.1-1)."""
+    return min(max(math.floor(dbm) + 157, 0), 126)
+
+
+def rsrp_dbm(index: int) -> float:
+    """The middle of the 1 dB range of a reported RSRP (dBm)."""
+    return index - 156.5
 
 
 # ------------------------------------------------------------------------ messages

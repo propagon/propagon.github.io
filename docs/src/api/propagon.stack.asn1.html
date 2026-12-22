@@ -1,10 +1,10 @@
 <p class="crumb-mod"><code>from propagon.stack import asn1</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py">propagon/stack/asn1.py</a></p>
-<p>The message format of the control plane: unaligned packed encoding rules (UPER, ITU-T X.691) for every message and information element of TS 38.331 V19.5.0.</p>
-<p><a href="#rrc_encode"><code>rrc_encode</code></a> and <a href="#rrc_decode"><code>rrc_decode</code></a> turn Python values into the bits a real network sends and back; <a href="#rrc_describe"><code>rrc_describe</code></a> shows the definition of a type. The definitions are read from the ASN.1 of the specification by <code>tools/extract_rrc_asn1.py</code> (2820 types: the modules NR-RRC-Definitions, PC5-RRC-Definitions and NR-InterNodeDefinitions, and the two UE variables that are encoded for an integrity code).</p>
-<p>Values: a SEQUENCE is a dict (absent fields are left out), a CHOICE a dict with one key, a SEQUENCE OF a list, an ENUMERATED its name, a BIT STRING a string of 0 and 1, an OCTET STRING bytes, NULL None. An OCTET STRING that contains another message takes that message's value (or its bytes) and decodes to the value.</p>
+<p>ASN.1 messages of the control protocols: the packed encoding rules of ITU-T X.691 (02/2021), unaligned (UPER, used by RRC) and aligned (APER, used by E2AP and the other protocols between network nodes).</p>
+<p><a href="#Asn1"><code>Asn1</code></a> turns Python values into the bits a real network sends and back, for a table of types. The table of TS 38.331 V19.5.0 comes with Propagon (<a href="#rrc_encode"><code>rrc_encode</code></a>, <a href="#rrc_decode"><code>rrc_decode</code></a>, <a href="#rrc_describe"><code>rrc_describe</code></a>; 2820 types: the modules NR-RRC-Definitions, PC5-RRC-Definitions and NR-InterNodeDefinitions, and the two UE variables that are encoded for an integrity code), as do those of the O-RAN E2 interface (<a href="{{docs}}api/propagon.oran/"><code>propagon.oran</code></a>). <a href="{{docs}}api/propagon.stack.asn1c/#compile_asn1"><code>propagon.stack.asn1c.compile_asn1</code></a> makes a table from the ASN.1 text of any other protocol.</p>
+<p>Values: a SEQUENCE is a dict (absent fields are left out), a CHOICE a dict with one key, a SEQUENCE OF a list, an ENUMERATED its name, a BIT STRING a string of 0 and 1, an OCTET STRING bytes, a character string text, NULL None. An OCTET STRING that contains another message takes that message's value (or its bytes) and decodes to the value. A container of protocol elements (an identifier, a criticality and a value each, as in E2AP and NGAP) is a dict from the names of the elements to their values.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
-<tr><td><a href="#Asn1"><code>Asn1</code></a></td><td>class · Encoder and decoder for a table of ASN.1 types (see tools/extract_rrc_asn1.py for its format).</td></tr>
+<tr><td><a href="#Asn1"><code>Asn1</code></a></td><td>class · Encoder and decoder for a table of ASN.1 types (its format is described at compile_asn1).</td></tr>
 <tr><td><a href="#rrc_asn1"><code>rrc_asn1</code></a></td><td>The codec for TS 38.331 V19.5.0 (loaded once).</td></tr>
 <tr><td><a href="#rrc_encode"><code>rrc_encode</code></a></td><td>Encode value as the TS 38.331 type name, for example "UL-CCCH-Message" or "SIB1".</td></tr>
 <tr><td><a href="#rrc_decode"><code>rrc_decode</code></a></td><td>The value in data, an encoding of the TS 38.331 type name.</td></tr>
@@ -12,9 +12,11 @@
 </tbody></table>
 <div class="api-obj">
 <h2 id="Asn1" class="api-h"><span class="k">class</span>Asn1</h2>
-<div class="api-sig"><b>Asn1</b>(table: dict)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L121">source</a></p>
-<p>Encoder and decoder for a table of ASN.1 types (see <code>tools/extract_rrc_asn1.py</code> for its format).</p>
+<div class="api-sig"><b>Asn1</b>(table: dict, aligned: bool | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L201">source</a></p>
+<p>Encoder and decoder for a table of ASN.1 types (its format is described at <a href="{{docs}}api/propagon.stack.asn1c/#compile_asn1"><code>propagon.stack.asn1c.compile_asn1</code></a>).</p>
+<p class="api-sec">Parameters</p>
+<p>table: dict <code>types</code> and, if wanted, <code>constants</code> and <code>source</code>. aligned: bool The aligned variant of the packed encoding rules (E2AP, NGAP, XnAP, F1AP), otherwise the unaligned one (RRC). Default: what the table says (<code>aligned</code>), else unaligned.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Asn1.member">member</h3>
 <div class="api-sig"><b>member</b>(name: str, *path)</div>
@@ -36,25 +38,25 @@
 <div class="api-obj">
 <h2 id="rrc_asn1" class="api-h"><span class="k">def</span>rrc_asn1</h2>
 <div class="api-sig"><b>rrc_asn1</b>() -&gt; Asn1</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L408">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L630">source</a></p>
 <p>The codec for TS 38.331 V19.5.0 (loaded once).</p>
 </div>
 <div class="api-obj">
 <h2 id="rrc_encode" class="api-h"><span class="k">def</span>rrc_encode</h2>
 <div class="api-sig"><b>rrc_encode</b>(name: str, value) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L414">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L636">source</a></p>
 <p>Encode <code>value</code> as the TS 38.331 type <code>name</code>, for example <code>"UL-CCCH-Message"</code> or <code>"SIB1"</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="rrc_decode" class="api-h"><span class="k">def</span>rrc_decode</h2>
 <div class="api-sig"><b>rrc_decode</b>(name: str, data: bytes)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L420">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L642">source</a></p>
 <p>The value in <code>data</code>, an encoding of the TS 38.331 type <code>name</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="rrc_describe" class="api-h"><span class="k">def</span>rrc_describe</h2>
 <div class="api-sig"><b>rrc_describe</b>(name: str, depth: int = 1) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L425">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/asn1.py#L647">source</a></p>
 <p>The definition of the TS 38.331 type <code>name</code> as text.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 3.0.0 (ad0a8f5) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

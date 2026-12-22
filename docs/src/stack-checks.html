@@ -25,13 +25,12 @@ r = ProtocolBench(apps=[WebPage(), Call()], duration=4.0,
                   stack=dict(capture=True)).run()
 write_ip_pcap("phone.pcap", r.driver)            # packets written
 write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
-<p>What the applications send and receive is ordinary internet traffic. <code>place</code> chooses where to listen, at the phone or at the server:</p>
-<pre><code>from propagon.stack import Call, WebPage, write_ip_pcap
+<p>The messages between base stations and an <a href="../stack-oran/">O-RAN controller</a> go into a file that needs no options either:</p>
+<pre><code>from propagon.oran import EnergySaver, Monitor, Ric, write_e2_pcap
 
-r = ProtocolBench(apps=[WebPage(), Call()], duration=4.0,
-                  stack=dict(capture=True)).run()
-write_ip_pcap("phone.pcap", r.driver)            # packets written
-write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
+ric = Ric([Monitor("RRU.PrbDl", every=0.5), EnergySaver()])
+r = ProtocolBench(apps=[Call()], duration=4.0, ric=ric).run()
+write_e2_pcap("e2.pcap", ric)                    # messages written</code></pre>
 <h2 id="wireshark">An independent decoder</h2>
 <p>Wireshark was written by other people from the same specifications, so it makes a good judge. <code>tools/check_wireshark.py</code> simulates lossy traffic on acknowledged and unacknowledged bearers in both directions, lets <code>tshark</code> decode the capture and compares every field:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
@@ -62,21 +61,20 @@ write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
   <tr><td>Wrong checksums and malformed frames</td><td>0</td></tr>
   <tr><td>Blocks of selective acknowledgements among them</td><td>548</td></tr>
 </tbody></table></div>
-<h2 id="linux">The Linux kernel</h2>
-<p>Propagon's TCP exchanges files with the TCP of the Linux kernel through a virtual network card, over a path that loses and reorders packets: 8 transfers, every byte right. And the same 12 transfers between two kernels and in the simulator have the same speed, at most 3 % apart. The windows over the time are on <a href="../stack-tcp/#linux">TCP and queues</a>.</p>
-<h2 id="applications">Applications in Wireshark</h2>
-<p>A third run has web pages, a video, a call, a game, a download, an upload and echo requests, with losses, congestion marks and a full queue. Wireshark reads the captures of the phones and of the servers:</p>
+<h2 id="e2">E2 messages in Wireshark</h2>
+<p>A fourth run has two base stations, four phones and all ready-made xApps, and one xApp that asks for everything and for wrong things. Wireshark 4.6 reads the capture:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>Result</th></tr></thead><tbody>
-  <tr><td>IP packets</td><td>9,995</td></tr>
-  <tr><td>Header values compared (addresses, numbers, flags, options, marks, media time stamps)</td><td>139,178</td></tr>
+  <tr><td>E2 messages, of 18 kinds</td><td>1,089</td></tr>
+  <tr><td>Values compared</td><td>60,279</td></tr>
   <tr><td>Differences</td><td>0</td></tr>
-  <tr><td>Wrong checksums and malformed frames</td><td>0</td></tr>
-  <tr><td>Blocks of selective acknowledgements among them</td><td>548</td></tr>
+  <tr><td>Wrong checksums</td><td>0</td></tr>
 </tbody></table></div>
+<p>Wireshark knows the measurement model up to version 3. Versions before 4.6 call reports with the real numbers 0 or 1 malformed, and all versions call the set-up malformed, because the messages of another interface inside it are empty here.</p>
 <h2 id="linux">The Linux kernel</h2>
 <p>Propagon's TCP exchanges files with the TCP of the Linux kernel through a virtual network card, over a path that loses and reorders packets: 8 transfers, every byte right. And the same 12 transfers between two kernels and in the simulator have the same speed, at most 3 % apart. The windows over the time are on <a href="../stack-tcp/#linux">TCP and queues</a>.</p>
 <h2 id="encoder">An independent encoder</h2>
 <p>The messages of TS 38.331 are packed bit by bit after rules of their own (ASN.1, unaligned PER). <code>tools/check_rrc_codec.py</code> fills 2,818 types with 56,360 random values and encodes them with Propagon and with pycrate, a compiler that reads the specification independently. All 716,511 bytes are the same.</p>
+<p>The messages of O-RAN use the aligned variant of these rules. <code>tools/check_e2_codec.py</code> compares 17,000 random values of all 425 types with pycrate and asn1tools: each has the same bytes as in at least one of them, or is read back by pycrate as the same value. Policies of the operator are JSON; the 26 examples of the standard and 4,404 copies with one mistake each get the same verdict as from the validator <code>jsonschema</code>.</p>
 <h2 id="conformance">3GPP's test sequences</h2>
 <p>TS 38.523-1 describes, message by message, how a real phone is tested. Propagon's tests replay these sequences and check every reply:</p>
 <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Clause</th><th>What it tests</th></tr></thead><tbody>
@@ -95,11 +93,10 @@ write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
 </tbody></table></div>
 <h2 id="more">More checks</h2>
 <ul>
+<li>Two published experiments with xApps on OpenAirInterface test beds are repeated (<a href="../stack-xapps/#published">results</a>), and 16 tests compare the performance counters with values worked out by hand.</li>
 <li>Ciphering and integrity protection give the results of the test sets in TS 33.401, Annex C.</li>
 <li>Over links that lose, repeat and reorder blocks at random, acknowledged mode delivers every packet exactly once and unacknowledged mode never delivers a damaged one. Random bytes never crash a receiver.</li>
 <li>Latency agrees with 3GPP's evaluation and with a count by hand (<a href="../stack-latency/">Latency and scheduling</a>). Setup times, crowded cells, battery and handovers are compared with four more reports (<a href="../stack-connection/#setup-time">connecting</a>, <a href="../stack-sleep/#power">sleep</a>, <a href="../stack-handover/#model">handover</a>).</li>
-<li>The TCP replays the examples of RFC 2018 (selective acknowledgements), RFC 6937 (proportional rate reduction) and RFC 8289 (CoDel), and the windows of CUBIC agree with the tables of RFC 8312 (<a href="../stack-tcp/#published">numbers</a>).</li>
-<li>The playout buffer of calls meets the requirements of TS 26.114 on its six recorded delay series, and the quality scores agree with the values that ITU-T publishes (<a href="../stack-quality/">Quality for people</a>).</li>
 <li>The TCP replays the examples of RFC 2018 (selective acknowledgements), RFC 6937 (proportional rate reduction) and RFC 8289 (CoDel), and the windows of CUBIC agree with the tables of RFC 8312 (<a href="../stack-tcp/#published">numbers</a>).</li>
 <li>The playout buffer of calls meets the requirements of TS 26.114 on its six recorded delay series, and the quality scores agree with the values that ITU-T publishes (<a href="../stack-quality/">Quality for people</a>).</li>
 <li>The key derivation of TS 33.501 gives published test vectors, and phone and network hold the same keys after every handover, resumption and re-establishment.</li>
@@ -107,9 +104,8 @@ write_ip_pcap("server.pcap", r.driver, place="server")</code></pre>
 </ul>
 <h2 id="try">Try it</h2>
 <ul>
-<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/60_network_stack.py"><code>examples/60_network_stack.py</code></a>, step 7, and <a href="https://github.com/propagon/propagon/blob/main/examples/61_connection_control.py"><code>examples/61_connection_control.py</code></a>, step 9</li>
-<li>The checks themselves: <a href="https://github.com/propagon/propagon/blob/main/tools/check_wireshark.py"><code>tools/check_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_linux_tcp.py"><code>tools/check_linux_tcp.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_jitter_buffer.py"><code>tools/check_jitter_buffer.py</code></a></li>
-<li>The checks themselves: <a href="https://github.com/propagon/propagon/blob/main/tools/check_wireshark.py"><code>tools/check_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_linux_tcp.py"><code>tools/check_linux_tcp.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_jitter_buffer.py"><code>tools/check_jitter_buffer.py</code></a></li>
-<li>Results as a file: <a href="https://github.com/propagon/propagon/blob/main/docs/stack-wireshark.json"><code>docs/stack-wireshark.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-rrc-codec.json"><code>docs/stack-rrc-codec.json</code></a></li>
-<li>API reference: <a href="../api/propagon.stack.pcap/"><code>propagon.stack.pcap</code></a>, <a href="../api/propagon.stack.tables/"><code>propagon.stack.tables</code></a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/63_network_stack.py"><code>examples/63_network_stack.py</code></a>, step 7, and <a href="https://github.com/propagon/propagon/blob/main/examples/64_connection_control.py"><code>examples/64_connection_control.py</code></a>, step 9, <a href="https://github.com/propagon/propagon/blob/main/examples/66_oran_xapps.py"><code>examples/66_oran_xapps.py</code></a>, step 2</li>
+<li>The checks themselves: <a href="https://github.com/propagon/propagon/blob/main/tools/check_wireshark.py"><code>tools/check_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_linux_tcp.py"><code>tools/check_linux_tcp.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_jitter_buffer.py"><code>tools/check_jitter_buffer.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_wireshark.py"><code>tools/check_e2_wireshark.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_e2_codec.py"><code>tools/check_e2_codec.py</code></a>, <a href="https://github.com/propagon/propagon/blob/main/tools/check_oran_experiments.py"><code>tools/check_oran_experiments.py</code></a></li>
+<li>Results as a file: <a href="https://github.com/propagon/propagon/blob/main/docs/stack-wireshark.json"><code>docs/stack-wireshark.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-rrc-codec.json"><code>docs/stack-rrc-codec.json</code></a>, <a href="https://github.com/propagon/propagon/blob/main/docs/stack-e2-checks.json"><code>docs/stack-e2-checks.json</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.pcap/"><code>propagon.stack.pcap</code></a>, <a href="../api/propagon.oran.capture/"><code>propagon.oran.capture</code></a>, <a href="../api/propagon.stack.tables/"><code>propagon.stack.tables</code></a></li>
 </ul>

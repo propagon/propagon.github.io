@@ -106,7 +106,7 @@
     mcs: int = 0,
     start: int = 0
 ) -&gt; 'RarGrant'</div>
-<p>The smallest grant for <code>n_bytes</code> in a bandwidth part of <code>prbs</code> resource blocks, from block <code>start</code> on (type 1 allocation).</p>
+<p>The smallest grant for <code>n_bytes</code> in a bandwidth part of <code>prbs</code> resource blocks, from block <code>start</code> on (type 1 allocation, at most half of the blocks and one); a higher MCS than <code>mcs</code> only when this is not enough.</p>
 <h3 class="api-m" id="RarGrant.bytes">bytes</h3>
 <div class="api-sig"><b>bytes</b>(prbs: int) -&gt; int</div>
 <p>Transport block size of Msg3 in bytes: a whole slot with three DM-RS symbols (the default before a phone has a configuration).</p>
@@ -115,7 +115,7 @@
 <div class="api-obj">
 <h2 id="Rar" class="api-h"><span class="k">class</span>Rar</h2>
 <div class="api-sig"><b>Rar</b>(preamble: int, ta: int = 0, grant: RarGrant = RarGrant(), tc_rnti: int = 0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L278">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L281">source</a></p>
 <p>One response: <code>preamble</code> index (RAPID), timing advance command <code>ta</code> (12 bits), <code>grant</code> and temporary C-RNTI <code>tc_rnti</code>.</p>
 </div>
 <div class="api-obj">
@@ -129,7 +129,7 @@
     window: int = 20,
     contention_timer: float = 0.064
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L335">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L338">source</a></p>
 <p>Parameters of the procedure (names of RACH-ConfigCommon). <code>prach</code>; <code>preambles</code>: contention-based preambles per occasion and beam; <code>target_power_dbm</code>: preambleReceivedTargetPower; <code>ramping_db</code>: powerRampingStep; <code>max_transmissions</code>: preambleTransMax; <code>window</code>: ra-ResponseWindow (slots); <code>contention_timer</code>: ra-ContentionResolutionTimer (s).</p>
 </div>
 <div class="api-obj">
@@ -141,7 +141,7 @@
     rng=None,
     preamble: int | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L351">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L354">source</a></p>
 <p>One random access procedure of a phone (TS 38.321 Clause 5.1).</p>
 <p><code>slot_s</code>: slot length of the cell; <code>preamble</code>: a dedicated preamble makes it contention free. The caller moves it through its states:</p>
 <ul><li><code>"select"</code>: a preamble may go out in an occasion from time <code>ready</code> on: <code>transmit</code>;</li><li><code>"response"</code>: waits for a response until <code>deadline</code>: <code>response</code>;</li><li><code>"msg3"</code>: has a grant; <code>msg3_sent</code> starts the contention resolution timer;</li><li><code>"contention"</code>: until <code>deadline</code>: <code>resolved</code> or <code>collided</code>;</li><li><code>"done"</code>.</li></ul>
@@ -191,19 +191,19 @@
 <div class="api-obj">
 <h2 id="encode_rar" class="api-h"><span class="k">def</span>encode_rar</h2>
 <div class="api-sig"><b>encode_rar</b>(responses, backoff: int | None = None, size: int | None = None) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L287">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L290">source</a></p>
 <p>MAC PDU of a random access response: an optional backoff indicator (index into Table 7.2-1), then one subPDU per <a href="#Rar"><code>Rar</code></a>, padded to <code>size</code> bytes.</p>
 </div>
 <div class="api-obj">
 <h2 id="decode_rar" class="api-h"><span class="k">def</span>decode_rar</h2>
 <div class="api-sig"><b>decode_rar</b>(pdu: bytes) -&gt; tuple[list, int | None]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L303">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L306">source</a></p>
 <p>(responses, backoff index or None) of a random access response.</p>
 </div>
 <div class="api-obj">
 <h2 id="msg3_offsets" class="api-h"><span class="k">def</span>msg3_offsets</h2>
 <div class="api-sig"><b>msg3_offsets</b>(scs_khz: float) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L321">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/random_access.py#L324">source</a></p>
 <p>(row, slots from the response to Msg3) of the default PUSCH time allocations that fill a slot: K2 + Delta of TS 38.214 Tables 6.1.2.1.1-2, -4 and -5. <code>row</code> is the value of the grant's time field.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 3.0.0 (ad0a8f5) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

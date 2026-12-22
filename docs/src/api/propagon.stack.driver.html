@@ -49,9 +49,9 @@
     internet: Internet | None = None,
     capture=()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L103">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L105">source</a></p>
 <p>Protocol stacks of <code>n_users</code> users fed by <code>traffic</code> (a table of packets, or None) and by <code>apps</code>.</p>
-<p><code>flows</code>: traffic flow name -&gt; 5QI, <a href="{{docs}}api/propagon.stack.tables/#FiveQI"><code>FiveQI</code></a> or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; flows with the same value share a bearer, and so do apps (<a href="{{docs}}api/propagon.stack.apps/#App"><code>propagon.stack.App</code></a>) with the same <code>qos</code>. <code>internet</code>: the way to the servers of the apps (<a href="{{docs}}api/propagon.stack.internet/#Internet"><code>Internet</code></a>); <code>capture</code>: users whose apps' IP packets are kept for <a href="{{docs}}api/propagon.stack.pcap/#write_ip_pcap"><code>propagon.stack.write_ip_pcap</code></a> (True: all). <code>mtu</code>: largest IP packet (bytes). Times in seconds: <code>tx_delay</code> from the arrival of a packet until it can enter a transport block, <code>rx_delay</code> from the end of a transport block until it is decoded, <code>sched_delay</code> until the scheduler can use a report in it. <code>k2</code>: grant-to-PUSCH distance in slots. <code>sr_period</code>: slots between the SR occasions of a user; <code>grant</code>: <code>"dynamic"</code> (scheduling requests and buffer status reports) or <code>"configured"</code> (uplink resources without asking, as with configured grants). <code>harq_s</code>: longest time HARQ takes, for <a href="{{docs}}api/propagon.stack.bearers/#bearer_for"><code>bearer_for</code></a>; <code>sdap</code>: bearers carry SDAP headers; <code>record</code>: users whose MAC PDUs are kept in <code>log</code> for <a href="{{docs}}api/propagon.stack.pcap/#write_pcap"><code>propagon.stack.write_pcap</code></a> (True: all).</p>
+<p><code>flows</code>: traffic flow name -&gt; 5QI, <a href="{{docs}}api/propagon.stack.tables/#FiveQI"><code>FiveQI</code></a>, a pair of one of them and a network slice (<a href="{{docs}}api/propagon.stack.slices/#Slice"><code>Slice</code></a>), or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; flows with the same value share a bearer, and so do apps (<a href="{{docs}}api/propagon.stack.apps/#App"><code>propagon.stack.App</code></a>) with the same <code>qos</code>. <code>internet</code>: the way to the servers of the apps (<a href="{{docs}}api/propagon.stack.internet/#Internet"><code>Internet</code></a>); <code>capture</code>: users whose apps' IP packets are kept for <a href="{{docs}}api/propagon.stack.pcap/#write_ip_pcap"><code>propagon.stack.write_ip_pcap</code></a> (True: all). <code>mtu</code>: largest IP packet (bytes). Times in seconds: <code>tx_delay</code> from the arrival of a packet until it can enter a transport block, <code>rx_delay</code> from the end of a transport block until it is decoded, <code>sched_delay</code> until the scheduler can use a report in it. <code>k2</code>: grant-to-PUSCH distance in slots. <code>sr_period</code>: slots between the SR occasions of a user; <code>grant</code>: <code>"dynamic"</code> (scheduling requests and buffer status reports) or <code>"configured"</code> (uplink resources without asking, as with configured grants). <code>harq_s</code>: longest time HARQ takes, for <a href="{{docs}}api/propagon.stack.bearers/#bearer_for"><code>bearer_for</code></a>; <code>sdap</code>: bearers carry SDAP headers; <code>record</code>: users whose MAC PDUs are kept in <code>log</code> for <a href="{{docs}}api/propagon.stack.pcap/#write_pcap"><code>propagon.stack.write_pcap</code></a> (True: all).</p>
 <div class="api-meth">
 <h3 class="api-m" id="StackDriver.at">at</h3>
 <div class="api-sig"><b>at</b>(time: float, action)</div>
@@ -62,6 +62,9 @@
 <h3 class="api-m" id="StackDriver.next_event">next_event</h3>
 <div class="api-sig"><b>next_event</b>() -&gt; float</div>
 <p>No slot that starts before this time (s) changes anything: 0 while some user has data or timers at work.</p>
+<h3 class="api-m" id="StackDriver.waiting">waiting</h3>
+<div class="api-sig"><b>waiting</b>(d: str, u: int) -&gt; dict</div>
+<p>Bytes that wait for user <code>u</code> by network slice, as far as the network knows. None: signalling, and an uplink request that does not say what for.</p>
 <h3 class="api-m" id="StackDriver.finish">finish</h3>
 <div class="api-sig"><b>finish</b>(t_end: float)</div>
 <p>Deliver what was decoded by <code>t_end</code>; call after the last slot.</p>
@@ -79,7 +82,7 @@
 <div class="api-obj">
 <h2 id="QosScheduler" class="api-h"><span class="k">class</span>QosScheduler</h2>
 <div class="api-sig"><b>QosScheduler</b>(gain: float = 10.0, driver: object = None)</div>
-<p class="api-bases">Bases: <a href="{{docs}}api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L440">source</a></p>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L468">source</a></p>
 <p>Proportional fair weighted by urgency (the M-LWDF rule): the metric of a user grows with the waiting time of its oldest packet relative to the delay budget and with the error rate the 5QI asks for. Works with a <a href="#StackDriver"><code>StackDriver</code></a>, which knows the bearers; users without a deadline keep the proportional fair metric. <code>gain</code>: weight of the urgency.</p>
 <div class="api-meth">
 <h3 class="api-m" id="QosScheduler.begin">begin</h3>
@@ -100,7 +103,7 @@
     use: dict = dict(),
     radio: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L491">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L519">source</a></p>
 <p>What a protocol stack run produced. <code>driver</code>: the <a href="#StackDriver"><code>StackDriver</code></a> with all entities; <code>duration</code> (s); <code>use</code>: share of the resource blocks used per direction; <code>radio</code>: the <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a> of a network simulation (else None).</p>
 <div class="api-meth">
 <h3 class="api-m" id="StackResult.packets">packets</h3>
@@ -148,7 +151,7 @@
     budgets: dict | None = None,
     warmup: float = 0.0
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L461">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L489">source</a></p>
 <p>Quality of every traffic flow: per flow name the number of packets, the share delivered within the delay budget, the latency (mean and percentiles, ms) of the delivered packets and the goodput (Mbit/s). <code>packets</code>: from <a href="#StackDriver.packets"><code>StackDriver.packets</code></a>; <code>budgets</code>: flow name -&gt; delay budget (s), default the packets' own. Packets that arrived before <code>warmup</code>, or so late that their budget ends after <code>t_end</code>, are left out.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 3.0.0 (ad0a8f5) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>

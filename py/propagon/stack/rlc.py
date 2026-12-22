@@ -156,12 +156,14 @@ def decode_header(pdu: bytes, mode: str, sn_bits: int) -> dict:
 
 # ------------------------------------------------------------------- reassembly
 class _Assembly:
-    """Received bytes of one SDU: sorted, non-overlapping segments."""
-    __slots__ = ("segs", "total")
+    """Received bytes of one SDU: sorted, non-overlapping segments;
+    ``since``: when the first of them arrived."""
+    __slots__ = ("segs", "total", "since")
 
-    def __init__(self):
+    def __init__(self, since: float):
         self.segs: list = []                                          # (start, bytes)
         self.total: int | None = None
+        self.since = since
 
     def add(self, start: int, data, last: bool) -> bool:
         """Store a segment, dropping duplicate bytes; False when all of it
@@ -214,13 +216,17 @@ class _Assembly:
 
 
 class _Entity:
-    """Common part: the transmission buffer and the statistics."""
+    """Common part: the transmission buffer and the statistics. ``watch``:
+    an object that is told about every SDU, or None; ``sent(arrival, now)``
+    when the last part of a new one was given to the MAC, ``joined(seconds)``
+    when a received one is complete, that long after its first part."""
 
     def __init__(self, config: RlcConfig, source=None):
         self.cfg = config
         self.source = source
         self.queue: deque = deque()                                   # SDUs not yet in any PDU
         self.queued = 0
+        self.watch = self.born = None                                 # when the SDU in work arrived
         self.stats = dict(tx_pdus=0, tx_bytes=0, retx_pdus=0, retx_bytes=0, status_tx=0, status_rx=0,
                           rx_pdus=0, rx_duplicates=0, rx_sdus=0, rx_discarded=0, polls=0)
 
@@ -233,6 +239,10 @@ class _Entity:
         """PDUs that the waiting data need at least."""
         return len(self.queue)
 
+    def holds(self) -> bool:
+        """SDUs, or parts of them, wait for their (re)transmission."""
+        return bool(self.queue)
+
     def stalled(self) -> bool:
         """New data have to wait for a full transmitting window (AM)."""
         return False
@@ -240,9 +250,9 @@ class _Entity:
     def reestablish(self):
         """Start again (Clause 5.1.2): drop all data, stop the timers and
         count from 0; the statistics go on."""
-        stats = self.stats
+        stats, watch = self.stats, self.watch
         self._again()
-        self.stats = stats
+        self.stats, self.watch = stats, watch
 
     def _again(self):
         self.__init__(self.cfg, self.source)
@@ -251,8 +261,13 @@ class _Entity:
         if self.queue:
             s = self.queue.popleft()
             self.queued -= len(s)
+            self.born = None
             return s
-        return self.source.next_pdu(now) if self.source is not None else None
+        if self.source is None:
+            return None
+        s = self.source.next_pdu(now)
+        self.born = getattr(self.source, "born", None)
+        return s
 
     def tick(self, now: float) -> list:
         """Act on expired timers; returns SDUs delivered by that."""
@@ -303,6 +318,9 @@ class RlcUM(_Entity):
         """PDUs that the waiting data need at least."""
         return len(self.queue) + (self.cur is not None)
 
+    def holds(self) -> bool:
+        return bool(self.queue) or self.cur is not None
+
     def pull(self, size: int, now: float) -> bytes | None:
         """The next UMD PDU of at most ``size`` bytes, or None."""
         if self.cur is None:
@@ -331,6 +349,8 @@ class RlcUM(_Entity):
             if last:
                 self.cur = None
                 self.tx_next += 1
+        if self.cur is None and self.watch is not None:
+            self.watch.sent(self.born, now)
         self.stats["tx_pdus"] += 1
         self.stats["tx_bytes"] += len(pdu)
         return pdu
@@ -364,17 +384,23 @@ class RlcUM(_Entity):
             return out
         if h["sn"] is None:
             self.stats["rx_sdus"] += 1
+            if self.watch is not None:
+                self.watch.joined(0.0)
             return [pdu[1:]]
         x = _nearest(h["sn"], self.rx_next_highest - self.window, c.sn_bits)
         if x < self.rx_next_reassembly or x in self.done:
             self.stats["rx_duplicates"] += 1
             return out
-        a = self.rx.setdefault(x, _Assembly())
+        a = self.rx.get(x)
+        if a is None:
+            a = self.rx[x] = _Assembly(now)
         if not a.add(h["so"], pdu[h["size"]:], h["si"] == 2):
             self.stats["rx_duplicates"] += 1
         if a.complete():
             out.append(a.join())
             self.stats["rx_sdus"] += 1
+            if self.watch is not None:
+                self.watch.joined(now - a.since)
             del self.rx[x]
             self.done.add(x)
         if x >= self.rx_next_highest:
@@ -466,6 +492,9 @@ class RlcAM(_Entity):
         may be sent at ``now`` (default: at any time)."""
         return len(self.queue) + len(self.retx) + (self.cur is not None) + self._status_ready(now)
 
+    def holds(self) -> bool:
+        return bool(self.queue or self.retx) or self.cur is not None
+
     def stalled(self) -> bool:
         """The transmitting window is full."""
         return self.tx_next >= self.tx_next_ack + self.window
@@ -503,6 +532,8 @@ class RlcAM(_Entity):
             self.so = stop
             if stop == end:
                 self.cur = None
+                if self.watch is not None:
+                    self.watch.sent(self.born, now)
             self.pdu_without_poll += 1
             self.byte_without_poll += n
         elif stop == end:
@@ -625,7 +656,9 @@ class RlcAM(_Entity):
         inside = x < self.rx_next + self.window
         fresh = False
         if inside and x not in self.done:
-            a = self.rx.setdefault(x, _Assembly())
+            a = self.rx.get(x)
+            if a is None:
+                a = self.rx[x] = _Assembly(now)
             fresh = a.add(h["so"], pdu[h["size"]:], h["si"] in (0, 2))
         if not fresh:
             self.stats["rx_duplicates"] += 1
@@ -636,6 +669,8 @@ class RlcAM(_Entity):
         if a.complete():
             out.append(a.join())
             self.stats["rx_sdus"] += 1
+            if self.watch is not None:
+                self.watch.joined(now - a.since)
             del self.rx[x]
             self.done.add(x)
             if x == self.rx_highest_status:

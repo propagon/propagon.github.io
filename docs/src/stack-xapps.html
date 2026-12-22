@@ -1,0 +1,84 @@
+<p class="lead-s">Five xApps come with Propagon. They are simple rules with their thresholds as arguments, meant to compare your own with. This page shows what they achieve, next to two experiments on real test beds.</p>
+<h2 id="list">The five</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>xApp</th><th>What it does</th><th>Policy type it follows</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>Monitor(names, every)</code></span></td><td>Collects measurements; <code>series(name, cell, phone, slice=...)</code> gives them over the time</td><td></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>SliceAssurance({slice: bit/s}, rule)</code></span></td><td>Measures what a resource block carries for each slice and sets their shares. <code>&quot;soft&quot;</code> keeps the missing throughput small, <code>&quot;strict&quot;</code> keeps as many promises as possible</td><td><code>ORAN_SliceSLATarget_3.0.0</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>TrafficSteering()</code></span></td><td>Follows wishes for the cells of phones and slices</td><td><code>ORAN_TrafficSteeringPreference_4.0.1</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>LoadBalancer(high, low, patience)</code></span></td><td>Sends phones from full cells to neighbours with room, and stops handovers back</td><td><code>ORAN_LoadBalancing_1.0.2</code></td></tr>
+  <tr><td><span style="white-space:nowrap"><code>EnergySaver(sleep_below, wake_above)</code></span></td><td>Switches cells off while others can carry their load</td><td><code>ORAN_EnergySaving_2.0.0</code></td></tr>
+</tbody></table></div>
+<h2 id="promises">Three promises, too little room</h2>
+<p>Three customers were promised 15, 10 and 5 Mbit/s, but the cell only carries 22:</p>
+<pre><code>from propagon.oran import Label, Monitor, Ric, SliceAssurance
+from propagon.stack import Download, ProtocolBench, Slice
+
+WORK = [Slice(2, i) for i in (1, 2, 3)]
+VOLUME = "DRB.MacSduTransmittedVolumeDL"            # kbit
+promises = dict(zip(WORK, (15e6, 10e6, 5e6)))       # bit/s
+seen = Monitor({VOLUME: [Label(slice=s) for s in WORK]}, every=0.5)
+ProtocolBench(
+    apps=[Download(user=u, qos=(9, WORK[u])) for u in range(3)],
+    n_users=3, duration=5.0, rbgs=16, rbg_prbs=4,
+    dl_bits=[1020.0, 970.0, 920.0],
+    ric=Ric([seen, SliceAssurance(promises, rule="strict")])).run()
+for s in WORK:
+    t, kbit = seen.series(VOLUME, slice=s)
+    print(s, kbit[-5:].mean() / 0.5 / 1e3, "Mbit/s")</code></pre>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Rule</th><th>Customer 1 (15)</th><th>Customer 2 (10)</th><th>Customer 3 (5)</th><th>Missing</th><th>Promises kept</th></tr></thead><tbody>
+  <tr><td>No xApp, the same for all</td><td>7.4</td><td>7.0</td><td>6.6</td><td><span style="white-space:nowrap">10.7 Mbit/s</span></td><td>1</td></tr>
+  <tr><td>Soft: miss as little as possible</td><td>15.7</td><td>6.1</td><td>0.0</td><td><span style="white-space:nowrap">8.9 Mbit/s</span></td><td>1</td></tr>
+  <tr><td>Strict: keep as many as possible</td><td>5.3</td><td>10.5</td><td>5.2</td><td><span style="white-space:nowrap">9.7 Mbit/s</span></td><td>2</td></tr>
+</tbody></table></div>
+<p>Neither rule is right or wrong. "Soft" serves the customer with the best channel, because a block carries more there; "strict" gives up the promise that costs most. Try your own numbers in the <a href="../../stack/#promise-demo">demo</a>.</p>
+<h2 id="published">The same on real test beds</h2>
+<p><code>tools/check_oran_experiments.py</code> repeats two experiments with OpenAirInterface. The published numbers were read from the figures of the papers.</p>
+<p><b>Promises to three phones</b> (<a href="https://arxiv.org/abs/2309.07508">Moro et al. 2023</a>, on the Colosseum channel emulator): phones with promises of 15, 10 and 5 Mbit/s in a cell that cannot carry them all. Missing throughput in Mbit/s:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Rule</th><th>Test bed</th><th>Propagon</th><th>Who loses, in both</th></tr></thead><tbody>
+  <tr><td>Soft</td><td>3.6</td><td>4.8</td><td>Phones 2 and 3</td></tr>
+  <tr><td>Strict</td><td>7.2</td><td>9.0</td><td>Phone 1</td></tr>
+  <tr><td>No xApp</td><td>10.7</td><td>9.8</td><td>Phones 1 and 2</td></tr>
+</tbody></table></div>
+<p>The order of the three and the phones that lose are the same. The rates without an xApp set the channel of each phone here; the other two rows are predictions. The test bed is softer than its rules: with "strict", phone 1 still gets 8.3 Mbit/s there, where the simulation leaves it 6.0.</p>
+<p><b>Two slices that take turns</b> (<a href="https://arxiv.org/abs/2410.12978">ORANSlice, Cheng et al. 2024</a>): every 10 s an xApp allows the slice with the lower throughput 90 % of the resource blocks and the other one 10 %. Blocks in use:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Cell</th><th>Slice with 90 %, test bed</th><th>Propagon</th><th>Slice with 10 %, test bed</th><th>Propagon</th></tr></thead><tbody>
+  <tr><td>106 blocks (Arena)</td><td>91.5 and 92.8</td><td>95.0</td><td>9.6 and 9.5</td><td>11.0</td></tr>
+  <tr><td>273 blocks (X5G)</td><td>234.0 and 225.8</td><td>245.9</td><td>26.9 and 26.5</td><td>27.0</td></tr>
+</tbody></table></div>
+<p>The simulation uses the limits fully, in whole groups of resource blocks; the test beds stay 1 to 10 % below them.</p>
+<h2 id="speed">How quickly does a controller have to react?</h2>
+<p>Two people with video glasses, 5 Mbit/s each, walk behind a wall in turn: for one second out of three their signal is 25 dB weaker. Then the video needs 78 % of the cell instead of 23 %, next to a download. A <code>SliceAssurance</code> measures and sets the shares again and again:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Shares of the slices</th><th>Pictures later than 50 ms</th><th>Pictures lost</th><th>Download</th></tr></thead><tbody>
+  <tr><td>None</td><td>32.5 %</td><td>22.0 %</td><td><span style="white-space:nowrap">10.8 Mbit/s</span></td></tr>
+  <tr><td>Half of the cell for each, fixed</td><td>31.1 %</td><td>19.0 %</td><td><span style="white-space:nowrap">9.6 Mbit/s</span></td></tr>
+  <tr><td>xApp, every 1 s</td><td>31.7 %</td><td>21.9 %</td><td><span style="white-space:nowrap">10.7 Mbit/s</span></td></tr>
+  <tr><td>xApp, every 0.5 s</td><td>31.3 %</td><td>12.7 %</td><td><span style="white-space:nowrap">8.3 Mbit/s</span></td></tr>
+  <tr><td>xApp, every 0.2 s</td><td>29.0 %</td><td>1.0 %</td><td><span style="white-space:nowrap">7.0 Mbit/s</span></td></tr>
+  <tr><td>xApp, every 0.1 s</td><td>5.6 %</td><td>0.8 %</td><td><span style="white-space:nowrap">6.5 Mbit/s</span></td></tr>
+  <tr><td>xApp, every 0.05 s</td><td>0.7 %</td><td>0.7 %</td><td><span style="white-space:nowrap">6.6 Mbit/s</span></td></tr>
+</tbody></table></div>
+<p>A loop of a second is as good as none. The same xApp with 50 ms loses almost nothing. O-RAN allows both.</p>
+<h2 id="balance">A full cell next to an empty one</h2>
+<p>Eight phones watch a video at 4.5 Mbit/s, and all of them hear cell 1 best. It is full, and no picture arrives within 100 ms. <code>LoadBalancer(patience=2)</code> sends three phones to cell 2 between 4 and 6 s, although they hear it 3 dB weaker. Then 88 % and 54 % of the blocks are in use, and all pictures arrive in time.</p>
+<h2 id="energy">A day of a base station</h2>
+<p>Three carriers, with the loads and hours that ETSI ES 202 706-1 uses for the daily energy of a base station. The power is in the relative units of <a href="../system-energy/">TR 38.864</a>, the xApp is <code>EnergySaver(sleep_below=0.3)</code>, and the delay is that of the slowest 5 % of the pictures:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Load</th><th>Hours</th><th>Always on</th><th>With the xApp</th><th>Cells asleep</th><th>Delay</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">Low (no data)</span></td><td>6</td><td>93.9</td><td>35.3</td><td><span style="white-space:nowrap">2 of 3</span></td><td><span style="white-space:nowrap"></span></td></tr>
+  <tr><td><span style="white-space:nowrap">Medium (30 %)</span></td><td>10</td><td>318.5</td><td>271.9</td><td><span style="white-space:nowrap">1 of 3</span></td><td><span style="white-space:nowrap">3.9 to 5.0 ms</span></td></tr>
+  <tr><td><span style="white-space:nowrap">Busy hour (50 %)</span></td><td>8</td><td>422.3</td><td>423.3</td><td><span style="white-space:nowrap">None</span></td><td><span style="white-space:nowrap">5.4 ms</span></td></tr>
+</tbody></table></div>
+<p>That is 11.4 % less energy in a day, nearly all of it outside of the busy hours. The <a href="../../stack/#energy-demo">demo</a> lets you change the load and the thresholds.</p>
+<h2 id="wishes">Wishes that arrive while the network runs</h2>
+<p>A customer's phone shares a cell with two others, 8.6 Mbit/s for each. After 3 s the operator promises the customer 15 Mbit/s: it gets 16.2, and the policy is reported as enforced 0.2 s later. After 6 s the operator wants the customer in cell 2: the phone is there within a second.</p>
+<h2 id="conflict">Two xApps, one cell</h2>
+<p>A <code>LoadBalancer</code> wants to send a phone to cell 2, and in the same moment an <code>EnergySaver</code> wants to switch cell 2 off. The first one wins, and the other reads "LoadBalancer has decided about cell 2". In the other order the cell sleeps, and the balancer no longer counts on it (<a href="../stack-oran/#conflicts">how conflicts are settled</a>).</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>These are plain rules, not the best that is possible. A learned xApp is a good project.</li>
+<li>The power model gives relative values. How many watts a unit has depends on the base station.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#promise-demo">Three promises</a>, <a href="../../stack/#energy-demo">Cells that sleep</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/66_oran_xapps.py"><code>examples/66_oran_xapps.py</code></a>, steps 3 to 8, with the results in <a href="https://github.com/propagon/propagon/blob/main/docs/stack-oran.json"><code>docs/stack-oran.json</code></a></li>
+<li>API reference: <a href="../api/propagon.oran.xapps/"><code>propagon.oran.xapps</code></a></li>
+</ul>
