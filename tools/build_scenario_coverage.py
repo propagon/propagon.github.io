@@ -13,7 +13,8 @@ from propagon import multimodal as mm
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "src" / "scenario-coverage.html"
 KINDS = {"stochastic": "statistical"}
-TITLES = {"bundled parameter table": "Measured parameter sets", "Propagon ray tracer with traffic, camera and LiDAR": "Traffic, camera and LiDAR (ray-traced)",
+TITLES = {"arXiv:2010.01002": "Satellites, further parameter sets (arXiv:2010.01002)", "Jaeckel, Ph.D. thesis, 2017": "Measured cities (Jaeckel, Ph.D. thesis, 2017)",
+          "bundled parameter table": "Measured parameter sets", "Propagon ray tracer with traffic, camera and LiDAR": "Traffic, camera and LiDAR (ray-traced)",
           "Published 0.5 to 150 GHz measurements (see the statistical model page)": "Published 0.5 to 150 GHz measurements"}
 
 
