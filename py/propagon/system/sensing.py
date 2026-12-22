@@ -510,6 +510,9 @@ class Detection:
 class _Receiver:
     """Detection and estimation for one TRP."""
 
+    EL_MIN = -10.0                       # direction grid: lowest elevation (panel coordinates, degrees)
+    EL_KEEP = -5.0                       # aliases below this elevation are dropped when others exist
+
     def __init__(self, cfg: SensingConfig, panel: _Panel, R_trp, trp_pos, n_trps: int, coverage=None):
         from ..scenarios import get_scenario
         from ..scenarios.tr36777 import aerial_scenario
@@ -518,9 +521,9 @@ class _Receiver:
         self.n_trps = n_trps
         self.coverage = coverage
         self.aerial = aerial_scenario(get_scenario(cfg.scenario))
-        # direction grid in the LCS (azimuth -90..90, elevation -10..90 degrees)
+        # direction grid in the LCS (azimuth -90..90, elevation EL_MIN..90 degrees)
         az = np.deg2rad(np.arange(-90.0, 90.0 + 1e-9, 1.0))
-        el = np.deg2rad(np.arange(-10.0, 90.0 + 1e-9, 1.0))
+        el = np.deg2rad(np.arange(self.EL_MIN, 90.0 + 1e-9, 1.0))
         A, E = np.meshgrid(az, el, indexing="ij")
         d_loc = unit_vector(np.pi / 2 - E, A).reshape(-1, 3)
         d_gcs = d_loc @ R_trp.T
@@ -608,7 +611,7 @@ class _Receiver:
             loc = np.flatnonzero((S2 >= nb).ravel())
             best = spec[loc].max()
             alias = loc[spec[loc] >= best * 10 ** (-0.5 / 10)]
-            up = alias[self.el_deg[alias] >= -5.0]
+            up = alias[self.el_deg[alias] >= self.EL_KEEP]
             alias = up if up.size else alias
             snr_db = 10 * math.log10(max(v, 1e-12))
             total = float(np.sum(np.abs(z) ** 2))
@@ -632,7 +635,7 @@ class _Receiver:
                     return 0.0
                 fa, fe = par(ia, self.grid_shape[0], 0), par(ie, self.grid_shape[1], 1)
                 az = math.radians(-90.0 + ia + fa)
-                el = math.radians(-10.0 + ie + fe)
+                el = math.radians(self.EL_MIN + ie + fe)
                 u = self.R_trp @ unit_vector(np.pi / 2 - el, az)
                 gdb = float(self.two_way_db[g])
                 cands.append((u, self.pos + rng_m * u, gdb, self._rcs(snr_db, rng_m, gdb, el)))
