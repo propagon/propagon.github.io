@@ -135,6 +135,8 @@ class StackDriver:
         missing = [n for n in traffic.names if n not in flows]
         if missing:
             raise ValueError(f"no 5QI or bearer for the flows {missing}")
+        if any(getattr(a, "peer", None) is not None for a in apps):
+            raise ValueError("an app with a peer needs a direct link between two devices: Sidelink(apps=[...])")
         self.pk = pk = traffic.sort()
         self.n_users, self.mtu, self.k2, self.grant = int(n_users), int(mtu), int(k2), grant
         self.tx_delay, self.rx_delay, self.sched_delay = tx_delay, rx_delay, sched_delay
@@ -185,7 +187,8 @@ class StackDriver:
         self._count = 0
         self._harq = {"DL": [0] * self.n_users, "UL": [0] * self.n_users}
         self.clock: SlotClock | None = None
-        self.group = np.zeros(self.n_users, int)
+        self.group = np.zeros(self.n_users, int)                      # the cell that serves every user
+        self.path = self.group.copy()                                 # the cell to which the core network sends
         self.now, self.n = 0.0, 0
         self.meter = None                                             # a propagon.stack.Meter that counts
         self.gateway = Gateway(self, apps, app_flows, internet, capture) if apps else None
@@ -207,6 +210,7 @@ class StackDriver:
         if len(radio.serving) != self.n_users:
             raise ValueError(f"the traffic is for {self.n_users} users, the radio has {len(radio.serving)}")
         self.group = np.asarray(radio.serving, int)
+        self.path = self.group.copy()
         clock = getattr(radio, "clock", None)
         if clock is None:
             P = math.lcm(*[len(f.pattern) for f in radio.frames])
@@ -224,13 +228,34 @@ class StackDriver:
             radio.sched.driver = self
         return self.side
 
+    def where(self, u: int) -> int:
+        """The cell in which user ``u`` is now."""
+        return int(self.group[u])
+
+    def routed(self, u: int):
+        """The core network sends the data of user ``u`` to the cell that
+        serves it now."""
+        self.path[u] = self.group[u]
+        if self.gateway is not None:
+            self.gateway.routed(u)
+
+    def inform(self, u: int, addresses, delay: float = 0.0):
+        """The core network tells the phone that it should look for servers
+        in place of those with the ``addresses``, ``delay`` seconds after it
+        has decided so."""
+        self.at(self.now + delay + self.tx_delay + self.rx_delay, lambda: self.gateway.rediscover(u, addresses))
+
     def next_event(self) -> float:
         """No slot that starts before this time (s) changes anything: 0 while
         some user has data or timers at work."""
-        if self._busy or any(self._events) or self.side["DL"].unsent.any() or self.side["UL"].unsent.any():
+        if not self._quiet():
             return 0.0
         t = self._air[0][0] if self._air else math.inf
         return min(t, float(self.pk.t[self.ptr]) + self.tx_delay) if self.ptr < len(self.pk) else t
+
+    def _quiet(self) -> bool:
+        """No user has data or timers at work."""
+        return not (self._busy or any(self._events) or self.side["DL"].unsent.any() or self.side["UL"].unsent.any())
 
     def _slot(self, d: str, t: float):
         """The start of a slot at time ``t``; the downlink side is called
