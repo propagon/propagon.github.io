@@ -1,0 +1,74 @@
+<p class="crumb-mod"><code>from propagon.link import widecarrier</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/widecarrier.py">propagon/link/widecarrier.py</a></p>
+<p>Numerologies and bandwidths beyond NR's limits, and how to choose a subcarrier spacing.</p>
+<p>Powered by JuliaSpace LLC.</p>
+<p>NR stops at 275 resource blocks, a 4096-point FFT and subcarriers of 15 to 960 kHz. Studies of wider carriers (400 MHz and more near 7 GHz, several GHz at sub-THz) need larger grids or wider subcarriers. <a href="#WideCarrier"><code>WideCarrier</code></a> is a <a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>Carrier</code></a> without those limits; every function that takes a carrier (OFDM, reference signals, <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>run_coded</code></a>) takes it. <a href="#numerology_tradeoff"><code>numerology_tradeoff</code></a> compares subcarrier spacings on one channel: prefix overhead, delay spread beyond the prefix, Doppler and phase noise.</p>
+<p>At NR's own spacings (<code>15 * 2^mu</code> kHz, <code>mu</code> 0 to 6) the frame is NR's (TS 38.211 Clause 5.3.1). Any other spacing, or an explicit <code>cp_fraction</code>, gives slots of 14 symbols with equal prefixes (by default <code>144 / 2048</code> of a symbol, NR's normal one): the 0.52 us that NR adds to a prefix twice per subframe would last a whole symbol at 1920 kHz.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#WideCarrier"><code>WideCarrier</code></a></td><td>class · A carrier of any size and subcarrier spacing.</td></tr>
+<tr><td><a href="#NumerologyResult"><code>NumerologyResult</code></a></td><td>class · One subcarrier spacing of numerology_tradeoff; losses are SIRs in dB.</td></tr>
+<tr><td><a href="#delay_sir"><code>delay_sir</code></a></td><td>SIR (dB) of OFDM when paths fall beyond the prefix: inter-symbol plus inter-carrier.</td></tr>
+<tr><td><a href="#numerology_tradeoff"><code>numerology_tradeoff</code></a></td><td>Compare subcarrier spacings (Hz) for one channel: a list of NumerologyResult.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="WideCarrier" class="api-h"><span class="k">class</span>WideCarrier</h2>
+<div class="api-sig"><b>WideCarrier</b>(cp_fraction: float | None = None, utilisation: float = 0.95)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>Carrier</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/widecarrier.py#L28">source</a></p>
+<p>A carrier of any size and subcarrier spacing.</p>
+<p>Give <code>n_rb</code>, or <code>bandwidth_mhz</code> with <code>utilisation</code> (the occupied share of the channel bandwidth, default 0.95; NR reaches 0.90 to 0.98). <code>cp_fraction</code> replaces NR's prefixes by one length for all symbols, as a fraction of the useful symbol. <code>nfft</code> defaults to the smallest power of two of at least <code>n_sc / 0.85</code> points, without an upper limit.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WideCarrier.slots_per_subframe"><span class="k">property</span>slots_per_subframe</h3>
+<p>Slots per millisecond under NR's rule; 1 (every slot is alike) otherwise.</p>
+<h3 class="api-m" id="WideCarrier.slots_per_frame"><span class="k">property</span>slots_per_frame</h3>
+
+<h3 class="api-m" id="WideCarrier.cp_samples">cp_samples</h3>
+<div class="api-sig"><b>cp_samples</b>(l_sf: int) -&gt; int</div>
+<p>CP length in samples at this carrier's sample rate.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.link.numerology/#Carrier.cp_samples"><code>Carrier.cp_samples</code></a>.</p>
+<h3 class="api-m" id="WideCarrier.slot_duration"><span class="k">property</span>slot_duration</h3>
+<p>Mean duration of a slot (s).</p>
+<h3 class="api-m" id="WideCarrier.describe">describe</h3>
+<div class="api-sig"><b>describe</b>() -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NumerologyResult" class="api-h"><span class="k">class</span>NumerologyResult</h2>
+<div class="api-sig"><b>NumerologyResult</b>(
+    scs: float,
+    cp: float,
+    cp_overhead: float,
+    n_fft: int,
+    doppler_sir_db: float,
+    delay_sir_db: float,
+    phase_noise_sir_db: float,
+    sir_db: float,
+    efficiency: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/widecarrier.py#L99">source</a></p>
+<p>One subcarrier spacing of <a href="#numerology_tradeoff"><code>numerology_tradeoff</code></a>; losses are SIRs in dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="delay_sir" class="api-h"><span class="k">def</span>delay_sir</h2>
+<div class="api-sig"><b>delay_sir</b>(delays, powers, cp: float, symbol: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/widecarrier.py#L113">source</a></p>
+<p>SIR (dB) of OFDM when paths fall beyond the prefix: inter-symbol plus inter-carrier.</p>
+<p>Uncorrelated paths of mean <code>powers</code> at <code>delays</code> (s); a path <code>e</code> seconds beyond the prefix keeps <code>(1 - e / T)</code> of its amplitude in a symbol of length <code>T</code> and turns the rest of its power into interference. Paths of one symbol or more beyond the prefix are all interference.</p>
+</div>
+<div class="api-obj">
+<h2 id="numerology_tradeoff" class="api-h"><span class="k">def</span>numerology_tradeoff</h2>
+<div class="api-sig"><b>numerology_tradeoff</b>(
+    scs_list,
+    bandwidth: float,
+    max_doppler: float = 0.0,
+    delays=(0.0,),
+    powers=(1.0,),
+    phase_noise=None,
+    snr_db: float = 20.0,
+    cp_fraction: float = 144 / 2048
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/widecarrier.py#L125">source</a></p>
+<p>Compare subcarrier spacings (Hz) for one channel: a list of <a href="#NumerologyResult"><code>NumerologyResult</code></a>.</p>
+<p><code>max_doppler</code> in Hz (Jakes), <code>delays</code> / <code>powers</code> of the paths (s, linear), <code>phase_noise</code> a <a href="{{docs}}api/propagon.link.impairments/#PhaseNoise"><code>PhaseNoise</code></a> or a list of them (transmitter and receiver); the common phase error of each symbol is taken as corrected. <code>efficiency</code> is <code>log2(1 + SINR)</code> less the prefix, a guide to the best spacing rather than a throughput.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (539df3a) by <code>tools/build_api.py</code>.</p>

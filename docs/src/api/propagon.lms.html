@@ -1,0 +1,75 @@
+<p class="crumb-mod"><code>from propagon import lms</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/lms.py">propagon/lms.py</a></p>
+<p>Land-mobile-satellite fading: the two-state model of Recommendation ITU-R P.681-11 (Annex 1 Section 6, parameters of Annex 2), 1.5 to 20 GHz.</p>
+<p>A moving terminal alternates between GOOD events (clear or lightly shadowed) and BAD events (shadowed or blocked) of lognormal length. Within an event the signal follows a Loo distribution: a direct path with lognormal, slowly varying amplitude plus Rayleigh multipath. Each event draws its own mean direct level; the spread and multipath power follow from it, and the levels are interpolated linearly in dB across the transition between two events.</p>
+<ul><li><a href="#LandMobileSatellite"><code>LandMobileSatellite</code></a> picks the table of an environment, elevation and frequency, synthesises series (<a href="#LandMobileSatellite.simulate"><code>simulate</code></a>), turns them into a <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> (<a href="#LandMobileSatellite.channel"><code>channel</code></a>) and predicts the fading statistics (<a href="#LandMobileSatellite.cdf"><code>cdf</code></a>).</li><li><a href="#available"><code>available</code></a> lists the tables.</li></ul>
+<p>The model is narrowband (one tap). For wideband satellite channels use the TR 38.811 scenarios (<a href="{{docs}}api/propagon.ntn/"><code>propagon.ntn</code></a>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LMSSeries"><code>LMSSeries</code></a></td><td>class · A synthesised series: distance [m], complex envelope h relative to the line of sight, its direct part, state (1 GOOD, 0 BAD, also during the transition that follows) and the list of events.</td></tr>
+<tr><td><a href="#LandMobileSatellite"><code>LandMobileSatellite</code></a></td><td>class · ITU-R P.681 two-state land-mobile-satellite model.</td></tr>
+<tr><td><a href="#available"><code>available</code></a></td><td>The Annex 2 tables as (fc_ghz, environment, elevation_deg) tuples.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LMSSeries" class="api-h"><span class="k">class</span>LMSSeries</h2>
+<div class="api-sig"><b>LMSSeries</b>(
+    distance: np.ndarray,
+    h: np.ndarray,
+    direct: np.ndarray,
+    state: np.ndarray,
+    events: list,
+    fc: float,
+    speed: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/lms.py#L65">source</a></p>
+<p>A synthesised series: <code>distance</code> [m], complex envelope <code>h</code> relative to the line of sight, its <code>direct</code> part, <code>state</code> (1 GOOD, 0 BAD, also during the transition that follows) and the list of <code>events</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LMSSeries.times"><span class="k">property</span>times</h3>
+<p>Time of every sample [s].</p>
+<h3 class="api-m" id="LMSSeries.level_db"><span class="k">property</span>level_db</h3>
+<p>Signal level relative to the line of sight [dB].</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LandMobileSatellite" class="api-h"><span class="k">class</span>LandMobileSatellite</h2>
+<div class="api-sig"><b>LandMobileSatellite</b>(
+    environment: str = 'urban',
+    elevation_deg: float = 30.0,
+    fc: float = 2200000000.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/lms.py#L89">source</a></p>
+<p>ITU-R P.681 two-state land-mobile-satellite model.</p>
+<p class="api-sec">Parameters</p>
+<p>environment: <code>"urban"</code>, <code>"suburban"</code>, <code>"village"</code>, <code>"rural-wooded"</code>, <code>"residential"</code> (1.5-5 GHz), or <code>"urban"</code>, <code>"suburban"</code>, <code>"rural"</code>, <code>"highway"</code>, <code>"train"</code> (10-20 GHz). elevation_deg: satellite elevation; the table with the closest elevation of the closest frequency is used (Step 0). fc: carrier frequency in Hz.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LandMobileSatellite.simulate">simulate</h3>
+<div class="api-sig"><b>simulate</b>(
+    distance: float,
+    speed: float = 13.9,
+    spacing: float | None = None,
+    azimuth_deg: float = 90.0,
+    seed: int | None = None,
+    n_waves: int = 64
+) -&gt; LMSSeries</div>
+<p>Synthesise a series over <code>distance</code> metres (Section 6.2).</p>
+<p><code>spacing</code> is the sample spacing in metres (default lambda / 8); <code>azimuth_deg</code> the satellite azimuth relative to the direction of travel, which sets the Doppler shift of the direct path (eq. 27); <code>n_waves</code> the number of plane waves of the Jakes-spectrum multipath.</p>
+<h3 class="api-m" id="LandMobileSatellite.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(distance: float, speed: float = 13.9, altitude_m: float = 600000.0, **kw)</div>
+<p>A series as a single-antenna <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> with one path: P.681 fading on top of the free-space loss at the slant range of <code>altitude_m</code>. Extra arguments go to <code>simulate</code>.</p>
+<h3 class="api-m" id="LandMobileSatellite.mean_durations">mean_durations</h3>
+<div class="api-sig"><b>mean_durations</b>() -&gt; dict</div>
+<p>Average length [m] of GOOD and BAD events and of the transitions (eqs. 17).</p>
+<h3 class="api-m" id="LandMobileSatellite.state_probability">state_probability</h3>
+<div class="api-sig"><b>state_probability</b>() -&gt; tuple</div>
+<p>Probabilities of the GOOD and the BAD state (eqs. 18 and 19).</p>
+<h3 class="api-m" id="LandMobileSatellite.cdf">cdf</h3>
+<div class="api-sig"><b>cdf</b>(level_db, state: str | None = None, n_ma: int = 24, n_a: int = 32)</div>
+<p>Probability that the signal is below <code>level_db</code> (dB relative to the line of sight): Steps 1 to 4 of Section 6.1. <code>state</code> (<code>"good"</code> or <code>"bad"</code>) gives the conditional distribution.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="available" class="api-h"><span class="k">def</span>available</h2>
+<div class="api-sig"><b>available</b>() -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/lms.py#L47">source</a></p>
+<p>The Annex 2 tables as <code>(fc_ghz, environment, elevation_deg)</code> tuples.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (539df3a) by <code>tools/build_api.py</code>.</p>

@@ -3283,3 +3283,169 @@ def e2e(what="pulse", kind="rrc", span=8, sps=8, beta=0.22, window="none", block
         return {"error": f"unknown mode {what}"}
     out["ms"] = int(1000 * (time.time() - t0))
     return out
+
+
+MC_NAMES = {"cp-ofdm": "CP-OFDM", "wola": "WOLA", "ufmc": "UFMC", "f-ofdm": "Filtered OFDM", "gfdm": "GFDM",
+            "fbmc-hermite": "FBMC (Hermite)", "fbmc-phydyas": "FBMC (PHYDYAS)"}
+
+
+def _mc_spectrum():
+    from propagon.link import multicarrier as M
+    rows = []
+    for k, nm in MC_NAMES.items():
+        w = M.multicarrier(k, 24, 14, 15e3, 128)
+        f, p = M.spectrum(w, 8)
+        keep = np.flatnonzero(f / 15e3 >= 6)
+        g = M.guard_band(w) / 1e3
+        rows.append({"id": k, "name": nm, "f": _f(f[keep][::2] / 15e3, 2), "psd": _f(np.maximum(p[keep][::2], -120), 1),
+                     "eff": round(float(w.efficiency), 3), "burst": round(float(w.burst_efficiency), 3),
+                     "leak": round(float(M.leakage(w, 1)), 1), "guard": None if not np.isfinite(g) else round(float(g))})
+    return {"rows": rows}
+
+
+def _mc_neighbour(scs2, power):
+    from propagon.link import multicarrier as M
+    g = np.array([0, 1, 2, 4, 8])
+    m = int(scs2 // 15)
+    rows = []
+    for k, nm in MC_NAMES.items():
+        o = M.multicarrier(k, 24 // m, 7, scs2 * 1e3, 128 // m, first=0)
+        sir = []
+        for d in g:
+            v = M.multicarrier(k, 24, 7, 15e3, 128, first=-25 - int(d))
+            sir.append(power + 10 * np.log10(np.mean(M.neighbour_interference(v, o, 37))))
+        rows.append({"id": k, "name": nm, "i": _f(sir, 1)})
+    return {"guard": _f(15 * g, 0), "rows": rows, "scs2": scs2, "power": power}
+
+
+def _mc_coded(power, frames, seed):
+    from propagon.link import multicarrier as M
+    kinds = ("cp-ofdm", "ufmc", "f-ofdm", "fbmc-phydyas")
+    wfs = {k: M.multicarrier(k, 24, 14, 15e3, 64, first=-24) for k in kinds}
+    oth = {k: M.multicarrier(k, 24, 14, 15e3, 64, first=1) for k in kinds}
+
+    def neighbour(w, rng):
+        k = next(k for k, v in wfs.items() if v is w)
+        return [(oth[k], int(rng.integers(64)), power)]
+
+    snr = [8.0, 10.0, 12.0, 14.0, 18.0]
+    r = M.run_multicarrier(wfs, None, snr, mcs=(6, 0.5), n_frames=frames, neighbour=neighbour, rng=seed)
+    return {"snr": snr, "frames": frames, "power": power,
+            "rows": [{"id": k, "name": MC_NAMES[k], "bler": _f(v.bler), "sinr": _f(v.sinr_db, 1), "tp": _f(v.throughput, 3)}
+                     for k, v in r.items()]}
+
+
+def _mc_spacing(fc_ghz, bw_ghz, speed, ds):
+    from propagon.link import WideCarrier, numerology_tradeoff
+    fc = fc_ghz * 1e9
+    pn = [L.PhaseNoise.from_3gpp("38.803-ex2", fc, s) for s in ("bs", "ue")]
+    scs = [15e3 * 2 ** k for k in range(10)]
+    d = np.array([0, 1 / 3, 1]) * ds * 1e-9
+    t = numerology_tradeoff(scs, bw_ghz * 1e9, speed / 3.6 * fc / 299792458.0, d, [1, 0.1, 0.01], pn, 25)
+    rows = [{"scs": v.scs / 1e3, "pn": round(v.phase_noise_sir_db, 1), "delay": round(min(v.delay_sir_db, 60), 1),
+             "doppler": round(min(v.doppler_sir_db, 60), 1), "se": round(v.efficiency, 2), "nfft": int(v.n_fft)} for v in t]
+    best = max(rows, key=lambda q: q["se"])
+    c = WideCarrier(bandwidth_mhz=bw_ghz * 1e3, scs_khz=best["scs"])
+    return {"rows": rows, "best": best, "n_rb": int(c.n_rb)}
+
+
+def filtered(what="spectrum", scs2=30, power=15, frames=4, fc_ghz=140, bw_ghz=2, speed=30, ds=60, seed=1):
+    """Link 3.5 waveforms.  ``what``: ``"spectrum"``, ``"neighbour"`` (interference against the guard band),
+    ``"coded"`` (LDPC-coded link beside an unsynchronised neighbour), ``"spacing"`` (numerology trade-off)."""
+    t0 = time.time()
+    if what == "spectrum":
+        out = _mc_spectrum()
+    elif what == "neighbour":
+        out = _mc_neighbour(int(scs2), float(power))
+    elif what == "coded":
+        out = _mc_coded(float(power), max(1, int(frames)), int(seed))
+    elif what == "spacing":
+        out = _mc_spacing(float(fc_ghz), float(bw_ghz), float(speed), float(ds))
+    else:
+        return {"error": f"unknown mode {what}"}
+    return {"version": L.__version__, "ms": int(1000 * (time.time() - t0)), **out}
+
+
+def _ma_downlink(near, far, share):
+    from propagon.link import noma
+    a = np.linspace(0, 1, 101)
+    rn, rf = noma.noma_rates(near, far, a)
+    on, of = noma.oma_rates(near, far, a)
+    pn, pf = noma.noma_rates(near, far, share)
+    s = np.arange(0.0, 31.0, 1.0)
+    bn, bf = noma.superposition_ber(s, s + far - near, share)
+    x = float(np.interp(-float(pf), -of[::-1], on[::-1])) if of[0] > of[-1] else float(np.interp(float(pf), of, on))
+    return {"noma": {"near": _f(rn), "far": _f(rf)}, "oma": {"near": _f(on), "far": _f(of)},
+            "point": [round(float(pf), 2), round(float(pn), 2)], "oma_near": round(x, 2),
+            "ber": {"snr": _f(s, 0), "near": _sig(bn), "far": _sig(bf)}, "share": share}
+
+
+def _ma_uplink(case, users, sf, slots, seed):
+    from propagon.link import noma
+    c = noma.noma_cases()[case]
+    users = users if users in c.n_users else c.n_users[0]
+    ref = noma.company_results(case, users)
+    snr = np.round(ref["median"] + np.array([-3.0, -1.5, 0.0, 1.5, 3.0]), 2)
+    if c.tbs + 16 > 0.93 * 2 * 12 * 72 / sf:
+        return {"error": f"{c.tbs} bits do not fit at spreading factor {sf}: choose a smaller one."}
+    out = {}
+    for rx in ("mmse-ic", "mmse"):
+        r = noma.run_uplink_noma(users, c.tbs, snr, "none" if sf == 1 else "chirp", sf, receiver=rx, model=c.model,
+                                 delay_spread=c.delay_spread, n_rx=c.n_rx, n_prb=c.n_prb, fc=c.fc, n_slots=slots, rng=seed)
+        out[rx] = {"bler": _f(r.bler), "req": None if r.snr_at_10pct is None else round(r.snr_at_10pct, 2)}
+    return {"case": case, "users": users, "sf": sf, "tbs": c.tbs, "slots": slots, "snr": _f(snr, 2), "rate": round(r.code_rate, 2),
+            "ours": out, "curves": [[_f(s, 2), _sig(b)] for s, b in ref["curves"].values()],
+            "ref": {k: round(ref[k], 2) for k in ("low", "median", "high")}}
+
+
+def _ma_scma(channel, words, seed):
+    from propagon.link import scma
+    rows = []
+    eb = np.array([2.0, 4.0, 6.0, 8.0, 10.0]) + (0 if channel == "awgn" else np.arange(5) * 1.5)
+    for nm in ("huang-b", "huang-c"):
+        cb = scma.scma_codebook(nm)
+        r = scma.run_scma(cb, eb, channel, n_words=words, rng=seed)
+        rows.append({"id": nm, "ber": _sig(r.ber)})
+    y = sum(cb.codewords[j, i, 0] for j, i in enumerate(np.indices((4,) * 6).reshape(6, -1)))
+    y = np.unique(np.round(y, 3))
+    return {"eb": _f(eb, 1), "rows": rows, "words": words, "load": cb.load, "points": {"x": _f(y.real, 3), "y": _f(y.imag, 3)}}
+
+
+def _ma_split(deg, snr, ant):
+    from propagon.link import ratesplitting as R
+    p = 10 ** (snr / 10)
+    H = np.exp(-1j * np.outer([0, np.deg2rad(deg)], np.arange(ant)))
+    reg = {}
+    for s in ("rsma", "sdma", "noma"):
+        v = R.rate_region(H, p, s, n_points=5, n_iter=80, starts=0)
+        reg[s] = {"r1": _f(v[:, 0], 3), "r2": _f(v[:, 1], 3)}
+    ang = [10, 20, 30, 45, 60]
+    sw = {s: [] for s in ("rsma", "sdma", "noma", "cap")}
+    com = []
+    for d in ang:
+        G = np.exp(-1j * np.outer([0, np.deg2rad(d)], np.arange(ant)))
+        for s in ("rsma", "sdma", "noma"):
+            q = R.optimize_precoders(G, p, s, n_iter=80, starts=0)
+            sw[s].append(round(q.sum_rate, 2))
+            if s == "rsma":
+                com.append(round(q.common_power, 2))
+        sw["cap"].append(round(float(R.dpc_sum_rate(G, p)), 2))
+    return {"region": reg, "ang": ang, "sum": sw, "common": com, "single": round(float(np.log2(1 + p * ant)), 2)}
+
+
+def access(what="uplink", near=20, far=0, share=0.8, case=2, users=6, sf=2, slots=12, channel="awgn", words=3000,
+           deg=20, snr=20, ant=4, seed=1):
+    """Link 3.5 multiple access.  ``what``: ``"downlink"`` (NOMA against splitting the band), ``"uplink"`` (TR 38.812
+    cases against the companies), ``"scma"``, ``"split"`` (rate splitting, SDMA, NOMA with several antennas)."""
+    t0 = time.time()
+    if what == "downlink":
+        out = _ma_downlink(float(near), float(far), min(0.99, max(0.51, float(share))))
+    elif what == "uplink":
+        out = _ma_uplink(int(case), int(users), int(sf), max(2, int(slots)), int(seed))
+    elif what == "scma":
+        out = _ma_scma(channel, max(500, int(words)), int(seed))
+    elif what == "split":
+        out = _ma_split(float(deg), float(snr), int(ant))
+    else:
+        return {"error": f"unknown mode {what}"}
+    return {"version": L.__version__, "ms": int(1000 * (time.time() - t0)), **out}

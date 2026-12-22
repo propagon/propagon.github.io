@@ -11,6 +11,37 @@ header.site .links a:hover{color:#fff;border-color:#ffffff66}
 header.site .links a[aria-current]{color:#fff;border-color:#fff}
 header.site nav .btn{min-height:40px;padding:0 18px;font-size:12px;flex:none}
 
+/* drop-down menus */
+header.site .links a.has-menu{display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+header.site .links a.has-menu::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:.7}
+header.site .links a.has-menu[aria-expanded="true"]{color:#fff}
+header.site .links a.has-menu[aria-expanded="true"]::after{transform:translateY(1px) rotate(225deg)}
+header.site.menu-open{background:#000}
+header.site .mega{position:absolute;left:0;right:0;top:100%;background:#000;border-top:1px solid var(--line);border-bottom:1px solid #3a3f46;box-shadow:0 40px 60px #000a;max-height:calc(100vh - 100%);overflow-y:auto}
+header.site .mega[hidden]{display:none}
+.mega-in{max-width:1400px;margin:0 auto;padding:22px max(4vw,16px) 28px}
+header.site .links .mega a{display:block;border:0;padding:5px 0;font-size:15px;font-weight:400;letter-spacing:0;text-transform:none;line-height:1.35;color:#c4cad2}
+header.site .links .mega a:hover,header.site .links .mega a:focus-visible{color:#fff;text-decoration:underline;text-underline-offset:3px}
+header.site .links .mega small{display:block;font-size:12.5px;color:var(--mute)}
+header.site .links .mega code{font:13.5px "JetBrains Mono",monospace}
+header.site .links .mega .more{color:#fff;font-weight:600;font-size:13.5px}
+header.site .links .mega .mega-home{display:inline-block;color:#fff;font-size:18px;font-weight:600;margin-bottom:16px}
+.mega-home::after{content:" →"}
+.mega-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:32px}
+.mega-cols p{margin:0 0 6px;font-size:11.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.mega-cols .wide{columns:2;column-gap:32px;grid-column:span 2}
+.mega-cols .wide p{column-span:all}
+.mega-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:32px;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+header.site .links .mega .mega-row a{color:#fff;font-weight:600}
+.mega-row small{font-weight:400}
+
+/* list of demos on the long demo pages */
+.demo-index{margin:36px 0 32px;border:1px solid var(--line);padding:18px 22px}
+.demo-index p{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+.demo-index div{columns:4 220px;column-gap:28px}
+.demo-index a{display:block;padding:4px 0;font-size:15px;line-height:1.35;color:#c4cad2;break-inside:avoid}
+.demo-index a:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+
 /* current page / section label: mobile only */
 .here{display:none}
 .here-menu{display:none}
@@ -27,6 +58,8 @@ header.site nav .btn{min-height:40px;padding:0 18px;font-size:12px;flex:none}
   .here-t{display:flex;align-items:center;gap:8px;max-width:100%;font-size:14px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;transition:transform .22s ease,opacity .22s ease}
   .here-t .ch{opacity:.45;font-weight:400;font-size:13px;letter-spacing:0}
   .here-l{overflow:hidden;text-overflow:ellipsis}
+  .here-t::after{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+  .here-btn[aria-expanded="true"] .here-t::after{transform:translateY(2px) rotate(225deg)}
   .here-s{max-width:100%;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
   .here-s:empty{display:none}
   .here-dots{display:flex;gap:5px;margin-top:5px}
@@ -38,9 +71,20 @@ header.site nav .btn{min-height:40px;padding:0 18px;font-size:12px;flex:none}
   .here-t.in-r{transform:translateX(-36px);opacity:0;transition:none}
   .here-menu{display:block;border-top:1px solid var(--line);background:#000;padding:6px 14px 14px;max-height:calc(100svh - 60px);overflow:auto}
   .here-menu[hidden]{display:none}
-  .here-menu a{display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#b9c0c9}
-  .here-menu a[aria-current]{color:#fff}
-  .here-menu a[aria-current]::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+  .here-menu .mhome,.here-menu summary{display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#b9c0c9;cursor:pointer;list-style:none}
+  .here-menu summary::-webkit-details-marker{display:none}
+  .here-menu summary::after{content:"+";font-size:20px;font-weight:400;letter-spacing:0;line-height:1}
+  .here-menu details[open]>summary::after{content:"\2212"}
+  .here-menu details[open]>summary,.here-menu details[data-cur]>summary{color:#fff}
+  .here-menu details[data-cur]>summary{box-shadow:inset 3px 0 #fff;padding-left:14px}
+  .here-menu details[open]{border-bottom:1px solid var(--line);padding-bottom:14px}
+  .here-menu details p{margin:16px 4px 2px;font-size:11.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+  .here-menu details div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+  .here-menu details a{display:block;padding:9px 4px;font-size:15.5px;line-height:1.3;color:#d5dae1}
+  .here-menu details .mall{color:#fff;font-weight:600;margin-top:8px}
+  .here-menu details .more{color:#fff;font-weight:600}
+  .here-menu details small{display:block;font-size:12.5px;color:var(--mute)}
+  .here-menu details code{font:13px "JetBrains Mono",monospace;overflow-wrap:anywhere}
 }
 @media(max-width:360px){header.site nav .btn{padding:0 10px;font-size:10.5px}}
 

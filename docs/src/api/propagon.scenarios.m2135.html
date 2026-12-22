@@ -1,0 +1,112 @@
+<p class="crumb-mod"><code>from propagon.scenarios import m2135</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py">propagon/scenarios/m2135.py</a></p>
+<p>IMT-Advanced channel models of Report ITU-R M.2135-1 (12/2009), Annex 1.</p>
+<p><code>M.2135-InH</code> (indoor hotspot), <code>M.2135-UMi</code> (urban micro, with outdoor-to-indoor), <code>M.2135-UMa</code> (urban macro), <code>M.2135-SMa</code> (suburban macro, optional) and <code>M.2135-RMa</code> (rural macro): the primary module that evaluated the 4G candidates. Path loss is Table A1-2, the LOS probability Table A1-3 and the channel parameters Table A1-7 (<code>data/m2135_tables.json</code>, extracted by <code>tools/extract_m2135_tables.py</code>).</p>
+<p>The model is two-dimensional: every path has the zenith angle of the direct line. InH azimuths follow the Laplacian law of eq. (14) with its own scaling constants. The distance d is taken as the 3-D distance. Vehicle penetration loss (UMa, SMa and RMa users, 9 dB mean, 5 dB std) is <code>Receiver(in_car="standard")</code>. Frequencies are in GHz inside this module.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#M2135"><code>M2135</code></a></td><td>class · Base class of the ITU-R M.2135 scenarios.</td></tr>
+<tr><td><a href="#M2135InH"><code>M2135InH</code></a></td><td>class · ITU-R M.2135 indoor hotspot.</td></tr>
+<tr><td><a href="#M2135UMi"><code>M2135UMi</code></a></td><td>class · ITU-R M.2135 urban micro. layout="hexagonal" (default) or "manhattan", whose NLOS law uses the two street legs d1 and d2 (streets along x and y, turned by street_bearing_deg).</td></tr>
+<tr><td><a href="#M2135UMa"><code>M2135UMa</code></a></td><td>class · ITU-R M.2135 urban macro (street_width W, building_height h in m).</td></tr>
+<tr><td><a href="#M2135SMa"><code>M2135SMa</code></a></td><td>class · ITU-R M.2135 suburban macro (optional test environment).</td></tr>
+<tr><td><a href="#M2135RMa"><code>M2135RMa</code></a></td><td>class · ITU-R M.2135 rural macro, from 450 MHz.</td></tr>
+<tr><td><a href="#tables"><code>tables</code></a></td><td>The ITU-R M.2135-1 Table A1-7 and A1-4 values bundled with Propagon.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="M2135" class="api-h"><span class="k">class</span>M2135</h2>
+<div class="api-sig"><b>M2135</b>(...)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.tr38901/#Scenario"><code>Scenario</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L42">source</a></p>
+<p>Base class of the ITU-R M.2135 scenarios.</p>
+<div class="api-meth">
+<h3 class="api-m" id="M2135.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs) -&gt; LinkParams</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="M2135InH" class="api-h"><span class="k">class</span>M2135InH</h2>
+<div class="api-sig"><b>M2135InH</b>(...)</div>
+<p class="api-bases">Bases: <a href="#M2135"><code>M2135</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L80">source</a></p>
+<p>ITU-R M.2135 indoor hotspot.</p>
+<div class="api-meth">
+<h3 class="api-m" id="M2135InH.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="M2135InH.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="M2135UMi" class="api-h"><span class="k">class</span>M2135UMi</h2>
+<div class="api-sig"><b>M2135UMi</b>(
+    layout: str = 'hexagonal',
+    street_width: float = 20.0,
+    street_bearing_deg: float = 0.0,
+    wall_angle_deg: float | None = None
+)</div>
+<p class="api-bases">Bases: <a href="#M2135"><code>M2135</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L99">source</a></p>
+<p>ITU-R M.2135 urban micro. <code>layout="hexagonal"</code> (default) or <code>"manhattan"</code>, whose NLOS law uses the two street legs d1 and d2 (streets along x and y, turned by <code>street_bearing_deg</code>). <code>wall_angle_deg</code> is the angle theta of the outdoor-to-indoor wall loss; <code>None</code> uses the 20 dB of the hexagonal layout.</p>
+<div class="api-meth">
+<h3 class="api-m" id="M2135UMi.street_loss">street_loss</h3>
+<div class="api-sig"><b>street_loss</b>(d1, d2, h_bs, h_ut, fc)</div>
+<p>Manhattan-grid NLOS path loss [dB] for the legs <code>d1</code> and <code>d2</code> (m).</p>
+<h3 class="api-m" id="M2135UMi.pathloss_xy">pathloss_xy</h3>
+<div class="api-sig"><b>pathloss_xy</b>(dx, dy, d3d, h_bs, h_ut, fc, los)</div>
+<p>Path loss with d1 and d2 taken from the horizontal offsets (m).</p>
+<h3 class="api-m" id="M2135UMi.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="M2135UMi.draw_d_in">draw_d_in</h3>
+<div class="api-sig"><b>draw_d_in</b>(rng, dmax=25.0)</div>
+
+<h3 class="api-m" id="M2135UMi.o2i_loss_db">o2i_loss_db</h3>
+<div class="api-sig"><b>o2i_loss_db</b>(fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0)</div>
+<p>PL_tw + PL_in of Table A1-2.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="M2135UMa" class="api-h"><span class="k">class</span>M2135UMa</h2>
+<div class="api-sig"><b>M2135UMa</b>(street_width: float = 20.0, building_height: float = 20.0)</div>
+<p class="api-bases">Bases: <a href="#M2135"><code>M2135</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L165">source</a></p>
+<p>ITU-R M.2135 urban macro (<code>street_width</code> W, <code>building_height</code> h in m).</p>
+<div class="api-meth">
+<h3 class="api-m" id="M2135UMa.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="M2135UMa.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="M2135SMa" class="api-h"><span class="k">class</span>M2135SMa</h2>
+<div class="api-sig"><b>M2135SMa</b>(street_width: float = 20.0, building_height: float = 10.0)</div>
+<p class="api-bases">Bases: <a href="#M2135"><code>M2135</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L186">source</a></p>
+<p>ITU-R M.2135 suburban macro (optional test environment).</p>
+<div class="api-meth">
+<h3 class="api-m" id="M2135SMa.los_probability">los_probability</h3>
+<div class="api-sig"><b>los_probability</b>(d2d_out, h_ut, h_bs=None)</div>
+
+<h3 class="api-m" id="M2135SMa.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="M2135RMa" class="api-h"><span class="k">class</span>M2135RMa</h2>
+<div class="api-sig"><b>M2135RMa</b>(street_width: float = 20.0, building_height: float = 5.0)</div>
+<p class="api-bases">Bases: <a href="#M2135SMa"><code>M2135SMa</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L214">source</a></p>
+<p>ITU-R M.2135 rural macro, from 450 MHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="tables" class="api-h"><span class="k">def</span>tables</h2>
+<div class="api-sig"><b>tables</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/m2135.py#L29">source</a></p>
+<p>The ITU-R M.2135-1 Table A1-7 and A1-4 values bundled with Propagon.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SCENARIOS_M2135"><td><code>SCENARIOS_M2135</code></td><td><code>{c.name: c for c in (M2135InH, M2135UMi, M2135UMa, M2135SMa, M2135RMa)}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (539df3a) by <code>tools/build_api.py</code>.</p>

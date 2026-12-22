@@ -1,0 +1,47 @@
+<p class="crumb-mod"><code>from propagon.scenarios import d2d</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/d2d.py">propagon/scenarios/d2d.py</a></p>
+<p>Device-to-device links in a city: 3GPP TR 36.843 V12.0.1, Annex A.2.1.2.</p>
+<p><code>D2D-Urban</code> connects two terminals at street level (1.5 m), outdoors or from the street into a building.</p>
+<ul><li>Path loss: <code>max(free space, PL_B1(d) + offset)</code>, where <code>PL_B1</code> is the WINNER+ B1 law for the hexagonal layout with antenna heights of 1.5 m and effective heights of 0.8 m, and the offset is 0 dB in LOS and -5 dB in NLOS. The WINNER+ constants are the 1.5-2 GHz ones printed in 3GPP R1-131923. TR 36.843 extends the 2 GHz model to 700 MHz with 20 lg(f); the NLOS law uses the same rule from the nearer band edge at every frequency outside 1.5-2 GHz.</li><li>Outdoor to indoor: <code>PL_B1(d_out + d_in) + 20 + 0.5 d_in</code> dB, and 0.8 h_MS less in NLOS.</li><li>LOS probability: WINNER II B1 outdoors, ITU-R M.2135 UMi into buildings (the same formula). Shadow fading: 7 dB, i.i.d. per link outdoors to indoors.</li><li>Fast fading: ITU-R M.2135 UMi with a symmetric angular spread: departures get the arrival angle statistics, because both ends are among the clutter.</li></ul>
+<p>Move both ends by giving the transmitter a <code>track</code> too.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#D2DUrban"><code>D2DUrban</code></a></td><td>class · TR 36.843 device-to-device links (see the module text).</td></tr>
+<tr><td><a href="#winner_plus_b1"><code>winner_plus_b1</code></a></td><td>WINNER+ B1 (hexagonal) between two devices in dB, d in m, fc in GHz.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="D2DUrban" class="api-h"><span class="k">class</span>D2DUrban</h2>
+<div class="api-sig"><b>D2DUrban</b>(angle_spread_deg: float | None = None)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.scenarios.m2135/#M2135UMi"><code>M2135UMi</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/d2d.py#L49">source</a></p>
+<p>TR 36.843 device-to-device links (see the module text).</p>
+<p><code>angle_spread_deg</code> fixes the azimuth spread at both ends (TR 36.843 uses 104 degrees for its link-level tables); by default it is drawn from the UMi arrival statistics.</p>
+<div class="api-meth">
+<h3 class="api-m" id="D2DUrban.params">params</h3>
+<div class="api-sig"><b>params</b>(state, fc, d2d, h_ut, h_bs) -&gt; LinkParams</div>
+
+<h3 class="api-m" id="D2DUrban.pathloss_xy">pathloss_xy</h3>
+<div class="api-sig"><b>pathloss_xy</b>(dx, dy, d3d, h_bs, h_ut, fc, los)</div>
+<p>Path loss with d1 and d2 taken from the horizontal offsets (m).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.m2135/#M2135UMi.pathloss_xy"><code>M2135UMi.pathloss_xy</code></a>.</p>
+<h3 class="api-m" id="D2DUrban.pathloss">pathloss</h3>
+<div class="api-sig"><b>pathloss</b>(d2d, d3d, h_bs, h_ut, fc, los, u_env=None)</div>
+
+<h3 class="api-m" id="D2DUrban.o2i_loss_db">o2i_loss_db</h3>
+<div class="api-sig"><b>o2i_loss_db</b>(fc, d2d_in, rng, rx=None, los=True, elevation_deg=0.0)</div>
+<p>PL_tw + PL_in of Table A1-2.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.scenarios.m2135/#M2135UMi.o2i_loss_db"><code>M2135UMi.o2i_loss_db</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="winner_plus_b1" class="api-h"><span class="k">def</span>winner_plus_b1</h2>
+<div class="api-sig"><b>winner_plus_b1</b>(d, fc, los)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/scenarios/d2d.py#L35">source</a></p>
+<p>WINNER+ B1 (hexagonal) between two devices in dB, <code>d</code> in m, <code>fc</code> in GHz.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="H_EFF"><td><code>H_EFF</code></td><td><code>0.8</code></td></tr>
+<tr id="H_DEVICE"><td><code>H_DEVICE</code></td><td><code>1.5</code></td></tr>
+<tr id="D_MIN"><td><code>D_MIN</code></td><td><code>3.0</code></td></tr>
+<tr id="SCENARIOS_D2D"><td><code>SCENARIOS_D2D</code></td><td><code>{D2DUrban.name: D2DUrban}</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 2.16.0 (539df3a) by <code>tools/build_api.py</code>.</p>

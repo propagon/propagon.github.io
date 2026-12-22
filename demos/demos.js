@@ -516,6 +516,28 @@ runner('sv-run', async () => {
   pre.textContent = r.text;
 });
 
+runner('fm-run', async () => {
+  const state = $('fm-s').value;
+  const r = await pgCall('scenario_families', { group: $('fm-g').value, fc_ghz: num('fm-f'), state });
+  kpi('fm-kpi', [...r.models.map(m => [m.median + ' ns', m.name + ', median delay spread']), [r.models.length * r.links, 'channels generated'], [(r.ms / 1000).toFixed(1) + ' s', 'all charts'], ['v' + r.version, 'Propagon']]);
+  const dist = { xLabel: 'Distance (m, logarithmic)', xLog: true }, colors = ['#338ced', '#e76624', '#13a688', '#fbb315', '#c678dd'];
+  const look = i => ({ color: colors[i], dash: i === 2 });   // the ITU-R curves often lie on top of the 3GPP ones
+  lineChart($('fm-c1'), { ...dist, yLabel: 'Path loss (dB)', unit: 'dB', directLabels: false, series: r.models.map((m, i) => ({ name: m.name, ...look(i), x: r.d, y: m.pl })) });
+  lineChart($('fm-c2'), { ...dist, yLabel: 'Probability', unit: '', yRange: [0, 1], directLabels: false, series: r.models.map((m, i) => ({ name: m.name, ...look(i), x: r.d, y: m.plos })) });
+  $('fm-t').textContent = 'Delay spread of ' + r.links + ' generated channels per model at ' + r.d_ds + ' m, ' + (state === 'LOS' ? 'line of sight' : 'no line of sight') + ' (CDF)';
+  lineChart($('fm-c3'), { xLabel: 'RMS delay spread (ns)', yLabel: 'CDF', unit: '', yRange: [0, 1], directLabels: false, series: r.models.map((m, i) => ({ name: m.name, ...look(i), x: m.ds, y: m.cdf })) });
+});
+
+runner('lm-run', async () => {
+  const r = await pgCall('satellite_drive', { environment: $('lm-e').value, elevation: Number($('lm-l').value), seed: num('lm-s') });
+  kpi('lm-kpi', [[r.good + ' %', 'of the way clear or lightly shadowed'], [r.dur.good + ' m', 'average clear stretch'], [r.dur.bad + ' m', 'average shadowed stretch'],
+    [r.fade10 + ' %', 'of the way more than 10 dB down'], ['v' + r.version, 'Propagon']]);
+  lineChart($('lm-c1'), { xLabel: 'Distance driven (m)', yLabel: 'Level (dB)', unit: 'dB', yRange: [-45, 10], directLabels: false,
+    series: [{ name: 'signal', x: r.x, y: r.level }, { name: 'direct path only', x: r.x, y: r.direct, color: '#e76624' }] });
+  lineChart($('lm-c2'), { xLabel: 'Level (dB)', yLabel: 'Probability below', unit: '', yRange: [0, 1], directLabels: false,
+    series: [{ name: 'simulated drive', x: r.q, y: r.sim }, { name: 'ITU-R P.681 prediction', x: r.q, y: r.ref, dash: true, color: '#e76624' }] });
+});
+
 runner('im-run', async () => {
   const r = await pgCall('images_and_maps', { view: $('im-v').value, absorber: $('im-a').value === '1', rays: Number($('im-n').value),
     azimuth: num('im-az'), elevation: num('im-el'), width: Number($('im-w').value) });

@@ -45,8 +45,12 @@ MILESTONES = [
     ("1.9", "Satellites, meshes, calibration", "done",
      "Keplerian orbits with J2 drift, Walker/GSO/TLE constellations as transmitter tracks, all-hit mesh "
      "intersections, Fresnel-zone diffraction and penetration loss, analysis helpers (angle estimation, "
-     "XPR, fits), TR 36.873 and TR 38.821 calibrations. Parity milestones complete",
+     "XPR, fits), TR 36.873 and TR 38.821 calibrations",
      '<a href="demos/#satellites" style="text-decoration:underline">Satellite demo</a>'),
+    ("2.16", "The last scenario families", "done",
+     "WINNER II A1 to D1, ITU-R M.2135, mmMAGIC with its sub-path method and building loss, the measured Berlin "
+     "and Dresden cells, device-to-device links, four satellite environments and ITU-R P.681 land-mobile fading",
+     '<a href="demos/#families" style="text-decoration:underline">Scenario families demo</a>'),
 ]
 LABEL = {"done": "Done", "wip": "Next", "plan": "Planned"}
 ST = {"present": ("done", "Present"), "partial": ("wip", "Partial"), "missing": ("plan", "Missing")}
