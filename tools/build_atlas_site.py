@@ -1,9 +1,12 @@
 """Build the data behind the scenario library page (/atlas/).
 
-    python tools/build_atlas_site.py LIBRARY_INDEX.json --pgs DIR [DIR ...]
+    python tools/build_atlas_site.py LIBRARY_INDEX.json [MORE.json ...] --pgs DIR [DIR ...]
 
-LIBRARY_INDEX.json is a library index written by
-``propagon.atlas.make_library_index``. It is copied to data/atlas/library.json.
+Each LIBRARY_INDEX.json is a library index written by
+``propagon.atlas.make_library_index``. One index is copied to
+data/atlas/library.json; several are merged into one file with a
+``libraries`` list, and every scenario then carries its ``library`` and
+``base_url``.
 For every scenario whose .pgs file is found in one of the --pgs folders, a small
 preview (building outlines, base stations and the 28 GHz path-gain map from the
 best base station) is written to data/atlas/preview/<name>.json.
@@ -78,14 +81,38 @@ def preview(sc, fc_pref=28e9, max_cells=80, max_polys=1500):
     return dict(half=round(half, 1), fc_ghz=fc / 1e9, map=rows, lo=lo, hi=hi, polys=polys, bs=bs)
 
 
+def merge_indexes(docs):
+    """One library index as it is; several merged (each scenario keeps its library
+    and download address). Adds ``radius_m`` from the bounding box where missing."""
+    if len(docs) == 1:
+        lib = docs[0]
+    else:
+        keys = ("library", "title", "doi", "base_url", "index_url", "license", "built_with", "n_scenarios",
+                "total_bytes")
+        lib = dict(libraries=[{k: d.get(k) for k in keys} for d in docs],
+                   attribution=sorted({a for d in docs for a in d.get("attribution", [])}),
+                   n_scenarios=sum(len(d.get("scenarios", {})) for d in docs),
+                   total_bytes=sum(int(d.get("total_bytes", 0)) for d in docs), scenarios={})
+        for d in docs:
+            for name, e in d.get("scenarios", {}).items():
+                if name in lib["scenarios"]:
+                    raise ValueError(f"{name} is in two libraries")
+                lib["scenarios"][name] = dict(e, library=d.get("library"), base_url=d.get("base_url"))
+    for e in lib.get("scenarios", {}).values():
+        b = e.get("bbox")
+        if "radius_m" not in e and b:
+            e["radius_m"] = int(round((b[2] - b[0]) / 2 * 111_195.0))
+    return lib
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("index")
+    ap.add_argument("index", nargs="+")
     ap.add_argument("--pgs", nargs="*", default=[])
     ap.add_argument("--only", nargs="*")
     a = ap.parse_args()
     from propagon import atlas
-    lib = json.load(open(a.index))
+    lib = merge_indexes([json.load(open(p)) for p in a.index])
     os.makedirs(os.path.join(OUT, "preview"), exist_ok=True)
     with open(os.path.join(OUT, "library.json"), "w", encoding="utf-8") as fh:
         json.dump(lib, fh, indent=1)
