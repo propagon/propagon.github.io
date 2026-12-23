@@ -624,6 +624,18 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
     return np.where(valid, f / lam, 0.0)
 
 
+def _worn(q) -> list:
+    """(7.7) ``[(row, antenna), ...]`` of the antennas among the positions ``q`` that a body wears (:class:`~propagon.onbody.Worn`)."""
+    items = [q] if hasattr(q, "pose") else q if isinstance(q, (list, tuple)) else ()
+    return [(i, w) for i, w in enumerate(items) if hasattr(w, "pose")]
+
+
+def _moved(q, x, v, t):
+    """(7.7) The antennas ``q`` after ``t`` seconds: positions ``x`` move with the velocities ``v``, worn ones follow their body."""
+    on = dict(_worn(q))
+    return x + v * t if not on else q if hasattr(q, "pose") else [on.get(i, x[i] + v[i] * t) for i in range(len(x))]
+
+
 # --------------------------------------------------------------------------- #
 # Results
 # --------------------------------------------------------------------------- #
@@ -663,6 +675,8 @@ class Paths:
         cross-polarized scattered field (1 for other paths).
     sway : (7.5) ``(N, P)`` part of ``doppler`` that comes from moving leaves,
         branches and drops (Hz), ``None`` without volumes.
+    tx_axes, rx_axes : (7.7) ``(3, 3)`` and ``(N, 3, 3)`` turns of antennas that
+        people wear or hold; :meth:`to_channel` uses them unless told otherwise.
     ``tiles``, ``crossings`` and ``scatter_phase`` let :mod:`propagon.difftrace` rebuild every path exactly.
     """
 
@@ -688,6 +702,14 @@ class Paths:
     crossings: np.ndarray | None = None
     scatter_phase: np.ndarray | None = None
     sway: np.ndarray | None = None
+    tx_axes: np.ndarray | None = None
+    rx_axes: np.ndarray | None = None
+
+    def _turns(self, i, tx_orientation, rx_orientation) -> tuple:
+        """Orientations of both antennas for receiver ``i``: as given, as worn, or along the axes of the scene."""
+        still = (0.0, 0.0, 0.0)
+        a = tx_orientation if tx_orientation is not None else still if self.tx_axes is None else self.tx_axes
+        return a, rx_orientation if rx_orientation is not None else still if self.rx_axes is None else self.rx_axes[i]
 
     @property
     def n_rx(self):
@@ -729,13 +751,15 @@ class Paths:
     def los(self) -> np.ndarray:
         return np.any(self.valid & (self.kind == KIND_LOS), axis=1)
 
-    def to_channel(self, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0),
-                   rx_orientation=(0.0, 0.0, 0.0), rx_index=None, times=None) -> list:
+    def to_channel(self, tx_array=None, rx_array=None, tx_orientation=None, rx_orientation=None, rx_index=None, times=None) -> list:
         """One :class:`~propagon.Channel` per receiver (or for ``rx_index``),
         coefficients ``(1, n_rx_ports, n_tx_ports, P)`` with the antenna field
         patterns, array phases, the path polarization matrices and the carrier
         phase exp(-j 2 pi fc tau) of each path (``a`` itself excludes it); absolute
         delays.
+
+        ``tx_orientation``, ``rx_orientation``: ``(bearing, downtilt, slant)`` in degrees or a rotation matrix, by
+        default along the axes of the scene, for antennas that people wear or hold (7.7) as they wear them.
 
         ``times`` (2.6, seconds) gives ``T`` snapshots around this trace: each
         path keeps its geometry and turns by its Doppler shift,
@@ -753,10 +777,11 @@ class Paths:
         for i in idx:
             v = self.valid[i]
             dod, doa, A = self.dod[i, v], self.doa[i, v], self.a[i, v]
-            Ft_t, Ft_p = tx_array.field_gcs(dod, tx_orientation)          # (P, S)
-            Fr_t, Fr_p = rx_array.field_gcs(doa, rx_orientation)          # (P, U)
-            ph_t = np.exp(1j * k * dod @ tx_array.positions_gcs(tx_orientation).T)
-            ph_r = np.exp(1j * k * doa @ rx_array.positions_gcs(rx_orientation).T)
+            turn_t, turn_r = self._turns(i, tx_orientation, rx_orientation)
+            Ft_t, Ft_p = tx_array.field_gcs(dod, turn_t)                  # (P, S)
+            Fr_t, Fr_p = rx_array.field_gcs(doa, turn_r)                  # (P, U)
+            ph_t = np.exp(1j * k * dod @ tx_array.positions_gcs(turn_t).T)
+            ph_r = np.exp(1j * k * doa @ rx_array.positions_gcs(turn_r).T)
             G = (Fr_t[:, :, None] * (A[:, 0, 0, None, None] * Ft_t[:, None] + A[:, 0, 1, None, None] * Ft_p[:, None])
                  + Fr_p[:, :, None] * (A[:, 1, 0, None, None] * Ft_t[:, None] + A[:, 1, 1, None, None] * Ft_p[:, None]))
             G = G * ph_r[:, :, None] * ph_t[:, None, :]
@@ -909,6 +934,10 @@ class RayTracer:
         the cross polarization (0 keeps the polarization).
     mixed_rays, mixed_band : (2.5) rays per fan (over the sphere) and azimuths of
         the low-elevation band used to find the faces of mixed paths.
+    volume_rays, volume_walks : (7.5) rays per receiver and random walks for the waves that trees,
+        forests and weather scatter.
+    body_rays : (7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest.
+        0 keeps the direction of the straight path and gives their sum, which is faster.
     """
 
     def __init__(self, scene: Scene, max_depth: int = 2, los: bool = True, reflection: bool = True,
@@ -919,7 +948,7 @@ class RayTracer:
                  engine: str = "bvh", refraction: bool = False, max_transmissions: int = 2,
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
-                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000):
+                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -957,6 +986,8 @@ class RayTracer:
         self.scattering_xpd = float(scattering_xpd)
         # 7.5 volumes: trees, forests, weather
         self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
+        # 7.7 people and other bodies
+        self.body_rays = int(body_rays)
         # 7.6 bands: the band of trace_band and the answers kept between its frequencies
         self._memo = self._band = None
 
@@ -1959,9 +1990,11 @@ class RayTracer:
         """Trace all paths from ``tx`` (3,) to receivers ``rx`` (N, 3) at carrier ``fc`` [Hz].
 
         ``tx_velocity`` (3,) and ``rx_velocity`` (3,) or (N, 3) in m/s, together
-        with the velocities of the scene's objects, give :attr:`Paths.doppler`."""
+        with the velocities of the scene's objects, give :attr:`Paths.doppler`.
+        (7.7) Antennas that people wear or hold (:meth:`Body.wear <propagon.bodies.Body.wear>`) can take the place of
+        ``tx`` and of ``rx``, also in a list with other positions. They bring their own velocity and turn."""
         p = self._trace_one(tx, rx, fc)
-        return self._with_doppler(p, tx_velocity, rx_velocity)
+        return self._with_doppler(p, tx_velocity, rx_velocity, tx, rx)
 
     def trace_band(self, tx, rx, band, tol: float = 0.01, nodes: int | None = None, max_nodes: int = 257,
                    tx_velocity=None, rx_velocity=None):
@@ -1983,7 +2016,7 @@ class RayTracer:
         ``[trace(t, rx, fc) for t in txs]``. ``tx_velocity`` is ``(3,)`` or
         ``(M, 3)``; ``rx_velocity`` as in :meth:`trace` (or a list, one per transmitter)."""
         self.update()
-        txs = np.atleast_2d(np.asarray(txs, float)).reshape(-1, 3)
+        given, txs = txs, np.atleast_2d(np.asarray(txs, float)).reshape(-1, 3)
         rxs = list(rx) if isinstance(rx, (list, tuple)) else [rx] * len(txs)
         if len(rxs) != len(txs):
             raise ValueError("rx must be one array or one array per transmitter")
@@ -1991,17 +2024,19 @@ class RayTracer:
             np.asarray(tx_velocity, float), (len(txs), 3))
         vr = list(rx_velocity) if isinstance(rx_velocity, (list, tuple)) else [rx_velocity] * len(txs)
         launch = self._launch(txs) if (self.use_reflection and self.max_depth >= 2) else [None] * len(txs)
-        return [self._with_doppler(self._trace_one(t, r, fc, launch=l), v, w)
-                for t, r, l, v, w in zip(txs, rxs, launch, vt, vr)]
+        on = dict(_worn(given))
+        return [self._with_doppler(self._trace_one(t, r, fc, launch=l), v, w, on.get(i), r)
+                for i, (t, r, l, v, w) in enumerate(zip(txs, rxs, launch, vt, vr))]
 
     def trace_series(self, tx, rx, fc: float, times, tx_velocity=None, rx_velocity=None,
                      restore: bool = True) -> list:
         """Re-trace a moving scene at each of ``times`` (s): the objects move
         along their velocities (:meth:`Scene.step`), the transmitter by
         ``tx_velocity`` and the receivers by ``rx_velocity``, all from where they
-        are at time 0. Returns one :class:`Paths` per time, each with its Doppler
-        shifts. ``restore`` puts the objects back at the end."""
+        are at time 0, antennas that people wear or hold with the arm or leg that carries them. Returns one :class:`Paths` per
+        time, each with its Doppler shifts. ``restore`` puts the objects back at the end."""
         times = np.atleast_1d(np.asarray(times, float))
+        tx0, rx0 = tx, rx
         tx = np.asarray(tx, float).reshape(3)
         rx = np.atleast_2d(np.asarray(rx, float))
         vt = np.zeros(3) if tx_velocity is None else np.asarray(tx_velocity, float).reshape(3)
@@ -2012,6 +2047,7 @@ class RayTracer:
 
         axes = [(p, p.center.copy()) for p in self.scene.pillars.values()]
         clouds = [(v, v.time, v.shift.copy()) for v in self.scene.volumes.values()]
+        clocks = [(b, b.time) for b in self.scene.bodies.values()]
 
         def reset():
             for k, (p, q, v) in saved.items():
@@ -2022,28 +2058,36 @@ class RayTracer:
                 p.center = c.copy()
             for v, t0, x0 in clouds:
                 v.time, v.shift = t0, x0.copy()
+            for b, t0 in clocks:
+                b.time = t0
         out = []
         self._walk_from = (tx.copy(), rx.copy()) if clouds else None     # keep the leaves where they are while the antennas move
         try:
             for t in times:
                 reset()
                 self.scene.step(t)
-                out.append(self.trace(tx + vt * t, rx + vr * t, fc, vt, vr))
+                out.append(self.trace(_moved(tx0, tx, vt, t), _moved(rx0, rx, vr, t), fc, vt, vr))
         finally:
             self._walk_from = None
             if restore:
                 reset()
         return out
 
-    def _with_doppler(self, p: Paths, tx_velocity, rx_velocity) -> Paths:
-        """Fill ``p.doppler`` (2.6)."""
+    def _with_doppler(self, p: Paths, tx_velocity, rx_velocity, tx=None, rx=None) -> Paths:
+        """Fill ``p.doppler`` (2.6). ``tx``, ``rx`` as given: antennas that a body wears bring their velocity and turn (7.7)."""
         N = p.n_rx
-        vt = np.zeros(3) if tx_velocity is None else np.asarray(tx_velocity, float).reshape(3)
+        vt = np.zeros(3) if tx_velocity is None else np.array(tx_velocity, float).reshape(3)
         vr = np.zeros((N, 3)) if rx_velocity is None else np.broadcast_to(
             np.asarray(rx_velocity, float), (N, 3)).copy()
+        for _, w in _worn(tx):
+            vt, p.tx_axes = w.velocity, w.orientation
+        for i, w in _worn(rx):
+            if p.rx_axes is None:
+                p.rx_axes = np.repeat(np.eye(3)[None], N, 0)
+            vr[i], p.rx_axes[i] = w.velocity, w.orientation
         p.tx_velocity, p.rx_velocity = vt.copy(), vr
         p.doppler = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, vt, vr,
-                                 list(self.scene.objects.values()) + list(self.scene.pillars.values()))
+                                 list(self.scene.objects.values()) + list(self.scene.pillars.values()) + list(self.scene.bodies.values()))
         if p.sway is not None:
             p.doppler = p.doppler + p.sway
         return p
@@ -2114,6 +2158,9 @@ class RayTracer:
         if self.scene.pillars:
             from .fullwave.creeping import around_pillars
             recs = around_pillars(self, tx, rx, fc, recs)
+        if self.scene.bodies:
+            from .bodies import around_bodies
+            recs = around_bodies(self, tx, rx, fc, recs)
         if self.scene.volumes:
             from .volumes import through
             recs = through(self, tx, rx, fc, recs)

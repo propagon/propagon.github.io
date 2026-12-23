@@ -217,6 +217,7 @@ class Scene:
         self.objects: dict = {}              # name -> propagon.objects.SceneObject (2.6)
         self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
         self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
+        self.bodies: dict = {}               # name -> propagon.bodies.Body (7.7)
         self._version = 0                    # bumped on every geometry change
         self._static_version = 0             # bumped when anything but the movable objects changes (6.0)
         self._obj_blocks = None
@@ -321,6 +322,33 @@ class Scene:
         self._touch()
         return p
 
+    def add_body(self, mover, name: str | None = None, roughness_m: float = 0.0):
+        """Add a moving body: a :class:`propagon.movers.Mover` (a cyclist, a car, your own) or a
+        :class:`propagon.bodies.Body`. Paths are blocked, bend around its outline and reflect off its parts.
+        ``roughness_m``: height of the folds of its surface. Returns the body."""
+        from .bodies import Body
+        body = mover if isinstance(mover, Body) else Body(mover, roughness_m=roughness_m)
+        name = str(name or body.name) or f"body {len(self.bodies)}"
+        if any(name in q for q in (self.bodies, self.volumes, self.pillars, self.objects)):
+            raise ValueError(f"the scene already has something named {name!r}")
+        body.name = name
+        self.bodies[name] = body
+        self._touch(static=False)
+        return body
+
+    def add_person(self, name: str = "", position=(0.0, 0.0), heading: float = 0.0, speed: float = 0.0, height: float = 1.8,
+                   roughness_m: float = 0.003, **kw):
+        """Add a person who stands (``speed = 0``) or walks with ``speed`` m/s towards ``heading`` (degrees from the x axis),
+        from ``position (x, y)`` or ``(x, y, z of the feet)``. :meth:`step` and
+        :meth:`RayTracer.trace_series <propagon.raytrace.RayTracer.trace_series>` move the body with its arms and legs.
+        ``roughness_m``: height of the folds of the clothes; other options go to :func:`propagon.movers.pedestrian`.
+        Returns the :class:`propagon.bodies.Body`."""
+        from .movers import pedestrian
+        p = np.r_[np.asarray(position, float).ravel(), self.ground_z][:3]
+        number = 1 + sum(1 for b in self.bodies.values() if b.mover.name == "pedestrian")
+        return self.add_body(pedestrian(speed=speed, height=height, position=tuple(p), heading=heading, **kw),
+                             str(name) or f"person {number}", roughness_m)
+
     def add_volume(self, volume, name: str | None = None):
         """Add a :class:`propagon.volumes.Volume`: a tree crown, a forest, a rain
         cell. Waves lose power inside and scatter on its particles. Returns the volume."""
@@ -393,10 +421,13 @@ class Scene:
         return self.add_volume(v.Volume.everywhere(medium, name="weather", wind=wind, scatter=scatter))
 
     def remove(self, *items):
-        """Remove objects, pillars, volumes or buildings, given as objects, buildings,
+        """Remove objects, pillars, volumes, bodies or buildings, given as objects, buildings,
         names or building indices."""
         drop_b = set()
         for it in items:
+            if self.bodies and (it if isinstance(it, str) else getattr(it, "name", None)) in self.bodies:
+                del self.bodies[it if isinstance(it, str) else it.name]
+                continue
             if self.volumes and (it if isinstance(it, str) else getattr(it, "name", None)) in self.volumes:
                 v = self.volumes.pop(it if isinstance(it, str) else it.name)
                 if getattr(v, "trunk", None) is not None:
@@ -479,7 +510,7 @@ class Scene:
 
     def step(self, dt: float):
         """Move every object along its velocity (and angular velocity) for ``dt`` seconds."""
-        for o in list(self.objects.values()) + list(self.pillars.values()) + list(self.volumes.values()):
+        for o in list(self.objects.values()) + list(self.pillars.values()) + list(self.volumes.values()) + list(self.bodies.values()):
             if o.moving:
                 o.step(dt)
 

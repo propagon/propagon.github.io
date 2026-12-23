@@ -16,7 +16,7 @@ import numpy as np
 from .mom import Body, Port
 
 __all__ = ["grid_lines", "plate", "box", "sphere", "revolve", "cylinder", "almond", "strip", "dipole", "monopole",
-           "yagi", "loop", "patch", "refine", "merge"]
+           "yagi", "loop", "patch", "refine", "merge", "fuse"]
 
 
 def merge(*bodies) -> Body:
@@ -426,3 +426,104 @@ def refine(body, h: float) -> Body:
                     new += [(a, b, q), (b, p, q)]
         f = np.array(new, int)
     return Body(v, f, body.material, body.name)
+
+
+def _nearest_part(parts, x):
+    """Which of the round shapes ``[(shape, R (3, 3), centre (3,)), ...]`` is next to the points ``x (N, 3)``, and about how far outside they lie."""
+    gap = np.array([(s.gauge((x - c) @ R) - 1) * np.min(s.semi) for s, R, c in parts])
+    i = np.argmin(gap, 0)
+    return gap[i, np.arange(len(x))], i
+
+
+def _onto(parts, x, steps: int):
+    """The points ``x`` moved onto the surface of the parts together."""
+    for _ in range(steps):
+        i = _nearest_part(parts, x)[1]
+        for j in np.unique(i):
+            (s, R, c), on = parts[j], i == j
+            g, dg = s.gauge((x[on] - c) @ R, slope=True)
+            n = np.linalg.norm(dg, axis=1)
+            x[on] -= (np.clip((g - 1) / n, -0.02, 0.02) / n)[:, None] * (dg @ R.T)
+    return x
+
+
+def fuse(body, h: float, time: float = 0.0, parts=None, material=None, name: str = "", relax: int = 8) -> Body:
+    """One closed surface around the round solid parts of a moving body (:class:`~propagon.movers.Mover`), a person for example,
+    at one moment: where parts overlap only the outside remains. ``h``: about the length of the edges; ``parts``: names of the parts to take.
+
+    >>> fw.Model(fw.fuse(pg.movers.pedestrian(), 0.025)).factor(1.2e9, "cfie")          # a whole person of metal, 8,000 unknowns
+
+    A grid of cells finds the surface, one point in every cell that it crosses ("surface nets"), then the points even out along the true
+    shapes. Gaps narrower than ``h`` close."""
+    use = [i for i, p in enumerate(body.parts) if p.hides and hasattr(p.shape, "gauge") and (parts is None or p.name in parts)]
+    if not use:
+        raise ValueError("the body has no such round solid part")
+    poses = body.poses(np.array([float(time)]))
+    solid = [(body.parts[i].shape, poses[i][0][0], poses[i][1][0]) for i in use]
+    half = np.array([np.linalg.norm(R * np.asarray(s.semi), axis=1) if s.power == (2.0, 2.0) else np.abs(R) @ np.asarray(s.semi) for s, R, _ in solid])
+    mid = np.array([c for *_, c in solid])
+    lo = (mid - half).min(0) - 2.4 * h
+    V, F = _surface_nets(solid, lo, np.ceil(((mid + half).max(0) + 2 * h - lo) / h).astype(int) + 1, h, relax)
+    return Body(V, F, material, name or body.name)
+
+
+def _surface_nets(parts, lo, n, h, relax):
+    """Points and triangles of the surface of the ``parts`` together, from a grid of ``n (3,)`` points at the distance ``h`` from ``lo``."""
+    G = np.stack(np.meshgrid(*(lo[a] + h * np.arange(n[a]) for a in range(3)), indexing="ij"), -1)
+    f = _nearest_part(parts, G.reshape(-1, 3))[0].reshape(G.shape[:3])
+    inside = f < 0
+    more = True
+    while more:                                                              # close gaps where two surfaces would share an edge
+        more = False
+        for a in range(3):
+            q = np.moveaxis(inside, a, 2)
+            c00, c11, c10, c01 = q[:-1, :-1], q[1:, 1:], q[1:, :-1], q[:-1, 1:]
+            cross = (c00 & c11 & ~c10 & ~c01) | (c10 & c01 & ~c00 & ~c11)
+            if cross.any():
+                more = True
+                for c in (c00, c11, c10, c01):
+                    c |= cross
+    f = np.where(inside & (f >= 0), -1e-3 * h, f)
+    corners = sum(inside[a:n[0] - 1 + a, b:n[1] - 1 + b, c:n[2] - 1 + c].astype(int) for a in (0, 1) for b in (0, 1) for c in (0, 1))
+    crossed = (corners > 0) & (corners < 8)
+    number, cell = np.full(crossed.shape, -1), np.argwhere(crossed)
+    number[crossed] = np.arange(len(cell))
+    # the point of a cell: the mean of the places where its edges cross the surface
+    V, count, quads = np.zeros((len(cell), 3)), np.zeros(len(cell)), []
+    for a in range(3):
+        b, c = (a + 1) % 3, (a + 2) % 3
+        for u in (0, 1):
+            for v in (0, 1):
+                p = cell.copy()
+                p[:, b] += u
+                p[:, c] += v
+                q = p.copy()
+                q[:, a] += 1
+                f0, f1 = f[tuple(p.T)], f[tuple(q.T)]
+                on = (f0 < 0) != (f1 < 0)
+                x = lo + h * p
+                x[:, a] += h * np.where(on, f0 / np.where(on, f0 - f1, 1), 0)
+                V[on] += x[on]
+                count[on] += 1
+        # four cells around every edge that crosses the surface
+        first, second = [slice(None)] * 3, [slice(None)] * 3
+        first[a], second[a] = slice(0, n[a] - 1), slice(1, n[a])
+        e = np.argwhere(inside[tuple(first)] != inside[tuple(second)])
+        ring = []
+        for u, v in ((1, 1), (0, 1), (0, 0), (1, 0)):
+            q = e.copy()
+            q[:, b] -= u
+            q[:, c] -= v
+            ring.append(number[tuple(q.T)])
+        ring = np.stack(ring, 1)
+        out = ~inside[tuple(e.T)]                                            # the normal points against the axis there
+        ring[out] = ring[out][:, ::-1]
+        quads.append(ring)
+    Q = np.concatenate(quads)
+    V = _onto(parts, V / count[:, None], 4)
+    A, B = Q.ravel(), np.roll(Q, -1, 1).ravel()
+    for _ in range(relax):
+        total = np.stack([np.bincount(A, V[B, i], len(V)) for i in range(3)], 1)
+        V = _onto(parts, 0.5 * V + 0.5 * total / np.bincount(A, minlength=len(V))[:, None], 2)
+    short = np.linalg.norm(V[Q[:, 0]] - V[Q[:, 2]], axis=1) <= np.linalg.norm(V[Q[:, 1]] - V[Q[:, 3]], axis=1)
+    return V, np.concatenate([Q[short][:, [0, 1, 2]], Q[short][:, [0, 2, 3]], Q[~short][:, [0, 1, 3]], Q[~short][:, [1, 2, 3]]])

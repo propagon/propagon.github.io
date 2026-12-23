@@ -218,7 +218,7 @@ class BandPaths(Paths):
         f, A = self._slow(freqs, i, v)
         k = 2 * np.pi * f / SPEED_OF_LIGHT
         ends = []
-        for array, o, d in ((tx_array, tx_orientation, self.dod[i, v]), (rx_array, rx_orientation, self.doa[i, v])):
+        for array, o, d in zip((tx_array, rx_array), self._turns(i, tx_orientation, rx_orientation), (self.dod[i, v], self.doa[i, v])):
             still, fields = _antenna(array, self.fc)
             turn = np.exp(1j * k[:, None, None] * (d @ still.positions_gcs(o).T)[None])      # (F, P, elements)
             F = np.stack([x * turn for x in fields(d, o, f)], 2)                             # (F, P, 2, elements)
@@ -226,7 +226,7 @@ class BandPaths(Paths):
             ends.append(F if W is None else F @ W)
         return np.einsum("fpau,fpab,fpbs->fusp", ends[1], A, ends[0], optimize=True)
 
-    def response(self, freqs, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0), rx_orientation=(0.0, 0.0, 0.0),
+    def response(self, freqs, tx_array=None, rx_array=None, tx_orientation=None, rx_orientation=None,
                  rx_index=None, excess_delay: bool = False) -> np.ndarray:
         """Frequency response ``(N, F, n_rx, n_tx)`` at ``freqs`` (Hz, inside the band).
 
@@ -249,7 +249,7 @@ class BandPaths(Paths):
             out.append(np.concatenate(parts))
         return np.stack(out)
 
-    def impulse_response(self, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0), rx_orientation=(0.0, 0.0, 0.0),
+    def impulse_response(self, tx_array=None, rx_array=None, tx_orientation=None, rx_orientation=None,
                          rx_index=None, window: str = "hann", oversample: int = 4):
         """What receivers with the whole band see over time.
 
@@ -276,8 +276,8 @@ class BandPaths(Paths):
         h = np.fft.ifft(H, m, axis=1) * m                                    # sum over f of H exp(j 2 pi n (t - start) B / n)
         return t, h * np.exp(2j * np.pi * np.mod((f[0] - self.fc) * (t - start), 1.0) - 2j * np.pi * np.mod(self.fc * start, 1.0))[None, :, None, None]
 
-    def receive(self, signal, sample_rate: float, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0),
-                rx_orientation=(0.0, 0.0, 0.0), rx_index=None):
+    def receive(self, signal, sample_rate: float, tx_array=None, rx_array=None, tx_orientation=None,
+                rx_orientation=None, rx_index=None):
         """The received waveforms for the transmitted ``signal (n,)`` or ``(n, n_tx)``, complex samples around ``fc``.
 
         Returns the times ``t (M,)`` after the first sent sample and the samples ``y (N, M, n_rx)``. What the
@@ -298,7 +298,7 @@ class BandPaths(Paths):
         Y[:, on] = np.einsum("nfus,fs->nfu", H, np.broadcast_to(X, (len(X), H.shape[3]))) * np.exp(2j * np.pi * np.mod(fb[on] * start, 1.0))[None, :, None]
         return start + np.arange(n) / sample_rate, np.fft.ifft(Y, axis=1)
 
-    def to_channel(self, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0), rx_orientation=(0.0, 0.0, 0.0),
+    def to_channel(self, tx_array=None, rx_array=None, tx_orientation=None, rx_orientation=None,
                    rx_index=None, times=None, taps: int | None = 1, bandwidth: float | None = None, tol: float = 0.03) -> list:
         """One :class:`~propagon.Channel` per receiver, as :meth:`Paths.to_channel <propagon.raytrace.Paths.to_channel>`.
 
@@ -540,4 +540,4 @@ def trace_band(tracer, tx, rx, band, tol: float = 0.01, nodes: int | None = None
         out.error = error
     finally:
         tracer._memo = tracer._band = None
-    return tracer._with_doppler(out, tx_velocity, rx_velocity)
+    return tracer._with_doppler(out, tx_velocity, rx_velocity, tx, rx)

@@ -130,7 +130,7 @@ def _map_data(radio_map, metric, values, vmin, vmax, label, radius):
 
 
 def _bodies(scene):
-    """Tree crowns, forests, rain cells and round pillars of a scene: name, color, material and mesh of each."""
+    """Tree crowns, forests, rain cells, round pillars, people and cars of a scene: name, color, material and mesh of each."""
     from .volumes import Volume
     for p in getattr(scene, "pillars", {}).values():
         a = np.radians(p.heading)
@@ -142,6 +142,9 @@ def _bodies(scene):
         m = k.mesh()
         if m is not None:
             yield k.name, [0.62, 0.70, 0.78] if k.medium.falling is not None else [0.24, 0.52, 0.27], k.medium.name, m
+    for b in getattr(scene, "bodies", {}).values():
+        skin = b.mover.parts[0].shape.material
+        yield b.name, [0.88, 0.55, 0.36], skin if isinstance(skin, str) else "metal" if skin is None else "body", b.mover.mesh(b.time)
 
 
 def scene_data(scene=None, paths=None, radio_map=None, metric: str = "rss", values=None,

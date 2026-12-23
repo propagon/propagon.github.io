@@ -1,27 +1,44 @@
 <p class="crumb-mod"><code>from propagon.fullwave import mie</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py">propagon/fullwave/mie.py</a></p>
-<p>Exact scattering of a plane wave by a sphere (Mie series), the reference for the solvers. Written from Bohren and Huffman, "Absorption and Scattering of Light by Small Particles" (1983), Chapter 4.</p>
+<p>Exact scattering of a plane wave by a sphere (Mie series), the reference for the solvers. Written from Bohren and Huffman, "Absorption and Scattering of Light by Small Particles" (1983), Chapter 4. <a href="#sphere_dipole"><code>sphere_dipole</code></a> is the same for a small antenna at any distance, from the dyadic Green's function of the sphere (C.-T. Tai, "Dyadic Green Functions in Electromagnetic Theory", Chapter 10).</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#mie_coefficients"><code>mie_coefficients</code></a></td><td>Series coefficients a_n, b_n (time convention exp(-i w t)) of a sphere of size x = k a; eps_r=None is a perfect conductor, else the relative permittivity eps' - j eps''.</td></tr>
 <tr><td><a href="#sphere_scattering"><code>sphere_scattering</code></a></td><td>S1 (H-plane) and S2 (E-plane) at the scattering angle (radians, 0 = forward, pi = backscatter).</td></tr>
 <tr><td><a href="#sphere_rcs"><code>sphere_rcs</code></a></td><td>Exact bistatic RCS (m^2) of a sphere in the "E" or "H" plane; the default angle is backscatter.</td></tr>
+<tr><td><a href="#sphere_dipole"><code>sphere_dipole</code></a></td><td>Exact electric field (M, 3) at the points observer (M, 3) around a sphere at the origin, from a small dipole antenna at source (3,) outside it, both at any height above the surface.</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="mie_coefficients" class="api-h"><span class="k">def</span>mie_coefficients</h2>
 <div class="api-sig"><b>mie_coefficients</b>(x: float, eps_r=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L13">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L15">source</a></p>
 <p>Series coefficients <code>a_n</code>, <code>b_n</code> (time convention <code>exp(-i w t)</code>) of a sphere of size <code>x = k a</code>; <code>eps_r=None</code> is a perfect conductor, else the relative permittivity <code>eps' - j eps''</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="sphere_scattering" class="api-h"><span class="k">def</span>sphere_scattering</h2>
 <div class="api-sig"><b>sphere_scattering</b>(radius: float, fc: float, angle, eps_r=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L57">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L59">source</a></p>
 <p><code>S1</code> (H-plane) and <code>S2</code> (E-plane) at the scattering <code>angle</code> (radians, 0 = forward, pi = backscatter).</p>
 </div>
 <div class="api-obj">
 <h2 id="sphere_rcs" class="api-h"><span class="k">def</span>sphere_rcs</h2>
 <div class="api-sig"><b>sphere_rcs</b>(radius: float, fc: float, angle=np.pi, eps_r=None, plane: str = 'E')</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L74">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L76">source</a></p>
 <p>Exact bistatic RCS (m^2) of a sphere in the <code>"E"</code> or <code>"H"</code> plane; the default angle is backscatter.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
+<div class="api-obj">
+<h2 id="sphere_dipole" class="api-h"><span class="k">def</span>sphere_dipole</h2>
+<div class="api-sig"><b>sphere_dipole</b>(
+    radius: float,
+    fc: float,
+    source,
+    observer,
+    moment=(0, 0, 1),
+    eps_r=None,
+    free: bool = True,
+    most: int = 6000
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mie.py#L103">source</a></p>
+<p>Exact electric field <code>(M, 3)</code> at the points <code>observer (M, 3)</code> around a sphere at the origin, from a small dipole antenna at <code>source (3,)</code> outside it, both at any height above the surface.</p>
+<p><code>moment (3,)</code>: direction of the dipole. The unit is that of the far field without the sphere, <code>moment x exp(-j k R) / R</code> for the part of the moment across the ray. <code>eps_r=None</code> is a perfect conductor, else <code>eps' - j eps''</code>. <code>free=False</code>: only what the sphere adds. <code>most</code>: limit for the number of terms, which grows as both ends come close to the surface.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>

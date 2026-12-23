@@ -40,7 +40,7 @@
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>117</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>119</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -125,6 +125,9 @@
 <a href="../../api/propagon.particles/">particles</a>
 <a href="../../api/propagon.dielectrics/">dielectrics</a>
 <a href="../../api/propagon.pieces/">pieces</a>
+<span class="dtopic">People and worn antennas</span>
+<a href="../../api/propagon.bodies/">bodies</a>
+<a href="../../api/propagon.onbody/">onbody</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -486,9 +489,11 @@
     tiles: np.ndarray | None = None,
     crossings: np.ndarray | None = None,
     scatter_phase: np.ndarray | None = None,
-    sway: np.ndarray | None = None
+    sway: np.ndarray | None = None,
+    tx_axes: np.ndarray | None = None,
+    rx_axes: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L632">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L644">source</a></p>
 <p>Traced paths for one transmitter and <code>N</code> receivers, padded to <code>P</code> paths per receiver (<code>valid</code> marks real entries, sorted by delay).</p>
 <p class="api-sec">Attributes</p>
 <dl class="api-params">
@@ -507,6 +512,7 @@
 <dt>crossings</dt><dd><p>(2.8) <code>(N, P, D + 1, T)</code> walls (face ids, -1 padded) each segment passes through, in order (refraction).</p></dd>
 <dt>scatter_phase</dt><dd><p>(2.8) <code>(N, P, 2)</code> random unit phases of the co- and cross-polarized scattered field (1 for other paths).</p></dd>
 <dt>sway</dt><dd><p>(7.5) <code>(N, P)</code> part of <code>doppler</code> that comes from moving leaves, branches and drops (Hz), <code>None</code> without volumes.</p></dd>
+<dt>tx_axes, rx_axes</dt><dd><p>(7.7) <code>(3, 3)</code> and <code>(N, 3, 3)</code> turns of antennas that people wear or hold; <code>to_channel</code> uses them unless told otherwise.</p></dd>
 <dd><p><code>tiles</code>, <code>crossings</code> and <code>scatter_phase</code> let <a href="../../api/propagon.difftrace/"><code>propagon.difftrace</code></a> rebuild every path exactly.</p></dd>
 </dl>
 <div class="api-meth">
@@ -530,12 +536,13 @@
 <div class="api-sig"><b>to_channel</b>(
     tx_array=None,
     rx_array=None,
-    tx_orientation=(0.0, 0.0, 0.0),
-    rx_orientation=(0.0, 0.0, 0.0),
+    tx_orientation=None,
+    rx_orientation=None,
     rx_index=None,
     times=None
 ) -&gt; list</div>
 <p>One <a href="../../api/propagon.simulation/#Channel"><code>Channel</code></a> per receiver (or for <code>rx_index</code>), coefficients <code>(1, n_rx_ports, n_tx_ports, P)</code> with the antenna field patterns, array phases, the path polarization matrices and the carrier phase exp(-j 2 pi fc tau) of each path (<code>a</code> itself excludes it); absolute delays.</p>
+<p><code>tx_orientation</code>, <code>rx_orientation</code>: <code>(bearing, downtilt, slant)</code> in degrees or a rotation matrix, by default along the axes of the scene, for antennas that people wear or hold (7.7) as they wear them.</p>
 <p><code>times</code> (2.6, seconds) gives <code>T</code> snapshots around this trace: each path keeps its geometry and turns by its Doppler shift, <code>exp(j 2 pi f_D t)</code>, and its delay becomes <code>tau - f_D t / fc</code>. This is exact to first order over short times (a fraction of a metre of motion); for longer runs re-trace with <a href="#RayTracer.trace_series"><code>RayTracer.trace_series</code></a>.</p>
 <h3 class="api-m" id="Paths.summary">summary</h3>
 <div class="api-sig"><b>summary</b>() -&gt; dict</div>
@@ -571,9 +578,10 @@
     mixed_rays: int = 96,
     mixed_band: int = 360,
     volume_rays: int = 48,
-    volume_walks: int = 4000
+    volume_walks: int = 4000,
+    body_rays: int = 6
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L864">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L889">source</a></p>
 <p>Ray tracer for a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a>.</p>
 <p class="api-sec">Parameters</p>
 <dl class="api-params">
@@ -597,6 +605,8 @@
 <dt>scattering_pattern</dt><dd><p>(2.5) <code>"lambertian"</code> (default), <code>"directive"</code>, <code>"backscattering"</code>, a <a href="../../api/propagon.scattering/"><code>propagon.scattering</code></a> pattern, or a dict <code>{material name: pattern}</code>.</p></dd>
 <dt>scattering_xpd</dt><dd><p>(2.5) share <code>K_x</code> of the scattered power that goes into the cross polarization (0 keeps the polarization).</p></dd>
 <dt>mixed_rays, mixed_band</dt><dd><p>(2.5) rays per fan (over the sphere) and azimuths of the low-elevation band used to find the faces of mixed paths.</p></dd>
+<dt>volume_rays, volume_walks</dt><dd><p>(7.5) rays per receiver and random walks for the waves that trees, forests and weather scatter.</p></dd>
+<dt>body_rays</dt><dd><p>(7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest. 0 keeps the direction of the straight path and gives their sum, which is faster.</p></dd>
 </dl>
 <div class="api-meth">
 <h3 class="api-m" id="RayTracer.update">update</h3>
@@ -605,7 +615,7 @@
 <h3 class="api-m" id="RayTracer.trace">trace</h3>
 <div class="api-sig"><b>trace</b>(tx, rx, fc: float, tx_velocity=None, rx_velocity=None) -&gt; Paths</div>
 <p>Trace all paths from <code>tx</code> (3,) to receivers <code>rx</code> (N, 3) at carrier <code>fc</code> [Hz].</p>
-<p><code>tx_velocity</code> (3,) and <code>rx_velocity</code> (3,) or (N, 3) in m/s, together with the velocities of the scene's objects, give <code>Paths.doppler</code>.</p>
+<p><code>tx_velocity</code> (3,) and <code>rx_velocity</code> (3,) or (N, 3) in m/s, together with the velocities of the scene's objects, give <code>Paths.doppler</code>. (7.7) Antennas that people wear or hold (<a href="../../api/propagon.bodies/#Body.wear"><code>Body.wear</code></a>) can take the place of <code>tx</code> and of <code>rx</code>, also in a list with other positions. They bring their own velocity and turn.</p>
 <h3 class="api-m" id="RayTracer.trace_band">trace_band</h3>
 <div class="api-sig"><b>trace_band</b>(
     tx,
@@ -632,7 +642,7 @@
     rx_velocity=None,
     restore: bool = True
 ) -&gt; list</div>
-<p>Re-trace a moving scene at each of <code>times</code> (s): the objects move along their velocities (<a href="../../api/propagon.scene/#Scene.step"><code>Scene.step</code></a>), the transmitter by <code>tx_velocity</code> and the receivers by <code>rx_velocity</code>, all from where they are at time 0. Returns one <a href="#Paths"><code>Paths</code></a> per time, each with its Doppler shifts. <code>restore</code> puts the objects back at the end.</p>
+<p>Re-trace a moving scene at each of <code>times</code> (s): the objects move along their velocities (<a href="../../api/propagon.scene/#Scene.step"><code>Scene.step</code></a>), the transmitter by <code>tx_velocity</code> and the receivers by <code>rx_velocity</code>, all from where they are at time 0, antennas that people wear or hold with the arm or leg that carries them. Returns one <a href="#Paths"><code>Paths</code></a> per time, each with its Doppler shifts. <code>restore</code> puts the objects back at the end.</p>
 <h3 class="api-m" id="RayTracer.coverage">coverage</h3>
 <div class="api-sig"><b>coverage</b>(
     tx,
@@ -692,7 +702,7 @@
 <tr id="GROUND"><td><code>GROUND</code></td><td><code>-2</code></td></tr>
 <tr id="NO_FACE"><td><code>NO_FACE</code></td><td><code>-9</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.geometry/"><span>Previous</span>geometry</a><a class="next" href="../../api/propagon.wideband/"><span>Next</span>wideband</a></nav>

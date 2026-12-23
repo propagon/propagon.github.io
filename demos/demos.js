@@ -972,6 +972,76 @@ runner('wv-run', async () => {
     { name: 'Whole band', x: r.g, y: r.H, color: '#338ced' }, { name: 'One strength per path', x: r.g, y: r.G, dash: true, color: '#fbb315' }] });
 });
 
+// 7.7: somebody walks through a link
+function pwBody(host, r) {
+  const W = 640, H = 400, x0 = -1.6, x1 = 1.6, sc = (W - 40) / (x1 - x0), X = v => +(W / 2 + v * sc).toFixed(1), Y = v => +(H - 44 - v * (H - 62) / 2.0).toFixed(1), k = (H - 62) / 2.0;
+  const X1 = v => +(W / 2 + v * k).toFixed(1), top = Math.max(...r.points.map(p => p[2])), shape = ([x, y]) => `<polygon points="${x.map((v, i) => X1(v) + ',' + Y(y[i])).join(' ')}" fill="#3a3f47" stroke="#69707b" stroke-width="1"/>`;
+  const dot = ([y, z, s]) => { const q = Math.max(0.12, 1 + (s - top) / 30); return `<circle cx="${X1(y)}" cy="${Y(z)}" r="${(3 + 9 * q).toFixed(1)}" fill="#e76624" fill-opacity="0.75" stroke="#fff" stroke-width="1.2"><title>${s.toFixed(1)} dB against the empty link</title></circle>`; };
+  const text = (x, y, t, a) => `<text x="${x}" y="${y}" text-anchor="${a || 'middle'}" class="tick">${t}</text>`;
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="The body seen from the transmitter, with the places where waves pass">`
+    + `<line x1="20" x2="${W - 20}" y1="${Y(0)}" y2="${Y(0)}" class="axis"/>` + r.parts.map(shape).join('') + [...r.points].reverse().map(dot).join('')
+    + text(W / 2, H - 14, 'strongest wave: ' + top.toFixed(1) + ' dB against the empty link') + '</svg>';
+}
+runner('pw-run', async () => {
+  const who = $('pw-w').value, r = await pgCall('person_in_link', { fc_ghz: Number($('pw-f').value), who, distance: Number($('pw-d').value) }), low = r.screen ? Math.min(...r.screen) : null;
+  kpi('pw-kpi', [[r.deepest + ' dB', 'at the darkest moment'], [r.below + ' ms', 'more than 3 dB below the empty link'], ['+' + r.highest + ' dB', 'at most, beside the shadow'], ...(low === null ? [] : [[low.toFixed(1) + ' dB', 'darkest with the 3GPP screen']]),
+    [r.points.length, 'waves at the darkest moment'], [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  lineChart($('pw-c1'), { xLabel: 'Time from the middle of the link (s)', yLabel: 'Level against the empty link (dB)', unit: 'dB', yRange: [Math.min(-12, r.deepest - 3, ...(r.screen || [])), 5], directLabels: false, series: [
+    { name: who === 'cyclist' ? 'Cyclist' : who === 'two' ? 'Two people' : 'Person', x: r.t, y: r.level, color: '#338ced' }, ...(r.screen ? [{ name: 'Flat screen of the 3GPP model', x: r.t, y: r.screen, dash: true, color: '#fbb315' }] : [])] });
+  heatmap($('pw-c2'), { z: r.wall, x: r.y, y: r.z, hi: 3, floor: 40, unit: 'dB', height: 400, xLabel: 'Across the link (m)', yLabel: 'Height (m)', polys: r.outlines, polyColor: '#ffffff', polyWidth: 1, points: { x: [0], y: [1.2] } });
+  pwBody($('pw-c3'), r);
+  const far = Math.max(...r.points.map(p => p[3])), weak = Math.min(...r.points.map(p => p[2]));
+  lineChart($('pw-c4'), { xLabel: 'Extra length of the way (cm)', yLabel: 'Level against the empty link (dB)', unit: 'dB', height: 400, xRange: [0, 1.08 * far], yRange: [weak - 8, 0], directLabels: false, series: [{ name: 'One wave', x: r.points.map(p => p[3]), y: r.points.map(p => p[2]), stems: true, color: '#e76624' }] });
+});
+
+// 7.7: the wave of an antenna over the skin of a person
+const obColor = t => { const c = [[24, 28, 34], [16, 46, 102], [51, 140, 237], [207, 226, 255]], q = Math.max(0, Math.min(0.9999, t)) * 3, i = Math.floor(q); return c[i].map((v, k) => v + (c[i + 1][k] - v) * (q - i)); };
+function obBody(host, r, f) {
+  const W = 640, H = 470, D = 2, hi = Math.round(-15 - 28 * Math.log10(f / 2.45)), lo = hi - 70, n = r.vertices.length / 3, V = r.vertices, F = r.faces, m = F.length / 3;
+  host.innerHTML = '<canvas width="' + W * D + '" height="' + H * D + '" style="width:100%;height:auto;touch-action:pan-y;cursor:grab" role="img" aria-label="Front and back of the body, colored by the level of the wave"></canvas>';
+  const cv = host.firstChild, g = cv.getContext('2d'), sc = (H - 78) / 1.8, mid = [0, 1].map(k => V.reduce((s, v, i) => i % 3 === k ? s + v : s, 0) / n);
+  const N = [], L = [];                                                        // normals and level of every triangle
+  for (let f = 0; f < m; f++) {
+    const [a, b, c] = [F[3 * f], F[3 * f + 1], F[3 * f + 2]].map(i => [V[3 * i], V[3 * i + 1], V[3 * i + 2]]), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]);
+    const q = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], s = Math.hypot(...q) || 1;
+    N.push(q.map(v => v / s)); L.push((r.level[F[3 * f]] + r.level[F[3 * f + 1]] + r.level[F[3 * f + 2]]) / 3);
+  }
+  const view = (turn, x0) => {                                                 // looking at the person from the direction "turn" (0: from the front)
+    const c = Math.cos(turn), s = Math.sin(turn), across = (x, y) => -(x - mid[0]) * s + (y - mid[1]) * c, depth = (x, y) => (x - mid[0]) * c + (y - mid[1]) * s;
+    const X = i => D * (x0 + sc * across(V[3 * i], V[3 * i + 1])), Y = i => D * (H - 52 - sc * V[3 * i + 2]), order = [];
+    for (let f = 0; f < m; f++) { const out = N[f][0] * c + N[f][1] * s; if (out > 0) order.push([depth(V[3 * F[3 * f]], V[3 * F[3 * f] + 1]) + depth(V[3 * F[3 * f + 1]], V[3 * F[3 * f + 1] + 1]) + depth(V[3 * F[3 * f + 2]], V[3 * F[3 * f + 2] + 1]), f, out]); }
+    order.sort((a, b) => a[0] - b[0]);
+    for (const [, f, out] of order) {
+      const light = 0.62 + 0.38 * Math.pow(out, 0.7), col = obColor((L[f] - lo) / (hi - lo)).map(v => Math.round(v * light + 14 * light));
+      g.fillStyle = g.strokeStyle = 'rgb(' + col.join(',') + ')'; g.beginPath(); g.moveTo(X(F[3 * f]), Y(F[3 * f])); g.lineTo(X(F[3 * f + 1]), Y(F[3 * f + 1])); g.lineTo(X(F[3 * f + 2]), Y(F[3 * f + 2])); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke();
+    }
+    const a = r.at, seen = r.out[0] * c + r.out[1] * s > -0.15;
+    g.beginPath(); g.arc(D * (x0 + sc * across(a[0], a[1])), D * (H - 52 - sc * a[2]), D * 5, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = D * 1.5; g.fillStyle = seen ? '#e76624' : 'rgba(231,102,36,0.15)'; if (!seen) g.setLineDash([D * 2, D * 2]); g.fill(); g.stroke(); g.setLineDash([]);
+  };
+  let turn = 0.35;
+  const draw = () => {
+    g.clearRect(0, 0, cv.width, cv.height); view(turn, W * 0.27); view(turn + Math.PI, W * 0.73);
+    g.fillStyle = '#9aa3ae'; g.font = D * 12 + 'px system-ui, sans-serif'; g.textAlign = 'center';
+    const side = t => { const q = ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return q < 0.8 || q > 5.48 ? 'front' : q < 2.35 ? 'left side' : q < 3.93 ? 'back' : 'right side'; };
+    g.fillText(side(turn), D * W * 0.27, D * 14); g.fillText(side(turn + Math.PI), D * W * 0.73, D * 14);
+    for (let i = 0; i < 80; i++) { g.fillStyle = 'rgb(' + obColor(i / 79).map(Math.round).join(',') + ')'; g.fillRect(D * (W / 2 - 120 + 3 * i), D * (H - 34), D * 3.3, D * 10); }
+    g.fillStyle = '#9aa3ae'; [[-120, lo + ' dB or less'], [0, (lo + hi) / 2 + ' dB'], [120, hi + ' dB or more']].forEach(([x, t]) => g.fillText(t, D * (W / 2 + x), D * (H - 8)));
+  };
+  let last = null;
+  cv.onpointerdown = e => { last = e.clientX; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
+  cv.onpointermove = e => { if (last === null) return; turn -= (e.clientX - last) * 0.012; last = e.clientX; draw(); };
+  cv.onpointerup = cv.onpointercancel = () => { last = null; cv.style.cursor = 'grab'; };
+  draw();
+}
+runner('ob-run', async () => {
+  const r = await pgCall('worn_antenna', { place: $('ob-p').value, fc_ghz: Number($('ob-f').value) }), names = { belly: 'Belt in front', 'left wrist': 'Left wrist', 'right ear': 'Right ear', 'left ankle': 'Left ankle' }, mid = v => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  const show = v => v <= -140 ? 'below -140 dB' : v.toFixed(0) + ' dB';
+  kpi('ob-kpi', [...r.others.map((q, i) => [show(mid(r.series[i])), names[q].toLowerCase() + ', median while walking']), [show(r.half), 'median over the skin'], [r.points, 'places computed on the skin'], [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  obBody($('ob-c1'), r, Number($('ob-f').value));
+  const all = r.series.flat().filter(v => v > -140), colors = ['#338ced', '#e76624', '#00a888'];
+  lineChart($('ob-c2'), { xLabel: 'Time (s)', yLabel: 'Channel gain (dB)', unit: 'dB', yRange: [Math.max(-140, Math.min(...all) - 5), Math.max(...all) + 5], directLabels: false, series: r.others.map((q, i) => ({ name: names[q], x: r.t, y: r.series[i].map(v => v <= -140 ? NaN : v), color: colors[i] })) });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

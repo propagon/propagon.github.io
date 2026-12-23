@@ -1,0 +1,113 @@
+<p class="crumb-mod"><code>from propagon import bodies</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/bodies.py">propagon/bodies.py</a></p>
+<p>People and other moving bodies between, beside and next to the antennas (7.7).</p>
+<pre><code class="language-python">&gt;&gt;&gt; anna = scene.add_person("anna", position=(4, 1.5), heading=90, speed=1.4)     # walks through the scene
+&gt;&gt;&gt; rt.trace(tx, rx, 28e9)                                                    # paths are blocked, bend around her, reflect off her
+&gt;&gt;&gt; rt.trace_series(tx, rx, 28e9, times)                                      # with moving arms and legs
+&gt;&gt;&gt; rt.trace(tx, [anna.hold("browse"), anna.wear("left wrist")], 5.8e9)       # to her phone and her watch</code></pre>
+<p>A body does not only cast a shadow. Waves reach the receiver around its outline, as for a flat screen, and they also follow the round surface and lose part of their energy there. Both depend on the frequency, the curvature and the polarization. Bodies are the movers of <a href="{{docs}}api/propagon.movers/"><code>propagon.movers</code></a>: people, cyclists, cars and drones made of smooth convex parts with their own motion.</p>
+<pre><code class="language-python">&gt;&gt;&gt; from propagon import bodies, movers
+&gt;&gt;&gt; walker = movers.pedestrian(speed=0, position=(2, 0, 0))
+&gt;&gt;&gt; bodies.factor(walker, (0, 0, 1.2), [(4, y, 1.2) for y in (0, 0.3, 0.6)], fc=28e9)     # field / field without the person</code></pre>
+<p class="api-sec">Method</p>
+<ul><li><b>Outline.</b> Seen from the source, every part has a shadow line: the points where a ray grazes it. What other parts hide is cut away, so that the lines together are the outline of the whole body.</li><li><b>Flat screen.</b> For a black screen Kirchhoff's integral over the opening is equal to an integral along the edge of the shadow (Maggi 1888, Rubinowicz 1917). With the angle <code>phi</code> around the line of sight it is <code>U / U0 = 1 - 1/(2 pi) int [1 - (1 + cos b) / 2 exp(-j k d)] dphi</code>, with the extra length <code>d</code> of the way over a point of the edge and its bend <code>b</code>. There is no jump at the edge of the shadow and no case to tell apart, also not on the axis behind a round body, where rays all meet.</li><li><b>Round surface.</b> Every piece of the outline sends its wave on along the surface. The regular part of Fock's integral (<a href="{{docs}}api/propagon.fullwave.creeping/#fock_integral"><code>fock_integral</code></a>), for the curvature of the body there and the impedance of its skin, turns the edge of a screen into the horizon of a smooth surface: creeping waves in the shadow, the grazing reflection in the light. The electric field along the outline and across it have their own factors.</li><li><b>Reflection.</b> Away from grazing incidence every part reflects like a curved mirror (<a href="{{docs}}api/propagon.movers/#RoundBox.highlight"><code>propagon.movers.RoundBox.highlight</code></a>) with the coefficients of its material. <code>roughness_m</code>, the height of folds and hair, takes <code>exp(-2 (k h cos i)^2)</code> of its field.</li><li><b>Rays.</b> Where the way over the outline is shortest or longest, a ray bends around the body. The integral is divided smoothly between these points: each becomes one path with its own direction, delay and polarization, and their sum is the whole field.</li></ul>
+<p><code>tools/check_people.py</code> compares it with exact solutions for cylinders and spheres, the method of moments for a whole body, and published simulations and measurements of people.</p>
+<p>Antennas may be as close to the skin as a watch. Then <a href="{{docs}}api/propagon.onbody/"><code>propagon.onbody</code></a> adds what the skin below them does: a wave off the skin next to the antenna for places that it sees, and the waves over the skin for those on the other side of the same body. Valid for curvature radii above about half a wavelength. Waves that bounce between two parts, and a second bend behind the outline (an arm that shades the back), are left out.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Outline"><code>Outline</code></a></td><td>class · Edge of the shadow of a body for one source: nodes x (K, 3) with outward normals n, curvature radii rho along the ray and the part they lie on; elements between the nodes a and b (E,), anticlockwise around the ray; …</td></tr>
+<tr><td><a href="#Body"><code>Body</code></a></td><td>class · A Mover as part of a scene: it blocks, bends and reflects the paths of the ray tracer.</td></tr>
+<tr><td><a href="#outline"><code>outline</code></a></td><td>Outline of a body seen from source: parts = [(shape, R (3, 3), centre (3,)), ...].</td></tr>
+<tr><td><a href="#factor"><code>factor</code></a></td><td>Field at the points observer (M, 3) relative to the field there without the body (a Body or a Mover), complex (M,), for a small antenna at source in free space, both away from the body (the ray tracer also takes …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Outline" class="api-h"><span class="k">class</span>Outline</h2>
+<div class="api-sig"><b>Outline</b>(
+    source: np.ndarray,
+    x: np.ndarray,
+    n: np.ndarray,
+    rho: np.ndarray,
+    part: np.ndarray,
+    a: np.ndarray,
+    b: np.ndarray,
+    loops: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/bodies.py#L321">source</a></p>
+<p>Edge of the shadow of a body for one source: nodes <code>x (K, 3)</code> with outward normals <code>n</code>, curvature radii <code>rho</code> along the ray and the <code>part</code> they lie on; elements between the nodes <code>a</code> and <code>b (E,)</code>, anticlockwise around the ray; <code>loops</code>: the elements in their order around the body.</p>
+</div>
+<div class="api-obj">
+<h2 id="Body" class="api-h"><span class="k">class</span>Body</h2>
+<div class="api-sig"><b>Body</b>(mover: Mover, name: str = '', roughness_m: float = 0.0, time: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/bodies.py#L781">source</a></p>
+<p>A <a href="{{docs}}api/propagon.movers/#Mover"><code>Mover</code></a> as part of a scene: it blocks, bends and reflects the paths of the ray tracer.</p>
+<p><code>time</code>: its own clock in seconds, moved by <a href="{{docs}}api/propagon.scene/#Scene.step"><code>Scene.step</code></a>. <code>roughness_m</code>: height of folds, hair and pockets, which weakens reflections. Only its solid round parts count: thin rods, spokes and blades let waves pass.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Body.parts">parts</h3>
+<div class="api-sig"><b>parts</b>(time: float | None = None) -&gt; list</div>
+<p><code>[(shape, R (3, 3), centre (3,)), ...]</code> of the solid parts in the scene.</p>
+<h3 class="api-m" id="Body.permittivity">permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(fc: float) -&gt; list</div>
+<p>Relative permittivity of every solid part (<code>None</code>: metal).</p>
+<h3 class="api-m" id="Body.centre">centre</h3>
+<div class="api-sig"><b>centre</b>(time: float | None = None) -&gt; np.ndarray</div>
+<p>Middle of the solid parts.</p>
+<h3 class="api-m" id="Body.extent">extent</h3>
+<div class="api-sig"><b>extent</b>() -&gt; tuple</div>
+<p>An upright cylinder around the body: <code>(axis (2,), radius, lowest, highest)</code>.</p>
+<h3 class="api-m" id="Body.wear">wear</h3>
+<div class="api-sig"><b>wear</b>(
+    place: str = 'belly',
+    height: float = 0.01,
+    axis: str = 'up',
+    toward=None,
+    along: float | None = None
+)</div>
+<p>An antenna fixed to the body: a <a href="{{docs}}api/propagon.onbody/#Worn"><code>Worn</code></a> that the ray tracer takes in the place of a position.</p>
+<p><code>place</code>: <code>"chest"</code>, <code>"back"</code>, <code>"belly"</code>, <code>"lower back"</code>, <code>"forehead"</code>, <code>"top of the head"</code>, or with <code>left</code> or <code>right</code> in front <code>ear</code>, <code>shoulder</code>, <code>upper arm</code>, <code>wrist</code>, <code>hip</code>, <code>pocket</code>, <code>thigh</code>, <code>knee</code>, <code>ankle</code>, <code>foot</code>; <code>height</code> over the skin in metres; <code>axis</code>, along which a dipole lies: <code>"up"</code>, <code>"across"</code> or <code>"out"</code> of the skin. See <a href="{{docs}}api/propagon.onbody/#wear"><code>propagon.onbody.wear</code></a>.</p>
+<h3 class="api-m" id="Body.hold">hold</h3>
+<div class="api-sig"><b>hold</b>(pose: str = 'browse', side: str = 'right', length: float = 0.15)</div>
+<p>Let a person hold a phone in front of the chest (<code>"browse"</code>) or at the ear (<code>"call"</code>), and get its antenna. See <a href="{{docs}}api/propagon.onbody/#hold"><code>propagon.onbody.hold</code></a>.</p>
+<h3 class="api-m" id="Body.moving"><span class="k">property</span>moving</h3>
+
+<h3 class="api-m" id="Body.step">step</h3>
+<div class="api-sig"><b>step</b>(dt: float)</div>
+<p>Let <code>dt</code> seconds pass.</p>
+<h3 class="api-m" id="Body.holds">holds</h3>
+<div class="api-sig"><b>holds</b>(points) -&gt; np.ndarray</div>
+<p>Which points <code>(N, 3)</code> belong to the body: within 4 cm of a surface.</p>
+<h3 class="api-m" id="Body.point_velocity">point_velocity</h3>
+<div class="api-sig"><b>point_velocity</b>(points) -&gt; np.ndarray</div>
+<p>Velocity <code>(N, 3)</code> of the body at the points.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="outline" class="api-h"><span class="k">def</span>outline</h2>
+<div class="api-sig"><b>outline</b>(
+    parts,
+    source,
+    k: float,
+    spacing: float = 0.03,
+    least: int = 48,
+    most: int = 480
+) -&gt; Outline</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/bodies.py#L356">source</a></p>
+<p>Outline of a body seen from <code>source</code>: <code>parts = [(shape, R (3, 3), centre (3,)), ...]</code>.</p>
+<p><code>k</code>: wavenumber; <code>spacing</code>: distance of the nodes in metres, between <code>least</code> and <code>most</code> nodes per part; they must be closer than the Fresnel zone of an antenna near the body. Parts around the source itself are left out.</p>
+</div>
+<div class="api-obj">
+<h2 id="factor" class="api-h"><span class="k">def</span>factor</h2>
+<div class="api-sig"><b>factor</b>(
+    body,
+    source,
+    observer,
+    fc: float,
+    polarization='V',
+    time: float = 0.0,
+    reflections: bool = True,
+    roughness_m: float = 0.0,
+    spacing: float | None = None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/bodies.py#L753">source</a></p>
+<p>Field at the points <code>observer (M, 3)</code> relative to the field there without the <code>body</code> (a <a href="#Body"><code>Body</code></a> or a <a href="{{docs}}api/propagon.movers/#Mover"><code>Mover</code></a>), complex <code>(M,)</code>, for a small antenna at <code>source</code> in free space, both away from the body (the ray tracer also takes antennas on it).</p>
+<p><code>polarization</code>: <code>"V"</code>, <code>"H"</code> or the direction <code>(3,)</code> of a small dipole; the part of the field along that of the free wave is given. <code>time</code>: when the body moves. <code>spacing</code>: distance of the nodes on the outline in metres.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>

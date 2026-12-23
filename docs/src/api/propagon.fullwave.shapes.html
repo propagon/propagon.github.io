@@ -19,6 +19,7 @@
 <tr><td><a href="#loop"><code>loop</code></a></td><td>Circular loop in the x-y plane, fed on the +x side: (body, port).</td></tr>
 <tr><td><a href="#patch"><code>patch</code></a></td><td>Patch antenna in air above a conductor: a length (x) by width (y) sheet at height, fed by a vertical strip feed metres from its centre along x.</td></tr>
 <tr><td><a href="#refine"><code>refine</code></a></td><td>The same surface with every edge split until none is longer than h; neighbours stay connected. body: a Body, a SceneObject or (vertices, faces).</td></tr>
+<tr><td><a href="#fuse"><code>fuse</code></a></td><td>One closed surface around the round solid parts of a moving body (Mover), a person for example, at one moment: where parts overlap only the outside remains.</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="merge" class="api-h"><span class="k">def</span>merge</h2>
@@ -204,6 +205,22 @@
 <h2 id="refine" class="api-h"><span class="k">def</span>refine</h2>
 <div class="api-sig"><b>refine</b>(body, h: float) -&gt; Body</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L375">source</a></p>
-<p>The same surface with every edge split until none is longer than <code>h</code>; neighbours stay connected. <code>body</code>: a <a href="{{docs}}api/propagon.fullwave.mom/#Body"><code>Body</code></a>, a <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a> or <code>(vertices, faces)</code>.</p>
+<p>The same surface with every edge split until none is longer than <code>h</code>; neighbours stay connected. <code>body</code>: a <code>Body</code>, a <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a> or <code>(vertices, faces)</code>.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
+<div class="api-obj">
+<h2 id="fuse" class="api-h"><span class="k">def</span>fuse</h2>
+<div class="api-sig"><b>fuse</b>(
+    body,
+    h: float,
+    time: float = 0.0,
+    parts=None,
+    material=None,
+    name: str = '',
+    relax: int = 8
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/shapes.py#L450">source</a></p>
+<p>One closed surface around the round solid parts of a moving body (<a href="{{docs}}api/propagon.movers/#Mover"><code>Mover</code></a>), a person for example, at one moment: where parts overlap only the outside remains. <code>h</code>: about the length of the edges; <code>parts</code>: names of the parts to take.</p>
+<pre><code class="language-python">&gt;&gt;&gt; fw.Model(fw.fuse(pg.movers.pedestrian(), 0.025)).factor(1.2e9, "cfie")          # a whole person of metal, 8,000 unknowns</code></pre>
+<p>A grid of cells finds the surface, one point in every cell that it crosses ("surface nets"), then the points even out along the true shapes. Gaps narrower than <code>h</code> close.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>

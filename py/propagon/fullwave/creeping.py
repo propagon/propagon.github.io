@@ -37,7 +37,7 @@ import numpy as np
 
 from ..geometry import SPEED_OF_LIGHT, phi_hat, theta_hat
 
-__all__ = ["Pillar", "fock_integral", "pillar_field", "cylinder_field", "around_pillars", "KIND_CREEPING"]
+__all__ = ["Pillar", "fock_integral", "fock_field", "pillar_field", "cylinder_field", "around_pillars", "KIND_CREEPING"]
 
 KIND_CREEPING = 9            # Paths.kind of a path that creeps around a pillar
 
@@ -50,28 +50,37 @@ def _airy(z):
     """``Ai`` and its derivative for complex ``z`` with ``|arg z| <= 2 pi / 3`` (or small)."""
     z = np.asarray(z, complex)
     out, der = np.empty(z.shape, complex), np.empty(z.shape, complex)
-    small = np.abs(z) < 5.0
+    size = np.abs(z)
+    small = size < 5.0
     x = z[small]
-    if x.size:                                                   # Maclaurin series
+    if x.size:                                                   # Maclaurin series, until the terms no longer matter
+        x2, r3, n, term = x * x, float(size[small].max()) ** 3, 0, 1.0
+        x3 = x2 * x
         f, g = np.ones_like(x), x.copy()
         fs, gs, fd, gd = f.copy(), g.copy(), np.zeros_like(x), np.ones_like(x)
-        for n in range(1, 60):
-            fd = fd + f * x ** 2 / (3 * n - 1)
-            gd = gd + g * x ** 2 / (3 * n)
-            f, g = f * x ** 3 / ((3 * n - 1) * (3 * n)), g * x ** 3 / ((3 * n) * (3 * n + 1))
-            fs, gs = fs + f, gs + g
+        while term > 1e-17 or n < 3:
+            n += 1
+            term *= r3 / ((3 * n - 1) * (3 * n))
+            fd += f * x2 / (3 * n - 1)
+            gd += g * x2 / (3 * n)
+            f = f * x3 / ((3 * n - 1) * (3 * n))
+            g = g * x3 / ((3 * n) * (3 * n + 1))
+            fs += f
+            gs += g
         c1, c2 = 0.355028053887817239, 0.258819403792806798      # Ai(0), -Ai'(0)
         out[small], der[small] = c1 * fs - c2 * gs, c1 * fd - c2 * gd
     x = z[~small]
     if x.size:                                                   # asymptotic series
-        s = 2 / 3 * x ** 1.5
-        u, a, b = 1.0, np.ones_like(x), np.ones_like(x)
+        root = np.sqrt(x)
+        s, fourth = 2 / 3 * x * root, np.sqrt(root)
+        u, a, b, p, q = 1.0, np.ones_like(x), np.ones_like(x), -1 / s, np.ones_like(x)
         for k in range(1, 14):
             u = u * (6 * k - 5) * (6 * k - 3) * (6 * k - 1) / (216 * k * (2 * k - 1))
-            a = a + u * (-1 / s) ** k
-            b = b - u * (6 * k + 1) / (6 * k - 1) * (-1 / s) ** k
+            q = q * p
+            a += u * q
+            b -= u * (6 * k + 1) / (6 * k - 1) * q
         e = np.exp(-s) / (2 * np.sqrt(np.pi))
-        out[~small], der[~small] = e * x ** -0.25 * a, -e * x ** 0.25 * b
+        out[~small], der[~small] = e / fourth * a, -e * fourth * b
     return out, der
 
 
@@ -89,7 +98,7 @@ _NODES = {}
 
 def _nodes():
     """Quadrature points of both halves of the contour with their Airy functions."""
-    if not _NODES:
+    if "right" not in _NODES:
         x, w = np.polynomial.legendre.leggauss(24)
         ends = np.array([0, 1, 2.5, 4.5, 7, 10, 14, 19.0])
         s = np.concatenate([(a + b) / 2 + (b - a) / 2 * x for a, b in zip(ends[:-1], ends[1:])])
@@ -100,7 +109,7 @@ def _nodes():
         left = _miller(-s * turn)
         _NODES["right"] = (s[m], ws[m], np.sqrt(np.pi) * ai, np.sqrt(np.pi) * dai) + _miller(s[m])[2:]
         _NODES["left"] = (-s * turn, ws * turn, left[0] / 2j, left[1] / 2j) + left[2:]
-    return _NODES
+    return _NODES["right"], _NODES["left"]
 
 
 def fock_integral(xi, q=0.0):
@@ -116,9 +125,79 @@ def fock_integral(xi, q=0.0):
     hard = np.isfinite(q)
     c = np.where(hard, 1.0, 0.0)[..., None]                      # Q = c d/dt - d
     d = np.where(hard, np.where(hard, q, 0), -1.0)[..., None]
-    for t, w, v, dv, w2, d2 in _nodes().values():
+    for t, w, v, dv, w2, d2 in _nodes():
         out = out + np.sum((c * dv - d * v) / (c * d2 - d * w2) * np.exp(-1j * xi[..., None] * t) * w, -1)
     return out * np.exp(-0.25j * np.pi) / np.sqrt(np.pi)
+
+
+def _field_nodes():
+    """Quadrature points of both halves of the contour of :func:`fock_field`: between the poles and the real axis, and below it."""
+    if "field" not in _NODES:
+        x, w = np.polynomial.legendre.leggauss(16)
+        ends = np.array([0, 1, 2.5, 4.5, 7, 10, 14, 20.0])
+        s = np.concatenate([(p + r) / 2 + (r - p) / 2 * x for p, r in zip(ends[:-1], ends[1:])])
+        ws = np.concatenate([(r - p) / 2 * w for p, r in zip(ends[:-1], ends[1:])])
+        turn, out = np.exp(1j * np.pi / 6), []
+        for t, wt, left in ((s / turn, ws / turn, False), (-s * turn, ws * turn, True)):
+            w1, d1, w2, d2 = _miller(t)
+            v, dv = (w1 / 2j, d1 / 2j) if left else tuple(np.sqrt(np.pi) * f for f in _airy(t))
+            out.append((t, wt, left, v, dv, w2, d2))
+        _NODES["field"] = out
+    return _NODES["field"]
+
+
+def fock_field(xi, a, b, q=0.0, order=0.0, m=np.inf, slopes: bool = False):
+    """Field near a smooth convex surface for any heights of the source and the observer above it (Fock's attenuation function),
+    relative to the free field and to the phase of the way over the surface: along the tangents and the arc between them.
+
+    ``xi (N,)``: Fock parameter of the arc, negative in the light. ``a, b (N,)``: ``m l / rho`` with the length ``l`` of the
+    tangent from the source and from the observer, ``np.inf`` far away (then ``b`` or ``a`` alone counts). ``q``: as in
+    :func:`fock_integral`. Needs ``xi + a + b > 0``.
+
+    The theory is the limit of large bodies. ``order`` and ``m = (k rho / 2)^(1/3)`` bring in the next term: waves go
+    around the body with the wavenumber ``k (1 + t / (2 m^2))`` instead of ``k``, and the field has ``order`` factors of it: 1 for
+    every end close to the surface whose electric field is along the normal, and 1/2 for the way that waves spread sideways.
+
+    ``slopes``: also ``(3, N)``, how fast the logarithm of the field at the points themselves changes with ``a``, with ``b`` and with
+    ``X = xi + a + b``, each with the other two fixed and without the spreading ``1 / sqrt(X)``."""
+    xi, a, b, q, order, m = np.broadcast_arrays(*(np.atleast_1d(x) for x in (xi, a, b, np.asarray(q, complex), order, m)))
+    lo, hi = np.minimum(a, b).astype(float), np.maximum(a, b).astype(float)
+    far, X = np.isinf(hi), xi + lo + np.where(np.isinf(hi), 0, hi)
+    heights, pos = np.unique(np.r_[lo, hi[~far]], return_inverse=True)
+    pos = pos.reshape(-1)
+    il, ih = pos[:len(lo)], np.zeros(len(lo), int)
+    ih[~far] = pos[len(lo):]
+    skins, iq = np.unique(q, return_inverse=True)
+    iq = iq.reshape(-1)
+    hard = np.isfinite(skins)
+    c, d = np.where(hard, 1.0, 0.0)[:, None], np.where(hard, np.where(hard, skins, 0), -1.0)[:, None]          # Q = c d/dt - d
+    small = np.isfinite(m) & (order != 0)
+    out, more = np.zeros(len(xi), complex), np.zeros((3, len(xi)), complex)
+    for t, w, left, v, dv, w2, d2 in _field_nodes():
+        R = (c * dv - d * v) / (c * d2 - d * w2)
+        z = t - heights[:, None] ** 2
+        f1, df1, f2, df2 = _miller(z)
+        f, df = f1 / 2j, df1 / 2j
+        if not left:
+            near = z.real > 0
+            ai, dai = _airy(np.where(near, z, 1.0))
+            f, df = (np.where(near, np.sqrt(np.pi) * g, h) for g, h in ((ai, (f1 - f2) / 2j), (dai, (df1 - df2) / 2j)))
+        wave = np.exp(-1j * X[:, None] * t)
+        if small.any():
+            wave[small] *= (1 + t / (2 * m[small][:, None] ** 2)) ** order[small][:, None]
+        low, high = f[il] - R[iq] * f2[il], np.where(far[:, None], 1, f2[ih])
+        out += (wave * low * high) @ w
+        if slopes:
+            more[0] += (wave * (df[il] - R[iq] * df2[il]) * high) @ w * -2 * lo
+            more[1] += np.where(far, 0, (wave * low * df2[ih]) @ w * -2 * np.where(far, 0, hi))
+            more[2] += (wave * low * high * -1j * t) @ w
+    turn = np.where(far, 1, np.sqrt(np.maximum(X, 1e-9)) * np.exp(0.25j * np.pi))
+    V = out * turn / np.sqrt(np.pi) * np.exp(2j / 3 * (lo ** 3 + np.where(far, 0, hi) ** 3))
+    if not slopes:
+        return V
+    rate = more / np.where(out == 0, 1, out)
+    rate[0], rate[1] = rate[0] + 2j * lo ** 2, rate[1] + 2j * np.where(far, 0, hi) ** 2
+    return V, np.where(a <= b, rate, rate[[1, 0, 2]])
 
 
 # --------------------------------------------------------------------------- #

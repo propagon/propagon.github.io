@@ -3000,6 +3000,109 @@ def band_room(band="57-66", walls="itu-glass", place="room", antennas=16):
                 G=np.round(20 * np.log10(np.abs(coarse) + 1e-12), 1).tolist())
 
 
+def person_in_link(fc_ghz=28, who="adult", distance=2.0):
+    """7.7: somebody crosses a link of 8 m, ``distance`` m in front of the receiver: level over time, the shadow on a wall at the
+    receiver and the places where the waves pass, both at the darkest moment."""
+    import time
+    from propagon import bodies, movers
+    from propagon.environment import screen_loss
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc, d, z = float(fc_ghz) * 1e9, 8.0, 1.2
+    k, x = 2 * np.pi * fc / pg.SPEED_OF_LIGHT, d - float(distance)
+    tx, rx, bike = np.array([0, 0, z]), np.array([d, 0, z]), who == "cyclist"
+    v, height = (4.0, 1.8) if bike else (1.2, {"child": 1.2}.get(who, 1.8))
+    half = (1.25 if bike else 0.66) / v                                         # s, before and after the middle
+    sc = pg.Scene()
+    sc.ground_plane = False
+    kind = movers.cyclist if bike else movers.pedestrian
+    for i, (dx, phase) in enumerate(((0, {}),) if who != "two" else ((0, {}), (-0.7, dict(phase=0.3)))):
+        sc.add_body(kind(speed=v, height=height, position=(x + dx, -v * half, 0), heading=90, **phase), name=f"body {i}", roughness_m=0.003)
+    rt = pg.RayTracer(sc, max_depth=0)
+    t = np.linspace(0, 2 * half, 41 if who == "two" else 55)
+    series = rt.trace_series(tx, rx[None], fc, t)
+    free = pg.SPEED_OF_LIGHT / (4 * np.pi * fc * d)
+    h = np.array([np.sum(np.where(p.valid[0], p.a[0, :, 0, 0] * np.exp(-1j * k * (pg.SPEED_OF_LIGHT * p.delay[0] - d)), 0)) for p in series]) / free
+    level = 20 * np.log10(np.maximum(np.abs(h), 1e-6))
+    screen = None if bike or who == "two" else -np.array([screen_loss(tx, rx, (x, v * (q - half), 0.85 * height / 1.8), 0.3, 1.7 * height / 1.8, fc)[0] for q in t])
+    # the darkest moment: field on a wall at the receiver, and the waves of the link itself
+    i = int(np.argmin(level))
+    y, up = np.linspace(-1.6, 1.6, 53), np.linspace(0.05, 2.25, 37)
+    Y, Z = np.meshgrid(y, up)
+    wall, outlines, parts_seen = np.c_[np.full(Y.size, d), Y.ravel(), Z.ravel()], [], []
+    U = np.ones(len(wall), complex)
+    for body in sc.bodies.values():
+        U = U * bodies.factor(body.mover, tx, wall, fc, time=t[i])
+        parts = body.parts(t[i])
+        o = bodies.outline(parts, tx, k, 0.03)
+        on_wall = tx + (o.x - tx) * (d / (o.x - tx)[:, :1])
+        outlines += [[on_wall[np.r_[o.a[q], o.b[q[-1]]], j].round(3).tolist() for j in (1, 2)] for q in o.loops if len(q) > 5]
+        for shape, R, c in parts:
+            line = bodies.shadow_lines([shape], ((tx - c) @ R)[None], 40)[0][0] @ R.T + c
+            parts_seen.append([line[:, j].round(3).tolist() for j in (1, 2)])
+    p = series[i]
+    on = np.nonzero(p.valid[0] & (p.kind[0] == 9))[0]
+    size = 20 * np.log10(np.abs(p.a[0, on, 0, 0]) / free + 1e-9)
+    on, size = on[np.argsort(-size)][:9], np.sort(-size)[:9] * -1
+    points, detour = p.points[0, on, 0], 100 * (pg.SPEED_OF_LIGHT * p.delay[0, on] - d)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), t=(t - half).round(4).tolist(), level=level.round(2).tolist(),
+                screen=None if screen is None else screen.round(2).tolist(), deepest=round(float(level.min()), 1), highest=round(float(level.max()), 1),
+                below=round(1e3 * float(np.mean(level < -3) * 2 * half)), at=round(float(t[i] - half), 2),
+                y=y.round(3).tolist(), z=up.round(3).tolist(), wall=np.round(20 * np.log10(np.maximum(np.abs(U), 1e-5)), 1).reshape(Y.shape).tolist(),
+                outlines=outlines, parts=parts_seen, points=[[round(float(v), 3) for v in (q[1], q[2], s, e)] for q, s, e in zip(points, size, detour)])
+
+
+def worn_antenna(place="belly", fc_ghz=2.45):
+    """7.7: an antenna on a person: the level of its wave all over the skin, and at three other places while the person walks."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc = float(fc_ghz) * 1e9
+
+    def person(speed):
+        sc = pg.Scene()
+        sc.ground_plane = False
+        anna = sc.add_person("anna", position=(0, 0), speed=speed, height=1.75)
+        worn = anna.hold("browse") if place == "phone" else anna.wear(place, axis="out")
+        return anna, worn, pg.RayTracer(sc, max_depth=0)
+
+    def surface(body, h):
+        b = fw.fuse(body.mover, h)
+        n, T = np.zeros(b.vertices.shape), b.vertices[b.faces]
+        for q in range(3):
+            np.add.at(n, b.faces[:, q], np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]))
+        return b.vertices, b.faces, n / np.linalg.norm(n, axis=1)[:, None]
+    # small dipoles that stand up on the skin, 1.76 dBi each
+    anna, worn, rt = person(0.0)
+    V, F, n = surface(anna, 0.11)
+    p = rt.trace(worn, V + 0.01 * n, fc)
+
+    def seen(d, axis):                                                       # a dipole along ``axis``, seen by both polarizations of waves along d
+        th, ph = np.arccos(np.clip(d[..., 2], -1, 1)), np.arctan2(d[..., 1], d[..., 0])
+        e = np.stack([np.cos(th) * np.cos(ph), np.cos(th) * np.sin(ph), -np.sin(th), -np.sin(ph), np.cos(ph), 0 * ph], -1).reshape(d.shape[:-1] + (2, 3))
+        return np.einsum("mnij,mnj->mni", e, np.broadcast_to(axis, d.shape))
+    a = np.where(p.valid[..., None, None], p.a, 0) * np.exp(-2j * np.pi * fc * np.where(p.valid, p.delay, 0))[..., None, None]
+    h = np.einsum("mni,mnij,mnj->m", seen(np.nan_to_num(p.doa), n[:, None]), a, seen(np.nan_to_num(p.dod), worn.orientation[:, 2]))
+    level = 20 * np.log10(np.maximum(1.5 * np.abs(h), 1e-9))
+    # a finer body to draw, with the levels of the nearest points on the same side
+    W, G, m = surface(anna, 0.045)
+    d = np.linalg.norm(W[:, None] - V, axis=2) + 0.15 * (1 - m @ n.T)
+    near = np.argsort(d, 1)[:, :5]
+    w = 1 / (np.take_along_axis(d, near, 1) + 0.01) ** 2
+    fine = np.sum(w * level[near], 1) / w.sum(1)
+    # to three other places during two steps
+    others = [q for q in ("belly", "left wrist", "right ear", "left ankle") if q != place][:3]
+    anna, walking, rt = person(1.3)
+    t, dipole = np.linspace(0, 1.1, 14), pg.AntennaArray(element="dipole")
+    series = [p.to_channel(dipole, dipole) for p in rt.trace_series(walking, [anna.wear(q, axis="out") for q in others], fc, t)]
+    series = 20 * np.log10(np.maximum(np.abs([[c.coeff.sum() for c in p] for p in series]).T, 1e-9))
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), vertices=W.round(3).ravel().tolist(), faces=G.ravel().tolist(),
+                level=fine.round(1).tolist(), at=np.round(worn.position, 3).tolist(), out=np.round(m[np.argmin(np.linalg.norm(W - worn.position, axis=1))], 3).tolist(), points=len(V),
+                half=round(float(np.median(level)), 1),
+                t=t.round(3).tolist(), others=others, series=series.round(1).tolist())
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""

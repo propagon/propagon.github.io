@@ -40,7 +40,7 @@
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>117</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>119</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -125,6 +125,9 @@
 <a href="../../api/propagon.particles/">particles</a>
 <a href="../../api/propagon.dielectrics/">dielectrics</a>
 <a href="../../api/propagon.pieces/">pieces</a>
+<span class="dtopic">People and worn antennas</span>
+<a href="../../api/propagon.bodies/">bodies</a>
+<a href="../../api/propagon.onbody/">onbody</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -456,6 +459,7 @@
 <table class="api-list"><tbody>
 <tr><td><a href="#Pillar"><code>Pillar</code></a></td><td>class · Upright pillar with a circular or elliptic section.</td></tr>
 <tr><td><a href="#fock_integral"><code>fock_integral</code></a></td><td>Regular part of the generalised Fock integral, p* exp(-j pi/4):</td></tr>
+<tr><td><a href="#fock_field"><code>fock_field</code></a></td><td>Field near a smooth convex surface for any heights of the source and the observer above it (Fock's attenuation function), relative to the free field and to the phase of the way over the surface: along the tangents and …</td></tr>
 <tr><td><a href="#pillar_field"><code>pillar_field</code></a></td><td>Waves around one pillar between points source, observer (S, 3). ground: height of a ground plane when source is the image below it of the real one; the pillar then has an image too.</td></tr>
 <tr><td><a href="#around_pillars"><code>around_pillars</code></a></td><td>The path records of RayTracer with the round pillars of its scene.</td></tr>
 <tr><td><a href="#cylinder_field"><code>cylinder_field</code></a></td><td>Exact field of a line source next to a circular cylinder on the z axis, relative to the free field at the observer.</td></tr>
@@ -472,7 +476,7 @@
     velocity: np.ndarray = lambda: np.zeros(3)(),
     name: str = 'pillar'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L129">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L208">source</a></p>
 <p>Upright pillar with a circular or elliptic section.</p>
 <p><code>center (2,)</code> of its axis; <code>radius</code> in metres, or the two half axes <code>(a, b)</code>; <code>height</code> above <code>base</code>; <code>material</code>: a name or <a href="../../api/propagon.materials/#Material"><code>Material</code></a>; <code>heading</code> (degrees) of the first half axis; <code>velocity</code> (m/s) of a moving one.</p>
 <div class="api-meth">
@@ -518,21 +522,30 @@
 <div class="api-obj">
 <h2 id="fock_integral" class="api-h"><span class="k">def</span>fock_integral</h2>
 <div class="api-sig"><b>fock_integral</b>(xi, q=0.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L106">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L115">source</a></p>
 <p>Regular part of the generalised Fock integral, <code>p* exp(-j pi/4)</code>:</p>
 <p><code>exp(-j pi/4) / sqrt(pi) int Q V / Q W2 exp(-j xi t) dt + exp(-j pi/4) / (2 sqrt(pi) xi)</code> with <code>Q = d/dt - q</code>. <code>xi</code>: Fock parameter, positive in the shadow and negative in the light. <code>q</code>: 0 for a metal surface with the magnetic field along the cylinder (hard), <code>np.inf</code> with the electric field along it (soft), <code>-j m Lambda</code> for an impedance surface.</p>
 </div>
 <div class="api-obj">
+<h2 id="fock_field" class="api-h"><span class="k">def</span>fock_field</h2>
+<div class="api-sig"><b>fock_field</b>(xi, a, b, q=0.0, order=0.0, m=np.inf, slopes: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L149">source</a></p>
+<p>Field near a smooth convex surface for any heights of the source and the observer above it (Fock's attenuation function), relative to the free field and to the phase of the way over the surface: along the tangents and the arc between them.</p>
+<p><code>xi (N,)</code>: Fock parameter of the arc, negative in the light. <code>a, b (N,)</code>: <code>m l / rho</code> with the length <code>l</code> of the tangent from the source and from the observer, <code>np.inf</code> far away (then <code>b</code> or <code>a</code> alone counts). <code>q</code>: as in <a href="#fock_integral"><code>fock_integral</code></a>. Needs <code>xi + a + b &gt; 0</code>.</p>
+<p>The theory is the limit of large bodies. <code>order</code> and <code>m = (k rho / 2)^(1/3)</code> bring in the next term: waves go around the body with the wavenumber <code>k (1 + t / (2 m^2))</code> instead of <code>k</code>, and the field has <code>order</code> factors of it: 1 for every end close to the surface whose electric field is along the normal, and 1/2 for the way that waves spread sideways.</p>
+<p><code>slopes</code>: also <code>(3, N)</code>, how fast the logarithm of the field at the points themselves changes with <code>a</code>, with <code>b</code> and with <code>X = xi + a + b</code>, each with the other two fixed and without the spreading <code>1 / sqrt(X)</code>.</p>
+</div>
+<div class="api-obj">
 <h2 id="pillar_field" class="api-h"><span class="k">def</span>pillar_field</h2>
 <div class="api-sig"><b>pillar_field</b>(pillar: Pillar, source, observer, fc: float, ground: float | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L258">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L337">source</a></p>
 <p>Waves around one pillar between points <code>source</code>, <code>observer (S, 3)</code>. <code>ground</code>: height of a ground plane when <code>source</code> is the image below it of the real one; the pillar then has an image too.</p>
 <p>A list of dicts, one for the reflected wave and one for each side: <code>ok (S,)</code>, <code>f (S, 2)</code> the soft (electric field vertical) and hard factor, so that the field is that of the free path <code>exp(-j k R) / R</code> with <code>R</code> replaced by the path length and multiplied by <code>f</code>; <code>length</code>, <code>points (S, 2, 3)</code>, <code>out</code> and <code>into (S, 3)</code> the directions at the source and at the observer, <code>side</code> 0 for the reflection and +1 or -1 for the creeping waves (anticlockwise, clockwise). Also <code>lit (S,)</code>: whether the direct wave arrives.</p>
 </div>
 <div class="api-obj">
 <h2 id="around_pillars" class="api-h"><span class="k">def</span>around_pillars</h2>
 <div class="api-sig"><b>around_pillars</b>(rt, tx, rx, fc, recs)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L385">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L464">source</a></p>
 <p>The path records of <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> with the round pillars of its scene.</p>
 <p>Every pillar adds the wave it reflects and the waves that creep around it between the transmitter and each receiver. Traced paths that a pillar blocks go around it on both sides: the wave before and after it is taken as that of the unfolded, straight path, so its other reflection points stay where they were.</p>
 </div>
@@ -546,7 +559,7 @@
     pol: str = 'soft',
     eps_r=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L542">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py#L621">source</a></p>
 <p>Exact field of a line source next to a circular cylinder on the z axis, relative to the free field at the observer.</p>
 <p><code>source (2,)</code>, <code>observer (N, 2)</code> in metres; <code>pol</code>: <code>"soft"</code> (electric field along the cylinder) or <code>"hard"</code> (magnetic field along it); <code>eps_r</code>: complex relative permittivity (<code>None</code>: metal). Needs SciPy.</p>
 </div>
@@ -554,12 +567,12 @@
 <table class="api-list"><tbody>
 <tr id="KIND_CREEPING"><td><code>KIND_CREEPING</code></td><td><code>9</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/creeping.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.cell/"><span>Previous</span>fullwave.cell</a><a class="next" href="../../api/propagon.fullwave.edges/"><span>Next</span>fullwave.edges</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Pillar">Pillar</a><a href="#fock_integral">fock_integral</a><a href="#pillar_field">pillar_field</a><a href="#around_pillars">around_pillars</a><a href="#cylinder_field">cylinder_field</a><a href="#constants">Constants</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Pillar">Pillar</a><a href="#fock_integral">fock_integral</a><a href="#fock_field">fock_field</a><a href="#pillar_field">pillar_field</a><a href="#around_pillars">around_pillars</a><a href="#cylinder_field">cylinder_field</a><a href="#constants">Constants</a></nav>
 </div>
 </main>
 <footer class="site">

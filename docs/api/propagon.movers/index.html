@@ -40,7 +40,7 @@
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>117</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>119</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -125,6 +125,9 @@
 <a href="../../api/propagon.particles/">particles</a>
 <a href="../../api/propagon.dielectrics/">dielectrics</a>
 <a href="../../api/propagon.pieces/">pieces</a>
+<span class="dtopic">People and worn antennas</span>
+<a href="../../api/propagon.bodies/">bodies</a>
+<a href="../../api/propagon.onbody/">onbody</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -494,21 +497,28 @@
 <h3 class="api-m" id="Shape.lines">lines</h3>
 <div class="api-sig"><b>lines</b>(m, points: int)</div>
 <p>Lines that draw the shape: <code>[(points (T or 1, N, 3), closed), ...]</code>; <code>m (T, K, 3)</code> are the directions around the picture, for the outline of a solid body with <code>points</code> points.</p>
+<h3 class="api-m" id="Shape.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(n: int = 24)</div>
+<p>The shape as triangles, to draw it: vertices <code>(V, 3)</code> and faces <code>(F, 3)</code>, <code>n</code> corners around.</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="RoundBox" class="api-h"><span class="k">class</span>RoundBox</h2>
 <div class="api-sig"><b>RoundBox</b>(size, power=(4.0, 4.0), **kw)</div>
-<p class="api-bases">Bases: <a href="#Shape"><code>Shape</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L165">source</a></p>
+<p class="api-bases">Bases: <a href="#Shape"><code>Shape</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L180">source</a></p>
 <p>A box with round sides, <code>size = (length, width, height)</code>.</p>
 <p><code>power = (p, q)</code>: roundness of the horizontal outline <code>|x|^p + |y|^p</code> and of the vertical one; 2 is an ellipse, 4 to 8 a box with round edges.</p>
 <div class="api-meth">
 <h3 class="api-m" id="RoundBox.gauge">gauge</h3>
-<div class="api-sig"><b>gauge</b>(x, second=False)</div>
-<p><code>g(x)</code>: 1 on the surface, less inside; with its gradient and second derivatives.</p>
+<div class="api-sig"><b>gauge</b>(x, second=False, slope=False)</div>
+<p><code>g(x)</code>: 1 on the surface, less inside; with its gradient (<code>slope</code>), or its gradient and <code>second</code> derivatives.</p>
 <h3 class="api-m" id="RoundBox.support">support</h3>
 <div class="api-sig"><b>support</b>(m)</div>
 <p>Point of the surface that lies farthest along the direction <code>m (..., 3)</code>, from the dual exponents.</p>
+<h3 class="api-m" id="RoundBox.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(n=24)</div>
+<p>The shape as triangles, to draw it: vertices <code>(V, 3)</code> and faces <code>(F, 3)</code>, <code>n</code> corners around.</p>
+<p class="api-inh">Description from <a href="#Shape.mesh"><code>Shape.mesh</code></a>.</p>
 <h3 class="api-m" id="RoundBox.lines">lines</h3>
 <div class="api-sig"><b>lines</b>(m, points)</div>
 <p>Lines that draw the shape: <code>[(points (T or 1, N, 3), closed), ...]</code>; <code>m (T, K, 3)</code> are the directions around the picture, for the outline of a solid body with <code>points</code> points.</p>
@@ -529,13 +539,13 @@
 <div class="api-obj">
 <h2 id="Ellipsoid" class="api-h"><span class="k">class</span>Ellipsoid</h2>
 <div class="api-sig"><b>Ellipsoid</b>(size, **kw)</div>
-<p class="api-bases">Bases: <a href="#RoundBox"><code>RoundBox</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L286">source</a></p>
+<p class="api-bases">Bases: <a href="#RoundBox"><code>RoundBox</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L311">source</a></p>
 <p>An ellipsoid with the axes <code>size = (length, width, height)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="Rods" class="api-h"><span class="k">class</span>Rods</h2>
 <div class="api-sig"><b>Rods</b>(start, end, radius: float, **kw)</div>
-<p class="api-bases">Bases: <a href="#Shape"><code>Shape</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L351">source</a></p>
+<p class="api-bases">Bases: <a href="#Shape"><code>Shape</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L376">source</a></p>
 <p>Round cylinders between the points <code>start (N, 3)</code> and <code>end (N, 3)</code> with one <code>radius</code> of any size: spokes, tubes, the arms of a drone.</p>
 <p>Every piece of a rod carries the current of an infinite cylinder. Pieces are shorter than the Fresnel zone and radiate with their own distances. Waves that run along a thin wire to its end and back are left out.</p>
 <div class="api-meth">
@@ -547,6 +557,10 @@
 <div class="api-sig"><b>surface</b>(spacing, rng)</div>
 <p><code>(points, normals, areas)</code> spread evenly over the surface.</p>
 <p class="api-inh">Description from <a href="#Shape.surface"><code>Shape.surface</code></a>.</p>
+<h3 class="api-m" id="Rods.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(n=24)</div>
+<p>The shape as triangles, to draw it: vertices <code>(V, 3)</code> and faces <code>(F, 3)</code>, <code>n</code> corners around.</p>
+<p class="api-inh">Description from <a href="#Shape.mesh"><code>Shape.mesh</code></a>.</p>
 <h3 class="api-m" id="Rods.lines">lines</h3>
 <div class="api-sig"><b>lines</b>(m, points)</div>
 <p>Lines that draw the shape: <code>[(points (T or 1, N, 3), closed), ...]</code>; <code>m (T, K, 3)</code> are the directions around the picture, for the outline of a solid body with <code>points</code> points.</p>
@@ -556,13 +570,13 @@
 <div class="api-obj">
 <h2 id="Rod" class="api-h"><span class="k">class</span>Rod</h2>
 <div class="api-sig"><b>Rod</b>(length: float, radius: float, **kw)</div>
-<p class="api-bases">Bases: <a href="#Rods"><code>Rods</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L407">source</a></p>
+<p class="api-bases">Bases: <a href="#Rods"><code>Rods</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L441">source</a></p>
 <p>One round cylinder along z, centred at the origin.</p>
 </div>
 <div class="api-obj">
 <h2 id="Mesh" class="api-h"><span class="k">class</span>Mesh</h2>
 <div class="api-sig"><b>Mesh</b>(vertices, faces, edges: bool = True, two_sided: bool = True, **kw)</div>
-<p class="api-bases">Bases: <a href="#Shape"><code>Shape</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L414">source</a></p>
+<p class="api-bases">Bases: <a href="#Shape"><code>Shape</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L448">source</a></p>
 <p>Flat triangles (blades, plates, any model): physical optics, with the waves from the edges for metal.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Mesh.glints">glints</h3>
@@ -573,6 +587,10 @@
 <div class="api-sig"><b>surface</b>(spacing, rng)</div>
 <p><code>(points, normals, areas)</code> spread evenly over the surface.</p>
 <p class="api-inh">Description from <a href="#Shape.surface"><code>Shape.surface</code></a>.</p>
+<h3 class="api-m" id="Mesh.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(n=24)</div>
+<p>The shape as triangles, to draw it: vertices <code>(V, 3)</code> and faces <code>(F, 3)</code>, <code>n</code> corners around.</p>
+<p class="api-inh">Description from <a href="#Shape.mesh"><code>Shape.mesh</code></a>.</p>
 <h3 class="api-m" id="Mesh.lines">lines</h3>
 <div class="api-sig"><b>lines</b>(m, points)</div>
 <p>The border of every sheet, or the sharp edges of a closed body.</p>
@@ -581,7 +599,7 @@
 <div class="api-obj">
 <h2 id="Part" class="api-h"><span class="k">class</span>Part</h2>
 <div class="api-sig"><b>Part</b>(name: str, shape: Shape, pose: object, hides: bool = True)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L498">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L535">source</a></p>
 <p>One rigid part of a <a href="#Mover"><code>Mover</code></a>: <code>pose(t)</code> gives its rotation <code>(T, 3, 3)</code> and centre <code>(T, 3)</code> in the frame of the mover (x forward, y left, z up). <code>hides=False</code>: other parts are seen through it.</p>
 </div>
 <div class="api-obj">
@@ -593,24 +611,28 @@
     velocity: np.ndarray = lambda: np.zeros(3)(),
     heading: float = 0.0,
     track: tuple | None = None,
-    info: dict = dict()
+    info: dict = dict(),
+    joints: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L528">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L565">source</a></p>
 <p>A moving body: <code>parts</code> in a frame (x forward, y left, z up, origin on the ground or at the centre) that follows the track.</p>
-<p><code>position</code>, <code>velocity</code> and <code>heading</code> (degrees, 0 along x, 90 along y) at time 0; or <code>track = (times, points (N, 3))</code> for any way through the scene, heading along it.</p>
+<p><code>position</code>, <code>velocity</code> and <code>heading</code> (degrees, 0 along x, 90 along y) at time 0; or <code>track = (times, points (N, 3))</code> for any way through the scene, heading along it. <code>joints(t)</code>: shoulders, elbows, hips of a person.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Mover.frame">frame</h3>
 <div class="api-sig"><b>frame</b>(t)</div>
 <p>Rotation <code>(T, 3, 3)</code> and origin <code>(T, 3)</code> of the mover's frame at the times <code>t</code> (s).</p>
 <h3 class="api-m" id="Mover.poses">poses</h3>
-<div class="api-sig"><b>poses</b>(t)</div>
-<p><code>[(R (T, 3, 3), centre (T, 3)), ...]</code> of all parts in the scene.</p>
+<div class="api-sig"><b>poses</b>(t, only=None)</div>
+<p><code>[(R (T, 3, 3), centre (T, 3)), ...]</code> of all parts in the scene, or of the parts with the numbers <code>only</code>.</p>
 <h3 class="api-m" id="Mover.centre">centre</h3>
 <div class="api-sig"><b>centre</b>(t)</div>
 <p>Middle of all parts <code>(T, 3)</code>.</p>
 <h3 class="api-m" id="Mover.lines">lines</h3>
 <div class="api-sig"><b>lines</b>(t, look=(0.0, 1.0, 0.0), points: int = 24)</div>
 <p>Lines that draw the body at the times <code>t</code>, seen along the direction <code>look</code>: a list of <code>(part, x (T, N, 3), v (T, N, 3), closed)</code> with the points of a line and their velocities in the scene.</p>
+<h3 class="api-m" id="Mover.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(t: float = 0.0, n: int = 24)</div>
+<p>All parts at the time <code>t</code> as triangles in the scene: vertices <code>(V, 3)</code> and faces <code>(F, 3)</code>.</p>
 <h3 class="api-m" id="Mover.scale_echo">scale_echo</h3>
 <div class="api-sig"><b>scale_echo</b>(db: float, parts: str = '') -&gt; 'Mover'</div>
 <p>A copy whose echo is <code>db</code> stronger, for instance to reach a measured cross section: all parts, or those with <code>parts</code> in their name.</p>
@@ -633,7 +655,7 @@
     name='body',
     track=None
 ) -&gt; Mover</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L614">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L662">source</a></p>
 <p>One rigid shape that moves and turns: <code>spin</code> in turns per second about its own x, y and z axes (one of them).</p>
 </div>
 <div class="api-obj">
@@ -649,7 +671,7 @@
     roughness: float = 1.0,
     name: str = 'pedestrian'
 ) -&gt; Mover</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L780">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L828">source</a></p>
 <p>A person who walks or runs at <code>speed</code> (m/s), 15 parts.</p>
 <p><code>height</code> of the body in metres; <code>heading</code> in degrees; <code>track = (times, points)</code> for another way than a straight line (steps then follow the speed along it). <code>phase</code>: where in the stride the person starts (0 to 1). <code>style</code>: <code>"walk"</code> or <code>"run"</code>; by default people run above <code>0.8 sqrt(g leg)</code>, about 2.3 m/s. <code>roughness</code>: see <a href="#Shape"><code>Shape</code></a>; clothes scatter the whole echo (1).</p>
 </div>
@@ -666,7 +688,7 @@
     roughness: float = 1.0,
     name: str = 'cyclist'
 ) -&gt; Mover</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L851">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L899">source</a></p>
 <p>A person on a bicycle: turning wheels with spokes, legs that pedal, and the frame.</p>
 <p><code>cadence</code>: turns of the pedals per second (default one turn every 5 m, a usual gear).</p>
 </div>
@@ -682,7 +704,7 @@
     roughness: float = 0.2,
     name: str = 'car'
 ) -&gt; Mover</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L928">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L976">source</a></p>
 <p>A car: a rounded body and cabin, mirrors, number plates, and four rolling wheels with rims.</p>
 </div>
 <div class="api-obj">
@@ -695,7 +717,7 @@
     pieces: int = 10,
     **kw
 ) -&gt; Mesh</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L976">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L1024">source</a></p>
 <p>One twisted blade along x, turning about z: <code>pitch</code> is the way of one turn in metres (a "9 x 4.3 inch" propeller has a radius of 0.114 m and a pitch of 0.109 m), <code>chord</code> the largest width, <code>root</code> where the blade starts (share of the radius).</p>
 </div>
 <div class="api-obj">
@@ -721,11 +743,11 @@
     seed: int = 0,
     name: str = 'drone'
 ) -&gt; Mover</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L994">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/movers.py#L1042">source</a></p>
 <p>A drone with <code>rotors</code> propellers on a circle of diameter <code>span</code> (m).</p>
 <p><code>rpm</code>: turns per minute, one number or one per rotor (neighbours turn in opposite directions). <code>body</code>: size of the battery and electronics, which reflect like rough metal through the thin plastic shell. <code>motor</code>: diameter and height of the metal cases, which turn with the propellers. <code>blade_material</code>: plastic by default, <code>None</code> for metal; <code>roughness</code>: of the body (blades and motors: 0.7 of it). <code>tilt</code>: pitch of the whole drone in degrees (nose down positive), which moves with it.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/movers.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.radarscene/"><span>Previous</span>radarscene</a><a class="next" href="../../api/propagon.metrics/"><span>Next</span>metrics</a></nav>
