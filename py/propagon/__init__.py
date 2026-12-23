@@ -50,6 +50,7 @@ from .viewer import show  # noqa: F401
 from .imaging import Camera, render, save_png  # noqa: F401  (2.13.1)
 from . import radar  # noqa: F401  (2.9)
 from . import fullwave  # noqa: F401  (7.1)
+from . import movers, radarscene  # noqa: F401  (7.4)
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
 from . import measurement  # noqa: F401

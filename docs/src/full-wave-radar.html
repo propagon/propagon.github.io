@@ -1,0 +1,132 @@
+<p>A person who walks does not have one speed. The feet swing more than twice as fast as the body, and the arms go back and forth. The spokes of a wheel and the propellers of a drone are other examples. A radar sees all of these speeds at once, and this pattern, called micro-Doppler, tells it what it looks at. Propagon builds such bodies from their moving parts. It computes the raw samples of a chirp radar, in open space or in a ray-traced street.</p>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon import movers, radarscene
+
+# a 77 GHz radar for cars, and a person who walks towards it
+radar = radarscene.Radar.automotive(position=(0, 0, 0.7))
+walker = movers.pedestrian(speed=1.4, position=(12, 1, 0), heading=180)
+
+data = radar.record(walker, duration=1.5)
+data.samples.shape           # frames, chirps, antennas (tx, rx), samples
+
+data.detections(frame=10)                # distance, speed, direction, SNR
+data.spectrogram(range_m=(8, 13)).db()   # speed over time
+data.range_doppler(frame=10).db()        # speed and distance at one moment</code></pre>
+      <p>You can try it with a person, a cyclist, a car and a drone in the <a href="../../demos/#radarscene">live demo</a>.</p>
+      <h2 id="bodies">Moving bodies</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Body</th><th>Function</th><th>What moves</th></tr></thead>
+        <tbody>
+          <tr><td>A person who walks or runs</td><td><code>movers.pedestrian(speed, height)</code></td><td>15 parts of the body. The angles of the joints come from motion capture and the sizes from a survey of body measures</td></tr>
+          <tr><td>A cyclist</td><td><code>movers.cyclist(speed)</code></td><td>The legs with the pedals, and both wheels with rims and spokes</td></tr>
+          <tr><td>A car</td><td><code>movers.car(speed)</code></td><td>Four wheels with rims and spokes under a rounded body</td></tr>
+          <tr><td>A drone</td><td><code>movers.multirotor(rpm=5500)</code></td><td>The propellers and the metal cases of the motors</td></tr>
+          <tr><td>Your own</td><td><code>movers.mover(shape, velocity=, spin=)</code>, or <code>movers.Mover(name, parts)</code></td><td>Boxes with round edges, ellipsoids, rods and any mesh. Each part has its own motion</td></tr>
+        </tbody></table></div>
+<pre><code># along any way through the scene: times and points
+t = np.linspace(0, 4, 41)
+way = np.stack([14 - 1.3 * t, 2 * np.sin(t / 2), 0 * t], axis=1)
+walker = movers.pedestrian(track=(t, way), height=1.80)
+
+# a metal sign that turns once per second
+sign = movers.mover(movers.RoundBox((0.02, 1.0, 1.0)),
+                    position=(10, 0, 1.5), spin=(0, 0, 2 * np.pi))
+
+# how strong is the echo? 60 looks from the front, 45 degrees and the side
+sigma = radarscene.radar_cross_section(
+    walker, fc=77e9, azimuth_deg=[0, 45, 90], looks=60)
+10 * np.log10(sigma.mean(axis=1))        # dBsm
+
+walker.lines(1.0)                        # lines to draw the body</code></pre>
+      <h2 id="radar">The radar</h2>
+      <p>A chirp radar sends short sweeps of its frequency and mixes each echo with the sweep. Propagon computes these samples directly. Every point of every part has its own exact distance at every chirp, and that alone gives the speeds, the change of distance during a recording and the near field of a large body. You choose the carrier, the bandwidth, the timing, the places of the antennas, their pattern and the noise.</p>
+<pre><code>radar = radarscene.Radar(
+    fc=77e9, bandwidth=1e9, n_samples=256, chirp_period=30e-6,
+    n_chirps=128, frame_period=0.05, beamwidth_deg=(80, 20),
+    gain_dbi=12, position=(0, 0, 0.7))
+radar.range_resolution, radar.max_speed  # m, m/s
+
+# the samples of a real radar, processed in the same way
+data = radar.record(walker, frames=4)
+same = radarscene.RadarData.from_samples(data.samples, radar)</code></pre>
+      <h2 id="street">In a street</h2>
+      <p>Give the radar a ray tracer, and walls and the ground send their own echoes of the body. A person beside a wall then shows up a second and a third time, farther away. This is what makes real radars see people who are not there. <code>clutter=True</code> adds the echoes of the street itself.</p>
+<pre><code>scene = pg.Scene(ground_material="concrete")
+scene.add_building([[2, 5], [30, 5], [30, 9], [2, 9]], 8.0,
+                   material="concrete")
+tracer = pg.RayTracer(scene, max_depth=1)
+
+car = movers.car(8, position=(25, -3, 0), heading=180)
+data = radar.record([walker, car], frames=2, tracer=tracer)</code></pre>
+      <h2 id="people">Against recordings of people</h2>
+      <p>Researchers of Konya Technical University recorded people who walk and jog towards a 60 GHz radar. We simulated the same radar and gave our person the same way through the room. The pictures show one walk, and for them we also matched the moment of the first step. Nothing else was fitted.</p>
+      <p><label>Show <select id="pe-w"><option value="0" selected>Speed over time</option><option value="1">Distance over time</option></select></label></p>
+      <h4 style="margin:18px 0 4px">Recorded</h4>
+      <div id="pe-a"></div>
+      <h4 style="margin:18px 0 4px">Simulated</h4>
+      <div id="pe-b"></div>
+      <p>The chart below is the mean of nine walks. It shows which part of the echo comes at which speed, as a multiple of the speed of the body.</p>
+      <div id="pe-c"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th></th><th>Nine walks: recorded</th><th>Simulated</th><th>Three jogs: recorded</th><th>Simulated</th></tr></thead>
+        <tbody>
+          <tr><td>Fastest foot, as a multiple of the speed of the body</td><td>2.32</td><td>2.31</td><td>2.07</td><td>1.71</td></tr>
+          <tr><td>Spread of the speeds, in the same unit</td><td>0.33</td><td>0.34</td><td>0.23</td><td>0.20</td></tr>
+          <tr><td>Steps per second</td><td>1.85</td><td>1.82</td><td>2.23</td><td>2.33</td></tr>
+          <tr><td>Depth of the echo</td><td>0.15 m</td><td>0.07 m</td><td>0.14 m</td><td>0.08 m</td></tr>
+        </tbody></table></div>
+      <p>The recorded echo is deeper than ours. A weak part of it arrives up to half a meter behind the body, and the model has nothing there.</p>
+      <h2 id="drones">Against drones at 77 GHz</h2>
+      <p>Saab published calibrated recordings of drones and people with a radar at 77 GHz. We built three of the drones from the size of their frames, propellers and motors. The chart shows the speeds beside the body, relative to its own echo.</p>
+      <p><label>Drone <select id="dr-n"><option>Matrice 200</option><option selected>Mavic 2 Pro</option><option>Phantom 3</option></select></label></p>
+      <div id="dr-c"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Mean radar cross section at 77 GHz</th><th>Recorded</th><th>Simulated</th></tr></thead>
+        <tbody>
+          <tr><td>Matrice 200</td><td>-1.5 dBsm</td><td>-9.4 dBsm</td></tr>
+          <tr><td>Mavic 2 Pro</td><td>-6.9 dBsm</td><td>-14.8 dBsm</td></tr>
+          <tr><td>Phantom 3</td><td>-14.5 dBsm</td><td>-13.5 dBsm</td></tr>
+          <tr><td>Person who walks</td><td>-1.1 dBsm</td><td>-4.6 dBsm</td></tr>
+          <tr><td>Person who runs</td><td>-2.3 dBsm</td><td>-4.2 dBsm</td></tr>
+        </tbody></table></div>
+      <p>Two of the drones reflect 8 dB more than our model. The model has no landing gear, camera or cables. If you know the cross section of your body, <code>body.scale_echo(8)</code> makes all of its echoes 8 dB stronger.</p>
+      <h2 id="how">How each part reflects</h2>
+      <ul>
+        <li><b>Smooth round parts</b> (the body of a car, arms, legs) reflect from the point where the path is shortest. Its strength follows from the curvature of the surface at that point.</li>
+        <li><b>Rods</b> (spokes, tubes, motors) use the exact solution for a round cylinder, metal or not.</li>
+        <li><b>Meshes</b> (propellers, plates, your own models) use physical optics, with the waves from edges if they are metal.</li>
+        <li><b>Rough surfaces</b> (clothes, skin, plastic parts with something inside) are covered with points that scatter with random phases.</li>
+        <li><b>Shadows:</b> parts hide what is behind them, with the soft edge of a shadow that a wave has.</li>
+      </ul>
+      <h2 id="checks">Other checks</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Check</th><th>Difference</th></tr></thead>
+        <tbody>
+          <tr><td>Echo of round bodies against a mesh of 81,920 triangles</td><td>4 % of the field (median), 14 % at most</td></tr>
+          <tr><td>Echo of thin metal rods against the exact solution</td><td>0.1 to 0.4 dB</td></tr>
+          <tr><td>Metal ball against the radar equation</td><td>0.001 dB, 3 cm, 0.01 m/s, 0.8 degrees</td></tr>
+          <tr><td>Metal ball above a floor, against the radar function of version 2.9</td><td>0.2 dB, 1 degree</td></tr>
+          <tr><td>Bicycle wheel at 6 m/s: the spokes move at 0.5 to 11.5 m/s</td><td>Echoes from 0.3 to 11.6 m/s</td></tr>
+          <tr><td>Rotor with two blades, 80 turns per second</td><td>160 flashes per second</td></tr>
+        </tbody></table></div>
+      <h2 id="limits">What is left out</h2>
+      <ul>
+        <li>Waves that bounce between two parts of a body, or run along a thin wire and back.</li>
+        <li>A moving body does not yet block the paths of the scene behind it.</li>
+        <li>The strength of a real echo depends on clothes, bags and the inside of a drone. Expect a few dB of difference for people and up to 8 dB for drones.</li>
+      </ul>
+      <p style="font-size:14px;color:var(--mute)">Recordings of people: H. Sevinç and L. Seyfi, Konya Technical University, <a href="https://doi.org/10.5281/zenodo.25006900">doi:10.5281/zenodo.25006900</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Recordings of drones: A. Karlsson, M. Jansson and M. Hämäläinen, Saab, <a href="https://doi.org/10.5281/zenodo.5896641">doi:10.5281/zenodo.5896641</a>, CC BY 4.0. We computed the spectra and means shown here from their samples. The gait of the person uses data from mocap.cs.cmu.edu, a database created with funding from NSF EIA-0196217. Body sizes: ANSUR II. Everything on this page can be repeated with <code>tools/check_radarscene.py</code>.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+(async () => {
+  const d = await (await fetch('../../data/fullwave-radar.json')).json(), $ = id => document.getElementById(id), dB = a => a.map(v => v > 0 ? 10 * Math.log10(v) : NaN);
+  const e = d.example, people = () => { const w = Number($('pe-w').value), y = w ? e.range : e.speed;
+    for (const [host, z] of [['pe-a', e.recorded[w]], ['pe-b', e.simulated[w]]]) PGCharts.heatmap($(host), { z, x: e.time, y, hi: 0, lo: -35, height: 260, unit: 'dB', xLabel: 'Time (s)', yLabel: w ? 'Distance (m)' : 'Speed towards the radar (m/s)' }); };
+  PGCharts.lineChart($('pe-c'), { title: 'Share of the echo over speed', xLabel: 'Speed as a multiple of the speed of the body', yLabel: 'Share of the echo (dB)', unit: 'dB', yRange: [-45, 0], directLabels: false, series: [
+    { name: 'Recorded', x: d.walks.relative_speed, y: dB(d.walks.recorded), dash: true, color: '#fbb315' }, { name: 'Simulated', x: d.walks.relative_speed, y: dB(d.walks.simulated), color: '#338ced' }] });
+  const drone = () => { const s = d.drones[$('dr-n').value]; PGCharts.lineChart($('dr-c'), { title: 'Echo beside the body', xLabel: 'Speed relative to the body (m/s)', yLabel: 'Echo relative to the body (dB)', unit: 'dB', yRange: [-50, 0], directLabels: false, series: [
+    { name: 'Recorded', x: d.drones.speed, y: s[0], dash: true, color: '#fbb315' }, { name: 'Simulated', x: d.drones.speed, y: s[1], color: '#338ced' }] }); };
+  $('pe-w').onchange = people; $('dr-n').onchange = drone; people(); drone();
+})();
+</script>

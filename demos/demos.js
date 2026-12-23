@@ -875,6 +875,53 @@ runner('pf-run', async () => {
     { name: 'Round mast, with creeping waves', x: m.s, y: nan(m.round), color: '#338ced' }, { name: 'Square post of the same width, one diffraction at an edge', x: m.s, y: nan(m.square), dash: true, color: '#e76624' }] });
 });
 
+// 7.4: a moving body in front of a radar
+let mbData = null, mbTimer = null;
+const mbColor = t => { const c = [[128, 137, 149], [51, 140, 237], [231, 102, 36]], q = Math.max(0, Math.min(1.9999, 2 * t)), i = Math.floor(q); return 'rgb(' + c[i].map((v, k) => Math.round(v + (c[i + 1][k] - v) * (q - i))).join(',') + ')'; };
+// The parts of the body as lines, colored by their speed towards the radar or away from it: gray 0, blue half of "top", orange "top" or more.
+function mbBody(host, shapes, all, view, top) {
+  const W = 640, H = 340, xs = all.flatMap(k => k.flatMap(p => p[2])), ys = all.flatMap(k => k.flatMap(p => p[3])).concat(view === 'above' ? [] : [0]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], sc = Math.min((W - 60) / (x1 - x0), (H - 76) / (y1 - y0));
+  const flip = view === 'radar' ? -1 : 1, X = v => W / 2 + flip * (v - (x0 + x1) / 2) * sc, Y = v => 14 + (y1 - v) * sc, f = v => +v.toFixed(1);
+  const part = ([name, closed, x, y, v]) => { const c = mbColor(Math.abs(v) / top), pts = x.map((q, i) => f(X(q)) + ',' + f(Y(y[i]))).join(' ');
+    return `<${closed ? 'polygon' : 'polyline'} points="${pts}" fill="${closed ? c : 'none'}" fill-opacity="0.2" stroke="${c}" stroke-width="2" stroke-linejoin="round"><title>${name}: ${v.toFixed(1)} m/s</title></${closed ? 'polygon' : 'polyline'}>`; };
+  const bar = Array.from({ length: 40 }, (_, i) => `<rect x="${W / 2 - 100 + 5 * i}" y="${H - 42}" width="5.5" height="9" fill="${mbColor(i / 39)}"/>`).join('');
+  const text = (x, y, t, a) => `<text x="${x}" y="${y}" text-anchor="${a || 'middle'}" class="tick">${t}</text>`, n = v => +v.toFixed(1);
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Drawing of the moving body">` + (view === 'above' ? '' : `<line x1="20" x2="${W - 20}" y1="${Y(0)}" y2="${Y(0)}" class="axis"/>`)
+    + shapes.map(part).join('') + bar + text(W / 2 - 100, H - 20, 0) + text(W / 2, H - 20, n(top / 2)) + text(W / 2 + 100, H - 20, n(top) + ' m/s')
+    + text(W / 2, H - 4, 'speed towards the radar or away from it') + (view === 'radar' ? '' : text(20, H - 34, '◂ to the radar', 'start')) + '</svg>';
+}
+function mbShow() {
+  const r = mbData, k = Math.min(Number($('mb-k').value), r.moments.length - 1), t = r.moments[k], ms = r.moments[r.moments.length - 1] < 0.2, u = ms ? 1000 : 1, name = ms ? 'Time (ms)' : 'Time (s)';
+  $('mb-at').textContent = ms ? (t * 1000).toFixed(1) + ' ms' : t.toFixed(2) + ' s';
+  const mark = y => [[[t * u, t * u], [y[0], y[y.length - 1]]]], base = { unit: 'dB', lo: 0, hi: r.snr, polyColor: '#fbb315', polyWidth: 1.5 };
+  heatmap($('mb-c1'), { ...base, z: r.spectrum, x: r.time.map(v => v * u), y: r.speeds, xLabel: name, yLabel: 'Speed towards the radar (m/s)', polys: mark(r.speeds) });
+  heatmap($('mb-c4'), { ...base, hi: null, z: r.ranges, x: r.range_time.map(v => v * u), y: r.range, xLabel: name, yLabel: 'Distance (m)', polys: mark(r.range) });
+  heatmap($('mb-c3'), { ...base, z: r.maps[k], x: r.range, y: r.map_speed, xLabel: 'Distance (m)', yLabel: 'Speed towards the radar (m/s)' });
+  mbBody($('mb-c2'), r.shapes[k], r.shapes, r.view, r.scale);
+}
+const mbStop = () => { clearInterval(mbTimer); mbTimer = null; $('mb-play').textContent = 'Play'; };
+$('mb-t').onchange = () => { $('mb-v').value = { walk: 1.4, run: 3, cyclist: 5, car: 8, drone: 3 }[$('mb-t').value]; };
+$('mb-k').oninput = () => { if (mbData) { mbStop(); mbShow(); } };
+$('mb-play').onclick = () => {
+  if (mbTimer) return mbStop();
+  if (!mbData) return $('mb-run').click();
+  const last = mbData.moments.length - 1;
+  if (Number($('mb-k').value) >= last) $('mb-k').value = 0;
+  $('mb-play').textContent = 'Stop';
+  mbTimer = setInterval(() => { const k = Number($('mb-k').value) + 1; if (k > last) return mbStop(); $('mb-k').value = k; mbShow(); }, 160);
+};
+runner('mb-run', async () => {
+  mbStop();
+  const what = $('mb-t').value, r = await pgCall('moving_body', { target: what, speed: num('mb-v'), way: $('mb-w').value, street: Boolean($('mb-s').value) });
+  mbData = { ...r, snr: Math.round(r.snr), scale: what === 'drone' ? 60 : Math.max(2 * r.speed, 1) };
+  $('mb-k').max = r.moments.length - 1; $('mb-k').value = Math.floor(r.moments.length / 2);
+  $('mb-t2').textContent = 'The body at this moment, ' + { side: 'from the side', radar: 'seen from the radar', above: 'from above' }[r.view];
+  kpi('mb-kpi', [[r.speed + ' m/s', 'speed of the body'], [r.fast.toFixed(1) + ' m/s', 'fastest echo' + (r.speed > 0 && what !== 'drone' ? ', ' + (r.fast / r.speed).toFixed(1) + ' times the body' : '')], [r.distance[0].toFixed(1) + ' to ' + r.distance[r.distance.length - 1].toFixed(1) + ' m', 'distance from the radar'],
+    [r.parts, 'moving parts'], [Math.round(r.snr) + ' dB', 'strongest echo over the noise'], ['±' + r.top.toFixed(1) + ' m/s', 'speeds this radar can tell apart'], [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  mbShow();
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

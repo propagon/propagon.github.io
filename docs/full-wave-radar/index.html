@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Radar scenes with moving bodies · Propagon docs</title>
+<meta name="description" content="People who walk, cyclists, cars with rolling wheels and drones in front of a chirp radar: raw samples, micro-Doppler and range-Doppler maps, compared with recordings (7.4). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Radar and moving bodies</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>6</i></summary>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../phone-app/">Phone app</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</details>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<a href="../scenarios/">Scenarios</a>
+<a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</details>
+<details class="dgroup dfold"><summary><span>6G extensions</span><i>6</i></summary>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Site-specific channels</span><i>21</i></summary>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/">Scene files and viewer</a>
+<a href="../ray-tracer-files/">Other ray tracers</a>
+<a href="../link-tools/">Link simulators</a>
+<a href="../radar/">Radar targets</a>
+<a href="../full-wave/">Full-wave solver</a>
+<a href="../full-wave-walls/">Walls with an inside</a>
+<a href="../full-wave-platforms/">Cars, aircraft and masts</a>
+<a href="../full-wave-radar/" aria-current="page">Radar and moving bodies</a>
+<a href="../images-and-fast-maps/">Images and fast maps</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</details>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../benchmarks/">Benchmarks</a>
+<a href="../learned-calibration/">Learned calibration</a>
+<a href="../model-hub/">Model hub</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Site-specific channels</p>
+<h1>Radar scenes with moving bodies</h1> <span class="added">Added in v7.4</span>
+<p>A person who walks does not have one speed. The feet swing more than twice as fast as the body, and the arms go back and forth. The spokes of a wheel and the propellers of a drone are other examples. A radar sees all of these speeds at once, and this pattern, called micro-Doppler, tells it what it looks at. Propagon builds such bodies from their moving parts. It computes the raw samples of a chirp radar, in open space or in a ray-traced street.</p>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon import movers, radarscene
+
+# a 77 GHz radar for cars, and a person who walks towards it
+radar = radarscene.Radar.automotive(position=(0, 0, 0.7))
+walker = movers.pedestrian(speed=1.4, position=(12, 1, 0), heading=180)
+
+data = radar.record(walker, duration=1.5)
+data.samples.shape           # frames, chirps, antennas (tx, rx), samples
+
+data.detections(frame=10)                # distance, speed, direction, SNR
+data.spectrogram(range_m=(8, 13)).db()   # speed over time
+data.range_doppler(frame=10).db()        # speed and distance at one moment</code></pre>
+      <p>You can try it with a person, a cyclist, a car and a drone in the <a href="../../demos/#radarscene">live demo</a>.</p>
+      <h2 id="bodies">Moving bodies</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Body</th><th>Function</th><th>What moves</th></tr></thead>
+        <tbody>
+          <tr><td>A person who walks or runs</td><td><code>movers.pedestrian(speed, height)</code></td><td>15 parts of the body. The angles of the joints come from motion capture and the sizes from a survey of body measures</td></tr>
+          <tr><td>A cyclist</td><td><code>movers.cyclist(speed)</code></td><td>The legs with the pedals, and both wheels with rims and spokes</td></tr>
+          <tr><td>A car</td><td><code>movers.car(speed)</code></td><td>Four wheels with rims and spokes under a rounded body</td></tr>
+          <tr><td>A drone</td><td><code>movers.multirotor(rpm=5500)</code></td><td>The propellers and the metal cases of the motors</td></tr>
+          <tr><td>Your own</td><td><code>movers.mover(shape, velocity=, spin=)</code>, or <code>movers.Mover(name, parts)</code></td><td>Boxes with round edges, ellipsoids, rods and any mesh. Each part has its own motion</td></tr>
+        </tbody></table></div>
+<pre><code># along any way through the scene: times and points
+t = np.linspace(0, 4, 41)
+way = np.stack([14 - 1.3 * t, 2 * np.sin(t / 2), 0 * t], axis=1)
+walker = movers.pedestrian(track=(t, way), height=1.80)
+
+# a metal sign that turns once per second
+sign = movers.mover(movers.RoundBox((0.02, 1.0, 1.0)),
+                    position=(10, 0, 1.5), spin=(0, 0, 2 * np.pi))
+
+# how strong is the echo? 60 looks from the front, 45 degrees and the side
+sigma = radarscene.radar_cross_section(
+    walker, fc=77e9, azimuth_deg=[0, 45, 90], looks=60)
+10 * np.log10(sigma.mean(axis=1))        # dBsm
+
+walker.lines(1.0)                        # lines to draw the body</code></pre>
+      <h2 id="radar">The radar</h2>
+      <p>A chirp radar sends short sweeps of its frequency and mixes each echo with the sweep. Propagon computes these samples directly. Every point of every part has its own exact distance at every chirp, and that alone gives the speeds, the change of distance during a recording and the near field of a large body. You choose the carrier, the bandwidth, the timing, the places of the antennas, their pattern and the noise.</p>
+<pre><code>radar = radarscene.Radar(
+    fc=77e9, bandwidth=1e9, n_samples=256, chirp_period=30e-6,
+    n_chirps=128, frame_period=0.05, beamwidth_deg=(80, 20),
+    gain_dbi=12, position=(0, 0, 0.7))
+radar.range_resolution, radar.max_speed  # m, m/s
+
+# the samples of a real radar, processed in the same way
+data = radar.record(walker, frames=4)
+same = radarscene.RadarData.from_samples(data.samples, radar)</code></pre>
+      <h2 id="street">In a street</h2>
+      <p>Give the radar a ray tracer, and walls and the ground send their own echoes of the body. A person beside a wall then shows up a second and a third time, farther away. This is what makes real radars see people who are not there. <code>clutter=True</code> adds the echoes of the street itself.</p>
+<pre><code>scene = pg.Scene(ground_material="concrete")
+scene.add_building([[2, 5], [30, 5], [30, 9], [2, 9]], 8.0,
+                   material="concrete")
+tracer = pg.RayTracer(scene, max_depth=1)
+
+car = movers.car(8, position=(25, -3, 0), heading=180)
+data = radar.record([walker, car], frames=2, tracer=tracer)</code></pre>
+      <h2 id="people">Against recordings of people</h2>
+      <p>Researchers of Konya Technical University recorded people who walk and jog towards a 60 GHz radar. We simulated the same radar and gave our person the same way through the room. The pictures show one walk, and for them we also matched the moment of the first step. Nothing else was fitted.</p>
+      <p><label>Show <select id="pe-w"><option value="0" selected>Speed over time</option><option value="1">Distance over time</option></select></label></p>
+      <h4 style="margin:18px 0 4px">Recorded</h4>
+      <div id="pe-a"></div>
+      <h4 style="margin:18px 0 4px">Simulated</h4>
+      <div id="pe-b"></div>
+      <p>The chart below is the mean of nine walks. It shows which part of the echo comes at which speed, as a multiple of the speed of the body.</p>
+      <div id="pe-c"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th></th><th>Nine walks: recorded</th><th>Simulated</th><th>Three jogs: recorded</th><th>Simulated</th></tr></thead>
+        <tbody>
+          <tr><td>Fastest foot, as a multiple of the speed of the body</td><td>2.32</td><td>2.31</td><td>2.07</td><td>1.71</td></tr>
+          <tr><td>Spread of the speeds, in the same unit</td><td>0.33</td><td>0.34</td><td>0.23</td><td>0.20</td></tr>
+          <tr><td>Steps per second</td><td>1.85</td><td>1.82</td><td>2.23</td><td>2.33</td></tr>
+          <tr><td>Depth of the echo</td><td>0.15 m</td><td>0.07 m</td><td>0.14 m</td><td>0.08 m</td></tr>
+        </tbody></table></div>
+      <p>The recorded echo is deeper than ours. A weak part of it arrives up to half a meter behind the body, and the model has nothing there.</p>
+      <h2 id="drones">Against drones at 77 GHz</h2>
+      <p>Saab published calibrated recordings of drones and people with a radar at 77 GHz. We built three of the drones from the size of their frames, propellers and motors. The chart shows the speeds beside the body, relative to its own echo.</p>
+      <p><label>Drone <select id="dr-n"><option>Matrice 200</option><option selected>Mavic 2 Pro</option><option>Phantom 3</option></select></label></p>
+      <div id="dr-c"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Mean radar cross section at 77 GHz</th><th>Recorded</th><th>Simulated</th></tr></thead>
+        <tbody>
+          <tr><td>Matrice 200</td><td>-1.5 dBsm</td><td>-9.4 dBsm</td></tr>
+          <tr><td>Mavic 2 Pro</td><td>-6.9 dBsm</td><td>-14.8 dBsm</td></tr>
+          <tr><td>Phantom 3</td><td>-14.5 dBsm</td><td>-13.5 dBsm</td></tr>
+          <tr><td>Person who walks</td><td>-1.1 dBsm</td><td>-4.6 dBsm</td></tr>
+          <tr><td>Person who runs</td><td>-2.3 dBsm</td><td>-4.2 dBsm</td></tr>
+        </tbody></table></div>
+      <p>Two of the drones reflect 8 dB more than our model. The model has no landing gear, camera or cables. If you know the cross section of your body, <code>body.scale_echo(8)</code> makes all of its echoes 8 dB stronger.</p>
+      <h2 id="how">How each part reflects</h2>
+      <ul>
+        <li><b>Smooth round parts</b> (the body of a car, arms, legs) reflect from the point where the path is shortest. Its strength follows from the curvature of the surface at that point.</li>
+        <li><b>Rods</b> (spokes, tubes, motors) use the exact solution for a round cylinder, metal or not.</li>
+        <li><b>Meshes</b> (propellers, plates, your own models) use physical optics, with the waves from edges if they are metal.</li>
+        <li><b>Rough surfaces</b> (clothes, skin, plastic parts with something inside) are covered with points that scatter with random phases.</li>
+        <li><b>Shadows:</b> parts hide what is behind them, with the soft edge of a shadow that a wave has.</li>
+      </ul>
+      <h2 id="checks">Other checks</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Check</th><th>Difference</th></tr></thead>
+        <tbody>
+          <tr><td>Echo of round bodies against a mesh of 81,920 triangles</td><td>4 % of the field (median), 14 % at most</td></tr>
+          <tr><td>Echo of thin metal rods against the exact solution</td><td>0.1 to 0.4 dB</td></tr>
+          <tr><td>Metal ball against the radar equation</td><td>0.001 dB, 3 cm, 0.01 m/s, 0.8 degrees</td></tr>
+          <tr><td>Metal ball above a floor, against the radar function of version 2.9</td><td>0.2 dB, 1 degree</td></tr>
+          <tr><td>Bicycle wheel at 6 m/s: the spokes move at 0.5 to 11.5 m/s</td><td>Echoes from 0.3 to 11.6 m/s</td></tr>
+          <tr><td>Rotor with two blades, 80 turns per second</td><td>160 flashes per second</td></tr>
+        </tbody></table></div>
+      <h2 id="limits">What is left out</h2>
+      <ul>
+        <li>Waves that bounce between two parts of a body, or run along a thin wire and back.</li>
+        <li>A moving body does not yet block the paths of the scene behind it.</li>
+        <li>The strength of a real echo depends on clothes, bags and the inside of a drone. Expect a few dB of difference for people and up to 8 dB for drones.</li>
+      </ul>
+      <p style="font-size:14px;color:var(--mute)">Recordings of people: H. Sevinç and L. Seyfi, Konya Technical University, <a href="https://doi.org/10.5281/zenodo.25006900">doi:10.5281/zenodo.25006900</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Recordings of drones: A. Karlsson, M. Jansson and M. Hämäläinen, Saab, <a href="https://doi.org/10.5281/zenodo.5896641">doi:10.5281/zenodo.5896641</a>, CC BY 4.0. We computed the spectra and means shown here from their samples. The gait of the person uses data from mocap.cs.cmu.edu, a database created with funding from NSF EIA-0196217. Body sizes: ANSUR II. Everything on this page can be repeated with <code>tools/check_radarscene.py</code>.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+(async () => {
+  const d = await (await fetch('../../data/fullwave-radar.json')).json(), $ = id => document.getElementById(id), dB = a => a.map(v => v > 0 ? 10 * Math.log10(v) : NaN);
+  const e = d.example, people = () => { const w = Number($('pe-w').value), y = w ? e.range : e.speed;
+    for (const [host, z] of [['pe-a', e.recorded[w]], ['pe-b', e.simulated[w]]]) PGCharts.heatmap($(host), { z, x: e.time, y, hi: 0, lo: -35, height: 260, unit: 'dB', xLabel: 'Time (s)', yLabel: w ? 'Distance (m)' : 'Speed towards the radar (m/s)' }); };
+  PGCharts.lineChart($('pe-c'), { title: 'Share of the echo over speed', xLabel: 'Speed as a multiple of the speed of the body', yLabel: 'Share of the echo (dB)', unit: 'dB', yRange: [-45, 0], directLabels: false, series: [
+    { name: 'Recorded', x: d.walks.relative_speed, y: dB(d.walks.recorded), dash: true, color: '#fbb315' }, { name: 'Simulated', x: d.walks.relative_speed, y: dB(d.walks.simulated), color: '#338ced' }] });
+  const drone = () => { const s = d.drones[$('dr-n').value]; PGCharts.lineChart($('dr-c'), { title: 'Echo beside the body', xLabel: 'Speed relative to the body (m/s)', yLabel: 'Echo relative to the body (dB)', unit: 'dB', yRange: [-50, 0], directLabels: false, series: [
+    { name: 'Recorded', x: d.drones.speed, y: s[0], dash: true, color: '#fbb315' }, { name: 'Simulated', x: d.drones.speed, y: s[1], color: '#338ced' }] }); };
+  $('pe-w').onchange = people; $('dr-n').onchange = drone; people(); drone();
+})();
+</script>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/full-wave-radar.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-platforms/"><span>Previous</span>Cars, aircraft and masts</a><a class="next" href="../images-and-fast-maps/"><span>Next</span>Images and fast maps</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#bodies">Moving bodies</a><a href="#radar">The radar</a><a href="#street">In a street</a><a href="#people">Against recordings of people</a><a href="#drones">Against drones at 77 GHz</a><a href="#how">How each part reflects</a><a href="#checks">Other checks</a><a href="#limits">What is left out</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

@@ -2478,7 +2478,7 @@ def radar_targets(target="car", fc_ghz=77.0, speed_kmh=50.0, max_depth=1):
     t0 = time.perf_counter()
     az = np.arange(0.0, 360.1, 2.0)
     if obj is not None:
-        S = radar.monostatic_pattern(obj.world_triangles() - np.array(pos), fc, az, 0.0)
+        S = radar.monostatic_pattern(obj, fc, az, 0.0)
         vv, hh = radar.rcs_dbsm(S, "VV"), radar.rcs_dbsm(S, "HH")
     else:
         # TR 38.901 vehicle, 5 scattering points: monostatic sum of the five sets
@@ -2770,6 +2770,76 @@ def mast_shadow(radius_cm=30.0, material="itu-metal", fc_ghz=5.9, pol="V"):
     return dict(version=pg.__version__, ms=ms, ms_rt=ms2, x=_f(100 * x, 1), y=_f(100 * y, 1), z=[ok(r) for r in z.reshape(X.shape)],
                 s=_f(100 * s, 1), round=ok(round_), square=ok(square), deepest=round(float(np.nanmin(round_)), 1), n_creep=n_creep,
                 wide=round(2 * a / pg.wavelength(fc), 1), outline=[_f(100 * a * np.cos(t), 2), _f(100 * a * np.sin(t), 2)])
+
+
+def moving_body(target="walk", speed=1.4, way="towards", street=False):
+    """7.4: a 77 GHz radar looks at a moving person, cyclist, car or drone: speed and distance over time, range and
+    speed at every moment, and lines that draw the body with the speed of every part."""
+    import time
+    from propagon import movers, radarscene
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc, drone, person = 77e9, target == "drone", target in ("walk", "run")
+    lam = pg.wavelength(fc)
+    speed = float(np.clip(float(speed), 0.0, 3.0 if target == "walk" else 6.0 if person else 20.0))
+    kw = dict(heading={"towards": 180.0, "away": 0.0, "across": 90.0}[way])
+    e1 = np.array([np.cos(np.radians(kw["heading"])), np.sin(np.radians(kw["heading"])), 0.0])
+    # the radar: its largest speed fits the body; the body passes the middle of the picture halfway through
+    top = 72.0 if drone else max((3.6 if person else 2.3) * speed, 3.0)
+    chirp = lam / (4 * top)
+    n, frames = (128, 24) if drone else (64, 24 if street and not person else 40)
+    gap = n * chirp if drone else max(min(0.05, 6.0 / max(frames * speed, 1e-9)), n * chirp)
+    span = frames * gap
+    middle = np.array([5.0, 0.0, 2.5]) if drone else np.array([10.0, 0.0, 0.0])
+    kw["position"] = middle - speed * span / 2 * e1
+    if person:
+        body = movers.pedestrian(speed, 1.75, style=target, **kw)
+    elif target == "cyclist":
+        body = movers.cyclist(speed, 1.75, spokes=20, **kw)
+    elif target == "car":
+        body = movers.car(speed, **kw)
+    else:
+        body = movers.multirotor(rpm=(5300, 5500, 5600, 5800), velocity=speed * e1, **kw)
+    tracer = None
+    if street:                                                        # concrete ground and a wall beside the way
+        sc = pg.Scene(ground_material="concrete")
+        sc.add_building([[0, 6.0], [24, 6.0], [24, 9], [0, 9]], 8.0, material="concrete")
+        tracer = pg.RayTracer(sc, max_depth=1)
+    rad = radarscene.Radar(fc=fc, bandwidth=600e6, n_samples=96, chirp_period=chirp, n_chirps=n, frame_period=None if drone else gap,
+                           position=(0, 0, 0.8), power_dbm=12.0, noise_figure_db=12.0, gain_dbi=28.0 if drone else 16.0)
+    data = rad.record(body, frames=frames, tracer=tracer, spacing=0.12, update=0.1, range_db=30.0)
+    ms = 1e3 * (time.perf_counter() - t0)
+    s = data.spectrogram(oversample=2, **(dict(window=64, hop=32) if drone else {}))
+    P, tr, r = data.range_time()
+    lo, hi = (2.0, 8.0) if drone else (4.0, 20.0 if street else 16.0)
+    near = (r >= lo) & (r <= hi)
+    whole = lambda z: np.round(z).astype(int).tolist()                # noqa: E731
+    noise = rad.noise_power
+    maps, moments = [], []
+    for f in range(0, frames, 2):
+        q = data.range_doppler(f)
+        maps.append(whole(q.db(0.0)[:, near]))
+        moments.append(float(q.time))
+    # the body: from the side, from the radar when it moves across, a drone from above
+    tm = np.array(moments)
+    look, ax = ((0, 0, -1.0), (0, 1)) if drone else ((1.0, 0, 0), (1, 2)) if way == "across" else ((0, 1.0, 0), (0, 2))
+    shapes = [[] for _ in tm]
+    ref = body.frame(tm)[1]
+    for name, x, v, closed in body.lines(tm, look, 20):
+        d = x - rad.position
+        towards = -np.sum(v * d, -1) / np.linalg.norm(d, axis=-1)
+        thin = any(w in name for w in ("spokes", "rim", "blade"))
+        u = np.take_along_axis(towards, np.abs(towards).argmax(1)[:, None], 1)[:, 0] if thin else towards.mean(1)
+        for k in range(len(tm)):
+            shapes[k].append([name, int(closed), np.round(x[k, :, ax[0]] - ref[k, ax[0]], 3).tolist(),
+                              np.round(x[k, :, ax[1]] - (ref[k, 1] if drone else 0), 3).tolist(), round(float(u[k]), 2)])
+    R = np.linalg.norm(body.centre(tm) - rad.position, axis=1)
+    low, high = s.edges(0.001 if drone else 0.01).T                   # leaves 1 % of the echo outside, as in the comparison with recordings
+    fast = max(np.percentile(high, 90), -np.percentile(low, 10))
+    return dict(ms=ms, speed=speed, time=s.time.round(4).tolist(), speeds=s.speed.round(3).tolist(), spectrum=whole(s.db(0.0).T), range=r[near].round(3).tolist(),
+                range_time=tr.round(4).tolist(), ranges=whole(10 * np.log10(np.maximum(P[:, near] / np.median(P), 1.0)).T), map_speed=q.speed.round(3).tolist(),
+                maps=maps, moments=np.round(moments, 4).tolist(), shapes=shapes, distance=R.round(2).tolist(), fast=float(fast), top=float(top),
+                snr=float(s.db(0.0).max()), parts=len(body.parts), version=pg.__version__, view=["above", "radar", "side"][0 if drone else 1 if way == "across" else 2])
 
 
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
