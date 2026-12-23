@@ -1079,7 +1079,7 @@ runner('hm-run', async () => {
     [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
   hmSlice($('hm-c1'), r, mast);
   lineChart($('hm-c2'), { xLabel: 'Distance (m)', yLabel: 'Level against free space (dB)', unit: 'dB', yRange: [Math.max(-120, Math.min(...r.level) - 5), 12], directLabels: false, series: [{ name: 'The wave', x: r.r, y: r.level, color: '#338ced' }, { name: 'ITU-R P.526', x: r.r, y: r.formula, dash: true, color: '#fbb315' }] });
-  const share = v => { const p = v.map((q, i) => 30 + q - 20 * Math.log10(4 * Math.PI * r.r[i] / 299.792458 * 1000 * Number($('hm-f').value))).sort((a, b) => b - a); return { x: p.map(q => q < -170 || q > -40 ? NaN : q), y: p.map((_, i) => 100 * (i + 1) / p.length) }; };
+  const share = v => { const p = v.map((q, i) => 30 + q - 20 * Math.log10(4 * Math.PI * r.r[i] / 299.792458 * 1000 * Number($('hm-f').value))).sort((a, b) => b - a); const on = p.map((q, i) => [q, 100 * (i + 1) / p.length]).filter(([q]) => q >= -170 && q <= -40); return { x: on.map(q => q[0]), y: on.map(q => q[1]) }; };
   lineChart($('hm-c3'), { xLabel: 'Received power from 1 W (dBm)', yLabel: 'Share of the way with at least this power (%)', unit: '%', xRange: [-170, -40], yRange: [0, 102], directLabels: false, series: [{ name: 'The wave', ...share(r.level), color: '#338ced' }, { name: 'ITU-R P.526', ...share(r.formula), dash: true, color: '#fbb315' }] });
 });
 
