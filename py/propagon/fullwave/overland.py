@@ -136,12 +136,13 @@ def _cores():
 @contextmanager
 def _team(worth: bool):
     """A function that gives ``f(0, n)`` in pieces ``[f(0, a), f(a, b), ...]``, one for each core of the computer when that is ``worth`` it."""
-    if not worth or _cores() < 2:
+    cores = _cores() if worth else 1
+    if cores < 2:
         yield lambda f, n: [f(0, n)]
         return
-    with ThreadPoolExecutor(_cores()) as pool:
+    with ThreadPoolExecutor(cores) as pool:
         def share(f, n):
-            cuts = np.linspace(0, n, pool._max_workers + 1).astype(int)
+            cuts = np.linspace(0, n, cores + 1).astype(int)
             return list(pool.map(f, cuts[:-1], cuts[1:]))
         yield share
 
