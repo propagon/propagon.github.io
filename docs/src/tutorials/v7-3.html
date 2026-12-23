@@ -1,0 +1,116 @@
+<p class="lead-s">Antennas on cars and aircraft, edges, and waves around round masts (7.3).</p>
+<ol><li>an antenna on the roof of a car, solved exactly at 433 MHz</li><li>the same car by physical optics with edge waves, also at 5.9 GHz where the exact way is too big</li><li>the installed antenna in a street</li><li>a radio antenna under an aircraft</li><li>the echo of a metal plate, with and without its edges</li><li>the shadow of a round mast</li></ol>
+<p>Run: python examples/82_cars_aircraft_and_masts.py (about a minute)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 59 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.3 added</h2>
+<p>Antennas on cars, aircraft and towers, edges and round masts.</p>
+<ul><li>A fast solver for large metal bodies in <code>Model.solve</code> (<code>method="fast"</code>, chosen by itself above 6,000 unknowns): only the close couplings are stored, the rest goes through a regular grid and the FFT (adaptive integral method, combined field equation on closed bodies, GMRES). A whole car with its roof antenna at 868 MHz, 97,000 unknowns, takes three minutes on two processor cores. <code>Model.factor</code> prepares a system for many excitations.</li><li><code>Installed</code>: an antenna on a platform of any size by physical optics with waves from the edges, as an antenna for every simulator (<code>pattern_array()</code>). Ready-made platforms <code>car_body</code> and <code>aircraft</code>; <code>mount</code> gives a mesh the edge on which an antenna can stand in the exact solution.</li><li><code>radar.rcs(..., edges=True)</code> adds the diffraction at the edges of a target (physical theory of diffraction with the first-order fringe currents; <code>propagon.fullwave.edges</code>).</li><li><code>Scene.add_pillar</code>: round or elliptic masts, columns and trunks of any material. The ray tracer bends blocked paths around them as creeping waves (kind 9) and adds their reflection, also after a bounce on the ground; pillars move and give Doppler shifts.</li><li>Fixed: <code>radar.rcs</code> returned a scattered field with the opposite sign (a large plate reflected with +1 instead of -1). The cross section was right; the phase of an echo changes by 180 degrees.</li><li>Checks (<code>tools/check_platforms.py</code>, results in <code>docs/fullwave-platforms-benchmark.json</code>): the fast solver is 0.2 to 0.9 dB from the reference solution of the model aircraft of the Austin RCS Benchmark Suite and 0.4 to 1.7 dB from its measurements, which are 1.2 to 1.8 dB from each other. For measured metal plates the edges bring physical optics from 6.9 to 9.7 dB down to 0.5 to 1.8 dB in vertical and from 5.3 to 8.2 dB to 3.0 to 4.8 dB in horizontal polarization. An antenna on a metal roof is 0.2 to 0.6 dB from the exact solution, on a car 0.6 dB, on a round hull of one to two wavelengths radius 1.4 to 1.6 dB. Waves around metal cylinders are 0.05 to 0.4 dB from the exact series in the shadow.</li><li>Example <code>examples/82_cars_aircraft_and_masts.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import fullwave as fw
+
+
+def level(field):
+    """Gain in dBi from field vectors ``(directions, 3)``."""
+    return 10 * np.log10(np.sum(np.abs(field) ** 2, 1) + 1e-6)</code></pre>
+<h2 id="step-2">2. An antenna on the roof of a car, solved exactly</h2>
+<pre><code class="language-python">fc = 433e6
+lam = pg.wavelength(fc)
+rod = dict(height=0.24 * lam, width=0.02 * lam, segments=6)            # quarter-wave antenna
+roof = (-0.45, 0, 1.45)                                               # middle of the roof
+car, foot = fw.mount(fw.car_body(lam / 7), roof, rod["width"])        # a mesh with an edge for the antenna's foot
+antenna, port = fw.monopole(base=foot.base, axis=foot.normal, across=foot.across, **rod)
+exact = fw.Model([car, antenna], port).solve(fc)                       # large metal bodies go to the fast solver
+print(f"car at 433 MHz: {exact.model.n_unknowns} unknowns, input impedance {exact.impedance():.0f} ohm")</code></pre>
+<pre class="out">car at 433 MHz: 26175 unknowns, input impedance 40+9j ohm</pre>
+<h2 id="step-3">3. The same by physical optics with edge waves</h2>
+<pre><code class="language-python">alone = fw.Model(*fw.monopole(**rod), ground=True).solve(fc)           # the antenna over a flat plane, once
+body = fw.car_body(9.0)                                               # only the shape: no fine mesh is needed
+fast = fw.Installed(alone, body, position=roof, gain="gain")
+t = np.radians(np.arange(-90, 91, 15))
+cut = np.c_[np.sin(t), 0 * t, np.cos(t)]                               # from the rear over the top to the front
+gain = exact.pattern_array("gain", res_deg=2).gain_local(np.abs(t), np.where(t &lt; 0, np.pi, 0))[:, 0]
+print("angle from the vertical" + "".join(f"{x:6.0f}" for x in np.degrees(t)))
+print("exact (dBi)            " + "".join(f"{x:6.1f}" for x in 10 * np.log10(gain)))
+print("optics and edges (dBi) " + "".join(f"{x:6.1f}" for x in level(fast.field(cut)[..., 0])))
+fc = 5.9e9                                                            # vehicle radio: 5 million unknowns the exact way
+rod = dict(height=0.24 * pg.wavelength(fc), width=0.02 * pg.wavelength(fc), segments=6)
+alone = fw.Model(*fw.monopole(**rod), ground=True).solve(fc)
+v2x = fw.Installed(alone, body, position=roof, gain="gain")
+print("at 5.9 GHz (dBi)       " + "".join(f"{x:6.1f}" for x in level(v2x.field(cut)[..., 0])))</code></pre>
+<pre class="out">angle from the vertical   -90   -75   -60   -45   -30   -15     0    15    30    45    60    75    90
+exact (dBi)              -0.5   0.2   4.7   1.8   1.4 -16.4 -23.9 -14.2  -0.1   1.8   5.5   0.2   1.0
+optics and edges (dBi)   -0.2   2.1   3.5   3.1  -1.2 -11.3 -31.2 -11.3  -1.6   3.0   3.6   2.3   0.3
+at 5.9 GHz (dBi)         -0.7   5.9   2.7   0.7  -3.0  -8.6 -45.7  -8.9  -2.9   0.7   2.8   5.8  -0.6</pre>
+<h2 id="step-4">4. The installed antenna in a street</h2>
+<pre><code class="language-python">pattern = v2x.pattern_array(res_deg=1)                                 # an antenna like any other of Propagon
+street = pg.Scene()                                                   # add buildings as usual
+rt = pg.RayTracer(street, max_depth=1)
+x = np.array([10.0, 20, 40, 80])
+rx = np.c_[x, np.full(4, 3.0), np.full(4, 0.6)]                        # sensors near the ground beside the road ahead
+paths = rt.trace((roof[0], 0, roof[2]), rx, fc)
+print("\nsensors 0.6 m above the ground ahead of the car:" + "".join(f"{q:7.0f} m" for q in x))
+for name, a in (("antenna alone", fw.Installed(alone, fw.box((1e-3,) * 3, 1), (0, 0, -9), gain="gain").pattern_array(res_deg=1)),
+                ("on the car", pattern)):
+    p = [10 * np.log10(np.sum(np.abs(c.coeff[..., 0]) ** 2)) for c in paths.to_channel(tx_array=a)]
+    print(f"  {name:14s} received power" + " " * 16 + "".join(f"{q:7.1f} dB" for q in p))</code></pre>
+<pre class="out">sensors 0.6 m above the ground ahead of the car:     10 m     20 m     40 m     80 m
+  antenna alone  received power                  -69.5 dB  -75.1 dB  -80.9 dB  -86.8 dB
+  on the car     received power                  -72.2 dB  -76.3 dB  -81.4 dB  -86.9 dB</pre>
+<h2 id="step-5">5. A radio antenna under an aircraft</h2>
+<pre><code class="language-python">fc = 121.5e6                                                          # aeronautical voice radio
+lam = pg.wavelength(fc)
+bodies = fw.aircraft(12.0, lam / 12)                                   # fuselage, wings and tail as metal
+rod = dict(height=0.24 * lam, width=0.02 * lam, segments=6)
+hull, foot = fw.mount(bodies[0], (1.0, 0, -5), rod["width"])
+if foot.normal[2] &gt; 0:
+    raise SystemExit("the antenna should point down")
+antenna, port = fw.monopole(base=foot.base, axis=foot.normal, across=foot.across, **rod)
+s = fw.Model([hull] + bodies[1:] + [antenna], port).solve(fc)
+g = 10 * np.log10(s.pattern_array("gain", res_deg=5).gain_local(np.radians(100), np.radians([0, 90, 180]))[:, 0])
+print(f"\naircraft of 12 m at 121.5 MHz: {s.model.n_unknowns} unknowns, {s.impedance():.0f} ohm; "
+      f"10 degrees below the horizon {g[0]:.1f} dBi ahead, {g[1]:.1f} to the side, {g[2]:.1f} behind")</code></pre>
+<pre class="out">aircraft of 12 m at 121.5 MHz: 6631 unknowns, 42+3j ohm; 10 degrees below the horizon 5.0 dBi ahead, 3.2 to the side, 5.2 behind</pre>
+<h2 id="step-6">6. The echo of a metal plate</h2>
+<pre><code class="language-python">fc = 5.12e9
+plate = fw.box((0.0016, 0.267, 0.152), 9.0)
+a = np.radians([0, 20, 40, 60, 80])
+ki = -np.c_[np.cos(a), np.sin(a), 0 * a]
+print("\nmetal plate of 27 x 15 cm turned by       " + "".join(f"{x:7.0f}" for x in np.degrees(a)))
+for name, e in (("physical optics", False), ("with edge waves", True)):
+    S = pg.radar.rcs((plate.vertices, plate.faces), fc, ki, two_sided=False, edges=e)
+    print(f"  {name}, vertical polarization  " + "".join(f"{x:7.1f}" for x in 20 * np.log10(np.abs(S[:, 0, 0]))) + " dBsm")</code></pre>
+<pre class="out">metal plate of 27 x 15 cm turned by             0     20     40     60     80
+  physical optics, vertical polarization      7.8  -20.8  -29.1  -43.9  -37.3 dBsm
+  with edge waves, vertical polarization      7.9  -17.7  -19.2  -19.9  -20.1 dBsm</pre>
+<h2 id="step-7">7. The shadow of a round mast</h2>
+<pre><code class="language-python">fc = 3.5e9
+scene = pg.Scene(ground_material="concrete")
+rt = pg.RayTracer(scene, max_depth=1)
+tx, y = np.array([-20.0, 0, 6.0]), np.array([0, 0.2, 0.4, 0.6, 1.0, 2.0])
+rx = np.c_[np.full(6, 5.0), y, np.full(6, 1.5)]
+clear = rt.trace(tx, rx, fc).gain_db()
+scene.add_pillar("mast", (0, 0), radius=0.3, height=12)                # round, metal; other materials work too
+paths = rt.trace(tx, rx, fc)
+print("\n5 m behind a mast of 60 cm, to the side by" + "".join(f"{v:7.1f} m" for v in y))
+print("  change of the received power            " + "".join(f"{v:6.1f} dB" for v in paths.gain_db() - clear))
+print("  waves creeping around the mast          " + "".join(f"{n:7d}  " for n in (paths.valid &amp; (paths.kind == 9)).sum(1)))</code></pre>
+<pre class="out">5 m behind a mast of 60 cm, to the side by    0.0 m    0.2 m    0.4 m    0.6 m    1.0 m    2.0 m
+  change of the received power             -11.2 dB  -9.8 dB   1.1 dB   0.6 dB   0.3 dB   0.1 dB
+  waves creeping around the mast                4        4        2        2        2        2  </pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave-platforms/">Cars, aircraft and masts</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#platforms">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/82_cars_aircraft_and_masts.py"><code>examples/82_cars_aircraft_and_masts.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-3.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.geometry/#wavelength"><code>pg.wavelength</code></a> <a href="{{docs}}api/propagon.fullwave/"><code>fw</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.radar/#rcs"><code>pg.radar.rcs</code></a> <a href="{{docs}}api/propagon.radar/"><code>pg.radar</code></a></p>

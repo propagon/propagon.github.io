@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">The Moon and Mars</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v7.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -76,7 +76,7 @@
 <a href="../orbits/">Orbits, meshes, analysis</a>
 <a href="../isac/">Sensing (ISAC)</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Site-specific channels</span><i>25</i></summary>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>17</i></summary>
 <a href="../site-maps/">3D site maps</a>
 <a href="../ray-tracing/">Ray tracer</a>
 <a href="../gpu-ray-tracing/">Ray-tracing engine</a>
@@ -88,6 +88,14 @@
 <a href="../ray-tracer-files/">Other ray tracers</a>
 <a href="../link-tools/">Link simulators</a>
 <a href="../radar/">Radar targets</a>
+<a href="../images-and-fast-maps/">Images and fast maps</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Full-wave accuracy</span><i>8</i></summary>
 <a href="../full-wave/">Full-wave solver</a>
 <a href="../full-wave-walls/">Walls with an inside</a>
 <a href="../full-wave-platforms/">Cars, aircraft and masts</a>
@@ -96,12 +104,6 @@
 <a href="../full-wave-band/">Whole bands</a>
 <a href="../full-wave-people/">People and worn antennas</a>
 <a href="../full-wave-planets/" aria-current="page">The Moon and Mars</a>
-<a href="../images-and-fast-maps/">Images and fast maps</a>
-<a href="../terrain/">Materials and terrain</a>
-<a href="../coverage/">Coverage and site planning</a>
-<a href="../hybrid/">Hybrid channels</a>
-<a href="../measurement-calibration/">Measurement calibration</a>
-<a href="../statistical-model/">Statistical model</a>
 </details>
 <details class="dgroup dfold"><summary><span>Live digital twin</span><i>3</i></summary>
 <a href="../live-twin/">The live twin</a>
@@ -128,7 +130,7 @@
 </details>
 </aside>
 <article class="doc">
-<p class="crumb"><a href="../">Docs</a><span>/</span>Site-specific channels</p>
+<p class="crumb"><a href="../">Docs</a><span>/</span>Full-wave accuracy</p>
 <h1>Radio on the Moon and Mars</h1> <span class="added">Added in v8.0</span>
 <p>Landers, rovers and people on the Moon will need networks of their own. There is no air that bends or weakens a wave, the horizon of a 10 m mast is only 6 km away, and hills and craters stand in the way. Version 8.0 reads real height maps of the Moon and Mars and solves the whole wave of an antenna over them. It adds the soil, the thin air and the dust, the noise that an antenna picks up, and relay satellites that rise and set behind the hills. The same solver works for hills on Earth.</p>
 <pre><code>import propagon as pg
@@ -262,6 +264,7 @@ rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
       <p>One line of 4 km takes 0.1 to 0.2 seconds between 450 MHz and 2.4 GHz with <code>pip install propagon[fast]</code>, and 0.6 to 3 seconds without. A line of 100 km at 2.4 GHz takes about 2 seconds. A map of 100 x 100 places on 8 x 8 km takes 12 seconds on a computer with four cores. Ground far behind acts through a few sources instead of all its pieces, which is where the speed comes from. The first use of a place downloads its heights in 5 to 30 seconds. After that they come from your disk.</p>
       <h2 id="limits">What is left out</h2>
       <ul>
+        <li>Over farm land on Earth the loss comes out too low, by 9.5 dB on average in the one drive that we compared. Height maps show no trees, hedges and houses, which probably explains most of it. With a few measurements of your own you can take out the average difference. The spread that is left was 5.5 dB.</li>
         <li>A wave stays in the vertical slice between the two antennas. Waves that go around the side of a hill, or that a slope beside the link reflects, are not computed.</li>
         <li>Waves that come back from hills behind the receiver are not computed. For slopes above 50 degrees the errors grow to 2 dB.</li>
         <li>Where a place loses more than about 70 dB beyond free space, the loss is uncertain by several dB. A finer <code>detail=0.075</code> goes 10 dB deeper.</li>
@@ -307,7 +310,7 @@ rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
 </script>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/full-wave-planets.html">Edit this page on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-people/"><span>Previous</span>People and worn antennas</a><a class="next" href="../images-and-fast-maps/"><span>Next</span>Images and fast maps</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-people/"><span>Previous</span>People and worn antennas</a><a class="next" href="../live-twin/"><span>Next</span>The live twin</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#how">How it works</a><a href="#map">Coverage maps</a><a href="#hills">Real hills against the usual formula</a><a href="#resolution">How fine must the map be?</a><a href="#line">One line of heights</a><a href="#relays">Relay satellites</a><a href="#ground">Antennas on the ground: Apollo 17</a><a href="#noise">Temperature and noise</a><a href="#air">Air and dust of Mars</a><a href="#exact">How exact is it?</a><a href="#earth">Hills on Earth</a><a href="#speed">Speed</a><a href="#limits">What is left out</a></nav>
 </div>

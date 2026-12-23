@@ -1,0 +1,93 @@
+<p class="lead-s">A car radar looks at people, bicycles, cars and drones (7.4).</p>
+<p>Every swinging leg, spoke and rotor blade has its own speed. The radar sees them all: the micro-Doppler that tells a person from a car.</p>
+<p>Runs in about half a minute. python examples/83_radar_sees_people_and_wheels.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 12 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.4 added</h2>
+<p>Radar scenes with moving people, wheels and rotors.</p>
+<ul><li><code>propagon.movers</code>: bodies made of rigid parts that move. <code>pedestrian</code> walks and runs with joint angles averaged over 34 recordings of the Carnegie Mellon motion capture database and the body sizes of the survey ANSUR II; <code>cyclist</code>, <code>car</code> with rolling wheels, <code>multirotor</code>; <code>Part</code> and <code>Mover</code> for your own, <code>Mover.lines</code> to draw them. Shapes answer with their exact highlight (round bodies, rods of any thickness, meshes) and with scattering from rough surfaces; skin has published properties.</li><li><code>propagon.radarscene</code>: <code>Radar</code> sends chirps and records raw samples of every chirp and antenna pair. Every part has its own distance at every chirp, parts hide each other, and echoes also come over the ground and walls of a ray-traced scene. Moving and bistatic radars, several transmitters in turn, beams, noise and the scene's own echoes. <code>RadarData</code> gives range-Doppler maps, speed over time (micro-Doppler), range over time, angle, and detections, for recordings of real radars too (<code>from_samples</code>). <code>radar_cross_section</code> gives the cross section of a moving body.</li><li>Fixed: <code>radar.rcs</code> and <code>radar_echoes</code> let the far side of a closed body or an extruded object reflect as if the wave passed through it (up to 12 dB for a round body, 3 dB for a car seen from the front). Closed bodies now reflect from their outside only. <code>rcs</code> also takes a scene object, which is solid and has a floor.</li><li>Checks (<code>tools/check_radarscene.py</code>, results in <code>docs/fullwave-radar-benchmark.json</code>): a metal ball follows the radar equation within 0.001 dB, its distance is found within 4 cm and its speed within 0.01 m/s; the four echoes over a floor agree with <code>radar_echoes</code> within 0.2 dB and 1 degree. In nine walks recorded at 60 GHz (Konya Technical University) the fastest foot moves 2.32 times as fast as the body, simulated 2.31 times; the spread of the speeds is 0.33 and 0.34 of the speed of the body, the steps 1.85 and 1.82 per second. The recorded echo is deeper (0.15 and 0.07 m). For drones and people recorded at 77 GHz (Saab) the speeds of motors and propellers agree; the echo of a person is 3 dB weaker than recorded, of three drones 1 dB stronger to 8 dB weaker.</li><li>Example <code>examples/83_radar_sees_people_and_wheels.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import movers, radarscene</code></pre>
+<h2 id="step-2">2. A person walks towards the radar</h2>
+<pre><code class="language-python">radar = radarscene.Radar.automotive(position=(0, 0, 0.7), beamwidth_deg=(80, 20))
+print(f"radar: {radar.range_resolution:.2f} m and {radar.speed_resolution:.2f} m/s resolution, up to {radar.max_range:.0f} m "
+      f"and {radar.max_speed:.1f} m/s")
+walker = movers.pedestrian(speed=1.4, position=(12, 1, 0), heading=180)
+data = radar.record(walker, duration=1.5)                       # samples of every chirp: (frames, chirps, tx, rx, samples)
+print("samples:", data.samples.shape)
+for d in data.detections(frame=10)[:3]:
+    print(f"  echo at {d['range_m']:.2f} m, {d['speed']:+.2f} m/s, {d['azimuth_deg']:+.1f} degrees, SNR {d['snr_db']:.0f} dB")
+s = data.spectrogram(range_m=(8, 13))
+low, high = s.edges(0.01).T
+print(f"the body moves at {np.median(s.mean_speed()):.1f} m/s, the fastest foot at {np.percentile(high, 90):.1f} m/s, "
+      f"{2 * walker.info['strides_per_second']:.1f} steps per second")</code></pre>
+<pre class="out">radar: 0.30 m and 0.15 m/s resolution, up to 38 m and 9.7 m/s
+samples: (30, 128, 3, 4, 128)
+  echo at 11.22 m, +1.34 m/s, +5.0 degrees, SNR 30 dB
+  echo at 11.20 m, +2.88 m/s, +4.5 degrees, SNR 25 dB
+  echo at 11.20 m, +2.63 m/s, +4.0 degrees, SNR 24 dB
+the body moves at 1.4 m/s, the fastest foot at 4.1 m/s, 1.9 steps per second</pre>
+<h2 id="step-3">3. Who is it? The spread of speeds tells</h2>
+<pre><code class="language-python">fast = radarscene.Radar.automotive(chirp_period=20e-6, position=(0, 0, 0.7))
+for name, body in (("person", movers.pedestrian(1.4, position=(12, 1, 0), heading=180)),
+                   ("cyclist", movers.cyclist(4.0, position=(12, 1, 0), heading=180)),
+                   ("car", movers.car(4.0, position=(12, 4, 0), heading=150))):
+    v = body.info["speed"]
+    s = fast.record(body, duration=0.4).spectrogram(range_m=(9, 17), oversample=2)
+    seen = s.speed[(s.signal() &gt; 0).any(0)]                     # speeds that stand out of the noise at some moment
+    print(f"{name:8s} at {v:.1f} m/s: echoes from {seen[0]:+.1f} to {seen[-1]:+.1f} m/s")</code></pre>
+<pre class="out">person   at 1.4 m/s: echoes from -0.4 to +4.8 m/s
+cyclist  at 4.0 m/s: echoes from +3.0 to +5.1 m/s
+car      at 4.0 m/s: echoes from +0.6 to +4.9 m/s</pre>
+<h2 id="step-4">4. The street answers too</h2>
+<pre><code class="language-python">scene = pg.Scene(ground_material="concrete")
+scene.add_building([[2, 5], [30, 5], [30, 9], [2, 9]], 8.0, material="concrete")
+tracer = pg.RayTracer(scene, max_depth=1)
+street = radar.record(walker, frames=1, tracer=tracer)
+r = street.range_doppler(0, remove_static=True)
+P = r.power[r.speed &gt; 0.8].sum(0)
+n = r.noise * np.sum(r.speed &gt; 0.8)
+print("with a wall beside the walker, moving echoes stand out at",
+      ", ".join(f"{x:.1f} m" for x, p in zip(r.range_m, P) if p &gt; 4 * n and 5 &lt; x &lt; 20))</code></pre>
+<pre class="out">with a wall beside the walker, moving echoes stand out at 11.7 m, 12.0 m, 12.3 m, 13.2 m, 13.5 m</pre>
+<h2 id="step-5">5. A drone</h2>
+<p>Motors and propellers.</p>
+<pre><code class="language-python">drone = movers.multirotor(rotors=4, span=0.35, radius=0.11, rpm=(5400, 5500, 5600, 5700), position=(15, 0, 6))
+quick = radarscene.Radar(fc=24e9, bandwidth=250e6, n_samples=64, chirp_period=22e-6, n_chirps=4096, position=(0, 0, 1), power_dbm=20,
+                         gain_dbi=15)
+s = quick.record(drone, frames=1).spectrogram(range_m=(14, 18), oversample=2)
+P = s.signal()[0]
+motor = np.pi * 5700 / 60 * 0.024
+for name, use in (("body", np.abs(s.speed) &lt; 0.3), ("motor cases", (np.abs(s.speed) &gt;= 0.3) &amp; (np.abs(s.speed) &lt; motor)),
+                  ("propellers", np.abs(s.speed) &gt;= motor)):
+    print(f"drone, {name:11s}: {100 * P[use].sum() / P.sum():5.1f} % of the echo, up to {np.abs(s.speed[use &amp; (P &gt; 0)]).max():.0f} m/s")
+print(f"the blade tips move at {drone.info['tip_speed']:.0f} m/s, the motor cases turn at {motor:.0f} m/s")</code></pre>
+<pre class="out">drone, body       :  96.2 % of the echo, up to 0 m/s
+drone, motor cases:   3.5 % of the echo, up to 7 m/s
+drone, propellers :   0.3 % of the echo, up to 52 m/s
+the blade tips move at 66 m/s, the motor cases turn at 7 m/s</pre>
+<h2 id="step-6">6. How strong is the echo?</h2>
+<pre><code class="language-python">for name, body in (("person", walker), ("cyclist", movers.cyclist(4.0)), ("car", movers.car(10.0)), ("drone", drone)):
+    sigma = radarscene.radar_cross_section(body, fc=77e9, azimuth_deg=[0, 45, 90], looks=60).mean(1)
+    print(f"{name:8s} mean cross section at 77 GHz from the front, 45 degrees and the side: "
+          + ", ".join(f"{10 * np.log10(q):.0f}" for q in sigma) + " dBsm")</code></pre>
+<pre class="out">person   mean cross section at 77 GHz from the front, 45 degrees and the side: -3, -3, -5 dBsm
+cyclist  mean cross section at 77 GHz from the front, 45 degrees and the side: -1, -4, 7 dBsm
+car      mean cross section at 77 GHz from the front, 45 degrees and the side: 16, 4, 23 dBsm
+drone    mean cross section at 77 GHz from the front, 45 degrees and the side: -14, -12, -10 dBsm</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave-radar/">Radar and moving bodies</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#radarscene">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/83_radar_sees_people_and_wheels.py"><code>examples/83_radar_sees_people_and_wheels.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-4.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.radarscene/#Radar.automotive"><code>radarscene.Radar.automotive</code></a> <a href="{{docs}}api/propagon.radarscene/#Radar"><code>radarscene.Radar</code></a> <a href="{{docs}}api/propagon.radarscene/"><code>radarscene</code></a> <a href="{{docs}}api/propagon.movers/#pedestrian"><code>movers.pedestrian</code></a> <a href="{{docs}}api/propagon.movers/"><code>movers</code></a> <a href="{{docs}}api/propagon.movers/#cyclist"><code>movers.cyclist</code></a> <a href="{{docs}}api/propagon.movers/#car"><code>movers.car</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.movers/#multirotor"><code>movers.multirotor</code></a> <a href="{{docs}}api/propagon.radarscene/#radar_cross_section"><code>radarscene.radar_cross_section</code></a></p>

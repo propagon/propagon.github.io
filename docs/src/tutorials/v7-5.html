@@ -1,0 +1,96 @@
+<p class="lead-s">Trees, forests and rain that waves pass through (7.5).</p>
+<p>Leaves, branches and drops take power from the direct wave and send a part of it on in new directions. Behind a tree that part is often stronger than what is left of the direct wave.</p>
+<p>Runs in about 20 seconds. python examples/84_trees_rain_and_forests.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 18 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.5 added</h2>
+<p>Trees, forests, rain, snow, fog and air that waves pass through.</p>
+<ul><li><code>propagon.volumes</code>: <code>Scene.add_tree</code>, <code>add_forest</code>, <code>set_weather</code> and <code>add_volume</code> fill parts of a scene with leaves, branches or drops. Every traced path loses power on its way through them, for both polarizations, and the power that is not turned into heat comes back as scattered paths (kind 10) with their delays, directions and turned polarization: random walks that solve the vector radiative transfer equation, to all orders of scattering. <code>RayTracer(volume_rays=48, volume_walks=4000)</code> sets the number of paths per receiver and of walks.</li><li>Leaves that sway in the wind and drops that fall give fading (<code>trace_series</code>) and Doppler shifts.</li><li>Media: <code>oak</code> with the leaves and branches measured in ITU-R P.833-10, <code>conifer</code>, <code>vegetation</code> for twelve species with fitted parameters, <code>rain</code>, <code>snowfall</code>, <code>fog</code>, <code>air</code>, or <code>foliage</code> with particles of your own. <code>ret_loss</code> is the forest model of the recommendation.</li><li><code>propagon.particles</code>: how one particle scatters. Drops of any size, round or flat (T-matrix), leaves as thin sheets, branches and needles as cylinders of any thickness, with the average over sizes and directions. <code>propagon.dielectrics</code>: water, ice, snow, leaves and wood.</li><li>Trunks and masts (<code>Scene.add_pillar</code>) hide what is behind them from scattered waves, and scenes with hundreds of them trace five times faster. The 3D viewer draws trees, forests, rain cells and pillars.</li><li>Checks (<code>tools/check_volumes.py</code>, results in <code>docs/fullwave-volumes-benchmark.json</code>): round drops agree with the exact series, leaves with the method of moments within 0.6 dB up to 45 degrees from the front. Behind an even forest the random walks give the loss of the ITU model within 0.6 dB in 19 of 20 cases and within 2.1 dB in the deepest (34 dB). Rain agrees with ITU-R P.838-3 within 15 % at 38 GHz, fog with P.840-9 within 1 % up to 100 GHz.</li><li>A year of a 38 GHz link over 1.85 km (Zenodo 4923125): in 34 rain events the loss computed from the counted drops follows the measured one with a median correlation of 0.90 and a slope of 0.94. Wet antennas add 1.8 dB, or 1.0 dB with rain shields.</li><li>A forest of single conifers at 28 GHz loses 10, 24, 24, 42 and 48 dB after 4, 9, 16, 26 and 37 m of foliage; published fits give 10 to 14, 21 to 24, 32 to 33, 35 to 36 and 36 to 38 dB, and stay near 38 dB beyond that, where the simulation goes on to rise. Wind of 10 m/s spreads the level behind a tree at 40 GHz by 2.9 dB (ITU-R P.833: 2.5 dB).</li><li>Limits: real trees differ by up to ten times in their loss per metre. The built-in oak and conifer lose a third of the measured median below 3 GHz, and the oak in leaf twice the median above 10 GHz: take <code>vegetation</code> where the species is known. Echoes behind single trees spread over 0.3 to 3.9 ns at 3.5 GHz, measured ones over 2.6 to 8.2 ns.</li><li>Example <code>examples/84_trees_rain_and_forests.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import volumes</code></pre>
+<h2 id="step-2">2. What a cubic metre does to a wave</h2>
+<pre><code class="language-python">for medium in (volumes.oak(), volumes.oak(in_leaf=False), volumes.conifer(), volumes.vegetation("london plane")):
+    text = []
+    for fc in (3.5e9, 28e9):
+        o = medium.optics(fc)
+        text.append(f"{o.loss_db():.1f} dB/m at {fc / 1e9:g} GHz ({100 * o.albedo:.0f} % of it scattered)")
+    print(f"{medium.name:23s}", ", ".join(text))</code></pre>
+<pre class="out">oak in leaf             1.1 dB/m at 3.5 GHz (51 % of it scattered), 4.6 dB/m at 28 GHz (58 % of it scattered)
+oak out of leaf         0.6 dB/m at 3.5 GHz (56 % of it scattered), 0.8 dB/m at 28 GHz (58 % of it scattered)
+conifer                 0.6 dB/m at 3.5 GHz (43 % of it scattered), 3.0 dB/m at 28 GHz (49 % of it scattered)
+london plane, in leaf   1.7 dB/m at 3.5 GHz (59 % of it scattered), 2.2 dB/m at 28 GHz (95 % of it scattered)</pre>
+<h2 id="step-3">3. A link through one tree</h2>
+<pre><code class="language-python">scene = pg.Scene()
+scene.add_tree((20, 0), height=9, width=5, medium="oak", wind=5.0, name="oak")
+tx, rx = (0, 0, 5.0), [[40, 0, 3.0]]
+print(f"{scene.volumes['oak'].depth(tx, rx)[0]:.1f} m of the way are inside the crown")
+tracer = pg.RayTracer(scene, max_depth=1)
+for fc in (3.5e9, 28e9, 60e9):
+    p = tracer.trace(tx, rx, fc)
+    free = pg.SPEED_OF_LIGHT / fc / (4 * np.pi * np.linalg.norm(p.rx[0] - p.tx))
+    power = np.where(p.valid, p.path_gain(), 0) / free ** 2         # beyond free space
+    direct, scattered = (10 * np.log10(power[p.kind == k].sum()) for k in (0, 10))
+    print(f"{fc / 1e9:4g} GHz: direct wave {direct:6.1f} dB, scattered by leaves and branches {scattered:6.1f} dB, "
+          f"all paths {10 * np.log10(power.sum()):6.1f} dB")</code></pre>
+<pre class="out">4.4 m of the way are inside the crown
+ 3.5 GHz: direct wave   -5.0 dB, scattered by leaves and branches  -14.6 dB, all paths   -4.4 dB
+  28 GHz: direct wave  -20.1 dB, scattered by leaves and branches  -15.2 dB, all paths  -13.5 dB
+  60 GHz: direct wave  -21.9 dB, scattered by leaves and branches  -14.7 dB, all paths  -13.5 dB</pre>
+<h2 id="step-4">4. The wind makes it fade</h2>
+<pre><code class="language-python">fc, times = 28e9, np.arange(0, 3, 0.02)
+tracer = pg.RayTracer(scene, max_depth=0)
+for wind in (1.0, 5.0, 12.0):
+    scene.volumes["oak"].wind = np.array(wind)
+    h = np.array([np.sum(p.a[0, :, 0, 0] * np.exp(-2j * np.pi * fc * p.delay[0]) * p.valid[0]) for p in tracer.trace_series(tx, rx, fc, times)])
+    L = 20 * np.log10(np.abs(h))
+    print(f"wind {wind:4.0f} m/s: the level spreads by {L.std():.1f} dB, from {L.min() - L.mean():+.0f} to {L.max() - L.mean():+.0f} dB")</code></pre>
+<pre class="out">wind    1 m/s: the level spreads by 0.4 dB, from -1 to +1 dB
+wind    5 m/s: the level spreads by 1.7 dB, from -5 to +3 dB
+wind   12 m/s: the level spreads by 3.0 dB, from -8 to +5 dB</pre>
+<h2 id="step-5">5. Rain on a long link</h2>
+<pre><code class="language-python">for rate in (5, 25, 80):
+    o = volumes.rain(rate).optics(38e9)
+    itu = [float(pg.environment.rain_loss(38e9, rate, 1000.0, 0.0, q)) for q in "VH"]
+    print(f"rain {rate:3d} mm/h at 38 GHz: {1000 * o.loss_db('V'):.1f} dB/km vertical, {1000 * o.loss_db('H'):.1f} horizontal "
+          f"(ITU-R P.838: {itu[0]:.1f}, {itu[1]:.1f})")
+air = pg.Scene()
+air.set_weather(rain=25, fog=0.1, gases=True, temperature_c=12)
+dry, wet = (pg.RayTracer(s, max_depth=0).trace((0, 0, 30), [[1850, 0, 40]], 38e9) for s in (pg.Scene(), air))
+print(f"rain, fog and air take {dry.gain_db()[0] - wet.gain_db()[0]:.1f} dB on 1.85 km")</code></pre>
+<pre class="out">rain   5 mm/h at 38 GHz: 1.3 dB/km vertical, 1.4 horizontal (ITU-R P.838: 1.5, 1.7)
+rain  25 mm/h at 38 GHz: 6.3 dB/km vertical, 7.0 horizontal (ITU-R P.838: 6.0, 6.8)
+rain  80 mm/h at 38 GHz: 18.0 dB/km vertical, 20.5 horizontal (ITU-R P.838: 16.3, 19.0)
+rain, fog and air take 12.1 dB on 1.85 km</pre>
+<h2 id="step-6">6. A forest of single trees</h2>
+<pre><code class="language-python">rng, wood = np.random.default_rng(4), pg.Scene()
+for x, y in rng.uniform((0, -20), (70, 20), (110, 2)):
+    wood.add_tree((x, y), height=rng.uniform(8, 14), width=rng.uniform(3, 5.5), crown_base=1.0, medium="conifer", shape="cone")
+rx = np.c_[np.linspace(4, 68, 17), np.zeros(17), np.full(17, 1.6)]
+depth = sum(v.depth((-15, 0, 2), rx) for v in wood.volumes.values())
+p = pg.RayTracer(wood, max_depth=1).trace((-15, 0, 2), rx, 28e9)
+free = 20 * np.log10(pg.SPEED_OF_LIGHT / 28e9 / (4 * np.pi * np.linalg.norm(rx - p.tx, axis=1)))
+direct = depth * volumes.conifer().loss_db(28e9)
+for i in np.argsort(depth)[::4]:
+    print(f"{rx[i, 0]:3.0f} m into the forest, {depth[i]:4.1f} m of needles on the way: loss {free[i] - p.gain_db()[i]:5.1f} dB, "
+          f"of the direct wave alone {direct[i]:5.1f} dB")</code></pre>
+<pre class="out">  4 m into the forest,  0.0 m of needles on the way: loss  -0.4 dB, of the direct wave alone   0.0 dB
+ 20 m into the forest, 15.3 m of needles on the way: loss  26.3 dB, of the direct wave alone  46.4 dB
+ 36 m into the forest, 24.2 m of needles on the way: loss  24.2 dB, of the direct wave alone  73.4 dB
+ 52 m into the forest, 29.4 m of needles on the way: loss  25.3 dB, of the direct wave alone  89.3 dB
+ 68 m into the forest, 51.4 m of needles on the way: loss  44.2 dB, of the direct wave alone 156.3 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave-volumes/">Trees and weather</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#trees">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/84_trees_rain_and_forests.py"><code>examples/84_trees_rain_and_forests.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-5.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.volumes/#oak"><code>volumes.oak</code></a> <a href="{{docs}}api/propagon.volumes/"><code>volumes</code></a> <a href="{{docs}}api/propagon.volumes/#conifer"><code>volumes.conifer</code></a> <a href="{{docs}}api/propagon.volumes/#vegetation"><code>volumes.vegetation</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.volumes/#rain"><code>volumes.rain</code></a> <a href="{{docs}}api/propagon.environment/#rain_loss"><code>pg.environment.rain_loss</code></a> <a href="{{docs}}api/propagon.environment/"><code>pg.environment</code></a></p>

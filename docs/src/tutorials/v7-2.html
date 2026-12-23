@@ -1,0 +1,96 @@
+<p class="lead-s">Walls, windows and antenna panels solved by finite elements: structures that repeat every few centimetres.</p>
+<ol><li>how much a wall of hollow blocks lets through, next to a solid one</li><li>the extra directions into which such a wall sends power</li><li>a window with an energy-saving coating, with and without a pattern of thin lines</li><li>a room behind a hollow wall in the ray tracer</li><li>one patch antenna inside a large panel</li></ol>
+<p>Run: python examples/81_walls_with_an_inside.py (about 20 s)</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 21 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.2 added</h2>
+<p>Walls that are not solid, windows and antenna panels.</p>
+<ul><li><code>Cell</code>: one period of a structure that repeats every few centimetres, solved by finite elements (edge elements of any order). Boxes, round bars, metal and resistive sheets, feeds. A solution gives reflection and transmission for any direction, every extra direction into which a periodic wall sends power, the loss, and the field inside (<code>field</code>).</li><li><code>wall_material</code> turns such a cell into a material of the ray tracer (<code>wall_model="slab"</code>): reflection, transmission, and the extra directions as paths of kind 8. Ready-made: <code>hollow_blocks</code>, <code>stud_wall</code>, <code>reinforced_wall</code>, <code>coated_window</code> (with or without a pattern of lines in the coating) and <code>corrugated_sheet</code>.</li><li><code>Cell.element_pattern</code>: the pattern of one element inside a large antenna panel, coupling and mismatch included.</li><li>Checks (<code>tools/check_walls.py</code>, results in <code>docs/fullwave-walls-benchmark.json</code>): plain and layered walls are at most 0.0016 of the incident field from the exact solution, brick walls at most 0.003 from a second method (Fourier modal method), the angle at which a panel goes blind is exact within 0.02 degrees, and a ray-traced metal fence is 4 % from one solution of the whole fence on the side of the transmitter and 14 % behind it (13 % and 58 % without the extra directions).</li><li>Example <code>examples/81_walls_with_an_inside.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import fullwave as fw
+
+db = lambda x: 20 * np.log10(np.abs(x))                              # noqa: E731</code></pre>
+<h2 id="step-2">2. A wall of hollow blocks</h2>
+<pre><code class="language-python">blocks = fw.hollow_blocks(length=0.39, thickness=0.19, web=0.03)      # two holes per block, concrete
+print("carrier   hollow blocks   solid concrete (loss straight through, vertical polarisation)")
+for f in (0.9e9, 1.8e9, 3.5e9, 5.8e9):
+    hollow = blocks.solve(f).transmission()[0, 0]
+    solid = pg.materials.slab_coefficients([("itu-concrete", 0.19)], f, np.array([1.0]))[2][0]
+    print(f"{f / 1e9:4.1f} GHz {-db(hollow):10.1f} dB {-db(solid):14.1f} dB")</code></pre>
+<pre class="out">carrier   hollow blocks   solid concrete (loss straight through, vertical polarisation)
+ 0.9 GHz        9.5 dB            7.4 dB
+ 1.8 GHz       11.8 dB           11.4 dB
+ 3.5 GHz        9.8 dB           18.1 dB
+ 5.8 GHz       12.9 dB           26.2 dB</pre>
+<h2 id="step-3">3. Extra directions</h2>
+<pre><code class="language-python">fc = 3.5e9
+s = blocks.solve(fc, theta=40)
+print(f"\nwave at 40 degrees, {fc / 1e9} GHz: {100 * s.absorbed()[0]:.0f} % of the power is lost in the concrete")
+for o in s.orders():
+    if o["power"][0] &gt; 0.005:
+        angle = np.degrees(np.arctan2(o["direction"][0], abs(o["direction"][2])))
+        print(f"  {o['side']:11s} order {o['order'][0]:+d} at {angle:6.1f} degrees: {100 * o['power'][0]:5.1f} %")</code></pre>
+<pre class="out">wave at 40 degrees, 3.5 GHz: 54 % of the power is lost in the concrete
+  transmitted order -3 at  -42.5 degrees:   1.0 %
+  reflected   order -2 at  -13.6 degrees:   0.6 %
+  transmitted order -1 at   11.7 degrees:   1.2 %
+  reflected   order +0 at   40.0 degrees:  42.6 %</pre>
+<h2 id="step-4">4. A window with an energy-saving coating</h2>
+<pre><code class="language-python">plain, coated = fw.coated_window(resistance=1e9), fw.coated_window(resistance=4.0)
+lines = fw.coated_window(resistance=4.0, pitch=0.003, line=0.0002)      # uncoated lines 0.2 mm wide every 3 mm
+print("\ndouble glazing       no coating   coating   coating with lines")
+for f in (0.9e9, 3.5e9):
+    print(f"{f / 1e9:4.1f} GHz loss " + "".join(f"{-db(w.solve(f, order=2).transmission()[0, 0]):10.1f} dB" for w in (plain, coated, lines)))</code></pre>
+<pre class="out">double glazing       no coating   coating   coating with lines
+ 0.9 GHz loss        1.0 dB      31.9 dB       1.5 dB
+ 3.5 GHz loss        4.7 dB      32.9 dB       6.0 dB</pre>
+<h2 id="step-5">5. In the ray tracer</h2>
+<pre><code class="language-python">fw.wall_material("hollow-blocks", blocks)                             # now a material like any other
+wall = np.array([[0, 0, 0], [12, 0, 0], [12, 0, 3], [0, 0, 3.0]])
+tx, x = np.array([3.0, -8.0, 2.0]), np.linspace(2, 10, 17)
+rx = np.c_[x, np.full(17, 2.5), np.full(17, 1.5)]                      # a line of receivers 2.5 m behind the wall
+print("\nbehind the wall     median path gain   paths over extra directions")
+for name in ("itu-concrete", "hollow-blocks"):
+    scene = pg.Scene()
+    scene.ground_plane = False
+    material = pg.layered_material("solid-wall", [(name, 0.19)]) if name == "itu-concrete" else name
+    scene.add_mesh(wall, np.array([[0, 1, 2], [0, 2, 3]]), material=material)
+    rt = pg.RayTracer(scene, wall_model="slab", refraction=True, max_depth=1, diffraction=False)
+    p = rt.trace(tx, rx, fc)
+    print(f"{name:15s} {np.median(p.gain_db()):15.1f} dB {(p.valid &amp; (p.kind == 8)).sum() / 17:17.1f} per receiver")</code></pre>
+<pre class="out">behind the wall     median path gain   paths over extra directions
+itu-concrete              -82.5 dB               0.0 per receiver
+hollow-blocks             -73.9 dB               5.1 per receiver</pre>
+<h2 id="step-6">6. A patch inside a large panel</h2>
+<pre><code class="language-python">lam = pg.wavelength(fc)
+a, h, L = 0.5 * lam, 0.02 * lam, 0.292 * lam
+patch = fw.Cell((a, a), h, 2.55 - 0.003j, backing="metal").sheet(((a - L) / 2, (a + L) / 2), ((a - L) / 2, (a + L) / 2), h)
+patch.port((a / 2 + 0.055 * lam, a / 2), (0, h), 0.02 * a)
+print("\npatch among many, half a wavelength apart: scan angle, impedance, realised gain")
+for t in (0, 20, 40, 60):
+    q = patch.solve(fc, t, 0)
+    print(f"  {t:2d} degrees {q.impedance():18.1f} ohm {10 * np.log10(np.sum(np.abs(q.element_field()) ** 2)):6.1f} dBi")
+panel_element = patch.element_pattern(fc, res_deg=30)                 # for a Transmitter; use a finer step in earnest
+print(f"as an antenna for the simulator: {panel_element.gain_dbi()[0]:.1f} dBi")</code></pre>
+<pre class="out">patch among many, half a wavelength apart: scan angle, impedance, realised gain
+   0 degrees          47.2+4.6j ohm    4.9 dBi
+  20 degrees          48.8+1.6j ohm    4.6 dBi
+  40 degrees          48.4-7.9j ohm    3.7 dBi
+  60 degrees         34.0-14.8j ohm    1.5 dBi
+as an antenna for the simulator: 4.9 dBi</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave-walls/">Walls with an inside</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#walls">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/81_walls_with_an_inside.py"><code>examples/81_walls_with_an_inside.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.fullwave/"><code>fw</code></a> <a href="{{docs}}api/propagon.materials/#slab_coefficients"><code>pg.materials.slab_coefficients</code></a> <a href="{{docs}}api/propagon.materials/"><code>pg.materials</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.materials/#layered_material"><code>pg.layered_material</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.geometry/#wavelength"><code>pg.wavelength</code></a></p>

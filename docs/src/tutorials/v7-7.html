@@ -1,0 +1,107 @@
+<p class="lead-s">People who block links, hold phones and wear antennas (7.7).</p>
+<p>Waves bend around a body, creep over its skin and reflect off it. The ray tracer takes people as it takes buildings: they stand or walk through the scene, swing their arms and legs, and carry phones, watches and belts along.</p>
+<p>Runs in about 40 seconds. python examples/86_people_and_worn_antennas.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 34 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.7 added</h2>
+<p>People and other moving bodies in a link, antennas that people wear and hold.</p>
+<ul><li><code>Scene.add_person</code> and <code>add_body</code>: people, cyclists, cars and drones of <code>propagon.movers</code> now block the paths of the ray tracer, bend them around their outline and reflect them, while they walk (<code>trace_series</code>) and with the Doppler shifts of every arm and leg. Paths of kind 9 are the waves around a body. The field behind a body is the diffraction integral along its outline with the waves that creep over round skin (Fock); there is no jump at the edge of the shadow.</li><li><code>Body.wear</code> and <code>Body.hold</code>: antennas at 26 places on a person, or in a phone in front of the chest or at the ear. They stand wherever the ray tracer takes a position, move with the arm or leg that carries them, and <code>to_channel</code> turns their patterns along. Between two antennas on one body the waves take the shortest ways over the skin, and where they see each other, the skin next to them doubles or cancels the field like a mirror (<code>propagon.onbody</code>).</li><li><code>propagon.bodies.factor</code>: the field behind a person relative to free space, without a scene.</li><li><code>propagon.fullwave.fuse</code> makes one closed surface around a person at any moment, for the exact solver, and <code>propagon.fullwave.mie.sphere_dipole</code> gives the exact field of a dipole near a sphere of any material.</li><li>The 3D viewer draws people, cyclists, cars and drones.</li><li>Checks (<code>tools/check_people.py</code>, results in <code>docs/fullwave-people-benchmark.json</code>): behind a person of metal the field is 1.2 to 2.4 dB (rms) from the method of moments at 1.2 and 2.45 GHz. A published simulation of a person at 2.49 GHz (Zenodo 11243471, exact shape not published) differs by 0.8 to 3.3 dB.</li><li>Antennas 1 cm to 1 m from a ball of skin that stand up on it are 0.3 to 0.5 dB (rms) from the exact series between 2.45 and 60 GHz. On a metal forearm, forearm and shank, chest, trunk and whole person the method of moments differs by 0.3 to 2.4 dB where the antennas see each other, by 2.2 to 2.7 dB behind the chest and the trunk, by 2.4 to 7.4 dB behind arms and legs and by 5.8 dB behind the whole person at 1.2 GHz.</li><li>People who walk through a link at 73 GHz take 29 to 49 dB at the deepest and stay 3 dB below the free field for 250 to 265 ms; published measurements say more than 30 dB and 200 to 300 ms. Between 75 and 215 GHz the deepest level in links of 1.75 and 2.5 m is on average 3.2 and 1.7 dB above the published fit of measurements, whose spread is 6.2 dB.</li><li>Limits: antennas that lie flat on the skin send much weaker waves over it, and these come out with larger errors: 1.1 to 4.6 dB in view, 1.9 to 9.4 dB behind a limb or trunk, 15 dB behind the whole person at 1.2 GHz. Waves that bounce between two parts of a body are left out. In a link of 1 m a person who walks sideways casts a shadow 19 to 37 dB deeper than measured.</li><li>Example <code>examples/86_people_and_worn_antennas.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import fullwave as fw
+from propagon import movers
+
+
+def level(paths, average=False):
+    """Received level over free space at every receiver in dB; ``average``: the powers of all paths, as after small movements."""
+    free = pg.SPEED_OF_LIGHT / (4 * np.pi * paths.fc * np.linalg.norm(paths.rx - paths.tx, axis=-1))
+    if average:
+        return 10 * np.log10(np.where(paths.valid, paths.path_gain(), 0).sum(1) / free ** 2)
+    h = np.sum(np.where(paths.valid, paths.a[..., 0, 0] * np.exp(-2j * np.pi * paths.fc * paths.delay), 0), 1)
+    return 20 * np.log10(np.abs(h) / free)</code></pre>
+<h2 id="step-2">2. A person walks through a link of 8 m</h2>
+<pre><code class="language-python">hall = pg.Scene()
+hall.add_person("ben", position=(4, -1.0), heading=90, speed=1.2)
+tracer, times = pg.RayTracer(hall, max_depth=0), np.arange(0, 1.67, 0.01)
+for fc in (2.45e9, 28e9, 73e9):
+    L = np.array([level(p)[0] for p in tracer.trace_series((0, 0, 1.2), [[8, 0, 1.2]], fc, times)])
+    print(f"{fc / 1e9:5g} GHz: {-L.min():4.1f} dB at the deepest, {10 * np.sum(L &lt; -3):3d} ms below -3 dB, up to {L.max():.1f} dB more than without him")</code></pre>
+<pre class="out"> 2.45 GHz:  7.0 dB at the deepest, 470 ms below -3 dB, up to 2.0 dB more than without him
+   28 GHz: 20.2 dB at the deepest, 260 ms below -3 dB, up to 1.8 dB more than without him
+   73 GHz: 31.6 dB at the deepest, 240 ms below -3 dB, up to 1.5 dB more than without him</pre>
+<h2 id="step-3">3. The phone in front of the chest and at the ear, base station at 40 m</h2>
+<pre><code class="language-python">for pose in ("browse", "call"):
+    for fc in (3.5e9, 28e9):
+        L = []
+        for heading in range(0, 360, 45):
+            street = pg.Scene()
+            ben = street.add_person("ben", position=(40, 0), heading=heading)
+            L.append(level(pg.RayTracer(street, max_depth=0).trace((0, 0, 10.0), ben.hold(pose), fc), average=True)[0])
+        print(f"phone in the hand, {pose:6s} {fc / 1e9:4g} GHz: {np.min(L):6.1f} dB at worst, {np.max(L):4.1f} dB at best while he turns around")</code></pre>
+<pre class="out">phone in the hand, browse  3.5 GHz:   -9.9 dB at worst,  0.4 dB at best while he turns around
+phone in the hand, browse   28 GHz:  -18.0 dB at worst,  0.1 dB at best while he turns around
+phone in the hand, call    3.5 GHz:  -26.5 dB at worst,  1.5 dB at best while he turns around
+phone in the hand, call     28 GHz:  -50.3 dB at worst,  1.2 dB at best while he turns around</pre>
+<h2 id="step-4">4. From the belt to other places on the body while walking, small dipoles that</h2>
+<p>From the belt to other places on the body while walking, small dipoles that stand up on the skin</p>
+<pre><code class="language-python">park, dipole = pg.Scene(), pg.AntennaArray(element="dipole")
+anna = park.add_person("anna", position=(0, 0), speed=1.3, height=1.7)
+belt = anna.wear("belly", axis="out")
+places = ["left wrist", "right ear", "chest", "back", "right ankle"]
+series = pg.RayTracer(park, max_depth=0).trace_series(belt, [anna.wear(p, axis="out") for p in places], 2.45e9, np.arange(0, 1.1, 0.1))
+gain = np.array([[20 * np.log10(np.abs(c.coeff.sum())) for c in p.to_channel(dipole, dipole)] for p in series])
+for i, place in enumerate(places):
+    print(f"belt to the {place:11s}: {np.median(gain[:, i]):6.1f} dB, from {gain[:, i].min():6.1f} to {gain[:, i].max():6.1f} dB during two steps")</code></pre>
+<pre class="out">belt to the left wrist :  -35.5 dB, from  -41.0 to  -29.2 dB during two steps
+belt to the right ear  :  -57.5 dB, from  -63.8 to  -52.5 dB during two steps
+belt to the chest      :  -20.2 dB, from  -20.2 to  -20.1 dB during two steps
+belt to the back       :  -51.5 dB, from  -75.9 to  -47.7 dB during two steps
+belt to the right ankle:  -48.5 dB, from  -54.9 to  -43.2 dB during two steps</pre>
+<h2 id="step-5">5. An office with and without people</h2>
+<pre><code class="language-python">office, rng = pg.Scene(), np.random.default_rng(3)
+for x0, y0, x1, y1 in ((0, -0.1, 8, 0), (0, 6, 8, 6.1), (-0.1, 0, 0, 6), (8, 0, 8.1, 6)):
+    office.add_building([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 3, material="itu-plasterboard")
+desks = np.stack(np.meshgrid(np.linspace(1.5, 7, 5), np.linspace(1, 5, 4), [0.8]), -1).reshape(-1, 3)
+point, tracer = (0.3, 3, 2.2), pg.RayTracer(office, max_depth=1)
+empty = {fc: tracer.trace(point, desks, fc).gain_db() for fc in (5.8e9, 60e9)}
+for x, y in rng.uniform((1.5, 1), (7, 5), (6, 2)):
+    office.add_person(position=(x, y), heading=rng.uniform(0, 360))
+for fc, before in empty.items():
+    loss = before - tracer.trace(point, desks, fc).gain_db()
+    print(f"six people in the office at {fc / 1e9:3g} GHz: {np.sum(loss &gt; 6)} of {len(desks)} desks lose more than 6 dB, the worst {loss.max():.0f} dB")</code></pre>
+<pre class="out">six people in the office at 5.8 GHz: 1 of 20 desks lose more than 6 dB, the worst 8 dB
+six people in the office at  60 GHz: 5 of 20 desks lose more than 6 dB, the worst 12 dB</pre>
+<h2 id="step-6">6. The same body, solved exactly</h2>
+<pre><code class="language-python">fc, lab = 900e6, pg.Scene()
+ben = movers.pedestrian(speed=0, height=1.8, position=(2, 0, 0))
+for part in ben.parts:
+    part.shape.material = None                                       # of metal, for both ways
+lab.add_body(ben, name="ben")
+behind = np.array([(5, y, 1.2) for y in (0, 0.2, 0.4, 0.6)])
+tracer = pg.RayTracer(lab, max_depth=0)
+rays = level(tracer.trace((0, 0, 1.2), behind, fc))
+exact = fw.FullWaveObject(fw.fuse(ben, 0.05), fc)
+del lab.bodies["ben"]
+print(f"metal person at 900 MHz, {exact.model.n_unknowns} unknowns")
+for y, a, b in zip(behind[:, 1], rays, level(fw.trace_with_objects(tracer, (0, 0, 1.2), behind, exact, fc))):
+    print(f"  {y:.1f} m beside the axis: {b:6.1f} dB exact, {a:6.1f} dB from the ray tracer")</code></pre>
+<pre class="out">metal person at 900 MHz, 3186 unknowns
+  0.0 m beside the axis:   -5.3 dB exact,   -5.7 dB from the ray tracer
+  0.2 m beside the axis:   -5.8 dB exact,   -6.3 dB from the ray tracer
+  0.4 m beside the axis:   -7.2 dB exact,   -8.3 dB from the ray tracer
+  0.6 m beside the axis:   -8.3 dB exact,  -10.4 dB from the ray tracer</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave-people/">People and worn antennas</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#people">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/86_people_and_worn_antennas.py"><code>examples/86_people_and_worn_antennas.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-7.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.movers/#pedestrian"><code>movers.pedestrian</code></a> <a href="{{docs}}api/propagon.movers/"><code>movers</code></a> <a href="{{docs}}api/propagon.fullwave/"><code>fw</code></a></p>
