@@ -5,7 +5,7 @@
 w.loss_db(2000.0, 1.5)                                  # extra loss over empty space, 2 km away at 1.5 m
 w.field([500, 1000], [1.5, 1.5], pol="horizontal")      # complex field over that in empty space
 w.picture(x_cells, z_cells)                             # the field above the hills</code></pre>
-<p>The unknown is the field on the ground. Green's theorem gives an integral equation for it, and because the wave runs forward over terrain, it is solved in one pass from the mast outward, like Hufford's classic equation. The step along the ground follows the angles at which waves arrive and leave: some tenths of a wavelength in front of a cliff, hundreds of wavelengths on a plain. 20 km of lunar highlands at 1.8 GHz take seconds.</p>
+<p>The unknown is the field on the ground. Green's theorem gives an integral equation for it, and because the wave runs forward over terrain, it is solved in one pass from the mast outward, like Hufford's classic equation. The step along the ground follows the angles at which waves arrive and leave: some tenths of a wavelength in front of a cliff, hundreds of wavelengths on a plain. Ground far behind acts through a few sources: 128 steps of it can send only as many different waves over the hills as fit into the angle under which they see them, some 5 to 30. 4 km at 2.4 GHz take 0.1 to 0.2 seconds on one core, 100 km some 2 seconds.</p>
 <p>What it includes: reflection, shadows, several crests, focusing in bowls, the round planet (<code>radius</code>), layered ground, both polarizations. What it leaves out: waves that come back from slopes behind the receiver, and waves that go around a hill sideways. Antennas should stand at least half a wavelength above the ground; for lower ones see <a href="{{docs}}api/propagon.fullwave.ground/"><code>ground</code></a>.</p>
 <p>Checks (<code>tools/check_planets.py</code>): exact solutions for a sphere, a wedge and a flat plane, and a full solution in all directions for rugged ground.</p>
 <h2 id="contents">Contents</h2>
@@ -29,7 +29,7 @@ w.picture(x_cells, z_cells)                             # the field above the hi
     length: float | None = None,
     roughness: float = 0.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py#L626">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py#L904">source</a></p>
 <p>The wave of one antenna over a slice of ground.</p>
 <p><code>x, z</code>: distances (m, increasing) and heights of the ground above the level surface. The antenna stands at <code>x = position</code> (default 0), <code>height</code> metres above the ground. <code>ground</code>: a <a href="{{docs}}api/propagon.fullwave.ground/#LayeredGround"><code>LayeredGround</code></a>, a material (name or object), a complex permittivity, or a list <code>[(from_x, ground), ...]</code> when it changes along the way. <code>radius</code>: radius of the planet in m (<code>None</code>: flat); with air, multiply it by the usual factor (4/3 on Earth). <code>smooth=False</code> keeps the corners between the points of the profile. <code>detail</code>: size of the pieces of ground in periods of the interference on it. With the default, places that lose 60 dB more than in free space are right to about 1 dB, and those that lose 70 dB to about 3 dB. <code>0.075</code> reaches 10 dB further, <code>0.2</code> (for fast maps) 10 dB less. <code>elements</code>: <code>(height, weight)</code> of several sources around the antenna's middle, for an upright array. <code>length</code>: solve only up to this distance. <code>roughness</code>: standard deviation in m of the height of stones and ripples too small for the profile; they weaken the wave that the ground mirrors (Rayleigh).</p>
 <div class="api-meth">
@@ -64,8 +64,8 @@ w.picture(x_cells, z_cells)                             # the field above the hi
 <div class="api-obj">
 <h2 id="smooth_profile" class="api-h"><span class="k">def</span>smooth_profile</h2>
 <div class="api-sig"><b>smooth_profile</b>(x, z)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py#L87">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py#L93">source</a></p>
 <p>Slopes of a smooth curve through the points: <code>height(q), slope(q), bend(q)</code>.</p>
 <p>Cubic pieces with Akima's slopes, which do not overshoot next to a crest.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (075ba6c) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (fda9522) by <code>tools/build_api.py</code>.</p>

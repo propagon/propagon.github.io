@@ -14,8 +14,10 @@ The unknown is the field on the ground. Green's theorem gives an integral
 equation for it, and because the wave runs forward over terrain, it is solved in
 one pass from the mast outward, like Hufford's classic equation. The step along
 the ground follows the angles at which waves arrive and leave: some tenths of a
-wavelength in front of a cliff, hundreds of wavelengths on a plain. 20 km of
-lunar highlands at 1.8 GHz take seconds.
+wavelength in front of a cliff, hundreds of wavelengths on a plain. Ground far
+behind acts through a few sources: 128 steps of it can send only as many different
+waves over the hills as fit into the angle under which they see them, some 5 to 30.
+4 km at 2.4 GHz take 0.1 to 0.2 seconds on one core, 100 km some 2 seconds.
 
 What it includes: reflection, shadows, several crests, focusing in bowls, the
 round planet (``radius``), layered ground, both polarizations. What it leaves
@@ -29,6 +31,10 @@ flat plane, and a full solution in all directions for rugged ground.
 from __future__ import annotations
 
 import math
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import lru_cache
 
 import numpy as np
 
@@ -113,11 +119,43 @@ def smooth_profile(x, z):
 # direction to the point also change across a panel (to second order).
 
 if HAVE_NUMBA:
-    from numba import njit, prange
-    _fast = njit(cache=True, fastmath=True)
+    from numba import get_num_threads, njit
+    _fast = njit(cache=True, fastmath=True, nogil=True, error_model="numpy")
 else:
     def _fast(f):
         return f
+
+
+_here = threading.local()
+
+
+def _cores():
+    return 1 if not HAVE_NUMBA or getattr(_here, "busy", False) else get_num_threads()
+
+
+@contextmanager
+def _team(worth: bool):
+    """A function that gives ``f(0, n)`` in pieces ``[f(0, a), f(a, b), ...]``, one for each core of the computer when that is ``worth`` it."""
+    if not worth or _cores() < 2:
+        yield lambda f, n: [f(0, n)]
+        return
+    with ThreadPoolExecutor(_cores()) as pool:
+        def share(f, n):
+            cuts = np.linspace(0, n, pool._max_workers + 1).astype(int)
+            return list(pool.map(f, cuts[:-1], cuts[1:]))
+        yield share
+
+
+def side_by_side(f, jobs):
+    """``f`` for each of the ``jobs``, as many at a time as the computer has cores. The compiled sums run without Python's lock; without
+    Numba, one job at a time."""
+    jobs = list(jobs)
+    if min(_cores(), len(jobs)) < 2:
+        for q in jobs:
+            f(q)
+        return
+    with ThreadPoolExecutor(min(_cores(), len(jobs)), initializer=lambda: setattr(_here, "busy", True)) as pool:
+        list(pool.map(f, jobs))
 
 
 @_fast
@@ -331,48 +369,193 @@ def _distant(k, x, z, geo, I, P, weight=None):
     return np.array(out)
 
 
-def _march_numpy(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, first, block=128):
-    """Field on the ground, panel by panel from the mast outward: ``U, V, W (2, N)``."""
+def _send_numpy(k, x, z, X, Z, NX, NZ, q):
+    """Waves of point sources and dipoles across the ground at ``X, Z`` with the amplitudes ``q (2 n, 2)`` at points
+    more than four wavelengths away: ``(2, M)``."""
+    out = np.empty((2, len(x)), complex)
+    for i in range(0, len(x), 256):
+        M, D = _basis(k, x[i:i + 256], z[i:i + 256], X, Z, NX, NZ)
+        out[:, i:i + 256] = (M @ q[:len(X)] + D @ q[len(X):]).T
+    return out
+
+
+def _basis(k, x, z, X, Z, NX, NZ):
+    """Every source and every dipole of :func:`_send_numpy` alone: two matrices ``(M, n)``."""
+    dx, dz = x[:, None] - X, z[:, None] - Z
+    R = np.sqrt(dx * dx + dz * dz)
+    y = 1 / R
+    t = y / k
+    q, phase = t * t, k * R
+    h0, g0 = 1 - q * (_A0[2] - q * _A0[4]), -t * (_A0[1] - q * (_A0[3] - q * _A0[5]))
+    h1, g1 = 1 - q * (_A1[2] - q * _A1[4]), -t * (_A1[1] - q * (_A1[3] - q * _A1[5]))
+    wave = np.exp(-1j * phase) * np.sqrt(t)
+    return wave * (h0 + 1j * g0), wave * (h1 + 1j * g1) * (NX * dx + NZ * dz) * y
+
+
+@_fast
+def _samples(k, x, z, a, b, c, d, most=1000):
+    """Points that stand for all points ``x, z`` when they look at a piece of ground from ``(a, b)`` to ``(c, d)``, and how many different ones
+    there are.
+
+    What the waves from all parts of the piece add up to depends on their phases relative to each other, which the ways to both ends and to
+    the middle tell. Points whose phases differ by less than about 1 rad, and whose distances differ by less than 12 percent, form a group. The first
+    point of every group comes first in the list, and one more of every group follows, to check what was found with the others."""
+    n = len(x)
+    use = np.arange(n)
+    if n > most:
+        use = np.unique(np.minimum(np.concatenate((np.linspace(0, n - 1, most), np.exp(np.linspace(0, np.log(n), 200)) - 1)), n - 1).astype(np.int64))
+    x, z = x[use], z[use]
+    near, far, mid = np.hypot(x - a, z - b), np.hypot(x - c, z - d), np.hypot(x - (a + c) / 2, z - (b + d) / 2)
+    group = np.zeros(len(use))
+    for q in (k * (near - far), k * (near + far - 2 * mid), 6 * np.log2(mid)):
+        group = group * 1e4 + np.floor(q - q.min() + 0.5)
+    order = np.argsort(group, kind="mergesort")
+    group = group[order]
+    new = np.flatnonzero(np.concatenate((np.ones(1), np.diff(group))))
+    one, other = order[new], order[np.concatenate((new[1:], np.full(1, len(use)))) - 1]
+    return use[np.concatenate((one, other[other != one]))], len(one)
+
+
+@lru_cache(8)
+def _places(n, most=32):
+    """The order in which ``n`` panels in a row get sources, so that any number of them covers the row well (Leja's points)."""
+    x, room, out = np.arange(n) / max(n - 1, 1), np.ones(n), []
+    for _ in range(min(n, most)):
+        out.append(int(np.argmax(room)))
+        room = room * np.abs(x - x[out[-1]]) * 4                                 # 4: so that the products stay near 1
+    return np.array(out)
+
+
+def _fewer_numpy(k, x, z, weight, want, fit, X, Z, NX, NZ, order, limit=1e-6):
+    """A few sources on the piece of ground ``X, Z`` that make the field ``want (2, M)`` at the points ``x, z``: their panels and their amplitudes
+    ``(2 n, 2)``, or no panels when too many would be needed. ``weight``: one over the size of the field to compare with, for each point or
+    for each point and panel. The first ``fit`` points give the amplitudes, right to ``limit``, and all of them check the result.
+    ``order``: from :func:`_places`.
+
+    A piece of ground can send only as many different waves over hills as fit into the angle under which it sees them, far fewer than
+    it has panels."""
+    weight = weight[:, None] if weight.ndim == 1 else weight
+    want = want.T
+    for few in (5, 8, 12, 17, 24, 32):
+        if few > len(X) or 2 * few > fit:
+            break
+        at = order[:few]
+        A = np.concatenate([f * (weight[:, at] if weight.shape[1] > 1 else weight) for f in _basis(k, x, z, X[at], Z[at], NX[at], NZ[at])], 1)
+        q = np.linalg.lstsq(A[:fit], want[:fit], rcond=1e-10)[0]
+        rest = np.abs(A @ q - want).max(1)
+        if rest[:fit].max() < limit and rest.max() < 5 * limit:
+            return at, q
+    return order[:0], None
+
+
+def _march(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, first, block=128):
+    """Field on the ground, block by block from the mast outward: ``U, V, W (2, N)``.
+
+    The panels of the block before and of the block itself act on each point one by one. All others act through a
+    few sources each, which :func:`_fewer_numpy` finds once and for all points further on."""
     N, e = len(X), np.exp(1j * k * s)
     U, V, W = start * e, np.zeros((2, N), complex), np.zeros((2, N), complex)
     U[:, first:] = 0
-    geo, I = np.stack([X, Z, NX, NZ, bend, s, ds, turn]), np.stack([imp[0].real, imp[0].imag, imp[1].real, imp[1].imag])
-    gap = np.diff(s)                                                             # turns of the field from panel to panel
-    ahead, behind = np.exp(1j * turn[1:] * gap), np.exp(-1j * turn[:-1] * gap)
-
-    def bow(j):
-        a, b = gap[j - 1], gap[j]
-        before, after = (U[:, j] - U[:, j - 1] * ahead[j - 1]) / a, (U[:, j + 1] * behind[j] - U[:, j]) / b
-        V[:, j] = (b * before + a * after) / (a + b) * ds[j] / 2
-        W[:, j] = (after - before) / (a + b) * ds[j] * ds[j] / 4
-    for j in range(1, first - 1):
-        bow(j)
-    own, last, older = _nearest(k, X, Z, NX, NZ, bend, s, ds, turn, imp)
-    for a in range(first, N, block):
-        b, old = min(a + block, N), a - 1                                        # panels before a - 1 have both neighbours
-        away = min(int(np.searchsorted(X[:old], X[a] - 25.0 / k)), old)
-        known, P = np.zeros((2, b - a), complex), _reals(U[:, :old], V[:, :old], W[:, :old])
-        for c in range(0, away, 512):                                            # pieces that fit in the cache
-            j = slice(c, min(c + 512, away))
-            for i in range(a, b, 32):
-                i = slice(i, min(i + 32, b))
-                known[:, i.start - a:i.stop - a] += _distant(k, X[i], Z[i], geo[:, j], I[:, j], P[:, j])
-
-        def pairs(i, j):
-            return (k, X[i, None] - X[None, j], Z[i, None] - Z[None, j], s[i, None] - s[None, j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[:, j])
-        i, j = slice(a, b), slice(away, old)
-        if away < old:
-            known += _sum(*pairs(i, j), U[:, j], V[:, j], W[:, j])
-        with np.errstate(all="ignore"):                                          # only the panels before each point are used
-            K = _shares(*pairs(i, slice(old, b)))
-        for i in range(a, b):
-            total = known[:, i - a]
-            if i - 1 > old:
-                j, share = slice(old, i - 1), K[:, :, i - a, :i - 1 - old]
-                total = total + [share[p, 0] @ U[p, j] + share[p, 1] @ V[p, j] + share[p, 2] @ W[p, j] for p in (0, 1)]
-            U[:, i] = (inc[:, i] - total - last[:, i] * U[:, i - 1] - older[:, i] * U[:, i - 2]) / (diag[:, i] + own[:, i]) * e[i]
-            bow(i - 1)
+    geo, I, P = np.stack([X, Z, NX, NZ, bend, s, ds, turn]), np.stack([q for p in imp for q in (p.real, p.imag)]), np.zeros((12, N))
+    ahead, weight = np.minimum.accumulate(X[::-1])[::-1], 1 / np.abs(inc[0])
+    at, amp, few, new, kept = np.empty((4, N)), np.empty((2, N, 2), complex), 0, 0, []       # the few sources: places and normals, amplitudes
+    if HAVE_NUMBA:
+        step, many, send, fewer, samples, worth = _step_numba, _many_numba, _send_numba, _fewer_numba, _samples, 800
+    else:
+        step, many, send, fewer, samples, worth = _step_numpy, _many_numpy, _send_numpy, _fewer_numpy, getattr(_samples, "py_func", _samples), 400
+    if first > 2:
+        _bend(s, ds, turn, U, V, W, slice(1, first - 1))
+    P[:, :first] = _reals(U[:, :first], V[:, :first], W[:, :first])
+    with _team(N > 40000) as share:
+        for a in range(first, N, block):
+            b = min(a + block, N)
+            known = np.zeros((2, b - a), complex)
+            if few:
+                q = np.concatenate(amp[:, :few])
+                known += np.concatenate(share(lambda i, j: send(k, X[a + i:a + j], Z[a + i:a + j], *at[:, :few], q), b - a), 1)
+            for c, d in kept:
+                known += many(k, X[a:b], Z[a:b], c, d, geo, I, P)
+            step(k, geo, I, imp, P, U, V, W, inc, diag, e, a, b, new, known)
+            if b < N and a > new and ahead[b] - X[new:a].max() > 25 / k:         # the block before this one is far from all that follow
+                n = 0
+                if N - b > worth:                                                # fewer points are quicker to do one by one
+                    m, fit = samples(k, X[b:], Z[b:], X[new], Z[new], X[a - 1], Z[a - 1])
+                    m, piece = m + b, slice(new, a)
+                    panels, q = fewer(k, X[m], Z[m], weight[m], many(k, X[m], Z[m], new, a, geo, I, P) * weight[m], fit,
+                                      X[piece], Z[piece], NX[piece], NZ[piece], _places(a - new))
+                    n = len(panels)
+                if n:
+                    at[:, few:few + n] = geo[:4, new + panels]
+                    amp[0, few:few + n], amp[1, few:few + n] = q[:n], q[n:]
+                    few += n
+                elif kept and kept[-1][1] == new:
+                    kept[-1] = kept[-1][0], a
+                else:
+                    kept.append((new, a))
+                new = a
     return U, V, W
+
+
+def _bows(s, ds, turn, j):
+    """What :func:`_bow` does, as numbers: ``V`` and ``W`` on the panels ``j`` (a slice) from ``U`` on the panel before, itself and the next."""
+    before, after = slice(j.start - 1, j.stop - 1), slice(j.start + 1, j.stop + 1)
+    a, b = s[j] - s[before], s[after] - s[j]
+    ea, eb = np.exp(1j * turn[j] * a), np.exp(-1j * turn[j] * b)
+    v, w = ds[j] / 2 / (a + b), ds[j] ** 2 / 4 / (a + b)
+    return (-v * b / a * ea, v * (b / a - a / b), v * a / b * eb), (w / a * ea, -w * (1 / a + 1 / b), w / b * eb)
+
+
+def _bend(s, ds, turn, U, V, W, j):
+    """:func:`_bow` for all panels ``j`` at once."""
+    for out, (m, o, p) in zip((V, W), _bows(s, ds, turn, j)):
+        out[:, j] = m * U[:, j.start - 1:j.stop - 1] + o * U[:, j] + p * U[:, j.start + 1:j.stop + 1]
+
+
+def _many_numpy(k, x, z, first, last, geo, I, P, weight=None):
+    """:func:`_distant` for many points and the panels ``first`` to ``last``, in pieces that fit in the cache."""
+    out = np.zeros((2, len(x)), complex)
+    for c in range(first, last, 512):
+        d = min(c + 512, last)
+        for i in range(0, len(x), 32):
+            out[:, i:i + 32] += _distant(k, x[i:i + 32], z[i:i + 32], geo[:, c:d], I[:, c:d], P[:, c:d],
+                                         None if weight is None else weight[i:i + 32, c - first:d - first])
+    return out
+
+
+def _step_numpy(k, geo, I, imp, P, U, V, W, inc, diag, e, first, last, new, known, block=32):
+    """Field on the panels ``first`` to ``last`` from ``known``, what the panels before ``new`` do there, and the panels since."""
+    X, Z, NX, NZ, bend, s, ds, turn = geo
+
+    def pairs(i, j):
+        return (k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[:, j])
+    two = max(first - 2, 0)
+    weights = [q[:, first - two:] for q in _nearest(k, *geo[:, two:last], imp[:, two:last])]
+    weights[0] = (weights[0] + diag[:, first:last]) / e[first:last]
+    for a in range(first, last, block):
+        b, old = min(a + block, last), a - 1                                     # panels before a - 1 have both neighbours
+        near = X[a] - X[new:old] < np.maximum(25.0 / k, 6 * ds[new:old])
+        i, away, n = slice(a, b), new + int(np.argmax(near)) if near.any() else old, b - a
+        total = inc[:, i] - known[:, a - first:b - first] - _many_numpy(k, X[i], Z[i], new, away, geo, I, P)
+        if away < old:
+            j = np.arange(away, old)
+            total -= _sum(*pairs(np.arange(a, b)[:, None], j), U[:, j], V[:, j], W[:, j])
+        # the panels among themselves: a triangular matrix, with columns for the fields from two points before the first on
+        A = np.zeros((2, n, n + 2), complex)
+        if n > 1:
+            K, (row, col) = np.zeros((2, 3, n, n - 1), complex), np.nonzero(np.tri(n, n - 1, -1, bool))
+            p = pairs(a + row, old + col)
+            K[:, :, row, col] = _shares(k, *(q[None] for q in p[1:4]), *p[4:])[:, :, 0]
+            v, w = _bows(s, ds, turn, slice(old, b - 2))
+            for m in range(3):
+                A[:, :, m:m + n - 1] += K[:, 1] * v[m] + K[:, 2] * w[m]
+            A[:, :, 1:n] += K[:, 0]
+        i = np.arange(n)
+        for m, w in enumerate(weights):
+            A[:, i, i + 2 - m] += w[:, a - first + i]
+        U[:, a:b] = np.linalg.solve(A[:, :, 2:], (total - (A[:, :, :2] @ U[:, a - 2:a, None])[..., 0])[..., None])[..., 0]
+        j = slice(old, b - 1)
+        _bend(s, ds, turn, U, V, W, j)
+        P[:, j] = _reals(U[:, j], V[:, j], W[:, j])
 
 
 def _between(U, s, turn, j, q):
@@ -427,7 +610,7 @@ if HAVE_NUMBA:
                                       + bow * (u1 * n2 - 1j * v1 * n3 + w1 * n4))))
         return g * (b0 + imp0 * h0 * f0), g * (b1 + imp1 * h0 * f1)
 
-    @njit(cache=True, fastmath=True, error_model="numpy")
+    @_fast
     def _sweep(k, x, z, first, count, geo, I, P, weight):
         """:func:`_sum` for one point more than four wavelengths from all panels, written
         so that the compiler can work on several panels at a time."""
@@ -492,63 +675,158 @@ if HAVE_NUMBA:
             s3 += gr * ti + gi * tr
         return complex(s0, s1), complex(s2, s3)
 
-    @njit(cache=True, fastmath=True)
+    @_fast
+    def _dot(re, im, a, b, n):
+        s0, s1 = 0.0, 0.0
+        for i in range(n):
+            s0 += re[a, i] * re[b, i] + im[a, i] * im[b, i]
+            s1 += re[a, i] * im[b, i] - im[a, i] * re[b, i]
+        return complex(s0, s1)
+
+    @_fast
+    def _take(re, im, a, b, n, M):
+        """Take out of row ``b`` its part along row ``a``, both judged by their first ``n`` numbers."""
+        q = _dot(re, im, a, b, n)
+        c, d = q.real, q.imag
+        for i in range(M):
+            re[b, i] -= c * re[a, i] - d * im[a, i]
+            im[b, i] -= c * im[a, i] + d * re[a, i]
+        return q
+
+    @_fast
     def _parts(U, V, W, P, j):
         for p in range(2):
             for m, f in ((0, U), (2, V), (4, W)):
                 P[6 * p + m, j], P[6 * p + m + 1, j] = f[p, j].real, f[p, j].imag
 
-    @njit(cache=True, parallel=True, fastmath=True)
-    def _march_numba(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, first, block):
-        N = len(X)
-        U, V, W = np.zeros((2, N), np.complex128), np.zeros((2, N), np.complex128), np.zeros((2, N), np.complex128)
-        geo, P, I, ones = np.empty((8, N)), np.zeros((12, N)), np.empty((4, N)), np.ones(N)
-        for j in range(N):
-            geo[0, j], geo[1, j], geo[2, j], geo[3, j], geo[4, j], geo[5, j], geo[6, j], geo[7, j] = X[j], Z[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j]
-            I[0, j], I[1, j], I[2, j], I[3, j] = imp[0, j].real, imp[0, j].imag, imp[1, j].real, imp[1, j].imag
-        for i in range(first):
-            t = complex(math.cos(k * s[i]), math.sin(k * s[i]))
-            U[0, i], U[1, i] = start[0, i] * t, start[1, i] * t
-        for i in range(first):
-            if 0 < i < first - 1:
-                _bow(s, ds, turn, U, V, W, i)
-            _parts(U, V, W, P, i)
-        group, chunk, away, w = 16, 1024, 25.0 / k, np.empty((2, 3), np.complex128)
-        for a in range(first, N, block):
-            b, old = min(a + block, N), a - 1                                     # panels before a - 1 have both neighbours
-            known = np.zeros((2, b - a), np.complex128)
-            for t in prange((b - a + group - 1) // group):
-                i0, i1 = a + t * group, min(a + (t + 1) * group, b)
-                for c in range(0, old, chunk):                                    # few panels at a time stay in the cache
-                    end = min(c + chunk, old)
-                    for i in range(i0, i1):
-                        near = end
-                        while near > c and X[i] - X[near - 1] < away:
-                            near -= 1
-                        u, v = _sweep(k, X[i], Z[i], c, near - c, geo, I, P, ones)
-                        for j in range(near, end):
-                            p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
-                                         U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
-                            u += p
-                            v += q
-                        known[0, i - a] += u
-                        known[1, i - a] += v
-            for i in range(a, b):
-                u, v = known[0, i - a], known[1, i - a]
-                for j in range(old, i - 1):
-                    p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
-                                 U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
-                    u += p
-                    v += q
-                _last(k, X, Z, NX, NZ, bend, s, ds, turn, imp, i, w)
-                t = complex(math.cos(k * s[i]), math.sin(k * s[i]))
-                U[0, i] = (inc[0, i] - u - w[0, 1] * U[0, i - 1] - w[0, 2] * U[0, i - 2]) / (diag[0, i] + w[0, 0]) * t
-                U[1, i] = (inc[1, i] - v - w[1, 1] * U[1, i - 1] - w[1, 2] * U[1, i - 2]) / (diag[1, i] + w[1, 0]) * t
-                _bow(s, ds, turn, U, V, W, i - 1)
-                _parts(U, V, W, P, i - 1)
-        return U, V, W
+    @_fast
+    def _many_numba(k, x, z, first, last, geo, I, P):
+        """:func:`_many_numpy`, compiled."""
+        out, ones = np.zeros((2, len(x)), np.complex128), np.ones(last)
+        for c in range(first, last, 1024):                                        # few panels at a time stay in the cache
+            for i in range(len(x)):
+                u, v = _sweep(k, x[i], z[i], c, min(1024, last - c), geo, I, P, ones)
+                out[0, i] += u
+                out[1, i] += v
+        return out
 
-    @njit(cache=True, parallel=True, fastmath=True)
+    @_fast
+    def _send_numba(k, x, z, X, Z, NX, NZ, q):
+        """:func:`_send_numpy`, compiled."""
+        M, N = len(x), len(X)
+        out, r = np.empty((2, M), np.complex128), np.empty((8, N))
+        A2, A4, A1, A3, A5 = _A0[2], _A0[4], _A0[1], _A0[3], _A0[5]
+        B2, B4, B1, B3, B5 = _A1[2], _A1[4], _A1[1], _A1[3], _A1[5]
+        for j in range(N):
+            for p in range(2):
+                r[4 * p, j], r[4 * p + 1, j], r[4 * p + 2, j], r[4 * p + 3, j] = q[j, p].real, q[j, p].imag, q[N + j, p].real, q[N + j, p].imag
+        a0, a1, b0, b1, c0, c1, d0, d1 = r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]
+        for i in range(M):
+            s0, s1, s2, s3 = 0.0, 0.0, 0.0, 0.0
+            for m in range(N):
+                j = np.uint64(m)
+                dx, dz = x[i] - X[j], z[i] - Z[j]
+                R = math.sqrt(dx * dx + dz * dz)
+                y = 1.0 / R
+                rise, t = (NX[j] * dx + NZ[j] * dz) * y, y / k
+                tt = t * t
+                amp = math.sqrt(t)
+                h0, g0 = amp * (1 - tt * (A2 - tt * A4)), -t * amp * (A1 - tt * (A3 - tt * A5))
+                h1, g1 = amp * rise * (1 - tt * (B2 - tt * B4)), -t * amp * rise * (B1 - tt * (B3 - tt * B5))
+                t = k * R / (2 * math.pi)                                         # exp(-jkR)
+                t = (t - np.floor(t + 0.5)) * math.pi
+                tt = t * t
+                sn = t * (1 + tt * (-1 / 6 + tt * (1 / 120 + tt * (-1 / 5040 + tt * (1 / 362880 + tt * (-1 / 39916800 + tt / 6227020800))))))
+                cs = 1 + tt * (-0.5 + tt * (1 / 24 + tt * (-1 / 720 + tt * (1 / 40320 + tt * (-1 / 3628800 + tt * (1 / 479001600 - tt / 87178291200))))))
+                si, co = -2 * sn * cs, cs * cs - sn * sn
+                tr, ti = a0[j] * h0 - a1[j] * g0 + b0[j] * h1 - b1[j] * g1, a0[j] * g0 + a1[j] * h0 + b0[j] * g1 + b1[j] * h1
+                s0 += co * tr - si * ti
+                s1 += co * ti + si * tr
+                tr, ti = c0[j] * h0 - c1[j] * g0 + d0[j] * h1 - d1[j] * g1, c0[j] * g0 + c1[j] * h0 + d0[j] * g1 + d1[j] * h1
+                s2 += co * tr - si * ti
+                s3 += co * ti + si * tr
+            out[0, i], out[1, i] = complex(s0, s1), complex(s2, s3)
+        return out
+
+    @_fast
+    def _fewer_numba(k, x, z, weight, want, fit, X, Z, NX, NZ, order, limit=1e-6):
+        """:func:`_fewer_numpy`, compiled. The sources come one after the other, until what is left of the field is small enough (Gram and Schmidt)."""
+        M, most = len(x), min(len(order), fit // 2)
+        re, im, tri = np.empty((2 * most + 2, M)), np.empty((2 * most + 2, M)), np.zeros((2 * most, 2 * most + 2), np.complex128)
+        a, b = 2 * most, 2 * most + 1                                             # the last two rows: what is left of the field
+        for i in range(M):
+            re[a, i], im[a, i], re[b, i], im[b, i] = want[0, i].real, want[0, i].imag, want[1, i].real, want[1, i].imag
+        A2, A4, A1, A3, A5 = _A0[2], _A0[4], _A0[1], _A0[3], _A0[5]
+        B2, B4, B1, B3, B5 = _A1[2], _A1[4], _A1[1], _A1[3], _A1[5]
+        more = 3                                                                  # sources after the field is right, to be on the safe side
+        for few in range(most):
+            j, p = order[few], 2 * few
+            for i in range(M):                                                    # a source and a dipole
+                dx, dz = x[i] - X[j], z[i] - Z[j]
+                R = math.sqrt(dx * dx + dz * dz)
+                t = 1 / (k * R)
+                tt, amp, rise = t * t, math.sqrt(t) * weight[i], (NX[j] * dx + NZ[j] * dz) / R
+                co, si = math.cos(k * R), -math.sin(k * R)
+                h, g = 1 - tt * (A2 - tt * A4), -t * (A1 - tt * (A3 - tt * A5))
+                re[p, i], im[p, i] = amp * (co * h - si * g), amp * (co * g + si * h)
+                h, g = 1 - tt * (B2 - tt * B4), -t * (B1 - tt * (B3 - tt * B5))
+                re[p + 1, i], im[p + 1, i] = amp * rise * (co * h - si * g), amp * rise * (co * g + si * h)
+            for q in (p, p + 1):
+                size = math.sqrt(_dot(re, im, q, q, fit).real)
+                for c in range(q):                                                # without what the others already do
+                    tri[c, q] = _take(re, im, c, q, fit, M)
+                left = math.sqrt(_dot(re, im, q, q, fit).real)
+                if left > 1e-9 * size:
+                    tri[q, q] = left
+                    for i in range(M):
+                        re[q, i] /= left
+                        im[q, i] /= left
+                    for c in (a, b):
+                        tri[q, c] = _take(re, im, q, c, fit, M)
+                else:                                                             # nothing new
+                    tri[q, q] = 1.0
+                    re[q], im[q] = 0.0, 0.0
+            worst, loose, n = 0.0, 0.0, few + 1
+            for i in range(M):
+                t = max(re[a, i] ** 2 + im[a, i] ** 2, re[b, i] ** 2 + im[b, i] ** 2)
+                worst, loose = max(worst, t if i < fit else 0.0), max(loose, t)
+            if worst < limit * limit and loose < 25 * limit * limit:
+                if more > 0 and n < most:
+                    more -= 1
+                    continue
+                out = np.empty((2 * n, 2), np.complex128)
+                for m, c in ((0, a), (1, b)):
+                    for q in range(2 * n - 1, -1, -1):
+                        t = tri[q, c]
+                        for i in range(q + 1, 2 * n):
+                            t -= tri[q, i] * out[(i % 2) * n + i // 2, m]
+                        out[(q % 2) * n + q // 2, m] = t / tri[q, q]
+                return order[:n], out
+        return order[:0], np.empty((0, 2), np.complex128)
+
+    @_fast
+    def _step_numba(k, geo, I, imp, P, U, V, W, inc, diag, e, first, last, new, known):
+        """:func:`_step_numpy`, compiled."""
+        X, Z, NX, NZ, bend, s, ds, turn = geo[0], geo[1], geo[2], geo[3], geo[4], geo[5], geo[6], geo[7]
+        away, w, ones = 25.0 / k, np.empty((2, 3), np.complex128), np.ones(last)
+        for i in range(first, last):
+            c = i - 1
+            while c > new and X[i] - X[c - 1] < max(away, 6 * ds[c - 1]):
+                c -= 1
+            u, v = _sweep(k, X[i], Z[i], new, c - new, geo, I, P, ones)
+            for j in range(c, i - 1):
+                p, q = _pair(k, X[i] - X[j], Z[i] - Z[j], s[i] - s[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j], imp[0, j], imp[1, j],
+                             U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
+                u += p
+                v += q
+            _last(k, X, Z, NX, NZ, bend, s, ds, turn, imp, i, w)
+            u, v = known[0, i - first] + u, known[1, i - first] + v
+            U[0, i] = (inc[0, i] - u - w[0, 1] * U[0, i - 1] - w[0, 2] * U[0, i - 2]) / (diag[0, i] + w[0, 0]) * e[i]
+            U[1, i] = (inc[1, i] - v - w[1, 1] * U[1, i - 1] - w[1, 2] * U[1, i - 2]) / (diag[1, i] + w[1, 0]) * e[i]
+            _bow(s, ds, turn, U, V, W, i - 1)
+            _parts(U, V, W, P, i - 1)
+
+    @_fast
     def _radiate_numba(k, X, Z, NX, NZ, bend, s, ds, r1, turn, imp, U, V, W, xr, zr, reach, foot, taper, fine):
         """Sum over the ground for points in the air; long panels are divided."""
         N, M = len(X), len(xr)
@@ -558,7 +836,7 @@ if HAVE_NUMBA:
             geo[0, j], geo[1, j], geo[2, j], geo[3, j], geo[4, j], geo[5, j], geo[6, j], geo[7, j] = X[j], Z[j], NX[j], NZ[j], bend[j], s[j], ds[j], turn[j]
             I[0, j], I[1, j], I[2, j], I[3, j] = imp[0, j].real, imp[0, j].imag, imp[1, j].real, imp[1, j].imag
             _parts(U, V, W, P, j)
-        for m in prange(M):
+        for m in range(M):
             end, last = foot[m] + taper, 0
             weight, pieces = np.empty(N), np.empty(N, np.int64)
             for j in range(N):
@@ -803,52 +1081,91 @@ class TerrainWave:
         self.turn = k * (1 - np.cos(up))                                         # how fast the field times exp(jks) turns
         ahead = 2 / np.pi * up / np.sin(up)                                      # the ground just beyond each point
         diag = 0.5 + self.imp * ahead / 4
-        march = _march_numba if HAVE_NUMBA else _march_numpy
-        self._U, self._V, self._W = march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, inc, self.imp, diag, start, first, 128)
+        self._U, self._V, self._W = _march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, inc, self.imp, diag, start, first)
 
-    def _radiate_numpy(self, xr, zr, reach, foot, taper, fine):
-        """The same sum as the compiled one: far panels for many points at once, the others one point at a time."""
-        k, s, ds, out = self.k, self.s, self.ds, np.zeros((2, len(xr)), complex)
-        TX, TZ, start = self.NZ, -self.NX, s - ds / 2
-        geo, I = np.stack([self.X, self.Z, self.NX, self.NZ, self.bend, s, ds, self.turn]), np.stack([q for p in self.imp for q in (p.real, p.imag)])
-        P, order, left = _reals(self._U, self._V, self._W), np.argsort(foot, kind="stable"), {}
-        for a in range(0, len(xr), 32):
-            m = order[a:a + 32]
-            count, rest = int(np.searchsorted(start, foot[m].max() + taper)), []
-            for c in range(0, count, 512):
-                j = slice(c, min(c + 512, count))
-                dx, dz, d = xr[m, None] - self.X[j], zr[m, None] - self.Z[j], ds[j]
-                R = np.sqrt(dx * dx + dz * dz)
-                far = (k * R > 25) & (R > 2 * d) & (s[j] + d / 2 <= foot[m, None]) & (k * d * d * np.abs(self.NX[j] * dx + self.NZ[j] * dz) <= fine * R * (R - d / 2))
-                weight = np.where(far, np.where(reach[m, None] > 0, np.sqrt(reach[m, None] / (self.r1[j] + R)), 1.0), 0.0)
-                out[:, m] += _distant(k, xr[m], zr[m], geo[:, j], I[:, j], P[:, j], weight)
-                rest.append(~far & (start[j] < foot[m, None] + taper))
-            left.update(zip(m.tolist(), (np.nonzero(q)[0] for q in np.concatenate(rest, 1))))
-        for m, use in left.items():
-            end = foot[m] + taper
+    def _radiate_numpy(self, xr, zr, reach, foot, taper, fine, scale, size=128):
+        """The same sum as the compiled one. Pieces of ground far from many points send through a few sources (:func:`_fewer_numpy`)."""
+        k, s, ds, X, Z, out = self.k, self.s, self.ds, self.X, self.Z, np.zeros((2, len(xr)), complex)
+        geo, I = np.stack([X, Z, self.NX, self.NZ, self.bend, s, ds, self.turn]), np.stack([q for p in self.imp for q in (p.real, p.imag)])
+        P, start, point, panel = _reals(self._U, self._V, self._W), s - ds / 2, [], []
+
+        def ways(m, j):
+            return np.hypot(xr[m, None] - X[j], zr[m, None] - Z[j]) + 1e-300
+
+        def spread(m, j, R):                                                     # waves in view also spread sideways
+            return np.where(reach[m, None] > 0, np.sqrt(reach[m, None] / (self.r1[j] + R)), 1.0)
+
+        def single(m, j, R, fine):                                               # far enough to take the panel as one piece
+            d = ds[j]
+            return (k * R > 25) & (R > 2 * d) & (k * d * d * np.abs(self.NX[j] * (xr[m, None] - X[j]) + self.NZ[j] * (zr[m, None] - Z[j])) <= fine * R * (R - d / 2))
+        for c in range(0, self.panels, size):
+            d = min(c + size, self.panels)
+            use = np.flatnonzero(foot + taper > start[c])
             if not len(use):
-                continue
-            d, dx, dz = ds[use], xr[m] - self.X[use], zr[m] - self.Z[use]
-            R = np.hypot(dx, dz) + 1e-300
-            veer = d * np.abs(self.NX[use] * dx + self.NZ[use] * dz) / R / np.maximum(R - d / 2, 1e-3 * d)
-            n = np.ceil(k * d * np.minimum(veer, 2.0) / fine)
-            n = np.where(R < 2 * d, np.maximum(n, np.ceil(4 * d / np.maximum(R - d / 2, 0.1 / k))), n)
-            n = np.clip(np.where(s[use] + d / 2 > foot[m], np.maximum(n, 4), n), 1, 4000).astype(int)
-            spread = np.sqrt(reach[m] / (self.r1[use] + R)) if reach[m] > 0 else np.ones(len(use))
-            j, parts, spread = np.repeat(use, n), np.repeat(n, n), np.repeat(spread, n)
-            h = ds[j] / parts
-            t = (np.arange(len(j)) - np.repeat(np.cumsum(n) - n, n) + 0.5) * h - ds[j] / 2
-            keep = (s[j] + t < end) | (parts == 1)
-            j, parts, spread, h, t = j[keep], parts[keep], spread[keep], h[keep], t[keep]
-            o, b, at, one = 2 * t / ds[j], self.bend[j], s[j] + t, parts == 1
-            win = np.where((at > foot[m]) & ~one, np.cos(0.5 * np.pi * np.clip((at - foot[m]) / taper, 0, 1)) ** 2, 1.0)
-            f = np.where(one, self._U[:, j], _between(self._U, s, self.turn, j, at)) * win
-            e = win * np.exp(1j * self.turn[j] * t) / parts
-            ca, sa, drop = 1 - 0.5 * (b * t) ** 2, b * t, b * t * t / 2                    # the ground bends
-            out[:, m] += _sum(k, (xr[m] - self.X[j] - TX[j] * t + self.NX[j] * drop)[None], (zr[m] - self.Z[j] - TZ[j] * t + self.NZ[j] * drop)[None],
-                              np.full((1, len(j)), np.inf), self.NX[j] * ca + TX[j] * sa, self.NZ[j] * ca + TZ[j] * sa, b, at, h, self.turn[j],
-                              self.imp[:, j], f, (self._V[:, j] + 2 * self._W[:, j] * o) * e, self._W[:, j] / parts * e, spread)[:, 0]
+                break
+            some, j = np.unique(np.linspace(c, d - 1, 9).astype(int)), np.arange(c, d)
+            R = ways(use, some)
+            far = use[(foot[use] >= s[d - 1] + ds[d - 1] / 2) & (R.min(1) > 0.8 * (s[d - 1] - s[c])) & single(use, some, R, 0.7 * fine).all(1)]
+            side = k * (np.hypot(xr[far] - X[c], zr[far] - Z[c]) - np.hypot(xr[far] - X[d - 1], zr[far] - Z[d - 1]))
+            group = ((side.max(initial=0) - side) / 60).astype(int)               # directions that a few sources can serve together
+            for g in np.flatnonzero(np.bincount(group) > 150):
+                m = far[group == g]
+                t, fit = getattr(_samples, "py_func", _samples)(k, xr[m], zr[m], X[c], Z[c], X[d - 1], Z[d - 1], len(m))
+                t = m[t]
+                w = spread(t, j, ways(t, j))
+                at, q = _fewer_numpy(k, xr[t], zr[t], w / scale[t, None], _many_numpy(k, xr[t], zr[t], c, d, geo, I, P, w) / scale[t], fit, *geo[:4, c:d], _places(d - c))
+                if len(at):
+                    for i in range(0, len(m), 256):
+                        t = m[i:i + 256]
+                        w = spread(t, c + at, ways(t, c + at))
+                        out[:, t] += sum((f * w) @ g for f, g in zip(_basis(k, xr[t], zr[t], *geo[:4, c + at]), (q[:len(at)], q[len(at):]))).T
+                    use = np.setdiff1d(use, m)
+            for i in range(0, len(use), 32):
+                m = use[i:i + 32]
+                R = ways(m, j)
+                far = single(m, j, R, fine) & (s[j] + ds[j] / 2 <= foot[m, None])
+                out[:, m] += _distant(k, xr[m], zr[m], geo[:, c:d], I[:, c:d], P[:, c:d], np.where(far, spread(m, j, R), 0.0))
+                row, col = np.nonzero(~far & (start[j] < foot[m, None] + taper))
+                point.append(m[row])
+                panel.append(c + col)
+        point, panel = np.concatenate(point or [np.zeros(0, int)]), np.concatenate(panel or [np.zeros(0, int)])
+        for i in range(0, len(point), 1024):
+            self._pieces(xr, zr, reach, foot, taper, fine, point[i:i + 1024], panel[i:i + 1024], out)
         return out
+
+    def _pieces(self, xr, zr, reach, foot, taper, fine, m, use, out):
+        """Add what the panels ``use`` do at the points ``m`` next to them (pairs of numbers): long panels are divided."""
+        k, s, ds = self.k, self.s, self.ds
+        TX, TZ, d, dx, dz = self.NZ, -self.NX, ds[use], xr[m] - self.X[use], zr[m] - self.Z[use]
+        R = np.hypot(dx, dz) + 1e-300
+        veer = d * np.abs(self.NX[use] * dx + self.NZ[use] * dz) / R / np.maximum(R - d / 2, 1e-3 * d)
+        n = np.ceil(k * d * np.minimum(veer, 2.0) / fine)
+        n = np.where(R < 2 * d, np.maximum(n, np.ceil(4 * d / np.maximum(R - d / 2, 0.1 / k))), n)
+        n = np.clip(np.where(s[use] + d / 2 > foot[m], np.maximum(n, 4), n), 1, 4000).astype(int)
+        spread = np.where(reach[m] > 0, np.sqrt(reach[m] / (self.r1[use] + R)), 1.0)
+        first = np.repeat(np.cumsum(n) - n, n)
+        m, j, parts, spread = np.repeat(m, n), np.repeat(use, n), np.repeat(n, n), np.repeat(spread, n)
+        h = ds[j] / parts
+        t = (np.arange(len(j)) - first + 0.5) * h - ds[j] / 2
+        keep = (s[j] + t < foot[m] + taper) | (parts == 1)
+        m, j, parts, spread, h, t = m[keep], j[keep], parts[keep], spread[keep], h[keep], t[keep]
+        for i in range(0, len(j), 8192):
+            q = slice(i, i + 8192)
+            self._piece(xr, zr, foot, taper, *(v[q] for v in (m, j, parts, spread, h, t)), TX, TZ, out)
+
+    def _piece(self, xr, zr, foot, taper, m, j, parts, spread, h, t, TX, TZ, out):
+        k, s, ds = self.k, self.s, self.ds
+        o, b, at, one = 2 * t / ds[j], self.bend[j], s[j] + t, parts == 1
+        win = np.where((at > foot[m]) & ~one, np.cos(0.5 * np.pi * np.clip((at - foot[m]) / taper, 0, 1)) ** 2, 1.0)
+        f = np.where(one, self._U[:, j], _between(self._U, s, self.turn, j, at)) * win
+        e = win * np.exp(1j * self.turn[j] * t) / parts
+        ca, sa, drop = 1 - 0.5 * (b * t) ** 2, b * t, b * t * t / 2                        # the ground bends
+        K = _shares(k, (xr[m] - self.X[j] - TX[j] * t + self.NX[j] * drop)[None], (zr[m] - self.Z[j] - TZ[j] * t + self.NZ[j] * drop)[None],
+                    np.full((1, len(j)), np.inf), self.NX[j] * ca + TX[j] * sa, self.NZ[j] * ca + TZ[j] * sa, b, at, h, self.turn[j], self.imp[:, j])[:, :, 0]
+        V, W = (self._V[:, j] + 2 * self._W[:, j] * o) * e, self._W[:, j] / parts * e
+        for p in (0, 1):
+            v = (K[p, 0] * f[p] + K[p, 1] * V[p] + K[p, 2] * W[p]) * spread
+            out[p] += np.bincount(m, v.real, len(xr)) + 1j * np.bincount(m, v.imag, len(xr))
 
     def field(self, x, height, pol: str = "vertical", above: str = "ground"):
         """Complex field at distance ``x`` and ``height`` over the field at the same
@@ -896,12 +1213,14 @@ class TerrainWave:
         r0 = np.hypot(xr - self.source[0], zr - self.source[1])
         # waves spread sideways with the length of their way; behind a crest all ways are as long as the direct one
         reach = np.where(seen, r0, 0.0)
-        if HAVE_NUMBA:
-            back = _radiate_numba(self.k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.r1, self.turn, self.imp, self._U, self._V,
-                                  self._W, np.ascontiguousarray(xr), np.ascontiguousarray(zr), reach, np.ascontiguousarray(foot), taper, 0.7)
-        else:
-            back = self._radiate_numpy(xr, zr, reach, foot, taper, 0.7)
         alone = sum(weight for _, weight in self.elements) * _hankel(self.k * r0)[0] * np.exp(-1j * self.k * r0)
+        if HAVE_NUMBA:
+            ground = self.k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.r1, self.turn, self.imp, self._U, self._V, self._W
+            points = [np.ascontiguousarray(q) for q in (xr, zr, reach, foot)]
+            with _team(len(xr) * self.panels > 1e6) as share:
+                back = np.concatenate(share(lambda i, j: _radiate_numba(*ground, *(q[i:j] for q in points), taper, 0.7), len(xr)), 1)
+        else:
+            back = self._radiate_numpy(xr, zr, reach, foot, taper, 0.7, np.abs(alone))
         return (self._send(xr, zr) - back) / alone
 
     def visible(self, x, z):

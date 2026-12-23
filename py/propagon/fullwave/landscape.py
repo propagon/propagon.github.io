@@ -28,15 +28,17 @@ receiver gets its own slice of ground, from the receiver to the hills on its hor
 from __future__ import annotations
 
 from collections import OrderedDict
+from threading import Lock
 
 import numpy as np
 
 from ..geometry import SPEED_OF_LIGHT
-from .overland import TerrainWave, _fast
+from .overland import TerrainWave, _fast, side_by_side
 
 __all__ = ["over_terrain", "terrain_slice", "Hills"]
 
 KIND_TERRAIN = 11
+_lock = Lock()
 
 
 class Hills:
@@ -55,12 +57,14 @@ class Hills:
 
     def wave(self, key, reach, solve):
         """The slice ``key``, solved up to ``reach`` m or further."""
-        w = self.waves.pop(key, None)
+        with _lock:
+            w = self.waves.pop(key, None)
         if w is None or w.end < reach:
             w = solve()
-        self.waves[key] = w
-        while len(self.waves) > 1 and sum(q.panels for q in self.waves.values()) > self.most:
-            self.waves.popitem(last=False)
+        with _lock:
+            self.waves[key] = w
+            while len(self.waves) > 1 and sum(q.panels for q in self.waves.values()) > self.most:
+                self.waves.popitem(last=False)
         return w
 
 
@@ -200,18 +204,21 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
     out = {name: np.zeros((len(rx),) + shape, kind) for name, shape, kind in
            (("field", (2,), complex), ("seen", (), bool), ("way", (), float), ("direct", (), float), ("out", (3,), float), ("back", (3,), float),
             ("out0", (3,), float), ("back0", (3,), float), ("points", (2, 3), float))}
-    for i in use if afar else ():
-        _towards(ter, ground, fc, tx, rx[i], up[i], i, out, detail, rough)
-    for angle, who in _groups(far[use], az[use], side) if not afar else ():
-        who = use[who]
+
+    def slice_(job):
+        angle, who = job[0], use[job[1]]
         x = np.maximum(far[who], 0.5 * lam)
         reach = float(x.max())
 
-        def solve(angle=angle, reach=reach):
+        def solve():
             s, z = terrain_slice(ter, tx, angle, reach + beyond, before)
             return TerrainWave(s, z, fc, mast, ground=ground, radius=ter.radius, detail=detail, length=reach + beyond, roughness=rough)
         w = hills.wave((round(fc), *np.round(tx, 6), round(angle, 9), detail, rough), reach + 4 * lam + 0.5 * average, solve)      # some ground behind the last one
         _measure(w, x, up[who], step, average, who, out, az[who], tx, rx)
+    if afar:
+        side_by_side(lambda i: _towards(ter, ground, fc, tx, rx[i], up[i], i, out, detail, rough), use)
+    else:
+        side_by_side(slice_, _groups(far[use], az[use], side))
     if not ter.radius:                                                         # the straight way is known exactly
         away = np.linalg.norm(rx - tx, axis=1)
         out["way"] += away - out["direct"]
