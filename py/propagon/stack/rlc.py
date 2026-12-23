@@ -239,6 +239,10 @@ class _Entity:
         """PDUs that the waiting data need at least."""
         return len(self.queue)
 
+    def fresh(self) -> int:
+        """Bytes that wait for their first transmission."""
+        return self.queued
+
     def holds(self) -> bool:
         """SDUs, or parts of them, wait for their (re)transmission."""
         return bool(self.queue)
@@ -312,6 +316,9 @@ class RlcUM(_Entity):
 
     def data_volume(self, now: float = 0.0) -> int:
         """Bytes waiting (TS 38.322 Clause 5.5)."""
+        return self.fresh()
+
+    def fresh(self) -> int:
         return self.queued + (len(self.cur) - self.so if self.cur is not None else 0)
 
     def pieces(self, now: float = math.inf) -> int:
@@ -480,12 +487,13 @@ class RlcAM(_Entity):
     def data_volume(self, now: float = 0.0) -> int:
         """Bytes waiting (TS 38.322 Clause 5.5): new data, retransmissions
         and a STATUS PDU that may be sent now."""
-        v = self.queued + sum(e - s for _, s, e in self.retx)
-        if self.cur is not None:
-            v += len(self.sent[self.cur].data) - self.so
+        v = self.fresh() + sum(e - s for _, s, e in self.retx)
         if self._status_ready(now):
             v += len(self._status(1 << 30, now, dry=True))
         return v
+
+    def fresh(self) -> int:
+        return self.queued + (len(self.sent[self.cur].data) - self.so if self.cur is not None else 0)
 
     def pieces(self, now: float = math.inf) -> int:
         """PDUs that the waiting data need at least, with a STATUS PDU that

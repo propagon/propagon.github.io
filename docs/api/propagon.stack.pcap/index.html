@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">pcap</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -328,7 +328,7 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>32</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>44</i></summary>
 <a href="../../api/propagon.stack/">propagon.stack</a>
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
@@ -360,6 +360,21 @@
 <a href="../../api/propagon.stack.quality/">quality</a>
 <a href="../../api/propagon.stack.ip/">ip</a>
 <a href="../../api/propagon.stack.payloads/">payloads</a>
+<span class="dtopic">Two base stations at once</span>
+<a href="../../api/propagon.stack.dual/">dual</a>
+<a href="../../api/propagon.stack.scg/">scg</a>
+<a href="../../api/propagon.stack.nru/">nru</a>
+<span class="dtopic">Direct links between devices</span>
+<a href="../../api/propagon.stack.sidelink/">sidelink</a>
+<a href="../../api/propagon.stack.peer/">peer</a>
+<a href="../../api/propagon.stack.mode2/">mode2</a>
+<a href="../../api/propagon.stack.v2x/">v2x</a>
+<a href="../../api/propagon.stack.pc5/">pc5</a>
+<span class="dtopic">Servers at the edge</span>
+<a href="../../api/propagon.stack.edge/">edge</a>
+<a href="../../api/propagon.stack.offload/">offload</a>
+<a href="../../api/propagon.stack.compute/">compute</a>
+<a href="../../api/propagon.stack.nas/">nas</a>
 <span class="dtopic">Messages, tables and captures</span>
 <a href="../../api/propagon.stack.rrc/">rrc</a>
 <a href="../../api/propagon.stack.asn1/">asn1</a>
@@ -391,7 +406,7 @@
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#write_pcap"><code>write_pcap</code></a></td><td>Write the MAC PDUs that driver (a StackDriver run with record) kept to a pcap file; transport blocks above 64 kB are left out. Returns the number of packets.</td></tr>
-<tr><td><a href="#write_ip_pcap"><code>write_ip_pcap</code></a></td><td>Write the IP packets of the apps to a pcap file, as a capture at place shows them: on the "phone" or at the "server". Run the simulation with stack=dict(capture=True) or with a list of users; user: only this one.</td></tr>
+<tr><td><a href="#write_ip_pcap"><code>write_ip_pcap</code></a></td><td>Write the IP packets of the apps to a pcap file, as a capture at place shows them: on the "phone" or at the "server", which on a direct link is the other device.</td></tr>
 <tr><td><a href="#write_rrc_pcap"><code>write_rrc_pcap</code></a></td><td>Write the RRC messages of a run with connection control to a pcap file, in the clear, one packet per message in the format of exported PDUs (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or keys.</td></tr>
 <tr><td><a href="#wireshark_options"><code>wireshark_options</code></a></td><td>Command line options for wireshark or tshark (from 4.0) that decode a capture: the MAC-NR heuristic, the RLC mode of every logical channel and, when all bearers have the same PDCP SN length (Wireshark has one setting …</td></tr>
 </tbody></table>
@@ -405,22 +420,22 @@
 <h2 id="write_ip_pcap" class="api-h"><span class="k">def</span>write_ip_pcap</h2>
 <div class="api-sig"><b>write_ip_pcap</b>(path, driver, place: str = 'phone', user: int | None = None) -&gt; int</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L64">source</a></p>
-<p>Write the IP packets of the apps to a pcap file, as a capture at <code>place</code> shows them: on the <code>"phone"</code> or at the <code>"server"</code>. Run the simulation with <code>stack=dict(capture=True)</code> or with a list of users; <code>user</code>: only this one. DNS, TCP, the TLS handshake and RTP can be read in Wireshark; keys and data are zeros. Returns the number of packets.</p>
+<p>Write the IP packets of the apps to a pcap file, as a capture at <code>place</code> shows them: on the <code>"phone"</code> or at the <code>"server"</code>, which on a direct link is the other device. Run the simulation with <code>stack=dict(capture=True)</code> or with a list of users (<code>Sidelink(capture=True)</code>); <code>user</code>: only this one. DNS, TCP, the TLS handshake and RTP can be read in Wireshark; keys and data are zeros. Returns the number of packets.</p>
 </div>
 <div class="api-obj">
 <h2 id="write_rrc_pcap" class="api-h"><span class="k">def</span>write_rrc_pcap</h2>
 <div class="api-sig"><b>write_rrc_pcap</b>(path, driver) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L79">source</a></p>
-<p>Write the RRC messages of a run with connection control to a pcap file, in the clear, one packet per message in the format of exported PDUs (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or keys. Phone <code>u</code> has the address 10.0.0.(u + 1), the network 10.1.0.1; pages and the broadcast of every cell (once, at the start) go to 255.255.255.255. Returns the number of messages.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L94">source</a></p>
+<p>Write the RRC messages of a run with connection control to a pcap file, in the clear, one packet per message in the format of exported PDUs (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or keys. Phone <code>u</code> has the address 10.0.0.(u + 1), the network 10.1.0.1; pages and the broadcast of every cell (once, at the start) go to 255.255.255.255. For a run with direct links (<a href="../../api/propagon.stack.sidelink/#SidelinkRun"><code>SidelinkRun</code></a>) it writes the messages between the devices. Returns the number of messages.</p>
 </div>
 <div class="api-obj">
 <h2 id="wireshark_options" class="api-h"><span class="k">def</span>wireshark_options</h2>
 <div class="api-sig"><b>wireshark_options</b>(driver) -&gt; list[str]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L107">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py#L122">source</a></p>
 <p>Command line options for <code>wireshark</code> or <code>tshark</code> (from 4.0) that decode a capture: the MAC-NR heuristic, the RLC mode of every logical channel and, when all bearers have the same PDCP SN length (Wireshark has one setting for all), PDCP. Run the driver with <code>sdap=False</code> to see the IP packets too: Wireshark does not expect SDAP headers.</p>
 <p>With connection control they also hold the keys. Wireshark checks the integrity of every message with them (<code>tshark -2</code>), but deciphers only under numbers whose security handshake it has seen, and a phone gets a new number with every new key (resumption, handover, re-establishment). With <code>ControlConfig(nea=0)</code> it reads everything.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (7f092ff) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (f73ce5a) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/pcap.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.tables/"><span>Previous</span>tables</a><a class="next" href="../../api/propagon.oran/"><span>Next</span>propagon.oran</a></nav>
