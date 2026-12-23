@@ -6,9 +6,8 @@ let stackReady = null, tableReady = null;
 // the RRC messages of TS 38.331 (160 KB compressed) load with the first demo that needs them
 const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers', 'two_stations', 'phones', 'follow']);
 async function loadMessages(py) {
-  const file = 'propagon/stack/data/rrc_asn1.json', r = await fetch(new URL('../py/' + file, location.href));
-  if (!r.ok) throw new Error('could not load the message table');
-  py.FS.writeFile('/home/pyodide/' + file, await r.text());
+  const file = 'propagon/stack/data/rrc_asn1.json';
+  py.FS.writeFile('/home/pyodide/' + file, await window.propagonFile(file));
 }
 async function stackCall(fn, kwargs) {
   const py = await window.propagonRuntime();
@@ -17,9 +16,11 @@ async function stackCall(fn, kwargs) {
   py.globals.set('_kw', py.toPy(kwargs));
   return JSON.parse(py.runPython(`import json; json.dumps(stack_demos.${fn}(**_kw))`));
 }
+let live = null;   // the demo that runs in real time; any other one ends it, both need the processor
 function runner(btnId, fn) {
   const b = $(btnId);
   b.addEventListener('click', async () => {
+    if (live) live.stop();
     const label = b.textContent; b.textContent = 'Running…'; b.disabled = true;
     try { await new Promise(r => setTimeout(r, 30)); await fn(); }
     catch (e) { console.error(e); document.querySelectorAll('[data-runtime-status]').forEach(x => x.textContent = 'Error: ' + e.message); }
@@ -685,3 +686,101 @@ runner('nn-run', async () => {
   $('nn-src').textContent = `${$('nn-net').value} needs ${r.work} billion multiplications with additions per picture. The bytes that go up after each layer are those of 3GPP TR 22.874. The server next to the cell does 1,000 billion per second and the phone ${num('nn-chip')} billion. ` +
     `A new picture comes as soon as the last one is done. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
 });
+
+// ---- the visitor's pointer, in real time ----
+class PointerRun {
+  constructor() {
+    this.host = $('lv-field'); this.canvas = this.host.querySelector('canvas') || this.host.appendChild(document.createElement('canvas'));
+    this.on = false; this.x = 0.5; this.y = 0.5; this.inside = false;
+    const move = e => { const r = this.host.getBoundingClientRect(); this.inside = true;
+      this.x = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1); this.y = Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1); };
+    const leave = () => { this.inside = false; };
+    this.host.addEventListener('pointerdown', move); this.host.addEventListener('pointermove', move);
+    this.host.addEventListener('pointerleave', leave); this.host.addEventListener('pointercancel', leave);
+    this.host.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') leave(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); });
+    addEventListener('resize', () => { if (!this.on) this.draw(); });
+    this.reset(); this.draw();
+  }
+  reset() { this.mine = []; this.ring = null; this.heard = 0; this.back = []; this.got = 0; this.rate = []; this.shown = -1e9; this.last = null; }
+  async start() {
+    const b = $('lv-run'); b.disabled = true; b.textContent = 'Starting…';
+    try {
+      await new Promise(r => setTimeout(r, 30));
+      const down = num('lv-down'), about = await stackCall('pointer_start', { down }), py = await window.propagonRuntime();
+      if (this.step) this.step.destroy();
+      this.step = py.runPython('stack_demos.pointer_step');
+      this.reset(); this.on = true; live = this; this.host.classList.add('on'); this.began = performance.now();
+      this.about = `The phone sends its position with every picture of your screen, as a UDP packet of 40 bytes, and a server sends it back. The cell has slots of ${about.slot_ms} ms and carries up to ${down} Mbit/s to the phone and ${Math.max(down / 4, 1)} Mbit/s from it; one transport block in ten needs another try, and up to ${about.queue_kb} kB may wait in a queue. The network runs at the speed of your clock, in this page. Propagon ${about.version}.`;
+      $('lv-src').textContent = this.about;
+      requestAnimationFrame(now => this.frame(now));
+    } catch (e) { this.fail(e); }
+    b.disabled = false; b.textContent = this.on ? 'Stop' : 'Start';
+  }
+  stop(why) {
+    if (!this.on) return;
+    this.on = false; live = null; if (this.last) this.numbers(this.last); this.host.classList.remove('on'); $('lv-run').textContent = 'Start';
+    if (why) $('lv-src').textContent = why + ' ' + this.about;
+    this.draw();
+  }
+  fail(e) { console.error(e); this.stop(); document.querySelectorAll('[data-runtime-status]').forEach(x => x.textContent = 'Error: ' + e.message); }
+  frame(now) {
+    if (!this.on) return;
+    if (!this.inside) {   // nobody there: it moves by itself
+      const s = (now - this.began) / 1000, x = 0.5 + 0.36 * Math.sin(1.7 * s), y = 0.5 + 0.32 * Math.sin(2.6 * s + 0.6);
+      this.x += (x - this.x) * 0.15; this.y += (y - this.y) * 0.15;
+    }
+    let r;
+    try {
+      const p = this.step.callKwargs({ x: this.x, y: this.y, own: $('lv-queue').value === 'own', load: $('lv-load').value === 'on', wall: $('lv-wall').value === 'on', km: num('lv-km') });
+      r = p.toJs({ dict_converter: Object.fromEntries }); p.destroy();
+    } catch (e) { return this.fail(e); }
+    this.mine.push([this.x, this.y, now]);
+    while (this.mine.length && now - this.mine[0][2] > 5000) this.mine.shift();
+    for (const [x, y, t, ms] of r.back) { this.ring = [x, y]; this.heard = now; this.got++; this.back.push([t, ms, r.t]); }
+    while (this.back.length && this.back[0][0] < r.t - 12) this.back.shift();
+    this.rate.push([r.t, r.bytes]); while (this.rate.length > 1 && this.rate[0][0] < r.t - 1) this.rate.shift();
+    this.draw(now);
+    if (now - this.shown > 250) { this.shown = now; this.numbers(this.last = r); }
+    if (r.over) return this.stop('Two minutes are over. Press Start for a new network.');
+    requestAnimationFrame(n => this.frame(n));
+  }
+  numbers(r) {
+    const box = this.host.getBoundingClientRect();
+    if (this.on && (box.bottom < 0 || box.top > innerHeight)) return this.stop('It stopped when it was out of sight.');
+    const last = this.back.filter(b => b[2] > r.t - 1).map(b => b[1]).sort((a, b) => a - b), ms = v => v == null ? 'none' : v < 1000 ? v.toFixed(0) + ' ms' : (v / 1000).toFixed(1) + ' s';
+    const a = this.rate[0], items = [[ms(last[last.length >> 1]), 'there and back (median)'], [ms(last[last.length - 1]), 'the slowest'], [plural(r.sent - this.got, 'position'), 'on the way or lost']];
+    if (r.bytes) items.push([(r.t > a[0] ? 8e-6 * (r.bytes - a[1]) / (r.t - a[0]) : 0).toFixed(1) + ' Mbit/s', 'download']);
+    items.push([Math.round(100 * r.busy / Math.max(r.t, 0.1)) + ' %', 'of the time for computing']);
+    if (r.slipped > 0) items.push([r.slipped.toFixed(1) + ' s', 'lost, this device is too slow']);
+    kpi('lv-kpi', items);
+    const end = Math.max(r.t, 10), seen = this.back.filter(b => b[0] >= end - 10), top = Math.max(40, 1.15 * Math.max(0, ...seen.map(b => b[1])));
+    lineChart($('lv-c1'), { title: 'Time there and back over the last ten seconds', xLabel: 'Sent at (s)', yLabel: 'There and back (ms)', unit: 'ms', xRange: [end - 10, end], yRange: [0, top], directLabels: false,
+      series: [{ name: 'There and back', x: seen.length ? seen.map(b => b[0]) : [0], y: seen.length ? seen.map(b => b[1]) : [NaN], color: '#338ced', scatter: true }] });
+    if (this.on) $('lv-c1').querySelectorAll('details').forEach(d => d.remove());   // its rows would change four times a second
+  }
+  draw(now = 0) {
+    const W = this.host.clientWidth, H = this.host.clientHeight, k = Math.min(devicePixelRatio || 1, 2), c = this.canvas;
+    if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); }
+    const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
+    g.strokeStyle = '#15191e'; g.lineWidth = 1; g.beginPath();
+    for (let x = 40; x < W; x += 40) { g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); }
+    for (let y = 40; y < H; y += 40) { g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); }
+    g.stroke(); g.font = '15px Barlow, sans-serif'; g.textAlign = 'center';
+    if (!this.mine.length) { g.fillStyle = '#9aa3ae'; g.fillText('Press Start, then move your pointer in here', W / 2, H / 2); return; }
+    const X = p => p[0] * W, Y = p => p[1] * H, me = this.mine[this.mine.length - 1], trail = this.mine.filter(p => me[2] - p[2] < 700);
+    for (let i = 1; i < trail.length; i++) { g.strokeStyle = `rgba(201,206,214,${(0.5 * i / trail.length).toFixed(2)})`; g.lineWidth = 2; g.beginPath(); g.moveTo(X(trail[i - 1]), Y(trail[i - 1])); g.lineTo(X(trail[i]), Y(trail[i])); g.stroke(); }
+    if (this.ring) {
+      const quiet = now - this.heard > 250 && this.on, ms = this.back.length ? this.back[this.back.length - 1][1] : 0, x = X(this.ring), y = Y(this.ring), color = quiet ? '#eb6263' : '#338ced';
+      g.strokeStyle = color; g.globalAlpha = 0.6; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(me), Y(me)); g.lineTo(x, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+      g.lineWidth = 3; g.beginPath(); g.arc(x, y, 15, 0, 2 * Math.PI); g.stroke();
+      const text = quiet ? `nothing for ${((now - this.heard) / 1000).toFixed(1)} s` : ms < 1000 ? `${ms.toFixed(0)} ms` : `${(ms / 1000).toFixed(1)} s`;
+      g.font = '14px "JetBrains Mono", monospace'; g.fillStyle = '#f2f4f7'; g.textAlign = x > W - 170 ? 'right' : 'left'; g.fillText(text, x + (x > W - 170 ? -24 : 24), Math.min(Math.max(y + 5, 16), H - 8));
+    }
+    g.fillStyle = '#f2f4f7'; g.beginPath(); g.arc(X(me), Y(me), 5, 0, 2 * Math.PI); g.fill();
+    if (this.on && !this.inside) { g.font = '14px Barlow, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#9aa3ae'; g.fillText('It moves by itself until your pointer comes in', 12, H - 12); }
+  }
+}
+const pointer = new PointerRun();
+$('lv-run').addEventListener('click', () => pointer.on ? pointer.stop() : pointer.start());
+$('lv-down').addEventListener('change', () => { if (pointer.on) { pointer.stop(); pointer.start(); } });

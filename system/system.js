@@ -750,11 +750,14 @@ $('tw-site').innerHTML = TW_SITES.map(n => `<option value="${n}"${n === 'cnode-u
 let twData = null;
 async function twLoad() {                    // the campus data (0.5 MB) is fetched on the first run only
   const py = await window.propagonRuntime();
-  if (!twData) twData = (async () => {
-    const txt = await (await fetch(new URL('../py/data/powder_twin.json', document.baseURI))).text();
-    py.FS.mkdirTree('/home/pyodide/data');
-    py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
-  })();
+  if (!twData) {
+    twData = (async () => {
+      const txt = await window.propagonFile('data/powder_twin.json');
+      py.FS.mkdirTree('/home/pyodide/data');
+      py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
+    })();
+    twData.catch(() => { twData = null; });
+  }
   return twData;
 }
 runner('tw-run', async () => {

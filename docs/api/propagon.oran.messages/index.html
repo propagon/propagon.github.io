@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">messages</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.6.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>111</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>112</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -148,6 +148,8 @@
 <a href="../../api/propagon.calibration_36873/">calibration_36873</a>
 <a href="../../api/propagon.isac_calibration/">isac_calibration</a>
 <a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<span class="dtopic">Real time</span>
+<a href="../../api/propagon.realtime/">realtime</a>
 <span class="dtopic">Import and export</span>
 <a href="../../api/propagon.interop/">interop</a>
 <a href="../../api/propagon.interop.aodt/">interop.aodt</a>
@@ -330,7 +332,7 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.stack</code></span><i>44</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.stack</code></span><i>49</i></summary>
 <a href="../../api/propagon.stack/">propagon.stack</a>
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
@@ -377,6 +379,12 @@
 <a href="../../api/propagon.stack.offload/">offload</a>
 <a href="../../api/propagon.stack.compute/">compute</a>
 <a href="../../api/propagon.stack.nas/">nas</a>
+<span class="dtopic">Real programs, live</span>
+<a href="../../api/propagon.stack.emulate/">emulate</a>
+<a href="../../api/propagon.stack.tunnel/">tunnel</a>
+<a href="../../api/propagon.stack.proxy/">proxy</a>
+<a href="../../api/propagon.stack.outside/">outside</a>
+<a href="../../api/propagon.stack.cli/">cli</a>
 <span class="dtopic">Messages, tables and captures</span>
 <a href="../../api/propagon.stack.rrc/">rrc</a>
 <a href="../../api/propagon.stack.asn1/">asn1</a>
@@ -384,7 +392,7 @@
 <a href="../../api/propagon.stack.tables/">tables</a>
 <a href="../../api/propagon.stack.pcap/">pcap</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.oran</code></span><i>10</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.oran</code></span><i>11</i></summary>
 <a href="../../api/propagon.oran/">propagon.oran</a>
 <span class="dtopic">Controller and xApps</span>
 <a href="../../api/propagon.oran.ric/">ric</a>
@@ -397,6 +405,7 @@
 <a href="../../api/propagon.oran.messages/" aria-current="page">messages</a>
 <a href="../../api/propagon.oran.common/">common</a>
 <a href="../../api/propagon.oran.capture/">capture</a>
+<a href="../../api/propagon.oran.remote/">remote</a>
 </details>
 </aside>
 <article class="doc">
@@ -415,7 +424,7 @@ e2ap_decode(data)          # E2apMessage(name=..., elements={...})</code></pre>
 <tr><td><a href="#e2ap_asn1"><code>e2ap_asn1</code></a></td><td>The codec for E2AP v04.00 (loaded once).</td></tr>
 <tr><td><a href="#e2sm_asn1"><code>e2sm_asn1</code></a></td><td>The codec for the common elements of the service models and for E2SM-KPM v06.00 (loaded once).</td></tr>
 <tr><td><a href="#e2ap_encode"><code>e2ap_encode</code></a></td><td>A message of E2AP v04.00.</td></tr>
-<tr><td><a href="#e2ap_decode"><code>e2ap_decode</code></a></td><td>The message in data. Elements that this version does not know are kept as unknown&lt;id&gt; with their criticality and bytes.</td></tr>
+<tr><td><a href="#e2ap_decode"><code>e2ap_decode</code></a></td><td>The message in data; a ValueError when it is not one or lacks a mandatory element. Elements that this version does not know are kept as unknown&lt;id&gt; with their criticality and bytes.</td></tr>
 <tr><td><a href="#e2ap_describe"><code>e2ap_describe</code></a></td><td>The definition of an E2AP message or element as text.</td></tr>
 <tr><td><a href="#e2sm_encode"><code>e2sm_encode</code></a></td><td>Encode value as the type name of the common elements or of E2SM-KPM, for example "E2SM-KPM-ActionDefinition".</td></tr>
 <tr><td><a href="#e2sm_decode"><code>e2sm_decode</code></a></td><td>The value in data, an encoding of the type name.</td></tr>
@@ -465,33 +474,33 @@ e2ap_decode(data)          # E2apMessage(name=..., elements={...})</code></pre>
 <h2 id="e2ap_decode" class="api-h"><span class="k">def</span>e2ap_decode</h2>
 <div class="api-sig"><b>e2ap_decode</b>(data: bytes) -&gt; E2apMessage</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L110">source</a></p>
-<p>The message in <code>data</code>. Elements that this version does not know are kept as <code>unknown&lt;id&gt;</code> with their criticality and bytes.</p>
+<p>The message in <code>data</code>; a ValueError when it is not one or lacks a mandatory element. Elements that this version does not know are kept as <code>unknown&lt;id&gt;</code> with their criticality and bytes.</p>
 </div>
 <div class="api-obj">
 <h2 id="e2ap_describe" class="api-h"><span class="k">def</span>e2ap_describe</h2>
 <div class="api-sig"><b>e2ap_describe</b>(name: str, depth: int = 1) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L121">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L124">source</a></p>
 <p>The definition of an E2AP message or element as text.</p>
 </div>
 <div class="api-obj">
 <h2 id="e2sm_encode" class="api-h"><span class="k">def</span>e2sm_encode</h2>
 <div class="api-sig"><b>e2sm_encode</b>(name: str, value) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L126">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L129">source</a></p>
 <p>Encode <code>value</code> as the type <code>name</code> of the common elements or of E2SM-KPM, for example <code>"E2SM-KPM-ActionDefinition"</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="e2sm_decode" class="api-h"><span class="k">def</span>e2sm_decode</h2>
 <div class="api-sig"><b>e2sm_decode</b>(name: str, data: bytes)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L132">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L135">source</a></p>
 <p>The value in <code>data</code>, an encoding of the type <code>name</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="e2sm_describe" class="api-h"><span class="k">def</span>e2sm_describe</h2>
 <div class="api-sig"><b>e2sm_describe</b>(name: str, depth: int = 1) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L137">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py#L140">source</a></p>
 <p>The definition of a type of the service models as text.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (6d1d8ff) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (048247b) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/oran/messages.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.oran.control/"><span>Previous</span>control</a><a class="next" href="../../api/propagon.oran.common/"><span>Next</span>common</a></nav>

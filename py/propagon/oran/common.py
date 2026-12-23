@@ -3,6 +3,8 @@ as the elements of ETSI TS 104 040 Clause 6.2, and the way to say no.
 """
 from __future__ import annotations
 
+from functools import wraps
+
 from ..stack.rrc import NrCell
 from ..stack.slices import Slice
 
@@ -20,6 +22,22 @@ class Refused(Exception):
     def __init__(self, value: str, group: str = "ricRequest"):
         super().__init__(value)
         self.cause = {group: value}
+
+
+class Unreadable(ValueError):
+    """What the other end of the E2 interface has sent makes no sense."""
+
+
+def reader(f):
+    """For a function that reads what the other end has sent: whatever goes
+    wrong in it is :class:`Unreadable`."""
+    @wraps(f)
+    def read(*args, **named):
+        try:
+            return f(*args, **named)
+        except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError, Refused) as e:
+            raise Unreadable(f"{f.__name__}: {e!r}") from e
+    return read
 
 
 def plmn_octets(plmn: str) -> bytes:

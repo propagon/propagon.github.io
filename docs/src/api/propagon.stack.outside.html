@@ -1,0 +1,47 @@
+<p class="crumb-mod"><code>from propagon.stack import outside</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/outside.py">propagon/stack/outside.py</a></p>
+<p>Packets from outside in the simulated network.</p>
+<p><a href="#Outside"><code>Outside</code></a> runs a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> step by step and lets another program hand over packets at any time in between: a real application (<a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a>), or another simulator. The packets cross the whole protocol stack and the radio, and come out with the time at which they arrived:</p>
+<pre><code class="language-python">net = Outside(ProtocolBench(), {"data": 9}, on_packet=print)
+net.send(0, "DL", b"hello")
+net.advance(0.1)                   # prints 0 DL b'hello' and two times
+result = net.finish()</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Outside"><code>Outside</code></a></td><td>class · A simulated network that takes packets from outside.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Outside" class="api-h"><span class="k">class</span>Outside</h2>
+<div class="api-sig"><b>Outside</b>(radio, flows: dict | None = None, on_packet=None, on_drop=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/outside.py#L77">source</a></p>
+<p>A simulated network that takes packets from outside.</p>
+<p><code>radio</code>: a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a>, whose own traffic and apps go on as usual; its <code>duration</code> is the longest time that can be simulated. <code>flows</code>: name -&gt; 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a> (as for <a href="{{docs}}api/propagon.stack.driver/#StackDriver"><code>propagon.stack.StackDriver</code></a>) of the packets from outside. <code>on_packet(user, direction, packet, time, delay)</code> is called when a packet has crossed the network, and <code>on_drop</code> with the same arguments when the network has given one up (times in s). A packet that the radio has lost on a bearer without acknowledgements just never arrives.</p>
+<p><code>driver</code>: the protocol stacks; <code>now</code>: everything up to this time (s) has happened.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Outside.next_time"><span class="k">property</span>next_time</h3>
+<p>When the next slot begins or the next event is due (s); inf after the last slot.</p>
+<h3 class="api-m" id="Outside.next_slot"><span class="k">property</span>next_slot</h3>
+<p>When the next slot begins (s); inf after the last one.</p>
+<h3 class="api-m" id="Outside.send">send</h3>
+<div class="api-sig"><b>send</b>(
+    user: int,
+    direction: str,
+    packet: bytes,
+    flow: str | None = None,
+    at: float | None = None
+)</div>
+<p>Hand over a packet for the <code>"DL"</code> (at the base station) or the <code>"UL"</code> (at the phone). <code>flow</code>: its name, by default the first; <code>at</code>: when it is there (s), by default now.</p>
+<h3 class="api-m" id="Outside.under_way">under_way</h3>
+<div class="api-sig"><b>under_way</b>(user: int, direction: str) -&gt; int</div>
+<p>Number of packets that are in the network now, or that the radio has lost.</p>
+<h3 class="api-m" id="Outside.forget">forget</h3>
+<div class="api-sig"><b>forget</b>(before: float)</div>
+<p>Forget packets that entered before this time (s) and never came out. In a long run this keeps the memory small.</p>
+<h3 class="api-m" id="Outside.advance">advance</h3>
+<div class="api-sig"><b>advance</b>(t: float)</div>
+<p>Simulate everything up to and including <code>t</code> (s), at most the <code>duration</code> of the radio.</p>
+<h3 class="api-m" id="Outside.finish">finish</h3>
+<div class="api-sig"><b>finish</b>()</div>
+<p>End the simulation; returns the result of the radio, as its method <code>run</code> does, for the time that was simulated.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (048247b) by <code>tools/build_api.py</code>.</p>

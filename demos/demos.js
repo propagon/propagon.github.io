@@ -333,11 +333,14 @@ runner('nm-run', async () => {
 let lcData = null;
 async function lcLoad() {                    // the campus data (0.5 MB) is fetched on the first run only
   const py = await window.propagonRuntime();
-  if (!lcData) lcData = (async () => {
-    const txt = await (await fetch(new URL('../py/data/powder_twin.json', document.baseURI))).text();
-    py.FS.mkdirTree('/home/pyodide/data');
-    py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
-  })();
+  if (!lcData) {
+    lcData = (async () => {
+      const txt = await window.propagonFile('data/powder_twin.json');
+      py.FS.mkdirTree('/home/pyodide/data');
+      py.FS.writeFile('/home/pyodide/data/powder_twin.json', txt);
+    })();
+    lcData.catch(() => { lcData = null; });
+  }
   return lcData;
 }
 runner('lc-run', async () => {
@@ -401,9 +404,7 @@ async function mhWeights(id) {           // receiver weights are fetched on firs
   if (!m) return;
   const py = await window.propagonRuntime(), f = `propagon/link/data/neural_rx_${m[1]}.json`, path = '/home/pyodide/' + f;
   if (py.FS.analyzePath(path).exists) return;
-  const res = await fetch(new URL('../py/' + f, location.href));
-  if (!res.ok) throw new Error('could not load the receiver weights');
-  py.FS.writeFile(path, await res.text());
+  py.FS.writeFile(path, await window.propagonFile(f));
 }
 runner('mh-run', async () => {
   const id = $('mh-id').value;
