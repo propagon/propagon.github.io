@@ -938,6 +938,49 @@ def _covered_by_parts(ring, shapes):
 
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_MIRRORS = ("https://overpass-api.de/api/interpreter",
+                    "https://overpass.private.coffee/api/interpreter",
+                    "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
+"""Public Overpass API servers with worldwide data, tried in turn when one is busy
+(see the OpenStreetMap wiki page "Overpass API" for the current list)."""
+
+
+def overpass_post(query: str, url: str = OVERPASS_URL, mirrors=None, retries: int = 3, timeout: float = 180.0,
+                  backoff: float = 15.0) -> str:
+    """Send an Overpass QL ``query`` and return the response text.
+
+    Busy servers (HTTP 429, 502, 503, 504), timeouts and dropped connections are
+    retried ``retries`` times with a growing wait, then the next server of
+    ``mirrors`` (default :data:`OVERPASS_MIRRORS`) is tried. A JSON answer that
+    reports a server-side runtime error counts as a failure, so it is never cached."""
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    servers = [url] + [m for m in (OVERPASS_MIRRORS if mirrors is None else mirrors) if m != url]
+    data = urllib.parse.urlencode({"data": query}).encode()
+    last = None
+    for server in servers:
+        for attempt in range(max(1, int(retries))):
+            try:
+                req = urllib.request.Request(server, data=data, headers={"User-Agent": "propagon"})
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    text = r.read().decode("utf-8")
+                if text.lstrip().startswith("{"):
+                    remark = str(json.loads(text).get("remark", ""))
+                    if "runtime error" in remark.lower():
+                        raise RuntimeError(f"Overpass server error: {remark}")
+                return text
+            except urllib.error.HTTPError as exc:
+                last = exc
+                if exc.code not in (429, 502, 503, 504):
+                    break                                   # not a busy server: try the next one
+            except (urllib.error.URLError, TimeoutError, ConnectionError, RuntimeError) as exc:
+                last = exc
+            if attempt + 1 < retries:
+                time.sleep(backoff * (attempt + 1))
+    raise RuntimeError(f"no Overpass server answered ({len(servers)} tried): {last}")
 
 
 def overpass_query(lat: float, lon: float, radius_m: float = 300.0) -> str:
@@ -954,16 +997,10 @@ def fetch_osm(lat: float, lon: float, radius_m: float = 300.0, url: str = OVERPA
     """Download buildings around (``lat``, ``lon``) from the Overpass API and
     build a scene with the origin at that point. ``cache`` names a file to
     save the response to (and to reuse if it exists). Needs internet access."""
-    import urllib.parse
-    import urllib.request
-
     if cache and Path(cache).exists():
         text = Path(cache).read_text(encoding="utf-8")
     else:
-        data = urllib.parse.urlencode({"data": overpass_query(lat, lon, radius_m)}).encode()
-        req = urllib.request.Request(url, data=data, headers={"User-Agent": "propagon"})
-        with urllib.request.urlopen(req, timeout=90) as r:
-            text = r.read().decode("utf-8")
+        text = overpass_post(overpass_query(lat, lon, radius_m), url=url, timeout=90)
         if cache:
             Path(cache).write_text(text, encoding="utf-8")
     return from_osm(text, origin=(lat, lon), **kw)
@@ -995,19 +1032,11 @@ def osm_tiles(south: float, west: float, north: float, east: float, tile_deg: fl
              round((j + 1) * tile_deg, 6)) for i in range(i0, i1) for j in range(j0, j1)]
 
 
-def fetch_osm_bbox(south: float, west: float, north: float, east: float, tile_deg: float = 0.01,
+def osm_tile_files(south: float, west: float, north: float, east: float, tile_deg: float = 0.01,
                    cache_dir: str | None = None, url: str = OVERPASS_URL, max_tiles: int = 400,
-                   origin=None, **kw) -> Scene:
-    """Buildings in any lat/lon box, anywhere on Earth, from OpenStreetMap.
-
-    The box is cut into ``tile_deg`` tiles (0.01 deg is about 1.1 km north-south);
-    each tile is downloaded once from the Overpass API and kept in ``cache_dir``
-    (default ``~/.cache/propagon/osm``), so later runs and overlapping boxes work
-    offline. The origin defaults to the box centre. Remaining keywords go to
-    :func:`from_osm`. Needs internet access for tiles not yet cached."""
-    import urllib.parse
-    import urllib.request
-
+                   mirrors=None) -> list[str]:
+    """The cached OpenStreetMap building tiles (JSON files) that cover a lat/lon
+    box, downloading the missing ones (see :func:`fetch_osm_bbox`)."""
     tiles = osm_tiles(south, west, north, east, tile_deg)
     if len(tiles) > max_tiles:
         raise ValueError(f"{len(tiles)} tiles; raise max_tiles or tile_deg for such a large box")
@@ -1019,12 +1048,27 @@ def fetch_osm_bbox(south: float, west: float, north: float, east: float, tile_de
         if not f.exists():
             q = f"[out:json][timeout:120];(way[\"building\"]({s},{w},{n},{e});" \
                 f"way[\"building:part\"]({s},{w},{n},{e});relation[\"building\"]({s},{w},{n},{e}););out geom;"
-            data = urllib.parse.urlencode({"data": q}).encode()
-            req = urllib.request.Request(url, data=data, headers={"User-Agent": "propagon"})
-            with urllib.request.urlopen(req, timeout=180) as r:
-                text = r.read().decode("utf-8")
-            f.write_text(text, encoding="utf-8")
+            text = overpass_post(q, url=url, mirrors=mirrors)
+            part = f.with_suffix(".part")
+            part.write_text(text, encoding="utf-8")
+            part.replace(f)                                 # never leave a half-written tile
         files.append(str(f))
+    return files
+
+
+def fetch_osm_bbox(south: float, west: float, north: float, east: float, tile_deg: float = 0.01,
+                   cache_dir: str | None = None, url: str = OVERPASS_URL, max_tiles: int = 400,
+                   origin=None, mirrors=None, **kw) -> Scene:
+    """Buildings in any lat/lon box, anywhere on Earth, from OpenStreetMap.
+
+    The box is cut into ``tile_deg`` tiles (0.01 deg is about 1.1 km north-south);
+    each tile is downloaded once from the Overpass API and kept in ``cache_dir``
+    (default ``~/.cache/propagon/osm``), so later runs and overlapping boxes work
+    offline. A busy server is retried and then the next of ``mirrors`` (default
+    :data:`OVERPASS_MIRRORS`) is used. The origin defaults to the box centre.
+    Remaining keywords go to :func:`from_osm`. Needs internet access for tiles
+    not yet cached."""
+    files = osm_tile_files(south, west, north, east, tile_deg, cache_dir, url, max_tiles, mirrors)
     if origin is None:
         origin = ((south + north) / 2, (west + east) / 2)
     return from_osm(files, origin=origin, **kw)

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>propagon.atlas.library · Propagon docs</title>
-<meta name="description" content="Scenario library (2.14): search the published scenarios and download them by name. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta name="description" content="Scenario library: search the published scenarios and download them by name. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -469,9 +469,11 @@
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.atlas/">propagon.atlas</a></p>
 <h1 class="mod">propagon.atlas.library</h1>
 <p class="crumb-mod"><code>from propagon.atlas import library</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py">propagon/atlas/library.py</a></p>
-<p>Scenario library (2.14): search the published scenarios and download them by name.</p>
+<p>Scenario library: search the published scenarios and download them by name.</p>
+<p>Library 1 (<code>atlas-1</code>, 2.14): 100 cities. Library 2 (<code>atlas-2</code>, 7.0.1): 508 places in 136 countries, with urban cores, suburbs and rural towns.</p>
 <pre><code class="language-python">&gt;&gt;&gt; from propagon import atlas
 &gt;&gt;&gt; atlas.search(continent="Africa", environment="urban")
+&gt;&gt;&gt; atlas.search(library="atlas-2", environment="rural")
 &gt;&gt;&gt; sc = atlas.load("nairobi-cbd")          # downloads once, then opens from the cache</code></pre>
 <p>The index of every library scenario (place, carriers, sizes, SHA-256 checksums, summary statistics) ships with Propagon as <code>atlas/data/library_*.json</code>; a newer index can be fetched with <code>refresh=True</code>. Downloads go to <code>~/.cache/propagon/atlas</code> (or <code>PROPAGON_ATLAS_CACHE</code>), resume where they stopped, and are checked against the checksum before use.</p>
 <h2 id="contents">Contents</h2>
@@ -487,13 +489,13 @@
 <div class="api-obj">
 <h2 id="cache_dir" class="api-h"><span class="k">def</span>cache_dir</h2>
 <div class="api-sig"><b>cache_dir</b>() -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L30">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L34">source</a></p>
 <p>Folder for downloaded scenarios: <code>$PROPAGON_ATLAS_CACHE</code> or <code>~/.cache/propagon/atlas</code> (created if missing).</p>
 </div>
 <div class="api-obj">
 <h2 id="library_index" class="api-h"><span class="k">def</span>library_index</h2>
 <div class="api-sig"><b>library_index</b>(refresh: bool = False, url: str | None = None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L46">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L50">source</a></p>
 <p>All library scenarios: <code>{"libraries": [...], "scenarios": {name: entry}}</code>. <code>refresh=True</code> downloads the newest index (from <code>url</code> or the URL in the bundled index) and caches it.</p>
 </div>
 <div class="api-obj">
@@ -517,26 +519,26 @@
     library=None,
     sort: str = 'name'
 ) -&gt; list[dict]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L84">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L90">source</a></p>
 <p>Library scenarios matching every given filter.</p>
 <p><code>text</code>: words found in the name, city or country; <code>carrier</code>: Hz (or GHz when below 1000) that the scenario holds; <code>near=(lat, lon, km)</code>; <code>bbox=(south, west, north, east)</code>; <code>min_los</code> / <code>max_los</code>: share of users in line of sight at <code>carrier</code> (or at any carrier); <code>bs_to_bs=True</code>: with paths between base stations; <code>max_bytes</code>: file size; <code>sort</code>: <code>"name"</code>, <code>"distance"</code> (with <code>near</code>), <code>"size"</code> or <code>"los"</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="scenario_url" class="api-h"><span class="k">def</span>scenario_url</h2>
 <div class="api-sig"><b>scenario_url</b>(name: str) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L155">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L161">source</a></p>
 <p>Download URL of the library scenario <code>name</code> (the index entry's base URL, or <code>$PROPAGON_ATLAS_URL</code>, plus its file name).</p>
 </div>
 <div class="api-obj">
 <h2 id="download" class="api-h"><span class="k">def</span>download</h2>
 <div class="api-sig"><b>download</b>(name: str, force: bool = False, progress=None, chunk: int = 1 &lt;&lt; 20) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L164">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L170">source</a></p>
 <p>Download a library scenario into the cache (resuming a partial file) and check its SHA-256 checksum. Returns the local path.</p>
 </div>
 <div class="api-obj">
 <h2 id="is_library_name" class="api-h"><span class="k">def</span>is_library_name</h2>
 <div class="api-sig"><b>is_library_name</b>(name) -&gt; bool</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L205">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L211">source</a></p>
 <p>A bare name (no file of that name, no folder, no <code>.pgs</code>) means a library scenario.</p>
 </div>
 <div class="api-obj">
@@ -551,7 +553,7 @@
     title: str = '',
     license: str = 'ODbL-1.0'
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L211">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py#L217">source</a></p>
 <p>Join the <code>index.json</code> files written by <a href="../../api/propagon.atlas.city/#build_cities"><code>build_cities</code></a> into one library index (for <code>atlas/data/library_&lt;name&gt;.json</code> or the download site).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -559,7 +561,7 @@
 <tr id="ENV_CACHE"><td><code>ENV_CACHE</code></td><td><code>'PROPAGON_ATLAS_CACHE'</code></td></tr>
 <tr id="ENV_URL"><td><code>ENV_URL</code></td><td><code>'PROPAGON_ATLAS_URL'</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (23e9482) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/library.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.atlas.generator/"><span>Previous</span>generator</a><a class="next" href="../../api/propagon.atlas.special/"><span>Next</span>special</a></nav>

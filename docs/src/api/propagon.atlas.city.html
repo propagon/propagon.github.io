@@ -11,6 +11,8 @@
 <tr><td><a href="#user_grid"><code>user_grid</code></a></td><td>Receivers on a square grid (spacing m) at height above ground, outside buildings, as a DeviceSet with its grid description.</td></tr>
 <tr><td><a href="#ground_from_dsm"><code>ground_from_dsm</code></a></td><td>Bare ground from a surface model (the Copernicus DEM includes buildings and trees): cells under or within buffer_m of a building footprint are filled from the free ground around them (harmonic fill), then a grey-level …</td></tr>
 <tr><td><a href="#city_scene"><code>city_scene</code></a></td><td>The Scene of a square of half-side radius_m around (lat, lon) (origin at the centre) and the attribution list.</td></tr>
+<tr><td><a href="#building_centres"><code>building_centres</code></a></td><td>Local east/north metres (N, 2) of the centre of every building within search_m of (lat, lon), from Overture or OpenStreetMap (for OpenStreetMap one light query that returns centres only).</td></tr>
+<tr><td><a href="#snap_to_buildings"><code>snap_to_buildings</code></a></td><td>Move a place onto built-up ground.</td></tr>
 <tr><td><a href="#city_scenario"><code>city_scenario</code></a></td><td>Map area to finished scenario in one call (see the module notes).</td></tr>
 <tr><td><a href="#sha256_file"><code>sha256_file</code></a></td><td>SHA-256 hex digest of a file, read in chunks of chunk bytes.</td></tr>
 <tr><td><a href="#build_cities"><code>build_cities</code></a></td><td>Build many cities. cities: list of dicts with name, lat, lon and optional radius_m, city, country, continent, environment and any city_scenario keyword. Finished files are skipped, so a stopped batch resumes.</td></tr>
@@ -91,6 +93,35 @@
 <p>The <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a> of a square of half-side <code>radius_m</code> around <code>(lat, lon)</code> (origin at the centre) and the attribution list.</p>
 </div>
 <div class="api-obj">
+<h2 id="building_centres" class="api-h"><span class="k">def</span>building_centres</h2>
+<div class="api-sig"><b>building_centres</b>(
+    lat: float,
+    lon: float,
+    search_m: float = 3000.0,
+    source: str = 'overture',
+    cache_dir=None
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L260">source</a></p>
+<p>Local east/north metres <code>(N, 2)</code> of the centre of every building within <code>search_m</code> of <code>(lat, lon)</code>, from Overture or OpenStreetMap (for OpenStreetMap one light query that returns centres only).</p>
+</div>
+<div class="api-obj">
+<h2 id="snap_to_buildings" class="api-h"><span class="k">def</span>snap_to_buildings</h2>
+<div class="api-sig"><b>snap_to_buildings</b>(
+    lat: float,
+    lon: float,
+    radius_m: float = 200.0,
+    search_m: float = 3000.0,
+    source: str = 'overture',
+    min_buildings: int = 20,
+    cell_m: float = 25.0,
+    centres=None,
+    cache_dir=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L290">source</a></p>
+<p>Move a place onto built-up ground.</p>
+<p>Counts the buildings of every square of half side <code>radius_m</code> whose centre lies within <code>search_m</code> of <code>(lat, lon)</code> (centres on a <code>cell_m</code> grid). A point whose own square already holds <code>min_buildings</code> stays. Otherwise, among the squares holding at least half the best count (and at least <code>min_buildings</code>), the one nearest to the point is taken, and then the square with the most buildings within <code>radius_m</code> of it. <code>centres</code> (local metres) skips the download. Returns <code>dict(lat, lon, n_buildings, n_before, moved_m)</code>; raises <code>ValueError</code> when no square is built up.</p>
+</div>
+<div class="api-obj">
 <h2 id="city_scenario" class="api-h"><span class="k">def</span>city_scenario</h2>
 <div class="api-sig"><b>city_scenario</b>(
     name: str,
@@ -118,20 +149,20 @@
     threshold_db: float | None = None,
     variants=()
 ) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L258">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L341">source</a></p>
 <p>Map area to finished scenario in one call (see the module notes).</p>
 <p><code>tracer</code> overrides <code>LIBRARY_TRACER</code>. <code>meta</code> adds fields such as <code>city</code>, <code>country</code>, <code>continent</code>, <code>environment</code>. <code>out</code>: write the file there. <code>scene</code>: use this scene instead of fetching one. <code>max_paths</code> (default 32) keeps the strongest paths per link. <code>variants</code> (2.15) adds more receivers and transmitters: <code>"drone"</code> (grids at 30, 60 and 120 m), <code>"vehicle"</code> (a straight drive through the area with velocities and times), <code>"traffic"</code> (moving cars and buses along that road, with their Doppler), <code>"satellite"</code> (LEO satellites at 30, 60 and 90 degrees elevation to the street grid).</p>
 </div>
 <div class="api-obj">
 <h2 id="sha256_file" class="api-h"><span class="k">def</span>sha256_file</h2>
 <div class="api-sig"><b>sha256_file</b>(path, chunk: int = 1 &lt;&lt; 20) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L330">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L413">source</a></p>
 <p>SHA-256 hex digest of a file, read in chunks of <code>chunk</code> bytes.</p>
 </div>
 <div class="api-obj">
 <h2 id="build_cities" class="api-h"><span class="k">def</span>build_cities</h2>
 <div class="api-sig"><b>build_cities</b>(cities, out_dir: str, skip_existing: bool = True, log=print, **kw) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L339">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L422">source</a></p>
 <p>Build many cities. <code>cities</code>: list of dicts with <code>name</code>, <code>lat</code>, <code>lon</code> and optional <code>radius_m</code>, <code>city</code>, <code>country</code>, <code>continent</code>, <code>environment</code> and any <a href="#city_scenario"><code>city_scenario</code></a> keyword. Finished files are skipped, so a stopped batch resumes. Returns the index (also written to <code>out_dir/index.json</code>).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -140,4 +171,4 @@
 <tr id="LIBRARY_TRACER"><td><code>LIBRARY_TRACER</code></td><td><code>dict(max_depth=2, los=True, reflection=True, diffraction=True, scattering=True, n_rays=...</code></td></tr>
 <tr id="ATTRIBUTION"><td><code>ATTRIBUTION</code></td><td><code>{'overture': 'Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap con...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (23e9482) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>
