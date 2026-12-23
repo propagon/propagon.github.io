@@ -1,0 +1,107 @@
+<p>A digital twin is a model of a real network that stays in step with it. Vehicles move in the twin as they move in the street. Every measurement report makes its forecast better. When a cell no longer does what the plan says, the twin notices and says so. You can ask it anything you would ask the real network, and try a change before anybody climbs the mast. <a href="../../twin/">Open the live twin of a piece of Chicago in your browser</a>.</p>
+<pre><code>import propagon as pg
+from propagon.twin import LiveTwin, PracticeNetwork, SiteModel
+
+city = pg.city_grid(4, 4, height=(12, 28), seed=1)
+site = SiteModel.from_scene(city, name="sample city")
+for name, x in (("west", -80), ("east", 80)):
+    for i, azimuth in enumerate((30, 150, 270), 1):
+        site.add("cell", f"{name}-{i}", position=[x, 0, 32],
+                 azimuth_deg=azimuth, downtilt_deg=8)
+
+# this one stands in for a real network
+network = PracticeNetwork(site, phones=20, vehicles=6, seed=1)
+twin = LiveTwin(site, feeds=network)
+twin.run(until=60, interval=2)              # follow it for a minute
+
+network.change("east-1", azimuth_deg=90)    # somebody turns an antenna in secret
+twin.run(until=90, interval=2)
+for e in twin.events:
+    print(e.text)       # east-1: antenna direction changed by about +60 degrees</code></pre>
+<p>The practice network is only there to try things. The reports of a real network go in the same way: see <a href="../twin-feeds/">Connect a network</a>. To draw the site and watch the twin in 3D, see <a href="../scene-editor/">3D scene editor</a>.</p>
+<h2 id="step">What happens in a step</h2>
+<ol>
+  <li><strong>Vehicles move.</strong> New positions come from their tracks. Between two of them, a vehicle goes on as it was.</li>
+  <li><strong>Paths are brought up to date.</strong> Only what a moving vehicle or phone changes is traced again.</li>
+  <li><strong>Forecast and measurement are compared.</strong> The twin learns the difference for every cell, place and phone.</li>
+  <li><strong>Every cell is checked.</strong> If the measurements fit much better to a cell that was turned, tilted, weaker, stronger or silent, the twin reports it and corrects itself.</li>
+</ol>
+<p><code>twin.step(now)</code> does one step. <code>twin.run(speed=1)</code> keeps to real time, <code>speed=10</code> plays a recording ten times as fast, and without <code>speed</code> it goes as fast as the computer can. <code>on_step=</code> takes a function that is called after every step.</p>
+<h2 id="tracer">Paths that keep up with the traffic</h2>
+<pre><code>from propagon.twin import LiveTracer
+
+site.add("object", "bus 7", kind="bus", position=[-60, 0, 0], velocity=[12, 0, 0])
+mast, phones = [-80, 0, 32], [[30, 6, 1.5], [60, 6, 1.5]]
+live = LiveTracer(site.scene)
+paths = live.trace(mast, phones, 3.5e9)     # the first call traces everything
+site.set("object", "bus 7", position=[-48, 0, 0])
+paths = live.trace(mast, phones, 3.5e9)     # later ones only what changed
+print(live.stats)</code></pre>
+<p><code>LiveTracer</code> keeps the paths of everything that stands still. At an update it takes out the ones that a vehicle blocks now, brings back those that are free again, and traces the paths that touch a vehicle: reflections before or after buildings and the ground, and diffraction at its edges. The result is a normal <a href="../ray-tracing/"><code>Paths</code></a> object with Doppler shifts.</p>
+<ul>
+  <li><strong>The same paths.</strong> They are the ones the full ray tracer finds, computed by the same code. The tests compare both path by path.</li>
+  <li><strong>Faster.</strong> In a Chicago scene of 1,571 buildings, an update takes 0.17 to 0.24 s where the full ray tracer takes 1.7 to 2.6 s (on 4 processor cores).</li>
+  <li><strong>A quick start.</strong> <code>live.save("city.npz")</code> keeps the known paths, and <code>LiveTracer(scene).load("city.npz")</code> goes on from there after a restart. The web page above starts this way.</li>
+  <li><strong>What it leaves out.</strong> Diffuse scattering, refraction through walls and mixed paths. Use <code>RayTracer</code> for them.</li>
+</ul>
+<h2 id="learning">Learning where the model is wrong</h2>
+<p>No model of a city is exact. For every cell, a <code>Follower</code> splits the difference between measured and predicted level into three parts: an offset of the whole cell, a local difference that nearby places share, and noise. A measurement counts fully where and when it was taken, less further away, and it fades with age. So every forecast comes with an honest standard deviation: small where phones have just been, and as large as the error of the model where nobody has measured. Phones that always read a little high or low are corrected as well.</p>
+<pre><code>p = twin.predict([[10, -40], [55, 20]])     # places in the street
+p.level, p.sd                               # dBm and dB, by cell and place
+twin.accuracy(1000)                         # of the last 1000 measurements</code></pre>
+<p>This was checked on a real network: the <a href="../system-twin/">POWDER campus dataset</a> of the University of Utah. The model was fitted on April and then followed July and November in the order of time. Every minute was predicted before the twin learned from it.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Receivers</th><th>Measurements</th><th>Model alone</th><th>Live twin</th></tr></thead>
+  <tbody>
+    <tr><td>Known since April</td><td>19,360</td><td>8.3 dB</td><td>5.9 dB</td></tr>
+    <tr><td>New to the model</td><td>29,764</td><td>8.7 dB</td><td>5.1 dB</td></tr>
+  </tbody>
+</table></div>
+<p>The table shows the RMS error. The settings of the follower were chosen on April alone. 93 % and 96 % of the errors were within two of the standard deviations that the twin gave, where 95 % are right.</p>
+<h2 id="events">Noticing what nobody told it</h2>
+<p>A cell may be turned by a storm, tilted by a wrong setting, or silent although its alarms are quiet. The twin compares explanations by how likely they make the newest measurements, and it knows that ten phones behind the same tree are not ten witnesses. Each finding is an <code>Event</code> with the cell, what changed, by how much and since when. While more reports come in, the twin makes the estimate more exact, and corrects a wrong first guess.</p>
+<p>How well this works was tried in the piece of Chicago of the web page: 9 cells on 3 roofs, 81 buildings, and practice phones that report every 2 seconds. In every trial one cell was changed after 20 seconds, and the twin had 40 seconds to find out.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>What was changed</th><th>Found with 12 phones</th><th>Found with 25 phones</th><th>Estimate off by</th></tr></thead>
+  <tbody>
+    <tr><td>Antenna turned by 60&deg;</td><td>17 of 18</td><td>18 of 18</td><td>4&deg;</td></tr>
+    <tr><td>Antenna turned by 30&deg;</td><td>11 of 18</td><td>17 of 18</td><td>1 to 2&deg;</td></tr>
+    <tr><td>Tilted down by 8&deg;</td><td>9 of 18</td><td>13 of 18</td><td>0.5&deg;</td></tr>
+    <tr><td>6 dB weaker</td><td>7 of 18</td><td>17 of 18</td><td>0.5 dB</td></tr>
+    <tr><td>Silent</td><td>17 of 18</td><td>18 of 18</td><td></td></tr>
+  </tbody>
+</table></div>
+<p>With 25 phones, most changes were found with the first reports after them. In 40 quiet minutes with 22,200 reports there was no false alarm. In one of the 180 trials the twin gave a wrong reason: a cell that was turned by 30&deg; looked tilted.</p>
+<ul>
+  <li>With <code>LiveTwin(site, feeds, correct=False)</code> the twin only reports, and leaves the site as it is.</li>
+  <li><code>FollowConfig(evidence=25)</code> sets how sure it must be. A lower value finds smaller changes with fewer phones and raises false alarms sooner.</li>
+  <li>A change shows only where phones hear the cell. If nobody is there, nobody can notice.</li>
+</ul>
+<h2 id="ask">Ask the twin</h2>
+<pre><code>m = twin.map(spacing=10)        # level, SINR, rate and uncertainty in the street
+print(m.summary())
+
+w = twin.what_if(
+    dict(op="set", what="cell", id="west-1", value=dict(downtilt_deg=2)),
+    dict(op="add", what="cell", value=dict(position=[0, 40, 25], azimuth_deg=90)))
+print(w.table())                # before and after; the twin itself stays as it is
+
+here = twin.look([20, 0])       # what a phone would get there, and by which paths
+users = [r.position for r in twin.last_reports.values()]
+result = twin.simulate(users[:6], n_slots=200)      # served by Propagon System
+print(result.throughput_bps() / 1e6)</code></pre>
+<ul>
+  <li><strong>Propagon Link in the loop.</strong> The rate of a place comes from the block-error curves of <a href="../link-abstraction/">Propagon Link</a> for the best modulation and coding.</li>
+  <li><strong>Propagon System in the loop.</strong> <code>simulate</code> runs the schedulers, link adaptation and retransmissions of <a href="../system/">Propagon System</a> on the ray-traced channels as they are now, corrected by what the twin has learned.</li>
+  <li><strong>Load.</strong> <code>twin.load</code> says how busy the neighbours are, from 0 to 1, as one number or by cell. The figures of the network itself can go in here.</li>
+</ul>
+<h2 id="diffuse">Where the ray tracer finds nothing</h2>
+<p>A few reflections and diffractions do not reach every corner, but a phone there still hears the cell. Below the traced paths lies a weak background: the TR 38.901 street-canyon path loss without line of sight, 10 dB weaker (<code>diffuse_db</code>). The antenna gain of this background is averaged over the azimuth spread of the same scenario, so a cell that is turned away gets weaker there, too. The 10 dB are an assumption, not a measurement.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>The practice network traces its rays like the twin does. Its cells, streets and phones differ from the plan, but its walls do not. So it checks the learning, not the ray tracer. The POWDER figures are the check on a real network, at 462.7 MHz.</li>
+  <li>The twin has not yet followed a commercial 5G network. We had no access to the live reports of one.</li>
+  <li>Everything was timed on processors. On a GPU the ray tracer runs with PyTorch or CuPy (<code>--backend torch</code> for the command, <code>pg.set_backend("torch")</code> in a program). The twin finds the same paths with PyTorch on a processor, but no GPU was at hand to time it.</li>
+  <li>Phones inside buildings are not modelled. Reports with a position inside a wall are left out.</li>
+</ul>
+<p>Program: <a href="../api/propagon.twin/">propagon.twin</a>. The checks are in <code>tools/check_live_twin.py</code> and <code>tools/check_twin_changes.py</code> of the simulator repository, with the results in <code>docs/live-twin.json</code> and <code>docs/live-twin-changes.json</code>.</p>
