@@ -1,7 +1,7 @@
 <p>A <a href="../live-twin/">live twin</a> needs two things from the network it follows: what phones measure, and, if you have it, where vehicles are. Both come in as small records, from a recording, a network socket, your own program, or the 3GPP messages themselves.</p>
 <h2 id="records">Reports and tracks</h2>
-<pre><code>{"time": 1782129600.0, "phone": "a7", "position": [12.5, -40.0], "levels": {"north-1": -81.5, "north-2": -96, "east-3": -101}}
-{"time": 1782129600.2, "name": "bus 7", "kind": "bus", "position": [30, 4, 0], "velocity": [11, 0, 0]}
+<pre><code>{"time": 1782129600.0, "phone": "a7", "position": [12.5, -40], "levels": {"n-1": -81.5}}
+{"time": 1782129600.2, "name": "bus 7", "position": [30, 4, 0], "velocity": [11, 0, 0]}
 {"time": 1782129660.0, "name": "bus 7", "gone": true}</code></pre>
 <div class="table-wrap"><table>
   <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
@@ -20,29 +20,35 @@
 <p>takes such lines on a UDP port, one or more in a datagram, and writes everything down. Any program can send them:</p>
 <pre><code>import json, socket, time
 
-report = {"time": time.time(), "phone": "a7", "position": [12.5, -40], "levels": {"north-1": -81.5, "north-2": -96}}
-socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(json.dumps(report).encode(), ("127.0.0.1", 9000))</code></pre>
+report = {"time": time.time(), "phone": "a7", "position": [12.5, -40],
+          "levels": {"north-1": -81.5, "north-2": -96}}
+out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+out.sendto(json.dumps(report).encode(), ("127.0.0.1", 9000))</code></pre>
 <p>The port listens on this computer only, unless <code>--listen</code> gives another address. Nobody checks who sends, so open it only inside your own network. In a program of your own, use an <code>Inbox</code>. It can be filled from any thread, such as the callback of a message queue:</p>
 <pre><code>from propagon.twin import Inbox, LiveTwin
 
 inbox = Inbox()
 twin = LiveTwin("my-site.json", feeds=inbox)
-inbox.put({"phone": "a7", "position": [12.5, -40], "levels": {"north-1": -81.5}})   # a dict, JSON text or a Report
-twin.step()                                            # takes in what has arrived until now</code></pre>
+# a dict, JSON text or a Report
+inbox.put({"phone": "a7", "position": [12.5, -40], "levels": {"north-1": -81.5}})
+twin.step()                                 # takes in what has arrived until now</code></pre>
 <h2 id="rrc">3GPP messages</h2>
 <p>Base stations get measurements as RRC messages. <code>report_from_rrc</code> reads the bytes of a MeasurementReport (TS 38.331) with the levels of the serving and the neighbour cells. If the network asked the phone for its location, the position and velocity (TS 37.355) are in the same message.</p>
 <pre><code>from propagon.twin import report_from_rrc
 
-cells = {101: "north-1", 102: "north-2", 201: "east-3"}          # names by physical cell identity
-report = report_from_rrc(message, cells, time=now, phone="a7", origin=(41.8757, -87.6243))
+cells = {101: "north-1", 102: "north-2", 201: "east-3"}   # by physical cell identity
+report = report_from_rrc(message, cells, time=now, phone="a7",
+                         origin=(41.8757, -87.6243))
 inbox.put(report)</code></pre>
 <p>The message has neither a clock nor a name of the phone, so these two come from whoever recorded it. If the phone sent no location, give <code>position=</code> yourself. <code>report_to_rrc</code> does the inverse, for tests. Propagon codes and decodes the messages itself, from the ASN.1 of the specifications (see <a href="../stack-measurements/">Measurement reports</a>).</p>
 <h2 id="replay">Recordings</h2>
 <pre><code>from propagon.twin import LiveTwin, Recorder, Replay
 
-twin = LiveTwin("my-site.json", feeds=Recorder(inbox, "monday.jsonl"))     # write down what arrives
-again = LiveTwin("my-site.json", feeds=Replay("monday.jsonl"))             # and play it later
-again.run()                                                                # as fast as the computer can</code></pre>
+# write down what arrives
+twin = LiveTwin("my-site.json", feeds=Recorder(inbox, "monday.jsonl"))
+# and play it later, as fast as the computer can
+again = LiveTwin("my-site.json", feeds=Replay("monday.jsonl"))
+again.run()</code></pre>
 <p>A recording has one record per line, so drive tests and exports of other tools are easy to turn into one. On the command line: <code>propagon twin my-site.json --replay monday.jsonl --speed 10</code>.</p>
 <h2 id="own">A feed of your own</h2>
 <p>A feed is any object with <code>poll(now)</code> that returns the <code>Report</code> and <code>Track</code> objects since the last call. A twin can have several:</p>
@@ -50,7 +56,8 @@ again.run()                                                                # as 
 
 class Database:
     def poll(self, now):
-        return [Report(r.time, r.user, r.levels, (r.x, r.y)) for r in new_rows(until=now)]
+        return [Report(r.time, r.user, r.levels, (r.x, r.y))
+                for r in new_rows(until=now)]
 
 twin = LiveTwin("my-site.json", feeds=[Database(), inbox])</code></pre>
 <h2 id="practice">A practice network</h2>

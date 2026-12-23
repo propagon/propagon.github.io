@@ -120,19 +120,22 @@
 <pre><code>import propagon as pg
 from propagon.twin import LiveTwin, PracticeNetwork, SiteModel
 
-site = SiteModel.from_scene(pg.city_grid(4, 4, height=(12, 28), seed=1), name="sample city")
+city = pg.city_grid(4, 4, height=(12, 28), seed=1)
+site = SiteModel.from_scene(city, name="sample city")
 for name, x in (("west", -80), ("east", 80)):
     for i, azimuth in enumerate((30, 150, 270), 1):
-        site.add("cell", f"{name}-{i}", position=[x, 0, 32], azimuth_deg=azimuth, downtilt_deg=8)
+        site.add("cell", f"{name}-{i}", position=[x, 0, 32],
+                 azimuth_deg=azimuth, downtilt_deg=8)
 
-network = PracticeNetwork(site, phones=20, vehicles=6, seed=1)   # stands in for a real one
+# this one stands in for a real network
+network = PracticeNetwork(site, phones=20, vehicles=6, seed=1)
 twin = LiveTwin(site, feeds=network)
-twin.run(until=60, interval=2)                         # follow it for a minute
+twin.run(until=60, interval=2)              # follow it for a minute
 
-network.change("east-1", azimuth_deg=90)               # somebody turns an antenna and tells nobody
+network.change("east-1", azimuth_deg=90)    # somebody turns an antenna in secret
 twin.run(until=90, interval=2)
 for e in twin.events:
-    print(e.text)                                      # east-1: antenna direction changed by about +60 degrees</code></pre>
+    print(e.text)       # east-1: antenna direction changed by about +60 degrees</code></pre>
 <p>The practice network is only there to try things. The reports of a real network go in the same way: see <a href="../twin-feeds/">Connect a network</a>. To draw the site and watch the twin in 3D, see <a href="../scene-editor/">3D scene editor</a>.</p>
 <h2 id="step">What happens in a step</h2>
 <ol>
@@ -146,10 +149,11 @@ for e in twin.events:
 <pre><code>from propagon.twin import LiveTracer
 
 site.add("object", "bus 7", kind="bus", position=[-60, 0, 0], velocity=[12, 0, 0])
+mast, phones = [-80, 0, 32], [[30, 6, 1.5], [60, 6, 1.5]]
 live = LiveTracer(site.scene)
-paths = live.trace([-80, 0, 32], [[30, 6, 1.5], [60, 6, 1.5]], 3.5e9)      # the first call traces everything
+paths = live.trace(mast, phones, 3.5e9)     # the first call traces everything
 site.set("object", "bus 7", position=[-48, 0, 0])
-paths = live.trace([-80, 0, 32], [[30, 6, 1.5], [60, 6, 1.5]], 3.5e9)      # later ones only what changed
+paths = live.trace(mast, phones, 3.5e9)     # later ones only what changed
 print(live.stats)</code></pre>
 <p><code>LiveTracer</code> keeps the paths of everything that stands still. At an update it takes out the ones that a vehicle blocks now, brings back those that are free again, and traces the paths that touch a vehicle: reflections before or after buildings and the ground, and diffraction at its edges. The result is a normal <a href="../ray-tracing/"><code>Paths</code></a> object with Doppler shifts.</p>
 <ul>
@@ -162,7 +166,7 @@ print(live.stats)</code></pre>
 <p>No model of a city is exact. For every cell, a <code>Follower</code> splits the difference between measured and predicted level into three parts: an offset of the whole cell, a local difference that nearby places share, and noise. A measurement counts fully where and when it was taken, less further away, and it fades with age. So every forecast comes with an honest standard deviation: small where phones have just been, and as large as the error of the model where nobody has measured. Phones that always read a little high or low are corrected as well.</p>
 <pre><code>p = twin.predict([[10, -40], [55, 20]])     # places in the street
 p.level, p.sd                               # dBm and dB, by cell and place
-twin.accuracy(1000)                         # how well it foresaw the last 1000 measurements</code></pre>
+twin.accuracy(1000)                         # of the last 1000 measurements</code></pre>
 <p>This was checked on a real network: the <a href="../system-twin/">POWDER campus dataset</a> of the University of Utah. The model was fitted on April and then followed July and November in the order of time. Every minute was predicted before the twin learned from it.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Receivers</th><th>Measurements</th><th>Model alone</th><th>Live twin</th></tr></thead>
@@ -192,16 +196,17 @@ twin.accuracy(1000)                         # how well it foresaw the last 1000 
   <li>A change shows only where phones hear the cell. If nobody is there, nobody can notice.</li>
 </ul>
 <h2 id="ask">Ask the twin</h2>
-<pre><code>m = twin.map(spacing=10)                    # level, SINR, rate and uncertainty in the street
+<pre><code>m = twin.map(spacing=10)        # level, SINR, rate and uncertainty in the street
 print(m.summary())
 
-w = twin.what_if(dict(op="set", what="cell", id="west-1", value=dict(downtilt_deg=2)),
-                 dict(op="add", what="cell", value=dict(position=[0, 40, 25], azimuth_deg=90)))
-print(w.table())                            # before and after; the twin itself stays as it is
+w = twin.what_if(
+    dict(op="set", what="cell", id="west-1", value=dict(downtilt_deg=2)),
+    dict(op="add", what="cell", value=dict(position=[0, 40, 25], azimuth_deg=90)))
+print(w.table())                # before and after; the twin itself stays as it is
 
-here = twin.look([20, 0])                   # what a phone would get there, and by which paths
+here = twin.look([20, 0])       # what a phone would get there, and by which paths
 users = [r.position for r in twin.last_reports.values()]
-result = twin.simulate(users[:6], n_slots=200)   # Propagon System serves them on the twin's channels
+result = twin.simulate(users[:6], n_slots=200)      # served by Propagon System
 print(result.throughput_bps() / 1e6)</code></pre>
 <ul>
   <li><strong>Propagon Link in the loop.</strong> The rate of a place comes from the block-error curves of <a href="../link-abstraction/">Propagon Link</a> for the best modulation and coding.</li>

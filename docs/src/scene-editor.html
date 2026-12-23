@@ -1,9 +1,9 @@
 <p>Draw a site or open a map, put up cells, and see the coverage at once. The editor runs in your browser, and all of it stays on your computer. The same page shows a <a href="../live-twin/">live digital twin</a> while it follows its network. <a href="../../twin/">Try it here without installing anything</a>.</p>
 <pre><code>pip install propagon
-propagon edit                       # an empty site, with a small sample city one click away
-propagon edit chicago.osm           # a map from OpenStreetMap
-propagon edit my-site.json          # go on where you stopped
-propagon twin my-site.json --practice 20      # the live view, with 20 practice phones</code></pre>
+propagon edit                 # an empty site; a sample city is one click away
+propagon edit chicago.osm     # a map from OpenStreetMap
+propagon edit my-site.json    # go on where you stopped
+propagon twin my-site.json --practice 20    # the live view, 20 practice phones</code></pre>
 <p><img src="../../data/render/twin_studio.png" alt="The editor with a piece of Chicago, the map of signal levels in the streets and the paths to one phone" style="width:100%;border-radius:8px"></p>
 <h2 id="open">Open a place</h2>
 <p>The editor reads its own sites (<code>.json</code>), OpenStreetMap (<code>.osm</code>), GeoJSON, glTF (<code>.glb</code>, <code>.gltf</code>), Mitsuba scenes (<code>.xml</code>), OBJ, PLY and STL. Buildings from maps stay buildings that you can edit. Other shapes are kept as they are, and you can change their material. Show the credit &copy; OpenStreetMap contributors with results made from their maps.</p>
@@ -37,24 +37,26 @@ propagon twin my-site.json --practice 20      # the live view, with 20 practice 
 <p>A site is one document with buildings, objects, cells, other shapes and a few settings. The editor, the file and your own program work on the same thing, <code>SiteModel</code>, and every change is a small operation that is checked and can be undone.</p>
 <pre><code>from propagon.twin import SiteModel
 
-site = SiteModel.load("my-site.json")                  # or a map: SiteModel.load("chicago.osm")
+site = SiteModel.load("my-site.json")       # or a map, such as "chicago.osm"
 site.apply(
     {"op": "add", "what": "building", "id": "tower",
-     "value": {"footprint": [[0, 0], [20, 0], [20, 12], [0, 12]], "height": 60, "material": "itu-glass"}},
+     "value": {"footprint": [[0, 0], [20, 0], [20, 12], [0, 12]],
+               "height": 60, "material": "itu-glass"}},
     {"op": "add", "what": "cell", "id": "tower-1",
      "value": {"position": [10, 6, 63], "azimuth_deg": 120, "downtilt_deg": 10}},
-)                                                      # both or none
+)                                           # both or none
 site.set("cell", "tower-1", power_dbm=40)
-site.undo()                                            # 46 dBm again
+site.undo()                                 # 46 dBm again
 site.save("my-site.json")
-scene, cells = site.scene, site.cells                  # for the ray tracer and for coverage maps</code></pre>
+scene, cells = site.scene, site.cells       # for the ray tracer and coverage maps</code></pre>
 <p>Positions are metres: x to the east, y to the north, z up. Directions count from east, counter-clockwise, as in TR 38.901. <code>site.settings</code> holds the name, the carrier <code>fc</code>, the <code>bandwidth</code>, the ground and the geographic <code>origin</code>. <code>twin.KINDS</code> lists every field of every kind of thing.</p>
 <h2 id="program">From your own program</h2>
 <pre><code>from propagon.twin import LiveTwin, Studio
 
 studio = Studio(LiveTwin("my-site.json", feeds=my_feed))
-print(studio.serve(block=False))                       # opens the browser and goes on
-studio.call("apply", {"ops": [{"op": "set", "what": "cell", "id": "tower-1", "value": {"on": False}}]})
+print(studio.serve(block=False))            # opens the browser and goes on
+off = {"op": "set", "what": "cell", "id": "tower-1", "value": {"on": False}}
+studio.call("apply", {"ops": [off]})
 studio.close()</code></pre>
 <p>The page only uses <code>studio.call(name, arguments)</code>, with plain values in both directions. The website runs the same page on the same class inside the browser.</p>
 <h2 id="safety">Who can see it</h2>
