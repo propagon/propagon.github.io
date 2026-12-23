@@ -477,7 +477,7 @@
 <p class="api-sec">Engine and GPU (2.4)</p>
 <p>Every ray query goes through a bounding volume hierarchy (<a href="../../api/propagon.rtcore/"><code>propagon.rtcore</code></a>) traversed by all rays at once on the backend selected with <a href="../../api/propagon.backend/#set_backend"><code>propagon.set_backend</code></a> (NumPy, PyTorch on CUDA, Apple MPS or CPU, or CuPy): blockage tests of path segments, the shoot-and-bounce launch that finds reflection sequences, and the visibility tests of edges and tiles. The image-method refinement handles all (face sequence, receiver) pairs of one order together, and diffraction all (edge, receiver) pairs, so a trace costs a few large array operations instead of one small one per face or edge. <a href="#RayTracer.trace_many"><code>RayTracer.trace_many</code></a> launches the rays of many transmitters as one batch. <code>engine="brute"</code> keeps the 2.3 brute-force tests; both engines give the same paths.</p>
 <p class="api-sec">Interaction physics (2.5)</p>
-<p><code>refraction=True</code> lets line-of-sight and reflected paths pass through up to <code>max_transmissions</code> walls, each a thin slab of its material (TE and TM slab transmission, direction unchanged), so indoor receivers get paths as well. <code>mixed=True</code> adds paths that combine one edge diffraction or one diffuse scattering with a reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R, R-S-R), found by the image method from the reflected source or receiver. Candidates come from ray fans: faces seen from the transmitter, from three points on every edge and from every receiver, with an extra band of low-elevation rays for walls seen at grazing angles down long streets. Diffuse scattering takes a <a href="../../api/propagon.scattering/"><code>propagon.scattering</code></a> pattern (Lambertian, directive, backscattering) per material and a cross-polarization share; <code>diffraction_lit_region=False</code> keeps only diffraction into the shadow. <code>Paths.interactions</code> gives the type of every interaction point and <code>Paths.transmissions</code> the walls crossed.</p>
+<p><code>refraction=True</code> lets line-of-sight and reflected paths pass through up to <code>max_transmissions</code> walls, each a thin slab of its material (TE and TM slab transmission, direction unchanged), so indoor receivers get paths as well. The rays that look for reflections go on behind walls too (8.0), and up to <code>ALL_PAIRS</code> pairs of faces, about 60 houses, every pair is tried. <code>mixed=True</code> adds paths that combine one edge diffraction or one diffuse scattering with a reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R, R-S-R), found by the image method from the reflected source or receiver. In small scenes (up to <code>ALL_FACES</code> pairs of an edge and a face, about 25 houses) the edge paths try every face. Otherwise candidates come from ray fans: faces seen from the transmitter, from three points on every edge and from every receiver, with an extra band of low-elevation rays for walls seen at grazing angles down long streets, and faces with a centre in sight. Diffuse scattering takes a <a href="../../api/propagon.scattering/"><code>propagon.scattering</code></a> pattern (Lambertian, directive, backscattering) per material and a cross-polarization share; <code>diffraction_lit_region=False</code> keeps only diffraction into the shadow. <code>Paths.interactions</code> gives the type of every interaction point and <code>Paths.transmissions</code> the walls crossed.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#Paths"><code>Paths</code></a></td><td>class · Traced paths for one transmitter and N receivers, padded to P paths per receiver (valid marks real entries, sorted by delay).</td></tr>
@@ -515,7 +515,7 @@
     tx_axes: np.ndarray | None = None,
     rx_axes: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L647">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L653">source</a></p>
 <p>Traced paths for one transmitter and <code>N</code> receivers, padded to <code>P</code> paths per receiver (<code>valid</code> marks real entries, sorted by delay).</p>
 <p class="api-sec">Attributes</p>
 <dl class="api-params">
@@ -604,7 +604,7 @@
     body_rays: int = 6,
     terrain_waves=False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L892">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L898">source</a></p>
 <p>Ray tracer for a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a>.</p>
 <p class="api-sec">Parameters</p>
 <dl class="api-params">
@@ -621,13 +621,13 @@
 <dt>tile_size</dt><dd><p>tile edge length for scattering (m).</p></dd>
 <dt>max_tiles</dt><dd><p>tiles kept per transmitter, the ones with the strongest incident power density.</p></dd>
 <dt>engine</dt><dd><p><code>"bvh"</code> (default, 2.4: bounding volume hierarchy on the compute backend) or <code>"brute"</code> (2.3: every segment against every building box). Both give the same paths; <code>"bvh"</code> is faster, the more so the larger the scene. With the BVH, <code>n_rays</code> in the millions is practical on a GPU.</p></dd>
-<dt>refraction</dt><dd><p>(2.5) let line-of-sight and reflected paths pass through walls and roofs. Each crossing is a thin slab of the wall's material (<code>Material.thickness</code> or <code>layers</code>, ITU-R P.2040 slab transmission, TE and TM, the direction does not change). Receivers inside buildings then get paths too. Replaces the <code>penetration</code> loss model.</p></dd>
+<dt>refraction</dt><dd><p>(2.5) let line-of-sight and reflected paths pass through walls and roofs. Each crossing is a thin slab of the wall's material (<code>Material.thickness</code> or <code>layers</code>, ITU-R P.2040 slab transmission, TE and TM, the direction does not change). Receivers inside buildings then get paths too. Replaces the <code>penetration</code> loss model. In towns of more than about 60 houses, <code>n_rays=200000</code> finds almost all paths with two reflections behind walls; with the default, about 3 % of the links into a house lack more than 1 dB.</p></dd>
 <dt>max_transmissions</dt><dd><p>walls a path may cross in total (default 2: one building, in and out).</p></dd>
 <dt>mixed</dt><dd><p>(2.5) add paths that combine one edge diffraction or one diffuse scattering with a specular reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R, R-S-R), within <code>max_depth</code> interactions.</p></dd>
 <dt>diffraction_lit_region</dt><dd><p>(2.5) keep diffracted paths in the lit region of an edge (where the direct or reflected wave also arrives). <code>False</code> keeps only diffraction into the shadow, as many ray tracers do.</p></dd>
 <dt>scattering_pattern</dt><dd><p>(2.5) <code>"lambertian"</code> (default), <code>"directive"</code>, <code>"backscattering"</code>, a <a href="../../api/propagon.scattering/"><code>propagon.scattering</code></a> pattern, or a dict <code>{material name: pattern}</code>.</p></dd>
 <dt>scattering_xpd</dt><dd><p>(2.5) share <code>K_x</code> of the scattered power that goes into the cross polarization (0 keeps the polarization).</p></dd>
-<dt>mixed_rays, mixed_band</dt><dd><p>(2.5) rays per fan (over the sphere) and azimuths of the low-elevation band used to find the faces of mixed paths.</p></dd>
+<dt>mixed_rays, mixed_band</dt><dd><p>(2.5) rays per fan (over the sphere) and azimuths of the low-elevation band used to find the faces of mixed paths in larger scenes.</p></dd>
 <dt>volume_rays, volume_walks</dt><dd><p>(7.5) rays per receiver and random walks for the waves that trees, forests and weather scatter.</p></dd>
 <dt>body_rays</dt><dd><p>(7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest. 0 keeps the direction of the straight path and gives their sum, which is faster.</p></dd>
 <dt>terrain_waves</dt><dd><p>(8.0) solve the wave equation over the terrain of the scene (<code>TerrainWave</code>) instead of using rays that hills reflect and that bend over their crests. Rays that meet buildings or other things stay. <code>True</code>, or a dict of the options of <a href="../../api/propagon.fullwave.landscape/#over_terrain"><code>propagon.fullwave.landscape.over_terrain</code></a>.</p></dd>
@@ -684,19 +684,19 @@
 <div class="api-obj">
 <h2 id="fresnel_coefficients" class="api-h"><span class="k">def</span>fresnel_coefficients</h2>
 <div class="api-sig"><b>fresnel_coefficients</b>(eps, cos_i)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L97">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L103">source</a></p>
 <p>Fresnel reflection coefficients <code>(Gamma_TE, Gamma_TM)</code> of a half-space with complex relative permittivity <code>eps</code> for incidence cosines <code>cos_i</code> (ITU-R P.2040-3 eq. 31-32, non-magnetic). TE is the field perpendicular to the plane of incidence (s), TM the field in it (p).</p>
 </div>
 <div class="api-obj">
 <h2 id="transition_function" class="api-h"><span class="k">def</span>transition_function</h2>
 <div class="api-sig"><b>transition_function</b>(X)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L132">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L138">source</a></p>
 <p>UTD transition function <code>F(X) = 2j sqrt(X) e^{jX} int_{sqrt X}^inf e^{-j t^2} dt</code> (Kouyoumjian and Pathak 1974), for <code>X &gt;= 0</code>. Numerical quadrature for X &lt;= 30 and the asymptotic series beyond.</p>
 </div>
 <div class="api-obj">
 <h2 id="utd_coefficients" class="api-h"><span class="k">def</span>utd_coefficients</h2>
 <div class="api-sig"><b>utd_coefficients</b>(phi, phi_p, n, k, L, sin_b0, r0=(-1.0, 1.0), rn=(-1.0, 1.0))</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L156">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L162">source</a></p>
 <p>Soft and hard UTD wedge diffraction coefficients <code>(D_s, D_h)</code>.</p>
 <p><code>phi</code>, <code>phi_p</code> are the observation and incidence angles measured from face 0 inside the exterior wedge region <code>[0, n pi]</code>; <code>k</code> the wave number; <code>L</code> the distance parameter; <code>sin_b0</code> the sine of the angle between the incident ray and the edge. <code>r0</code>, <code>rn</code> are the (soft, hard) reflection coefficients of face 0 and face n (Luebbers 1984); the defaults (-1, +1) give the perfectly conducting wedge of Kouyoumjian and Pathak.</p>
 </div>
@@ -715,7 +715,7 @@
     objects,
     point_velocity=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L572">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L578">source</a></p>
 <p>Doppler shift <code>(N, P)</code> in Hz of ray-traced paths.</p>
 <p>The path length <code>L</code> changes at <code>dL/dt = -v_tx . s_0 + v_rx . s_K + sum_i v_i . (s_{i-1} - s_i)</code>, with <code>s_i</code> the unit direction of segment <code>i</code> (<code>s_0 = dod</code>, <code>s_K = -doa</code>) and <code>v_i</code> the velocity of the material point of interaction <code>i</code> (zero on static geometry). The shift is <code>-dL/dt / lambda</code>. Because each path is stationary in its interaction points (Fermat), the sliding of a reflection point along a moving face or a diffraction point along a moving edge adds nothing to first order, so this holds for reflection, diffraction and scattering alike; refraction keeps the direction and adds nothing either.</p>
 <p><code>point_velocity (N, P, D, 3)</code>: velocities of the interaction points when the caller knows them; otherwise they are looked up in <code>objects</code>.</p>
@@ -725,8 +725,10 @@
 <tr id="KIND_NAMES"><td><code>KIND_NAMES</code></td><td><code>{0: 'LOS', 1: 'reflection', 2: 'diffraction', 3: 'penetration', 4: 'scattering', 5: 'ra...</code></td></tr>
 <tr id="GROUND"><td><code>GROUND</code></td><td><code>-2</code></td></tr>
 <tr id="NO_FACE"><td><code>NO_FACE</code></td><td><code>-9</code></td></tr>
+<tr id="ALL_FACES"><td><code>ALL_FACES</code></td><td><code>30000</code></td></tr>
+<tr id="ALL_PAIRS"><td><code>ALL_PAIRS</code></td><td><code>100000</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (daa5139) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0f59250) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.geometry/"><span>Previous</span>geometry</a><a class="next" href="../../api/propagon.wideband/"><span>Next</span>wideband</a></nav>

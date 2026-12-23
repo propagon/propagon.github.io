@@ -53,13 +53,17 @@ Interaction physics (2.5)
 -------------------------
 ``refraction=True`` lets line-of-sight and reflected paths pass through up to
 ``max_transmissions`` walls, each a thin slab of its material (TE and TM slab
-transmission, direction unchanged), so indoor receivers get paths as well.
+transmission, direction unchanged), so indoor receivers get paths as well. The
+rays that look for reflections go on behind walls too (8.0), and up to
+``ALL_PAIRS`` pairs of faces, about 60 houses, every pair is tried.
 ``mixed=True`` adds paths that combine one edge diffraction or one diffuse
 scattering with a reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R,
 R-S-R), found by the image method from the reflected source or receiver.
-Candidates come from ray fans: faces seen from the transmitter, from three points
-on every edge and from every receiver, with an extra band of low-elevation rays
-for walls seen at grazing angles down long streets. Diffuse scattering takes a
+In small scenes (up to ``ALL_FACES`` pairs of an edge and a face, about 25 houses)
+the edge paths try every face. Otherwise candidates come from ray fans: faces seen
+from the transmitter, from three points on every edge and from every receiver, with
+an extra band of low-elevation rays for walls seen at grazing angles down long
+streets, and faces with a centre in sight. Diffuse scattering takes a
 :mod:`propagon.scattering` pattern (Lambertian, directive, backscattering) per
 material and a cross-polarization share; ``diffraction_lit_region=False`` keeps
 only diffraction into the shadow. ``Paths.interactions`` gives the type of every
@@ -88,6 +92,8 @@ GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
 NO_FACE = -9          # "no reflection here" in mixed-path candidates
+ALL_FACES = 30_000    # up to this many pairs of an edge and a face, mixed paths try all of them
+ALL_PAIRS = 100_000   # up to this many pairs of faces, paths with two reflections try all of them
 
 
 # --------------------------------------------------------------------------- #
@@ -921,7 +927,10 @@ class RayTracer:
         and roofs. Each crossing is a thin slab of the wall's material
         (``Material.thickness`` or ``layers``, ITU-R P.2040 slab transmission,
         TE and TM, the direction does not change). Receivers inside buildings
-        then get paths too. Replaces the ``penetration`` loss model.
+        then get paths too. Replaces the ``penetration`` loss model. In towns
+        of more than about 60 houses, ``n_rays=200000`` finds almost all paths
+        with two reflections behind walls; with the default, about 3 % of the
+        links into a house lack more than 1 dB.
     max_transmissions : walls a path may cross in total (default 2: one
         building, in and out).
     mixed : (2.5) add paths that combine one edge diffraction or one diffuse
@@ -936,7 +945,7 @@ class RayTracer:
     scattering_xpd : (2.5) share ``K_x`` of the scattered power that goes into
         the cross polarization (0 keeps the polarization).
     mixed_rays, mixed_band : (2.5) rays per fan (over the sphere) and azimuths of
-        the low-elevation band used to find the faces of mixed paths.
+        the low-elevation band used to find the faces of mixed paths in larger scenes.
     volume_rays, volume_walks : (7.5) rays per receiver and random walks for the waves that trees,
         forests and weather scatter.
     body_rays : (7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest.
@@ -1136,64 +1145,109 @@ class RayTracer:
         return self._launch(tx)[0] if self._memo is None else self._memo("launch", self._launch, tx)[0]
 
     def _launch(self, txs):
-        """Shoot-and-bounce launch of ``n_rays`` rays from every transmitter in
-        ``txs (M, 3)`` at once; returns one set of face sequences (order >= 2)
-        per transmitter. All rays of all transmitters share each closest-hit
-        query, the step that runs on the compute backend."""
+        """Face sequences (order >= 2) that a wave may take from every transmitter
+        in ``txs (M, 3)``, one set per transmitter: the faces that ``n_rays`` rays
+        hit one after the other. With ``refraction`` the rays also go on behind up
+        to ``max_transmissions`` walls (8.0). In small scenes (up to ``ALL_PAIRS``
+        pairs of faces) every pair in reach joins them, which without ``refraction``
+        starts at a face in sight (8.0)."""
         M = len(txs)
         out = [set() for _ in range(M)]
-        if self.max_depth < 2 or self.n_rays <= 0 or M == 0:
+        if self.max_depth < 2 or M == 0:
             return out
-        R = self.n_rays
-        src = np.repeat(np.arange(M), R)
-        o = np.repeat(np.asarray(txs, float), R, 0)
-        d = np.tile(_fibonacci_sphere(R), (M, 1))
-        hist = np.full((M * R, self.max_depth), -1)
-        alive = np.ones(M * R, bool)
-        for depth in range(self.max_depth):
-            idx = np.nonzero(alive)[0]
-            if not len(idx):
-                break
-            tg = np.full(len(idx), np.inf)
+        txs = np.asarray(txs, float)
+        walls = self.max_transmissions if self.use_refraction else 0
+        small = (len(self.faces.normal) + 1) ** 2 <= ALL_PAIRS
+        first = [set() for _ in range(M)]
+        if self.n_rays > 0 and not (small and self.use_refraction and self.max_depth == 2):
+            some = M if not walls else 8                              # rays multiply behind walls: fewer transmitters at once
+            for m0 in range(0, M, some):
+                for i, seq in self._bounce(txs[m0:m0 + some], walls):
+                    (out if len(seq) > 1 else first)[m0 + i].add(seq)
+        if small:
+            for i, tx in enumerate(txs):
+                seen = None if self.use_refraction else self._centres_seen(tx[None])[0] | {q[0] for q in first[i]}
+                out[i].update(map(tuple, self._pairs_in_reach(tx, seen).tolist()))
+        return out
+
+    def _bounce(self, txs, walls: int):
+        """Yields ``(transmitter, faces)`` for every sequence of up to
+        ``max_depth`` faces that reflects one of ``n_rays`` rays, which cross up to
+        ``walls`` walls. All rays of all transmitters share each closest-hit query,
+        the step that runs on the compute backend."""
+        M, R = len(txs), self.n_rays
+        src, o, d = np.repeat(np.arange(M), R), np.repeat(txs, R, 0), np.tile(_fibonacci_sphere(R), (M, 1))
+        hist, count, left = np.full((M * R, self.max_depth), NO_FACE), np.zeros(M * R, int), np.full(M * R, walls)
+        while len(src):
+            tg = np.full(len(src), np.inf)
             if self.use_ground:
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    tg = (self.scene.ground_z - o[idx, 2]) / d[idx, 2]
+                    tg = (self.scene.ground_z - o[:, 2]) / d[:, 2]
                 tg = np.where((tg > 1e-6) & np.isfinite(tg), tg, np.inf)
             # the ground hit bounds the search: boxes beyond it are skipped
-            t, tri = self._cast(o[idx], d[idx], t_max=tg)
-            if len(self.faces.tri_face):
-                face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)], -1)
-            else:                                                     # empty scene
-                face = np.full(len(tri), -1)
+            t, tri = self._cast(o, d, t_max=tg)
+            face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)], NO_FACE) if len(self.faces.tri_face) else np.full(len(tri), NO_FACE)
             if self.use_ground:
                 g = tg < t
-                t = np.where(g, tg, t)
-                face = np.where(g, GROUND, face)
-            hitm = np.isfinite(t)
-            alive[idx[~hitm]] = False
-            idx, t, face = idx[hitm], t[hitm], face[hitm]
-            hist[idx, depth] = face
+                t, face = np.where(g, tg, t), np.where(g, GROUND, face)
+            hit = np.isfinite(t)
+            src, d, hist, count, left, face = (x[hit] for x in (src, d, hist, count, left, face))
+            o = o[hit] + t[hit, None] * d
+            on = (left > 0) & (face != GROUND)                        # these also go on behind the wall
+            if on.any() and self._ground_face.any():
+                on[on] = ~self._ground_face[face[on]]
+            behind = [x[on] for x in (src, o, d, hist, count, left - 1)]
+            hist[np.arange(len(hist)), count] = face
+            count += 1
+            row = src
+            for x in hist.T:                                          # number the different rows, one column after the other
+                _, at, row = np.unique(row * (len(self.faces.normal) - NO_FACE) + x - NO_FACE, return_index=True, return_inverse=True)
+            for i, seq in zip(src[at].tolist(), hist[at].tolist()):
+                yield i, tuple(x for x in seq if x != NO_FACE)
             n, _, _ = self._face_geom(face)
-            o[idx] = o[idx] + t[:, None] * d[idx]
-            dd = d[idx]
-            d[idx] = dd - 2 * np.sum(dd * n, 1, keepdims=True) * n
-            if depth >= 1:
-                rows = np.unique(np.c_[src[idx], hist[idx, :depth + 1]], axis=0)
-                for row in rows:
-                    out[int(row[0])].add(tuple(int(x) for x in row[1:]))
-        return out
+            go = count < self.max_depth
+            bounced = [x[go] for x in (src, o, d - 2 * np.sum(d * n, 1, keepdims=True) * n, hist, count, left)]
+            src, o, d, hist, count, left = (np.concatenate(x) for x in zip(behind, bounced))
+
+    def _pairs_in_reach(self, tx, first=None):
+        """Pairs of faces ``(K, 2)`` that can reflect a wave of ``tx`` one after
+        the other, as far as their boxes tell and whatever stands in between.
+        ``first``: only pairs that start at these faces (default: at any)."""
+        F = self.faces
+        f = np.r_[[GROUND] * bool(self.use_ground), np.arange(len(F.normal))].astype(int)
+        ball = np.linalg.norm(0.5 * (F.hi - F.lo), axis=1)
+        mid, half = 0.5 * (F.lo + F.hi), 0.5 * (F.hi - F.lo)
+        if self.use_ground:
+            mid, half = np.r_[[[tx[0], tx[1], self.scene.ground_z]], mid], np.r_[[[1e6, 1e6, 0.0]], half]
+            ball = np.r_[1.5e6, ball]
+        a = np.arange(len(f)) if first is None else np.nonzero(np.isin(f, list(first)))[0]
+        if not len(a) or len(f) < 2:
+            return np.zeros((0, 2), int)
+        n, off, _ = self._face_geom(f[a])
+        height = n @ tx - off
+        # the wave leaves the first face on the side of tx: the second one must reach over to this side
+        ok = (np.sign(height)[:, None] * (n @ mid.T - off[:, None]) + np.abs(n) @ half.T > 1e-3) & (np.abs(height) > 1e-3)[:, None]
+        # and lie in the cone from the mirror image of tx through the first face, not nearer than that face
+        image = tx - 2 * height[:, None] * n
+        u, v = mid[a] - image, mid[None] - image[:, None]
+        du, dv = np.maximum(np.linalg.norm(u, axis=1), 1e-9), np.maximum(np.linalg.norm(v, axis=2), 1e-9)
+        wide = [np.where(r >= x, np.pi, np.arcsin(np.minimum(r / x, 1.0))) for r, x in ((ball[a], du), (ball[None], dv))]
+        apart = np.arccos(np.clip(np.einsum("ij,ikj->ik", u, v) / (du[:, None] * dv), -1.0, 1.0))
+        ok &= (apart <= wide[0][:, None] + wide[1] + 1e-9) & (dv + ball >= (du - ball[a])[:, None]) & (f[a][:, None] != f)
+        i, j = np.nonzero(ok)
+        return np.c_[f[a[i]], f[j]]
 
     def _trace_sequence(self, tx, rx, seq, fc, rx_sel=None):
         """Image-method paths for one face sequence to every receiver."""
         return self._trace_sequences(tx, rx, np.array([seq], dtype=int).reshape(1, len(seq)), fc, rx_sel=rx_sel)
 
-    def _trace_sequences(self, tx, rx, seqs, fc, rx_sel=None, max_pairs: int = 2_000_000):
+    def _trace_sequences(self, tx, rx, seqs, fc, rx_sel=None, max_pairs: int = 200_000):
         """Image-method paths for ``K`` face sequences of one order ``m`` (``seqs``
         is ``(K, m)``) to every receiver, all (sequence, receiver) pairs at once.
 
-        Pairs are built in chunks of at most ``max_pairs``; the geometric tests
-        drop impossible pairs early, and one blockage query checks every segment
-        of every surviving path."""
+        A quick test in blocks of up to ``max_pairs`` finds the pairs whose last
+        reflection falls in the box of the face, the exact geometry drops more of
+        them, and one blockage query checks every segment of the paths left."""
         seqs = np.asarray(seqs, dtype=int)
         K, m = seqs.shape
         sel_all = np.arange(len(rx)) if rx_sel is None else np.asarray(rx_sel, dtype=int)
@@ -1206,35 +1260,30 @@ class RayTracer:
         for j in range(m):
             I = IM[:, j]
             IM[:, j + 1] = I - 2 * (np.sum(I * n_f[:, j], 1) - off_f[:, j])[:, None] * n_f[:, j]
-        found_k, found_r, found_pts = [], [], []
-        Ns = len(sel_all)
-        kc = max(1, max_pairs // Ns)
-        for k0 in range(0, K, kc):
-            kk = np.arange(k0, min(K, k0 + kc))
-            pk = np.repeat(kk, Ns)
-            pr = np.tile(sel_all, len(kk))
-            target = rx[pr]
-            pts = np.zeros((len(pk), m, 3))
-            for j in range(m - 1, -1, -1):
-                I = IM[pk, j + 1]
-                nn = n_f[pk, j]
-                dvec = target - I
-                den = np.sum(dvec * nn, 1)
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    t = (off_f[pk, j] - np.sum(I * nn, 1)) / den
-                ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
-                P = I[ok] + t[ok, None] * dvec[ok]
-                inside = self._inside_face(seqs[pk[ok], j], P)
-                keep = np.nonzero(ok)[0][inside]
-                pk, pr, pts, target = pk[keep], pr[keep], pts[keep], P[inside]
-                pts[:, j] = target
-                if not len(pk):
-                    break
-            if len(pk):
-                found_k.append(pk), found_r.append(pr), found_pts.append(pts)
-        if not found_k:
-            return None
-        pk, pr, pts = np.concatenate(found_k), np.concatenate(found_r), np.concatenate(found_pts)
+        if m:
+            step = max(1, max_pairs // len(sel_all))
+            pk, pr = (np.concatenate(x) for x in zip(*(self._toward_faces(k0, k0 + step, IM[:, m], n_f[:, -1], off_f[:, -1], seqs[:, -1], rx[sel_all])
+                                                       for k0 in range(0, K, step))))
+            pr = sel_all[pr]
+        else:
+            pk, pr = np.zeros(len(sel_all), int), sel_all
+        target = rx[pr]
+        pts = np.zeros((len(pk), m, 3))
+        for j in range(m - 1, -1, -1):
+            I = IM[pk, j + 1]
+            nn = n_f[pk, j]
+            dvec = target - I
+            den = np.sum(dvec * nn, 1)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = (off_f[pk, j] - np.sum(I * nn, 1)) / den
+            ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
+            P = I[ok] + t[ok, None] * dvec[ok]
+            inside = self._inside_face(seqs[pk[ok], j], P)
+            keep = np.nonzero(ok)[0][inside]
+            pk, pr, pts, target = pk[keep], pr[keep], pts[keep], P[inside]
+            pts[:, j] = target
+            if not len(pk):
+                return None
         chain = np.concatenate([np.repeat(tx[None, None], len(pk), 0), pts, rx[pr][:, None]], 1)
         # every segment free; reflection points must not hit the ground plane from below
         segblk = self._blocked(chain[:, :-1].reshape(-1, 3), chain[:, 1:].reshape(-1, 3)).reshape(len(pk), m + 1)
@@ -1305,6 +1354,24 @@ class RayTracer:
                     kind=kind, order=np.full(S, m), points=chain[:, 1:-1], faces=seqs[pk],
                     inter=np.full((S, m), INTER_REFLECTION), ntrans=nt,
                     **({} if X is None else {"cross": X}))
+
+    def _toward_faces(self, k0, k1, image, n, off, faces, rx, margin: float = 1e-5):
+        """Pairs ``(k, r)`` of the rows ``k0 <= k < k1`` where the line from the
+        mirror image ``image[k]`` to ``rx[r]`` crosses the plane of ``faces[k]``
+        between the two and inside the box of the face, ``margin`` metres wider."""
+        image, n, off, f = image[k0:k1], n[k0:k1], off[k0:k1], faces[k0:k1]
+        lo, hi = np.full((len(f), 3), -np.inf), np.full((len(f), 3), np.inf)
+        w = f != GROUND
+        lo[w], hi[w] = self.faces.lo[f[w]] - margin, self.faces.hi[f[w]] + margin
+        h = np.sum(image * n, 1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (off - h)[:, None] / (n @ rx.T - h[:, None])
+            ok = (t > 0) & (t < 1)
+            for x in range(3):
+                p = image[:, x, None] + t * (rx[:, x] - image[:, x, None])
+                ok &= (p >= lo[:, x, None]) & (p <= hi[:, x, None])
+        k, r = np.nonzero(ok)
+        return k + k0, r
 
     def _crossings(self, a, b, segblk):
         """Walls crossed by the blocked segments ``a -> b`` of ``P`` paths
@@ -1403,10 +1470,20 @@ class RayTracer:
         s = np.linspace(0.05, 0.95, 5)
         pts = E.p0[:, None] + (E.length[:, None, None] * s[None, :, None]) * E.e[:, None] + 0.01 * E.out[:, None]
         dist = np.linalg.norm(pts - tx, axis=-1).min(1)
-        near = dist <= self.max_edge_distance
-        flat = pts.reshape(-1, 3)
-        vis = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(E.length), len(s))
-        return np.nonzero(near & vis.any(1))[0]
+        near = np.nonzero((dist <= self.max_edge_distance) & self._outside_wedges(tx[None])[:, 0])[0]
+        if len(E.length) * len(self.faces.normal) <= ALL_FACES:       # a small scene: the paths are tested anyway (8.0)
+            return near
+        flat = pts[near].reshape(-1, 3)
+        vis = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(near), len(s))
+        return near[vis.any(1)]
+
+    def _outside_wedges(self, points, edges=slice(None)):
+        """Which ``points (P, 3)`` lie outside the solid wedge of every edge, a
+        mask ``(E, P)``. Waves from inside a wedge do not reach its edge."""
+        E = self.edges
+        p0, n0, t0 = E.p0[edges], E.n0[edges], E.t0[edges]
+        y, x = (v @ points.T - np.sum(v * p0, 1)[:, None] for v in (n0, t0))
+        return np.mod(np.arctan2(y, x) + 1e-9, 2 * np.pi) <= E.n[edges][:, None] * np.pi + 2e-9
 
     def _utd_field(self, M, ki, ko, pe, phi, phi_p, sp, s, fc):
         """Field vectors ``M (S, 3, 2)`` arriving along ``ki`` after UTD
@@ -1419,15 +1496,15 @@ class RayTracer:
         lim = nw * np.pi
         sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
         Lp = s * sp / (s + sp) * sin_b0 ** 2
-        # Luebbers: Fresnel coefficients of the two faces, at the angle of the arriving ray for the face next to
-        # the source and of the leaving ray for the other one, whichever of them the scene calls the first
-        far = phi_p > 0.5 * lim
+        # Luebbers: Fresnel coefficients of the two faces, each at the angle of the ray that runs closer to it, the
+        # arriving or the leaving one: the loss is then the same in both directions
+        close, wide = np.minimum(phi, phi_p), np.maximum(phi, phi_p)
         u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
         un, i_n = np.unique(E.matn[pe], return_inverse=True)
         eps0 = self._eps(u0, fc)[i0]
         epsn = self._eps(un, fc)[i_n]
-        r0 = fresnel_coefficients(eps0, np.sin(np.where(far, phi, phi_p)))
-        rn = fresnel_coefficients(epsn, np.sin(np.where(far, lim - phi_p, lim - phi)))
+        r0 = fresnel_coefficients(eps0, np.sin(close))
+        rn = fresnel_coefficients(epsn, np.sin(lim - wide))
         Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
         phi_i = -_unit(np.cross(ev, ki))
         beta_i = np.cross(phi_i, ki)
@@ -1624,6 +1701,25 @@ class RayTracer:
             out[int(i)].add(int(f))
         return out
 
+    def _centres_seen(self, points, max_pairs: int = 1_000_000):
+        """Faces with a centre that each point sees, a list of sets: small ones and those seen at a grazing angle, such
+        as the roof of a lower house, which the rays of a fan can miss."""
+        out = [set() for _ in range(len(points))]
+        F = self.faces
+        if not len(F.normal):
+            return out
+        w = (F.tri >= 0)[:, :, None, None]
+        cen = (self.tris[np.maximum(F.tri, 0)] * w).sum((1, 2)) / np.maximum(3 * w.sum((1, 2)), 1)
+        step = max(1, max_pairs // len(cen))
+        for c0 in range(0, len(points), step):
+            p = points[c0:c0 + step]
+            side = p @ F.normal.T - np.sum(cen * F.normal, 1)
+            i, f = np.nonzero(np.abs(side) > 1e-3)
+            seen = ~self._blocked(p[i], cen[f] + 0.01 * np.sign(side[i, f])[:, None] * F.normal[f])
+            for a, b in zip(i[seen], f[seen]):
+                out[c0 + a].add(int(b))
+        return out
+
     def _edge_fans(self):
         """Faces seen from the middle of every edge (cached, TX independent)."""
         if getattr(self, "_edge_fan_cache", None) is None:
@@ -1644,33 +1740,8 @@ class RayTracer:
                 a = np.mod(np.arctan2(np.sum(u * E.n0[e_], 1), np.sum(u * E.t0[e_], 1)), 2 * np.pi)
                 return a <= E.n[e_] * np.pi
             sets = self._fan_faces(pts, None, self.mixed_rays, keep, band=self.mixed_band)
-            fan = [set().union(*(sets[k * nE + e] for k in range(len(fr)))) for e in range(nE)]
-            # plus every face whose centre is in front of the edge, inside its
-            # exterior wedge and visible from one of the three points
-            F = len(self.faces.normal)
-            if F:
-                T = self.tris[np.maximum(self.faces.tri, 0)]                      # (F, K, 3, 3)
-                w = (self.faces.tri >= 0)[:, :, None, None]
-                cen = (T * w).sum((1, 2)) / np.maximum(w.sum((1, 2)), 1)
-                ee, ff = np.meshgrid(np.arange(nE), np.arange(F), indexing="ij")
-                ee, ff = ee.ravel(), ff.ravel()
-                mid = E.p0[ee] + 0.5 * E.length[ee][:, None] * E.e[ee]
-                v = cen[ff] - mid
-                side = np.sum(-v * self.faces.normal[ff], 1)
-                front = np.abs(side) > 1e-3                                # the edge is not in the face plane
-                ev = E.e[ee]
-                u = v - np.sum(v * ev, 1)[:, None] * ev
-                ang = np.mod(np.arctan2(np.sum(u * E.n0[ee], 1), np.sum(u * E.t0[ee], 1)), 2 * np.pi)
-                ok = front & (ang <= E.n[ee] * np.pi) & (np.linalg.norm(u, axis=1) > 1e-3)
-                ee, ff, side = ee[ok], ff[ok], np.sign(side[ok])
-                vis = np.zeros(len(ee), bool)
-                for frac in fr:
-                    pp = E.p0[ee] + (frac * E.length[ee])[:, None] * E.e[ee] + 0.01 * E.out[ee]
-                    tgt = cen[ff] + 0.01 * side[:, None] * self.faces.normal[ff]
-                    left = np.nonzero(~vis)[0]
-                    vis[left] = ~self._blocked(pp[left], tgt[left])
-                for e_, f_ in zip(ee[vis], ff[vis]):
-                    fan[int(e_)].add(int(f_))
+            centres = self._centres_seen(pts)
+            fan = [set().union(*(s[k * nE + e] for k in range(len(fr)) for s in (sets, centres))) for e in range(nE)]
             self._edge_fan_cache = fan
         return self._edge_fan_cache
 
@@ -1842,27 +1913,48 @@ class RayTracer:
         recs = []
         if self.max_depth < 2:
             return recs
-        vis = self._first_faces(tx) | set(first_valid)
-        if self.use_diffraction and len(self.edges.length):
+        near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
+                                         axis=1) <= self.max_edge_distance)[0] if self.use_diffraction else []
+        small = len(near) * len(self.faces.normal) <= ALL_FACES
+        if small and len(near):
+            # one reflection in a small scene: trying every face takes less time than looking for the ones in sight, and
+            # misses none
+            f = np.r_[[GROUND] * bool(self.use_ground), np.arange(len(self.faces.normal))].astype(int)
+            n, off, _ = self._face_geom(f)
+            image = tx - 2 * (n @ tx - off)[:, None] * n
+            box = np.stack([self.faces.lo, self.faces.hi])
+            corners = np.stack([box[[i, j, k], :, [0, 1, 2]].T for i in (0, 1) for j in (0, 1) for k in (0, 1)], 1).reshape(-1, 3)
+            reach = np.ones((len(self.edges.length), len(f)), bool)    # some of the face is outside the wedge of the edge
+            reach[:, f != GROUND] = self._outside_wedges(corners).reshape(len(reach), -1, 8).any(2)
+            e0, f0 = np.nonzero((reach & self._outside_wedges(image))[near])
+            e1, f1 = np.nonzero(reach[lit_edges])
+            rows = np.full((len(e0) + len(e1), 3), NO_FACE)
+            rows[:len(e0), 0], rows[:len(e0), 1] = f[f0], near[e0]
+            rows[len(e0):, 1], rows[len(e0):, 2] = np.asarray(lit_edges)[e1], f[f1]
+            r = self._mixed_paths(tx, rx, fc, rows, "edge")
+            if r is not None:
+                recs.append(r)
+        if self.use_scattering or not small or self.max_depth >= 3:
+            vis = self._first_faces(tx) | set(first_valid) | self._centres_seen(tx[None])[0]
+        if len(near) and (not small or self.max_depth >= 3):
             fans = self._edge_fans()
             lit = set(int(e) for e in lit_edges)
-            near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
-                                             axis=1) <= self.max_edge_distance)[0]
             # reflection before the edge: the face is seen from the TX and from the edge
             pre = {int(e): sorted(fans[e] & vis) for e in near}
-            rows = [(a, e, NO_FACE) for e, fl in pre.items() for a in fl]
+            rows = [(a, e, NO_FACE) for e, fl in pre.items() for a in fl] if not small else []
             r = self._mixed_paths(tx, rx, fc, np.array(rows, dtype=int).reshape(-1, 3), "edge") if rows else None
             if r is not None:
                 recs.append(r)
             # reflection after the edge: the face is seen from the receiver
-            post_rx = self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band)
+            post_rx = [a | b for a, b in zip(self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band), self._centres_seen(rx))]
             rows = []
             for ri, gs in enumerate(post_rx):
                 if not gs:
                     continue
                 gl = sorted(gs)
-                for e in lit:
-                    rows.extend((NO_FACE, e, g_, ri) for g_ in gl)
+                for e in pre if small else lit:
+                    if not small:
+                        rows.extend((NO_FACE, e, g_, ri) for g_ in gl)
                     if self.max_depth >= 3:
                         rows.extend((a, e, g_, ri) for a in pre.get(e, ()) for g_ in gl)
             if rows:
