@@ -319,8 +319,9 @@ def write_outputs(res: dict, out_dir) -> list:
 # command line
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
-    """The ``propagon`` command line (run, example, check, version, dataset, benchmark, emulate, edit, twin); returns
-    the exit code."""
+    """The ``propagon`` command line: run, example, check, version, dataset, benchmark, emulate, cosim, edit, twin.
+
+    Returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")
@@ -341,9 +342,15 @@ def main(argv=None) -> int:
     add_benchmark(sub)
     from .stack.cli import add_parser as add_emulate, run as run_emulate
     add_emulate(sub)
+    from .cosim.cli import add_parser as add_cosim, run as run_cosim
+    add_cosim(sub)
     from .twin.studio import add_parsers as add_studio, run_command as run_studio
     add_studio(sub)
-    a = ap.parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    cut = argv.index("--") if argv[:1] == ["cosim"] and "--" in argv else len(argv)
+    a = ap.parse_args(argv[:cut])
+    if a.cmd == "cosim":
+        return run_cosim(a, argv[cut + 1:])
     if a.cmd == "emulate":
         return run_emulate(a)
     if a.cmd in ("edit", "twin"):

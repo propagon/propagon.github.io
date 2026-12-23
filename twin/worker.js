@@ -12,7 +12,7 @@ const ready = (async () => {
   say('Loading NumPy and Propagon…');
   const numpy = py.loadPackage('numpy', { messageCallback: () => {} });
   // the package without the parts that the twin does not use
-  const files = JSON.parse(await siteFile('py/manifest.json')).files.filter(f => /^propagon\//.test(f) && !/^propagon\/(stack|oran|benchmarks|multimodal)\//.test(f));
+  const files = JSON.parse(await siteFile('py/manifest.json')).files.filter(f => /^propagon\//.test(f) && !/^propagon\/(stack|oran|cosim|benchmarks|multimodal)\//.test(f));
   const [texts, site, paths] = await Promise.all([siteFiles(files.map(f => 'py/' + f)), siteFile('data/live-twin/site.json'), siteFile('data/live-twin/paths.npz', 'arrayBuffer'), numpy]);
   files.forEach((f, i) => { const at = '/home/pyodide/' + f; py.FS.mkdirTree(at.slice(0, at.lastIndexOf('/'))); py.FS.writeFile(at, texts[i]); });
   py.FS.writeFile('/home/pyodide/site.json', site);

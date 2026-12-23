@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v6.0 · A twin that follows a live network</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.6.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v6.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>61</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>62</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -105,6 +105,7 @@
 <a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
 <a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
 <a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
+<a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
 <a href="../../tutorials/v6-0/" aria-current="page">v6.0 · A twin that follows a live network</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
@@ -156,7 +157,10 @@
 <pre><code class="language-shell">pip install -U propagon</code></pre>
 <p>The code below ran in 13 s on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
 </div>
-
+<h2 id="release">What v6.0 added</h2>
+<p>Release 6.0 of the roadmap. The new package <code>propagon.twin</code> is a model of a real network that keeps up with it. Limits: the twin has not followed a commercial 5G network yet, it ignores diffuse scattering and phones indoors, and it was timed on processors only. Example <code>examples/73_live_twin.py</code>.</p>
+<ul><li><code>LiveTwin</code>: vehicles move as their tracks say, paths are brought up to date, and every measurement report makes the forecast better. A map, a place or a "what if" question is answered at any time, with Propagon Link's data rates, and <code>simulate</code> serves users with the schedulers of Propagon System on the twin's channels.</li><li><code>LiveTracer</code>: the paths of a scene in which something moves. Only what a vehicle blocks, frees or reflects is traced again, with the same paths as <code>RayTracer</code>: 0.17 to 0.24 s instead of 1.7 to 2.6 s in a Chicago scene of 1,571 buildings on 4 processor cores. <code>save</code> and <code>load</code> keep the known paths.</li><li><code>Follower</code>: what the measurements say about the error of the model, by cell, place and time, with an honest standard deviation. On the POWDER campus dataset the error falls from 8.3 to 5.9 dB, and from 8.7 to 5.1 dB at receivers that were new to the model (<code>tools/check_live_twin.py</code>).</li><li>A cell that was turned, tilted, made weaker or silent is noticed, and the twin corrects itself. With 25 phones it found 83 of 90 hidden changes within 40 s, most with the first reports, without a false alarm in 40 quiet minutes (<code>tools/check_twin_changes.py</code>).</li><li>Feeds: <code>Replay</code> for recordings, <code>Inbox</code> for a UDP port or your own program, RRC MeasurementReport messages of TS 38.331 with positions after TS 37.355, tables of any network, and <code>PracticeNetwork</code>, which stands in for a real one.</li><li><code>SiteModel</code>: buildings, cells and vehicles in one JSON document, changed by operations that can be undone. It keeps the credit that the maker of a map asks for, and the page shows it.</li><li><code>propagon edit</code> and <code>propagon twin</code>: a 3D scene editor and the live view in the browser, served on your own computer. A recording, a UDP port or a practice network can be connected from the command line or in the page.</li><li><code>load_scene</code> recognizes data of OpenStreetMap in <code>.json</code> and <code>.xml</code> files, such as the answers that <code>fetch_osm</code> keeps.</li><li>The ray tracer uses one thread for few rays with numba, up to 15 ms faster per query beside a busy BLAS library.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
 <h2 id="step-1">Set up</h2>
 <p>Import Propagon and make what the later steps share.</p>
 <pre><code class="language-python">import time
@@ -264,9 +268,9 @@ print(" or: propagon edit sample-city.json")</code></pre>
 <p class="api-used"><a href="../../api/propagon.twin.document/#SiteModel.from_scene"><code>SiteModel.from_scene</code></a> <a href="../../api/propagon.twin.document/#SiteModel"><code>SiteModel</code></a> <a href="../../api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="../../api/propagon.twin.livetracer/#LiveTracer"><code>LiveTracer</code></a> <a href="../../api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="../../api/propagon.twin.practice/#PracticeNetwork"><code>PracticeNetwork</code></a> <a href="../../api/propagon.twin.live/#LiveTwin"><code>LiveTwin</code></a> <a href="../../api/propagon.twin.feed/#Recorder"><code>Recorder</code></a> <a href="../../api/propagon.twin.feed/#report_to_rrc"><code>report_to_rrc</code></a> <a href="../../api/propagon.twin.feed/#report_from_rrc"><code>report_from_rrc</code></a> <a href="../../api/propagon.twin.feed/#Replay"><code>Replay</code></a> <a href="../../api/propagon.twin.feed/#read_reports"><code>read_reports</code></a></p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v4-6/"><span>Previous</span>v4.6 · Real programs over the simulated network</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v5-0/"><span>Previous</span>v5.0 · Co-simulation with ns-3 and OMNeT++</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#step-1">Set up</a><a href="#step-2">2. A site</a><a href="#step-3">3. Paths that keep up with the traffic</a><a href="#step-4">4. Follow a network</a><a href="#step-5">5. Change something and tell nobody</a><a href="#step-6">6. Ask the twin</a><a href="#step-7">7. Real messages</a><a href="#step-8">8. Play the recording again, as fast as the computer can</a><a href="#step-9">9. The same in the browser</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v6.0 added</a><a href="#step-1">Set up</a><a href="#step-2">2. A site</a><a href="#step-3">3. Paths that keep up with the traffic</a><a href="#step-4">4. Follow a network</a><a href="#step-5">5. Change something and tell nobody</a><a href="#step-6">6. Ask the twin</a><a href="#step-7">7. Real messages</a><a href="#step-8">8. Play the recording again, as fast as the computer can</a><a href="#step-9">9. The same in the browser</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
 </div>
 </main>
 <footer class="site">
