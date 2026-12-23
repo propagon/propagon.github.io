@@ -500,6 +500,8 @@ class DiffTracer:
         self.cdtype = torch.complex128 if self.dtype == torch.float64 else torch.complex64
         self.device = device
         sc = rt.scene
+        if rt.terrain_waves is not None:
+            raise ValueError("the differentiable tracer works with rays only: use RayTracer(scene) without terrain_waves")
         if sc.volumes or sc.pillars or sc.bodies:
             import warnings
             warnings.warn("the differentiable tracer leaves out trees, weather, round pillars and people", stacklevel=2)

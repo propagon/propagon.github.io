@@ -3103,6 +3103,83 @@ def worn_antenna(place="belly", fc_ghz=2.45):
                 t=t.round(3).tolist(), others=others, series=series.round(1).tolist())
 
 
+def planet_hills(world, dz, step=5.0, base=0.0, iron=8.0, fc_ghz=2.4, mast=5.0, length=3000.0):
+    """8.0: the wave of a mast over real hills of the Moon or Mars: a picture of the slice, and the level 1.5 m above the ground
+    against the usual formula of ITU-R P.526."""
+    import time
+    from propagon import fullwave as fw, planets as pp
+    from propagon.itu.path_profile import PathProfile, delta_bullington
+    warnings.simplefilter("ignore")
+    t0, fc, hr = time.perf_counter(), float(fc_ghz) * 1e9, 1.5
+    w, z = pp.MARS if world == "mars" else pp.MOON, np.cumsum(np.asarray(dz, float)) / 10
+    x = step * np.arange(len(z))
+    soil = pp.martian_soil() if world == "mars" else pp.lunar_soil(iron)
+    ant = fw.TerrainWave(x, z, fc, float(mast), ground=soil, radius=w.effective_radius, detail=0.35, length=length + 5)
+    # 1.5 m above the ground, power averaged over 24 m
+    r = step * np.round(np.arange(30.0, length, 30.0) / step)
+    near = (r[:, None] + (np.arange(8) / 8 - 0.4375) * 24).ravel()
+    up = hr + ant.surface(near)
+    level = 10 * np.log10(np.mean(np.abs(ant._radiate(near, up)[0]).reshape(len(r), -1) ** 2, 1) + 1e-30)
+    seen = ant.visible(r, hr + ant.surface(r))
+    # ITU-R P.526 with the profile of the same ground
+    formula = []
+    for d in r:
+        n = max(int(d / step), 8)
+        formula.append(-delta_bullington(PathProfile(x[:n + 1] / 1000, z[:n + 1] - z[:n + 1].min()), float(mast), hr, fc / 1e9, w.effective_radius / 1000)["total"])
+    # the slice
+    on = x <= length
+    low, high = float(z[on].min()), max(float(z[on].max()), float(z[0]) + mast)
+    top = high + max(20.0, 0.12 * (high - low))
+    gx = np.linspace(length / 144, length * (1 - 1 / 144), 72)
+    gz = np.linspace(low, top, 40)
+    F = 20 * np.log10(np.abs(ant.picture(gx, gz)) + 1e-9)
+    free = 20 * np.log10(pg.SPEED_OF_LIGHT / (4 * np.pi * fc * r))
+    good = lambda L: round(100 * float(np.mean(30 + free + L > -110)))         # 1 W, antennas without gain
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), r=r.tolist(), level=level.round(1).tolist(), formula=np.round(formula, 1).tolist(),
+                seen=round(100 * float(np.mean(seen))), good=good(level), good_formula=good(np.array(formula)), panels=len(ant._s) if hasattr(ant, "_s") else 0,
+                x=x[on].tolist(), z=z[on].round(1).tolist(), gx=gx.round(1).tolist(), gz=gz.round(1).tolist(),
+                field=[[None if v != v else round(float(v), 1) for v in row] for row in F], horizon=round(float(w.horizon(mast)) / 1000, 1))
+
+
+def relay_view(place, orbit="LCRNS", fc_ghz=2.2, height=5.0):
+    """8.0: two days of a relay satellite over a lander near the lunar south pole: where it stands over the hills around the
+    lander, and the level of its wave with the reflections off the ground nearby."""
+    import time
+    from propagon import fullwave as fw, planets as pp
+    from propagon.orbit import ecef_to_enu, lunar_relays
+    warnings.simplefilter("ignore")
+    t0, fc = time.perf_counter(), float(fc_ghz) * 1e9
+    t = np.arange(0, 48 * 60 + 1.0, 2.0)                                        # minutes
+    sat = lunar_relays([orbit])
+    s = ecef_to_enu(sat.ecef(60 * t), place["lat"], place["lon"], place["base"] + height, pp.MOON.radius)[0]
+    far = np.linalg.norm(s, axis=1)
+    up, az = np.degrees(np.arcsin(s[:, 2] / far)), np.degrees(np.arctan2(s[:, 0], s[:, 1])) % 360
+    top = np.asarray(place["top"], float) / 10
+    hill = np.interp(az, 360 / len(top) * np.arange(len(top) + 1), np.r_[top, top[0]])
+    seen = up > hill
+    # ground around the lander: one slice in every tenth direction
+    level, lines = np.full(len(t), np.nan), place["dz"]
+    turn = 360 / len(lines)
+    which = np.round(az / turn).astype(int) % len(lines)
+    soil = pp.lunar_soil(8)
+    for i in np.unique(which[seen]):
+        z = np.cumsum(np.asarray(lines[i], float)) / 10
+        on = seen & (which == i)
+        reach = np.clip(12 * height / np.tan(np.radians(max(up[on].min(), 0.5))), 100, 799)       # low waves meet the ground further away
+        wave = fw.TerrainWave(place["step"] * np.arange(len(z)), z, fc, float(height), ground=soil, radius=pp.MOON.radius, detail=0.35, length=reach)
+        level[on] = 20 * np.log10(np.abs(wave.sky(up[on])) + 1e-6)
+    edges = np.flatnonzero(np.diff(np.r_[0, seen.astype(int), 0]))
+    gaps = np.diff(np.r_[0, edges, len(t)])[::2] / 30 if len(edges) else np.array([48.0])
+    speed = np.gradient(far, 60 * t)
+    keep = lambda v, d: [None if q != q else round(float(q), d) for q in v]
+    a, b = np.nanpercentile(level, [5, 95]) if seen.any() else (0.0, 0.0)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), hours=keep(t / 60, 3), up=keep(up, 2), az=keep(az, 1), seen=seen.astype(int).tolist(),
+                level=keep(level, 1), distance=keep(far / 1e6, 3), top=top.tolist(), share=round(100 * float(seen.mean()), 1), gap=round(float(gaps.max()), 1),
+                period=round(float(sat.orbit_period()[0]) / 3600, 1), highest=round(float(up.max())), low=round(float(a), 1), high=round(float(b), 1),
+                delay=[round(float(v) / 299792.458, 1) for v in ((far[seen].min(), far[seen].max()) if seen.any() else (0, 0))],
+                doppler=round(float(np.abs(speed[seen]).max()) * fc / 299792458.0 / 1e3, 1) if seen.any() else 0.0)
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""

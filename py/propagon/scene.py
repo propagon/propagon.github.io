@@ -214,6 +214,7 @@ class Scene:
         self._blocks: list[dict] = []        # tris, kinds, mats, building index (-1 for mesh)
         self._packed = None
         self.terrain = None                  # a propagon.terrain.Terrain once added
+        self.terrain_mesh = True             # its triangles are in the scene too (8.0)
         self.objects: dict = {}              # name -> propagon.objects.SceneObject (2.6)
         self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
         self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
@@ -306,6 +307,10 @@ class Scene:
         self._touch(static=False)
         return obj
 
+    def floor(self, x: float, y: float) -> float:
+        """Height of the ground at a place: the terrain, or the flat ground."""
+        return self.ground_z if self.terrain is None else float(self.terrain.height(x, y))
+
     def add_pillar(self, name: str = "", center=(0.0, 0.0), radius=0.3, height: float = 3.0, base: float | None = None,
                    material="itu-metal", heading: float = 0.0, velocity=(0.0, 0.0, 0.0)):
         """Add a smooth upright pillar (a column, mast, tank or person) with a
@@ -316,7 +321,7 @@ class Scene:
         name = str(name) or f"pillar {len(self.pillars)}"
         if name in self.pillars or name in self.objects:
             raise ValueError(f"the scene already has something named {name!r}")
-        p = Pillar(center, radius, height, self.ground_z if base is None else float(base), get_material(material), heading,
+        p = Pillar(center, radius, height, self.floor(*center) if base is None else float(base), get_material(material), heading,
                    velocity, name)
         self.pillars[name] = p
         self._touch()
@@ -344,7 +349,8 @@ class Scene:
         ``roughness_m``: height of the folds of the clothes; other options go to :func:`propagon.movers.pedestrian`.
         Returns the :class:`propagon.bodies.Body`."""
         from .movers import pedestrian
-        p = np.r_[np.asarray(position, float).ravel(), self.ground_z][:3]
+        p = np.asarray(position, float).ravel()
+        p = np.r_[p, self.floor(p[0], p[1])][:3]
         number = 1 + sum(1 for b in self.bodies.values() if b.mover.name == "pedestrian")
         return self.add_body(pedestrian(speed=speed, height=height, position=tuple(p), heading=heading, **kw),
                              str(name) or f"person {number}", roughness_m)
@@ -376,7 +382,7 @@ class Scene:
         height, 0 for none); ``wind``: m/s. Returns the crown."""
         from . import volumes as v
         x, y = map(float, np.asarray(position, float)[:2])
-        z0 = self.ground_z
+        z0 = self.floor(x, y)
         base = z0 + (0.25 * height if crown_base is None else float(crown_base))
         top = z0 + float(height)
         name = str(name) or f"tree {len(self.volumes)}"
@@ -397,7 +403,7 @@ class Scene:
         """Fill the space above the polygon ``footprint`` up to ``height`` with
         leaves and branches, from ``base`` metres above the ground. ``medium`` as in :meth:`add_tree`."""
         from . import volumes as v
-        z0 = self.ground_z
+        z0 = self.floor(*np.asarray(footprint, float)[:, :2].mean(0))
         return self.add_volume(v.Volume.block(v.get_medium(medium), footprint, z0 + base, z0 + height,
                                               name=str(name) or f"forest {len(self.volumes)}", wind=wind))
 

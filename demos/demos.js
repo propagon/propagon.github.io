@@ -1042,6 +1042,69 @@ runner('ob-run', async () => {
   lineChart($('ob-c2'), { xLabel: 'Time (s)', yLabel: 'Channel gain (dB)', unit: 'dB', yRange: [Math.max(-140, Math.min(...all) - 5), Math.max(...all) + 5], directLabels: false, series: r.others.map((q, i) => ({ name: names[q], x: r.t, y: r.series[i].map(v => v <= -140 ? NaN : v), color: colors[i] })) });
 });
 
+// 8.0: a mast over real hills of the Moon and Mars
+let hmData = null;
+const hmLoad = async () => hmData || (hmData = await (await fetch('../data/planet-hills.json')).json());
+const hmLines = async () => { $('hm-l').innerHTML = (await hmLoad()).places[$('hm-p').value].lines.map((l, i) => `<option value="${i}">${l.name}</option>`).join(''); };
+if ($('hm-p')) { $('hm-p').addEventListener('change', hmLines); hmLines(); }
+const hmColor = t => { const c = [[14, 17, 22], [16, 46, 102], [51, 140, 237], [168, 208, 250], [255, 255, 255]], q = Math.max(0, Math.min(0.9999, t)) * 4, i = Math.floor(q); return c[i].map((v, k) => v + (c[i + 1][k] - v) * (q - i)); };
+function hmSlice(host, r, mast) {
+  const W = 1000, H = 430, D = 2, m = { l: 52, r: 14, t: 12, b: 74 }, lo = -60, hi = 6, x1 = r.x[r.x.length - 1], z0 = r.gz[0] - 0.04 * (r.gz[r.gz.length - 1] - r.gz[0]), z1 = r.gz[r.gz.length - 1];
+  host.innerHTML = `<canvas width="${W * D}" height="${H * D}" style="width:100%;height:auto" role="img" aria-label="Level of the wave in a vertical slice over the ground"></canvas>`;
+  const cv = host.firstChild, g = cv.getContext('2d'), X = v => D * (m.l + v / x1 * (W - m.l - m.r)), Y = v => D * (H - m.b - (v - z0) / (z1 - z0) * (H - m.t - m.b));
+  const nx = r.gx.length, nz = r.gz.length, small = document.createElement('canvas'); small.width = nx; small.height = nz;
+  const c = small.getContext('2d'), img = c.createImageData(nx, nz);
+  for (let i = 0; i < nx; i++) { let last = null; for (let j = nz - 1; j >= 0; j--) { const v = r.field[j][i]; if (v !== null) last = v; img.data.set([...hmColor(((last === null ? lo : last) - lo) / (hi - lo)), 255], ((nz - 1 - j) * nx + i) * 4); } }   // below the ground: the lowest value above it, hidden by the ground
+  c.putImageData(img, 0, 0);
+  const dx = r.gx[1] - r.gx[0], dz = r.gz[1] - r.gz[0];
+  g.save(); g.beginPath(); g.rect(X(0), Y(z1), X(x1) - X(0), Y(z0) - Y(z1)); g.clip(); g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#0e1116'; g.fillRect(X(0), Y(z1), X(x1) - X(0), Y(z0) - Y(z1));
+  g.drawImage(small, X(r.gx[0] - dx / 2), Y(r.gz[nz - 1] + dz / 2), X(r.gx[nx - 1] + dx / 2) - X(r.gx[0] - dx / 2), Y(r.gz[0] - dz / 2) - Y(r.gz[nz - 1] + dz / 2));
+  g.beginPath(); g.moveTo(X(0), Y(z0)); r.x.forEach((v, i) => g.lineTo(X(v), Y(r.z[i]))); g.lineTo(X(x1), Y(z0)); g.closePath(); g.fillStyle = '#4a4f57'; g.fill(); g.strokeStyle = '#aab1bb'; g.lineWidth = D * 1.2; g.stroke(); g.restore();
+  g.strokeStyle = '#e76624'; g.lineWidth = D * 2.5; g.beginPath(); g.moveTo(X(0) + D * 1.5, Y(r.z[0])); g.lineTo(X(0) + D * 1.5, Math.min(Y(r.z[0] + mast), Y(r.z[0]) - 8 * D)); g.stroke();
+  g.fillStyle = '#e76624'; g.beginPath(); g.arc(X(0) + D * 2, Math.min(Y(r.z[0] + mast), Y(r.z[0]) - 8 * D), D * 4.5, 0, 7); g.fill();
+  g.fillStyle = '#9aa3ae'; g.font = D * 12 + 'px system-ui, sans-serif'; g.textAlign = 'center';
+  for (let v = 0; v <= x1 + 1; v += 500) g.fillText(v ? (v / 1000) + ' km' : '0', Math.min(X(v), X(x1) - D * 14), D * (H - m.b + 17));
+  const span = z1 - z0, st = [5, 10, 20, 50, 100, 200, 500].find(q => span / q <= 6) || 500; g.textAlign = 'right';
+  for (let v = Math.ceil(z0 / st) * st; v <= z1; v += st) g.fillText(v + ' m', X(0) - D * 6, Y(v) + D * 4);
+  g.textAlign = 'center';
+  for (let i = 0; i < 90; i++) { g.fillStyle = 'rgb(' + hmColor(i / 89).map(Math.round).join(',') + ')'; g.fillRect(D * (W / 2 - 135 + 3 * i), D * (H - 36), D * 3.3, D * 10); }
+  g.fillStyle = '#9aa3ae'; [[-135, lo + ' dB or less'], [135 - 270 * hi / (hi - lo), '0 dB, as in free space']].forEach(([x, t]) => g.fillText(t, D * (W / 2 + x), D * (H - 9)));
+}
+runner('hm-run', async () => {
+  const s = (await hmLoad()).places[$('hm-p').value], l = s.lines[$('hm-l').value], mast = Number($('hm-h').value);
+  const r = await pgCall('planet_hills', { world: s.world, dz: l.dz, step: s.step, base: s.base, iron: s.iron, fc_ghz: Number($('hm-f').value), mast });
+  const at = d => { const i = r.r.findIndex(v => v >= d); return r.level[i < 0 ? r.r.length - 1 : i].toFixed(0) + ' dB'; };
+  kpi('hm-kpi', [[r.seen + ' %', 'of the way sees the antenna'], [at(1000), 'against free space at 1 km'], [at(2900), 'at 2.9 km'], [r.good + ' %', 'of the way gets more than -110 dBm from 1 W'], [r.good_formula + ' %', 'of the way by the formula'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  hmSlice($('hm-c1'), r, mast);
+  lineChart($('hm-c2'), { xLabel: 'Distance (m)', yLabel: 'Level against free space (dB)', unit: 'dB', yRange: [Math.max(-120, Math.min(...r.level) - 5), 12], directLabels: false, series: [{ name: 'The wave', x: r.r, y: r.level, color: '#338ced' }, { name: 'ITU-R P.526', x: r.r, y: r.formula, dash: true, color: '#fbb315' }] });
+  const share = v => { const p = v.map((q, i) => 30 + q - 20 * Math.log10(4 * Math.PI * r.r[i] / 299.792458 * 1000 * Number($('hm-f').value))).sort((a, b) => b - a); return { x: p, y: p.map((_, i) => 100 * (i + 1) / p.length) }; };
+  lineChart($('hm-c3'), { xLabel: 'Received power from 1 W (dBm)', yLabel: 'Share of the way with at least this power (%)', unit: '%', xRange: [-170, -50], yRange: [0, 102], directLabels: false, series: [{ name: 'The wave', ...share(r.level), color: '#338ced' }, { name: 'ITU-R P.526', ...share(r.formula), dash: true, color: '#fbb315' }] });
+});
+
+// 8.0: a relay satellite over the hills around a lander
+function lrView(host, r) {
+  const W = 1000, H = 330, m = { l: 40, r: 10, t: 10, b: 44 }, y0 = Math.min(-5, Math.min(...r.top) - 1.5), y1 = Math.min(90, Math.max(30, r.highest + 6)), X = v => +(m.l + ((v + 180) % 360) / 360 * (W - m.l - m.r)).toFixed(1), Y = v => +(H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b)).toFixed(1);
+  const text = (x, y, t, a) => `<text x="${x}" y="${y}" text-anchor="${a || 'middle'}" class="tick">${t}</text>`, n = r.top.length, hill = [];
+  for (let i = 0; i <= n; i++) hill.push([m.l + i / n * (W - m.l - m.r), Y(r.top[(i + n / 2) % n])]);                             // from south over west, north and east to south
+  const track = on => { let d = '', pen = false, last = 0; r.up.forEach((u, i) => { const x = X(r.az[i]); if (u < y0 || !!r.seen[i] !== on) { pen = false; return; } d += (pen && Math.abs(x - last) < 200 ? 'L' : 'M') + x + ' ' + Y(u); pen = true; last = x; }); return d; };
+  const stars = Array.from({ length: 90 }, (_, i) => `<circle cx="${m.l + (i * 379.1) % (W - m.l - m.r)}" cy="${m.t + (i * 97.7) % (H - m.t - m.b)}" r="${i % 7 ? 0.7 : 1.2}" fill="#fff" fill-opacity="0.45"/>`).join('');
+  const step = y1 > 60 ? 30 : 10; let ticks = ''; for (let v = 0; v <= y1; v += step) ticks += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ffffff" stroke-opacity="${v ? 0.08 : 0.22}"/>` + text(m.l - 7, Y(v) + 4, v + '°', 'end');
+  const marks = r.hours.map((h, i) => [h, i]).filter(([h, i]) => h % 6 < 1e-6 && r.seen[i]).map(([h, i]) => `<circle cx="${X(r.az[i])}" cy="${Y(r.up[i])}" r="3.6" fill="#e76624" stroke="#fff" stroke-width="1"/>` + text(X(r.az[i]), Y(r.up[i]) - 9, h + ' h')).join('');
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="The view from the lander all around, with the hills and the track of the satellite"><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="#05070a"/>${stars}${ticks}<path d="${track(false)}" fill="none" stroke="#e76624" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="3 4"/>`
+    + `<path d="M${m.l} ${H - m.b}${hill.map(([x, y]) => 'L' + x.toFixed(1) + ' ' + y).join('')}L${W - m.r} ${H - m.b}Z" fill="#4a4f57" stroke="#aab1bb" stroke-width="1.2"/><path d="${track(true)}" fill="none" stroke="#e76624" stroke-width="2.4"/>${marks}`
+    + ['South', 'West', 'North', 'East', 'South'].map((t, i) => text(i === 0 ? m.l + 16 : i === 4 ? W - m.r - 18 : m.l + i / 4 * (W - m.l - m.r), H - m.b + 18, t)).join('') + text(m.l, H - 6, 'Dashed: hidden behind the hills', 'start') + '</svg>';
+}
+runner('lr-run', async () => {
+  const s = (await hmLoad()).landers[$('lr-p').value], r = await pgCall('relay_view', { place: s, orbit: $('lr-o').value, fc_ghz: Number($('lr-f').value) });
+  kpi('lr-kpi', [[r.share + ' %', 'of the time in view'], [r.gap + ' h', 'longest gap'], [r.highest + '°', 'highest above the horizon'], [r.delay[0] + ' to ' + r.delay[1] + ' ms', 'one-way delay in view'], ['± ' + r.doppler + ' kHz', 'largest Doppler shift'], [r.period + ' h', 'for one orbit'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  lrView($('lr-c1'), r);
+  const hill = r.az.map(a => { const n = r.top.length, q = a / 360 * n, i = Math.floor(q) % n; return r.top[i] + (r.top[(i + 1) % n] - r.top[i]) * (q - Math.floor(q)); });
+  lineChart($('lr-c2'), { xLabel: 'Time (hours)', yLabel: 'Angle above the horizon (degrees)', unit: '°', yRange: [-20, Math.max(30, r.highest + 5)], directLabels: false, series: [{ name: 'Satellite', x: r.hours, y: r.up.map(v => v < -20 ? NaN : v), color: '#e76624' }, { name: 'Hills in its direction', x: r.hours, y: hill, color: '#9aa3ae' }] });
+  lineChart($('lr-c3'), { xLabel: 'Time (hours)', yLabel: 'Level against free space (dB)', unit: 'dB', xRange: [0, 48], yRange: [-12, 8], directLabels: false, series: [{ name: 'Level while in view', x: r.hours, y: r.level.map(v => v === null ? NaN : v), color: '#338ced' }] });
+});
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

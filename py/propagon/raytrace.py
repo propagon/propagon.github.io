@@ -67,6 +67,7 @@ interaction point and ``Paths.transmissions`` the walls crossed.
 """
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass, field
 
@@ -81,7 +82,8 @@ KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING =
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
               5: "random cluster", 6: "statistical",   # 5: propagon.hybrid, 6: propagon.tcsl
               7: "object", 8: "grating", 9: "creeping",                # 7 to 9: propagon.fullwave
-              10: "volume"}                                             # propagon.volumes
+              10: "volume",                                             # propagon.volumes
+              11: "terrain"}                                            # propagon.fullwave.landscape
 GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
@@ -249,7 +251,7 @@ class _Edges:
     building: np.ndarray    # (E,)
 
 
-def _build_edges(scene: Scene) -> _Edges:
+def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
     """Diffracting edges of the buildings: convex vertical corners and the
     roof edges (wall-roof wedges, 90 degree interior angle)."""
     rows = []
@@ -296,7 +298,7 @@ def _build_edges(scene: Scene) -> _Edges:
             bis = bis / max(np.linalg.norm(bis), 1e-12)
             rows.append((np.r_[c, base], np.array([0.0, 0.0, 1.0]), top - base, n_w,
                          np.r_[v_prev, 0.0], np.r_[nout, 0.0], np.r_[bis, 0.0], mw, mw, bi))
-    rows += _mesh_edges(scene)
+    rows += _mesh_edges(scene, terrain)
     if not rows:
         z = np.zeros((0, 3))
         return _Edges(z, z, np.zeros(0), np.zeros(0), z, z, z, np.zeros(0, int), np.zeros(0, int), np.zeros(0, int))
@@ -307,12 +309,13 @@ def _build_edges(scene: Scene) -> _Edges:
                   building=np.array(cols[9], int))
 
 
-def _mesh_edges(scene: Scene, tol: float = 1e-4) -> list:
+def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
     """Diffracting edges of the static triangle meshes (2.9): edges shared by
     two triangles that meet at a convex angle, and free edges (screens, n = 2).
     Face normals follow the triangles' winding (outward for closed meshes, as
-    in Sionna RT); edges on the ground plane are left out."""
-    blocks = [b for b in scene._blocks if b["building"] < 0]
+    in Sionna RT); edges on the ground plane are left out, and with
+    ``terrain=False`` those of the terrain (8.0)."""
+    blocks = [b for b in scene._blocks if b["building"] < 0 and (terrain or not b.get("terrain"))]
     if not blocks:
         return []
     tris = np.concatenate([b["tris"] for b in blocks])
@@ -938,6 +941,10 @@ class RayTracer:
         forests and weather scatter.
     body_rays : (7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest.
         0 keeps the direction of the straight path and gives their sum, which is faster.
+    terrain_waves : (8.0) solve the wave equation over the terrain of the scene
+        (:class:`~propagon.fullwave.TerrainWave`) instead of using rays that hills reflect and that bend over
+        their crests. Rays that meet buildings or other things stay. ``True``, or a dict of the options of
+        :func:`propagon.fullwave.landscape.over_terrain`.
     """
 
     def __init__(self, scene: Scene, max_depth: int = 2, los: bool = True, reflection: bool = True,
@@ -948,7 +955,8 @@ class RayTracer:
                  engine: str = "bvh", refraction: bool = False, max_transmissions: int = 2,
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
-                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6):
+                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6,
+                 terrain_waves=False):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -968,6 +976,9 @@ class RayTracer:
         if engine not in ("bvh", "brute"):
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
+        # 8.0 waves over terrain; the slices already solved are kept
+        self.terrain_waves = (dict(terrain_waves) if isinstance(terrain_waves, dict) else dict() if terrain_waves else None) \
+            if getattr(scene, "terrain", None) is not None else None
         self._geometry()
         # 2.5 interaction physics
         self.use_refraction = bool(refraction)
@@ -997,10 +1008,21 @@ class RayTracer:
         when the scene was edited or its objects moved)."""
         scene = self.scene
         self.faces = _build_faces(scene)
-        self.edges = _build_edges(scene)
+        self.edges = _build_edges(scene, self.terrain_waves is None)
+        self._side = None
         self.tris = scene.triangles()[0]
         self.blocker = _Blocker(scene)
         self.bvh = BVH(self.tris) if self.engine == "bvh" else None
+        self._hills = None
+        blocks = scene._all_blocks()
+        ground = np.concatenate([np.full(len(b["tris"]), bool(b.get("terrain"))) for b in blocks]) if blocks else np.zeros(0, bool)
+        self._ground_face = np.zeros(len(self.faces.normal), bool)               # faces that belong to the terrain
+        self._ground_face[self.faces.tri_face[ground]] = True
+        if self.terrain_waves is not None:
+            from .fullwave.landscape import Hills
+            self._hills = Hills(self.tris[~ground])
+        elif getattr(scene, "terrain", None) is not None and not getattr(scene, "terrain_mesh", True):
+            raise ValueError("this scene has a terrain without triangles: use RayTracer(scene, terrain_waves=True)")
         self._edge_fan_cache = None
         self._tile_cache = None
         self._scene_version = scene.version
@@ -1519,10 +1541,14 @@ class RayTracer:
     def _through_surfaces(self, M, ki, nn, mat, fc, side, factor, out):
         """``out`` with the field vectors of walls that have an inner structure
         (:mod:`propagon.fullwave.walls`, 7.2) in place of those of plain layers."""
-        if self.wall_model != "slab" and side == "reflected":
+        def of(mu):                                                         # layered ground (8.0) always counts
+            surf = getattr(self.scene.materials[mu] if mu >= 0 else self.scene.ground_material, "surface", None)
+            slab = self.wall_model == "slab" and mu >= 0 or side != "reflected"
+            return surf if slab or getattr(surf, "always", False) else None
+        if not any(of(mu) is not None for mu in range(-1, len(self.scene.materials))):
             return out
-        for mu in np.unique(mat[mat >= 0]):
-            surf = getattr(self.scene.materials[mu], "surface", None)
+        for mu in np.unique(mat):
+            surf = of(mu)
             if surf is not None:
                 w = mat == mu
                 out = out.astype(complex)
@@ -2110,7 +2136,7 @@ class RayTracer:
                 recs.append(rec)
         n_seq = 0
         if self.use_reflection:
-            first = list(range(len(self.faces.normal)))
+            first = list(range(len(self.faces.normal))) if self._hills is None else np.nonzero(~self._ground_face)[0].tolist()
             if self.use_ground:
                 first.append(GROUND)
             r = self._trace_sequences(tx, rx, np.array(first, dtype=int).reshape(-1, 1), fc)
@@ -2155,6 +2181,9 @@ class RayTracer:
                 for r in self._mixed(tx, rx[out_rx], fc, lit_m, valid_first if self.use_reflection else []):
                     r["rx"] = out_rx[r["rx"]]
                     recs.append(r)
+        if self._hills is not None:
+            from .fullwave.landscape import over_terrain
+            recs = over_terrain(self, tx, rx, fc, recs, **self.terrain_waves)
         if self.scene.pillars:
             from .fullwave.creeping import around_pillars
             recs = around_pillars(self, tx, rx, fc, recs)
@@ -2281,6 +2310,17 @@ class RayTracer:
                      tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j),
                      sway=pad(cat("sway"), 0.0) if self.scene.volumes else None)
 
+    @contextlib.contextmanager
+    def _map(self, x, y):
+        """While a grid ``x, y`` is traced: receivers up to half a cell beside a line share its slice of terrain (8.0)."""
+        self.update()
+        cell = [float(np.min(np.abs(np.diff(q)))) for q in (np.atleast_1d(x), np.atleast_1d(y)) if len(np.atleast_1d(q)) > 1]
+        self._side = 0.5 * min(cell) if cell else None
+        try:
+            yield
+        finally:
+            self._side = None
+
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:
         """Path-gain map over the grid ``x`` (nx,) by ``y`` (ny,) at height ``z``.
@@ -2293,7 +2333,8 @@ class RayTracer:
             pts[:, 2] += self.scene.terrain.height(pts[:, 0], pts[:, 1])
         inside = self.scene.inside(pts) >= 0 if self.scene.n_buildings else np.zeros(len(pts), bool)
         out_idx = np.nonzero(~inside)[0]
-        paths = self.trace(tx, pts[out_idx], fc)
+        with self._map(x, y):
+            paths = self.trace(tx, pts[out_idx], fc)
         g = np.full(len(pts), np.nan)
         g[out_idx] = paths.gain_db(tx_pol, coherent)
         los = np.zeros(len(pts), bool)

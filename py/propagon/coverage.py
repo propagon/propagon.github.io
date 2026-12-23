@@ -18,6 +18,7 @@ every other site on the same carrier as a full-load interferer.
 """
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass, field
 
@@ -280,7 +281,9 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
       Delay and angular spreads are not computed (NaN).
 
     ``heights="terrain"`` puts site heights above the terrain of ``scene``;
-    the receivers are always ``z`` above the ground or terrain."""
+    the receivers are always ``z`` above the ground or terrain. With
+    ``terrain_waves=True`` (8.0) the ray tracer solves the wave equation over that
+    terrain: hills, craters and their shadows come out right."""
     if isinstance(sites, Site):
         sites = [sites]
     elif isinstance(sites, np.ndarray) or (len(sites) and not isinstance(sites[0], Site)):
@@ -314,7 +317,9 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
         for pos in positions:
             uniq.setdefault(tuple(np.round(pos, 6)), pos)
         # all sites in one batch: their ray launches share the backend queries
-        for key, P in zip(uniq, tracer.trace_many(np.array(list(uniq.values())), pts[out_idx], fc)):
+        with tracer._map(x, y) if hasattr(tracer, "_map") else contextlib.nullcontext():
+            traces = tracer.trace_many(np.array(list(uniq.values())), pts[out_idx], fc)
+        for key, P in zip(uniq, traces):
             cache[key] = hm.apply(P) if hm is not None else P
         for s, site in enumerate(sites):
             P = cache[tuple(np.round(positions[s], 6))]

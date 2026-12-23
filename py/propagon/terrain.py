@@ -10,6 +10,7 @@
 * read from any local GeoTIFF in geographic coordinates with :func:`read_geotiff`
   (float32/float64/int16 samples, tiled or striped, uncompressed or DEFLATE with
   horizontal or floating-point predictor);
+* read for the Moon and Mars with :func:`propagon.planets.fetch_heights`;
 * built from an array with :class:`Terrain` directly.
 
 ``terrain.add_to(scene)`` adds the surface as triangles (material ``ground``) so
@@ -31,7 +32,9 @@ the European Union and ESA; all rights reserved".
 from __future__ import annotations
 
 import math
+import re
 import struct
+import threading
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +56,11 @@ DEM_URLS = {
 # Minimal GeoTIFF reader
 # --------------------------------------------------------------------------- #
 
+def http_errors():
+    from http.client import HTTPException
+    return HTTPException
+
+
 class _Source:
     """Byte source: local file or HTTP(S) URL with range requests."""
 
@@ -60,6 +68,52 @@ class _Source:
         self.src = str(src)
         self.http = self.src.startswith(("http://", "https://"))
         self._fh = None if self.http else open(self.src, "rb")
+        self._local, self._open = threading.local(), []
+
+    def _connection(self):
+        """A connection of this thread that stays open for the next request."""
+        import http.client
+        import urllib.request
+        from urllib.parse import urlsplit
+        c = getattr(self._local, "connection", None)
+        if c is None:
+            u = urlsplit(self.src)
+            secure = u.scheme == "https"
+            kind = http.client.HTTPSConnection if secure else http.client.HTTPConnection
+            proxy = None if urllib.request.proxy_bypass(u.hostname) else urllib.request.getproxies().get(u.scheme)
+            if proxy:
+                v = urlsplit(proxy if "//" in proxy else "//" + proxy)
+                if not secure or v.username or v.scheme == "https":
+                    return None                                # leave these to urllib
+                c = kind(v.hostname, v.port or 80, timeout=60)
+                c.set_tunnel(u.hostname, u.port or 443)
+            else:
+                c = kind(u.hostname, u.port, timeout=60)
+            self._local.connection = c
+            self._open.append(c)
+        return c
+
+    def read_piece(self, offset: int, n: int) -> bytes:
+        """:meth:`read` for many small pieces: the connection stays open (8.0)."""
+        if self.http and n > 0:
+            from urllib.parse import urlsplit
+            u = urlsplit(self.src)
+            for _ in range(2):                                 # a server may have closed the connection meanwhile
+                c = self._connection()
+                if c is None:
+                    break
+                try:
+                    c.request("GET", u.path + ("?" + u.query if u.query else ""),
+                              headers={"Range": f"bytes={offset}-{offset + n - 1}", "User-Agent": "propagon"})
+                    r = c.getresponse()
+                    data = r.read()
+                    if r.status == 206 and len(data) == n:
+                        return data
+                except (OSError, http_errors()):
+                    pass
+                c.close()
+                self._local.connection = None
+        return self.read(offset, n)
 
     def read(self, offset: int, n: int) -> bytes:
         if n <= 0:
@@ -77,21 +131,27 @@ class _Source:
     def close(self):
         if self._fh:
             self._fh.close()
+        for c in self._open:
+            c.close()
 
 
 _TYPES = {1: ("B", 1), 2: ("s", 1), 3: ("H", 2), 4: ("I", 4), 5: ("II", 8), 6: ("b", 1), 7: ("B", 1),
           8: ("h", 2), 9: ("i", 4), 10: ("ii", 8), 11: ("f", 4), 12: ("d", 8), 16: ("Q", 8), 17: ("q", 8)}
 
 
-def _read_ifd(src: _Source):
-    head = src.read(0, 16)
-    end = {b"II": "<", b"MM": ">"}[head[:2]]
-    magic = struct.unpack(end + "H", head[2:4])[0]
-    big = magic == 43
-    off = struct.unpack(end + "Q", head[8:16])[0] if big else struct.unpack(end + "I", head[4:8])[0]
+def _read_ifd(src: _Source, at=None):
+    """Tags of the first image of a TIFF, or of the one at ``at = (byte order, big, offset)``, and ``at`` of the next (``None``: last)."""
+    if at is None:
+        head = src.read(0, 16)
+        end = {b"II": "<", b"MM": ">"}[head[:2]]
+        big = struct.unpack(end + "H", head[2:4])[0] == 43
+        off = struct.unpack(end + "Q", head[8:16])[0] if big else struct.unpack(end + "I", head[4:8])[0]
+    else:
+        end, big, off = at
     nsz, esz, cnt_fmt = (8, 20, "Q") if big else (2, 12, "H")
     n = struct.unpack(end + cnt_fmt, src.read(off, nsz))[0]
-    raw = src.read(off + nsz, n * esz)
+    raw = src.read(off + nsz, n * esz + (8 if big else 4))
+    after = struct.unpack(end + ("Q" if big else "I"), raw[n * esz:])[0]
     tags = {}
     for i in range(n):
         e = raw[i * esz:(i + 1) * esz]
@@ -109,7 +169,7 @@ def _read_ifd(src: _Source):
         else:
             vals = struct.unpack(end + fmt[0] * (count * len(fmt)), data[:nbytes])
             tags[tag] = vals
-    return end, tags
+    return end, tags, (end, big, after) if after else None
 
 
 def _undo_predictor(buf: bytes, w: int, h: int, dtype: np.dtype, predictor: int, end: str):
@@ -119,10 +179,11 @@ def _undo_predictor(buf: bytes, w: int, h: int, dtype: np.dtype, predictor: int,
         a = np.cumsum(a, axis=1, dtype=np.uint8)
         a = a.reshape(h, bps, w).transpose(0, 2, 1)    # big-endian byte order per sample
         return a.copy().view(">" + dtype.str[1:]).reshape(h, w).astype(dtype.newbyteorder("="))
-    arr = np.frombuffer(buf, end + dtype.str[1:])[: w * h].reshape(h, w).astype(dtype.newbyteorder("="))
-    if predictor == 2:
-        arr = np.cumsum(arr, axis=1, dtype=arr.dtype)
-    return arr
+    if predictor == 2:                                 # differences of whole samples, also for floating point
+        whole = np.dtype(f"u{bps}")
+        arr = np.frombuffer(buf, end + whole.str[1:])[: w * h].reshape(h, w).astype(whole)
+        return np.cumsum(arr, axis=1, dtype=whole).view(dtype.newbyteorder("="))
+    return np.frombuffer(buf, end + dtype.str[1:])[: w * h].reshape(h, w).astype(dtype.newbyteorder("="))
 
 
 def _dtype(tags):
@@ -136,7 +197,7 @@ def geotiff_info(src) -> dict:
     """Size, georeferencing and layout of a GeoTIFF (path or URL)."""
     s = _Source(src)
     try:
-        end, tags = _read_ifd(s)
+        end, tags, after = _read_ifd(s)
     finally:
         s.close()
     scale = tags.get(33550)
@@ -144,18 +205,53 @@ def geotiff_info(src) -> dict:
     if scale is None or tie is None:
         raise ValueError("not a georeferenced GeoTIFF (no ModelPixelScale / ModelTiepoint)")
     nodata = tags.get(42113)
-    pixel_is_point = False
-    if 34735 in tags:                                   # GeoKeyDirectory: RasterPixelIsPoint
-        gk = tags[34735]
-        for i in range(4, len(gk), 4):
-            if gk[i] == 1025 and gk[i + 3] == 2:
-                pixel_is_point = True
-    return dict(end=end, tags=tags, width=tags[256][0], height=tags[257][0], dtype=_dtype(tags),
-                compression=tags.get(259, (1,))[0], predictor=tags.get(317, (1,))[0],
-                tile=(tags[322][0], tags[323][0]) if 322 in tags else None,
-                rows_per_strip=tags.get(278, (tags[257][0],))[0],
-                dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
-                nodata=float(nodata) if nodata not in (None, "") else None, pixel_is_point=pixel_is_point)
+    keys, gk = {}, tags.get(34735, ())                  # GeoKeyDirectory
+    for i in range(4, len(gk) - 3, 4):
+        if gk[i + 1] == 0:
+            keys[gk[i]] = gk[i + 3]
+        elif gk[i + 1] == 34736:
+            keys[gk[i]] = tags[34736][gk[i + 3]]
+    pixel_is_point = keys.get(1025) == 2                # RasterPixelIsPoint
+    item = dict(re.findall(r'<Item name="(SCALE|OFFSET)"[^>]*>([^<]+)<', tags.get(42112) or ""))      # GDAL's metadata
+    return dict(end=end, dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
+                nodata=float(nodata) if nodata not in (None, "") else None, pixel_is_point=pixel_is_point,
+                keys=keys, z_scale=float(item.get("SCALE", 1)), z_offset=float(item.get("OFFSET", 0)), copy="", after=after, copies=[], **_layout(tags))
+
+
+def _layout(tags):
+    """Size and storage of one image of a TIFF."""
+    return dict(tags=tags, width=tags[256][0], height=tags[257][0], dtype=_dtype(tags), compression=tags.get(259, (1,))[0],
+                predictor=tags.get(317, (1,))[0], tile=(tags[322][0], tags[323][0]) if 322 in tags else None,
+                rows_per_strip=tags.get(278, (tags[257][0],))[0])
+
+
+def coarser_copy(src, info: dict, spacing: float | None) -> dict:
+    """Many map files hold smaller copies of the map. This returns the layout of
+    the smallest one whose pixels are not larger than ``spacing``. In a file
+    without copies and compression it returns the layout of every n-th row."""
+    if not spacing or spacing < 1.9 * info["dy"]:
+        return info
+    copies, s, half = info["copies"], None, 0.5 if info["pixel_is_point"] else 0.0
+    try:
+        while info["after"] and (not copies or copies[-1]["dx"] <= spacing):
+            s = s or _Source(src)
+            _, tags, info["after"] = _read_ifd(s, info["after"])
+            if tags.get(254, (0,))[0] & 1:                                             # a copy at reduced size, not a mask
+                q = _layout(tags)
+                dx, dy = info["dx"] * info["width"] / q["width"], info["dy"] * info["height"] / q["height"]
+                copies.append(dict(info, **q, dx=dx, dy=dy, x0=info["x0"] + half * (dx - info["dx"]), y0=info["y0"] - half * (dy - info["dy"]),
+                                   copy=f"{q['width']}px_", after=None, copies=[]))
+    finally:
+        if s is not None:
+            s.close()
+    if not copies and not info["tile"] and info["compression"] == 1 and info["predictor"] == 1:
+        m, off = int(spacing / info["dy"] + 1e-6), 0.5 - half
+        r, rps = np.arange(m // 2, info["height"], m), info["rows_per_strip"]
+        row = info["width"] * info["dtype"].itemsize
+        at = np.asarray(info["tags"][273], np.int64)[r // rps] + (r % rps) * row
+        return dict(info, tags={**info["tags"], 273: at, 279: np.full(len(r), row)}, height=len(r), rows_per_strip=1, dy=m * info["dy"],
+                    y0=info["y0"] + info["dy"] * (off * (m - 1) - m // 2), copy=f"every{m}_", after=None, copies=[])
+    return max((c for c in copies if c["dx"] <= 1.001 * spacing), key=lambda c: c["dx"], default=info)
 
 
 def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
@@ -166,6 +262,125 @@ def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
     elif comp != 1:
         raise NotImplementedError(f"TIFF compression {comp} is not supported (only none and DEFLATE)")
     return _undo_predictor(raw, w, h, info["dtype"], info["predictor"], info["end"])
+
+
+def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=None, threads: int = 16, spans=None):
+    """Samples of rows ``r0`` to ``r1`` and columns ``c0`` to ``c1`` (ends not
+    included) as floats, NaN without data. What was read is kept in ``cache_dir``. Of
+    uncompressed strips only the columns needed are read, on several connections.
+    ``spans (rows, 2)``: read only these columns of each row, for a line across a
+    large map; the rest stays NaN."""
+    info = info or geotiff_info(src)
+    W, H, tags = info["width"], info["height"], info["tags"]
+    if not (0 <= r0 < r1 <= H and 0 <= c0 < c1 <= W):
+        raise ValueError("the window is outside the raster")
+    out = np.full((r1 - r0, c1 - c0), np.nan, dtype=float if spans is None else np.float32)
+    spans = np.tile([c0, c1], (r1 - r0, 1)) if spans is None else np.asarray(spans, int)
+    cache = Path(cache_dir) if cache_dir else None
+    s = _Source(src)
+
+    def touched(ty, tx):                               # does any row of this tile need its columns?
+        a, b = max(r0, ty * th) - r0, min(r1, (ty + 1) * th) - r0
+        return bool(np.any((spans[a:b, 0] < (tx + 1) * tw) & (spans[a:b, 1] > tx * tw) & (spans[a:b, 1] > spans[a:b, 0])))
+
+    def kept(name, read):
+        f = cache / f"{Path(str(src)).stem}_{info.get('copy', '')}{name}.npy" if cache else None
+        if f is not None and f.exists():
+            return np.load(f)
+        block = read()
+        if f is not None:
+            cache.mkdir(parents=True, exist_ok=True)
+            np.save(f, block)
+        return block
+
+    def run(jobs):
+        if s.http and threads > 1 and len(jobs) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(threads) as pool:
+                for done in [pool.submit(*job) for job in jobs]:
+                    done.result()
+        else:
+            for job in jobs:
+                job[0](*job[1:])
+    try:
+        jobs = []
+        if info["tile"]:
+            tw, th = info["tile"]
+            nx_t = math.ceil(W / tw)
+            offsets, counts = tags[324], tags[325]
+
+            def tile(ty, tx):
+                k = ty * nx_t + tx
+                blk = kept(k, lambda: _read_block(s, info, offsets[k], counts[k], tw, th))
+                ya, yb = max(r0, ty * th), min(r1, (ty + 1) * th)
+                xa, xb = max(c0, tx * tw), min(c1, (tx + 1) * tw)
+                out[ya - r0:yb - r0, xa - c0:xb - c0] = blk[ya - ty * th:yb - ty * th, xa - tx * tw:xb - tx * tw]
+            jobs = [(tile, ty, tx) for ty in range(r0 // th, (r1 - 1) // th + 1) for tx in range(c0 // tw, (c1 - 1) // tw + 1)
+                    if touched(ty, tx)]
+        else:
+            rps, offsets, counts = info["rows_per_strip"], tags[273], tags[279]
+            if info["compression"] == 1 and info["predictor"] == 1:
+                size, kind = info["dtype"].itemsize, info["end"] + info["dtype"].str[1:]
+                use = np.nonzero(spans[:, 1] > spans[:, 0])[0]
+                ends = np.r_[0, np.cumsum(spans[use, 1] - spans[use, 0])]
+
+                def rows():
+                    line = np.empty(ends[-1], kind)
+
+                    def row(n):
+                        r, a = r0 + use[n], spans[use[n], 0]
+                        at = offsets[r // rps] + ((r % rps) * W + a) * size
+                        line[ends[n]:ends[n + 1]] = np.frombuffer(s.read_piece(int(at), int(ends[n + 1] - ends[n]) * size), kind)
+                    run([(row, n) for n in range(len(use))])
+                    return line
+                line = kept(f"rows_{zlib.crc32(np.r_[r0, spans.ravel()].astype('<i8').tobytes()):08x}", rows)
+                for n, i in enumerate(use):
+                    out[i, spans[i, 0] - c0:spans[i, 1] - c0] = line[ends[n]:ends[n + 1]]
+            else:
+                def strip(k):
+                    h = min(rps, H - k * rps)
+                    blk = kept(k, lambda: _read_block(s, info, offsets[k], counts[k], W, h))
+                    ya, yb = max(r0, k * rps), min(r1, k * rps + h)
+                    out[ya - r0:yb - r0] = blk[ya - k * rps:yb - k * rps, c0:c1]
+                jobs = [(strip, k) for k in range(r0 // rps, (r1 - 1) // rps + 1)]
+        run(jobs)
+    finally:
+        s.close()
+    if info["nodata"] is not None:
+        out[np.isclose(out, info["nodata"], rtol=1e-6, atol=0)] = np.nan
+    return out * info["z_scale"] + info["z_offset"]
+
+
+def _cubic(t):
+    """Weights of the four samples around a place, ``t`` after the second (Keys' cubic convolution)."""
+    return np.stack([((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t])
+
+
+def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None):
+    """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
+    interpolation. Only the parts of the file around the places are read, from a
+    smaller copy of the map in the file if samples every ``spacing`` m are enough."""
+    info = coarser_copy(src, info or geotiff_info(src), spacing)
+    lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+    x, y = MapProjection(info).to_map(lat.ravel(), lon.ravel())
+    off = 0.0 if info["pixel_is_point"] else 0.5
+    c, r = (x - info["x0"]) / info["dx"] - off, (info["y0"] - y) / info["dy"] - off
+    j, i = np.floor(c).astype(int) - 1, np.floor(r).astype(int) - 1
+    if j.min() < 0 or i.min() < 0 or j.max() + 4 > info["width"] or i.max() + 4 > info["height"]:
+        raise ValueError("a place is outside the map")
+    r0, r1, c0, c1 = i.min(), i.max() + 4, j.min(), j.max() + 4
+    if (r1 - r0) * (c1 - c0) > 1.2e8:
+        raise ValueError("this area has too many samples; use a coarser map or a smaller area")
+    spans = np.tile([c1, c0], (r1 - r0, 1))
+    for m in range(4):
+        np.minimum.at(spans[:, 0], i + m - r0, j)
+        np.maximum.at(spans[:, 1], i + m - r0, j + 4)
+    z = read_window(src, r0, r1, c0, c1, info, cache_dir, spans=spans)
+
+    wr, wc = _cubic(r - i - 1), _cubic(c - j - 1)
+    out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))
+    return out.reshape(lat.shape)
 
 
 def read_geotiff(src, south=None, west=None, north=None, east=None, cache_dir=None):
@@ -189,43 +404,51 @@ def read_geotiff(src, south=None, west=None, north=None, east=None, cache_dir=No
         r1 = min(H, int(np.ceil((info["y0"] - south) / dy - off)) + 2)
         if c1 <= c0 or r1 <= r0:
             raise ValueError("the box does not overlap the raster")
-    out = np.empty((r1 - r0, c1 - c0), dtype=float)
-    tags = info["tags"]
-    cache = Path(cache_dir) if cache_dir else None
-    s = _Source(src)
-    try:
-        if info["tile"]:
-            tw, th = info["tile"]
-            nx_t = math.ceil(W / tw)
-            offsets, counts = tags[324], tags[325]
-            for ty in range(r0 // th, (r1 - 1) // th + 1):
-                for tx in range(c0 // tw, (c1 - 1) // tw + 1):
-                    k = ty * nx_t + tx
-                    f = cache / f"{Path(str(src)).stem}_{k}.npy" if cache else None
-                    if f is not None and f.exists():
-                        blk = np.load(f)
-                    else:
-                        blk = _read_block(s, info, offsets[k], counts[k], tw, th)
-                        if f is not None:
-                            cache.mkdir(parents=True, exist_ok=True)
-                            np.save(f, blk)
-                    ya, yb = max(r0, ty * th), min(r1, (ty + 1) * th)
-                    xa, xb = max(c0, tx * tw), min(c1, (tx + 1) * tw)
-                    out[ya - r0:yb - r0, xa - c0:xb - c0] = blk[ya - ty * th:yb - ty * th, xa - tx * tw:xb - tx * tw]
-        else:
-            rps = info["rows_per_strip"]
-            offsets, counts = tags[273], tags[279]
-            for k in range(r0 // rps, (r1 - 1) // rps + 1):
-                h = min(rps, H - k * rps)
-                blk = _read_block(s, info, offsets[k], counts[k], W, h)
-                ya, yb = max(r0, k * rps), min(r1, k * rps + h)
-                out[ya - r0:yb - r0] = blk[ya - k * rps:yb - k * rps, c0:c1]
-    finally:
-        s.close()
-    if info["nodata"] is not None:
-        out[out == info["nodata"]] = np.nan
+    out = read_window(src, r0, r1, c0, c1, info, cache_dir)
     lat, lon = lat_c[r0:r1], lon_c[c0:c1]
     return lat[::-1].copy(), lon.copy(), out[::-1].copy()
+
+
+class MapProjection:
+    """Map coordinates in metres of a GeoTIFF on a sphere, as used for the Moon and
+    Mars: equirectangular, polar stereographic or transverse Mercator."""
+
+    def __init__(self, info: dict):
+        k = info["keys"]
+        self.kind = {17: "equirectangular", 15: "polar", 1: "mercator"}.get(k.get(3075))
+        if self.kind is None or 2057 not in k:
+            raise NotImplementedError("map projection not supported (equirectangular, polar stereographic and transverse Mercator are)")
+        self.radius = float(k[2057])
+        self.lat0 = math.radians(k.get(3078, 0.0) if self.kind == "equirectangular" else k.get(3081, 0.0))
+        self.lon0 = math.radians(k.get(3088, k.get(3095, k.get(3080, 0.0))))
+        self.scale, self.east, self.north = k.get(3092, 1.0), k.get(3082, 0.0), k.get(3083, 0.0)
+
+    def to_map(self, lat, lon):
+        """Latitude and longitude in degrees to map coordinates in metres."""
+        la, lo, R = np.radians(np.asarray(lat, float)), np.radians(np.asarray(lon, float)) - self.lon0, self.radius
+        lo = (lo + np.pi) % (2 * np.pi) - np.pi
+        if self.kind == "equirectangular":
+            x, y = R * lo * math.cos(self.lat0), R * la
+        elif self.kind == "polar":
+            s = math.copysign(1, self.lat0)
+            r = 2 * R * self.scale * np.tan(np.pi / 4 - s * la / 2)
+            x, y = r * np.sin(lo), -s * r * np.cos(lo)
+        else:
+            x = R * self.scale * np.arctanh(np.cos(la) * np.sin(lo))
+            y = R * self.scale * (np.arctan2(np.tan(la), np.cos(lo)) - self.lat0)
+        return x + self.east, y + self.north
+
+    def to_latlon(self, x, y):
+        x, y, R = np.asarray(x, float) - self.east, np.asarray(y, float) - self.north, self.radius
+        if self.kind == "equirectangular":
+            la, lo = y / R, x / (R * math.cos(self.lat0))
+        elif self.kind == "polar":
+            s = math.copysign(1, self.lat0)
+            la, lo = s * (np.pi / 2 - 2 * np.arctan(np.hypot(x, y) / (2 * R * self.scale))), np.arctan2(x, -s * y)
+        else:
+            u, v = x / (R * self.scale), y / (R * self.scale) + self.lat0
+            la, lo = np.arcsin(np.sin(v) / np.cosh(u)), np.arctan2(np.sinh(u), np.cos(v))
+        return np.degrees(la), (np.degrees(lo + self.lon0) + 180) % 360 - 180
 
 
 # --------------------------------------------------------------------------- #
@@ -251,7 +474,10 @@ def morphological_opening(z, k: int):
 class Terrain:
     """Heights ``z (ny, nx)`` in metres on the grid ``x (nx,)`` east, ``y (ny,)``
     north (local metres, increasing). ``origin`` (lat, lon) ties it to a scene;
-    ``z`` is relative to the ground at the origin."""
+    ``z`` is relative to the ground at the origin. ``radius``: (8.0) set when ``z``
+    counts from the level surface of a round planet of that radius in m; ``None``
+    when ``x``, ``y``, ``z`` are plain straight coordinates. ``curve``: then the radius
+    of the world under the origin, which hides satellites that have set."""
 
     x: np.ndarray
     y: np.ndarray
@@ -260,6 +486,8 @@ class Terrain:
     material: str = "medium-dry-ground"
     elevation_at_origin: float = 0.0
     source: str = ""
+    radius: float | None = None
+    curve: float | None = None
 
     def __post_init__(self):
         self.x = np.asarray(self.x, float)
@@ -270,8 +498,9 @@ class Terrain:
         if np.isnan(self.z).any():
             self.z = np.where(np.isnan(self.z), np.nanmin(self.z) if np.isfinite(self.z).any() else 0.0, self.z)
 
-    def height(self, x, y):
-        """Bilinear terrain height at local points (clamped at the edges)."""
+    def height(self, x, y, smooth: bool = False):
+        """Terrain height at local points (clamped at the edges): bilinear, as the
+        triangles of a scene, or with ``smooth=True`` cubic, without kinks (8.0)."""
         x = np.asarray(x, float)
         y = np.asarray(y, float)
         fx = np.clip(np.interp(x, self.x, np.arange(len(self.x))), 0, len(self.x) - 1 - 1e-9)
@@ -280,6 +509,10 @@ class Terrain:
         i1, j1 = np.minimum(i + 1, len(self.y) - 1), np.minimum(j + 1, len(self.x) - 1)
         ty, tx = fy - i, fx - j
         z = self.z
+        if smooth:
+            rows, cols = (np.clip(np.stack([q - 1, q, q + 1, q + 2]), 0, n - 1) for q, n in ((i, len(self.y)), (j, len(self.x))))
+            wy, wx = _cubic(ty), _cubic(tx)
+            return sum(wy[a] * wx[b] * z[rows[a], cols[b]] for a in range(4) for b in range(4))
         return ((1 - ty) * ((1 - tx) * z[i, j] + tx * z[i, j1]) + ty * ((1 - tx) * z[i1, j] + tx * z[i1, j1]))
 
     def mesh(self, step: int = 1):
@@ -295,12 +528,21 @@ class Terrain:
         F = np.r_[np.c_[a, b, d], np.c_[a, d, c]]
         return V, F
 
-    def add_to(self, scene, step: int = 1, group_size: int = 64):
+    def add_to(self, scene, step: int = 1, group_size: int = 64, mesh: bool = True):
         """Add the surface to ``scene`` as ground triangles and attach it as
-        ``scene.terrain`` (the ray tracer then uses it instead of the flat ground)."""
-        V, F = self.mesh(step)
-        scene.add_mesh(V, F, material=self.material, group_size=group_size)
-        scene.terrain = self
+        ``scene.terrain`` (the ray tracer then uses it instead of the flat ground).
+        ``mesh=False`` (8.0) leaves out the triangles: enough for
+        ``RayTracer(scene, terrain_waves=True)`` where nothing but the ground reflects."""
+        if mesh:
+            V, F = self.mesh(step)
+            before = len(scene._blocks)
+            scene.add_mesh(V, F, material=self.material, group_size=group_size)
+            for b in scene._blocks[before:]:
+                b["terrain"] = True
+        else:
+            scene._mat(self.material)
+            scene._touch()
+        scene.terrain, scene.terrain_mesh = self, mesh
         scene.ground_z = float(np.min(self.z)) - 1.0     # flat ground plane below everything
         return scene
 
