@@ -6,8 +6,10 @@ simulator leads: its clock counts, and Propagon follows to the times it names.
 """
 from __future__ import annotations
 
+import contextlib
 import math
 import os
+import signal
 import socket
 import struct
 import subprocess
@@ -295,8 +297,21 @@ class CoSimulation:
                 stream.write(*self.answer(*got))
                 if self.error is not None:
                     break
+        except ConnectionError:                                       # it has ended while Propagon was working
+            pass
         finally:
             stream.close()
+
+    @staticmethod
+    def _stop(proc: subprocess.Popen):
+        """Stop a program and what it has started, such as the simulation
+        behind ``./ns3 run``."""
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except AttributeError:                                        # Windows has no groups of processes
+            proc.kill()
+        except ProcessLookupError:
+            pass
 
     def result(self, **more) -> CoSimulationResult:
         """Ends the simulation of the network and sums up."""
@@ -322,6 +337,7 @@ class CoSimulation:
             host, port = door.getsockname()[:2]
             (ready or (lambda a: print(f"PROPAGON_COSIM={a}", flush=True)))(f"{host}:{port}")
             sock, _ = door.accept()
+            door.close()                                              # one co-simulation is one run
             start = _time.perf_counter()
             self._work(sock)
         if self.error is not None:
@@ -335,12 +351,13 @@ class CoSimulation:
         """Start the other simulator with ``command`` (a list of strings) in
         the folder ``cwd`` and work for it until it ends. ``env``: more
         variables for its environment; ``echo``: print its output while it
-        comes; ``timeout``: stop it after this time (s)."""
-        start, lines = _time.perf_counter(), []
+        comes; ``timeout``: stop it after this time (s). One co-simulation is
+        one run: make a new one for the next."""
+        start, lines, late, sock = _time.perf_counter(), [], threading.Event(), None
         with self._listen("127.0.0.1:0") as door:
             address = f"127.0.0.1:{door.getsockname()[1]}"
             proc = subprocess.Popen([str(c) for c in command], cwd=cwd, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True, errors="replace",
+                                    stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True,
                                     env={**os.environ, **(env or {}), "PROPAGON_COSIM": address})
 
             def read():
@@ -349,21 +366,27 @@ class CoSimulation:
                     if echo:
                         print(line, end="", flush=True)
 
+            def stop():
+                late.set()
+                self._stop(proc)
+                if sock is not None:                                  # what is left on Windows ends when it asks
+                    with contextlib.suppress(OSError):
+                        sock.shutdown(socket.SHUT_RDWR)
+
             reader = threading.Thread(target=read, daemon=True)
             reader.start()
-            watch = None
-            if timeout is not None:
-                watch = threading.Timer(timeout, proc.kill)
+            watch = None if timeout is None else threading.Timer(timeout, stop)
+            if watch is not None:
                 watch.daemon = True
                 watch.start()
             try:
                 door.settimeout(0.05)
-                sock = None
                 while sock is None and proc.poll() is None:
                     try:
                         sock, _ = door.accept()
                     except TimeoutError:
                         pass
+                door.close()                                          # one co-simulation is one run
                 if sock is not None:
                     sock.settimeout(None)
                     self._work(sock)
@@ -371,18 +394,17 @@ class CoSimulation:
             except subprocess.TimeoutExpired:
                 pass
             finally:
+                if watch is not None:
+                    watch.cancel()
                 if proc.poll() is None:
-                    proc.kill()
+                    self._stop(proc)
                 proc.wait()
                 reader.join(5)
                 proc.stdout.close()
-                late = watch is not None and not watch.is_alive()
-                if watch is not None:
-                    watch.cancel()
         output = "".join(lines)
         if self.error is not None:
             raise self.error
-        if late:
+        if late.is_set():
             raise TimeoutError(f"the other simulator was stopped after {timeout:g} s:\n{output[-2000:]}")
         if proc.returncode:
             raise RuntimeError(f"the other simulator ended with code {proc.returncode}:\n{output[-2000:]}")

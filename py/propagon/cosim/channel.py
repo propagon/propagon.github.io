@@ -214,12 +214,13 @@ class StatisticalChannel(LiveChannel):
     as ``"UMa"``, ``"UMi"``, ``"InH-Office"``, ``"V2V-Urban"``) or as a
     simulation of your own (its carrier frequency then counts).
 
-    The higher end of a link is the base station. Line of sight, path loss and
-    shadow fading are the same whenever a link is asked at the same place.
-    Clusters are drawn where a link begins; their rays then follow the two
-    ends, until these have moved ``segment`` (m) against each other. New
-    clusters then replace the old ones over ``overlap`` (m). Scalar gains are
-    path loss and shadow fading, without fast fading."""
+    The end of a link that is higher at the first question is the base
+    station. Line of sight, path loss and shadow fading are the same whenever
+    a link is asked at the same place. Clusters are drawn where a link begins;
+    their rays then follow the two ends, until these have moved ``segment``
+    (m) against each other. New clusters then replace the old ones over
+    ``overlap`` (m). Scalar gains are path loss and shadow fading, without
+    fast fading."""
 
     def __init__(self, scenario="UMa", fc: float = 3.5e9, seed: int = 0, step: float = 0.1,
                  segment: float = 20.0, overlap: float = 10.0, **options):
@@ -232,13 +233,13 @@ class StatisticalChannel(LiveChannel):
             self._make = lambda f: Simulation(scenario, fc=f, seed=seed, **options)
             sim = self._make(self.fc)
         self.step, self.segment, self.overlap = float(step), float(segment), min(float(overlap), float(segment))
-        self._sims, self._ways = {self.fc: sim}, {}
+        self._sims, self._ways, self._stations = {self.fc: sim}, {}, {}
 
     def _parts(self, fc: float, link):
         """The two ends (base station first), was the link turned, and the
         draws with their shares."""
         (a, b), (pa, pb) = (int(x) for x in link["ends"]), link["at"]
-        turned = (pb[2], -b) > (pa[2], -a)
+        turned = b == self._stations.setdefault((min(a, b), max(a, b)), b if (pb[2], -b) > (pa[2], -a) else a)
         ends, t, r = ((b, a), pb, pa) if turned else ((a, b), pa, pb)
         if fc not in self._sims:
             if self._make is None:
