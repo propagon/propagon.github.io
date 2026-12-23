@@ -105,14 +105,18 @@ def _plain(x) -> str:
 
 def read_reports(path) -> list:
     """The reports and tracks of a file with one JSON object per line, by time."""
-    out = []
     with open(path, encoding="utf-8") as f:
-        for i, line in enumerate(f, 1):
-            if line.strip():
-                try:
-                    out.append(parse_item(line))
-                except (ValueError, TypeError, AttributeError) as e:
-                    raise ValueError(f"{Path(path).name}, line {i}: {e}") from e
+        return _read_lines(f, Path(path).name)
+
+
+def _read_lines(lines, name: str) -> list:
+    out = []
+    for i, line in enumerate(lines, 1):
+        if line.strip():
+            try:
+                out.append(parse_item(line))
+            except (ValueError, TypeError, AttributeError) as e:
+                raise ValueError(f"{name}, line {i}: {e}") from e
     return sorted(out, key=lambda r: r.time)
 
 
@@ -173,16 +177,19 @@ class Recorder:
         self._file.close()
         if hasattr(self.feed, "close"):
             self.feed.close()
+        if hasattr(self.feed, "close"):
+            self.feed.close()
 
 
 class Inbox:
     """A feed for reports that come from outside: :meth:`put` from any thread,
-    or :meth:`listen` on a UDP port. ``poll`` empties it. ``dropped`` counts
+    or :meth:`listen` on a UDP ``port``. ``poll`` empties it. ``dropped`` counts
     what could not be read or did not fit in ``limit``."""
 
     def __init__(self, limit: int = 100_000):
         self.limit, self.dropped, self.received = int(limit), 0, 0
-        self._items, self._lock, self._socket = [], threading.Lock(), None
+        self._items, self._lock = [], threading.Lock()
+        self._socket = self._thread = self.port = None
 
     def put(self, *items) -> int:
         """Add reports or tracks (objects, dicts or JSON text); the number taken."""
@@ -208,9 +215,13 @@ class Inbox:
         """Take datagrams with JSON lines on a UDP port (0: any free one);
         returns the port. Only this computer can send unless ``host`` says otherwise."""
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.bind((host, port))
-        s.settimeout(0.5)
-        self._socket = s
+        try:
+            s.bind((host, port))
+        except OSError:                                     # another program has it
+            s.close()
+            raise
+        s.settimeout(0.2)
+        self._socket, self.port = s, s.getsockname()[1]
 
         def run():
             while self._socket is s:
@@ -221,12 +232,14 @@ class Inbox:
                 except OSError:
                     return
                 self.put(*(x for x in data.split(b"\n") if x.strip()))
-        threading.Thread(target=run, daemon=True).start()
-        return s.getsockname()[1]
+        self._thread = threading.Thread(target=run, daemon=True)
+        self._thread.start()
+        return self.port
 
     def close(self):
-        s, self._socket = self._socket, None
+        s, self._socket, self.port = self._socket, None, None
         if s is not None:
+            self._thread.join()                             # the port is free only when nobody waits at it (0.2 s)
             s.close()
 
 

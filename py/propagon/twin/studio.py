@@ -36,13 +36,13 @@ import numpy as np
 
 from ..backend import set_backend
 from .document import OBJECT_KINDS, SiteModel
-from .feed import Inbox, Recorder, Replay
+from .feed import Inbox, Recorder, Replay, _read_lines
 from .live import LiveTwin
 
 __all__ = ["Studio"]
 
 _CALLS = ("hello", "site", "apply", "undo", "redo", "open", "new", "save", "document", "state", "run", "map", "look",
-          "what_if", "simulate", "reports", "practice", "practice_change")
+          "what_if", "simulate", "reports", "connect", "practice", "practice_change")
 _SPACINGS = (2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 500, 1000)
 
 
@@ -73,7 +73,8 @@ class Studio:
     twin : a :class:`~propagon.twin.LiveTwin`, or a site
         (:class:`~propagon.twin.SiteModel` or a file it can load) to edit
         without a network. ``None``: an empty site.
-    path : where :meth:`save` writes the site (default: the file it was loaded from).
+    path : where :meth:`save` writes the site (default: the file it was loaded
+        from, unless that is a map).
     speed : how many seconds of the twin pass in one real second.
     record : a file for everything that a practice network reports
         (:class:`~propagon.twin.Recorder`).
@@ -84,12 +85,10 @@ class Studio:
     """
 
     def __init__(self, twin=None, path=None, speed: float = 1.0, threaded: bool = True, pause: float = 0.5, record=None):
-        if isinstance(twin, (str, Path)):
-            path = path or (twin if Path(twin).suffix.lower() == ".json" else None)
-            twin = SiteModel.load(twin)
         if twin is None:
             twin = SiteModel()
         self.twin = twin if isinstance(twin, LiveTwin) else LiveTwin(twin)
+        path = path or self.twin.site.file
         self.path = Path(path) if path else None
         self.net, self.record = None, record                # the practice network, when there is one
         self.speed, self.pause, self.threaded = float(speed), float(pause), bool(threaded)
@@ -202,15 +201,16 @@ class Studio:
         with self._turn():
             return self._edited(self.twin.site.redo())
 
-    def _take(self, site, path=None) -> dict:
+    def _take(self, site) -> dict:
         t = self.twin
         self.run(False)
+        self._hang_up()
         with self._turn():
             self.net = None
             self.twin = LiveTwin(site, follow=t.follow, correct=t.correct, phone_height=t.phone_height,
                                  phone_sd_db=t.phone_sd_db, load=t.load, noise_figure_db=t.noise_figure_db,
                                  track_time=t.track_time, phone_time=t.phone_time, diffuse_db=t.diffuse_db, **t._tracer_kw)
-            self.path, self.edits, self._last = Path(path) if path else None, self.edits + 1, None
+            self.path, self.edits, self._last = site.file, self.edits + 1, None
             self._snapshot = self._look_around()
         return self.site()
 
@@ -233,7 +233,18 @@ class Studio:
             f = Path(d) / (Path(str(name).replace("\\", "/")).name or "site.json")
             f.write_bytes(base64.b64decode(data))
             site = SiteModel.load(f)
+        site.file = None
         return self._take(site)
+
+    def load(self, site) -> dict:
+        """Open a :class:`~propagon.twin.SiteModel` or a file of this computer (not
+        a call of the page): a site, which :meth:`save` then writes back, or a map."""
+        return self._take(site if isinstance(site, SiteModel) else SiteModel.load(site))
+
+    def save_as(self, path) -> dict:
+        """:meth:`save` to another file and from now on to that one (not a call of the page)."""
+        self.path = Path(path)
+        return self.save()
 
     def save(self) -> dict:
         """Write the site to its file; without one the page saves :meth:`document` itself."""
@@ -344,11 +355,23 @@ class Studio:
             a["expected_db"] = float(np.sqrt(np.mean([e[3] ** 2 for e in list(t.errors)[-400:]])))
         s = dict(now=now, wall=self._wall_clock(), running=self.running, live=self.live, speed=self.speed, edits=self.edits,
                  cells=cells, phones=phones, objects=things, accuracy=a, events=len(t.events), revised=t.revised, stats=dict(t.stats),
-                 error=self.error, watching=not t.correct)
+                 error=self.error, watching=not t.correct, feed=self._feed())
         if self.net is not None:
             s["practice"] = {n: {k: v[k] for k in ("on", "power_dbm", "azimuth_deg", "downtilt_deg")}
                              for n, v in self.net.site.things["cell"].items()}
         return _plain(s)
+
+    def _feed(self) -> dict | None:
+        """Where the reports come from, for the page."""
+        if not self.live:
+            return None
+        f = self.twin.feeds[0]
+        f = getattr(f, "feed", f)                           # behind a recorder
+        if f is self.net:
+            return dict(kind="practice")
+        if isinstance(f, Inbox):
+            return dict(kind="program" if f.port is None else "port", port=f.port, taken=f.received, unread=f.dropped)
+        return dict(kind="recording" if isinstance(f, Replay) else "program", over=bool(getattr(f, "done", False)))
 
     def state(self, events: int = 0, revised: int = 0) -> dict:
         """The twin now, with everything it noticed after the first ``events``
@@ -477,26 +500,70 @@ class Studio:
         items = [x for x in lines.splitlines() if x.strip()] if isinstance(lines, str) else list(lines)
         return dict(taken=box.put(*items), of=len(items))
 
-    def practice(self, phones: int = 20, vehicles: int = 6, seed: int = 0) -> dict:
-        """Follow a stand-in network (:class:`~propagon.twin.PracticeNetwork`) in a copy of this site."""
-        from .practice import PracticeNetwork
-        if not self.twin.site.things["cell"]:
-            raise ValueError("place a cell first")
+    def _hang_up(self):
+        for f in self.twin.feeds:
+            if hasattr(f, "close"):
+                f.close()
+
+    def _follow(self, make) -> dict:
+        """Follow the network that ``make(site, tracer)`` returns (``None``: nobody any
+        more). What was learned from an earlier one is forgotten."""
         self.run(False)
+        self._hang_up()
         with self._turn():
             t = self.twin
+            t.feeds, self.net = [], None
             for n in list(t._tracked):
                 if n in t.site.things["object"]:
                     t.site.apply(dict(op="remove", what="object", id=n), undoable=False)
-            self.net = PracticeNetwork(t.site, int(min(max(phones, 1), 500)), int(min(max(vehicles, 0), 200)), seed=int(seed),
-                                       max_depth=t._tracer_kw["max_depth"])
-            self.net.tracer.take_over(t.tracer)
-            feed = self.net if self.record is None else Recorder(self.net, self.record)
-            self.twin = LiveTwin(t.site, feed, t.follow, t.correct, t.phone_height, t.phone_sd_db, t.load,
+            self._snapshot = self._look_around()
+            feed = make(t.site, t.tracer)
+            feeds = [] if feed is None else [feed if self.record is None else Recorder(feed, self.record)]
+            self.twin = LiveTwin(t.site, feeds, t.follow, t.correct, t.phone_height, t.phone_sd_db, t.load,
                                  t.noise_figure_db, t.track_time, t.phone_time, t.diffuse_db, **t._tracer_kw)
             self.twin.tracer = t.tracer                     # the same scene, and what is known of it
             self._last, self._asked = None, _time.perf_counter()
-        return self.run(True)
+        return self.run(bool(feeds))
+
+    def _needs_a_cell(self):
+        if not self.twin.site.things["cell"]:
+            raise ValueError("place a cell first")
+
+    def connect(self, recording: str | None = None, port: int | None = None) -> dict:
+        """Follow a real network: the text of a ``recording`` with one JSON object
+        per line, or what arrives on a UDP ``port`` of this computer (0: any
+        free one). Without either, the twin follows nobody any more."""
+        if recording is None and port is None:
+            return self._follow(lambda site, tracer: None)
+        self._needs_a_cell()
+        if recording is not None:
+            items = _read_lines(recording.splitlines(), "the recording")
+            if not items:
+                raise ValueError("this recording is empty")
+            return self._follow(lambda site, tracer: Replay(items))
+        box, port = Inbox(), int(port)
+        if not 0 <= port <= 65535:
+            raise ValueError("a port is a number from 1 to 65535")
+
+        def listen(site, tracer):
+            try:
+                box.listen(port)
+            except OSError as e:
+                raise ValueError(f"port {port} cannot be used: {e.strerror or e}") from e
+            return box
+        return self._follow(listen)
+
+    def practice(self, phones: int = 20, vehicles: int = 6, seed: int = 0) -> dict:
+        """Follow a stand-in network (:class:`~propagon.twin.PracticeNetwork`) in a copy of this site."""
+        from .practice import PracticeNetwork
+        self._needs_a_cell()
+
+        def network(site, tracer):
+            self.net = PracticeNetwork(site, int(min(max(phones, 1), 500)), int(min(max(vehicles, 0), 200)), seed=int(seed),
+                                       max_depth=self.twin._tracer_kw["max_depth"])
+            self.net.tracer.take_over(tracer)
+            return self.net
+        return self._follow(network)
 
     def practice_change(self, cell: str, value: dict) -> dict:
         """Change a cell of the stand-in network behind the twin's back."""
@@ -540,9 +607,7 @@ class Studio:
         if srv is not None:
             srv.shutdown()
             srv.server_close()
-        for f in self.twin.feeds:
-            if hasattr(f, "close"):
-                f.close()
+        self._hang_up()
 
 
 _FILES = {"studio.css": "text/css", "view3d.js": "text/javascript", "studio.js": "text/javascript"}
@@ -655,8 +720,7 @@ def _studio(a) -> Studio:
                 print(f"taking reports on UDP port {feeds[0].listen(a.udp, a.listen)}")
         if a.record:
             feeds = [Recorder(f, a.record) for f in feeds]
-        s = Studio(LiveTwin(a.site, feeds, correct=not a.watch), a.site if a.site.lower().endswith(".json") else None, a.speed,
-                   record=a.record)
+        s = Studio(LiveTwin(a.site, feeds, correct=not a.watch), speed=a.speed, record=a.record)
         if a.practice is not None:
             s.practice(a.practice, a.vehicles)
     return s

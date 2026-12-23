@@ -1,5 +1,5 @@
 /* The 3D view of the Propagon studio: buildings, vehicles, cells, phones, paths
-   and maps in WebGL 2, with no other library. Written for Propagon (MIT).
+   and maps in WebGL 2, with no other library. Written for Propagon (Apache License 2.0).
 
    View3D(element) draws into `element`. The studio (studio.js) hands it plain
    values (setStatic, setThings, setMap, setLines, ...) and asks it what lies

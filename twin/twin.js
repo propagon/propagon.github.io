@@ -2,7 +2,7 @@
 // Until somebody touches it, the answers that tools/build_live_twin_page.py wrote are enough.
 (async () => {
   const el = document.getElementById('studio'), line = document.querySelector('[data-runtime-status]');
-  const options = { embedded: true, expand: true, points: 1800, livePoints: 1800, rough: false, pace: 500, practice: { phones: 12, vehicles: 5 } };
+  const options = { embedded: true, expand: true, credited: true, points: 1800, livePoints: 1800, rough: false, pace: 500, practice: { phones: 12, vehicles: 5 } };
   const first = await (await fetch('../data/live-twin/start.json')).json();
   const waiting = new Map();
   let worker = null, asked = 0, studio = null, changed = false;

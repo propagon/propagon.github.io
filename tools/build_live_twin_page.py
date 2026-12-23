@@ -29,7 +29,8 @@ def site():
     from propagon.twin import SiteModel
     whole = SiteModel.load(ROOT / "py/data/chicago_south_loop.geojson")
     origin = [round(float(v), 7) for v in latlon_from_enu(*CENTRE, whole.settings["origin"])]
-    s = SiteModel(name="Chicago, South Loop", ground_material=whole.settings["ground_material"], origin=origin)
+    s = SiteModel(name="Chicago, South Loop", ground_material=whole.settings["ground_material"], origin=origin,
+                  credit=whole.settings["credit"])
     n = 0
     for b in whole.things["building"].values():
         f = np.array(b["footprint"]) - CENTRE
