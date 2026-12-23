@@ -982,9 +982,9 @@
 
   <section class="demo" id="relay" data-name="Lunar relay satellite">
     <div class="demo-head"><div><span class="cap">Module · v8.0 · Lunar relay satellite</span><h2 style="margin-top:8px">A relay satellite over the lunar south pole</h2>
-      <p>Most landers near the lunar south pole cannot see the Earth all the time, and from the floor of a deep crater it is never in view. Space agencies plan relay satellites whose orbits stay long over the south. This demo follows one of them for two days above the real hills around a lander.
+      <p>At the lunar south pole the Earth stands low over the horizon or below it, and from the floor of a deep crater it is never in view. Space agencies plan relay satellites whose orbits stay long over the south. This demo follows one of them for two days above the real hills around a lander.
       <ul>
-        <li><b>The view from the lander</b> runs once around the horizon. The hills are read from NASA's height maps, up to 144 km away.</li>
+        <li><b>The view from the lander</b> runs once around the horizon. The hills are read from NASA's height map of the polar region.</li>
         <li><b>The level</b> includes the waves that the ground near the lander reflects. It rises and falls slowly while the satellite moves.</li>
         <li><b>The orbits</b> are those that NASA, ESA and JAXA plan for their relay and navigation satellites, and a low orbit over both poles.</li>
       </ul></p></div></div>
@@ -1779,6 +1779,43 @@
       <div class="card"><h4>Tool by tool</h4><div class="xt-tb" id="xt-tb"></div></div>
     </div>
     <p class="tick" style="margin-top:10px">Docs: <a href="../docs/cross-tool-validation/" style="text-decoration:underline">Cross-tool validation</a>, with all results, the scripts and what the test leaves out.</p>
+  </section>
+  <section class="demo" id="chamber" data-name="Phone in a test chamber">
+    <div class="demo-head"><div><span class="cap">Release · v7.0 · hardware in the loop</span><h2 style="margin-top:8px">A phone in a ring of antennas</h2>
+      <p>A phone has no sockets for its antennas, so 3GPP tests it over the air: it lies in the middle of 16 probe antennas, and a channel emulator feeds each of them with its own faded copy of the signal. In the middle, the waves add up to the channel of a street. How many probes does it take?
+      <ul>
+        <li><b>Left:</b> the ring from above. The larger the dot, the more power a probe sends.</li>
+        <li><b>Right:</b> how alike the signal is at two places on a circle of 20 cm around the phone, in the ring (blue) and in the street (dashed). Green is what TS 38.151 allows.</li>
+      </ul>Short waves need more probes. Try 8: the test fails. Then 16 at 3.6 GHz: the test is passed, although the ring no longer follows the street, because the limits describe a ring of 16 probes. With 24 it follows the street again, and fails.</p></div></div>
+    <div class="controls">
+      <label>Street<select id="oc-m"><option value="UMi" selected>UMi (street canyon)</option><option value="UMa">UMa (large cell)</option></select></label>
+      <label>Frequency<select id="oc-f"><option value="617">617 MHz</option><option value="836.5">836.5 MHz</option><option value="1880" selected>1.88 GHz</option><option value="2450">2.45 GHz</option><option value="3600">3.6 GHz</option><option value="4700">4.7 GHz</option></select></label>
+      <label>Probes<select id="oc-n"><option>4</option><option>6</option><option>8</option><option>12</option><option selected>16</option><option>24</option><option>32</option></select></label>
+      <button class="btn" type="button" id="oc-run">Run</button>
+    </div>
+    <div class="kpis" id="oc-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>The ring from above</h4><div id="oc-c1"></div></div>
+      <div class="card"><h4>How alike the signal is at two places next to the phone</h4><div id="oc-c2"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/over-the-air/" style="text-decoration:underline">Over-the-air tests</a></p>
+  </section>
+  <section class="demo" id="signalquality" data-name="Signal quality (EVM)">
+    <div class="demo-head"><div><span class="cap">Release · v7.0 · hardware in the loop</span><h2 style="margin-top:8px">What a signal analyser sees</h2>
+      <p>Your browser makes a standard test signal of 3GPP, sends it through an amplifier, a badly tuned oscillator and noise, and then measures it as a signal analyser does. The error vector magnitude (EVM) says how far the points are from where they belong. Each modulation has its limit.</p></div></div>
+    <div class="controls">
+      <label>Test model<select id="sq-m"><option value="NR-FR1-TM1.1">TM1.1, QPSK</option><option value="NR-FR1-TM3.2">TM3.2, 16QAM</option><option value="NR-FR1-TM3.1" selected>TM3.1, 64QAM</option><option value="NR-FR1-TM3.1a">TM3.1a, 256QAM</option></select></label>
+      <label>Amplifier<select id="sq-b"><option value="99">ideal</option><option value="12">12 dB below its limit</option><option value="9" selected>9 dB below its limit</option><option value="6">6 dB below its limit</option><option value="3">3 dB below its limit</option></select></label>
+      <label>Signal to noise (dB)<input id="sq-s" type="number" value="35" min="5" max="60" step="1"></label>
+      <label>Oscillator off by (Hz)<input id="sq-o" type="number" value="300" min="-20000" max="20000" step="100"></label>
+      <button class="btn" type="button" id="sq-run">Run</button>
+    </div>
+    <div class="kpis" id="sq-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Received points, after the equaliser</h4><div id="sq-c1"></div></div>
+      <div class="card"><h4>Spectrum</h4><div id="sq-c2"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/test-signals/" style="text-decoration:underline">Test signals and their quality</a></p>
   </section>
 </div>
 </main>

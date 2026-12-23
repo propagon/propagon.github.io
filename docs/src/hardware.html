@@ -1,0 +1,59 @@
+<p class="lead-s">Propagon's channels outside the simulation: samples stream through them from one radio to another, between the base station and the phone of an open 5G stack, or into a file for a signal generator.</p>
+<div class="callout"><b>Not tested on a real radio yet</b><p>Everything here ran with software radios, files and the network radios of the open 5G stacks. The class for real hardware, <code>SoapyRadio</code>, was written from the documentation of SoapySDR and has only met a stand-in for its driver. If you try it, please <a href="../../forum/">tell us</a> how it went.</p></div>
+<pre><code>pip install propagon[hil]</code></pre>
+<h2 id="stream">A channel for a stream of samples</h2>
+<pre><code>import numpy as np
+from propagon.hil import ChannelEmulator, FadingSource
+
+fs = 30.72e6
+e = ChannelEmulator(FadingSource("A", max_doppler=70, delay_spread=100e-9, n_rx=2),
+                    fs, noise_power=1e-6)
+x = 0.1 * np.ones((1, 30720), np.complex64)    # 1 ms, one transmit antenna
+y = e.process(x)                               # (2, 30720); go on with the next millisecond
+e.speed                                        # above 1 it keeps up with the radio</code></pre>
+<p>The channel can be a 3GPP delay line (<code>"A"</code> to <code>"E"</code>) or any <a href="../channel/">Channel</a>: drawn from a scenario, ray traced or measured. How the stream is cut into blocks makes no difference to the samples.</p>
+<h2 id="speed">How fast it is</h2>
+<p>Seconds of signal per second on one thread of a shared cloud processor, with noise. Above 1 it works in real time. The filters are C code that is compiled on first use; without a compiler, and always on Windows, NumPy does the work, more slowly.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Antennas</th><th>7.68 MS/s (5 MHz)</th><th>30.72 MS/s (20 MHz)</th></tr></thead><tbody>
+  <tr><td>1 x 1</td><td>7.7</td><td>2.4</td></tr>
+  <tr><td>2 x 2</td><td>3.0</td><td>0.7</td></tr>
+  <tr><td>4 x 4</td><td>0.8</td><td>0.2</td></tr>
+</tbody></table></div>
+<p><code>python -m propagon.hil speed</code> measures your computer.</p>
+<h2 id="radios">Radios</h2>
+<p>All radios have the same few methods, so a program written without hardware runs on hardware by changing one line:</p>
+<pre><code>from propagon.hil import LoopbackRadio, SoapyRadio
+
+radio = LoopbackRadio("A", fs, noise_power=1e-7, cfo=300)               # no hardware
+radio = SoapyRadio("driver=uhd", fs, 3.5e9, tx_gain=10, rx_gain=30)     # a USRP
+radio.transmit(x, at=30720)                    # at a time of the radio's own clock
+y, first = radio.receive(61440)</code></pre>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Radio</th><th>What it is</th></tr></thead><tbody>
+  <tr><td style="white-space:nowrap"><code>LoopbackRadio</code></td><td>what is sent comes back through a channel</td></tr>
+  <tr><td style="white-space:nowrap"><code>FileRadio</code></td><td>plays a recording and records what is sent</td></tr>
+  <tr><td style="white-space:nowrap"><code>LiveRadio</code></td><td>runs in real time and loses samples that come too late, as hardware does</td></tr>
+  <tr><td style="white-space:nowrap"><code>ZmqRadio</code></td><td>the network radio of srsRAN and OpenAirInterface</td></tr>
+  <tr><td style="white-space:nowrap"><code>SoapyRadio</code></td><td>USRP, bladeRF, LimeSDR, HackRF, Pluto and others that SoapySDR has a driver for</td></tr>
+</tbody></table></div>
+<p>Transmitting needs a licence for the band almost everywhere. Use a cable with an attenuator of at least 30 dB, or a shielded box.</p>
+<h2 id="box">A channel emulator as a box</h2>
+<pre><code>from propagon.hil import EmulatorBox
+
+report = EmulatorBox(radio, e).run(seconds=10)
+print(report)              # how much time was left, and which samples came too late</code></pre>
+<p>The box receives, emulates and transmits in real time. It delays the signal by some milliseconds, which is too long for a live 5G link, where answers are due within a slot or two. For that, see <a href="../open-5g-stacks/">open 5G stacks</a>.</p>
+<h2 id="files">Files for lab equipment</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Ending</th><th>For</th></tr></thead><tbody>
+  <tr><td><code>.sigmf-meta</code></td><td>SigMF, the open format for recordings</td></tr>
+  <tr><td><code>.wv</code></td><td>signal generators of Rohde &amp; Schwarz</td></tr>
+  <tr><td><code>.wiq</code>, <code>.bin</code></td><td>signal generators of Keysight</td></tr>
+  <tr><td><code>.cf32</code>, <code>.cs16</code></td><td>GNU Radio, UHD, bladeRF, srsRAN</td></tr>
+  <tr><td><code>.csv</code>, <code>.mat</code>, <code>.npz</code></td><td><code>save_taps</code>: the paths of a channel over time, as tables for channel emulators</td></tr>
+</tbody></table></div>
+<p>The makers of channel emulators do not publish their file formats, hence the plain tables. No file was tried on an instrument.</p>
+<h2 id="checks">How it was checked</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>What</th><th>Against</th><th>Result</th></tr></thead><tbody>
+  <tr><td>Emulator</td><td>the channel of <a href="../link/">Propagon Link</a>, with the same paths</td><td>difference -73 dB</td></tr>
+  <tr><td>C code and NumPy</td><td>each other</td><td>difference below -72 dB</td></tr>
+  <tr><td>Real-time loop</td><td>the same samples offline, on a simulated clock</td><td>equal</td></tr>
+</tbody></table></div>

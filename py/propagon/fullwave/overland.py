@@ -926,7 +926,7 @@ class TerrainWave:
         ahead = self.x > self.position
         up = np.maximum.accumulate((self.Z[ahead] - self.source[1]) / (self.X[ahead] - self.source[0]))
         i = np.searchsorted(self.x[ahead], x) - 1
-        return (Z - self.source[1]) / (X - self.source[0]) >= np.where(i >= 0, up[np.maximum(i, 0)], -np.inf)
+        return (i < 0) | (Z - self.source[1] >= up[np.maximum(i, 0)] * (X - self.source[0]))           # at and behind the mast nothing is hidden
 
     def loss_db(self, x, height, pol: str = "vertical", above: str = "ground"):
         """Extra loss in dB over free space."""

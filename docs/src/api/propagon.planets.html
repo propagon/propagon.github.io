@@ -1,0 +1,221 @@
+<p class="crumb-mod"><code>from propagon import planets</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/planets.py">propagon/planets.py</a></p>
+<p>The Moon and Mars: worlds, height maps, soils, air and dust (8.0).</p>
+<p>:</p>
+<pre><code class="language-python">from propagon import planets as pp
+
+site = pp.fetch_heights("moon", -89.45, -137.3, 8000, spacing=5)      # 8 km around a place at the south pole
+x, z = pp.fetch_profile("moon", (-89.45, -137.3), azimuth=90, length=10e3)       # heights along a line
+soil = pp.lunar_soil(iron_titanium=8)                                 # layered ground for that place
+w = fw.TerrainWave(x, z, 2.4e9, height=10, ground=soil, radius=pp.MOON.radius)
+
+pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far two antennas see each other</code></pre>
+<p>Height maps come from NASA missions and are in the public domain; Propagon reads them from the U.S. Geological Survey's open archive on Amazon S3 and only downloads the part around the place. <code>HEIGHT_MAPS</code> lists them with their credits.</p>
+<p>There is no air on the Moon, and so little on Mars that waves travel straight and nearly without loss: hills, craters, the short distance to the horizon and the dry ground decide how far a radio reaches.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#World"><code>World</code></a></td><td>class · A planet or moon. Lengths in m, gm in m^3/s^2, rotation in rad/s against the stars. refractivity: of the air at the ground in N-units, and scale_height in m over which it falls to 1/e.</td></tr>
+<tr><td><a href="#HeightMap"><code>HeightMap</code></a></td><td>class · A public height map: spacing in m, address of the GeoTIFF, credit line. copies: the file also holds coarser copies, so that large areas are read quickly.</td></tr>
+<tr><td><a href="#travel"><code>travel</code></a></td><td>Latitude and longitude after distance m from start (lat, lon) along the great circle that leaves at azimuth degrees clockwise from north.</td></tr>
+<tr><td><a href="#fetch_profile"><code>fetch_profile</code></a></td><td>Heights along a great circle, from start (lat, lon) to end, or over length m at azimuth degrees from north.</td></tr>
+<tr><td><a href="#fetch_heights"><code>fetch_heights</code></a></td><td>Terrain of size m (one number, or width and height) around a place.</td></tr>
+<tr><td><a href="#skyline"><code>skyline</code></a></td><td>Elevation angle of the highest ground in every direction, in degrees above the level plane, seen from height m above the ground. Satellites, the Earth and the sun are hidden below it.</td></tr>
+<tr><td><a href="#lunar_soil"><code>lunar_soil</code></a></td><td>The ground of the Moon: dust on top, packed harder with every centimetre.</td></tr>
+<tr><td><a href="#martian_soil"><code>martian_soil</code></a></td><td>The ground of Mars: sand and dust with permittivity 3.6 and a loss tangent of 0.0060 to 0.0114, as the radar of the rover Zhurong measured in the upper 5 m of Utopia Planitia (Geophys. Res. Lett. 50, July 2023).</td></tr>
+<tr><td><a href="#regolith"><code>regolith</code></a></td><td>The usual ground of a world as a material: "lunar-regolith" or "martian-regolith".</td></tr>
+<tr><td><a href="#mars_air"><code>mars_air</code></a></td><td>The air of Mars as a Medium. .loss_db(fc) gives dB per metre; .parts[0].parts(fc) the share of each gas in dB/km. Oxygen: 0.161 % (Trainer et al., JGR Planets 124, 2019).</td></tr>
+<tr><td><a href="#mars_dust"><code>mars_dust</code></a></td><td>Dust in the air of Mars as a Medium, from the optical_depth of the whole air in visible light that rovers measure: 0.3 to 1 on normal days, up to 8.5 in the storm of 2018 with grains of radius_um = 4.1 instead of 1.5 …</td></tr>
+<tr><td><a href="#lunar_temperature"><code>lunar_temperature</code></a></td><td>Temperature of flat lunar ground over a day of 29.5 Earth days.</td></tr>
+<tr><td><a href="#ground_temperature"><code>ground_temperature</code></a></td><td>Brightness temperature in K of the ground at fc, seen at elevation degrees above it (90: from straight above), mean of both polarizations.</td></tr>
+<tr><td><a href="#sky_temperature"><code>sky_temperature</code></a></td><td>Brightness temperature in K of the sky without air: the galaxy (25.2 K at 408 MHz for half of the sky, 17.1 K for its darkest tenth, 54.8 K for all but the brightest tenth; Braun et al., arXiv:1912.12699) and the 2.7 K …</td></tr>
+<tr><td><a href="#antenna_temperature"><code>antenna_temperature</code></a></td><td>Noise temperature in K that an antenna picks up when ground_share of its sensitivity falls on the ground and the rest on the sky (0.5: a whip or an antenna that looks to the horizon).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="World" class="api-h"><span class="k">class</span>World</h2>
+<div class="api-sig"><b>World</b>(
+    name: str,
+    radius: float,
+    equatorial_radius: float,
+    gm: float,
+    j2: float,
+    rotation: float,
+    refractivity: float = 0.0,
+    scale_height: float = 1.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L38">source</a></p>
+<p>A planet or moon. Lengths in m, <code>gm</code> in m^3/s^2, <code>rotation</code> in rad/s against the stars. <code>refractivity</code>: of the air at the ground in N-units, and <code>scale_height</code> in m over which it falls to 1/e.</p>
+<div class="api-meth">
+<h3 class="api-m" id="World.effective_radius"><span class="k">property</span>effective_radius</h3>
+<p>Radius on which rays are straight lines: the air bends them slightly.</p>
+<h3 class="api-m" id="World.horizon">horizon</h3>
+<div class="api-sig"><b>horizon</b>(height)</div>
+<p>Distance in m to the horizon of a smooth world, from <code>height</code> m.</p>
+<h3 class="api-m" id="World.day"><span class="k">property</span>day</h3>
+<p>Length of a turn against the stars, in seconds.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="HeightMap" class="api-h"><span class="k">class</span>HeightMap</h2>
+<div class="api-sig"><b>HeightMap</b>(
+    world: str,
+    spacing: float,
+    url: str,
+    covers: str,
+    credit: str,
+    copies: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L97">source</a></p>
+<p>A public height map: <code>spacing</code> in m, address of the GeoTIFF, credit line. <code>copies</code>: the file also holds coarser copies, so that large areas are read quickly.</p>
+</div>
+<div class="api-obj">
+<h2 id="travel" class="api-h"><span class="k">def</span>travel</h2>
+<div class="api-sig"><b>travel</b>(world, start, azimuth, distance)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L86">source</a></p>
+<p>Latitude and longitude after <code>distance</code> m from <code>start (lat, lon)</code> along the great circle that leaves at <code>azimuth</code> degrees clockwise from north.</p>
+</div>
+<div class="api-obj">
+<h2 id="fetch_profile" class="api-h"><span class="k">def</span>fetch_profile</h2>
+<div class="api-sig"><b>fetch_profile</b>(
+    world,
+    start,
+    end=None,
+    azimuth: float | None = None,
+    length: float | None = None,
+    spacing: float | None = None,
+    source: str | None = None,
+    cache_dir=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L172">source</a></p>
+<p>Heights along a great circle, from <code>start (lat, lon)</code> to <code>end</code>, or over <code>length</code> m at <code>azimuth</code> degrees from north.</p>
+<p>Returns <code>x</code> (distance in m) and <code>z</code> (height in m above the sphere of the map), ready for <code>TerrainWave</code> with <code>radius=world.radius</code>. <code>spacing</code>: distance of the points (default: that of the finest map there). <code>source</code>: a name of <code>HEIGHT_MAPS</code> or the path of a GeoTIFF.</p>
+</div>
+<div class="api-obj">
+<h2 id="fetch_heights" class="api-h"><span class="k">def</span>fetch_heights</h2>
+<div class="api-sig"><b>fetch_heights</b>(
+    world,
+    lat: float,
+    lon: float,
+    size,
+    spacing: float | None = None,
+    source: str | None = None,
+    cache_dir=None,
+    material=None,
+    flat: bool = True
+) -&gt; Terrain</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L195">source</a></p>
+<p>Terrain of <code>size</code> m (one number, or width and height) around a place.</p>
+<p><code>x</code> points east and <code>y</code> north at the place, in m; <code>z</code> is relative to the ground there. <code>flat=True</code> gives <code>z</code> in the flat frame of a scene, where the ground falls away with the curve of the planet, so that straight rays are right. <code>flat=False</code> gives heights above the level surface and sets <code>terrain.radius</code>. <code>material</code>: name of the ground (default: <a href="#regolith"><code>regolith</code></a> of that world).</p>
+</div>
+<div class="api-obj">
+<h2 id="skyline" class="api-h"><span class="k">def</span>skyline</h2>
+<div class="api-sig"><b>skyline</b>(
+    world,
+    lat: float,
+    lon: float,
+    height: float = 2.0,
+    azimuths=72,
+    reach: float | None = None,
+    source: str | None = None,
+    cache_dir=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L226">source</a></p>
+<p>Elevation angle of the highest ground in every direction, in degrees above the level plane, seen from <code>height</code> m above the ground. Satellites, the Earth and the sun are hidden below it.</p>
+<p><code>azimuths</code>: a number of directions all around, or a list in degrees from north. <code>reach</code>: how far to look in m, by default as far as a mountain of 6 km sticks out over a smooth horizon. Close ground is read from the finest map and far ground from coarser ones. Near the poles nothing outside the map of the polar region is read. Returns the azimuths and the angles.</p>
+</div>
+<div class="api-obj">
+<h2 id="lunar_soil" class="api-h"><span class="k">def</span>lunar_soil</h2>
+<div class="api-sig"><b>lunar_soil</b>(
+    iron_titanium: float = 8.0,
+    rock: float | None = None,
+    name: str | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L272">source</a></p>
+<p>The ground of the Moon: dust on top, packed harder with every centimetre.</p>
+<p>The density rises from 1.1 to 1.8 g/cm3 with a scale of 7 cm (Hayne et al., JGR Planets 122, 2017), and permittivity and loss follow density and the share <code>iron_titanium</code> of FeO + TiO2 in weight percent: about 5 to 8 in the bright highlands and at the poles, 15 to 26 in the dark plains. <code>rock</code>: depth in m of solid basalt below. Returns a <code>LayeredGround</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="martian_soil" class="api-h"><span class="k">def</span>martian_soil</h2>
+<div class="api-sig"><b>martian_soil</b>(
+    permittivity: float = 3.6,
+    loss_tangent: float = 0.0087,
+    rock: float | None = None,
+    name: str | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L287">source</a></p>
+<p>The ground of Mars: sand and dust with <code>permittivity</code> 3.6 and a loss tangent of 0.0060 to 0.0114, as the radar of the rover Zhurong measured in the upper 5 m of Utopia Planitia (Geophys. Res. Lett. 50, July 2023). The radar of Perseverance found 0.014 (Q = 70) in the floor of Jezero crater. <code>rock</code>: depth in m of solid basalt below. Returns a <code>LayeredGround</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="regolith" class="api-h"><span class="k">def</span>regolith</h2>
+<div class="api-sig"><b>regolith</b>(world)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L298">source</a></p>
+<p>The usual ground of a world as a material: <code>"lunar-regolith"</code> or <code>"martian-regolith"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="mars_air" class="api-h"><span class="k">def</span>mars_air</h2>
+<div class="api-sig"><b>mars_air</b>(
+    pressure_hpa: float = 6.1,
+    temperature_k: float = 210.0,
+    water_ppm: float = 150.0,
+    oxygen_ppm: float = 1610.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L339">source</a></p>
+<p>The air of Mars as a <a href="{{docs}}api/propagon.volumes/#Medium"><code>Medium</code></a>. <code>.loss_db(fc)</code> gives dB per metre; <code>.parts[0].parts(fc)</code> the share of each gas in dB/km. Oxygen: 0.161 % (Trainer et al., JGR Planets 124, 2019).</p>
+</div>
+<div class="api-obj">
+<h2 id="mars_dust" class="api-h"><span class="k">def</span>mars_dust</h2>
+<div class="api-sig"><b>mars_dust</b>(
+    optical_depth: float = 0.5,
+    radius_um: float = 1.5,
+    permittivity: complex | None = None,
+    scale_height: float = 11100.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L347">source</a></p>
+<p>Dust in the air of Mars as a <a href="{{docs}}api/propagon.volumes/#Medium"><code>Medium</code></a>, from the <code>optical_depth</code> of the whole air in visible light that rovers measure: 0.3 to 1 on normal days, up to 8.5 in the storm of 2018 with grains of <code>radius_um</code> = 4.1 instead of 1.5 (Chen-Chen et al., arXiv:2008.01968). The grains are solid basalt unless <code>permittivity</code> is given; some papers use 1.55 - 6.3j, which absorbs 50 times more.</p>
+</div>
+<div class="api-obj">
+<h2 id="lunar_temperature" class="api-h"><span class="k">def</span>lunar_temperature</h2>
+<div class="api-sig"><b>lunar_temperature</b>(latitude: float = 0.0, months: int = 6, scale: float = 0.06)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L362">source</a></p>
+<p>Temperature of flat lunar ground over a day of 29.5 Earth days.</p>
+<p>Returns <code>hour (24,)</code> of the lunar day (12: noon), <code>depth (N,)</code> in m and <code>T (24, N)</code> in K. The heat equation with the parameters of Hayne et al. (JGR Planets 122, 2017, Table A1); <code>scale</code>: over which depth in m the soil gets dense.</p>
+</div>
+<div class="api-obj">
+<h2 id="ground_temperature" class="api-h"><span class="k">def</span>ground_temperature</h2>
+<div class="api-sig"><b>ground_temperature</b>(
+    fc: float,
+    world='moon',
+    latitude: float = 0.0,
+    hour: float = 12.0,
+    soil=None,
+    surface: float = 215.0,
+    elevation: float = 90.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L396">source</a></p>
+<p>Brightness temperature in K of the ground at <code>fc</code>, seen at <code>elevation</code> degrees above it (90: from straight above), mean of both polarizations.</p>
+<p>Microwaves come from centimetres to metres below the surface, where the ground of the Moon keeps nearly the same temperature day and night. <code>hour</code>: of the local day (12: noon). For Mars <code>surface</code> is the temperature of the ground.</p>
+</div>
+<div class="api-obj">
+<h2 id="sky_temperature" class="api-h"><span class="k">def</span>sky_temperature</h2>
+<div class="api-sig"><b>sky_temperature</b>(fc: float, percentile: float = 50.0) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L421">source</a></p>
+<p>Brightness temperature in K of the sky without air: the galaxy (25.2 K at 408 MHz for half of the sky, 17.1 K for its darkest tenth, 54.8 K for all but the brightest tenth; Braun et al., arXiv:1912.12699) and the 2.7 K from the beginning of the universe.</p>
+</div>
+<div class="api-obj">
+<h2 id="antenna_temperature" class="api-h"><span class="k">def</span>antenna_temperature</h2>
+<div class="api-sig"><b>antenna_temperature</b>(
+    fc: float,
+    world='moon',
+    ground_share: float = 0.5,
+    latitude: float = 0.0,
+    hour: float = 12.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/planets.py#L429">source</a></p>
+<p>Noise temperature in K that an antenna picks up when <code>ground_share</code> of its sensitivity falls on the ground and the rest on the sky (0.5: a whip or an antenna that looks to the horizon).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="EARTH"><td><code>EARTH</code></td><td><code>World('Earth', 6371000.0, 6378137.0, 398600441800000.0, 0.00108262668, 7.292115e-05, 31...</code></td></tr>
+<tr id="MOON"><td><code>MOON</code></td><td><code>World('Moon', 1737400.0, 1737400.0, 4902800118000.0, 0.0002033, 2 * math.pi / (27.32166...</code></td></tr>
+<tr id="MARS"><td><code>MARS</code></td><td><code>World('Mars', 3389500.0, 3396190.0, 42828370000000.0, 0.0019566, 7.088218e-05, 3.9, 111...</code></td></tr>
+<tr id="HEIGHT_MAPS"><td><code>HEIGHT_MAPS</code></td><td><code>{'moon-118m': HeightMap('moon', 118.45, _S3 + 'Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014....</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (408f797) by <code>tools/build_api.py</code>.</p>

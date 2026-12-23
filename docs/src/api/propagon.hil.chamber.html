@@ -1,0 +1,80 @@
+<p class="crumb-mod"><code>from propagon.hil import chamber</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/chamber.py">propagon/hil/chamber.py</a></p>
+<p>Over-the-air tests: a phone in a ring of probe antennas.</p>
+<p>A phone has no sockets for its antennas, and a cable would leave out what the antennas do. So 3GPP tests it over the air (TS 38.151): the phone lies in an anechoic chamber in the middle of 16 probe antennas, and a channel emulator feeds every probe with its own faded copy of the base station's signal. In the middle, the waves of all probes add up to the channel of a street.</p>
+<p><a href="#Chamber"><code>Chamber</code></a> computes these copies for the two channel models of TS 38.151 (CDL-C UMi and UMa, FR1), checks them against the reference values and limits of the specification, and gives them to the <a href="{{docs}}api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a> or, with <a href="{{docs}}api/propagon.hil.files/#save_taps"><code>save_taps</code></a>, to an emulator in a lab. It can also put a phone with any antennas into the ring, so the test runs without a chamber:</p>
+<pre><code class="language-python">from propagon import AntennaArray
+from propagon.hil import Chamber, ChannelEmulator
+
+c = Chamber("UMi", frequency=3.6e9)
+for x in c.check():
+    print(x)
+probes = ChannelEmulator(c.source())                       # 32 outputs, V and H of each probe
+phone = ChannelEmulator(c.source(AntennaArray(1, 2)))      # what two antennas in the ring receive</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RaySource"><code>RaySource</code></a></td><td>class · Rays of fixed strength whose phases turn with their Doppler shifts.</td></tr>
+<tr><td><a href="#ChamberCheck"><code>ChamberCheck</code></a></td><td>class · One comparison with TS 38.151. worst and rms: deviation from the reference values, in unit; passed: every value is within the limits of clause C.4.</td></tr>
+<tr><td><a href="#Chamber"><code>Chamber</code></a></td><td>class · A ring of probes antennas that rebuild a street around a phone.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RaySource" class="api-h"><span class="k">class</span>RaySource</h2>
+<div class="api-sig"><b>RaySource</b>(gains, doppler, delays)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/chamber.py#L47">source</a></p>
+<p>Rays of fixed strength whose phases turn with their Doppler shifts.</p>
+<p><code>gains</code> <code>(n_rx, n_tx, n_paths, n_rays)</code>, <code>delays</code> (s) <code>(n_paths,)</code> and <code>doppler</code> (Hz) <code>(n_paths, n_rays)</code>, or <code>(n_rx, 1, n_paths, n_rays)</code> when it differs between the outputs.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RaySource.at">at</h3>
+<div class="api-sig"><b>at</b>(t)</div>
+<p>The coefficients <code>(n_rx, n_tx, n_paths)</code> at <code>t</code> (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ChamberCheck" class="api-h"><span class="k">class</span>ChamberCheck</h2>
+<div class="api-sig"><b>ChamberCheck</b>(name: str, worst: float, rms: float, unit: str, points: int, passed: bool)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/chamber.py#L66">source</a></p>
+<p>One comparison with TS 38.151. <code>worst</code> and <code>rms</code>: deviation from the reference values, in <code>unit</code>; <code>passed</code>: every value is within the limits of clause C.4.</p>
+</div>
+<div class="api-obj">
+<h2 id="Chamber" class="api-h"><span class="k">class</span>Chamber</h2>
+<div class="api-sig"><b>Chamber</b>(
+    model: str = 'UMi',
+    frequency: float = 3600000000.0,
+    probes: int = 16,
+    speed_kmh: float | None = None,
+    radius: float | None = None,
+    drift: float = 0.5,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/chamber.py#L82">source</a></p>
+<p>A ring of <code>probes</code> antennas that rebuild a street around a phone.</p>
+<p><code>model</code>: <code>"UMi"</code> or <code>"UMa"</code>, the CDL-C channels of TS 38.151 Annex C, seen through the beams of the base station: one beam in UMi, the two strongest in UMa, each with two polarizations, which makes 2 or 4 inputs. <code>frequency</code> (Hz) also chooses the base station: 4 x 8 elements up to 2.5 GHz, 8 x 8 above. <code>speed_kmh</code>: speed of the phone in the model. <code>radius</code> (m): distance of the probes from the phone; without it, their waves arrive as plane waves, as from far away.</p>
+<p>Each cluster of rays is sent by the probes around its direction. The share of a probe follows a bell curve with the angular spread of the cluster, and each probe has all the Doppler shifts of the cluster, so the phone fades as if it moved while it lies still. The probes of a cluster must fade independently of each other. For this their rays start with random phases, and the Doppler shifts belong to directions that differ by up to <code>drift</code> degrees between the probes. Measured over some 2000 wavelengths, as TS 38.151 does it, nothing is left of the start phases; with <code>drift=0</code> they stay in the result however long one measures.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Chamber.n_inputs"><span class="k">property</span>n_inputs</h3>
+<p>Signals from the base station: two polarizations of each beam.</p>
+<h3 class="api-m" id="Chamber.source">source</h3>
+<div class="api-sig"><b>source</b>(phone=None, rotation: float = 0.0, chamber: bool = True) -&gt; RaySource</div>
+<p>The channel for a <a href="{{docs}}api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a>.</p>
+<p>Without a <code>phone</code>: the signals for the probes, first the vertical elements of all, then the horizontal ones. With one (a <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>propagon.AntennaArray</code></a>): what its antennas receive in the middle of the ring, turned by <code>rotation</code> degrees. <code>chamber=False</code> takes the ring away: the phone receives the rays of the model itself, from every direction. The difference is the error of the chamber.</p>
+<h3 class="api-m" id="Chamber.spatial_correlation">spatial_correlation</h3>
+<div class="api-sig"><b>spatial_correlation</b>(
+    azimuth,
+    radius: float = 0.1,
+    reference: float = 270.0,
+    chamber: bool = True,
+    beam: int | None = None
+) -&gt; np.ndarray</div>
+<p>Correlation of the fading at places on a circle of <code>radius</code> (m) with the fading at the azimuth <code>reference</code> (degrees), for a vertical test antenna. <code>chamber=False</code>: of the model itself.</p>
+<h3 class="api-m" id="Chamber.temporal_correlation">temporal_correlation</h3>
+<div class="api-sig"><b>temporal_correlation</b>(wavelengths, beam: int = 0) -&gt; np.ndarray</div>
+<p>Correlation of the fading in the middle after the phone has travelled so many <code>wavelengths</code>.</p>
+<h3 class="api-m" id="Chamber.delay_profile">delay_profile</h3>
+<div class="api-sig"><b>delay_profile</b>(beam: int = 0)</div>
+<p>Delays (ns) and powers (dB, the strongest is 0) in the middle, with clusters closer than an analyser of 200 MHz resolves taken together at the delays of the reference table.</p>
+<h3 class="api-m" id="Chamber.check">check</h3>
+<div class="api-sig"><b>check</b>(snapshots: int = 0) -&gt; list[ChamberCheck]</div>
+<p>Compare with the reference values of TS 38.151 clause C.3 and the limits of clause C.4: delay profile, temporal correlation, power of the two polarizations in the middle, and spatial correlation on the edge of the test zone (20 cm wide).</p>
+<p>With <code>snapshots</code> (the specification takes 1000) the result of measuring the fading at so many places, 2.1 wavelengths apart, as a lab does it; without, of an endless measurement. The spatial correlation has reference values at 617, 722, 836.5, 1575.42, 1880, 2132.5, 2450, 3600 and 4700 MHz.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (408f797) by <code>tools/build_api.py</code>.</p>

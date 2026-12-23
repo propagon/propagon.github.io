@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">terrain</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v6.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v7.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>119</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>123</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -112,11 +112,14 @@
 <a href="../../api/propagon.fullwave.creeping/">fullwave.creeping</a>
 <a href="../../api/propagon.fullwave.edges/">fullwave.edges</a>
 <a href="../../api/propagon.fullwave.fast/">fullwave.fast</a>
+<a href="../../api/propagon.fullwave.ground/">fullwave.ground</a>
 <a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
 <a href="../../api/propagon.fullwave.join/">fullwave.join</a>
 <a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.landscape/">fullwave.landscape</a>
 <a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
 <a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.overland/">fullwave.overland</a>
 <a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
 <a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
 <a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
@@ -128,6 +131,8 @@
 <span class="dtopic">People and worn antennas</span>
 <a href="../../api/propagon.bodies/">bodies</a>
 <a href="../../api/propagon.onbody/">onbody</a>
+<span class="dtopic">The Moon and Mars</span>
+<a href="../../api/propagon.planets/">planets</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -442,6 +447,23 @@
 <a href="../../api/propagon.cosim.connectors/">connectors</a>
 <a href="../../api/propagon.cosim.cli/">cli</a>
 </details>
+<details class="dgroup dfold"><summary><span><code>propagon.hil</code></span><i>12</i></summary>
+<a href="../../api/propagon.hil/">propagon.hil</a>
+<span class="dtopic">Channel emulator and radios</span>
+<a href="../../api/propagon.hil.emulator/">emulator</a>
+<a href="../../api/propagon.hil.radio/">radio</a>
+<a href="../../api/propagon.hil.loop/">loop</a>
+<a href="../../api/propagon.hil.files/">files</a>
+<a href="../../api/propagon.hil.native/">native</a>
+<span class="dtopic">Open 5G stacks</span>
+<a href="../../api/propagon.hil.stacks/">stacks</a>
+<a href="../../api/propagon.hil.listener/">listener</a>
+<a href="../../api/propagon.hil.deploy/">deploy</a>
+<span class="dtopic">Test signals and over-the-air tests</span>
+<a href="../../api/propagon.hil.testmodels/">testmodels</a>
+<a href="../../api/propagon.hil.ota/">ota</a>
+<a href="../../api/propagon.hil.chamber/">chamber</a>
+</details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Scenes and maps</p>
@@ -449,14 +471,19 @@
 <p class="crumb-mod"><code>from propagon import terrain</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py">propagon/terrain.py</a></p>
 <p>Terrain from open elevation data (2.0, module 3).</p>
 <p><a href="#Terrain"><code>Terrain</code></a> is a regular height grid in the local east-north-up frame of a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a>. It can be</p>
-<ul><li>downloaded for any latitude/longitude box with <a href="#fetch_dem"><code>fetch_dem</code></a> from the Copernicus DEM (GLO-30, 1 arc-second, about 30 m, or GLO-90) published as cloud-optimised GeoTIFFs on AWS Open Data; only the 1024 x 1024 blocks that cover the box are read (HTTP range requests) and kept in a disk cache;</li><li>read from any local GeoTIFF in geographic coordinates with <a href="#read_geotiff"><code>read_geotiff</code></a> (float32/float64/int16 samples, tiled or striped, uncompressed or DEFLATE with horizontal or floating-point predictor);</li><li>built from an array with <a href="#Terrain"><code>Terrain</code></a> directly.</li></ul>
+<ul><li>downloaded for any latitude/longitude box with <a href="#fetch_dem"><code>fetch_dem</code></a> from the Copernicus DEM (GLO-30, 1 arc-second, about 30 m, or GLO-90) published as cloud-optimised GeoTIFFs on AWS Open Data; only the 1024 x 1024 blocks that cover the box are read (HTTP range requests) and kept in a disk cache;</li><li>read from any local GeoTIFF in geographic coordinates with <a href="#read_geotiff"><code>read_geotiff</code></a> (float32/float64/int16 samples, tiled or striped, uncompressed or DEFLATE with horizontal or floating-point predictor);</li><li>read for the Moon and Mars with <a href="../../api/propagon.planets/#fetch_heights"><code>propagon.planets.fetch_heights</code></a>;</li><li>built from an array with <a href="#Terrain"><code>Terrain</code></a> directly.</li></ul>
 <p><code>terrain.add_to(scene)</code> adds the surface as triangles (material <code>ground</code>) so that line of sight, the ray tracer (reflections from slopes) and penetration see hills, and <code>from_osm(..., terrain=)</code> / <code>from_geojson(..., terrain=)</code> put buildings on the ground. Heights are relative to the terrain at the scene origin (z = 0 there).</p>
 <p>The Copernicus DEM is a surface model: it includes buildings and trees. <code>fetch_dem(..., remove_objects_m=...)</code> applies a morphological opening (minimum then maximum filter of that width) that strips objects narrower than the window, a common first approximation of the bare ground.</p>
 <p>Data notice (required by the Copernicus DEM licence when results are shown): <code>ATTRIBUTION</code> - "produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved".</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
+<tr><td><a href="#MapProjection"><code>MapProjection</code></a></td><td>class · Map coordinates in metres of a GeoTIFF on a sphere, as used for the Moon and Mars: equirectangular, polar stereographic or transverse Mercator.</td></tr>
 <tr><td><a href="#Terrain"><code>Terrain</code></a></td><td>class · Heights z (ny, nx) in metres on the grid x (nx,) east, y (ny,) north (local metres, increasing). origin (lat, lon) ties it to a scene; z is relative to the ground at the origin.</td></tr>
+<tr><td><a href="#http_errors"><code>http_errors</code></a></td><td></td></tr>
 <tr><td><a href="#geotiff_info"><code>geotiff_info</code></a></td><td>Size, georeferencing and layout of a GeoTIFF (path or URL).</td></tr>
+<tr><td><a href="#coarser_copy"><code>coarser_copy</code></a></td><td>Many map files hold smaller copies of the map. This returns the layout of the smallest one whose pixels are not larger than spacing. In a file without copies and compression it returns the layout of every n-th row.</td></tr>
+<tr><td><a href="#read_window"><code>read_window</code></a></td><td>Samples of rows r0 to r1 and columns c0 to c1 (ends not included) as floats, NaN without data. What was read is kept in cache_dir. Of uncompressed strips only the columns needed are read, on several connections.</td></tr>
+<tr><td><a href="#sample_map"><code>sample_map</code></a></td><td>Heights of a projected GeoTIFF (path or URL) at any places, by cubic interpolation. Only the parts of the file around the places are read, from a smaller copy of the map in the file if samples every spacing m are enough.</td></tr>
 <tr><td><a href="#read_geotiff"><code>read_geotiff</code></a></td><td>Read a window of a GeoTIFF in geographic coordinates (EPSG:4326).</td></tr>
 <tr><td><a href="#morphological_opening"><code>morphological_opening</code></a></td><td>Grey-level opening (minimum then maximum filter, square window of k cells).</td></tr>
 <tr><td><a href="#terrain_from_latlon"><code>terrain_from_latlon</code></a></td><td>Resample a geographic height grid z (len(lat), len(lon)) onto a local metric grid around origin (default: centre) with spacing metres (default: the native spacing).</td></tr>
@@ -466,6 +493,20 @@
 <tr><td><a href="#terrain_loss_map"><code>terrain_loss_map</code></a></td><td>Bullington terrain-diffraction loss (dB) from tx (x, y, height above terrain) to every point of the grid x by y at z_rx above terrain.</td></tr>
 </tbody></table>
 <div class="api-obj">
+<h2 id="MapProjection" class="api-h"><span class="k">class</span>MapProjection</h2>
+<div class="api-sig"><b>MapProjection</b>(info: dict)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L412">source</a></p>
+<p>Map coordinates in metres of a GeoTIFF on a sphere, as used for the Moon and Mars: equirectangular, polar stereographic or transverse Mercator.</p>
+<div class="api-meth">
+<h3 class="api-m" id="MapProjection.to_map">to_map</h3>
+<div class="api-sig"><b>to_map</b>(lat, lon)</div>
+<p>Latitude and longitude in degrees to map coordinates in metres.</p>
+<h3 class="api-m" id="MapProjection.to_latlon">to_latlon</h3>
+<div class="api-sig"><b>to_latlon</b>(x, y)</div>
+
+</div>
+</div>
+<div class="api-obj">
 <h2 id="Terrain" class="api-h"><span class="k">class</span>Terrain</h2>
 <div class="api-sig"><b>Terrain</b>(
     x: np.ndarray,
@@ -474,20 +515,22 @@
     origin: tuple | None = None,
     material: str = 'medium-dry-ground',
     elevation_at_origin: float = 0.0,
-    source: str = ''
+    source: str = '',
+    radius: float | None = None,
+    curve: float | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L251">source</a></p>
-<p>Heights <code>z (ny, nx)</code> in metres on the grid <code>x (nx,)</code> east, <code>y (ny,)</code> north (local metres, increasing). <code>origin</code> (lat, lon) ties it to a scene; <code>z</code> is relative to the ground at the origin.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L474">source</a></p>
+<p>Heights <code>z (ny, nx)</code> in metres on the grid <code>x (nx,)</code> east, <code>y (ny,)</code> north (local metres, increasing). <code>origin</code> (lat, lon) ties it to a scene; <code>z</code> is relative to the ground at the origin. <code>radius</code>: (8.0) set when <code>z</code> counts from the level surface of a round planet of that radius in m; <code>None</code> when <code>x</code>, <code>y</code>, <code>z</code> are plain straight coordinates. <code>curve</code>: then the radius of the world under the origin, which hides satellites that have set.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Terrain.height">height</h3>
-<div class="api-sig"><b>height</b>(x, y)</div>
-<p>Bilinear terrain height at local points (clamped at the edges).</p>
+<div class="api-sig"><b>height</b>(x, y, smooth: bool = False)</div>
+<p>Terrain height at local points (clamped at the edges): bilinear, as the triangles of a scene, or with <code>smooth=True</code> cubic, without kinks (8.0).</p>
 <h3 class="api-m" id="Terrain.mesh">mesh</h3>
 <div class="api-sig"><b>mesh</b>(step: int = 1)</div>
 <p>Vertices <code>(V, 3)</code> and triangle faces <code>(F, 3)</code> of the surface.</p>
 <h3 class="api-m" id="Terrain.add_to">add_to</h3>
-<div class="api-sig"><b>add_to</b>(scene, step: int = 1, group_size: int = 64)</div>
-<p>Add the surface to <code>scene</code> as ground triangles and attach it as <code>scene.terrain</code> (the ray tracer then uses it instead of the flat ground).</p>
+<div class="api-sig"><b>add_to</b>(scene, step: int = 1, group_size: int = 64, mesh: bool = True)</div>
+<p>Add the surface to <code>scene</code> as ground triangles and attach it as <code>scene.terrain</code> (the ray tracer then uses it instead of the flat ground). <code>mesh=False</code> (8.0) leaves out the triangles: enough for <code>RayTracer(scene, terrain_waves=True)</code> where nothing but the ground reflects.</p>
 <h3 class="api-m" id="Terrain.profile">profile</h3>
 <div class="api-sig"><b>profile</b>(a, b, n: int = 200)</div>
 <p>Distance (m) and terrain height along the horizontal line <code>a -&gt; b</code>.</p>
@@ -499,22 +542,56 @@
 </div>
 </div>
 <div class="api-obj">
+<h2 id="http_errors" class="api-h"><span class="k">def</span>http_errors</h2>
+<div class="api-sig"><b>http_errors</b>()</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L59">source</a></p>
+<p class="api-nodoc">No description yet.</p>
+</div>
+<div class="api-obj">
 <h2 id="geotiff_info" class="api-h"><span class="k">def</span>geotiff_info</h2>
 <div class="api-sig"><b>geotiff_info</b>(src) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L135">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L196">source</a></p>
 <p>Size, georeferencing and layout of a GeoTIFF (path or URL).</p>
+</div>
+<div class="api-obj">
+<h2 id="coarser_copy" class="api-h"><span class="k">def</span>coarser_copy</h2>
+<div class="api-sig"><b>coarser_copy</b>(src, info: dict, spacing: float | None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L228">source</a></p>
+<p>Many map files hold smaller copies of the map. This returns the layout of the smallest one whose pixels are not larger than <code>spacing</code>. In a file without copies and compression it returns the layout of every n-th row.</p>
+</div>
+<div class="api-obj">
+<h2 id="read_window" class="api-h"><span class="k">def</span>read_window</h2>
+<div class="api-sig"><b>read_window</b>(
+    src,
+    r0: int,
+    r1: int,
+    c0: int,
+    c1: int,
+    info=None,
+    cache_dir=None,
+    threads: int = 16,
+    spans=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L267">source</a></p>
+<p>Samples of rows <code>r0</code> to <code>r1</code> and columns <code>c0</code> to <code>c1</code> (ends not included) as floats, NaN without data. What was read is kept in <code>cache_dir</code>. Of uncompressed strips only the columns needed are read, on several connections. <code>spans (rows, 2)</code>: read only these columns of each row, for a line across a large map; the rest stays NaN.</p>
+</div>
+<div class="api-obj">
+<h2 id="sample_map" class="api-h"><span class="k">def</span>sample_map</h2>
+<div class="api-sig"><b>sample_map</b>(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L360">source</a></p>
+<p>Heights of a projected GeoTIFF (path or URL) at any places, by cubic interpolation. Only the parts of the file around the places are read, from a smaller copy of the map in the file if samples every <code>spacing</code> m are enough.</p>
 </div>
 <div class="api-obj">
 <h2 id="read_geotiff" class="api-h"><span class="k">def</span>read_geotiff</h2>
 <div class="api-sig"><b>read_geotiff</b>(src, south=None, west=None, north=None, east=None, cache_dir=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L171">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L386">source</a></p>
 <p>Read a window of a GeoTIFF in geographic coordinates (EPSG:4326).</p>
 <p>Returns <code>(lat (ny,), lon (nx,), z (ny, nx))</code> for pixel centres, north to south rows flipped to increasing latitude. Without a box the whole raster is read. Blocks are cached as <code>.npy</code> in <code>cache_dir</code> when given.</p>
 </div>
 <div class="api-obj">
 <h2 id="morphological_opening" class="api-h"><span class="k">def</span>morphological_opening</h2>
 <div class="api-sig"><b>morphological_opening</b>(z, k: int)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L244">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L467">source</a></p>
 <p>Grey-level opening (minimum then maximum filter, square window of <code>k</code> cells).</p>
 </div>
 <div class="api-obj">
@@ -528,13 +605,13 @@
     material='medium-dry-ground',
     source: str = ''
 ) -&gt; Terrain</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L322">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L564">source</a></p>
 <p>Resample a geographic height grid <code>z (len(lat), len(lon))</code> onto a local metric grid around <code>origin</code> (default: centre) with <code>spacing</code> metres (default: the native spacing).</p>
 </div>
 <div class="api-obj">
 <h2 id="dem_tiles" class="api-h"><span class="k">def</span>dem_tiles</h2>
 <div class="api-sig"><b>dem_tiles</b>(south, west, north, east, source='glo30')</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L349">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L591">source</a></p>
 <p>Copernicus DEM tile URLs (one per 1 x 1 degree cell) covering a box.</p>
 </div>
 <div class="api-obj">
@@ -551,7 +628,7 @@
     cache_dir: str | None = None,
     material: str = 'medium-dry-ground'
 ) -&gt; Terrain</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L362">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L604">source</a></p>
 <p>Terrain for any lat/lon box from the Copernicus DEM on AWS Open Data.</p>
 <p><code>source</code> <code>"glo30"</code> (1 arc-second) or <code>"glo90"</code> (3 arc-seconds). Only the GeoTIFF blocks that cover the box are downloaded and they are cached in <code>cache_dir</code> (default <code>~/.cache/propagon/dem</code>). Ocean cells without a tile are 0 m. <code>remove_objects_m</code> &gt; 0 strips buildings and trees narrower than that width (morphological opening) from this surface model. Show <code>ATTRIBUTION</code> with results.</p>
 </div>
@@ -565,7 +642,7 @@
     fc: float,
     k_factor: float = 4.0 / 3.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L410">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L652">source</a></p>
 <p>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</p>
 <p><code>d_km</code> (n,) distances from the transmitter (first point 0, last the receiver), <code>h_m</code> (n,) terrain heights, <code>hts</code> / <code>hrs</code> antenna heights above the same datum (m), <code>fc</code> [Hz]. Effective Earth radius <code>k_factor * 6371 km</code>. Returns <code>L_b</code> of eq. (57) (the Bullington part of the complete method of Sec. 4.5; the smooth-Earth correction of Sec. 4.5.2 is not applied).</p>
 </div>
@@ -581,7 +658,7 @@
     n_profile: int = 128,
     k_factor: float = 4.0 / 3.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L442">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L684">source</a></p>
 <p>Bullington terrain-diffraction loss (dB) from <code>tx</code> (x, y, height above terrain) to every point of the grid <code>x</code> by <code>y</code> at <code>z_rx</code> above terrain.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -589,12 +666,12 @@
 <tr id="ATTRIBUTION"><td><code>ATTRIBUTION</code></td><td><code>'produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence an...</code></td></tr>
 <tr id="DEM_URLS"><td><code>DEM_URLS</code></td><td><code>{'glo30': ('https://copernicus-dem-30m.s3.amazonaws.com', 10), 'glo90': ('https://coper...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (408f797) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.objects/"><span>Previous</span>objects</a><a class="next" href="../../api/propagon.mesh/"><span>Next</span>mesh</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Terrain">Terrain</a><a href="#geotiff_info">geotiff_info</a><a href="#read_geotiff">read_geotiff</a><a href="#morphological_opening">morphological_opening</a><a href="#terrain_from_latlon">terrain_from_latlon</a><a href="#dem_tiles">dem_tiles</a><a href="#fetch_dem">fetch_dem</a><a href="#bullington_loss_db">bullington_loss_db</a><a href="#terrain_loss_map">terrain_loss_map</a><a href="#constants">Constants</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#MapProjection">MapProjection</a><a href="#Terrain">Terrain</a><a href="#http_errors">http_errors</a><a href="#geotiff_info">geotiff_info</a><a href="#coarser_copy">coarser_copy</a><a href="#read_window">read_window</a><a href="#sample_map">sample_map</a><a href="#read_geotiff">read_geotiff</a><a href="#morphological_opening">morphological_opening</a><a href="#terrain_from_latlon">terrain_from_latlon</a><a href="#dem_tiles">dem_tiles</a><a href="#fetch_dem">fetch_dem</a><a href="#bullington_loss_db">bullington_loss_db</a><a href="#terrain_loss_map">terrain_loss_map</a><a href="#constants">Constants</a></nav>
 </div>
 </main>
 <footer class="site">

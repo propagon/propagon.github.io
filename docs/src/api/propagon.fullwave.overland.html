@@ -1,0 +1,71 @@
+<p class="crumb-mod"><code>from propagon.fullwave import overland</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py">propagon/fullwave/overland.py</a></p>
+<p>Waves over real ground: hills, craters and the curve of a planet.</p>
+<p>Rays need flat pieces of ground and sharp edges. Real ground has neither: the wave reflects from slopes that bend, slides over round crests, and reaches the shadow behind them. This module solves the wave equation on the slice of terrain between two antennas, for any frequency and any slope:</p>
+<pre><code class="language-python">w = fw.TerrainWave(x, z, 2.4e9, height=10, ground="medium-dry-ground")   # a mast of 10 m at x = 0
+w.loss_db(2000.0, 1.5)                                  # extra loss over empty space, 2 km away at 1.5 m
+w.field([500, 1000], [1.5, 1.5], pol="horizontal")      # complex field over that in empty space
+w.picture(x_cells, z_cells)                             # the field above the hills</code></pre>
+<p>The unknown is the field on the ground. Green's theorem gives an integral equation for it, and because the wave runs forward over terrain, it is solved in one pass from the mast outward, like Hufford's classic equation. The step along the ground follows the angles at which waves arrive and leave: some tenths of a wavelength in front of a cliff, hundreds of wavelengths on a plain. 20 km of lunar highlands at 1.8 GHz take seconds.</p>
+<p>What it includes: reflection, shadows, several crests, focusing in bowls, the round planet (<code>radius</code>), layered ground, both polarizations. What it leaves out: waves that come back from slopes behind the receiver, and waves that go around a hill sideways. Antennas should stand at least half a wavelength above the ground; for lower ones see <a href="{{docs}}api/propagon.fullwave.ground/"><code>ground</code></a>.</p>
+<p>Checks (<code>tools/check_planets.py</code>): exact solutions for a sphere, a wedge and a flat plane, and a full solution in all directions for rugged ground.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TerrainWave"><code>TerrainWave</code></a></td><td>class · The wave of one antenna over a slice of ground.</td></tr>
+<tr><td><a href="#smooth_profile"><code>smooth_profile</code></a></td><td>Slopes of a smooth curve through the points: height(q), slope(q), bend(q).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TerrainWave" class="api-h"><span class="k">class</span>TerrainWave</h2>
+<div class="api-sig"><b>TerrainWave</b>(
+    x,
+    z,
+    fc: float,
+    height: float,
+    ground='medium-dry-ground',
+    radius: float | None = None,
+    position: float = 0.0,
+    smooth: bool = True,
+    detail: float = 0.2,
+    elements=((0.0, 1.0),),
+    length: float | None = None,
+    roughness: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py#L644">source</a></p>
+<p>The wave of one antenna over a slice of ground.</p>
+<p><code>x, z</code>: distances (m, increasing) and heights of the ground above the level surface. The antenna stands at <code>x = position</code> (default 0), <code>height</code> metres above the ground. <code>ground</code>: a <a href="{{docs}}api/propagon.fullwave.ground/#LayeredGround"><code>LayeredGround</code></a>, a material (name or object), a complex permittivity, or a list <code>[(from_x, ground), ...]</code> when it changes along the way. <code>radius</code>: radius of the planet in m (<code>None</code>: flat); with air, multiply it by the usual factor (4/3 on Earth). <code>smooth=False</code> keeps the corners between the points of the profile. <code>detail</code>: step per period of the interference on the ground, smaller is finer. <code>elements</code>: <code>(height, weight)</code> of several sources around the antenna's middle, for an upright array. <code>length</code>: solve only up to this distance. <code>roughness</code>: standard deviation in m of the height of stones and ripples too small for the profile; they weaken the wave that the ground mirrors (Rayleigh).</p>
+<div class="api-meth">
+<h3 class="api-m" id="TerrainWave.surface">surface</h3>
+<div class="api-sig"><b>surface</b>(x)</div>
+<p>Height of the smoothed ground at <code>x</code>.</p>
+<h3 class="api-m" id="TerrainWave.field">field</h3>
+<div class="api-sig"><b>field</b>(x, height, pol: str = 'vertical', above: str = 'ground')</div>
+<p>Complex field at distance <code>x</code> and <code>height</code> over the field at the same place in empty space (1: free space, 0: nothing arrives). <code>above="level"</code> measures the height from the level surface instead of the ground. Upright polarization compares the magnetic field across the slice, level the electric.</p>
+<h3 class="api-m" id="TerrainWave.beyond">beyond</h3>
+<div class="api-sig"><b>beyond</b>(x, z)</div>
+<p>Field over that in empty space at places far above or beyond the end of the profile, such as a satellite: <code>(2, N)</code>, upright and level polarization. <code>x, z</code>: straight coordinates in m, <code>z</code> up at the antenna, with heights counted as those of the profile. The last fifth of the ground fades out.</p>
+<h3 class="api-m" id="TerrainWave.sky">sky</h3>
+<div class="api-sig"><b>sky</b>(elevation, pol: str = 'vertical')</div>
+<p>Field sent to the sky at <code>elevation</code> degrees above the level of the antenna, over that of the antenna alone: hills on the horizon and waves off the ground shape the pattern. Works for ground that reaches a few times further than <code>height / tan(elevation)</code>.</p>
+<h3 class="api-m" id="TerrainWave.horizon"><span class="k">property</span>horizon</h3>
+<p>Elevation angle in radians of the highest ground ahead, seen from the antenna.</p>
+<h3 class="api-m" id="TerrainWave.visible">visible</h3>
+<div class="api-sig"><b>visible</b>(x, z)</div>
+<p>Whether the antenna sees the places <code>x</code> at the heights <code>z</code> above the level surface.</p>
+<h3 class="api-m" id="TerrainWave.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(x, height, pol: str = 'vertical', above: str = 'ground')</div>
+<p>Extra loss in dB over free space.</p>
+<h3 class="api-m" id="TerrainWave.path_gain_db">path_gain_db</h3>
+<div class="api-sig"><b>path_gain_db</b>(x, height, pol: str = 'vertical', above: str = 'ground')</div>
+<p>Path gain in dB between antennas without gain.</p>
+<h3 class="api-m" id="TerrainWave.picture">picture</h3>
+<div class="api-sig"><b>picture</b>(x, z, pol: str = 'vertical')</div>
+<p>Field over free space on a grid <code>(len(z), len(x))</code>; <code>z</code> above the level surface. NaN inside the ground.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="smooth_profile" class="api-h"><span class="k">def</span>smooth_profile</h2>
+<div class="api-sig"><b>smooth_profile</b>(x, z)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/overland.py#L94">source</a></p>
+<p>Slopes of a smooth curve through the points: <code>height(q), slope(q), bend(q)</code>.</p>
+<p>Cubic pieces with Akima's slopes, which do not overshoot next to a crest.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (408f797) by <code>tools/build_api.py</code>.</p>

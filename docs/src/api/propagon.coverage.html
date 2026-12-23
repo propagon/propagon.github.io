@@ -24,7 +24,7 @@
     downtilt_deg: float = 0.0,
     name: str = ''
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L36">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L37">source</a></p>
 <p>One transmitter (a cell or sector).</p>
 <p><code>position</code> (x, y, z) in scene metres (z above the flat ground, or above the terrain with <code>coverage_map(..., heights="terrain")</code>). <code>antenna</code> is an <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> (<code>None</code>: isotropic); its boresight points to <code>azimuth_deg</code> (TR 38.901 bearing: degrees from east, counter-clockwise) and <code>downtilt_deg</code> below the horizon.</p>
 <div class="api-meth">
@@ -60,7 +60,7 @@
     method: str = '',
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L119">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L120">source</a></p>
 <p>Maps for <code>S</code> sites on the grid <code>x</code> (nx,) by <code>y</code> (ny,).</p>
 <p><code>gain_db (S, ny, nx)</code>: path gain including the transmit antenna (NaN inside buildings, <code>-inf</code> without a path). <code>los</code>, <code>delay_spread</code> (s) and <code>angular_spread</code> (deg, azimuth of arrival) per site.</p>
 <div class="api-meth">
@@ -104,7 +104,7 @@
     coverage: CoverageMap,
     candidates: CoverageMap
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L369">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L374">source</a></p>
 <p>Result of <a href="#plan_sites"><code>plan_sites</code></a>: chosen candidate indices in order, the objective after each pick, and the coverage map of the chosen sites.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SitePlan.sites"><span class="k">property</span>sites</h3>
@@ -119,19 +119,19 @@
     mast: float = 3.0,
     max_sites: int | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L76">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L77">source</a></p>
 <p>Candidate base-station positions: the centroid of every roof at least <code>min_height</code> metres high, <code>mast</code> metres above it (tallest first).</p>
 </div>
 <div class="api-obj">
 <h2 id="grid_candidates" class="api-h"><span class="k">def</span>grid_candidates</h2>
 <div class="api-sig"><b>grid_candidates</b>(x, y, z: float, scene=None, spacing: float | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L90">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L91">source</a></p>
 <p>Candidate positions on a regular grid at height <code>z</code>, outside buildings.</p>
 </div>
 <div class="api-obj">
 <h2 id="noise_dbm" class="api-h"><span class="k">def</span>noise_dbm</h2>
 <div class="api-sig"><b>noise_dbm</b>(bandwidth: float, noise_figure_db: float = 7.0) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L113">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L114">source</a></p>
 <p>Thermal noise power in dBm: -174 dBm/Hz + 10 log10(B) + NF.</p>
 </div>
 <div class="api-obj">
@@ -154,11 +154,11 @@
     hybrid=None,
     **tracer_kw
 ) -&gt; CoverageMap</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L261">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L262">source</a></p>
 <p>Coverage maps for <code>sites</code> (a <a href="#Site"><code>Site</code></a>, a list of them, or an <code>(S, 3)</code> array of positions with isotropic 46 dBm transmitters).</p>
 <p><code>method</code>:</p>
 <ul><li><code>"raytrace"</code> - <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> on <code>scene</code> (or <code>tracer</code>; extra keywords go to the ray tracer). Sites at the same position share one trace; each path is weighted with the sector antenna gain towards its departure direction.</li><li><code>"hybrid"</code> - the ray tracer plus the stochastic clusters of TR 38.901 Clause 8 (<a href="{{docs}}api/propagon.hybrid/#HybridModel"><code>HybridModel</code></a>; pass one as <code>hybrid=</code> or a dict of its arguments, default scenario <code>scenario</code>).</li><li><code>"3gpp"</code> - the path-loss formulas of <code>scenario</code> (TR 38.901 by default, UMa) for the median loss. LOS comes from the map (ray cast) when <code>scene</code> is given, otherwise from a random draw with the scenario's LOS probability. Delay and angular spreads are not computed (NaN).</li></ul>
-<p><code>heights="terrain"</code> puts site heights above the terrain of <code>scene</code>; the receivers are always <code>z</code> above the ground or terrain.</p>
+<p><code>heights="terrain"</code> puts site heights above the terrain of <code>scene</code>; the receivers are always <code>z</code> above the ground or terrain. With <code>terrain_waves=True</code> (8.0) the ray tracer solves the wave equation over that terrain: hills, craters and their shadows come out right.</p>
 </div>
 <div class="api-obj">
 <h2 id="plan_sites" class="api-h"><span class="k">def</span>plan_sites</h2>
@@ -178,7 +178,7 @@
     candidate_map: CoverageMap | None = None,
     **kw
 ) -&gt; SitePlan</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L394">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L399">source</a></p>
 <p>Greedy base-station placement.</p>
 <p><code>candidates</code>: <a href="#Site"><code>Site</code></a> objects or <code>(K, 3)</code> positions (isotropic, 46 dBm). At each step the candidate that raises <code>objective</code> most is added: <code>"coverage"</code> (share of points with best-server power &gt;= <code>rx_dbm</code>), <code>"sinr"</code> (share with SINR &gt;= <code>sinr_db</code>, interference from every chosen site) or <code>"rate"</code> (mean spectral efficiency). <code>existing</code> sites are always on. For coverage the greedy choice is within <code>1 - 1/e</code> of the best set (the objective is submodular). The candidate maps are computed once (or pass <code>candidate_map</code>); other keywords go to <a href="#coverage_map"><code>coverage_map</code></a>.</p>
 </div>
@@ -186,4 +186,4 @@
 <table class="api-list"><tbody>
 <tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (408f797) by <code>tools/build_api.py</code>.</p>

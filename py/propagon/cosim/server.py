@@ -392,7 +392,11 @@ class CoSimulation:
                 door.close()                                          # one co-simulation is one run
                 if sock is not None:
                     sock.settimeout(None)
-                    self._work(sock)
+                    try:
+                        self._work(sock)
+                    except (OSError, ProtocolError):                  # cut in the middle of a message or an answer?
+                        if not late.is_set():
+                            raise
                 proc.wait(10 if self.error is not None else None)
             except subprocess.TimeoutExpired:
                 pass

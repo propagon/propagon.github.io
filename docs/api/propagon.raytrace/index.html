@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">raytrace</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v6.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v7.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>119</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>123</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -112,11 +112,14 @@
 <a href="../../api/propagon.fullwave.creeping/">fullwave.creeping</a>
 <a href="../../api/propagon.fullwave.edges/">fullwave.edges</a>
 <a href="../../api/propagon.fullwave.fast/">fullwave.fast</a>
+<a href="../../api/propagon.fullwave.ground/">fullwave.ground</a>
 <a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
 <a href="../../api/propagon.fullwave.join/">fullwave.join</a>
 <a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.landscape/">fullwave.landscape</a>
 <a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
 <a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.overland/">fullwave.overland</a>
 <a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
 <a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
 <a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
@@ -128,6 +131,8 @@
 <span class="dtopic">People and worn antennas</span>
 <a href="../../api/propagon.bodies/">bodies</a>
 <a href="../../api/propagon.onbody/">onbody</a>
+<span class="dtopic">The Moon and Mars</span>
+<a href="../../api/propagon.planets/">planets</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -442,6 +447,23 @@
 <a href="../../api/propagon.cosim.connectors/">connectors</a>
 <a href="../../api/propagon.cosim.cli/">cli</a>
 </details>
+<details class="dgroup dfold"><summary><span><code>propagon.hil</code></span><i>12</i></summary>
+<a href="../../api/propagon.hil/">propagon.hil</a>
+<span class="dtopic">Channel emulator and radios</span>
+<a href="../../api/propagon.hil.emulator/">emulator</a>
+<a href="../../api/propagon.hil.radio/">radio</a>
+<a href="../../api/propagon.hil.loop/">loop</a>
+<a href="../../api/propagon.hil.files/">files</a>
+<a href="../../api/propagon.hil.native/">native</a>
+<span class="dtopic">Open 5G stacks</span>
+<a href="../../api/propagon.hil.stacks/">stacks</a>
+<a href="../../api/propagon.hil.listener/">listener</a>
+<a href="../../api/propagon.hil.deploy/">deploy</a>
+<span class="dtopic">Test signals and over-the-air tests</span>
+<a href="../../api/propagon.hil.testmodels/">testmodels</a>
+<a href="../../api/propagon.hil.ota/">ota</a>
+<a href="../../api/propagon.hil.chamber/">chamber</a>
+</details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Ray tracing</p>
@@ -493,7 +515,7 @@
     tx_axes: np.ndarray | None = None,
     rx_axes: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L644">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L647">source</a></p>
 <p>Traced paths for one transmitter and <code>N</code> receivers, padded to <code>P</code> paths per receiver (<code>valid</code> marks real entries, sorted by delay).</p>
 <p class="api-sec">Attributes</p>
 <dl class="api-params">
@@ -579,9 +601,10 @@
     mixed_band: int = 360,
     volume_rays: int = 48,
     volume_walks: int = 4000,
-    body_rays: int = 6
+    body_rays: int = 6,
+    terrain_waves=False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L889">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L892">source</a></p>
 <p>Ray tracer for a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a>.</p>
 <p class="api-sec">Parameters</p>
 <dl class="api-params">
@@ -607,6 +630,7 @@
 <dt>mixed_rays, mixed_band</dt><dd><p>(2.5) rays per fan (over the sphere) and azimuths of the low-elevation band used to find the faces of mixed paths.</p></dd>
 <dt>volume_rays, volume_walks</dt><dd><p>(7.5) rays per receiver and random walks for the waves that trees, forests and weather scatter.</p></dd>
 <dt>body_rays</dt><dd><p>(7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest. 0 keeps the direction of the straight path and gives their sum, which is faster.</p></dd>
+<dt>terrain_waves</dt><dd><p>(8.0) solve the wave equation over the terrain of the scene (<code>TerrainWave</code>) instead of using rays that hills reflect and that bend over their crests. Rays that meet buildings or other things stay. <code>True</code>, or a dict of the options of <a href="../../api/propagon.fullwave.landscape/#over_terrain"><code>propagon.fullwave.landscape.over_terrain</code></a>.</p></dd>
 </dl>
 <div class="api-meth">
 <h3 class="api-m" id="RayTracer.update">update</h3>
@@ -660,19 +684,19 @@
 <div class="api-obj">
 <h2 id="fresnel_coefficients" class="api-h"><span class="k">def</span>fresnel_coefficients</h2>
 <div class="api-sig"><b>fresnel_coefficients</b>(eps, cos_i)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L95">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L97">source</a></p>
 <p>Fresnel reflection coefficients <code>(Gamma_TE, Gamma_TM)</code> of a half-space with complex relative permittivity <code>eps</code> for incidence cosines <code>cos_i</code> (ITU-R P.2040-3 eq. 31-32, non-magnetic). TE is the field perpendicular to the plane of incidence (s), TM the field in it (p).</p>
 </div>
 <div class="api-obj">
 <h2 id="transition_function" class="api-h"><span class="k">def</span>transition_function</h2>
 <div class="api-sig"><b>transition_function</b>(X)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L130">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L132">source</a></p>
 <p>UTD transition function <code>F(X) = 2j sqrt(X) e^{jX} int_{sqrt X}^inf e^{-j t^2} dt</code> (Kouyoumjian and Pathak 1974), for <code>X &gt;= 0</code>. Numerical quadrature for X &lt;= 30 and the asymptotic series beyond.</p>
 </div>
 <div class="api-obj">
 <h2 id="utd_coefficients" class="api-h"><span class="k">def</span>utd_coefficients</h2>
 <div class="api-sig"><b>utd_coefficients</b>(phi, phi_p, n, k, L, sin_b0, r0=(-1.0, 1.0), rn=(-1.0, 1.0))</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L154">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L156">source</a></p>
 <p>Soft and hard UTD wedge diffraction coefficients <code>(D_s, D_h)</code>.</p>
 <p><code>phi</code>, <code>phi_p</code> are the observation and incidence angles measured from face 0 inside the exterior wedge region <code>[0, n pi]</code>; <code>k</code> the wave number; <code>L</code> the distance parameter; <code>sin_b0</code> the sine of the angle between the incident ray and the edge. <code>r0</code>, <code>rn</code> are the (soft, hard) reflection coefficients of face 0 and face n (Luebbers 1984); the defaults (-1, +1) give the perfectly conducting wedge of Kouyoumjian and Pathak.</p>
 </div>
@@ -691,7 +715,7 @@
     objects,
     point_velocity=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L569">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L572">source</a></p>
 <p>Doppler shift <code>(N, P)</code> in Hz of ray-traced paths.</p>
 <p>The path length <code>L</code> changes at <code>dL/dt = -v_tx . s_0 + v_rx . s_K + sum_i v_i . (s_{i-1} - s_i)</code>, with <code>s_i</code> the unit direction of segment <code>i</code> (<code>s_0 = dod</code>, <code>s_K = -doa</code>) and <code>v_i</code> the velocity of the material point of interaction <code>i</code> (zero on static geometry). The shift is <code>-dL/dt / lambda</code>. Because each path is stationary in its interaction points (Fermat), the sliding of a reflection point along a moving face or a diffraction point along a moving edge adds nothing to first order, so this holds for reflection, diffraction and scattering alike; refraction keeps the direction and adds nothing either.</p>
 <p><code>point_velocity (N, P, D, 3)</code>: velocities of the interaction points when the caller knows them; otherwise they are looked up in <code>objects</code>.</p>
@@ -702,7 +726,7 @@
 <tr id="GROUND"><td><code>GROUND</code></td><td><code>-2</code></td></tr>
 <tr id="NO_FACE"><td><code>NO_FACE</code></td><td><code>-9</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (3e9656d) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (408f797) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.geometry/"><span>Previous</span>geometry</a><a class="next" href="../../api/propagon.wideband/"><span>Next</span>wideband</a></nav>

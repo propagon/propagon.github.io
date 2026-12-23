@@ -175,6 +175,7 @@ class RMaB(RMa):
 
     name = "M.2412-RMa_B"
     release = 18
+    selectable_release = False
 
     def __init__(self, lmlc: bool = False):
         self.lmlc = bool(lmlc)
@@ -223,6 +224,7 @@ class UMaB(UMa):
     """ITU-R M.2412 UMa_B."""
 
     name = "M.2412-UMa_B"
+    selectable_release = False
     o2i_sf_sigma = 7.0
 
     def __init__(self):
@@ -233,6 +235,7 @@ class UMiB(UMi):
     """ITU-R M.2412 UMi_B."""
 
     name = "M.2412-UMi_B"
+    selectable_release = False
     o2i_sf_sigma = 7.0
 
     def __init__(self):
@@ -243,6 +246,7 @@ class InHB(InH):
     """ITU-R M.2412 InH_B."""
 
     name = "M.2412-InH_B"
+    selectable_release = False
 
     def __init__(self):
         super().__init__("open", 18)

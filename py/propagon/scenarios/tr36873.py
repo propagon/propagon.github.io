@@ -61,6 +61,7 @@ def _link_params(key, state, zsd_mu, zsd_sigma, zod_offset):
 
 
 class _O2I36873:
+    selectable_release = False
     d_in_max = 25.0
     o2i_sf_sigma = 7.0
     o2i_models = ("36.873",)
