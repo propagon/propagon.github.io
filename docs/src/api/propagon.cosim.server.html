@@ -1,0 +1,63 @@
+<p class="crumb-mod"><code>from propagon.cosim import server</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cosim/server.py">propagon/cosim/server.py</a></p>
+<p>Propagon as a partner of another simulator.</p>
+<p>ns-3, OMNeT++ or any other program simulates its part, and asks Propagon whenever it needs a channel or has a packet for the radio network. The other simulator leads: its clock counts, and Propagon follows to the times it names.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#CoSimulationResult"><code>CoSimulationResult</code></a></td><td>class · What came out of a CoSimulation. program: name of the other simulator; time: up to when the network was simulated (s); asked: how often it asked for what; seconds: how long the whole run took, and how much of it …</td></tr>
+<tr><td><a href="#CoSimulation"><code>CoSimulation</code></a></td><td>class · Propagon together with another simulator.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="CoSimulationResult" class="api-h"><span class="k">class</span>CoSimulationResult</h2>
+<div class="api-sig"><b>CoSimulationResult</b>(
+    program: str = '',
+    time: float = 0.0,
+    asked: dict = dict(),
+    seconds: dict = dict(),
+    network: object = None,
+    output: str = '',
+    returncode: int | None = None,
+    packets: np.ndarray = lambda: np.zeros(0, RECORD)(),
+    flow_names: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/server.py#L137">source</a></p>
+<p>What came out of a <a href="#CoSimulation"><code>CoSimulation</code></a>. <code>program</code>: name of the other simulator; <code>time</code>: up to when the network was simulated (s); <code>asked</code>: how often it asked for what; <code>seconds</code>: how long the whole run took, and how much of it Propagon needed for its answers; <code>packets</code>: the packets of the other simulator that have left the network, an array with <code>time</code> and <code>delay</code> (s), <code>phone</code>, <code>size</code> (bytes), <code>flow</code> (its number), <code>uplink</code> and <code>dropped</code>; <code>network</code>: the result of the network, such as <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>propagon.stack.StackResult</code></a>; <code>output</code>: what the other simulator printed; <code>returncode</code>: of its process.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CoSimulationResult.flows">flows</h3>
+<div class="api-sig"><b>flows</b>() -&gt; dict</div>
+<p>For every flow and direction of the other simulator: number of packets that have <code>arrived</code> and were <code>dropped</code>, rate of the arrivals (<code>mbits</code>, Mbit/s over the simulated time) and their delay in the network (<code>mean_ms</code>, <code>p50_ms</code>, <code>p99_ms</code>, <code>max_ms</code>).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CoSimulation" class="api-h"><span class="k">class</span>CoSimulation</h2>
+<div class="api-sig"><b>CoSimulation</b>(
+    channel: LiveChannel | None = None,
+    network=None,
+    flows: dict | None = None,
+    patience: float = 10.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/server.py#L179">source</a></p>
+<p>Propagon together with another simulator.</p>
+<p><code>channel</code>: what the other simulator gets when it asks for the channel between two of its nodes: a <a href="{{docs}}api/propagon.cosim.channel/#RayTracedChannel"><code>propagon.cosim.RayTracedChannel</code></a>, <a href="{{docs}}api/propagon.cosim.channel/#StatisticalChannel"><code>propagon.cosim.StatisticalChannel</code></a> or <a href="{{docs}}api/propagon.cosim.channel/#FunctionChannel"><code>propagon.cosim.FunctionChannel</code></a>. <code>network</code>: what carries its IP packets between a gateway and phones, a 5G network with all its protocols: <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>, <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> or <a href="{{docs}}api/propagon.cosim.cells/#LiveCells"><code>propagon.cosim.LiveCells</code></a>, whose phones are where the other simulator moves them; its <code>duration</code> is the longest time it can simulate. <code>flows</code>: name -&gt; 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a> of the packets, by default one flow with 5QI 9. <code>patience</code>: a packet that has not come out after this time (s) counts as lost.</p>
+<p><code>run</code> starts the other simulator and works for it until it ends, <code>serve</code> waits for one that is started by hand. A simulator in the same process can call <code>answer</code>, which takes and gives messages (<a href="{{docs}}api/propagon.cosim.wire/"><code>propagon.cosim.wire</code></a>), for example through <code>Client(exchange=cosim.answer)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CoSimulation.answer">answer</h3>
+<div class="api-sig"><b>answer</b>(kind: int, body: bytes) -&gt; tuple[int, bytes]</div>
+<p>The answer to one message.</p>
+<h3 class="api-m" id="CoSimulation.result">result</h3>
+<div class="api-sig"><b>result</b>(**more) -&gt; CoSimulationResult</div>
+<p>Ends the simulation of the network and sums up.</p>
+<h3 class="api-m" id="CoSimulation.serve">serve</h3>
+<div class="api-sig"><b>serve</b>(address: str = '127.0.0.1:0', ready=None) -&gt; CoSimulationResult</div>
+<p>Wait for a simulator at <code>address</code> (host and port, 0: any free port) and work for it until it ends. <code>ready</code> is called with the address when Propagon listens there; the other simulator needs it in its environment as <code>PROPAGON_COSIM</code>.</p>
+<h3 class="api-m" id="CoSimulation.run">run</h3>
+<div class="api-sig"><b>run</b>(
+    command,
+    cwd=None,
+    env: dict | None = None,
+    echo: bool = False,
+    timeout: float | None = None
+) -&gt; CoSimulationResult</div>
+<p>Start the other simulator with <code>command</code> (a list of strings) in the folder <code>cwd</code> and work for it until it ends. <code>env</code>: more variables for its environment; <code>echo</code>: print its output while it comes; <code>timeout</code>: stop it after this time (s). One co-simulation is one run: make a new one for the next.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (dbb79a6) by <code>tools/build_api.py</code>.</p>

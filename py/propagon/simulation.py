@@ -468,8 +468,9 @@ class Simulation:
         non-stationarity across a large TX array (each cluster is seen by
         only part of the array). ``None`` (default): every element sees
         every cluster.
-    release: 3GPP table release (19 default, or 18) for scenarios given by
-        name; ignored when a scenario object is passed.
+    release: 3GPP table release (19 default, or 18) for the TR 38.901
+        scenarios given by name, here or on a track; ignored for a scenario
+        object and for the scenarios of other reports.
     n_clusters: number-of-clusters variability (TR 38.901 Sec. 7.6.15).
         ``None`` uses Table 7.5-6; ``"random"`` draws N per link uniformly
         from the scenario's [D1, D2] range in Table 7.6.15-1; an int fixes N;
@@ -568,6 +569,7 @@ class Simulation:
         self.o2i_shared = bool(o2i_shared)
         self.o2i_max_depth = o2i_max_depth
         self.scenario: Scenario = get_scenario(scenario, release)
+        self.release = release
         if autocorrelation not in ("exp", "gauss", "comb") and not callable(autocorrelation):
             raise ValueError("autocorrelation must be 'exp', 'gauss', 'comb' or a callable")
         if sos_dims not in (2, 3):
@@ -1064,8 +1066,10 @@ class Simulation:
         cache = self.__dict__.setdefault("_scenario_sims", {})
         if key not in cache:
             sim = copy.copy(self)
-            sim.scenario = get_scenario(scenario, getattr(self.scenario, "release", None)) \
-                if isinstance(scenario, str) else scenario
+            release = self.release      # the 3GPP release asked for, or that of the simulation's own scenario
+            if release is None and self.scenario.selectable_release:
+                release = self.scenario.release
+            sim.scenario = get_scenario(scenario, release)
             seed = None if self.seed is None else (int(self.seed) * 1000003
                                                    + zlib.crc32(str(key).encode())) % (2 ** 31)
             sim.fields = FieldBank(seed, self.autocorrelation, self.n_sinusoids, self.sos_dims)

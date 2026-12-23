@@ -1,0 +1,129 @@
+<p class="crumb-mod"><code>from propagon.twin import studio</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/twin/studio.py">propagon/twin/studio.py</a></p>
+<p>The studio (6.0): a 3D scene editor and a live view of the twin, in the browser.</p>
+<pre><code class="language-python">&gt;&gt;&gt; from propagon.twin import LiveTwin, Studio
+&gt;&gt;&gt; Studio(LiveTwin("site.json", feeds=inbox)).serve()        # opens the browser</code></pre>
+<p>or from the command line:</p>
+<pre><code class="language-python">propagon edit city.osm                       # draw buildings, place and aim cells
+propagon twin site.json --udp 9000           # follow a network that sends its reports
+propagon twin site.json --replay day.jsonl --speed 10
+propagon twin site.json --practice 20        # no network at hand: a stand-in</code></pre>
+<p><a href="#Studio"><code>Studio</code></a> answers the calls of the page (<code>data/studio.js</code>) with plain values: <a href="#Studio.call"><code>Studio.call</code></a> is the only thing the page needs. <a href="#Studio.serve"><code>Studio.serve</code></a> puts it behind a small web server on this computer that needs no internet and that nobody else can use; the website runs the same page on the same class inside the browser.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Studio"><code>Studio</code></a></td><td>class · What the studio's page can ask for.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Studio" class="api-h"><span class="k">class</span>Studio</h2>
+<div class="api-sig"><b>Studio</b>(
+    twin=None,
+    path=None,
+    speed: float = 1.0,
+    threaded: bool = True,
+    pause: float = 0.5,
+    record=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/studio.py#L68">source</a></p>
+<p>What the studio's page can ask for.</p>
+<p class="api-sec">Parameters</p>
+<dl class="api-params">
+<dt>twin</dt><dd><p>a <a href="{{docs}}api/propagon.twin.live/#LiveTwin"><code>LiveTwin</code></a>, or a site (<a href="{{docs}}api/propagon.twin.document/#SiteModel"><code>SiteModel</code></a> or a file it can load) to edit without a network. <code>None</code>: an empty site.</p></dd>
+<dt>path</dt><dd><p>where <code>save</code> writes the site (default: the file it was loaded from, unless that is a map).</p></dd>
+<dt>speed</dt><dd><p>how many seconds of the twin pass in one real second.</p></dd>
+<dt>record</dt><dd><p>a file for everything that a practice network reports (<a href="{{docs}}api/propagon.twin.feed/#Recorder"><code>Recorder</code></a>).</p></dd>
+<dd><p><code>progress</code> tells how far the map in the works is (0 to 1, or <code>None</code>).</p></dd>
+<dt>threaded</dt><dd><p>the twin runs in a thread of its own. <code>False</code>: it moves on whenever the page asks for its <code>state</code> (in a browser without threads).</p></dd>
+</dl>
+<div class="api-meth">
+<h3 class="api-m" id="Studio.call">call</h3>
+<div class="api-sig"><b>call</b>(name: str, args: dict | None = None) -&gt; dict</div>
+<p>Answer a call of the page: <code>{"ok": value}</code> or <code>{"error": text}</code>.</p>
+<h3 class="api-m" id="Studio.call_json">call_json</h3>
+<div class="api-sig"><b>call_json</b>(name: str, args: str = '{}') -&gt; str</div>
+<p><code>call</code> with JSON texts, for a page that runs Python inside the browser.</p>
+<h3 class="api-m" id="Studio.call_async"><span class="k">async method</span>call_async</h3>
+<div class="api-sig"><b>call_async</b>(name: str, args: str = '{}') -&gt; str</div>
+<p><code>call_json</code> where there are no threads: other calls get their turn between the parts of a map.</p>
+<h3 class="api-m" id="Studio.hello">hello</h3>
+<div class="api-sig"><b>hello</b>() -&gt; dict</div>
+<p>What there is: shapes, materials and what this studio can do.</p>
+<h3 class="api-m" id="Studio.site">site</h3>
+<div class="api-sig"><b>site</b>() -&gt; dict</div>
+<p>The whole document.</p>
+<h3 class="api-m" id="Studio.apply">apply</h3>
+<div class="api-sig"><b>apply</b>(ops: list) -&gt; dict</div>
+<p>Operations of <a href="{{docs}}api/propagon.twin.document/#SiteModel.apply"><code>SiteModel.apply</code></a>, all or none.</p>
+<h3 class="api-m" id="Studio.undo">undo</h3>
+<div class="api-sig"><b>undo</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="Studio.redo">redo</h3>
+<div class="api-sig"><b>redo</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="Studio.new">new</h3>
+<div class="api-sig"><b>new</b>(city: bool = False) -&gt; dict</div>
+<p>An empty site, or a small made-up city with two masts.</p>
+<h3 class="api-m" id="Studio.open">open</h3>
+<div class="api-sig"><b>open</b>(name: str, data: str) -&gt; dict</div>
+<p>A file from the page (<code>data</code> in base64): a site, OpenStreetMap, GeoJSON, glTF, Mitsuba, OBJ, PLY or STL.</p>
+<h3 class="api-m" id="Studio.load">load</h3>
+<div class="api-sig"><b>load</b>(site) -&gt; dict</div>
+<p>Open a <a href="{{docs}}api/propagon.twin.document/#SiteModel"><code>SiteModel</code></a> or a file of this computer (not a call of the page): a site, which <code>save</code> then writes back, or a map.</p>
+<h3 class="api-m" id="Studio.save_as">save_as</h3>
+<div class="api-sig"><b>save_as</b>(path) -&gt; dict</div>
+<p><code>save</code> to another file and from now on to that one (not a call of the page).</p>
+<h3 class="api-m" id="Studio.save">save</h3>
+<div class="api-sig"><b>save</b>() -&gt; dict</div>
+<p>Write the site to its file; without one the page saves <a href="{{docs}}api/propagon.twin.document/"><code>document</code></a> itself.</p>
+<h3 class="api-m" id="Studio.document">document</h3>
+<div class="api-sig"><b>document</b>() -&gt; dict</div>
+<p>The site as the text of its file. Vehicles that a feed brought are left out.</p>
+<h3 class="api-m" id="Studio.live"><span class="k">property</span>live</h3>
+<p>Whether there is a network to follow.</p>
+<h3 class="api-m" id="Studio.run">run</h3>
+<div class="api-sig"><b>run</b>(on: bool = True, speed: float | None = None) -&gt; dict</div>
+<p>Start or stop the twin's clock, or change its speed.</p>
+<h3 class="api-m" id="Studio.state">state</h3>
+<div class="api-sig"><b>state</b>(events: int = 0, revised: int = 0) -&gt; dict</div>
+<p>The twin now, with everything it noticed after the first <code>events</code> events (all of them when one was made more precise since <code>revised</code>).</p>
+<h3 class="api-m" id="Studio.map">map</h3>
+<div class="api-sig"><b>map</b>(
+    points: int = 2500,
+    live: bool = True,
+    cell: str | None = None,
+    spacing: float | None = None
+) -&gt; dict</div>
+<p>The map in the street with at most <code>points</code> points, worked out part by part, so that the twin and its editor stay awake. <code>old</code> is true when somebody changed the site meanwhile: ask again.</p>
+<h3 class="api-m" id="Studio.look">look</h3>
+<div class="api-sig"><b>look</b>(
+    point: list | None = None,
+    cell: str | None = None,
+    live: bool = True,
+    phone: str | None = None
+) -&gt; dict</div>
+<p>What a phone at <code>point</code> would get, and by which ways (<a href="{{docs}}api/propagon.twin.live/#LiveTwin.look"><code>LiveTwin.look</code></a>). With <code>phone</code>, the place of its last report, and next to every level the one that it measured there.</p>
+<h3 class="api-m" id="Studio.what_if">what_if</h3>
+<div class="api-sig"><b>what_if</b>(ops: list, points: int = 1200) -&gt; dict</div>
+<p>What would <code>ops</code> change? The figures before and after, and both maps.</p>
+<h3 class="api-m" id="Studio.simulate">simulate</h3>
+<div class="api-sig"><b>simulate</b>(seconds: float = 0.1) -&gt; dict</div>
+<p>Serve the phones that are there now with the schedulers of Propagon System, everybody downloading as much as possible.</p>
+<h3 class="api-m" id="Studio.reports">reports</h3>
+<div class="api-sig"><b>reports</b>(lines) -&gt; dict</div>
+<p>Reports and tracks from outside (JSON objects, or text with one per line).</p>
+<h3 class="api-m" id="Studio.connect">connect</h3>
+<div class="api-sig"><b>connect</b>(recording: str | None = None, port: int | None = None) -&gt; dict</div>
+<p>Follow a real network: the text of a <code>recording</code> with one JSON object per line, or what arrives on a UDP <code>port</code> of this computer (0: any free one). Without either, the twin follows nobody any more.</p>
+<h3 class="api-m" id="Studio.practice">practice</h3>
+<div class="api-sig"><b>practice</b>(phones: int = 20, vehicles: int = 6, seed: int = 0) -&gt; dict</div>
+<p>Follow a stand-in network (<a href="{{docs}}api/propagon.twin.practice/#PracticeNetwork"><code>PracticeNetwork</code></a>) in a copy of this site.</p>
+<h3 class="api-m" id="Studio.practice_change">practice_change</h3>
+<div class="api-sig"><b>practice_change</b>(cell: str, value: dict) -&gt; dict</div>
+<p>Change a cell of the stand-in network behind the twin's back.</p>
+<h3 class="api-m" id="Studio.serve">serve</h3>
+<div class="api-sig"><b>serve</b>(port: int = 0, browser: bool = True, block: bool = True) -&gt; str</div>
+<p>Open the studio in the browser. The server listens on this computer only (127.0.0.1, any free <code>port</code>) and answers nobody without the secret in its address, which this returns (or prints, with <code>block</code>, and then runs until Ctrl+C).</p>
+<h3 class="api-m" id="Studio.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>Stop the clock and the server.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (dbb79a6) by <code>tools/build_api.py</code>.</p>

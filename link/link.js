@@ -1400,9 +1400,7 @@ function nxTraining(r) {
 async function nxWeights(scheme) {        // the trained weights are fetched on first use, not at start-up
   const py = await window.propagonRuntime(), f = `propagon/link/data/neural_rx_${scheme}.json`, path = '/home/pyodide/' + f;
   if (py.FS.analyzePath(path).exists) return;
-  const res = await fetch(new URL('../py/' + f, location.href));
-  if (!res.ok) throw new Error(`could not load the ${NX_MOD[scheme]} receiver`);
-  py.FS.writeFile(path, await res.text());
+  py.FS.writeFile(path, await window.propagonFile(f));
 }
 
 runner('nx-run', async () => {

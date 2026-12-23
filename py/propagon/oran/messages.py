@@ -108,9 +108,12 @@ def e2ap_encode(name: str, elements: dict) -> bytes:
 
 
 def e2ap_decode(data: bytes) -> E2apMessage:
-    """The message in ``data``. Elements that this version does not know are
-    kept as ``unknown<id>`` with their criticality and bytes."""
+    """The message in ``data``; a ValueError when it is not one or lacks a
+    mandatory element. Elements that this version does not know are kept as
+    ``unknown<id>`` with their criticality and bytes."""
     (kind, body), = e2ap_asn1().decode("E2AP-PDU", data).items()
+    if kind not in _KINDS:
+        raise ValueError(f"an unknown kind of message: {kind}")
     (procedure, value), = body.items()
     for name, where in _procedures().items():
         if where == (kind, procedure):

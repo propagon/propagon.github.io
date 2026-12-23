@@ -74,6 +74,7 @@ class Scenario:
     r_min_scatterer = 10.0  # minimum last-bounce distance used by the drifting model
     indoor = False
     release = 19
+    selectable_release = False  # True: ``release`` selects the tables (the scenarios of TR 38.901)
     fc_max_lsp = 100.0  # GHz, validity of the LSP tables
     fc_max_pl = 100.0   # GHz, validity of the path-loss formulas
     d_in_max = 25.0     # O2I indoor distance range [m] (Sec. 7.4.3.1)
@@ -213,6 +214,7 @@ class UMa(Scenario):
     Table 7.5-6 part 1; ``release=18`` the earlier tables."""
 
     name = "UMa"
+    selectable_release = True
     o2i_zsd_by_los = True
     h_bs_default = 25.0
     los_corr_dist = 50.0
@@ -330,6 +332,7 @@ class UMi(Scenario):
     """Urban micro, street canyon. ``release`` as for :class:`UMa`."""
 
     name = "UMi"
+    selectable_release = True
     o2i_zsd_by_los = True
     h_bs_default = 10.0
     los_corr_dist = 50.0
@@ -419,6 +422,7 @@ class RMa(Scenario):
     7 GHz (Table 7.4.1-1 note 2, Table 7.5-6 part 2)."""
 
     name = "RMa"
+    selectable_release = True
     h_bs_default = 35.0
     los_corr_dist = 60.0
     r_min_scatterer = 20.0
@@ -507,6 +511,7 @@ class InH(Scenario):
     """Indoor hotspot office. ``variant`` is ``"mixed"`` or ``"open"`` (LOS probability)."""
 
     name = "InH"
+    selectable_release = True
     h_bs_default = 3.0
     los_corr_dist = 10.0
     r_min_scatterer = 1.0
@@ -618,6 +623,7 @@ class InF(Scenario):
     """
 
     name = "InF"
+    selectable_release = True
     indoor = True
     r_min_scatterer = 1.0
     _defaults = {  # r, d_clutter [m], h_c [m], h_BS [m]
@@ -832,8 +838,9 @@ SCENARIOS = {
 
 
 def get_scenario(name, release: int | None = None) -> Scenario:
-    """Scenario object from its name. ``release`` (18 or 19) applies to the
-    scenarios whose tables changed in Rel-19 (UMa, UMi, InH)."""
+    """Scenario object from its name. ``release`` (14, 18 or 19) selects the
+    tables of the TR 38.901 scenarios, which changed for UMa, UMi and InH and
+    for walls. The scenarios of other reports always keep their own tables."""
     if isinstance(name, Scenario):
         return name
     from . import generic
@@ -858,5 +865,7 @@ def get_scenario(name, release: int | None = None) -> Scenario:
                          f"{sorted(SCENARIOS) + sorted(generic.UTILITY)} "
                          "or give a .json/.conf parameter file") from None
     if release is not None:
-        sc.release = _check_release(release)
+        _check_release(release)
+        if sc.selectable_release:
+            sc.release = release
     return sc

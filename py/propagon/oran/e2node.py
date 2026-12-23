@@ -220,6 +220,8 @@ class E2Node:
             actions = []
             for a in v["ricAction-ToBeSetup-List"]:
                 then = a.get("ricSubsequentAction", {})
+                if then and then["ricTimeToWait"] not in _WAIT:       # of a later version
+                    raise Refused("inconsistent-action-subsequent-action-sequence")
                 actions.append(NodeAction(a["ricActionID"], a["ricActionType"], a.get("ricActionDefinition", b""),
                                           then.get("ricSubsequentActionType"),
                                           _WAIT[then["ricTimeToWait"]] if then else 0.0))

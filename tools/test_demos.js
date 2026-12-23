@@ -8,7 +8,9 @@
 //   python -m http.server 8765        # from the repository root
 //   PYODIDE_DIR=/tmp/pyodist/pyodide node tools/test_demos.js [button ids...]
 //   PAGE=link node tools/test_demos.js        # the Propagon Link demos at /link/
-// Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors.
+// Without a local copy the page gets Pyodide from the CDN, as a visitor does; the workflow
+// .github/workflows/demos.yml runs the new demos of a pull request that way.
+// Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors. Exit code 1 when one failed.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
@@ -18,11 +20,20 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push('pageerror ' + e.message));
-  await page.route('https://cdn.jsdelivr.net/pyodide/v0.29.5/full/**', async route => {
+  if (fs.existsSync(DIST)) await page.route('https://cdn.jsdelivr.net/pyodide/v0.29.5/full/**', async route => {
     const f = path.join(DIST, new URL(route.request().url()).pathname.split('/full/')[1]);
     if (!fs.existsSync(f)) { console.log('missing', f); return route.abort(); }
     const ct = f.endsWith('.wasm') ? 'application/wasm' : f.endsWith('.js') || f.endsWith('.mjs') ? 'application/javascript' : f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
     route.fulfill({ body: fs.readFileSync(f), contentType: ct, headers: { 'access-control-allow-origin': '*' } });
+  });
+  // REFUSE=20: the web server turns down every 20th file of the package once, as GitHub Pages does now and then
+  const refused = new Set();
+  let asked = 0;
+  if (process.env.REFUSE) await page.route('**/py/**', route => {
+    const url = route.request().url();
+    if (refused.has(url) || ++asked % process.env.REFUSE) return route.continue();
+    refused.add(url);
+    return route.fulfill({ status: 503, contentType: 'text/html', body: '<html>unavailable</html>' });
   });
   await page.goto('http://localhost:8765/' + (process.env.PAGE || 'demos') + '/');
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.$$eval('button[id$="-run"]', bs => bs.map(b => b.id));
@@ -41,7 +52,7 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
       await page.waitForFunction(p => { const c = document.querySelector('#' + p + '-c1') || document.querySelector('[id^="' + p + '-c"]'); return c && c.querySelector('svg, canvas, .phz'); }, pre, { timeout: 240000 });
       const kpi = await page.$eval('#' + pre + '-kpi', e => e.innerText).catch(() => '');
       console.log('OK', arg, ((Date.now() - t0) / 1000).toFixed(1) + 's', kpi.replace(/\n/g, ' | ').slice(0, 300));
-    } catch (e) { console.log('FAIL', arg, e.message.split('\n')[0]); }
+    } catch (e) { console.log('FAIL', arg, e.message.split('\n')[0]); process.exitCode = 1; }
     const st = await page.$eval('[data-runtime-status]', e => e.textContent);
     if (/error|Error/.test(st)) console.log('status:', st);
   }

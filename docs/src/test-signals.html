@@ -1,0 +1,26 @@
+<p class="lead-s">The standard signals with which 3GPP tests base stations, ready for a radio or a signal generator, and the measurement that a signal analyser makes of them. <a href="../../demos/#signalquality">Try it in the browser</a>.</p>
+<h2 id="models">Test models</h2>
+<pre><code>from propagon.hil import test_model
+
+w = test_model("NR-FR1-TM3.1", bandwidth_mhz=20, scs_khz=30)
+w.save("tm31.wv")          # Rohde &amp; Schwarz; .wiq for Keysight, .sigmf-meta for others
+x = w.waveform()           # or as an array, 10 or 20 ms long</code></pre>
+<p>All 15 test models of TS 38.141-1 and 38.141-2, NR-FR1-TM1.1 to 3.3 and NR-FR2-TM1.1 to 3.1a, for every channel bandwidth and subcarrier spacing, FDD and TDD. Those for subband full duplex and for NB-IoT inside the band are missing.</p>
+<h2 id="channels">Reference channels</h2>
+<pre><code>from propagon.hil import reference_channel
+
+w = reference_channel("G-FR1-A5-8")                # TS 38.104 Annex A
+b = w.channel.decode(samples_of_a_slot, slot=0)    # Propagon's receiver
+b.ok, b.snr_db</code></pre>
+<p>The 141 fixed reference channels test the receiver of a base station. All 146 block sizes printed in the document come out right (five channels appear in two tables).</p>
+<h2 id="quality">Signal quality</h2>
+<pre><code>from propagon.hil import load_iq, measure, test_model
+
+w = test_model("NR-FR1-TM3.1", 20, 30)
+q = measure(load_iq("recording.sigmf-meta").samples, w, loop=True)
+print(q)            # EVM 64QAM 1.33 % (limit 9 %); frequency error ...; clock error ...
+q.constellation     # the received points, for a plot</code></pre>
+<p><code>measure</code> finds the signal in a recording, takes out the frequency and clock error, and computes the error vector magnitude after TS 38.141-1 Annex H, next to the limit. On a noisy signal it gives 3.846 %, and so does the separate code of <a href="../link-impairments/">Propagon Link</a>.</p>
+<h2 id="cli">From the command line</h2>
+<pre><code>python -m propagon.hil waveform NR-FR1-TM3.1 tm31.wv --bandwidth 20 --scs 30
+python -m propagon.hil quality NR-FR1-TM3.1 recording.sigmf-meta --bandwidth 20 --scs 30</code></pre>
