@@ -18,7 +18,7 @@ def add_parser(sub):
     p.add_argument("--candidate", help="candidate file (JSON or TOML; default: 5G NR as the reference)")
     p.add_argument("--plan", default="quick", choices=["calculated", "quick", "full"])
     p.add_argument("--evaluator", default="")
-    p.add_argument("--workers", type=int, default=1, help="simulations at the same time (up to 11 GB of memory each)")
+    p.add_argument("--workers", type=int, default=1, help="simulations at the same time (up to 5 GB of memory each)")
     p.add_argument("--resume", action="store_true", help="continue the evaluation in --out: run only what it does not have yet")
     p.add_argument("--out", default="evaluation.json")
     p = c.add_parser("report", help="write the report of a saved evaluation")

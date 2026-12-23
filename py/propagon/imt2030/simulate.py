@@ -208,7 +208,7 @@ def spectral_efficiency(environment: str = "DU-IC", config: str = "A", direction
                  drop={k: v for k, v in c["drop"].items() if k != "speed_kmh"})
         if environment != "InH-IC":
             s["isd"] = c["isd"]
-        # outdoors 3 sites, because of the memory for 128 ports; 7 raised the average by about 5 % with 32 ports
+        # outdoors 3 sites, as in the comparison with the companies; 7 raised the average by about 5 % with 32 ports
         kw.setdefault("n_sites", 12 if environment == "InH-IC" else 3)
         # sounding without interference from other cells: the assumption with which the simulator comes closest to the
         # companies' IMT-2020 results (docs/system.md); "all" (every other cell sounds on the same resources) costs
@@ -860,12 +860,14 @@ def positioning(environment: str = "InF-ISAC", config: str = "A", users: int = 2
         interval=interval(err, lambda e: float(np.sort(e)[math.ceil(0.9 * e.size) - 1])), samples=np.sort(err).tolist())}
 
 
-def sensing_uma(config: str = "A", drops: int = 40, empty: int = 40, seed: int = 0, bandwidth_hz: float = 100e6,
+def sensing_uma(config: str = "A", drops: int = 40, empty: int = 80, seed: int = 0, bandwidth_hz: float = 100e6,
                 trps: str = "multiple", **kw) -> dict:
     """Sensing in the urban macro environment (clause 7.1.8): small drones
     found by the base stations themselves (monostatic, 9 sectors together),
     the simulator of 3GPP TR 38.765 with the powers and noise figures of
-    M.2577-0. False alarms are type 1 (drops without a target)."""
+    M.2577-0. False alarms are type 1: something is reported in one of the
+    ``empty`` drops without a target. At least 74 drops without any false
+    alarm are needed to show a probability below the required 5 %."""
     from ..system.sensing import SensingConfig, SensingSimulation
     q = configuration("UMa-ISAC", config, "sensing")
     if q["fc"] > 8e9:
@@ -899,12 +901,12 @@ def _sensing_items(env, r, how, inputs) -> dict:
     return out
 
 
-def sensing_factory(config: str = "A", drops: int = 20, empty: int = 20, seed: int = 0, bandwidth_hz: float = 100e6,
+def sensing_factory(config: str = "A", drops: int = 20, empty: int = 80, seed: int = 0, bandwidth_hz: float = 100e6,
                     target: str = "agv", **kw) -> dict:
     """Sensing in the indoor factory (clause 7.1.8): moving vehicles on the
     floor (or ``target="human"``) found by the 18 ceiling stations
     themselves (:class:`~propagon.imt2030.FactorySensing`, which takes the
-    other keywords). False alarms are type 1 (drops without a target).
+    other keywords). False alarms are type 1, as in :func:`sensing_uma`.
     Objects that stand still are invisible to this receiver, and the static
     background is taken to cancel completely."""
     from ..system.sensing import SensingResult

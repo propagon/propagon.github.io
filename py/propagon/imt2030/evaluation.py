@@ -152,7 +152,7 @@ class Evaluation:
     def run(self, steps=None, progress=None, workers: int = 1, resume: bool = False) -> "Evaluation":
         """Run ``steps`` (a list from :func:`plan`, or a plan's name; default
         ``"full"``) one after the other, or ``workers`` at a time in separate
-        processes (the dense urban downlink needs up to 11 GB, the results are
+        processes (the dense urban downlink needs 5 GB, the results are
         the same). ``resume`` leaves out the steps that this evaluation has
         run before with the same arguments. A later step replaces the result
         of an earlier one for the same requirement, unless the earlier one

@@ -1,0 +1,135 @@
+<p class="lead-s">An IMT-2030 (6G) technology evaluation with the published ITU-R methods.</p>
+<p>The ITU-R published the requirements, methods and templates for 6G in December 2026 (Reports M.2576, M.2577 and M.2578). This example describes a radio technology, evaluates it, writes the report, and repeats a run to check that the numbers can be reproduced. The technology is 5G NR: no 6G radio interface is specified yet.</p>
+<p>python examples/90_imt2030_evaluation.py # about 3 minutes python examples/90_imt2030_evaluation.py --full # every requirement, several hours</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+from propagon.imt2030 import (Candidate, Evaluation, compare_channel_tables, documents, format_link_budget,  # noqa: E402
+                              link_budget_table, nr_reference, plan, report)</code></pre>
+<h2 id="step-2">2. Run it</h2>
+<pre><code class="language-python">if __name__ == "__main__":
+    out = Path(tempfile.mkdtemp(prefix="imt2030_"))
+
+    # 1. What is published, and what is still missing
+    for d in documents():
+        print(f"{d['document']:36s} {d['status']:10s} {d['used']}")
+
+    # 2. The channel model of the report against Propagon's
+    rows = compare_channel_tables(7.0)
+    print(f"\n{len(rows)} channel model values compared, {sum(not r['same'] for r in rows)} differ:")
+    for r in rows:
+        if not r["same"]:
+            print(f"  Table {r['table']}, {r['where']}, {r['parameter']}: ITU-R {r['itu']:g}, Propagon {r['propagon']:g}")
+
+    # 3. Describe the technology: start from 5G NR and change it
+    nr_reference().save(out / "candidate.json")
+    c = Candidate.load(out / "candidate.json")
+    c.name, c.dl_qm = "My study: NR with 4096QAM", 12
+    c.description = "A study, not a proposal."
+
+    # 4. Evaluate: calculated requirements first, then a few simulations
+    steps = plan("full") if "--full" in sys.argv else plan("calculated") + [
+        dict(function="mobility", args=dict(environment="RU-IC", speed_kmh=120.0)),
+        dict(function="mobility", args=dict(environment="RU-IC", speed_kmh=500.0)),
+        dict(function="connection_density", args={}),
+        dict(function="positioning", args=dict(environment="InF-ISAC", users=60)),
+        dict(function="sensing_factory", args=dict(drops=3, empty=3))]
+    ev = Evaluation(c, evaluator="Example")
+    ev.run(steps, progress=lambda i, n, s, t: print(f"[{i}/{n}] {s['function']} {s['args']} {t:.0f} s", flush=True))
+    print(ev.table())
+
+    # 5. A result from somewhere else needs evidence; what follows from it is calculated
+    ev.add_external("p5_se/DU-IC/DL", 0.70, "made-up number of this example, no measurement")
+    print("5th percentile user data rate:", ev.results["user_data_rate/DU-IC/DL"]["value"], "Mbit/s")
+
+    # 6. Acceptance, report and link budget
+    print(ev.acceptance())
+    ev.save(out / "evaluation.json")
+    report(ev, out / "evaluation.html", link_budgets=True)
+    print(format_link_budget(link_budget_table("DU-IC"))[:400])
+
+    # 7. Somebody else repeats a run from the saved file
+    for r in Evaluation.load(out / "evaluation.json").verify(["peak", "connection_density"]):
+        print(f"{r['requirement']:32s} {'same' if r['same'] else 'different'}")
+    print("files in", out)</code></pre>
+<pre class="out">Report ITU-R M.2576-0                published  requirements
+Report ITU-R M.2577-0                published  methods, test environments, channel tables
+Report ITU-R M.2578-0                published  templates and acceptance rules
+3GPP TR 38.914 V20.1.0               published  3GPP's own 6G requirements (propagon.system.imt2030)
+3GPP TR 38.901 V19.6.0               published  channel model (the tables of V19.5.0, which are the same), checked against the M.2577 tables
+3GPP TR 38.760-1 to -4               draft      nothing: the drafts still change
+3GPP 6G radio specifications         waiting    nothing: not written yet, the bundled candidate is 5G NR
+
+1152 channel model values compared, 4 differ:
+  Table A-18, InF, correlation distance: ITU-R 10, Propagon 11
+  Table A-18, UMi, correlation distance: ITU-R 11, Propagon 15
+  Table A-18, UMa, correlation distance: ITU-R 15, Propagon 50
+  Table A-30, CDL-i row 14, aod: ITU-R -72, Propagon -172
+[1/10] peak {} 0 s
+[2/10] latency {} 0 s
+[3/10] interruption {} 0 s
+[4/10] inspection {} 0 s
+[5/10] energy_unloaded {} 0 s
+[6/10] mobility {'environment': 'RU-IC', 'speed_kmh': 120.0} 27 s
+[7/10] mobility {'environment': 'RU-IC', 'speed_kmh': 500.0} 24 s
+[8/10] connection_density {} 18 s
+[9/10] positioning {'environment': 'InF-ISAC', 'users': 60} 6 s
+[10/10] sensing_factory {'drops': 3, 'empty': 3} 34 s
+requirement                                          required                 result  met
+peak_data_rate/DL                                       &gt;= 36                  42.07  yes
+peak_data_rate/UL                                       &gt;= 18                     30  yes
+user_data_rate/DU-IC/DL                                &gt;= 300                      -  open
+user_data_rate/DU-IC/UL                                 &gt;= 50                      -  open
+peak_se/DL                                              &gt;= 60                  70.11  yes
+peak_se/UL                                              &gt;= 30                     50  yes
+average_se/InH-IC/DL                                    &gt;= 27                      -  open
+average_se/InH-IC/UL                                 &gt;= 20.25                      -  open
+average_se/DU-IC/DL                                   &gt;= 23.4                      -  open
+average_se/DU-IC/UL                                   &gt;= 16.2                      -  open
+average_se/RU-IC/DL                                    &gt;= 9.9                      -  open
+average_se/RU-IC-D/DL                                    &gt;= 7                      -  open
+average_se/RU-IC/UL                                    &gt;= 4.8                      -  open
+average_se/RU-IC-D/UL                                    &gt;= 4                      -  open
+p5_se/InH-IC/DL                                        &gt;= 0.9                      -  open
+p5_se/InH-IC/UL                                       &gt;= 0.63                      -  open
+p5_se/DU-IC/DL                                       &gt;= 0.675                      -  open
+p5_se/DU-IC/UL                                        &gt;= 0.45                      -  open
+p5_se/RU-IC/DL                                        &gt;= 0.36                      -  open
+p5_se/RU-IC-D/DL                                       &gt;= 0.2                      -  open
+p5_se/RU-IC/UL                                       &gt;= 0.135                      -  open
+p5_se/RU-IC-D/UL                                      &gt;= 0.11                      -  open
+area_traffic_capacity/InH-IC/DL                         &gt;= 40                      -  open
+connection_density/UMa-MC/UL                     &gt;= 1,000,000          3,987,000,000  yes
+mobility/InH-IC/UL/10                                 &gt;= 2.25                      -  open
+mobility/DU-IC/UL/30                                  &gt;= 1.68                      -  open
+mobility/RU-IC/UL/120                                  &gt;= 1.2                  2.767  yes
+mobility/RU-IC/UL/500                                &gt;= 0.675                  1.871  yes
+interruption                                             &lt;= 0                      0  yes
+user_latency/IC                                          &lt;= 4                 0.5387  yes
+user_latency/HRLLC                                       &lt;= 1                 0.5387  yes
+control_latency/IC                                      &lt;= 20                  12.79  yes
+control_latency/HRLLC                                   &lt;= 20                  12.79  yes
+reliability/InF-HRLLC                            &gt;= 1 - 1e-05                      -  open
+composite/DU-IC/rate                          &gt;= DL 30, UL 10                      -  open
+composite/DU-IC/latency                &lt;= DL 10, UL 30, total 40                      -  open
+... (36 more lines)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}imt2030/">6G evaluation</a></li>
+<li>Try it in your browser: <a href="{{root}}system/#imt2030-toolkit">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/90_imt2030_evaluation.py"><code>examples/90_imt2030_evaluation.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v9-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.imt2030.spec/#documents"><code>documents</code></a> <a href="{{docs}}api/propagon.imt2030.channel/#compare_channel_tables"><code>compare_channel_tables</code></a> <a href="{{docs}}api/propagon.imt2030.candidate/#nr_reference"><code>nr_reference</code></a> <a href="{{docs}}api/propagon.imt2030.candidate/#Candidate.load"><code>Candidate.load</code></a> <a href="{{docs}}api/propagon.imt2030.candidate/#Candidate"><code>Candidate</code></a> <a href="{{docs}}api/propagon.imt2030.evaluation/#plan"><code>plan</code></a> <a href="{{docs}}api/propagon.imt2030.evaluation/#Evaluation"><code>Evaluation</code></a> <a href="{{docs}}api/propagon.imt2030.report/"><code>report</code></a> <a href="{{docs}}api/propagon.imt2030.linkbudget/#format_link_budget"><code>format_link_budget</code></a> <a href="{{docs}}api/propagon.imt2030.linkbudget/#link_budget_table"><code>link_budget_table</code></a> <a href="{{docs}}api/propagon.imt2030.evaluation/#Evaluation.load"><code>Evaluation.load</code></a></p>

@@ -34,6 +34,12 @@ METHODS = {"peak_data_rate": "analytical", "user_data_rate": "analytical (DL), s
 
 TITLES = {"RU-IC-D": "Rural, configuration D (optional)"}
 
+#: parts of a requirement -> label, and the unit that the compliance template does not name
+PARTS = {"rate": ("rate", "Mbit/s"), "latency": ("latency", "ms"), "success": ("frames in time", None), "users": ("users", "per TRxP"),
+         "maximum": ("largest", "MHz"), "scalable": ("scalable", None), "detection": ("detection", None),
+         "false_alarm": ("false alarms", None), "horizontal_m": ("horizontal error", "m"), "vertical_m": ("vertical error", "m"),
+         "velocity_ms": ("speed error", "m/s")}
+
 _DIRECTION = {"Downlink": "DL", "Uplink": "UL"}
 
 
@@ -86,6 +92,7 @@ def requirements(key: str | None = None, environment: str | None = None, optiona
             q["metric"] = next(comp)
         if q["key"] == "bandwidth":
             q["metric"] = "maximum" if q["value"] else "scalable"
+        q["unit"] = q["unit"] or PARTS.get(q["metric"], (None, None))[1]
         q["direction"] = _DIRECTION.get(q["link"])
         q["optional"] = not r["assessed"]
         q["method"] = METHODS[q["key"]]

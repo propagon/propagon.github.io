@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .linkbudget import ENVIRONMENTS as _LB_ENV
 from .linkbudget import _cell, link_budget_table
-from .spec import ENVIRONMENTS, documents, requirements
+from .spec import ENVIRONMENTS, PARTS, documents, requirements
 
 __all__ = ["report", "fill_template", "format_value", "format_required", "format_where"]
 
@@ -36,6 +36,7 @@ def _num(v) -> str:
         return "no result" if v != v else "above any limit"
     if v == round(v) and abs(v) < 1e5:
         return f"{v:.0f}"
+    v = float(f"{v:.4g}")                                            # four digits, more would claim too much
     return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.4g}"
 
 
@@ -69,13 +70,13 @@ def _md(rows, head):
 
 
 def format_where(r: dict) -> str:
-    """Test environment, direction, speed, metric and load of a requirement
-    as text."""
+    """Test environment, direction, speed, part and load of a requirement as
+    text."""
     env = r["environment"]
     out = ENVIRONMENTS[env][0] + "-" + ENVIRONMENTS[env][1] if env in ENVIRONMENTS else env or r["usage_scenario"] or ""
     out = "Rural-IC, configuration D (optional)" if env == "RU-IC-D" else "all" if out == "-" else out
     extra = [x for x in (r["direction"], f"{r['speed_kmh']:g} km/h" if r["speed_kmh"] else None,
-                         str(r["metric"]).replace("_", " ") if r["metric"] else None, r["load"]) if x]
+                         PARTS[r["metric"]][0] if r["metric"] else None, r["load"]) if x]
     return ", ".join([out] + extra)
 
 
