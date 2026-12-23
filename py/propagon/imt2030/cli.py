@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 
 def add_parser(sub):
@@ -17,7 +18,8 @@ def add_parser(sub):
     p.add_argument("--candidate", help="candidate file (JSON or TOML; default: 5G NR as the reference)")
     p.add_argument("--plan", default="quick", choices=["calculated", "quick", "full"])
     p.add_argument("--evaluator", default="")
-    p.add_argument("--workers", type=int, default=1, help="simulations at the same time (up to 10 GB of memory each)")
+    p.add_argument("--workers", type=int, default=1, help="simulations at the same time (up to 11 GB of memory each)")
+    p.add_argument("--resume", action="store_true", help="continue the evaluation in --out: run only what it does not have yet")
     p.add_argument("--out", default="evaluation.json")
     p = c.add_parser("report", help="write the report of a saved evaluation")
     p.add_argument("evaluation")
@@ -52,11 +54,15 @@ def run(a) -> int:
             print("written to", nr_reference().save(a.out))
         elif a.action == "run":
             ev = Evaluation(Candidate.load(a.candidate) if a.candidate else None, evaluator=a.evaluator)
+            if a.resume and Path(a.out).exists():
+                old = Evaluation.load(a.out)
+                ev.evaluator = a.evaluator or old.evaluator
+                ev.merge(old)
 
             def progress(*x):
                 ev.save(a.out)                                       # keep what is finished
                 _progress(*x)
-            ev.run(a.plan, progress=progress, workers=a.workers)
+            ev.run(a.plan, progress=progress, workers=a.workers, resume=a.resume)
             print(ev.table())
             print("written to", a.out)
         elif a.action == "report":

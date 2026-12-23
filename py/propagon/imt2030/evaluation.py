@@ -149,16 +149,20 @@ class Evaluation:
         self.runs: list = []
 
     # ---- running ---------------------------------------------------------- #
-    def run(self, steps=None, progress=None, workers: int = 1) -> "Evaluation":
+    def run(self, steps=None, progress=None, workers: int = 1, resume: bool = False) -> "Evaluation":
         """Run ``steps`` (a list from :func:`plan`, or a plan's name; default
         ``"full"``) one after the other, or ``workers`` at a time in separate
-        processes (the downlink simulations need up to 10 GB each; the
-        results are the same). A later step replaces the result
+        processes (the dense urban downlink needs up to 11 GB, the results are
+        the same). ``resume`` leaves out the steps that this evaluation has
+        run before with the same arguments. A later step replaces the result
         of an earlier one for the same requirement, unless the earlier one
         belongs to another test configuration and meets the requirement:
         M.2577-0 asks for one configuration of an environment to do so. ``progress``
         is called with (step number, number of steps, step, seconds)."""
         steps = plan(steps or "full") if steps is None or isinstance(steps, str) else list(steps)
+        if resume:
+            done = [(r["function"], r["args"]) for r in self.runs]
+            steps = [s for s in steps if (s["function"], _plain(dict(s.get("args") or {}))) not in done]
         jobs = [(self.candidate.to_dict(), s["function"], dict(s.get("args") or {})) for s in steps]
         if workers > 1:
             from concurrent.futures import ProcessPoolExecutor

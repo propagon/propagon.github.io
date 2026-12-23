@@ -58,8 +58,9 @@ def documents() -> list:
     out += [
         dict(document="3GPP TR 38.914 V20.1.0", title="Study on 6G scenarios and requirements", status="published",
              url=ftp + "38.914/", used="3GPP's own 6G requirements (propagon.system.imt2030)"),
-        dict(document="3GPP TR 38.901 (Release 19)", title="Channel model for frequencies from 0.5 to 100 GHz",
-             status="published", url=ftp + "38.901/", used="channel model, checked against the M.2577 tables"),
+        dict(document="3GPP TR 38.901 V19.6.0", title="Channel model for frequencies from 0.5 to 100 GHz",
+             status="published", url=ftp + "38.901/",
+             used="channel model (the tables of V19.5.0, which are the same), checked against the M.2577 tables"),
         dict(document="3GPP TR 38.760-1 to -4", title="Study on the 6G radio", status="draft", url=ftp,
              used="nothing: the drafts still change"),
         dict(document="3GPP 6G radio specifications", title="Release 21 radio interface", status="waiting", url=None,
