@@ -1,0 +1,115 @@
+<p class="lead-s">The simulated network can run at the speed of your clock and carry the packets of real programs. A browser, <code>ping</code>, a video player or your own program sends its data through a simulated phone and feels what a person in that network would: the delay, the queue behind a download, the gap of a handover.</p>
+<h2 id="browser">A browser, on any system</h2>
+<p>Start the network, then tell your browser to use the proxy at <code>127.0.0.1</code>, port 1080:</p>
+<pre><code>propagon emulate --proxy 1080 --down 20 --up 5
+
+# for example, or in the settings of your browser
+chromium --proxy-server=socks5://127.0.0.1:1080</code></pre>
+<p>Every page now comes through a cell with a peak rate of 20 Mbit/s down and 5 Mbit/s up. The program shows the speed and the delay while you browse, and it needs neither Linux nor administrator rights. Names are looked up through the simulated network as well, and when the network is slow, the browser has to wait, as on a real phone.</p>
+<h2 id="programs">Any program, on Linux</h2>
+<p>Two small computers are made inside yours, the phone (10.45.0.2) and the server (10.45.0.1). The only way from one to the other leads through the simulation, and any program runs in them without a change:</p>
+<pre><code>propagon emulate --server "iperf3 -s" \
+                 --phone "iperf3 -c 10.45.0.1 -R" --down 50
+
+propagon emulate --server "python3 -m http.server 80" \
+                 --phone "curl -O http://10.45.0.1/file" \
+                 --pcap phone.pcap          # open it in Wireshark</code></pre>
+<p>This uses the network namespaces of Linux. Where the system lets every user make them, it works without administrator rights. Ubuntu 24.04 does not by default; use <code>sudo</code> there.</p>
+<h2 id="python">From Python, with every radio</h2>
+<p>An <code>Emulation</code> takes any <code>ProtocolBench</code> or <code>DriveTest</code>. Here a phone moves from one cell to the next while <code>ping</code> runs:</p>
+<pre><code>import numpy as np
+from propagon.stack import (DriveTest, Emulation, NetworkSpace, NrCell,
+                            PacketFilter, RadioTrace)
+
+way = np.linspace(-80, -115, 1000)            # dBm, over ten seconds
+drive = DriveTest([NrCell(pci=1), NrCell(pci=2, identity=17)],
+                  duration=10.0,
+                  traces=[RadioTrace(np.stack([way, way[::-1]], axis=1))])
+
+with NetworkSpace("10.45.0.2") as phone, \
+     NetworkSpace("10.45.0.1") as server:
+    with Emulation(drive, [phone.port], server.port,
+                   [PacketFilter(1, "udp", 5004)], capture=True) as e:
+        phone.run(["ping", "-i", "0.02", "-c", "400", "10.45.0.1"])
+
+e.result.moves()                 # the handover, as after every drive test
+e.counts[0, "DL"].summary()      # packets and delays
+e.pace.late.summary()            # how punctual the simulation was
+e.write_pcap("phone.pcap")</code></pre>
+<p>What the radio simulates by itself goes on: applications of other phones, sleep, slices and controllers. <code>PacketFilter(1, "udp", 5004)</code> gives the packets of a call a bearer of their own, as a mobile network does.</p>
+<h2 id="results">What it does to programs</h2>
+<p>From the example, with programs of Linux:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Case</th><th>Result</th></tr></thead><tbody>
+  <tr><td>A packet of a call next to a download, in the same queue</td><td>16 ms, 95 % within 20 ms</td></tr>
+  <tr><td>The same with a bearer of its own</td><td>3 ms, 95 % within 4 ms</td></tr>
+  <tr><td>Handover while a packet arrives every 10 ms</td><td>48 ms without a connection; the slowest packet takes 57 ms, half of them less than 2.4 ms</td></tr>
+  <tr><td>A page of 400 kB through the proxy, at 5 and 40 Mbit/s</td><td>0.80 s and 0.15 s</td></tr>
+</tbody></table></div>
+<p>Try the first two yourself with your pointer in the <a href="../../stack/#pointer-demo">live demo</a>.</p>
+<h2 id="ports">Ways into the network</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Port</th><th>For</th><th>Systems</th></tr></thead><tbody>
+  <tr><td><code>Proxy</code></td><td>Browsers and everything else that knows SOCKS5 or HTTP proxies, on the way to the real internet or to a site of your own</td><td>All</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>NetworkSpace</code></span></td><td>Any program, on the phone or on the server</td><td>Linux</td></tr>
+  <tr><td><code>TunPort</code></td><td>A network card of this computer that leads into the simulation</td><td>Linux, administrator</td></tr>
+  <tr><td><code>UdpPort</code></td><td>IP packets inside UDP, from another program or another computer</td><td>All</td></tr>
+  <tr><td><code>Port</code></td><td>Functions of your own that send and receive packets</td><td>All</td></tr>
+</tbody></table></div>
+<p>The proxy, <code>UdpPort</code> and the controller below have no password. By default they only listen to programs on the same computer. If you open them to your network, everybody there can use them.</p>
+<h2 id="controller">A controller in another program</h2>
+<p>The <a href="../stack-oran/">O-RAN controller</a> can be a program of its own, also on another computer. The messages are the same, encoded bit by bit:</p>
+<pre><code># program 1
+from propagon.oran import RicServer, SliceAssurance
+RicServer([SliceAssurance()], ("127.0.0.1", 36421)).serve(60)
+
+# program 2: slices and phones as in the O-RAN guide
+from propagon.oran import RemoteRic
+radio = ProtocolBench(..., ric=RemoteRic(("127.0.0.1", 36421)))
+with Emulation(radio, ...):
+    ...</code></pre>
+<p>They travel over TCP, with the length in front of each message, or with <code>transport="sctp"</code> as the standard wants it (ETSI TS 104 038).</p>
+<p>Neither end stops when the other one sends something that makes no sense: it answers with an error message, and <code>RicServer.strange</code> counts them. A base station that connects again replaces its old connection.</p>
+<h2 id="time">Keeping time</h2>
+<p>The radio has a slot every half millisecond, and the simulation of each one has to be ready before the next. If the computer falls behind, it works without pauses until it has caught up. If it is more than 0.1 s late, the simulated time stands still for a moment. The result stays right as a simulation, but the programs notice a pause; <code>e.pace.slips</code> lists them, and <code>e.release</code> tells how late packets came out.</p>
+<p>What counts is the data rate, not the bandwidth: an idle slot takes 5 microseconds to compute.</p>
+<h2 id="checks">Checked against the exact simulation</h2>
+<p>The simulation without a clock gives exact times. <code>tools/check_emulation.py</code> compares:</p>
+<ul>
+<li><b>The same packets again.</b> 9,223 packets of a run with <code>iperf3</code> are recorded and sent through the simulation at the same times. All of them come out with the same bytes at the same simulated time.</li>
+<li><b>Ping.</b> Half of the 150 round trips take less than 16.2 ms, in the simulation 16.3 ms.</li>
+<li><b>A stream of 20 Mbit/s.</b> No packet is lost. 99 % cross the radio within 4.1 ms, in the simulation within 4.2 ms.</li>
+<li><b>Controllers over SCTP.</b> With Linux 6.8 in a virtual machine, 1,513 messages of 1 to 200,000 bytes arrive unchanged and in order, and a controller steers the shares of three slices as it does over TCP.</li>
+<li><b>Browsers.</b> Chromium loads a page of 3 MB through the proxy, as SOCKS5 and as HTTP proxy. <code>curl</code> gets the same bytes from four sites of the real internet with the simulated phone in between and without it.</li>
+<li><b>Downloads.</b> The TCP of Linux in the emulation against Propagon's own TCP in the simulation, three runs each:</li>
+</ul>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Peak rate of the cell</th><th>Simulation</th><th>Linux, three runs</th><th>99 % of the packets at most this late</th></tr></thead><tbody>
+  <tr><td>5 Mbit/s</td><td>4.17 Mbit/s</td><td>4.19, 4.19, 4.19 Mbit/s</td><td>0.1, 0.1, 0.1 ms</td></tr>
+  <tr><td>20 Mbit/s</td><td>16.9 Mbit/s</td><td>17.0, 17.0, 17.0 Mbit/s</td><td>12.4, 0.2, 1.5 ms</td></tr>
+  <tr><td>50 Mbit/s</td><td>42.2 Mbit/s</td><td>42.6, 42.6, 42.6 Mbit/s</td><td>1.1, 0.2, 0.6 ms</td></tr>
+  <tr><td>100 Mbit/s</td><td>84.1 Mbit/s</td><td>76.6, 59.8, 84.7 Mbit/s</td><td>17.2, 17.6, 1.8 ms</td></tr>
+  <tr><td>200 Mbit/s</td><td>164.6 Mbit/s</td><td>118.5, 112.9, 103.8 Mbit/s</td><td>30.5, 34.3, 22.6 ms</td></tr>
+</tbody></table></div>
+<p>Up to 50 Mbit/s all runs agree within about 1 %. From 100 Mbit/s on, the computer decides. This one is a virtual machine with 4 processors that shares its hardware with others, and its speed changed by a factor of two during the check. Run the tool on yours to see what it can do.</p>
+<h2 id="own">Your own loop</h2>
+<p><code>Outside</code> is the simulation without any clock. Another program decides how far it runs and hands over packets at any time. The live demo on this site works like that: with every picture of the screen it sends the position of your pointer and lets the network catch up with the clock.</p>
+<pre><code>from propagon.stack import Outside, ProtocolBench
+
+def arrived(user, direction, packet, time, delay):
+    ...
+
+net = Outside(ProtocolBench(duration=60.0), {"data": 9},
+              on_packet=arrived)
+net.send(0, "UL", packet)        # an IP packet of phone 0
+net.advance(0.1)                 # everything up to 0.1 s
+result = net.finish()</code></pre>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>IPv4 only. The proxy carries TCP only, so a browser uses HTTP/2 instead of HTTP/3.</li>
+<li>Whole networks with <code>StackSimulation</code> have no real-time mode; their channels take longer than real time.</li>
+<li>A lost connection to a controller is not made again, and no controller other than Propagon's has been tried. Over SCTP a message can be as large as the send buffer of the system, 212,992 bytes on Linux if nobody has changed it.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#pointer-demo">Your pointer, by way of the network</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/70_real_time_emulation.py"><code>examples/70_real_time_emulation.py</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.emulate/"><code>propagon.stack.emulate</code></a>, <a href="../api/propagon.stack.tunnel/"><code>propagon.stack.tunnel</code></a>, <a href="../api/propagon.stack.proxy/"><code>propagon.stack.proxy</code></a>, <a href="../api/propagon.stack.outside/"><code>propagon.stack.outside</code></a>, <a href="../api/propagon.oran.remote/"><code>propagon.oran.remote</code></a>, <a href="../api/propagon.realtime/"><code>propagon.realtime</code></a></li>
+</ul>

@@ -12,6 +12,8 @@ near-real-time RAN intelligent controller (near-RT RIC), and control programs
   class of service models
 * :mod:`~propagon.oran.messages`: all E2 messages as bytes
 * :mod:`~propagon.oran.capture`: E2 traffic as a file for Wireshark
+* :mod:`~propagon.oran.remote`: E2 over a real network, to a controller in
+  another program, for base stations that run in real time
 
 Everything between a base station and the controller travels as encoded E2
 messages of E2AP v04.00 with a delay, so an xApp learns no more, and no
@@ -24,5 +26,6 @@ from .control import *  # noqa: F401,F403
 from .e2node import *  # noqa: F401,F403
 from .kpm import *  # noqa: F401,F403
 from .messages import *  # noqa: F401,F403
+from .remote import *  # noqa: F401,F403
 from .ric import *  # noqa: F401,F403
 from .xapps import *  # noqa: F401,F403

@@ -8,7 +8,8 @@ Version 4.3 adds IP, UDP and TCP, the way through the core network and the
 Internet, applications and what their users think of them. Version 4.4 adds
 slices, sleeping cells and counters for the controllers of
 :mod:`propagon.oran`. Version 4.5 adds phones with two base stations, direct
-links between devices, and servers at the edge of the network.
+links between devices, and servers at the edge of the network. Version 4.6
+lets real programs use the simulated network in real time.
 
 * The protocol entities: :class:`RlcAM`, :class:`RlcUM`, :class:`RlcTM`,
   :class:`PdcpEntity`, :class:`SdapEntity` and the MAC functions. They
@@ -52,6 +53,10 @@ links between devices, and servers at the edge of the network.
 * :class:`EdgeNetwork`, :class:`EdgeSite`: servers next to the base stations
   that follow a moving phone; :class:`Offload`: tasks that a phone hands to
   them, whole or in part (:class:`Split`); :class:`Processor`: what computes.
+* :class:`Emulation`: real programs on the simulated phones, in real time;
+  :class:`Proxy`, :class:`NetworkSpace`, :class:`TunPort` and
+  :class:`UdpPort`: how their packets come in; :class:`Outside`: the same for
+  other simulators, step by step.
 """
 from .apps import App, Call, Download, Game, Ping, TlsSession, Upload, Video, WebPage, web_page
 from .aqm import BearerQueue, QueueConfig
@@ -68,6 +73,7 @@ from .driver import QosScheduler, SlotClock, StackDriver, StackResult, flow_stat
 from .drx import Drx, DrxConfig, PowerModel, PowerResult, SleepResult, compare_tr38840, idle_study, sleep_study
 from .dual import BearerPath, DualConnectivity, DualResult, Splitter, XnLink, write_xn_pcap
 from .edge import EdgeNetwork, EdgePath, EdgeSite, ServerChange
+from .emulate import Emulation, FlowCount, PacketFilter, Port
 from .internet import EventClock, Gateway, Host, Internet, Wire
 from .ip import (IpPacket, icmp_echo, ip_address, ip_text, ipv4_packet, mark_congestion, read_packet,
                  replace_address, tcp_packet, udp_packet)
@@ -81,11 +87,13 @@ from .nas import change_answer, change_command, read_service_request, read_sessi
 from .network import StackSimulation
 from .nru import Assistance, DeliveryStatus, UserData, decode_nru, encode_nru, gtp_packet, read_gtp
 from .offload import Offload, Split, network_splits
+from .outside import Outside
 from .pc5 import (Feedback, ResourcePool, Sci1, Sci2, TxSettings, bearer_message, decode_sl_pdu, encode_sl_pdu,
                   read_bearer_message, read_sidelink, sidelink_config, zone_distance, zone_id)
 from .pcap import wireshark_options, write_ip_pcap, write_pcap, write_rrc_pcap
 from .pdcp import PdcpConfig, PdcpEntity, Security
 from .peer import PeerConfig, PeerLink
+from .proxy import Proxy
 from .quality import CODECS, Codec, JitterBuffer, burst_ratio, call_quality, gaming_quality, web_quality
 from .rach_load import RachLoad, RachLoadResult, beta_arrivals, compare_tr37868
 from .random_access import (PrachConfig, PrachOccasions, RaConfig, RandomAccess, Rar, RarGrant, decode_rar, encode_rar,
@@ -100,36 +108,37 @@ from .sidelink import Messages, Sent, Sidelink, SidelinkRun
 from .slices import RrmPolicyRatio, Slice, SliceShares
 from .tables import FiveQI, bsr_index, bsr_value, edge_tables, five_qi, l2_tables, l3_tables, pqi, sl_tables
 from .tcp import TcpConfig, TcpEndpoint
+from .tunnel import NetworkSpace, TunPort, UdpPort
 from .v2x import DeviceChannel, Highway, HighwayChannel, SidelinkRadio
 
 __all__ = ["AckSample", "App", "Asn1", "Assistance", "Bbr", "BearerConfig", "BearerPath", "BearerQueue", "CODECS",
            "Call", "Candidates", "Codec", "Computer", "CongestionControl", "Connection", "ConnectionDriver",
            "ControlConfig", "Cubic", "DeliveryStatus", "DeviceChannel", "Download", "DriveResult", "DriveTest", "Drx",
-           "DrxConfig", "DualConnectivity", "DualResult", "EdgeNetwork", "EdgePath", "EdgeSite", "EventClock",
-           "Feedback", "FiveQI", "Game", "Gateway", "Heard", "Highway", "HighwayChannel", "Host", "Internet",
-           "IpPacket", "JitterBuffer", "KeyChain", "LCID", "Link", "LoadMeter", "LogicalChannel", "Measurement",
-           "Messages", "Meter", "Move", "Nack", "NetworkRrc", "NrCell", "Offload", "PagingConfig", "PdcpConfig",
-           "PdcpEntity", "PeerConfig", "PeerLink", "PhoneRrc", "Ping", "PowerModel", "PowerResult", "PrachConfig",
-           "PrachOccasions", "Processor", "ProtocolBench", "QosScheduler", "QueueConfig", "RaConfig", "RachLoad",
-           "RachLoadResult", "RadioBearer", "RadioCell", "RadioTrace", "RandomAccess", "Rar", "RarGrant", "Reno",
-           "ResourcePool", "RlcAM", "RlcConfig", "RlcTM", "RlcUM", "RlfTimers", "RrmPolicyRatio", "Scalable",
-           "ScgNetwork", "ScgPhone", "Sci1", "Sci2", "SdapEntity", "Security", "SensingLog", "Sent", "ServerChange",
-           "Sidelink", "SidelinkRadio", "SidelinkRun", "Signal", "SleepResult", "Slice", "SliceShares", "SlotClock",
-           "Split", "Splitter", "StackDriver", "StackResult", "StackSimulation", "TcpConfig", "TcpEndpoint",
-           "TlsSession", "TxSettings", "UeMac", "UeMacConfig", "UplinkView", "Upload", "UserData", "UserStack",
-           "Video", "WebPage", "Wire", "XnLink", "bearer_config", "bearer_for", "bearer_message", "beta_arrivals",
-           "bsr_index", "bsr_value", "burst_ratio", "call_quality", "cell_group", "change_answer", "change_command",
-           "compare_tr37868", "compare_tr37910", "compare_tr37910_control", "compare_tr38840", "compile_asn1",
-           "control_plane_latency", "decode_bsr", "decode_header", "decode_mac_pdu", "decode_nru", "decode_rar",
-           "decode_sl_pdu", "decode_status", "edge_tables", "encode_bsr", "encode_mac_pdu", "encode_nru", "encode_rar",
-           "encode_sl_pdu", "encode_status", "five_qi", "flow_statistics", "free_resources", "gaming_quality",
-           "gtp_packet", "icmp_echo", "idle_study", "ip_address", "ip_packets", "ip_tag", "ip_text", "ipv4_packet",
-           "l2_tables", "l3_tables", "latency_samples", "make_congestion", "make_rlc", "mark_congestion",
-           "measurement_config", "measurements", "nea2", "network_splits", "nia2", "pqi", "prach_for", "prioritize",
-           "processing_symbols", "radio_bearers", "read_bearer_message", "read_bearers", "read_cell_group", "read_gtp",
-           "read_message", "read_packet", "read_service_request", "read_session_message", "read_sidelink",
-           "replace_address", "reselection_counter", "rrc_asn1", "rrc_decode", "rrc_describe", "rrc_encode",
-           "rrc_message", "selection_window", "service_request", "sidelink_config", "signalling_bearer", "sinr_index",
-           "sl_tables", "sleep_study", "tcp_packet", "tdd_masks", "udp_packet", "user_plane_latency", "web_page",
-           "web_quality", "wireshark_options", "write_ip_pcap", "write_pcap", "write_rrc_pcap", "write_xn_pcap",
-           "zone_distance", "zone_id"]
+           "DrxConfig", "DualConnectivity", "DualResult", "EdgeNetwork", "EdgePath", "EdgeSite", "Emulation",
+           "EventClock", "Feedback", "FiveQI", "FlowCount", "Game", "Gateway", "Heard", "Highway", "HighwayChannel",
+           "Host", "Internet", "IpPacket", "JitterBuffer", "KeyChain", "LCID", "Link", "LoadMeter", "LogicalChannel",
+           "Measurement", "Messages", "Meter", "Move", "Nack", "NetworkRrc", "NetworkSpace", "NrCell", "Offload",
+           "Outside", "PacketFilter", "PagingConfig", "PdcpConfig", "PdcpEntity", "PeerConfig", "PeerLink", "PhoneRrc",
+           "Ping", "Port", "PowerModel", "PowerResult", "PrachConfig", "PrachOccasions", "Processor", "ProtocolBench",
+           "Proxy", "QosScheduler", "QueueConfig", "RaConfig", "RachLoad", "RachLoadResult", "RadioBearer", "RadioCell",
+           "RadioTrace", "RandomAccess", "Rar", "RarGrant", "Reno", "ResourcePool", "RlcAM", "RlcConfig", "RlcTM",
+           "RlcUM", "RlfTimers", "RrmPolicyRatio", "Scalable", "ScgNetwork", "ScgPhone", "Sci1", "Sci2", "SdapEntity",
+           "Security", "SensingLog", "Sent", "ServerChange", "Sidelink", "SidelinkRadio", "SidelinkRun", "Signal",
+           "SleepResult", "Slice", "SliceShares", "SlotClock", "Split", "Splitter", "StackDriver", "StackResult",
+           "StackSimulation", "TcpConfig", "TcpEndpoint", "TlsSession", "TunPort", "TxSettings", "UdpPort", "UeMac",
+           "UeMacConfig", "UplinkView", "Upload", "UserData", "UserStack", "Video", "WebPage", "Wire", "XnLink",
+           "bearer_config", "bearer_for", "bearer_message", "beta_arrivals", "bsr_index", "bsr_value", "burst_ratio",
+           "call_quality", "cell_group", "change_answer", "change_command", "compare_tr37868", "compare_tr37910",
+           "compare_tr37910_control", "compare_tr38840", "compile_asn1", "control_plane_latency", "decode_bsr",
+           "decode_header", "decode_mac_pdu", "decode_nru", "decode_rar", "decode_sl_pdu", "decode_status",
+           "edge_tables", "encode_bsr", "encode_mac_pdu", "encode_nru", "encode_rar", "encode_sl_pdu", "encode_status",
+           "five_qi", "flow_statistics", "free_resources", "gaming_quality", "gtp_packet", "icmp_echo", "idle_study",
+           "ip_address", "ip_packets", "ip_tag", "ip_text", "ipv4_packet", "l2_tables", "l3_tables", "latency_samples",
+           "make_congestion", "make_rlc", "mark_congestion", "measurement_config", "measurements", "nea2",
+           "network_splits", "nia2", "pqi", "prach_for", "prioritize", "processing_symbols", "radio_bearers",
+           "read_bearer_message", "read_bearers", "read_cell_group", "read_gtp", "read_message", "read_packet",
+           "read_service_request", "read_session_message", "read_sidelink", "replace_address", "reselection_counter",
+           "rrc_asn1", "rrc_decode", "rrc_describe", "rrc_encode", "rrc_message", "selection_window", "service_request",
+           "sidelink_config", "signalling_bearer", "sinr_index", "sl_tables", "sleep_study", "tcp_packet", "tdd_masks",
+           "udp_packet", "user_plane_latency", "web_page", "web_quality", "wireshark_options", "write_ip_pcap",
+           "write_pcap", "write_rrc_pcap", "write_xn_pcap", "zone_distance", "zone_id"]
