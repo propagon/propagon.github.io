@@ -183,7 +183,7 @@ def split_script(text):
             if nxt < len(body) and body[nxt].strip() and (nxt in stmt_starts or any(s >= nxt for s in stmt_starts if s == nxt)):
                 if any(x.strip() for x in cur):
                     steps.append((cur_title, cur_prose, "\n".join(cur).strip("\n")))
-                cur_title, cur_prose = title_of(" ".join(block))
+                cur_title, cur_prose = title_and_text(block)
                 cur = []
                 i = j
                 continue
@@ -250,6 +250,16 @@ def split_groups(steps, doc, tree, start):
                 t, pr = f"Step {k + 1}", ""
             out.append((t, pr, "\n".join(g).strip("\n")))
     return out
+
+
+def title_and_text(block):
+    """Title and text of a step comment. A numbered first line that ends where the next word still had room is the
+    whole title, and the text begins on the second line."""
+    first, *rest = block
+    if rest and re.match(r"\d+[.)] ", first) and rest[0][:1].isupper() and len(first) + len(rest[0].split()[0]) < 70:
+        title, text = title_of(first)
+        return title, " ".join([text, *rest]).strip()
+    return title_of(" ".join(block))
 
 
 def title_of(text):

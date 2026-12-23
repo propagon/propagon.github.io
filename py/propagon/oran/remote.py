@@ -14,7 +14,8 @@ controller in another program, or on another computer.
 E2AP asks for SCTP (ETSI TS 104 038), which needs a kernel that has it. The
 default is TCP, which works everywhere, with the length of every message in
 front of it (four octets, the highest first); that is Propagon's own way, and
-a controller of somebody else will not understand it.
+a controller of somebody else will not understand it. Over SCTP a message can
+be as large as the send buffer of the system.
 """
 from __future__ import annotations
 
