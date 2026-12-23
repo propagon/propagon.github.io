@@ -20,6 +20,11 @@ from .spec import ENVIRONMENTS, PARTS, documents, requirements
 __all__ = ["report", "fill_template", "format_value", "format_required", "format_where"]
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_WORDS = {"ghz": "GHz", "mhz": "MHz", "khz": "kHz", "hz": "Hz", "db": "dB", "kmh": "km/h", "mbps": "Mbit/s", "dl": "DL",
+          "ul": "UL", "se": "spectral efficiency", "sinr": "SINR", "bler": "block error rate", "mcs": "MCS", "tdd": "TDD",
+          "ssb": "synchronization block", "scs": "subcarrier spacing", "trxp": "TRxP", "fc": "carrier",
+          "p1": "1st percentile", "p5": "5th percentile", "p99": "99th percentile"}
+_INPUTS = {"p": "error rate of the first transmission", "speed_ms": "speed m/s", "trxp": "TRxPs"}
 
 
 def _num(v) -> str:
@@ -62,6 +67,18 @@ def format_required(row: dict) -> str:
     return f"{row['op']} {_num(v)}"
 
 
+def _input(key: str, v) -> str:
+    """One input of a result as text, e.g. ``"median SINR dB 4.838"``."""
+    if isinstance(v, bool):
+        v = "yes" if v else "no"
+    elif isinstance(v, dict):
+        v = ", ".join(f"{_num(x)} at {k}" for k, x in v.items())
+    elif isinstance(v, (list, tuple)):
+        v = ", ".join(_num(x) for x in v)
+    name = _INPUTS.get(key) or " ".join(_WORDS.get(w, w) for w in key.split("_"))
+    return f"{name}: {'-' if v is None else _num(v)}"
+
+
 def _md(rows, head):
     def cell(x):
         return str(x).replace("|", "\\|").replace("\n", " ")
@@ -88,12 +105,17 @@ def _markdown(ev, link_budgets: bool) -> str:
         out += [f"Evaluator: {ev.evaluator}", ""]
     if ev.candidate.description:
         out += [ev.candidate.description, ""]
-    out += [f"Of {s['total']} assessed requirement rows, {s['met']} are met, {s['not_met']} are not met and {s['open']} have no "
-            "result yet. The methods are those of Report ITU-R M.2577-0, the requirements those of M.2576-0.", "",
+    stated = sum(r["op"] is None and r["met"] is True and not r["optional"] for r in rows)
+    met = f"{s['met']} are met" + (f" ({stated} of them by a statement or a reported value)" if stated else "")
+    count = f"{met}, {s['not_met']} are not met and {s['open']} have no result yet" if s["open"] else \
+        f"{met} and {s['not_met']} are not met"
+    out += [f"Of {s['total']} assessed requirement rows, {count}. The methods are those of Report ITU-R M.2577-0, the "
+            "requirements those of M.2576-0.", "",
             "This is an evaluation made with Propagon. It is not a decision of the ITU-R, which takes that decision itself.",
             "", "## Compliance", ""]
     mark = {True: "yes", False: "no", None: "open"}
     out += _md([(r["name"], format_where(r), r["unit"] or "", format_required(r), format_value(r),
+                 "stated" if r["met"] and r["op"] is None else
                  mark[r["met"]] + (" (interval crosses the limit)" if r["certain"] is False else "")) for r in rows],
                ("Requirement", "Where", "Unit", "Required", "Result", "Met"))
     out += ["", "## Acceptance (M.2578-0 clause 4.2)", ""]
@@ -109,10 +131,12 @@ def _markdown(ev, link_budgets: bool) -> str:
         if x is None:
             continue
         iv = x.get("interval")
-        iv = f"{_num(iv[0])} to {_num(iv[1])}" if iv and not any(isinstance(v, str) for v in iv) else ""
+        iv = [_num(v) for v in iv] if iv and not any(isinstance(v, str) for v in iv) else ["", ""]
+        iv = " to ".join(iv) if iv[0] != iv[1] else ""
         src = "external" if x["source"] == "external" else f"run {x['run'] + 1}"
-        inputs = "; ".join(f"{k.replace('_', ' ')}: {_num(v) if v is not None else '-'}" for k, v in x["inputs"].items())
-        detail.append((r["id"], format_value(r), iv, src, x["how"], inputs))
+        where = format_where(r)
+        detail.append((r["name"] + (": " + where if where else ""), format_value(r), iv, src, x["how"],
+                       "; ".join(_input(k, v) for k, v in x["inputs"].items())))
     out += _md(detail, ("Requirement", "Result", "95 % interval", "Source", "Method", "Inputs"))
     missing = [r for r in rows if r["met"] is None and not r["optional"]]
     if missing:
@@ -134,9 +158,11 @@ def _markdown(ev, link_budgets: bool) -> str:
 
 
 _CSS = """body{font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1b1f24;background:#fff}
-table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem;font-size:13px}
-th,td{border:1px solid #d0d7de;padding:.3rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-th{background:#f3f5f7}td.yes{background:#dff3e4}td.no{background:#fbe3e1}td.open{background:#eef0f2}"""
+div{overflow-x:auto;margin:.5rem 0 1.5rem}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid #d0d7de;padding:.3rem .5rem;text-align:left;vertical-align:top}.short{white-space:nowrap}
+th{background:#f3f5f7}.yes{background:#dff3e4}.no{background:#fbe3e1}.open,.stated{background:#eef0f2}
+@media print{body{margin:0;max-width:none;font-size:11px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+div{overflow:visible}table{font-size:9px}tr{break-inside:avoid}h2,h3{break-after:avoid}}"""
 
 
 def _html(md: str, title: str) -> str:
@@ -145,7 +171,7 @@ def _html(md: str, title: str) -> str:
     for line in md.splitlines():
         is_row = line.startswith("|")
         if table and not is_row:
-            out.append("</table>")
+            out.append("</table></div>")
             table = False
         if items and not line.startswith("- "):
             out.append("</ul>")
@@ -156,7 +182,7 @@ def _html(md: str, title: str) -> str:
             cells = [html.escape(c.strip().replace("\\|", "|")) for c in re.split(r"(?<!\\)\|", line)[1:-1]]
             tag = "td" if table else "th"
             if not table:
-                out.append("<table>")
+                out.append("<div><table>")
                 table = True
             out.append("<tr>" + "".join(
                 f'<{tag}{_mark_class(c, tag)}>{c}</{tag}>' for c in cells) + "</tr>")
@@ -170,16 +196,20 @@ def _html(md: str, title: str) -> str:
             out.append(f"<li>{html.escape(line[2:])}</li>")
         elif line.strip():
             out.append(f"<p>{html.escape(line)}</p>")
-    out += ["</table>"] * table + ["</ul>"] * items
-    return (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
+    out += ["</table></div>"] * table + ["</ul>"] * items
+    return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>'
             f"<style>{_CSS}</style></head><body>\n" + "\n".join(out) + "\n</body></html>\n")
 
 
+_MARKS = {"yes": "yes", "met": "yes", "no": "no", "not met": "no", "open": "open", "incomplete": "open", "stated": "stated"}
+
+
 def _mark_class(c, tag):
-    w = c.split(" ")[0]
-    k = {"yes": "yes", "met": "yes", "no": "no", "not": "no", "open": "open", "incomplete": "open"}.get(w)
-    ok = k and tag == "td" and (c in ("yes", "no", "open", "met", "not met", "incomplete") or "interval crosses" in c)
-    return f' class="{k}"' if ok else ""
+    """Colour of a verdict; a short cell also stays on one line."""
+    k = [_MARKS[c.split(" (interval crosses")[0]]] if tag == "td" and c.split(" (interval crosses")[0] in _MARKS else []
+    k += ["short"] if 0 < len(html.unescape(c)) <= 16 else []
+    return f' class="{" ".join(k)}"' if k else ""
 
 
 def report(ev, path=None, format: str | None = None, link_budgets: bool = False) -> str:

@@ -159,7 +159,11 @@ def _cell(v):
     if isinstance(v, str):
         return v
     a = abs(v)
-    return f"{v:.0f}" if v == round(v) and a < 1e7 else f"{v:.3g}" if a >= 1e5 or a < 0.01 else f"{v:.1f}" if a >= 10 else f"{v:.2f}"
+    if v == round(v):
+        return f"{v:,.0f}"
+    if a >= 1000:                                                    # ranges and areas: three digits are enough
+        return f"{float(f'{v:.3g}'):,.0f}"
+    return f"{v:.3g}" if a < 0.01 else f"{v:.1f}" if a >= 10 else f"{v:.2f}"
 
 
 def format_link_budget(rows: list) -> str:
