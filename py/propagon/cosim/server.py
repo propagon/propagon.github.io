@@ -312,6 +312,9 @@ class CoSimulation:
             proc.kill()
         except ProcessLookupError:
             pass
+        except PermissionError:                                       # macOS says so when all of them have just ended
+            if proc.poll() is None:
+                raise
 
     def result(self, **more) -> CoSimulationResult:
         """Ends the simulation of the network and sums up."""
