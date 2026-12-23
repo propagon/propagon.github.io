@@ -6,9 +6,8 @@ let stackReady = null, tableReady = null;
 // the RRC messages of TS 38.331 (160 KB compressed) load with the first demo that needs them
 const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers', 'two_stations', 'phones', 'follow', 'partner_start']);
 async function loadMessages(py) {
-  const file = 'propagon/stack/data/rrc_asn1.json', r = await fetch(new URL('../py/' + file, location.href));
-  if (!r.ok) throw new Error('could not load the message table');
-  py.FS.writeFile('/home/pyodide/' + file, await r.text());
+  const file = 'propagon/stack/data/rrc_asn1.json';
+  py.FS.writeFile('/home/pyodide/' + file, await window.propagonFile(file));
 }
 async function stackCall(fn, kwargs) {
   const py = await window.propagonRuntime();

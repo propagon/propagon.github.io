@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Real programs, live</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v5.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -151,6 +151,7 @@ with Emulation(radio, ...):
 <li><b>The same packets again.</b> 9,223 packets of a run with <code>iperf3</code> are recorded and sent through the simulation at the same times. All of them come out with the same bytes at the same simulated time.</li>
 <li><b>Ping.</b> Half of the 150 round trips take less than 16.2 ms, in the simulation 16.3 ms.</li>
 <li><b>A stream of 20 Mbit/s.</b> No packet is lost. 99 % cross the radio within 4.1 ms, in the simulation within 4.2 ms.</li>
+<li><b>Controllers over SCTP.</b> With Linux 6.8 in a virtual machine, 1,513 messages of 1 to 200,000 bytes arrive unchanged and in order, and a controller steers the shares of three slices as it does over TCP.</li>
 <li><b>Browsers.</b> Chromium loads a page of 3 MB through the proxy, as SOCKS5 and as HTTP proxy. <code>curl</code> gets the same bytes from four sites of the real internet with the simulated phone in between and without it.</li>
 <li><b>Downloads.</b> The TCP of Linux in the emulation against Propagon's own TCP in the simulation, three runs each:</li>
 </ul>
@@ -178,7 +179,7 @@ result = net.finish()</code></pre>
 <ul>
 <li>IPv4 only. The proxy carries TCP only, so a browser uses HTTP/2 instead of HTTP/3.</li>
 <li>Whole networks with <code>StackSimulation</code> have no real-time mode; their channels take longer than real time.</li>
-<li>SCTP is written after the standard but has not been tried yet, because the test computers do not have it. A lost connection to a controller is not made again, and no controller other than Propagon's has been tried.</li>
+<li>A lost connection to a controller is not made again, and no controller other than Propagon's has been tried. Over SCTP a message can be as large as the send buffer of the system, 212,992 bytes on Linux if nobody has changed it.</li>
 </ul>
 <h2 id="try">Try it</h2>
 <ul>
