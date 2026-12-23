@@ -16,12 +16,14 @@ import numpy as np
 import propagon
 from propagon import oran
 from propagon import stack as st
+from propagon.cosim import CoSimulation, LiveCells
 from propagon.realtime import Pacer, WallClock
 from propagon.scenarios import get_scenario
 from propagon.stack import ip
 from propagon.stack.cli import bench_for
 from propagon.stack.tables import l2_tables
-from propagon.system import FTPModel3, Packets, PeriodicTraffic, VoIPTraffic, XRTraffic
+from propagon.system import FTPModel3, Network, Packets, PeriodicTraffic, VoIPTraffic, XRTraffic
+from propagon.system.mobility import NetworkPropagation
 
 
 def _f(x, nd=3):
@@ -1355,3 +1357,29 @@ def pointer_start(down=4.0):
 
 def pointer_step(**kw):
     return _pointer.step(**kw)
+
+
+# ------------------------------------------------ v5.0: a simulator in the page leads, Propagon follows
+_partner = None
+
+
+def partner_start(seconds=180.0, step=10.0, seed=1):
+    """A 5G network for the simulator in the page, which is written in
+    JavaScript, and a map of its signal (dBm, rows from south to north)."""
+    global _partner
+    net = Network.hexagonal(300.0, n_rings=0, scenario="UMi", h_bs=10.0, bandwidth=20e6, power_dbm=41.0)
+    signal = NetworkPropagation(net, seed=seed)
+    cells = LiveCells(net=net, duration=seconds, seed=seed, radio={"propagation": signal})
+    _partner = CoSimulation(network=cells, flows={"camera": 9, "control": 3})
+    x, y = np.meshgrid(np.arange(-20.0, 281.0, step), np.arange(-20.0, 181.0, step))
+    sent = net.cells[0].power_dbm - 10 * math.log10(0.9 * net.cells[0].bandwidth / (1e3 * cells.scs_khz))
+    level = signal.coupling_db(np.c_[x.ravel(), y.ravel()]).max(1) + sent
+    return dict(west=-20.0, south=-20.0, step=step, wide=x.shape[1], high=x.shape[0], dbm=_f(level, 1),
+                version=propagon.__version__)
+
+
+def partner_answer(kind, body):
+    """One message of the other simulator, as if it came over the socket;
+    the answer begins with its kind."""
+    kind, answer = _partner.answer(kind, bytes(body.to_py()))
+    return bytes([kind]) + answer

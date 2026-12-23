@@ -64,7 +64,7 @@ class SceneObject:
             value = get_material(value)
         object.__setattr__(self, key, value)
         if key in _GEOMETRY and self._scene is not None:
-            self._scene._touch()
+            self._scene._touch(static=False)
 
     # ------------------------------------------------------------------ #
     @property

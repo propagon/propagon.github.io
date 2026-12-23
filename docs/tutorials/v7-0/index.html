@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v7.0 · Hardware in the loop, without the hardware</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.6.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v7.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>61</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>63</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -105,6 +105,8 @@
 <a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
 <a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
 <a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
+<a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
+<a href="../../tutorials/v6-0/">v6.0 · A twin that follows a live network</a>
 <a href="../../tutorials/v7-0/" aria-current="page">v7.0 · Hardware in the loop, without the hardware</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
@@ -153,9 +155,12 @@
 <p>With a real radio, <code>SoapyRadio("driver=uhd", ...)</code> takes the place of <code>LoopbackRadio</code>. Writes to the folder <code>hil_files</code>.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 17 s on a 4-core CPU without a GPU, with Propagon 4.4.0; every output on this page is what it printed.</p>
+<p>The code below ran in 16 s on a 4-core CPU without a GPU, with Propagon 7.0.0; every output on this page is what it printed.</p>
 </div>
-
+<h2 id="release">What v7.0 added</h2>
+<p>The new package <code>propagon.hil</code> connects Propagon's channels and receivers with radios, lab equipment and the programs of real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.</p>
+<ul><li><code>ChannelEmulator</code>: a stream of samples through any Propagon channel (3GPP delay lines, scenarios, ray tracing, measurements). C code that is compiled on first use, NumPy without a compiler; how the stream is cut makes no difference. On one processor core, one antenna pair at 30.72 MS/s runs at 2.4 times real time, 2 x 2 antennas at 7.68 MS/s at 3 times.</li><li>Radios with the same few methods: <code>LoopbackRadio</code>, <code>FileRadio</code>, <code>LiveRadio</code> (loses late samples, as hardware does), <code>ZmqRadio</code> (srsRAN, OpenAirInterface) and <code>SoapyRadio</code> (USRP, bladeRF, LimeSDR and others through SoapySDR). <code>EmulatorBox</code> is a channel emulator between two of them.</li><li><code>RfsimBridge</code> and <code>ZmqBridge</code> put a channel between a real gNB and a real UE. OpenAirInterface's gNB and UE ran over both, with several antennas, and srsRAN's gNB with OpenAirInterface's UE.</li><li><code>Listener</code> decodes the data channel of a running stack with Propagon's receivers, and can hand the stack a clean copy of every decoded block. <code>export_c</code> and <code>export_onnx</code> write trained receivers as C code without dependencies and as ONNX files; <code>NativeReceiver</code> runs them.</li><li><code>test_model</code> and <code>reference_channel</code>: the 15 test models of TS 38.141-1 and -2 and the 141 reference channels of TS 38.104. <code>measure</code> gives EVM, frequency and clock error, and power as a signal analyser does.</li><li><code>Chamber</code>: a phone in a ring of 16 probe antennas, within every limit of TS 38.151 at its nine test frequencies.</li><li><code>Sounder</code> measures a channel through any radio, <code>PlaybackSource</code> plays it back; <code>save_iq</code> and <code>load_iq</code> for SigMF, Rohde &amp; Schwarz, Keysight, UHD and GNU Radio files, <code>save_taps</code> for channel emulators.</li><li><code>python -m propagon.hil</code> for the command line, extra <code>propagon[hil]</code>, guide [docs/hil.md](docs/hil.md), example 75.</li><li>Checks: the emulator differs from Propagon Link's channel by -73 dB; <code>tools/compare_oai_receivers.py</code> compares the receivers on the signals of a running OpenAirInterface link.</li><li>Propagon Link: <code>phase_compensation</code>, the phase of every OFDM symbol after TS 38.211 clause 5.4, which real gNBs apply.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
 <h2 id="step-1">Set up</h2>
 <p>Import Propagon and make what the later steps share.</p>
 <pre><code class="language-python">from pathlib import Path
@@ -180,9 +185,9 @@ print(f"{emulator.processed / fs * 1e3:.0f} ms of signal, engine '{emulator.engi
 for (n_tx, n_rx), times in speed_test(fs).items():
     print(f"  {n_tx} x {n_rx} antennas at {fs / 1e6:g} MS/s: {times:.1f} times as fast as real time")</code></pre>
 <pre class="out">100 ms of signal, engine 'fir', the output is 16 samples late
-  1 x 1 antennas at 7.68 MS/s: 7.7 times as fast as real time
-  2 x 2 antennas at 7.68 MS/s: 3.0 times as fast as real time
-  4 x 4 antennas at 7.68 MS/s: 0.9 times as fast as real time</pre>
+  1 x 1 antennas at 7.68 MS/s: 9.2 times as fast as real time
+  2 x 2 antennas at 7.68 MS/s: 3.9 times as fast as real time
+  4 x 4 antennas at 7.68 MS/s: 1.1 times as fast as real time</pre>
 <h2 id="step-3">3. The test signal of a base station on a radio</h2>
 <pre><code class="language-python">tm = test_model("NR-FR1-TM3.1", bandwidth_mhz=5, scs_khz=15)
 tm.save(out / "tm31.wv")                                              # for a signal generator
@@ -254,9 +259,9 @@ pass  spatial correlation: 30 values, worst 0.0306, rms 0.00907
 <p class="api-used"><a href="../../api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a> <a href="../../api/propagon.hil.emulator/#FadingSource"><code>FadingSource</code></a> <a href="../../api/propagon.hil.loop/#speed_test"><code>speed_test</code></a> <a href="../../api/propagon.hil.testmodels/#test_model"><code>test_model</code></a> <a href="../../api/propagon.hil.radio/#LoopbackRadio"><code>LoopbackRadio</code></a> <a href="../../api/propagon.hil.ota/#play_and_measure"><code>play_and_measure</code></a> <a href="../../api/propagon.hil.ota/#Sounder"><code>Sounder</code></a> <a href="../../api/propagon.hil.files/#save_taps"><code>save_taps</code></a> <a href="../../api/propagon.hil.files/#save_iq"><code>save_iq</code></a> <a href="../../api/propagon.hil.listener/#DataChannel"><code>DataChannel</code></a> <a href="../../api/propagon.link.numerology/#Carrier"><code>Carrier</code></a> <a href="../../api/propagon.link.dmrs/#SharedChannel"><code>SharedChannel</code></a> <a href="../../api/propagon.link.dmrs/#DMRSConfig"><code>DMRSConfig</code></a> <a href="../../api/propagon.link.neural/#load_receiver"><code>load_receiver</code></a> <a href="../../api/propagon.hil.deploy/#NativeReceiver"><code>NativeReceiver</code></a> <a href="../../api/propagon.hil.native/#compiler"><code>native.compiler</code></a> <a href="../../api/propagon.hil.native/"><code>native</code></a> <a href="../../api/propagon.hil.deploy/#export_c"><code>export_c</code></a> <a href="../../api/propagon.hil.chamber/#Chamber"><code>Chamber</code></a> <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a></p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v4-6/"><span>Previous</span>v4.6 · Real programs over the simulated network</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v6-0/"><span>Previous</span>v6.0 · A twin that follows a live network</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#step-1">Set up</a><a href="#step-2">2. A channel for a stream of samples</a><a href="#step-3">3. The test signal of a base station on a radio</a><a href="#step-4">4. Measure a channel, and play it back</a><a href="#step-5">5. A trained receiver next to a classical one, on foot and in a very fast train</a><a href="#step-6">6. The trained receiver for a program that is not written in Python</a><a href="#step-7">7. A phone in a ring of 16 probe antennas (TS 38.151)</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v7.0 added</a><a href="#step-1">Set up</a><a href="#step-2">2. A channel for a stream of samples</a><a href="#step-3">3. The test signal of a base station on a radio</a><a href="#step-4">4. Measure a channel, and play it back</a><a href="#step-5">5. A trained receiver next to a classical one, on foot and in a very fast train</a><a href="#step-6">6. The trained receiver for a program that is not written in Python</a><a href="#step-7">7. A phone in a ring of 16 probe antennas (TS 38.151)</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
 </div>
 </main>
 <footer class="site">

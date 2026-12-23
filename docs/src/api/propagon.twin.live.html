@@ -1,0 +1,157 @@
+<p class="crumb-mod"><code>from propagon.twin import live</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/twin/live.py">propagon/twin/live.py</a></p>
+<p>A twin that keeps up with its network (6.0).</p>
+<p><a href="#LiveTwin"><code>LiveTwin</code></a> joins the parts: a site (<a href="{{docs}}api/propagon.twin.document/#SiteModel"><code>SiteModel</code></a>), the paths in it (<a href="{{docs}}api/propagon.twin.livetracer/#LiveTracer"><code>LiveTracer</code></a>), what the network reports (feeds) and one <a href="{{docs}}api/propagon.twin.follow/#Follower"><code>Follower</code></a> per cell that learns where the prediction is off. Each <a href="#LiveTwin.step"><code>step</code></a></p>
+<ol><li>moves the vehicles (from their tracks, and by their speed in between),</li><li>traces the paths of the phones that reported,</li><li>compares prediction and measurement and learns the difference,</li><li>notices when a cell no longer behaves as the twin knows it: silent, louder or weaker, turned or tilted. It says so (<a href="#Event"><code>Event</code></a>) and corrects itself.</li></ol>
+<p>At any time the twin answers for any place: levels with their uncertainty, serving cell, SINR and data rate (<a href="#LiveTwin.predict"><code>predict</code></a>, <a href="#LiveTwin.map"><code>map</code></a>); what a change would do before anybody climbs the mast (<a href="#LiveTwin.what_if"><code>what_if</code></a>); and how the network would serve its users, with the schedulers of Propagon System on the twin's own channels (<a href="#LiveTwin.simulate"><code>simulate</code></a>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Event"><code>Event</code></a></td><td>class · Something the twin noticed. kind: "silent", "back", "power", "azimuth" or "tilt"; since when it began, as far as the measurements tell; old and new the value in the twin; change the difference (dB or degrees; an azimuth …</td></tr>
+<tr><td><a href="#Prediction"><code>Prediction</code></a></td><td>class · What the twin expects at N points. level (C, N): RSRP in dBm by cell (-inf: off), sd (C, N) its standard deviation in dB, los (C, N), serving (N,) index into cells (-1: none), sinr_db (N,), rate_bps (N,) what one user …</td></tr>
+<tr><td><a href="#WhatIf"><code>WhatIf</code></a></td><td>class · The same points before and after a change. gain_db is the change of the SINR per point; table lists the figures of both.</td></tr>
+<tr><td><a href="#LiveTwin"><code>LiveTwin</code></a></td><td>class · A live digital twin of site.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Event" class="api-h"><span class="k">class</span>Event</h2>
+<div class="api-sig"><b>Event</b>(
+    time: float,
+    kind: str,
+    cell: str,
+    text: str,
+    since: float | None = None,
+    old: float | None = None,
+    new: float | None = None,
+    evidence: float = 0.0,
+    corrected: bool = True,
+    change: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/live.py#L41">source</a></p>
+<p>Something the twin noticed. <code>kind</code>: <code>"silent"</code>, <code>"back"</code>, <code>"power"</code>, <code>"azimuth"</code> or <code>"tilt"</code>; <code>since</code> when it began, as far as the measurements tell; <code>old</code> and <code>new</code> the value in the twin; <code>change</code> the difference (dB or degrees; an azimuth goes from 170 to -170 by +20); <code>corrected</code> whether the twin took the change over. While more measurements of a change come in, the twin makes its event more precise.</p>
+</div>
+<div class="api-obj">
+<h2 id="Prediction" class="api-h"><span class="k">class</span>Prediction</h2>
+<div class="api-sig"><b>Prediction</b>(
+    cells: list,
+    points: np.ndarray,
+    level: np.ndarray,
+    sd: np.ndarray,
+    los: np.ndarray,
+    serving: np.ndarray,
+    sinr_db: np.ndarray,
+    rate_bps: np.ndarray,
+    indoor: np.ndarray,
+    shape: tuple | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/live.py#L61">source</a></p>
+<p>What the twin expects at <code>N</code> points. <code>level (C, N)</code>: RSRP in dBm by cell (<code>-inf</code>: off), <code>sd (C, N)</code> its standard deviation in dB, <code>los (C, N)</code>, <code>serving (N,)</code> index into <code>cells</code> (-1: none), <code>sinr_db (N,)</code>, <code>rate_bps (N,)</code> what one user alone would get, <code>indoor (N,)</code> points inside a building (their values are <code>nan</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Prediction.best_level"><span class="k">property</span>best_level</h3>
+
+<h3 class="api-m" id="Prediction.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(values) -&gt; np.ndarray</div>
+<p>Values per point as <code>(ny, nx)</code>, for a prediction made by <a href="#LiveTwin.map"><code>LiveTwin.map</code></a>.</p>
+<h3 class="api-m" id="Prediction.summary">summary</h3>
+<div class="api-sig"><b>summary</b>(level_dbm: float = -100.0) -&gt; dict</div>
+<p>Share of the outdoor points with a level above <code>level_dbm</code>, median and weakest-5 % SINR and rate, and the share of points per cell.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="WhatIf" class="api-h"><span class="k">class</span>WhatIf</h2>
+<div class="api-sig"><b>WhatIf</b>(before: Prediction, after: Prediction, ops: list = list())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/live.py#L101">source</a></p>
+<p>The same points before and after a change. <code>gain_db</code> is the change of the SINR per point; <a href="{{docs}}api/propagon.ai.hub/#table"><code>table</code></a> lists the figures of both.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WhatIf.gain_db"><span class="k">property</span>gain_db</h3>
+
+<h3 class="api-m" id="WhatIf.table">table</h3>
+<div class="api-sig"><b>table</b>(level_dbm: float = -100.0) -&gt; dict</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LiveTwin" class="api-h"><span class="k">class</span>LiveTwin</h2>
+<div class="api-sig"><b>LiveTwin</b>(
+    site,
+    feeds=(),
+    follow: FollowConfig | None = None,
+    correct: bool = True,
+    phone_height: float = 1.5,
+    phone_sd_db: float = 2.0,
+    load=1.0,
+    noise_figure_db: float = 7.0,
+    track_time: float = 10.0,
+    phone_time: float = 60.0,
+    diffuse_db: float = 10.0,
+    max_depth: int = 2,
+    **tracer
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/live.py#L130">source</a></p>
+<p>A live digital twin of <code>site</code>.</p>
+<p class="api-sec">Parameters</p>
+<dl class="api-params">
+<dt>site</dt><dd><p>the <a href="{{docs}}api/propagon.twin.document/#SiteModel"><code>SiteModel</code></a> (or a file it can load). The twin changes it: vehicles move, and cells are corrected.</p></dd>
+<dt>feeds</dt><dd><p>objects with <code>poll(now)</code> that return <a href="{{docs}}api/propagon.twin.feed/#Report"><code>Report</code></a> and <a href="{{docs}}api/propagon.twin.feed/#Track"><code>Track</code></a> items (<a href="{{docs}}api/propagon.twin.feed/#Replay"><code>Replay</code></a>, <a href="{{docs}}api/propagon.twin.feed/#Inbox"><code>Inbox</code></a>, or your own).</p></dd>
+<dt>follow</dt><dd><p>what the followers expect (<a href="{{docs}}api/propagon.twin.follow/#FollowConfig"><code>FollowConfig</code></a>).</p></dd>
+<dt>correct</dt><dd><p>take over the changes of cells that the twin notices.</p></dd>
+<dt>phone_height</dt><dd><p>metres above the ground for reports without a height.</p></dd>
+<dt>phone_sd_db</dt><dd><p>how much phones differ in what they read.</p></dd>
+<dt>load</dt><dd><p>how busy the interfering cells are, 0 to 1 (a number, or a dict by cell; the network's own figures from E2 go in here).</p></dd>
+<dt>track_time</dt><dd><p>vehicles that nobody has reported for so long (s) are taken out.</p></dd>
+<dt>phone_time</dt><dd><p>phones that have been quiet for so long (s) are no longer shown.</p></dd>
+<dt>diffuse_db</dt><dd><p>the ray tracer finds no path to every corner. Below its paths lies a weak background, this many dB under the TR 38.901 street-canyon path loss without line of sight (<a href="{{docs}}api/propagon.twin.diffuse/#Diffuse"><code>Diffuse</code></a>).</p></dd>
+<dt>The other arguments go to</dt><dd><p>class:<code>~propagon.twin.LiveTracer</code>.</p></dd>
+<dd><pre><code class="language-python">&gt;&gt;&gt; twin = LiveTwin("site.json", feeds=[Replay("monday.jsonl")])</code></pre></dd>
+<dd><pre><code class="language-python">&gt;&gt;&gt; twin.run(speed=10)                          # ten times as fast as it was</code></pre></dd>
+<dd><pre><code class="language-python">&gt;&gt;&gt; twin.map(spacing=10).summary()</code></pre></dd>
+</dl>
+<div class="api-meth">
+<h3 class="api-m" id="LiveTwin.n_prb"><span class="k">property</span>n_prb</h3>
+<p>Resource blocks of the carrier at 30 kHz spacing, a tenth of it kept as guard.</p>
+<h3 class="api-m" id="LiveTwin.diffuse"><span class="k">property</span>diffuse</h3>
+<p>The weak level where the ray tracer finds nothing.</p>
+<h3 class="api-m" id="LiveTwin.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(
+    points,
+    live: bool = True,
+    group: str = 'points',
+    _site=None,
+    _tracer=None
+) -&gt; Prediction</div>
+<p>What to expect at <code>points</code> (N, 2) in the street or (N, 3). <code>live=False</code>: the model alone, without what was learned.</p>
+<h3 class="api-m" id="LiveTwin.rate">rate</h3>
+<div class="api-sig"><b>rate</b>(sinr_db) -&gt; np.ndarray</div>
+<p>Throughput (bit/s) of one user with the whole carrier, one layer and the MCS that suits the SINR, from Propagon Link's block-error curves.</p>
+<h3 class="api-m" id="LiveTwin.area">area</h3>
+<div class="api-sig"><b>area</b>(margin: float = 150.0)</div>
+<p>((x0, x1), (y0, y1)): <code>margin</code> metres around the cells, but not beyond the buildings (unless less than <code>margin</code> would be left).</p>
+<h3 class="api-m" id="LiveTwin.map">map</h3>
+<div class="api-sig"><b>map</b>(area=None, spacing: float = 10.0, live: bool = True) -&gt; Prediction</div>
+<p>The prediction on a street-level grid (default: around the cells). The first map traces every point; later ones only what moved.</p>
+<h3 class="api-m" id="LiveTwin.look">look</h3>
+<div class="api-sig"><b>look</b>(point, cell: str | None = None, live: bool = True, most: int = 24) -&gt; dict</div>
+<p>What a phone at <code>point</code> (x, y) or (x, y, z) would receive, and by which ways: <code>prediction</code> (<a href="#Prediction"><code>Prediction</code></a> of that one point), <code>model</code> (the levels without what was learned), <code>cell</code> (the one asked for, or the strongest) and its <code>paths</code>, the strongest <code>most</code> of them: <code>kind</code>, <code>level</code> (dBm, as <code>Prediction.level</code>), <code>delay</code> (s), <code>doppler</code> (Hz) and <code>points</code>, from the antenna to the phone.</p>
+<h3 class="api-m" id="LiveTwin.step">step</h3>
+<div class="api-sig"><b>step</b>(now: float | None = None) -&gt; list[Event]</div>
+<p>Take in what the feeds have until <code>now</code> (seconds; default: the computer's clock) and bring the twin up to date. Returns what it noticed.</p>
+<h3 class="api-m" id="LiveTwin.run">run</h3>
+<div class="api-sig"><b>run</b>(
+    until: float | None = None,
+    interval: float = 1.0,
+    speed: float | None = None,
+    on_step=None
+)</div>
+<p>Step every <code>interval</code> seconds of the twin's time. With <code>speed</code> it keeps to that many times real time; without, it goes as fast as it can. Ends at <code>until</code>, or when all recordings are over.</p>
+<h3 class="api-m" id="LiveTwin.accuracy">accuracy</h3>
+<div class="api-sig"><b>accuracy</b>(last: int | None = None) -&gt; dict</div>
+<p>How well the twin foresaw the measurements, before it learned from them: RMS error (dB), median, and the share within one and two of the standard deviations it gave (68 % and 95 % if they are right).</p>
+<h3 class="api-m" id="LiveTwin.what_if">what_if</h3>
+<div class="api-sig"><b>what_if</b>(*ops, area=None, spacing: float = 10.0, points=None) -&gt; WhatIf</div>
+<p>What would <code>ops</code> (operations of <a href="{{docs}}api/propagon.twin.document/#SiteModel.apply"><code>SiteModel.apply</code></a>) change? Compares the same map, or <code>points</code>, before and after. The twin stays as it is. What was learned about a cell stays true for it; a new cell is predicted by the model alone.</p>
+<h3 class="api-m" id="LiveTwin.simulate">simulate</h3>
+<div class="api-sig"><b>simulate</b>(users, n_slots: int = 200, traffic=None, velocity=None, seed: int = 0, **kw)</div>
+<p>Serve <code>users</code> (N, 2) or (N, 3) with the schedulers, link adaptation and HARQ of Propagon System, on the twin's channels as they are now, corrected by what it learned. Returns a <a href="{{docs}}api/propagon.system.simulation/#SimulationResult"><code>SimulationResult</code></a>; <code>kw</code> goes to <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a>.</p>
+<h3 class="api-m" id="LiveTwin.state">state</h3>
+<div class="api-sig"><b>state</b>() -&gt; dict</div>
+<p>The moment as plain values, for a display.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (519d642) by <code>tools/build_api.py</code>.</p>

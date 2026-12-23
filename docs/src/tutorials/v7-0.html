@@ -2,9 +2,12 @@
 <p>With a real radio, <code>SoapyRadio("driver=uhd", ...)</code> takes the place of <code>LoopbackRadio</code>. Writes to the folder <code>hil_files</code>.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 17 s on a 4-core CPU without a GPU, with Propagon 4.4.0; every output on this page is what it printed.</p>
+<p>The code below ran in 16 s on a 4-core CPU without a GPU, with Propagon 7.0.0; every output on this page is what it printed.</p>
 </div>
-
+<h2 id="release">What v7.0 added</h2>
+<p>The new package <code>propagon.hil</code> connects Propagon's channels and receivers with radios, lab equipment and the programs of real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.</p>
+<ul><li><code>ChannelEmulator</code>: a stream of samples through any Propagon channel (3GPP delay lines, scenarios, ray tracing, measurements). C code that is compiled on first use, NumPy without a compiler; how the stream is cut makes no difference. On one processor core, one antenna pair at 30.72 MS/s runs at 2.4 times real time, 2 x 2 antennas at 7.68 MS/s at 3 times.</li><li>Radios with the same few methods: <code>LoopbackRadio</code>, <code>FileRadio</code>, <code>LiveRadio</code> (loses late samples, as hardware does), <code>ZmqRadio</code> (srsRAN, OpenAirInterface) and <code>SoapyRadio</code> (USRP, bladeRF, LimeSDR and others through SoapySDR). <code>EmulatorBox</code> is a channel emulator between two of them.</li><li><code>RfsimBridge</code> and <code>ZmqBridge</code> put a channel between a real gNB and a real UE. OpenAirInterface's gNB and UE ran over both, with several antennas, and srsRAN's gNB with OpenAirInterface's UE.</li><li><code>Listener</code> decodes the data channel of a running stack with Propagon's receivers, and can hand the stack a clean copy of every decoded block. <code>export_c</code> and <code>export_onnx</code> write trained receivers as C code without dependencies and as ONNX files; <code>NativeReceiver</code> runs them.</li><li><code>test_model</code> and <code>reference_channel</code>: the 15 test models of TS 38.141-1 and -2 and the 141 reference channels of TS 38.104. <code>measure</code> gives EVM, frequency and clock error, and power as a signal analyser does.</li><li><code>Chamber</code>: a phone in a ring of 16 probe antennas, within every limit of TS 38.151 at its nine test frequencies.</li><li><code>Sounder</code> measures a channel through any radio, <code>PlaybackSource</code> plays it back; <code>save_iq</code> and <code>load_iq</code> for SigMF, Rohde &amp; Schwarz, Keysight, UHD and GNU Radio files, <code>save_taps</code> for channel emulators.</li><li><code>python -m propagon.hil</code> for the command line, extra <code>propagon[hil]</code>, guide [docs/hil.md](docs/hil.md), example 75.</li><li>Checks: the emulator differs from Propagon Link's channel by -73 dB; <code>tools/compare_oai_receivers.py</code> compares the receivers on the signals of a running OpenAirInterface link.</li><li>Propagon Link: <code>phase_compensation</code>, the phase of every OFDM symbol after TS 38.211 clause 5.4, which real gNBs apply.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
 <h2 id="step-1">Set up</h2>
 <p>Import Propagon and make what the later steps share.</p>
 <pre><code class="language-python">from pathlib import Path
@@ -29,9 +32,9 @@ print(f"{emulator.processed / fs * 1e3:.0f} ms of signal, engine '{emulator.engi
 for (n_tx, n_rx), times in speed_test(fs).items():
     print(f"  {n_tx} x {n_rx} antennas at {fs / 1e6:g} MS/s: {times:.1f} times as fast as real time")</code></pre>
 <pre class="out">100 ms of signal, engine 'fir', the output is 16 samples late
-  1 x 1 antennas at 7.68 MS/s: 7.7 times as fast as real time
-  2 x 2 antennas at 7.68 MS/s: 3.0 times as fast as real time
-  4 x 4 antennas at 7.68 MS/s: 0.9 times as fast as real time</pre>
+  1 x 1 antennas at 7.68 MS/s: 9.2 times as fast as real time
+  2 x 2 antennas at 7.68 MS/s: 3.9 times as fast as real time
+  4 x 4 antennas at 7.68 MS/s: 1.1 times as fast as real time</pre>
 <h2 id="step-3">3. The test signal of a base station on a radio</h2>
 <pre><code class="language-python">tm = test_model("NR-FR1-TM3.1", bandwidth_mhz=5, scs_khz=15)
 tm.save(out / "tm31.wv")                                              # for a signal generator
