@@ -1,9 +1,8 @@
 // The Python side of the live twin page: propagon.twin.Studio in a worker of its own,
 // so that the 3D view stays smooth while Python works.
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.5/full/';
-const ROOT = new URL('../', self.location.href);
-const say = (text, done) => postMessage({ status: text, done: !!done });
-const get = async (f, as = 'text') => { const r = await fetch(new URL(f, ROOT)); if (!r.ok) throw new Error(`could not load ${f}`); return r[as](); };
+const say = (text, done, failed) => postMessage({ status: text, done: !!done, failed: !!failed });
+importScripts('files.js');
 let studio = null, running = '';
 
 const ready = (async () => {
@@ -13,8 +12,8 @@ const ready = (async () => {
   say('Loading NumPy and Propagon…');
   const numpy = py.loadPackage('numpy', { messageCallback: () => {} });
   // the package without the parts that the twin does not use
-  const files = JSON.parse(await get('py/manifest.json')).files.filter(f => /^propagon\//.test(f) && !/^propagon\/(stack|oran|benchmarks|multimodal)\//.test(f));
-  const [texts, site, paths] = await Promise.all([Promise.all(files.map(f => get('py/' + f))), get('data/live-twin/site.json'), get('data/live-twin/paths.npz', 'arrayBuffer'), numpy]);
+  const files = JSON.parse(await siteFile('py/manifest.json')).files.filter(f => /^propagon\//.test(f) && !/^propagon\/(stack|oran|benchmarks|multimodal)\//.test(f));
+  const [texts, site, paths] = await Promise.all([siteFiles(files.map(f => 'py/' + f)), siteFile('data/live-twin/site.json'), siteFile('data/live-twin/paths.npz', 'arrayBuffer'), numpy]);
   files.forEach((f, i) => { const at = '/home/pyodide/' + f; py.FS.mkdirTree(at.slice(0, at.lastIndexOf('/'))); py.FS.writeFile(at, texts[i]); });
   py.FS.writeFile('/home/pyodide/site.json', site);
   py.FS.writeFile('/home/pyodide/paths.npz', new Uint8Array(paths));
@@ -32,7 +31,7 @@ studio`);
   running = `Propagon ${py.runPython('propagon.__version__')} running in your browser (Pyodide + NumPy).`;
   say(running, true);
 })();
-ready.catch(e => say('Python could not start: ' + e.message.trim().split('\n').pop()));
+ready.catch(e => say('Python could not start: ' + e.message.trim().split('\n').pop(), false, true));
 
 // the first map while nobody asks for anything: what it takes is kept
 async function prepare(points) {
@@ -45,7 +44,7 @@ async function prepare(points) {
 
 onmessage = async e => {
   const { id, name, args, points } = e.data;
-  if (points) return prepare(points).catch(x => say(String(x)));
+  if (points) return prepare(points).catch(x => { if (studio) say(String(x.message || x)); });     // a start that failed has said so
   let answer;
   try {
     await ready;

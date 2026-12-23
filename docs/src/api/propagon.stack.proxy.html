@@ -1,0 +1,33 @@
+<p class="crumb-mod"><code>from propagon.stack import proxy</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/proxy.py">propagon/stack/proxy.py</a></p>
+<p>A proxy that sends what a browser does through the simulated network.</p>
+<p><a href="#Proxy"><code>Proxy</code></a> needs no administrator rights and works on every operating system: set a browser, a phone or any other program to use it (SOCKS5 or HTTP), and all its connections cross an <a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a> before they reach the real Internet:</p>
+<pre><code class="language-python">proxy = Proxy(1080)
+with Emulation(ProtocolBench(duration=600), proxy.phones, proxy.server):
+    input("SOCKS5 or HTTP proxy at 127.0.0.1, port 1080. Enter ends it. ")</code></pre>
+<p>A program behind a proxy sends bytes, not packets. The packets in the simulated network are made by Propagon's TCP (<a href="{{docs}}api/propagon.stack.tcp/#TcpEndpoint"><code>propagon.stack.TcpEndpoint</code></a>), one connection for each of the program's: names are looked up over the network, the handshake waits for the real server, and a sender is slowed down when the other end cannot follow.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Proxy"><code>Proxy</code></a></td><td>class · A SOCKS5 and HTTP proxy whose connections cross an emulation.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Proxy" class="api-h"><span class="k">class</span>Proxy</h2>
+<div class="api-sig"><b>Proxy</b>(
+    port: int = 1080,
+    n_phones: int = 1,
+    listen: str = '127.0.0.1',
+    tcp: TcpConfig | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/proxy.py#L438">source</a></p>
+<p>A SOCKS5 and HTTP proxy whose connections cross an emulation.</p>
+<p><code>port</code>: on which it listens for the programs of phone 0; phone <code>u</code> has the port <code>port + u</code> (0: any free ones, see <code>addresses</code>); <code>n_phones</code>: their number; <code>listen</code>: the address of this computer on which it listens. The default is only reached by programs on this computer. With <code>"0.0.0.0"</code> a real phone in the same Wi-Fi can use it, and so can everybody else there, since there is no password. <code>tcp</code>: <a href="{{docs}}api/propagon.stack.tcp/#TcpConfig"><code>propagon.stack.TcpConfig</code></a> of the simulated connections.</p>
+<p><code>phones</code> and <code>server</code> are the ports for <a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a>. <code>resolve(name)</code> gives the address of a name as text and <code>reach((address, port))</code> a connected socket; replace them to let the phones see something else than the Internet. Only TCP and IPv4.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Proxy.resolve"><span class="k">static</span>resolve</h3>
+<div class="api-sig"><b>resolve</b>(name: str) -&gt; str</div>
+<p>The IPv4 address of a name.</p>
+<h3 class="api-m" id="Proxy.reach"><span class="k">static</span>reach</h3>
+<div class="api-sig"><b>reach</b>(target: tuple) -&gt; socket.socket</div>
+<p>Connect to a real server.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (c02a5b1) by <code>tools/build_api.py</code>.</p>

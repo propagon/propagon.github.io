@@ -31,9 +31,9 @@ from dataclasses import dataclass, field, replace
 
 from ..stack.rrc import NrCell
 from .a1 import Policy
-from .common import plmn_octets
+from .common import Unreadable, plmn_octets
 from .control import (CellInfo, ControlModel, Preference, control_asn1, control_order, read_function, read_phones,
-                      read_question, read_states)
+                      read_outcome, read_question, read_states)
 from .e2node import nodes_of, wait_name
 from .kpm import KpmAction, KpmModel, KpmReport, kpm_trigger, read_reports
 from .messages import E2apMessage, e2ap_decode, e2ap_encode
@@ -430,7 +430,7 @@ class Ric:
                         self._send(node, "RICsubscriptionDeleteRequest", self._head(s))
         elif m.name == "RICcontrolAcknowledge":
             out = m.get("RICcontrolOutcome")
-            v = control_asn1().decode("Control-Outcome", out) if out else {}
+            v = read_outcome(out) if out else {}
             self._answered(request, "done", moved=v.get("moved"))
         elif m.name in ("RICcontrolFailure", "RICqueryFailure", "ErrorIndication"):
             self._answered(request, "failed", _why(m))
@@ -522,6 +522,8 @@ class Ric:
 
         def read(m: E2apMessage):
             phone, cell, near = read_question(m["RICindicationMessage"])
+            if "RICcallProcessID" not in m.elements:
+                raise Unreadable("a question without a call process")
             near = [(self._pci(i), x) for i, x in near if self._pci(i) is not None]
             for x in sorted((x for x, _ in s.listeners), key=lambda x: -x.priority):
                 to = x.on_handover(phone, self._pci(cell), list(near))
@@ -627,11 +629,19 @@ class Ric:
             if outcome is None:
                 return done(None)
             rows = {}
-            for i, v in read_states(outcome).items():
-                rows[self._pci(i)] = {**v, "offsets": {self._pci(k): x for k, x in v["offsets"].items()}}
-                self.cells[self._pci(i)].on = v["on"]
+            try:
+                states = read_states(outcome)
+            except Unreadable:
+                done(None)
+                raise
+            for i, v in states.items():
+                if self._pci(i) is not None:
+                    rows[self._pci(i)] = {**v, "offsets": {self._pci(k): x for k, x in v["offsets"].items()}}
+                    self.cells[self._pci(i)].on = v["on"]
             done(rows)
 
+        if ControlModel.oid not in self.nodes[node].functions:
+            return done(None)
         self._waiting[request] = (read, node)
         self._send(node, "RICqueryRequest", {
             **self._head((request, self.nodes[node].functions[ControlModel.oid])),

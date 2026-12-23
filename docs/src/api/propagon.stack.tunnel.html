@@ -1,0 +1,66 @@
+<p class="crumb-mod"><code>from propagon.stack import tunnel</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/tunnel.py">propagon/stack/tunnel.py</a></p>
+<p>Ways for the packets of real programs into an <a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a>.</p>
+<ul><li><a href="#NetworkSpace"><code>NetworkSpace</code></a>: a computer of its own inside Linux, with one address and one network device that leads into the simulation. Any program can be started in it, without a change and without administrator rights where the system allows user namespaces;</li><li><a href="#TunPort"><code>TunPort</code></a>: a network device of this computer (Linux, administrator rights);</li><li><a href="#UdpPort"><code>UdpPort</code></a>: IP packets in UDP datagrams, from any program on any computer.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TunPort"><code>TunPort</code></a></td><td>class · A TUN device of this computer (Linux, administrator rights), for example as the server's end, so that the phones reach the services of this computer and, if it forwards packets, the Internet.</td></tr>
+<tr><td><a href="#UdpPort"><code>UdpPort</code></a></td><td>class · IP packets as the content of UDP datagrams, one in each.</td></tr>
+<tr><td><a href="#NetworkSpace"><code>NetworkSpace</code></a></td><td>class · A computer inside this one: a Linux network namespace whose only way out is port, a TUN device that leads into the emulation.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TunPort" class="api-h"><span class="k">class</span>TunPort</h2>
+<div class="api-sig"><b>TunPort</b>(
+    address: str = '10.45.0.1',
+    name: str = 'propagon0',
+    prefix: int = 16,
+    mtu: int = LINK_MTU,
+    queue: int = 1000
+)</div>
+<p class="api-bases">Bases: <code>_FdPort</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/tunnel.py#L61">source</a></p>
+<p>A TUN device of this computer (Linux, administrator rights), for example as the server's end, so that the phones reach the services of this computer and, if it forwards packets, the Internet.</p>
+<p><code>address</code>: of this computer in the simulated network; <code>name</code>: of the device; <code>prefix</code>: length of the network prefix; <code>mtu</code>: largest packet (bytes), by default what TS 23.501 recommends; <code>queue</code>: packets that wait in the device.</p>
+</div>
+<div class="api-obj">
+<h2 id="UdpPort" class="api-h"><span class="k">class</span>UdpPort</h2>
+<div class="api-sig"><b>UdpPort</b>(listen: tuple = ('127.0.0.1', 0), peer: tuple | None = None)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.emulate/#Port"><code>Port</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/tunnel.py#L76">source</a></p>
+<p>IP packets as the content of UDP datagrams, one in each.</p>
+<p><code>listen</code>: address and port of this end (port 0: any free one); <code>peer</code>: the other end, or None: whoever sent the last datagram. There is neither a password nor encryption, so keep the default address, which only programs on this computer reach, unless you trust the network.</p>
+<div class="api-meth">
+<h3 class="api-m" id="UdpPort.readable">readable</h3>
+<div class="api-sig"><b>readable</b>(source)</div>
+<p>One of the <code>sockets</code> has something to read.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.emulate/#Port.readable"><code>Port.readable</code></a>.</p>
+<h3 class="api-m" id="UdpPort.deliver">deliver</h3>
+<div class="api-sig"><b>deliver</b>(packet)</div>
+<p>A packet comes out of the simulated network.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.emulate/#Port.deliver"><code>Port.deliver</code></a>.</p>
+<h3 class="api-m" id="UdpPort.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>The emulation is over.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.emulate/#Port.close"><code>Port.close</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="NetworkSpace" class="api-h"><span class="k">class</span>NetworkSpace</h2>
+<div class="api-sig"><b>NetworkSpace</b>(address: str, prefix: int = 16, mtu: int = LINK_MTU, queue: int = 1000)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/tunnel.py#L119">source</a></p>
+<p>A computer inside this one: a Linux network namespace whose only way out is <code>port</code>, a TUN device that leads into the emulation.</p>
+<p><code>address</code>: 10.45.0.(2 + u) for phone u, any other for a server; <code>mtu</code>, <code>queue</code>: as for <a href="#TunPort"><code>TunPort</code></a>. Programs in it see their own files, but no other network than the simulated one, not even a name server; servers that they start can only be reached through the simulation. Without administrator rights they believe to have them.</p>
+<p>Use it in a <code>with</code> statement or call <code>close</code>: that ends all programs that were started with <code>popen</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NetworkSpace.command">command</h3>
+<div class="api-sig"><b>command</b>(args) -&gt; list</div>
+<p>The command line that runs <code>args</code> in here.</p>
+<h3 class="api-m" id="NetworkSpace.popen">popen</h3>
+<div class="api-sig"><b>popen</b>(args, **options) -&gt; subprocess.Popen</div>
+<p>Start a program; <code>options</code> of <code>subprocess.Popen</code>.</p>
+<h3 class="api-m" id="NetworkSpace.run">run</h3>
+<div class="api-sig"><b>run</b>(args, **options) -&gt; subprocess.CompletedProcess</div>
+<p>Run a program and wait for it; <code>options</code> of <code>subprocess.run</code>.</p>
+<h3 class="api-m" id="NetworkSpace.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>End the programs that are still running, and the namespace.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (c02a5b1) by <code>tools/build_api.py</code>.</p>

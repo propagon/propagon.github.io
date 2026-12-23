@@ -3,20 +3,22 @@
 (async () => {
   const el = document.getElementById('studio'), line = document.querySelector('[data-runtime-status]');
   const options = { embedded: true, expand: true, credited: true, points: 1800, livePoints: 1800, rough: false, pace: 500, practice: { phones: 12, vehicles: 5 } };
-  const first = await (await fetch('../data/live-twin/start.json')).json();
+  const first = await siteFile('data/live-twin/start.json', 'json');
   const waiting = new Map();
   let worker = null, asked = 0, studio = null, changed = false;
 
   function python() {
     if (worker) return worker;
-    worker = new Worker('worker.js');
+    const mine = worker = new Worker('worker.js');
+    const over = () => { if (worker === mine) worker = null; };       // the next thing that somebody does starts it again
     worker.onmessage = ({ data }) => {
+      if (data.failed) over();
       if (data.status) { line.textContent = data.status; if (studio && !data.done) studio.say(data.status); return; }
       const { ok, bad } = waiting.get(data.id), r = JSON.parse(data.answer);
       waiting.delete(data.id);
       if ('error' in r) bad(new Error(r.error)); else ok(r.ok);
     };
-    worker.onerror = () => { line.textContent = 'Python could not start in this browser.'; };
+    worker.onerror = () => { over(); line.textContent = 'Python could not start in this browser.'; };
     worker.postMessage({ points: options.points });
     return worker;
   }
