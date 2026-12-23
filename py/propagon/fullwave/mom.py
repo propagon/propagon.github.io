@@ -169,13 +169,20 @@ def orient(v, f):
 class _Surface:
     """RWG functions on one mesh: ``tp``/``tm`` triangles and ``lp``/``lm`` local edges."""
 
-    def __init__(self, v, f, ground, closed_required=False):
+    def __init__(self, v, f, ground, closed_required=False, parts=None):
         self.closed = False
         g = orient(v, f)
         if g is not None:
             f, self.closed = g, True
         elif closed_required:
             raise ValueError("a dielectric body needs a closed mesh")
+        self.solid = np.full(len(f), self.closed)        # triangles of closed bodies, their normals point outwards
+        if g is None and parts is not None:
+            f = f.copy()
+            for a, b in zip(parts[:-1], parts[1:]):
+                g = orient(v, f[a:b])
+                if g is not None:
+                    f[a:b], self.solid[a:b] = g, True
         self.v, self.f = v, f
         self.T = v[f]
         c = np.cross(self.T[:, 1] - self.T[:, 0], self.T[:, 2] - self.T[:, 0])
@@ -278,10 +285,11 @@ def _local_blocks(a, w, TA, nA, lenA, areaA, TB, lenB, areaB, g0, g1, gg, k, kin
     return L, K
 
 
-def _operators(A: _Surface, B: _Surface, k, kind=("L",), mirror=False, near=1.5, block=3_000_000):
+def _operators(A: _Surface, B: _Surface, k, kind=("L",), mirror=False, near=1.5, block=3_000_000, scale=(None, None)):
     """``L`` and ``K`` between the RWG functions of two surfaces:
     ``L f = j k int G f + (1 / j k) ...`` (so that ``E = -eta L J``) and
-    ``K f = int grad G x f`` (principal value)."""
+    ``K f = int grad G x f`` (principal value). ``scale (F, 3)``: weights of
+    both for every edge of every test triangle."""
     TB = B.T * _MIRROR if mirror else B.T
     P, Q = len(A.T), len(TB)
     grad = "K" in kind or "nK" in kind
@@ -337,9 +345,11 @@ def _operators(A: _Surface, B: _Surface, k, kind=("L",), mirror=False, near=1.5,
                 np.add.at(rows[q].reshape(-1), rr * B.N + col[pos][:, None], val)
         if not fast:
             rows = [None if loc is None else B.gather(loc.reshape(3 * p, 3 * Q)) for loc in blocks]
-        for Z, row in zip(out, rows):
+        for Z, row, sc in zip(out, rows, scale):
             if Z is None:
                 continue
+            if sc is not None:
+                row *= sc[sl].reshape(-1, 1)
             m = np.nonzero((A.tp >= s) & (A.tp < sl.stop))[0]
             Z[m] += row[3 * (A.tp[m] - s) + A.lp[m]]
             m = np.nonzero((A.tm >= s) & (A.tm < sl.stop))[0]
@@ -348,10 +358,10 @@ def _operators(A: _Surface, B: _Surface, k, kind=("L",), mirror=False, near=1.5,
 
 
 def _add_gram(Z, A: _Surface, scale):
-    """Add ``scale int f_m . f_n`` on one surface to ``Z`` in place."""
+    """Add ``scale int f_m . f_n`` on one surface to ``Z`` in place (``scale``: a number or ``(F, 3)``, one for every test edge)."""
     a, w = triangle_points(A.T, 3)
     b = (a[:, :, None] - A.T[:, None]) * (A.len / (2 * A.area[:, None]))[:, None, :, None]
-    g = scale * np.einsum("m,pmic,pmjc,p->pij", w, b, b, A.area, optimize=True)
+    g = np.einsum("m,pmic,pmjc,pi->pij", w, b, b, np.broadcast_to(scale, (len(A.f), 3)) * A.area[:, None], optimize=True)
     fn = [[[] for _ in range(3)] for _ in range(len(A.f))]                       # functions of every (triangle, edge)
     for n in range(A.N):
         fn[A.tp[n]][A.lp[n]].append((n, 1.0))
@@ -390,7 +400,7 @@ class Model:
             off = np.cumsum([0] + [len(b.vertices) for b in metal])
             v, f = _weld(np.concatenate([b.vertices for b in metal]),
                          np.concatenate([b.faces + o for b, o in zip(metal, off)]), self.tol)
-            self.metal = _Surface(v, f, self.ground)
+            self.metal = _Surface(v, f, self.ground, parts=np.cumsum([0] + [len(b.faces) for b in metal]))
         self.dielectrics = []
         for b in self.bodies:
             if b.material is not None:
@@ -423,21 +433,61 @@ class Model:
             m = np.nonzero((S.edge == ij).all(1))[0]
             if not len(m):
                 raise ValueError(f"port edge {np.round(ends, 6).tolist()} is not an interior edge of the mesh")
-            mid = ends.mean(0)
+            mid, e = ends.mean(0), (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
+
+            def along(t):                                    # how far triangle t leaves the edge in the direction d
+                u = S.T[t].mean(0) - mid
+                u = u - (u @ e) * e
+                return u @ d / np.linalg.norm(u)
+            above = 0.9 * max(along(t) for q in m for t in (S.tp[q], S.tm[q]) if t >= 0)
             for q in m:
-                up = (S.T[S.tp[q]].mean(0) - mid) @ d > 1e-9 * self.size
-                um = S.tm[q] >= 0 and (S.T[S.tm[q]].mean(0) - mid) @ d > 1e-9 * self.size
+                up, um = along(S.tp[q]) > above > 0, S.tm[q] >= 0 and along(S.tm[q]) > above > 0
                 if up != um:                             # the function crosses the gap
                     g[q] = S.elen[q] * (-1.0 if up else 1.0)
         if not np.any(g):
             raise ValueError("the port direction must cross its edges")
         return g
 
+    def _weights(self, alpha, k):
+        """Weight ``(F, 3)`` of the magnetic part in the mixed formulation, for the
+        current across every edge of every triangle.
+
+        Both sides of an edge need the same weight, or its line charge would not
+        cancel. Where a sheet or a wire touches a closed body the current is
+        singular, and the magnetic part converges slowly with the mesh. The
+        electric part holds alone there, up to an eighth of a wavelength away."""
+        S = self.metal
+        if S is None or self.dielectrics:
+            raise ValueError("the mixed formulation is for conductors only")
+        c = np.zeros((len(S.f), 3))
+        _, inv, n = np.unique(S.edge, axis=0, return_inverse=True, return_counts=True)
+        joint = n[inv.reshape(-1)] > 1
+        on = ~joint & (S.tm >= 0) & S.solid[S.tp] & S.solid[S.tm]
+        if joint.any():
+            mid = 0.5 * (S.v[S.edge[:, 0]] + S.v[S.edge[:, 1]])
+            foot = np.unique(mid[joint], axis=0)
+            reach = max(2 * np.pi / k / 8, 2 * float(S.elen.mean()))
+            for i in range(0, len(foot), 64):
+                at = np.nonzero(on)[0]
+                on[at] = np.linalg.norm(mid[at, None] - foot[None, i:i + 64], axis=2).min(1) > reach
+        c[S.tp[on], S.lp[on]] = c[S.tm[on], S.lm[on]] = 1 - alpha
+        return c
+
     def matrix(self, fc: float, formulation: str = "auto", alpha: float = 0.8) -> np.ndarray:
         """System matrix at ``fc`` (Hz); see :meth:`solve`."""
         k0 = 2 * np.pi * fc / SPEED_OF_LIGHT
         S, D = self.metal, self.dielectrics
         self._cfie = 0.0
+        if formulation == "mixed":
+            c = self._weights(alpha, k0)
+            Z = 0
+            for mirror in ((False, True) if self.ground else (False,)):
+                L, K = _operators(S, S, k0, ("L", "nK"), mirror, scale=(1 - c, -c))
+                L += K
+                Z = Z + (-ETA0 if mirror else ETA0) * L
+            _add_gram(Z, S, 0.5 * ETA0 * c)
+            self._cfie = c
+            return Z
         if formulation == "auto":
             formulation = "cfie" if S is not None and S.closed and not D and not self.ports and not self.ground \
                 else "efie"
@@ -452,7 +502,7 @@ class Model:
             _add_gram(L, S, 0.5 * ETA0 * (1 - alpha))
             return L
         if formulation != "efie":
-            raise ValueError("formulation is 'auto', 'efie' or 'cfie'")
+            raise ValueError("formulation is 'auto', 'efie', 'cfie' or 'mixed'")
         if S is not None and not D and not self.ground:
             Z = _operators(S, S, k0)[0]
             Z *= ETA0
@@ -489,8 +539,8 @@ class Model:
                     Z[rm, rm] += ETA0 * nr * L
         return Z
 
-    def solve(self, fc: float, incident=None, polarization=None, formulation: str = "auto", alpha: float = 0.8,
-              max_unknowns: int = 12000, factor: Factor | None = None) -> "Solution":
+    def solve(self, fc: float, incident=None, polarization=None, formulation: str = "auto", alpha: float | None = None,
+              max_unknowns: int = 12000, factor=None, method: str = "auto", tol: float = 1e-3) -> "Solution":
         """Solve the currents at ``fc`` (Hz).
 
         With ports, one solution per port for 1 V across it (the others
@@ -500,27 +550,44 @@ class Model:
         :func:`propagon.radar.rcs`. ``polarization (K, 3)`` instead gives one
         solution per direction with that electric field.
 
-        ``formulation``: ``"efie"``, ``"cfie"`` or ``"auto"`` (CFIE for a
-        closed conductor without ports). ``alpha`` weighs the electric part
-        of the CFIE. ``factor``: the result of :meth:`factor` at the same
-        frequency, to reuse it."""
-        if self.n_unknowns > max_unknowns:
-            raise MemoryError(f"{self.n_unknowns} unknowns need {self.n_unknowns ** 2 * 16 / 1e9:.1f} GB; "
-                              f"use a coarser mesh or raise max_unknowns")
-        Z = self.matrix(fc, formulation, alpha) if factor is None else None
+        ``formulation``: ``"efie"``, ``"cfie"`` (closed conductors), ``"mixed"``
+        (the combined equation on closed bodies, the electric one on open
+        sheets and wires and where these touch a body) or ``"auto"``. ``alpha`` weighs
+        the electric part of the combined equation: 0.8 for the direct method;
+        0.6 for the fast one, which then needs half as many steps.
+
+        ``method``: ``"direct"`` stores the whole matrix; ``"fast"``
+        (:mod:`~propagon.fullwave.fast`, conductors only) needs far less memory
+        and solves step by step until the residual is below ``tol``; ``"auto"``
+        takes the direct method up to 6,000 unknowns and for dielectric bodies.
+        ``factor``: the result of :meth:`factor` at the same frequency, to reuse it."""
         k = 2 * np.pi * fc / SPEED_OF_LIGHT
-        n = self.n_unknowns
-        cols, exc = [], []
+        ki = None
         if incident is None:
             if not self.ports:
                 raise ValueError("give a port or an incident direction")
-            for g in self._gaps:
-                v = np.zeros(n, complex)
-                v[:len(g)] = g
-                cols.append(v)
         else:
             ki = np.atleast_2d(np.asarray(incident, float))
             ki = ki / np.linalg.norm(ki, axis=1, keepdims=True)
+        Z = None
+        if factor is None:
+            if self._method(method) == "fast":
+                factor = self.factor(fc, formulation, alpha, "fast", tol)
+            elif self.n_unknowns > max_unknowns:
+                raise MemoryError(f"{self.n_unknowns} unknowns need {self.n_unknowns ** 2 * 16 / 1e9:.1f} GB; "
+                                  f"use method='fast', a coarser mesh, or raise max_unknowns")
+            else:
+                Z = self.matrix(fc, formulation, 0.8 if alpha is None else alpha)
+        n = self.n_unknowns
+        cols, exc = [], []
+        if ki is None:
+            S = self.metal                                # the gap is tested with the electric part
+            w = 1 - np.broadcast_to(self._cfie, (len(S.f), 3))[S.tp, S.lp]
+            for g in self._gaps:
+                v = np.zeros(n, complex)
+                v[:len(g)] = g * w
+                cols.append(v)
+        else:
             if polarization is None:
                 from ..radar import _basis
                 exc = [(d, e) for d, B in zip(ki, _basis(-ki)) for e in B]
@@ -531,10 +598,31 @@ class Model:
         x = np.linalg.solve(Z, b) if factor is None else factor.solve(b)
         return Solution(self, float(fc), x, exc)
 
-    def factor(self, fc: float, formulation: str = "auto", alpha: float = 0.8) -> Factor:
-        """The factorised system at ``fc``, for ``solve(..., factor=)`` with
-        many excitations one after the other."""
-        return Factor(self.matrix(fc, formulation, alpha))
+    def _method(self, method):
+        if method == "auto":
+            try:
+                import scipy.sparse  # noqa: F401
+            except ImportError:
+                return "direct"
+            return "direct" if self.dielectrics or self.n_unknowns <= 6000 else "fast"
+        if method not in ("direct", "fast"):
+            raise ValueError("method is 'auto', 'direct' or 'fast'")
+        if method == "fast" and self.dielectrics:
+            raise ValueError("the fast method is for conductors only")
+        return method
+
+    def factor(self, fc: float, formulation: str = "auto", alpha: float | None = None, method: str = "auto", tol: float = 1e-3, **options):
+        """The system at ``fc``, prepared for ``solve(..., factor=)`` with many
+        excitations one after the other. ``options`` of the fast method:
+        ``spacing``, ``order`` and ``reach`` of its grid."""
+        if self._method(method) == "direct":
+            return Factor(self.matrix(fc, formulation, 0.8 if alpha is None else alpha))
+        from .fast import FastFactor
+        if formulation == "cfie" and not self.metal.closed:
+            raise ValueError("the combined-field equation needs closed conductors")
+        k = 2 * np.pi * fc / SPEED_OF_LIGHT
+        self._cfie = self._weights(1.0 if formulation == "efie" else 0.6 if alpha is None else alpha, k)
+        return FastFactor(self.metal, k, self._cfie, self.ground, tol, ETA0, **options)
 
     def tested(self, wave, reaction: bool = False) -> np.ndarray:
         """An incident field tested with every function: the right-hand side.
@@ -554,8 +642,8 @@ class Model:
                 E2, H2 = wave(a * _MIRROR)
                 E, H = E - E2 * _MIRROR, H + H2 * _MIRROR
             t = np.einsum("m,pmic,pmc->pi", w, b, E, optimize=True)
-            if self._cfie and not reaction:
-                c = self._cfie
+            if np.any(self._cfie) and not reaction:
+                c = self._cfie                            # a number, or one for every edge (F, 3)
                 t = (1 - c) * t + c * np.einsum("m,pmic,pmc->pi", w, b, np.cross(A.n[:, None], H), optimize=True)
             parts.append(A.gather(t.reshape(1, -1))[0])
             if diel:
@@ -665,21 +753,23 @@ class Solution:
                    (np.einsum("fk,fmc->fmck", c[0], p) - c[1][:, None]) * W[..., None, None] for c in (J, M)]
             for mirror in ((False, True) if self.model.ground else (False,)):
                 q = (p * _MIRROR if mirror else p).reshape(-1, 3)
-                for i in range(0, len(d), 256):
-                    dd = d[i:i + 256]
-                    ph = np.exp(1j * k * dd @ q.T)
+                fast = kernels.HAVE_NUMBA and rtcore.USE_KERNELS
+                step = len(d) if fast else max(1, 20_000_000 // len(q))
+                for i in range(0, len(d), step):
+                    dd = d[i:i + step]
+                    ph = None if fast else np.exp(1j * k * dd @ q.T)
                     for c, kind in zip(cur, "JM"):
                         if c is None:
                             continue
                         f = c.reshape(-1, 3, c.shape[-1])
                         if mirror:
                             f = f * _MIRROR[None, :, None] * (-1.0 if kind == "J" else 1.0)
-                        N = np.einsum("dp,pck->dck", ph, f, optimize=True)
+                        N = kernels.far_sum(dd, q, f, k) if fast else np.einsum("dp,pck->dck", ph, f, optimize=True)
                         if kind == "J":
                             N = N - np.einsum("dc,dek,de->dck", dd, N, dd)
-                            F[i:i + 256] += -1j * k * ETA0 / (4 * np.pi) * N
+                            F[i:i + step] += -1j * k * ETA0 / (4 * np.pi) * N
                         else:
-                            F[i:i + 256] += 1j * k / (4 * np.pi) * np.cross(dd[:, :, None], N, axis=1)
+                            F[i:i + step] += 1j * k / (4 * np.pi) * np.cross(dd[:, :, None], N, axis=1)
         if self.model.ground:
             F[d[:, 2] < -1e-9] = 0
         return F

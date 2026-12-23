@@ -29,20 +29,25 @@ centimetres, and one period is solved by finite elements
 (:mod:`~propagon.fullwave.walls`), or the pattern of one element inside a large
 antenna panel (:meth:`~propagon.fullwave.cell.Cell.element_pattern`).
 
-Modules: :mod:`~propagon.fullwave.mom` (method of moments), :mod:`~propagon.fullwave.shapes`
+Modules: :mod:`~propagon.fullwave.mom` (method of moments), :mod:`~propagon.fullwave.fast`
+(the same for large metal bodies, without the full matrix), :mod:`~propagon.fullwave.shapes`
 (meshes and antennas), :mod:`~propagon.fullwave.join` (ray tracer),
 :mod:`~propagon.fullwave.cell` (finite elements for one period),
 :mod:`~propagon.fullwave.walls` (walls and windows as materials),
 :mod:`~propagon.fullwave.mie` (exact spheres), :mod:`~propagon.fullwave.integrals`,
 :mod:`~propagon.fullwave.kernels` (compiled filling with numba).
 
-Size: memory grows with the square of the number of unknowns ``N`` (16 ``N^2``
-bytes). With ten mesh edges per wavelength a metal surface of 20 square
-wavelengths has about 7,000 unknowns and takes under a minute on four cores.
+Size: the full matrix takes 16 ``N^2`` bytes for ``N`` unknowns. With ten mesh
+edges per wavelength a metal surface of 20 square wavelengths has about 7,000
+unknowns and takes under a minute on four cores. Larger metal bodies are solved
+without the matrix: a car with 60,000 unknowns needs about 1 GB.
 """
-from . import cell, integrals, join, kernels, mie, mom, shapes, walls  # noqa: F401
+from . import cell, creeping, edges, fast, integrals, join, kernels, mie, mom, platforms, shapes, walls  # noqa: F401
 from .cell import *  # noqa: F401,F403
+from .creeping import *  # noqa: F401,F403
+from .edges import *  # noqa: F401,F403
 from .join import *  # noqa: F401,F403
 from .mom import *  # noqa: F401,F403
+from .platforms import *  # noqa: F401,F403
 from .shapes import *  # noqa: F401,F403
 from .walls import *  # noqa: F401,F403

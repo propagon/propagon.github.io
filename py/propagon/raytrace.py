@@ -80,7 +80,7 @@ from .scene import Scene
 KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING = 0, 1, 2, 3, 4
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
               5: "random cluster", 6: "statistical",   # 5: propagon.hybrid, 6: propagon.tcsl
-              7: "object", 8: "grating"}                              # 7: propagon.fullwave
+              7: "object", 8: "grating", 9: "creeping"}               # 7 to 9: propagon.fullwave
 GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
@@ -596,7 +596,7 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
             vq = np.zeros(Q.shape)
             free = np.ones(len(Q), bool)
             for o in moving:
-                on = free & _on_triangles(Q, o.world_triangles())
+                on = free & (o.holds(Q) if hasattr(o, "holds") else _on_triangles(Q, o.world_triangles()))
                 if on.any():
                     vq[on] = o.point_velocity(Q[on])
                     free &= ~on
@@ -1973,11 +1973,15 @@ class RayTracer:
         saved = {k: (o.position.copy(), o.orientation.copy(), o.velocity.copy())
                  for k, o in self.scene.objects.items()}
 
+        axes = [(p, p.center.copy()) for p in self.scene.pillars.values()]
+
         def reset():
             for k, (p, q, v) in saved.items():
                 o = self.scene.objects.get(k)
                 if o is not None:
                     o.position, o.orientation, o.velocity = p, q, v
+            for p, c in axes:
+                p.center = c.copy()
         out = []
         try:
             for t in times:
@@ -1997,7 +2001,7 @@ class RayTracer:
             np.asarray(rx_velocity, float), (N, 3)).copy()
         p.tx_velocity, p.rx_velocity = vt.copy(), vr
         p.doppler = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, vt, vr,
-                                 list(self.scene.objects.values()))
+                                 list(self.scene.objects.values()) + list(self.scene.pillars.values()))
         return p
 
     def _trace_one(self, tx, rx, fc: float, launch=None) -> Paths:
@@ -2063,6 +2067,9 @@ class RayTracer:
                 for r in self._mixed(tx, rx[out_rx], fc, lit_m, valid_first if self.use_reflection else []):
                     r["rx"] = out_rx[r["rx"]]
                     recs.append(r)
+        if self.scene.pillars:
+            from .fullwave.creeping import around_pillars
+            recs = around_pillars(self, tx, rx, fc, recs)
         return self._assemble(tx, rx, fc, recs, dict(n_sequences=n_seq, n_lit_edges=n_edges,
                                                      n_faces=len(self.faces.normal),
                                                      n_edges=len(self.edges.length)))

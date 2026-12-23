@@ -1,0 +1,91 @@
+<p class="crumb-mod"><code>from propagon.fullwave import platforms</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/platforms.py">propagon/fullwave/platforms.py</a></p>
+<p>Antennas installed on platforms: cars, aircraft, masts and towers.</p>
+<p>An antenna on a car roof does not have the pattern of its data sheet: the roof ends after a few wavelengths, the hood and the trunk shade and reflect, and the wings of an aircraft or the pole behind a panel do the same. Two ways to get the installed pattern:</p>
+<p><b>Exact</b>, up to some ten wavelengths: antenna and platform in one <a href="{{docs}}api/propagon.fullwave.mom/#Model"><code>Model</code></a>. <a href="#mount"><code>mount</code></a> gives the platform's mesh the edge that an antenna needs to stand on.</p>
+<pre><code class="language-python">&gt;&gt;&gt; car, foot = fw.mount(fw.car_body(0.035), (-0.4, 0, 1.45), width=0.004)
+&gt;&gt;&gt; rod, port = fw.monopole(0.08, width=0.004, base=foot.base, axis=foot.normal, across=foot.across)
+&gt;&gt;&gt; s = fw.Model([car, rod], port).solve(0.9e9)              # solved step by step, without the full matrix
+&gt;&gt;&gt; tx = pg.Transmitter(position=(0, 0, 0), array=s.pattern_array(origin=foot.base))</code></pre>
+<p><b>High frequencies</b>, any size: the platform carries the currents of physical optics, with a correction at every edge (<a href="{{docs}}api/propagon.fullwave.edges/"><code>propagon.fullwave.edges</code></a>), under the field of the antenna alone. The platform's effect on the impedance of the antenna is left out.</p>
+<pre><code class="language-python">&gt;&gt;&gt; rod, port = fw.monopole(0.0125, radius=0.0003)
+&gt;&gt;&gt; alone = fw.Model(rod, port, ground=True).solve(5.9e9)     # the roof is the ground plane
+&gt;&gt;&gt; on_car = fw.Installed(alone, fw.car_body(1.0), position=(-0.4, 0, 1.45))
+&gt;&gt;&gt; tx = pg.Transmitter(position=(0, 0, 0), array=on_car.pattern_array())</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Foot"><code>Foot</code></a></td><td>class · Where an antenna stands: base (3,) on the surface, normal out of it and across, the direction of the edge under the foot.</td></tr>
+<tr><td><a href="#Installed"><code>Installed</code></a></td><td>class · An antenna together with a large metal platform, by physical optics with edge corrections.</td></tr>
+<tr><td><a href="#car_body"><code>car_body</code></a></td><td>Closed metal body of a passenger car: hood, windshield, roof and trunk, without wheels and with the windows taken as metal. It drives towards +x; the road is at z = 0, the roof at height, its middle at x = -0.1 length.</td></tr>
+<tr><td><a href="#aircraft"><code>aircraft</code></a></td><td>Generic metal aircraft that flies towards +x, centred at the origin: a list of bodies, the closed fuselage and thin sheets for wings, tail planes and fin. span defaults to the length, the fuselage radius to 6 % of it.</td></tr>
+<tr><td><a href="#mount"><code>mount</code></a></td><td>Give the mesh of platform an edge of width metres at the point of its surface next to base, in the direction across: (platform, foot).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Foot" class="api-h"><span class="k">class</span>Foot</h2>
+<div class="api-sig"><b>Foot</b>(base: np.ndarray, normal: np.ndarray, across: np.ndarray)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/platforms.py#L110">source</a></p>
+<p>Where an antenna stands: <code>base (3,)</code> on the surface, <code>normal</code> out of it and <code>across</code>, the direction of the edge under the foot.</p>
+</div>
+<div class="api-obj">
+<h2 id="Installed" class="api-h"><span class="k">class</span>Installed</h2>
+<div class="api-sig"><b>Installed</b>(
+    antenna,
+    platform,
+    position=(0.0, 0.0, 0.0),
+    rotation=None,
+    fc: float | None = None,
+    edges: bool = True,
+    shadowing: bool = True,
+    gain: str = 'realized',
+    z0: float = 50.0,
+    facet: float = 0.35,
+    min_bend: float = 28.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/platforms.py#L340">source</a></p>
+<p>An antenna together with a large metal platform, by physical optics with edge corrections.</p>
+<p><code>antenna</code>: a <a href="{{docs}}api/propagon.fullwave.mom/#Solution"><code>Solution</code></a> with ports, or any antenna array of Propagon (far-field patterns, so the platform should be more than a wavelength away). An antenna that stands on the platform is solved above a ground plane; the platform takes the place of that plane. <code>platform</code>: a <a href="{{docs}}api/propagon.fullwave.mom/#Body"><code>Body</code></a> or a list of them, a <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a>, or triangles, in its own frame. <code>position (3,)</code>, <code>rotation (3, 3)</code>: where the antenna's origin sits on it and how it is turned. <code>fc</code>: carrier for antennas without their own.</p>
+<p><code>facet</code>: largest facet as a fraction of <code>sqrt(lambda R)</code> at the distance <code>R</code> from the antenna. <code>min_bend</code>: the mesh has an edge where it bends by at least this angle (degrees); smaller bends are parts of a round surface.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Installed.field">field</h3>
+<div class="api-sig"><b>field</b>(directions, parts: bool = False)</div>
+<p>Far field <code>(D, 3, K)</code> towards <code>directions (D, 3)</code> for each element (or port) of the antenna: <code>F exp(-j k r) / r</code>, phase referred to the platform's origin, <code>|F|^2</code> the gain. <code>parts=True</code>: the antenna alone, the surfaces and the edges separately <code>(3, D, 3, K)</code>.</p>
+<h3 class="api-m" id="Installed.far_field">far_field</h3>
+<div class="api-sig"><b>far_field</b>(theta, phi) -&gt; np.ndarray</div>
+<p>Theta and phi components <code>(..., 2, K)</code> of <code>field</code> at zenith <code>theta</code> and azimuth <code>phi</code> (radians).</p>
+<h3 class="api-m" id="Installed.pattern_array">pattern_array</h3>
+<div class="api-sig"><b>pattern_array</b>(res_deg: float | None = None, name: str = 'installed')</div>
+<p>The installed antenna as a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a> in the platform's frame, for every simulator and ray tracer of Propagon.</p>
+<p>Place it at the antenna's point of the platform, turned like the platform. <code>res_deg</code> defaults to a grid that follows the ripples of the lit part of the platform, between 0.25 and 2 degrees.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="car_body" class="api-h"><span class="k">def</span>car_body</h2>
+<div class="api-sig"><b>car_body</b>(
+    h: float,
+    length: float = 4.5,
+    width: float = 1.8,
+    height: float = 1.45,
+    name='car'
+) -&gt; Body</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/platforms.py#L48">source</a></p>
+<p>Closed metal body of a passenger car: hood, windshield, roof and trunk, without wheels and with the windows taken as metal. It drives towards +x; the road is at <code>z = 0</code>, the roof at <code>height</code>, its middle at <code>x = -0.1 length</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="aircraft" class="api-h"><span class="k">def</span>aircraft</h2>
+<div class="api-sig"><b>aircraft</b>(
+    length: float,
+    h: float,
+    span: float | None = None,
+    radius: float | None = None,
+    name='aircraft'
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/platforms.py#L70">source</a></p>
+<p>Generic metal aircraft that flies towards +x, centred at the origin: a list of bodies, the closed fuselage and thin sheets for wings, tail planes and fin. <code>span</code> defaults to the length, the fuselage <code>radius</code> to 6 % of it.</p>
+</div>
+<div class="api-obj">
+<h2 id="mount" class="api-h"><span class="k">def</span>mount</h2>
+<div class="api-sig"><b>mount</b>(platform: Body, base, width: float, across=(0.0, 1.0, 0.0), growth: float = 1.7)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/platforms.py#L119">source</a></p>
+<p>Give the mesh of <code>platform</code> an edge of <code>width</code> metres at the point of its surface next to <code>base</code>, in the direction <code>across</code>: <code>(platform, foot)</code>.</p>
+<p>The triangles around the foot are replaced by rings of new ones that grow by <code>growth</code> from the width of the antenna to the size of the mesh. The new points lie on the old surface. An antenna whose foot is that edge (<a href="{{docs}}api/propagon.fullwave.shapes/#monopole"><code>monopole</code></a>) is then connected.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (7f092ff) by <code>tools/build_api.py</code>.</p>

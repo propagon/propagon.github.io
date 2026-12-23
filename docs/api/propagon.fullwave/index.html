@@ -40,7 +40,7 @@
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>105</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>109</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -108,11 +108,15 @@
 <span class="dtopic">Full-wave solver</span>
 <a href="../../api/propagon.fullwave/" aria-current="page">fullwave</a>
 <a href="../../api/propagon.fullwave.cell/">fullwave.cell</a>
+<a href="../../api/propagon.fullwave.creeping/">fullwave.creeping</a>
+<a href="../../api/propagon.fullwave.edges/">fullwave.edges</a>
+<a href="../../api/propagon.fullwave.fast/">fullwave.fast</a>
 <a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
 <a href="../../api/propagon.fullwave.join/">fullwave.join</a>
 <a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
 <a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
 <a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
 <a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
 <a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
 <span class="dtopic">Scenes and maps</span>
@@ -394,23 +398,27 @@
 &gt;&gt;&gt; fw.hollow_blocks().solve(3.5e9, theta=40).orders()                # where such a wall sends the power</code></pre>
 <p>The ray tracer treats a wall or a car as large and flat, and an antenna as a pattern measured in empty space. Both break down for bodies about as large as the wavelength: a hand around a phone, a mirror next to an antenna, a lamp post, a person at the edge of a beam. Here the currents on such bodies are solved exactly (<a href="../../api/propagon.fullwave.mom/"><code>mom</code></a>), and the result goes back into the ray tracer as an antenna pattern (<a href="../../api/propagon.fullwave.mom/#Solution.pattern_array"><code>pattern_array</code></a>) or as an object that scatters every traced path (<a href="../../api/propagon.fullwave.join/"><code>join</code></a>).</p>
 <p>Many walls are not solid either: blocks have holes, light walls have studs, concrete has bars, windows have coatings with fine lines. They repeat every few centimetres, and one period is solved by finite elements (<a href="../../api/propagon.fullwave.cell/"><code>cell</code></a>). The result is a material of the ray tracer (<a href="../../api/propagon.fullwave.walls/"><code>walls</code></a>), or the pattern of one element inside a large antenna panel (<a href="../../api/propagon.fullwave.cell/#Cell.element_pattern"><code>element_pattern</code></a>).</p>
-<p>Modules: <a href="../../api/propagon.fullwave.mom/"><code>mom</code></a> (method of moments), <a href="../../api/propagon.fullwave.shapes/"><code>shapes</code></a> (meshes and antennas), <a href="../../api/propagon.fullwave.join/"><code>join</code></a> (ray tracer), <a href="../../api/propagon.fullwave.cell/"><code>cell</code></a> (finite elements for one period), <a href="../../api/propagon.fullwave.walls/"><code>walls</code></a> (walls and windows as materials), <a href="../../api/propagon.fullwave.mie/"><code>mie</code></a> (exact spheres), <a href="../../api/propagon.fullwave.integrals/"><code>integrals</code></a>, <a href="../../api/propagon.fullwave.kernels/"><code>kernels</code></a> (compiled filling with numba).</p>
-<p>Size: memory grows with the square of the number of unknowns <code>N</code> (16 <code>N^2</code> bytes). With ten mesh edges per wavelength a metal surface of 20 square wavelengths has about 7,000 unknowns and takes under a minute on four cores.</p>
+<p>Modules: <a href="../../api/propagon.fullwave.mom/"><code>mom</code></a> (method of moments), <a href="../../api/propagon.fullwave.fast/"><code>fast</code></a> (the same for large metal bodies, without the full matrix), <a href="../../api/propagon.fullwave.shapes/"><code>shapes</code></a> (meshes and antennas), <a href="../../api/propagon.fullwave.join/"><code>join</code></a> (ray tracer), <a href="../../api/propagon.fullwave.cell/"><code>cell</code></a> (finite elements for one period), <a href="../../api/propagon.fullwave.walls/"><code>walls</code></a> (walls and windows as materials), <a href="../../api/propagon.fullwave.mie/"><code>mie</code></a> (exact spheres), <a href="../../api/propagon.fullwave.integrals/"><code>integrals</code></a>, <a href="../../api/propagon.fullwave.kernels/"><code>kernels</code></a> (compiled filling with numba).</p>
+<p>Size: the full matrix takes 16 <code>N^2</code> bytes for <code>N</code> unknowns. With ten mesh edges per wavelength a metal surface of 20 square wavelengths has about 7,000 unknowns and takes under a minute on four cores. Larger metal bodies are solved without the matrix: a car with 60,000 unknowns needs about 1 GB.</p>
 <h2 id="submodules">Submodules</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="../../api/propagon.fullwave.cell/"><code>propagon.fullwave.cell</code></a></td><td>Finite elements for periodic structures: walls with an inside, patterned windows, and the elements of large antenna arrays.</td></tr>
+<tr><td><a href="../../api/propagon.fullwave.creeping/"><code>propagon.fullwave.creeping</code></a></td><td>Round pillars: waves that creep around a smooth surface.</td></tr>
+<tr><td><a href="../../api/propagon.fullwave.edges/"><code>propagon.fullwave.edges</code></a></td><td>Edge corrections for bodies too large for the full-wave solver: the physical theory of diffraction (PTD).</td></tr>
+<tr><td><a href="../../api/propagon.fullwave.fast/"><code>propagon.fullwave.fast</code></a></td><td>Large metal bodies: the same equations as mom without the full matrix.</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.integrals/"><code>propagon.fullwave.integrals</code></a></td><td>Integrals of the free-space Green's function over flat triangles.</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.join/"><code>propagon.fullwave.join</code></a></td><td>The solver inside the ray tracer: objects solved with full-wave accuracy as part of a traced scene.</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.kernels/"><code>propagon.fullwave.kernels</code></a></td><td>Compiled matrix filling (optional, needs numba: pip install propagon[fast]).</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.mie/"><code>propagon.fullwave.mie</code></a></td><td>Exact scattering of a plane wave by a sphere (Mie series), the reference for the solvers. Written from Bohren and Huffman, "Absorption and Scattering of Light by Small Particles" (1983), Chapter 4.</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.mom/"><code>propagon.fullwave.mom</code></a></td><td>Method of moments with triangles (RWG functions).</td></tr>
+<tr><td><a href="../../api/propagon.fullwave.platforms/"><code>propagon.fullwave.platforms</code></a></td><td>Antennas installed on platforms: cars, aircraft, masts and towers.</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.shapes/"><code>propagon.fullwave.shapes</code></a></td><td>Meshes for the full-wave solver: plates, boxes, spheres, bodies of revolution, wires (as narrow strips) and ready-made antennas.</td></tr>
 <tr><td><a href="../../api/propagon.fullwave.walls/"><code>propagon.fullwave.walls</code></a></td><td>Walls with an inside, in the ray tracer.</td></tr>
 </tbody></table>
 <h2 id="names">Names in <code>propagon.fullwave</code></h2>
 <p>Imported here from the submodules, so <code>propagon.fullwave.cell</code> works; each links to its documentation.</p>
 <table class="api-list"><tbody><tr><td><a href="../../api/propagon.fullwave.walls/"><code>*</code></a></td><td>Module: Walls with an inside, in the ray tracer.</td></tr></tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (e1440a7) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (7f092ff) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/__init__.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.kernels/"><span>Previous</span>kernels</a><a class="next" href="../../api/propagon.fullwave.cell/"><span>Next</span>fullwave.cell</a></nav>

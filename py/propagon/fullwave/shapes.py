@@ -153,7 +153,13 @@ def revolve(profile, h: float, center=(0.0, 0.0, 0.0), material=None, name="body
     for (o0, t0), (o1, t1) in zip(rings[:-1], rings[1:]):
         f += _zip_rings(o0, t0, o1, t1)
     V, F = _weld_exact(np.concatenate(v), np.array(f))
-    return Body(V + np.asarray(center, float), F, material, name)
+    return Body(V + np.asarray(center, float), _outwards(V, F), material, name)
+
+
+def _outwards(V, F):
+    """The faces ``F``, all turned if they enclose a negative volume."""
+    p = V[F]
+    return F if np.einsum("ti,ti->", p[:, 0], np.cross(p[:, 1], p[:, 2])) >= 0 else F[:, ::-1]
 
 
 def _zip_rings(o0, t0, o1, t1):
@@ -206,8 +212,9 @@ def almond(length: float = 9.936 * 0.0254, h: float = 0.01, name="almond") -> Bo
     return b
 
 
-def _elliptic_rings(x, a, c, h):
-    """Closed body along x with elliptic sections (half axes ``a`` in y, ``c`` in z)."""
+def _elliptic_rings(x, a, c, h, multiple=2):
+    """Closed body along x with elliptic sections (half axes ``a`` in y, ``c`` in z).
+    Each ring has a ``multiple`` of points: with 4, there is one on each half axis."""
     v, rings = [], []
     for i, (xi, ai, ci) in enumerate(zip(x, a, c)):
         if ai < 1e-9 * a.max():
@@ -215,7 +222,7 @@ def _elliptic_rings(x, a, c, h):
         else:
             tt = np.linspace(0, 2 * np.pi, 721)
             arc = np.r_[0, np.cumsum(np.hypot(np.diff(ai * np.cos(tt)), np.diff(ci * np.sin(tt))))]
-            k = max(6, 2 * int(np.ceil(arc[-1] / h / 2)))
+            k = multiple * int(np.ceil(max(arc[-1] / h, 5) / multiple))
             t = np.interp(np.arange(k) / k * arc[-1], arc, tt)
         rings.append((sum(len(q) for q in v), t))
         v.append(np.c_[np.full(len(t), xi), ai * np.cos(t), ci * np.sin(t)])
@@ -223,7 +230,8 @@ def _elliptic_rings(x, a, c, h):
     f = []
     for (o0, t0), (o1, t1) in zip(rings[:-1], rings[1:]):
         f += _stitch(V, o0, len(t0), o1, len(t1))
-    return Body(*_weld_exact(V, np.array(f)))
+    V, F = _weld_exact(V, np.array(f))
+    return Body(V, _outwards(V, F))
 
 
 def _stitch(V, o0, n0, o1, n1):

@@ -40,7 +40,7 @@
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>105</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>109</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -108,11 +108,15 @@
 <span class="dtopic">Full-wave solver</span>
 <a href="../../api/propagon.fullwave/">fullwave</a>
 <a href="../../api/propagon.fullwave.cell/">fullwave.cell</a>
+<a href="../../api/propagon.fullwave.creeping/">fullwave.creeping</a>
+<a href="../../api/propagon.fullwave.edges/">fullwave.edges</a>
+<a href="../../api/propagon.fullwave.fast/">fullwave.fast</a>
 <a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
 <a href="../../api/propagon.fullwave.join/">fullwave.join</a>
 <a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
 <a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
 <a href="../../api/propagon.fullwave.mom/" aria-current="page">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
 <a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
 <a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
 <span class="dtopic">Scenes and maps</span>
@@ -438,7 +442,7 @@
 <div class="api-obj">
 <h2 id="Model" class="api-h"><span class="k">class</span>Model</h2>
 <div class="api-sig"><b>Model</b>(bodies, ports=(), ground: bool = False, tol: float | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L368">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L378">source</a></p>
 <p>Bodies, ports and an optional ground plane, ready to solve.</p>
 <p><code>bodies</code>: one or more <a href="#Body"><code>Body</code></a>. All perfect conductors are joined into one mesh (vertices closer than <code>tol</code> metres are merged, so parts that share edges are connected); every dielectric body is separate and must not touch the others. <code>ports</code>: <a href="#Port"><code>Port</code></a> list. <code>ground=True</code> adds a perfectly conducting plane at <code>z = 0</code>; everything is above it.</p>
 <div class="api-meth">
@@ -456,16 +460,26 @@
     incident=None,
     polarization=None,
     formulation: str = 'auto',
-    alpha: float = 0.8,
+    alpha: float | None = None,
     max_unknowns: int = 12000,
-    factor: Factor | None = None
+    factor=None,
+    method: str = 'auto',
+    tol: float = 0.001
 ) -&gt; 'Solution'</div>
 <p>Solve the currents at <code>fc</code> (Hz).</p>
 <p>With ports, one solution per port for 1 V across it (the others shorted). With <code>incident (K, 3)</code> (propagation directions), two solutions per direction: 1 V/m plane waves polarised along theta and phi of the direction back to the source, the bases of <a href="../../api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>. <code>polarization (K, 3)</code> instead gives one solution per direction with that electric field.</p>
-<p><code>formulation</code>: <code>"efie"</code>, <code>"cfie"</code> or <code>"auto"</code> (CFIE for a closed conductor without ports). <code>alpha</code> weighs the electric part of the CFIE. <code>factor</code>: the result of <code>factor</code> at the same frequency, to reuse it.</p>
+<p><code>formulation</code>: <code>"efie"</code>, <code>"cfie"</code> (closed conductors), <code>"mixed"</code> (the combined equation on closed bodies, the electric one on open sheets and wires and where these touch a body) or <code>"auto"</code>. <code>alpha</code> weighs the electric part of the combined equation: 0.8 for the direct method; 0.6 for the fast one, which then needs half as many steps.</p>
+<p><code>method</code>: <code>"direct"</code> stores the whole matrix; <code>"fast"</code> (<a href="../../api/propagon.fullwave.fast/"><code>fast</code></a>, conductors only) needs far less memory and solves step by step until the residual is below <code>tol</code>; <code>"auto"</code> takes the direct method up to 6,000 unknowns and for dielectric bodies. <code>factor</code>: the result of <code>factor</code> at the same frequency, to reuse it.</p>
 <h3 class="api-m" id="Model.factor">factor</h3>
-<div class="api-sig"><b>factor</b>(fc: float, formulation: str = 'auto', alpha: float = 0.8) -&gt; Factor</div>
-<p>The factorised system at <code>fc</code>, for <code>solve(..., factor=)</code> with many excitations one after the other.</p>
+<div class="api-sig"><b>factor</b>(
+    fc: float,
+    formulation: str = 'auto',
+    alpha: float | None = None,
+    method: str = 'auto',
+    tol: float = 0.001,
+    **options
+)</div>
+<p>The system at <code>fc</code>, prepared for <code>solve(..., factor=)</code> with many excitations one after the other. <code>options</code> of the fast method: <code>spacing</code>, <code>order</code> and <code>reach</code> of its grid.</p>
 <h3 class="api-m" id="Model.tested">tested</h3>
 <div class="api-sig"><b>tested</b>(wave, reaction: bool = False) -&gt; np.ndarray</div>
 <p>An incident field tested with every function: the right-hand side.</p>
@@ -475,7 +489,7 @@
 <div class="api-obj">
 <h2 id="Solution" class="api-h"><span class="k">class</span>Solution</h2>
 <div class="api-sig"><b>Solution</b>(model: Model, fc: float, x: np.ndarray, excitations: list = list())</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L597">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L685">source</a></p>
 <p>Currents of a <a href="#Model"><code>Model</code></a> at one frequency: <code>x (unknowns, K)</code>, one column per port or incident wave.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Solution.k"><span class="k">property</span>k</h3>
@@ -532,10 +546,10 @@
 <table class="api-list"><tbody>
 <tr id="ETA0"><td><code>ETA0</code></td><td><code>4e-07 * np.pi * SPEED_OF_LIGHT</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (e1440a7) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (7f092ff) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.mie/"><span>Previous</span>fullwave.mie</a><a class="next" href="../../api/propagon.fullwave.shapes/"><span>Next</span>fullwave.shapes</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.mie/"><span>Previous</span>fullwave.mie</a><a class="next" href="../../api/propagon.fullwave.platforms/"><span>Next</span>fullwave.platforms</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Body">Body</a><a href="#Port">Port</a><a href="#Factor">Factor</a><a href="#Model">Model</a><a href="#Solution">Solution</a><a href="#constants">Constants</a></nav>
 </div>

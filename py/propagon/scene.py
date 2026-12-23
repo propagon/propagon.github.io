@@ -215,6 +215,7 @@ class Scene:
         self._packed = None
         self.terrain = None                  # a propagon.terrain.Terrain once added
         self.objects: dict = {}              # name -> propagon.objects.SceneObject (2.6)
+        self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
         self._version = 0                    # bumped on every geometry change
         self._obj_blocks = None
 
@@ -300,11 +301,30 @@ class Scene:
         self._touch()
         return obj
 
+    def add_pillar(self, name: str = "", center=(0.0, 0.0), radius=0.3, height: float = 3.0, base: float | None = None,
+                   material="itu-metal", heading: float = 0.0, velocity=(0.0, 0.0, 0.0)):
+        """Add a smooth upright pillar (a column, mast, tank or person) with a
+        circular or elliptic section: rays reflect off it and creep around it
+        (:mod:`propagon.fullwave.creeping`). ``radius``: metres, or two half axes.
+        It stands on the ground unless ``base`` is given. Returns the pillar."""
+        from .fullwave.creeping import Pillar
+        name = str(name) or f"pillar {len(self.pillars)}"
+        if name in self.pillars or name in self.objects:
+            raise ValueError(f"the scene already has something named {name!r}")
+        p = Pillar(center, radius, height, self.ground_z if base is None else float(base), get_material(material), heading,
+                   velocity, name)
+        self.pillars[name] = p
+        self._touch()
+        return p
+
     def remove(self, *items):
-        """Remove objects or buildings, given as objects, buildings, names or
-        building indices."""
+        """Remove objects, pillars or buildings, given as objects, buildings,
+        names or building indices."""
         drop_b = set()
         for it in items:
+            if self.pillars and (it if isinstance(it, str) else getattr(it, "name", None)) in self.pillars:
+                del self.pillars[it if isinstance(it, str) else it.name]
+                continue
             if hasattr(it, "point_velocity"):
                 it = it.name
             if isinstance(it, Building):
@@ -379,7 +399,7 @@ class Scene:
 
     def step(self, dt: float):
         """Move every object along its velocity (and angular velocity) for ``dt`` seconds."""
-        for o in self.objects.values():
+        for o in list(self.objects.values()) + list(self.pillars.values()):
             if o.moving:
                 o.step(dt)
 

@@ -2662,6 +2662,116 @@ def wall_inside(wall="blocks", fc_ghz=3.5, pol="V", angle=30.0):
                 go=[[g[1], g[2]] for g in go if g[0] == "transmitted" and g[2] > 0.01], back=[[g[1], g[2]] for g in go if g[0] == "reflected" and g[2] > 0.01])
 
 
+def installed_antenna(platform="car", place="middle", fc_ghz=5.9):
+    """7.3: an antenna on a car roof, under an aircraft or beside a tower: the
+    pattern by physical optics with edge waves, next to the antenna alone."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    lam = pg.wavelength(fc)
+    j = {"front": 0, "middle": 1, "rear": 2}[place]
+    t0 = time.perf_counter()
+    if platform == "tower":                                           # a dipole beside a square metal tower
+        body = fw.box((0.6, 0.6, 8.0), 20.0)
+        at, turn = np.array([0.3 + (0.3, 0.8, 1.5)[j], 0, 1.0]), None
+        shape = [[(-0.3, -4), (0.3, -4), (0.3, 4), (-0.3, 4)]]
+        alone = fw.Model(*fw.dipole(0.47 * lam, 0.004 * lam, segments=10)).solve(fc)
+    else:
+        if platform == "aircraft":
+            body = fw.aircraft(12.0, 0.25)
+            at, turn = np.array([(3.0, 0.5, -1.0)[j], 0, 0]), np.diag([1.0, -1.0, -1.0])
+            v = body[0].vertices
+            at[2] = v[np.abs(v[:, 0] - at[0]) < 0.2][:, 2].min()      # the lowest point of the hull there
+            v = v[np.abs(v[:, 1]) < 1e-6]
+            v = v[np.argsort(v[:, 0])]
+            shape = [np.r_[v[v[:, 2] >= 0], v[v[:, 2] < 0][::-1]][:, [0, 2]].tolist(),              # hull and fin from the side
+                     [(-5.52, 0.3), (-3.72, 0.65), (-5.28, 2.04), (-6.12, 2.04)]]
+        else:
+            body = fw.car_body(9.0)
+            at, turn = np.array([(0.05, -0.45, -0.95)[j], 0, 1.45]), None
+            shape = [[(-2.25, 0.25), (2.25, 0.25), (2.25, 0.72), (1.0, 0.92), (0.25, 1.45), (-1.15, 1.45), (-1.6, 0.92), (-2.25, 0.85)]]
+        alone = fw.Model(*fw.monopole(0.24 * lam, width=0.02 * lam, segments=6), ground=True).solve(fc)
+    inst = fw.Installed(alone, body, position=at, rotation=turn, gain="gain")
+    db = lambda F: 10 * np.log10(np.maximum(np.sum(np.abs(F[..., 0]) ** 2, 1), 1e-4))                                 # noqa: E731
+    unit = lambda t, p: np.c_[np.sin(t) * np.cos(p), np.sin(t) * np.sin(p), np.cos(t)]                                # noqa: E731
+    a = np.radians(np.arange(-180, 181, 2.0))
+    down = {"car": 85.0, "aircraft": 100.0, "tower": 90.0}[platform]
+    cuts = []
+    for d in (unit(a, 0 * a), unit(np.full(len(a), np.radians(down)), a)):
+        F = inst.field(d, parts=True)
+        cuts.append([db(F[:2].sum(0)), db(F.sum(0))])
+        # the antenna alone: over an endless plane, or in free space
+        if platform == "tower":
+            cuts[-1].append(db(F[0]))
+        else:
+            q = d if turn is None else d @ turn
+            X = alone.far_field(np.arccos(np.clip(q[:, 2], -1, 1)), np.arctan2(q[:, 1], q[:, 0]))[..., 0]
+            g = 4 * np.pi * np.sum(np.abs(X) ** 2, -1) / (2 * fw.ETA0) / alone.input_power()[0]
+            cuts[-1].append(np.where(q[:, 2] > -1e-9, 10 * np.log10(np.maximum(g, 1e-4)), np.nan))
+    el, az = np.arange(-90, 91, 6.0), np.arange(-180, 181, 6.0)
+    E, A = np.meshgrid(np.radians(el), np.radians(az), indexing="ij")
+    z = db(inst.field(unit(np.pi / 2 - E.ravel(), A.ravel()))).reshape(E.shape)
+    ms = round(1e3 * (time.perf_counter() - t0))
+    i = np.unravel_index(z.argmax(), z.shape)
+    hor = np.array(cuts[1][1])
+    ok = lambda v: [None if np.isnan(x) else round(float(x), 2) for x in v]                                         # noqa: E731
+    return dict(version=pg.__version__, ms=ms, facets=int(len(inst.facets["c"])), edges=0 if inst.w is None else int(len(inst.w)),
+                a=_f(np.degrees(a), 0), down=down, vert=[ok(c) for c in cuts[0]], hor=[ok(c) for c in cuts[1]], el=_f(el, 0), az=_f(az, 0),
+                shape=[[_f([q[0] for q in o], 3), _f([q[1] for q in o], 3)] for o in shape], at=_f(at[[0, 2]], 3),
+                z=[_f(r, 1) for r in z], top=round(float(z.max()), 1), top_el=float(el[i[0]]), top_az=float(az[i[1]]),
+                low=round(float(hor.min()), 1), high=round(float(hor.max()), 1), mean=round(float(10 * np.log10(np.mean(10 ** (hor / 10)))), 1))
+
+
+def mast_shadow(radius_cm=30.0, material="itu-metal", fc_ghz=5.9, pol="V"):
+    """7.3: the field around a round mast from above (reflection and creeping
+    waves), and a line of receivers behind it in the ray tracer."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc, a = float(fc_ghz) * 1e9, float(radius_cm) / 100
+    k = 2 * np.pi * fc / pg.SPEED_OF_LIGHT
+    t0 = time.perf_counter()
+    mast = fw.Pillar((0, 0), a, 20.0, base=-10.0, material=material)
+    src = np.array([-30.0, 0, 0])
+    x, y = np.linspace(-1.2 * a, 7 * a, 165), np.linspace(-3.2 * a, 3.2 * a, 129)
+    X, Y = np.meshgrid(x, y)
+    P = np.c_[X.ravel(), Y.ravel(), np.zeros(X.size)]
+    out = np.hypot(P[:, 0], P[:, 1]) > 1.001 * a
+    waves, lit = fw.pillar_field(mast, src, P[out], fc)
+    R = np.linalg.norm(P[out] - src, axis=1)
+    u = lit.astype(complex)                                           # 1: the field without the mast
+    for q in waves:
+        u += np.where(q["ok"], q["f"][:, 0 if pol == "V" else 1] * R / q["length"] * np.exp(-1j * k * (q["length"] - R)), 0)
+    z = np.full(X.size, np.nan)
+    z[out] = 20 * np.log10(np.maximum(np.abs(u), 1e-3))
+    ms = round(1e3 * (time.perf_counter() - t0))
+    t0 = time.perf_counter()
+    scene = pg.Scene(ground_material="concrete")
+    rt = pg.RayTracer(scene, max_depth=1)
+    tx, s = np.array([-30.0, 0, 6.0]), np.linspace(-6 * a, 6 * a, 121)
+    rx = np.c_[np.full(121, 3.0), s, np.full(121, 1.5)]
+    c = 0 if pol == "V" else 1
+
+    def power(p):
+        return 10 * np.log10(np.sum(np.where(p.valid, np.abs(p.a[:, :, c, c]) ** 2, 0), 1))
+    clear = power(rt.trace(tx, rx, fc))
+    scene.add_pillar("mast", (0, 0), a, height=12, material=material)
+    p = rt.trace(tx, rx, fc)
+    round_ = power(p) - clear
+    n_creep = int(((p.kind == 9) & p.valid).sum(1).max())
+    scene.remove("mast")                                              # the same place taken by a square post
+    b = fw.box((2 * a, 2 * a, 12.0), 50.0, center=(0, 0, 6.0))
+    scene.add_mesh(b.vertices, b.faces, material=material)
+    square = power(pg.RayTracer(scene, max_depth=1, diffraction=True).trace(tx, rx, fc)) - clear
+    ms2 = round(1e3 * (time.perf_counter() - t0))
+    ok = lambda v: [None if not np.isfinite(q) else round(float(max(q, -60.0)), 2) for q in v]                        # noqa: E731
+    t = np.linspace(0, 2 * np.pi, 73)
+    return dict(version=pg.__version__, ms=ms, ms_rt=ms2, x=_f(100 * x, 1), y=_f(100 * y, 1), z=[ok(r) for r in z.reshape(X.shape)],
+                s=_f(100 * s, 1), round=ok(round_), square=ok(square), deepest=round(float(np.nanmin(round_)), 1), n_creep=n_creep,
+                wide=round(2 * a / pg.wavelength(fc), 1), outline=[_f(100 * a * np.cos(t), 2), _f(100 * a * np.sin(t), 2)])
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""

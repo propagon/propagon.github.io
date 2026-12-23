@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.fullwave.edges · Propagon docs</title>
+<meta name="description" content="Edge corrections for bodies too large for the full-wave solver: the physical theory of diffraction (PTD). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="api" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">API</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">fullwave.edges</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>109</i></summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<span class="dtopic">Simulation and channels</span>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.backend/">backend</a>
+<span class="dtopic">Scenarios and path loss</span>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.d2d/">scenarios.d2d</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.m2135/">scenarios.m2135</a>
+<a href="../../api/propagon.scenarios.m2412/">scenarios.m2412</a>
+<a href="../../api/propagon.scenarios.measured_uma/">scenarios.measured_uma</a>
+<a href="../../api/propagon.scenarios.mmmagic/">scenarios.mmmagic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scenarios.winner2/">scenarios.winner2</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.tcsl_track/">tcsl_track</a>
+<a href="../../api/propagon.cost2100/">cost2100</a>
+<span class="dtopic">Terrain and planning models</span>
+<a href="../../api/propagon.itu/">itu</a>
+<a href="../../api/propagon.itu.clutter/">itu.clutter</a>
+<a href="../../api/propagon.itu.p1546/">itu.p1546</a>
+<a href="../../api/propagon.itu.p528/">itu.p528</a>
+<a href="../../api/propagon.itu.path_profile/">itu.path_profile</a>
+<a href="../../api/propagon.itu.terrestrial/">itu.terrestrial</a>
+<a href="../../api/propagon.longley_rice/">longley_rice</a>
+<a href="../../api/propagon.empirical/">empirical</a>
+<a href="../../api/propagon.dominant/">dominant</a>
+<a href="../../api/propagon.tunnel/">tunnel</a>
+<a href="../../api/propagon.trains/">trains</a>
+<span class="dtopic">Clusters and spatial consistency</span>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<span class="dtopic">Antennas and geometry</span>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<span class="dtopic">Ray tracing</span>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<span class="dtopic">Full-wave solver</span>
+<a href="../../api/propagon.fullwave/">fullwave</a>
+<a href="../../api/propagon.fullwave.cell/">fullwave.cell</a>
+<a href="../../api/propagon.fullwave.creeping/">fullwave.creeping</a>
+<a href="../../api/propagon.fullwave.edges/" aria-current="page">fullwave.edges</a>
+<a href="../../api/propagon.fullwave.fast/">fullwave.fast</a>
+<a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
+<a href="../../api/propagon.fullwave.join/">fullwave.join</a>
+<a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
+<a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
+<a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
+<a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
+<span class="dtopic">Scenes and maps</span>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<span class="dtopic">Radio maps and coverage</span>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<span class="dtopic">RIS and large arrays</span>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+<span class="dtopic">Satellites</span>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.lms/">lms</a>
+<span class="dtopic">Sensing and radar</span>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.radar/">radar</a>
+<span class="dtopic">Metrics and calibration</span>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<span class="dtopic">Import and export</span>
+<a href="../../api/propagon.interop/">interop</a>
+<a href="../../api/propagon.interop.aodt/">interop.aodt</a>
+<a href="../../api/propagon.interop.base/">interop.base</a>
+<a href="../../api/propagon.interop.detect/">interop.detect</a>
+<a href="../../api/propagon.interop.insite/">interop.insite</a>
+<a href="../../api/propagon.interop.mat73/">interop.mat73</a>
+<a href="../../api/propagon.interop.matlab_5g/">interop.matlab_5g</a>
+<a href="../../api/propagon.interop.matlab_rays/">interop.matlab_rays</a>
+<a href="../../api/propagon.interop.neoradium/">interop.neoradium</a>
+<a href="../../api/propagon.interop.sionna/">interop.sionna</a>
+<a href="../../api/propagon.interop.sionna_phy/">interop.sionna_phy</a>
+<a href="../../api/propagon.interop.usd/">interop.usd</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.builders/">builders</a>
+<a href="../../api/propagon.matfile/">matfile</a>
+<a href="../../api/propagon.plotting/">plotting</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>9</i></summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.bayes/">bayes</a>
+<a href="../../api/propagon.ai.calibration/">calibration</a>
+<a href="../../api/propagon.ai.csi/">csi</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+<a href="../../api/propagon.ai.hub/">hub</a>
+<a href="../../api/propagon.ai.radiomap/">radiomap</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.multimodal</code></span><i>7</i></summary>
+<a href="../../api/propagon.multimodal/">propagon.multimodal</a>
+<a href="../../api/propagon.multimodal.bodies/">bodies</a>
+<a href="../../api/propagon.multimodal.catalog/">catalog</a>
+<a href="../../api/propagon.multimodal.sensors/">sensors</a>
+<a href="../../api/propagon.multimodal.sequence/">sequence</a>
+<a href="../../api/propagon.multimodal.streets/">streets</a>
+<a href="../../api/propagon.multimodal.traffic/">traffic</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.benchmarks</code></span><i>5</i></summary>
+<a href="../../api/propagon.benchmarks/">propagon.benchmarks</a>
+<a href="../../api/propagon.benchmarks.cli/">cli</a>
+<a href="../../api/propagon.benchmarks.core/">core</a>
+<a href="../../api/propagon.benchmarks.entries/">entries</a>
+<a href="../../api/propagon.benchmarks.reference/">reference</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.link</code></span><i>50</i></summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<span class="dtopic">Links and channels</span>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<span class="dtopic">Modulation and waveforms</span>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+<a href="../../api/propagon.link.multicarrier/">multicarrier</a>
+<a href="../../api/propagon.link.widecarrier/">widecarrier</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<span class="dtopic">Channel coding</span>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<span class="dtopic">Reference signals</span>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<span class="dtopic">Receivers</span>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<span class="dtopic">MIMO, beams and adaptation</span>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<span class="dtopic">Multiple access</span>
+<a href="../../api/propagon.link.noma/">noma</a>
+<a href="../../api/propagon.link.scma/">scma</a>
+<a href="../../api/propagon.link.ratesplitting/">ratesplitting</a>
+<span class="dtopic">Hardware, satellites and RIS</span>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.link.engine</code></span><i>20</i></summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<span class="dtopic">Links and channels</span>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<span class="dtopic">Modulation and waveforms</span>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<span class="dtopic">Channel coding</span>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<span class="dtopic">Receivers</span>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.system</code></span><i>33</i></summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<span class="dtopic">Networks and users</span>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<span class="dtopic">RAN features</span>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<span class="dtopic">Planning, energy and AI</span>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+<span class="dtopic">Evaluations and export</span>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.stack</code></span><i>32</i></summary>
+<a href="../../api/propagon.stack/">propagon.stack</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.stack.network/">network</a>
+<a href="../../api/propagon.stack.bench/">bench</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.driver/">driver</a>
+<a href="../../api/propagon.stack.latency/">latency</a>
+<a href="../../api/propagon.stack.meter/">meter</a>
+<a href="../../api/propagon.stack.slices/">slices</a>
+<span class="dtopic">Protocols</span>
+<a href="../../api/propagon.stack.sdap/">sdap</a>
+<a href="../../api/propagon.stack.pdcp/">pdcp</a>
+<a href="../../api/propagon.stack.rlc/">rlc</a>
+<a href="../../api/propagon.stack.mac/">mac</a>
+<a href="../../api/propagon.stack.bearers/">bearers</a>
+<a href="../../api/propagon.stack.security/">security</a>
+<span class="dtopic">Connection control</span>
+<a href="../../api/propagon.stack.connection/">connection</a>
+<a href="../../api/propagon.stack.control/">control</a>
+<a href="../../api/propagon.stack.random_access/">random_access</a>
+<a href="../../api/propagon.stack.drx/">drx</a>
+<a href="../../api/propagon.stack.rach_load/">rach_load</a>
+<span class="dtopic">Internet and applications</span>
+<a href="../../api/propagon.stack.apps/">apps</a>
+<a href="../../api/propagon.stack.internet/">internet</a>
+<a href="../../api/propagon.stack.tcp/">tcp</a>
+<a href="../../api/propagon.stack.congestion/">congestion</a>
+<a href="../../api/propagon.stack.aqm/">aqm</a>
+<a href="../../api/propagon.stack.quality/">quality</a>
+<a href="../../api/propagon.stack.ip/">ip</a>
+<a href="../../api/propagon.stack.payloads/">payloads</a>
+<span class="dtopic">Messages, tables and captures</span>
+<a href="../../api/propagon.stack.rrc/">rrc</a>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.asn1c/">asn1c</a>
+<a href="../../api/propagon.stack.tables/">tables</a>
+<a href="../../api/propagon.stack.pcap/">pcap</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.oran</code></span><i>10</i></summary>
+<a href="../../api/propagon.oran/">propagon.oran</a>
+<span class="dtopic">Controller and xApps</span>
+<a href="../../api/propagon.oran.ric/">ric</a>
+<a href="../../api/propagon.oran.xapps/">xapps</a>
+<a href="../../api/propagon.oran.a1/">a1</a>
+<span class="dtopic">The E2 interface</span>
+<a href="../../api/propagon.oran.e2node/">e2node</a>
+<a href="../../api/propagon.oran.kpm/">kpm</a>
+<a href="../../api/propagon.oran.control/">control</a>
+<a href="../../api/propagon.oran.messages/">messages</a>
+<a href="../../api/propagon.oran.common/">common</a>
+<a href="../../api/propagon.oran.capture/">capture</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Full-wave solver</p>
+<h1 class="mod">propagon.fullwave.edges</h1>
+<p class="crumb-mod"><code>from propagon.fullwave import edges</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py">propagon/fullwave/edges.py</a></p>
+<p>Edge corrections for bodies too large for the full-wave solver: the physical theory of diffraction (PTD).</p>
+<p>Physical optics (PO, <a href="../../api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>) puts on every lit facet the current of an infinite plane. Close to an edge the true current differs. The difference is known in closed form for an infinite wedge, and its radiation is that of an electric and a magnetic line current on the edge (equivalent edge currents). They are added for every edge of a mesh:</p>
+<pre><code class="language-python">&gt;&gt;&gt; S = pg.radar.rcs(triangles, 10e9, incident=ki, edges=True)       # PO plus the edges
+&gt;&gt;&gt; dS = fw.edge_fields(fw.wedges(triangles), 10e9, incident=ki)     # the edges alone</code></pre>
+<p>The line currents are those of Michaeli ("Elimination of infinities in equivalent edge currents, part I: fringe current components", IEEE Trans. Antennas Propag. 34(7), 1986), derived here from the exact solution of the wedge: the current on each face is integrated along the direction of the grazing diffracted ray, which leaves finite values in all directions but one (the continuation of a wave that already travels along the face). The code keeps the current itself instead of a magnetic line current, so that nothing special happens for a receiver in line with an edge. They hold for any direction of the receiver, also away from Keller's cone. On the cone they are Ufimtsev's fringe functions, <a href="#fringe_2d"><code>fringe_2d</code></a>.</p>
+<p>What is left out: the wave that runs from one edge to the next (strong for narrow strips and along the face of a thin plate, where the electric field is normal to it), tips, and multiple reflections in concave corners.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Wedges"><code>Wedges</code></a></td><td>class · Edges of a mesh with the directions of the two faces that meet there.</td></tr>
+<tr><td><a href="#closed_outwards"><code>closed_outwards</code></a></td><td>Triangles (F, 3, 3) of a closed mesh with all normals outwards; None for an open one.</td></tr>
+<tr><td><a href="#wedges"><code>wedges</code></a></td><td>The edges of a mesh where its surface ends or bends outwards.</td></tr>
+<tr><td><a href="#fringe_2d"><code>fringe_2d</code></a></td><td>Ufimtsev's functions f1 (electric field along the edge) and g1 (magnetic field along it): exact diffraction minus physical optics for incidence phi0 and observation phi (radians from face 1) across the edge of a wedge …</td></tr>
+<tr><td><a href="#edge_currents"><code>edge_currents</code></a></td><td>Radiation of the line currents per metre of every edge, for directions ki, ks (..., E, 3) (propagation of the incident wave, towards the receiver).</td></tr>
+<tr><td><a href="#edge_fields"><code>edge_fields</code></a></td><td>Scattering matrices (K, 2, 2) of the edges alone, in the conventions of scattering.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Wedges" class="api-h"><span class="k">class</span>Wedges</h2>
+<div class="api-sig"><b>Wedges</b>(
+    a: np.ndarray,
+    b: np.ndarray,
+    x: np.ndarray,
+    n: np.ndarray,
+    N: np.ndarray,
+    solid: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L40">source</a></p>
+<p>Edges of a mesh with the directions of the two faces that meet there.</p>
+<p><code>a</code>, <code>b (E, 3)</code> the ends; <code>x (E, 2, 3)</code> directions in the two faces, away from the edge; <code>n (E, 2, 3)</code> normals on the outside; <code>N (E,)</code> outer angle in units of 180 degrees (1.5 for the edge of a box, 2 for the rim of a sheet); <code>solid (E,)</code>: the inner side is filled (closed body).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Wedges.length"><span class="k">property</span>length</h3>
+<p>Length of every edge in metres.</p>
+<h3 class="api-m" id="Wedges.outwards"><span class="k">property</span>outwards</h3>
+<p>Unit vectors <code>(E, 3)</code> from every edge into the open.</p>
+<h3 class="api-m" id="Wedges.split">split</h3>
+<div class="api-sig"><b>split</b>(longest: float) -&gt; 'Wedges'</div>
+<p>The same edges in pieces no longer than <code>longest</code> metres.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="closed_outwards" class="api-h"><span class="k">def</span>closed_outwards</h2>
+<div class="api-sig"><b>closed_outwards</b>(triangles)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L95">source</a></p>
+<p>Triangles <code>(F, 3, 3)</code> of a closed mesh with all normals outwards; <code>None</code> for an open one.</p>
+</div>
+<div class="api-obj">
+<h2 id="wedges" class="api-h"><span class="k">def</span>wedges</h2>
+<div class="api-sig"><b>wedges</b>(triangles, min_bend_deg: float = 1.0) -&gt; Wedges</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L101">source</a></p>
+<p>The edges of a mesh where its surface ends or bends outwards.</p>
+<p><code>triangles (F, 3, 3)</code> or <code>(vertices, faces)</code>. A closed mesh is solid. An open one is a thin sheet with both sides exposed: at a bend, each side has its own wedge (one of the two is concave and is left out). Edges that bend by less than <code>min_bend_deg</code> are flat; edges with more than two faces are left out.</p>
+</div>
+<div class="api-obj">
+<h2 id="fringe_2d" class="api-h"><span class="k">def</span>fringe_2d</h2>
+<div class="api-sig"><b>fringe_2d</b>(phi, phi0, N)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L144">source</a></p>
+<p>Ufimtsev's functions <code>f1</code> (electric field along the edge) and <code>g1</code> (magnetic field along it): exact diffraction minus physical optics for incidence <code>phi0</code> and observation <code>phi</code> (radians from face 1) across the edge of a wedge of outer angle <code>N pi</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="edge_currents" class="api-h"><span class="k">def</span>edge_currents</h2>
+<div class="api-sig"><b>edge_currents</b>(w: Wedges, ki, ks, total: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L188">source</a></p>
+<p>Radiation of the line currents per metre of every edge, for directions <code>ki</code>, <code>ks (..., E, 3)</code> (propagation of the incident wave, towards the receiver).</p>
+<p>Returns <code>D (..., E, 3, 3)</code>: for an incident field <code>e</code> the part of <code>D e</code> across <code>ks</code> is the scattered field times <code>4 pi r exp(j k r)</code> per metre. <code>total=True</code> leaves the PO part in: the exact edge currents of the wedge. Edges that the incident wave cannot reach get zero.</p>
+</div>
+<div class="api-obj">
+<h2 id="edge_fields" class="api-h"><span class="k">def</span>edge_fields</h2>
+<div class="api-sig"><b>edge_fields</b>(
+    w: Wedges,
+    fc: float,
+    incident=None,
+    scattered=None,
+    reference=(0.0, 0.0, 0.0),
+    source=None,
+    observer=None,
+    blocked=None,
+    total: bool = False,
+    chunk: int = 64
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L229">source</a></p>
+<p>Scattering matrices <code>(K, 2, 2)</code> of the edges alone, in the conventions of <a href="../../api/propagon.fullwave.mom/#Solution.scattering"><code>propagon.fullwave.mom.Solution.scattering</code></a>.</p>
+<p><code>incident</code>, <code>scattered (K, 3)</code> directions or, close to the body, <code>source</code>, <code>observer (K, 3)</code> points (see <a href="../../api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>). <code>blocked(o, d, length) -&gt; bool (P,)</code> tells whether something stands within <code>length</code> metres of the points <code>o</code> in the directions <code>d</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (7f092ff) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.creeping/"><span>Previous</span>fullwave.creeping</a><a class="next" href="../../api/propagon.fullwave.fast/"><span>Next</span>fullwave.fast</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Wedges">Wedges</a><a href="#closed_outwards">closed_outwards</a><a href="#wedges">wedges</a><a href="#fringe_2d">fringe_2d</a><a href="#edge_currents">edge_currents</a><a href="#edge_fields">edge_fields</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

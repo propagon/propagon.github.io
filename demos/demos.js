@@ -849,6 +849,32 @@ runner('wl-run', async () => {
   lineChart($('wl-c4'), { xLabel: 'Carrier frequency (GHz)', yLabel: 'Loss (dB)', unit: 'dB', directLabels: false, series: three(r.f, r.f_wall, r.f_all, r.f, r.f_solid) });
 });
 
+$('pf-p').onchange = () => { const names = { car: ['Front of the roof', 'Middle of the roof', 'Rear of the roof'], aircraft: ['3 m ahead of the middle', 'Near the middle', '1 m behind the middle'],
+  tower: ['30 cm from the tower', '80 cm from the tower', '1.5 m from the tower'] }[$('pf-p').value]; [...$('pf-w').options].forEach((o, i) => { o.textContent = names[i]; }); };
+runner('pf-run', async () => {
+  const what = $('pf-p').value, fc = Number($('pf-f').value), r = await pgCall('installed_antenna', { platform: what, place: $('pf-w').value, fc_ghz: fc });
+  const m = await pgCall('mast_shadow', { radius_cm: num('pf-r'), material: $('pf-m').value, fc_ghz: fc, pol: $('pf-q').value });
+  const nan = v => v.map(q => q ?? NaN), side = r.top_az === 0 ? 'ahead' : Math.abs(r.top_az) + '° from the front';
+  kpi('pf-kpi', [[r.top + ' dBi', 'largest gain, ' + Math.abs(r.top_el) + '° ' + (r.top_el < 0 ? 'below' : 'above') + ' the horizon, ' + side], [r.low + ' to ' + r.high + ' dBi', 'all around near the horizon'],
+    [r.facets.toLocaleString('en-US') + ' and ' + r.edges, 'lit pieces of metal and of edges'], [r.ms + ' ms', 'whole pattern'], [m.wide + ' wavelengths', 'width of the mast'],
+    [m.deepest + ' dB', 'deepest shadow 3 m behind it'], [m.n_creep, 'creeping waves at one receiver, with the ground'], [m.ms_rt + ' ms', 'street with the mast'], ['v' + r.version, 'Propagon']]);
+  const base = what === 'tower' ? 'Dipole alone' : 'Antenna over an endless plane';
+  const cut = c => [{ name: base, x: r.a, y: nan(c[2]), dash: true, color: '#fbb315' }, { name: 'Without the waves from edges', x: r.a, y: nan(c[0]), color: '#e76624' }, { name: 'With edges', x: r.a, y: nan(c[1]), color: '#338ced' }].filter((s, i) => i !== 1 || r.edges);
+  const lim = c => { const all = c.flat().filter(v => v !== null), hi = Math.max(...all); return [Math.max(hi - 35, Math.min(...all) - 1), hi + 2]; };
+  lineChart($('pf-c1'), { xLabel: 'Angle from straight up (degrees, positive to the front)', yLabel: 'Gain (dBi)', unit: 'dBi', xRange: [-180, 180], yRange: lim(r.vert), directLabels: false, series: cut(r.vert) });
+  $('pf-t2').textContent = 'Gain all around, ' + (r.down === 90 ? 'on the horizon' : Math.abs(r.down - 90) + ' degrees ' + (r.down > 90 ? 'below' : 'above') + ' the horizon');
+  lineChart($('pf-c2'), { xLabel: 'Azimuth (degrees, 0 = ' + (what === 'tower' ? 'away from the tower' : 'to the front') + ')', yLabel: 'Gain (dBi)', unit: 'dBi', xRange: [-180, 180], yRange: lim(r.hor), directLabels: false, series: cut(r.hor) });
+  heatmap($('pf-c3'), { z: r.z, x: r.az, y: r.el, xLabel: 'Azimuth (degrees)', yLabel: 'Angle above the horizon (degrees)', unit: 'dBi', hi: r.top, floor: 30, height: 400 });
+  // side view: the pattern as a curve around the antenna, 30 dB from the center to the largest gain
+  const [cx, cz, half] = { car: [0, 1.4, 4], aircraft: [0, -1, 8.5], tower: [0, 0, 7.5] }[what], size = { car: 2.1, aircraft: 4.2, tower: 3.6 }[what], hi = Math.max(...r.vert[1]);
+  const around = v => { const q = r.a.map((a, i) => [a * Math.PI / 180, v[i] === null ? NaN : Math.max(0, 1 + (v[i] - hi) / 30) * size]); return { x: q.map(([a, d]) => r.at[0] + d * Math.sin(a)), y: q.map(([a, d]) => r.at[1] + d * Math.cos(a)) }; };
+  lineChart($('pf-c6'), { xLabel: 'Front is to the right (m)', yLabel: 'Height (m)', unit: 'm', xRange: [cx - half, cx + half], yRange: [cz - half / 1.748, cz + half / 1.748], directLabels: false,
+    areas: [{ name: { car: 'Car', aircraft: 'Aircraft', tower: 'Tower' }[what], x: r.shape.flatMap(o => [...o[0], o[0][0]]), y: r.shape.flatMap(o => [...o[1], o[1][0]]), color: '#9aa3ae', opacity: 0.55 }], series: [{ name: base, ...around(r.vert[2]), dash: true, color: '#fbb315' }, { name: 'On the platform', ...around(r.vert[1]), color: '#338ced' }] });
+  heatmap($('pf-c4'), { z: m.z, x: m.x, y: m.y, xLabel: 'Along the wave (cm)', yLabel: 'Across (cm)', unit: 'dB', hi: 3, floor: 30, height: 400, polys: [m.outline], polyColor: '#ffffff', polyWidth: 2, nullLabel: 'inside the mast' });
+  lineChart($('pf-c5'), { xLabel: 'Position to the side (cm)', yLabel: 'Change against no mast (dB)', unit: 'dB', yRange: [Math.min(-20, m.deepest - 8), 5], directLabels: false, series: [
+    { name: 'Round mast, with creeping waves', x: m.s, y: nan(m.round), color: '#338ced' }, { name: 'Square post of the same width, one diffraction at an edge', x: m.s, y: nan(m.square), dash: true, color: '#e76624' }] });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

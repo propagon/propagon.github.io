@@ -19,9 +19,11 @@ exact integral of that current over each flat triangle (closed form, Gordon
 :class:`~propagon.raytrace.Paths` (theta and phi of the arrival direction at the
 target for the incident wave, of the departure direction for the scattered
 wave), so it chains directly with traced paths. PO is accurate for targets
-large compared with the wavelength, near the specular directions; it leaves
-out edge diffraction, creeping waves and multiple bounces on the target (a
-corner reflector's double and triple bounces), which a later release adds.
+large compared with the wavelength, near the specular directions. Edge
+diffraction, which rules elsewhere, is added with ``edges=True``
+(:mod:`propagon.fullwave.edges`). Creeping waves and multiple bounces on the
+target (a corner reflector's double and triple bounces) are left out; a target
+up to some ten wavelengths is solved exactly by :class:`propagon.fullwave.Model`.
 For a non-metal target, ``material`` scales every facet by the mean of the
 TE and TM Fresnel reflection magnitudes at its local incidence angle (an
 approximation). ``shadowing=True`` also hides facets that the target itself
@@ -84,7 +86,8 @@ def _fresnel_mag(material, fc, cos_i):
 
 
 def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shadowing: bool = False,
-        two_sided: bool = True, reference=None, source=None, observer=None, chunk: int = 64) -> np.ndarray:
+        two_sided: bool = True, reference=None, source=None, observer=None, chunk: int = 64,
+        edges: bool = False, min_bend: float = 28.0) -> np.ndarray:
     """Physical-optics scattering matrix of a mesh.
 
     ``triangles (F, 3, 3)`` in metres (e.g. ``obj.world_triangles()``), or a
@@ -103,6 +106,13 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
     with paths traced to ``reference``. Facets should be small compared with
     the Fresnel zone ``sqrt(lambda R)`` (see :func:`propagon.mesh.subdivide`).
 
+    ``edges=True`` adds the diffraction at every edge of the mesh (physical
+    theory of diffraction, :mod:`propagon.fullwave.edges`; metal only). Closed
+    meshes are then turned outwards by themselves, and every lit facet
+    radiates in all directions, also behind the body, where its field forms the
+    shadow. ``min_bend``: the mesh has an edge where it bends by at least this
+    angle (degrees); smaller bends are parts of a round surface.
+
     Returns ``S (K, 2, 2)`` complex: rows the scattered polarisation (theta,
     phi of the scattered direction), columns the incident one (theta, phi of
     the direction back towards the transmitter); ``|S|^2`` is the RCS in m^2.
@@ -114,6 +124,12 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
         T = np.asarray(triangles, float)
     ref = T.reshape(-1, 3).mean(0) if reference is None else np.asarray(reference, float)
     near = source is not None
+    if edges:
+        if material is not None:
+            raise ValueError("edge diffraction is for metal targets: leave material out")
+        from .fullwave.edges import closed_outwards, edge_fields, wedges
+        closed = closed_outwards(T)
+        T, two_sided = (T, True) if closed is None else (closed, False)
     if near:
         src = np.atleast_2d(np.asarray(source, float))
         obs = src if observer is None else np.atleast_2d(np.asarray(observer, float))
@@ -160,14 +176,14 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
         sgn = np.sign(cos_i) if two_sided else np.ones_like(cos_i)
         sgn[sgn == 0] = 1.0
         cos_s = np.einsum("kfi,fi->kf", ksc, n) * sgn
-        lit = (cos_i * sgn > 1e-9) & (cos_s > 1e-9)
+        lit = (cos_i * sgn > 1e-9) & ((cos_s > 1e-9) | edges)
         if occl is not None and lit.any():
             kk, ff = np.nonzero(lit)
             ne = n[ff] * sgn[kk, ff][:, None]
             o = cen[ff] + 1e-3 * ne
-            t1, _ = occl.cast(o, -kin[kk, ff] * size, t_max=1.0)
-            t2, _ = occl.cast(o, ksc[kk, ff] * size, t_max=1.0)
-            lit[kk, ff] = ~np.isfinite(t1) & ~np.isfinite(t2)
+            t1, _ = occl.cast(o, -kin[kk, ff] * (np.minimum(size, Li[kk, ff])[:, None] if near else size), t_max=1.0)
+            t2, _ = occl.cast(o, ksc[kk, ff] * (np.minimum(size, Lo[kk, ff])[:, None] if near else size), t_max=1.0)
+            lit[kk, ff] = ~np.isfinite(t1) & (~np.isfinite(t2) | (cos_s[kk, ff] <= 1e-9))
         q = k * (ksc - kin)                              # (k, F, 3) local phase gradient
         alpha = np.einsum("kfi,fi->kf", q, e1)
         beta = np.einsum("kfi,fi->kf", q, e2)
@@ -187,7 +203,14 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
             V = 2 * np.cross(ne, h)                      # (k, F, 3) surface current direction
             Vs = np.einsum("kf,kfi->ki", w, V)
             S[sl, :, c] = np.einsum("kri,ki->kr", Bs[sl], Vs)
-    return 1j * k / np.sqrt(4 * np.pi) * S
+    S = -1j * k / np.sqrt(4 * np.pi) * S
+    if edges:
+        def blocked(o, d, length):
+            t, _ = occl.cast(o, d * np.minimum(size, length)[:, None], t_max=1.0)
+            return np.isfinite(t)
+        S = S + edge_fields(wedges(T, min_bend), fc, ki, ks, ref, src if near else None, obs if near else None,
+                            blocked if shadowing else None, chunk=chunk)
+    return S
 
 
 def rcs_dbsm(S, pol: str = "VV") -> np.ndarray:

@@ -1,0 +1,84 @@
+<p class="crumb-mod"><code>from propagon.fullwave import edges</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py">propagon/fullwave/edges.py</a></p>
+<p>Edge corrections for bodies too large for the full-wave solver: the physical theory of diffraction (PTD).</p>
+<p>Physical optics (PO, <a href="{{docs}}api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>) puts on every lit facet the current of an infinite plane. Close to an edge the true current differs. The difference is known in closed form for an infinite wedge, and its radiation is that of an electric and a magnetic line current on the edge (equivalent edge currents). They are added for every edge of a mesh:</p>
+<pre><code class="language-python">&gt;&gt;&gt; S = pg.radar.rcs(triangles, 10e9, incident=ki, edges=True)       # PO plus the edges
+&gt;&gt;&gt; dS = fw.edge_fields(fw.wedges(triangles), 10e9, incident=ki)     # the edges alone</code></pre>
+<p>The line currents are those of Michaeli ("Elimination of infinities in equivalent edge currents, part I: fringe current components", IEEE Trans. Antennas Propag. 34(7), 1986), derived here from the exact solution of the wedge: the current on each face is integrated along the direction of the grazing diffracted ray, which leaves finite values in all directions but one (the continuation of a wave that already travels along the face). The code keeps the current itself instead of a magnetic line current, so that nothing special happens for a receiver in line with an edge. They hold for any direction of the receiver, also away from Keller's cone. On the cone they are Ufimtsev's fringe functions, <a href="#fringe_2d"><code>fringe_2d</code></a>.</p>
+<p>What is left out: the wave that runs from one edge to the next (strong for narrow strips and along the face of a thin plate, where the electric field is normal to it), tips, and multiple reflections in concave corners.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Wedges"><code>Wedges</code></a></td><td>class · Edges of a mesh with the directions of the two faces that meet there.</td></tr>
+<tr><td><a href="#closed_outwards"><code>closed_outwards</code></a></td><td>Triangles (F, 3, 3) of a closed mesh with all normals outwards; None for an open one.</td></tr>
+<tr><td><a href="#wedges"><code>wedges</code></a></td><td>The edges of a mesh where its surface ends or bends outwards.</td></tr>
+<tr><td><a href="#fringe_2d"><code>fringe_2d</code></a></td><td>Ufimtsev's functions f1 (electric field along the edge) and g1 (magnetic field along it): exact diffraction minus physical optics for incidence phi0 and observation phi (radians from face 1) across the edge of a wedge …</td></tr>
+<tr><td><a href="#edge_currents"><code>edge_currents</code></a></td><td>Radiation of the line currents per metre of every edge, for directions ki, ks (..., E, 3) (propagation of the incident wave, towards the receiver).</td></tr>
+<tr><td><a href="#edge_fields"><code>edge_fields</code></a></td><td>Scattering matrices (K, 2, 2) of the edges alone, in the conventions of scattering.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Wedges" class="api-h"><span class="k">class</span>Wedges</h2>
+<div class="api-sig"><b>Wedges</b>(
+    a: np.ndarray,
+    b: np.ndarray,
+    x: np.ndarray,
+    n: np.ndarray,
+    N: np.ndarray,
+    solid: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L40">source</a></p>
+<p>Edges of a mesh with the directions of the two faces that meet there.</p>
+<p><code>a</code>, <code>b (E, 3)</code> the ends; <code>x (E, 2, 3)</code> directions in the two faces, away from the edge; <code>n (E, 2, 3)</code> normals on the outside; <code>N (E,)</code> outer angle in units of 180 degrees (1.5 for the edge of a box, 2 for the rim of a sheet); <code>solid (E,)</code>: the inner side is filled (closed body).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Wedges.length"><span class="k">property</span>length</h3>
+<p>Length of every edge in metres.</p>
+<h3 class="api-m" id="Wedges.outwards"><span class="k">property</span>outwards</h3>
+<p>Unit vectors <code>(E, 3)</code> from every edge into the open.</p>
+<h3 class="api-m" id="Wedges.split">split</h3>
+<div class="api-sig"><b>split</b>(longest: float) -&gt; 'Wedges'</div>
+<p>The same edges in pieces no longer than <code>longest</code> metres.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="closed_outwards" class="api-h"><span class="k">def</span>closed_outwards</h2>
+<div class="api-sig"><b>closed_outwards</b>(triangles)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L95">source</a></p>
+<p>Triangles <code>(F, 3, 3)</code> of a closed mesh with all normals outwards; <code>None</code> for an open one.</p>
+</div>
+<div class="api-obj">
+<h2 id="wedges" class="api-h"><span class="k">def</span>wedges</h2>
+<div class="api-sig"><b>wedges</b>(triangles, min_bend_deg: float = 1.0) -&gt; Wedges</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L101">source</a></p>
+<p>The edges of a mesh where its surface ends or bends outwards.</p>
+<p><code>triangles (F, 3, 3)</code> or <code>(vertices, faces)</code>. A closed mesh is solid. An open one is a thin sheet with both sides exposed: at a bend, each side has its own wedge (one of the two is concave and is left out). Edges that bend by less than <code>min_bend_deg</code> are flat; edges with more than two faces are left out.</p>
+</div>
+<div class="api-obj">
+<h2 id="fringe_2d" class="api-h"><span class="k">def</span>fringe_2d</h2>
+<div class="api-sig"><b>fringe_2d</b>(phi, phi0, N)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L144">source</a></p>
+<p>Ufimtsev's functions <code>f1</code> (electric field along the edge) and <code>g1</code> (magnetic field along it): exact diffraction minus physical optics for incidence <code>phi0</code> and observation <code>phi</code> (radians from face 1) across the edge of a wedge of outer angle <code>N pi</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="edge_currents" class="api-h"><span class="k">def</span>edge_currents</h2>
+<div class="api-sig"><b>edge_currents</b>(w: Wedges, ki, ks, total: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L188">source</a></p>
+<p>Radiation of the line currents per metre of every edge, for directions <code>ki</code>, <code>ks (..., E, 3)</code> (propagation of the incident wave, towards the receiver).</p>
+<p>Returns <code>D (..., E, 3, 3)</code>: for an incident field <code>e</code> the part of <code>D e</code> across <code>ks</code> is the scattered field times <code>4 pi r exp(j k r)</code> per metre. <code>total=True</code> leaves the PO part in: the exact edge currents of the wedge. Edges that the incident wave cannot reach get zero.</p>
+</div>
+<div class="api-obj">
+<h2 id="edge_fields" class="api-h"><span class="k">def</span>edge_fields</h2>
+<div class="api-sig"><b>edge_fields</b>(
+    w: Wedges,
+    fc: float,
+    incident=None,
+    scattered=None,
+    reference=(0.0, 0.0, 0.0),
+    source=None,
+    observer=None,
+    blocked=None,
+    total: bool = False,
+    chunk: int = 64
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/edges.py#L229">source</a></p>
+<p>Scattering matrices <code>(K, 2, 2)</code> of the edges alone, in the conventions of <a href="{{docs}}api/propagon.fullwave.mom/#Solution.scattering"><code>propagon.fullwave.mom.Solution.scattering</code></a>.</p>
+<p><code>incident</code>, <code>scattered (K, 3)</code> directions or, close to the body, <code>source</code>, <code>observer (K, 3)</code> points (see <a href="{{docs}}api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>). <code>blocked(o, d, length) -&gt; bool (P,)</code> tells whether something stands within <code>length</code> metres of the points <code>o</code> in the directions <code>d</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (7f092ff) by <code>tools/build_api.py</code>.</p>
