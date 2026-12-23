@@ -2,10 +2,11 @@
 and M.2578.
 
 The three reports were published in December 2026. This package holds their
-requirements, test environments and templates as data (:mod:`.spec`), runs
-the evaluation methods for a radio technology you describe
-(:class:`Candidate`), judges the results and writes a report that others can
-repeat (:class:`Evaluation`, :func:`report`, :func:`fill_template`).
+requirements, test environments and templates as data
+(:mod:`~propagon.imt2030.spec`), runs the evaluation methods for a radio
+technology you describe (:class:`Candidate`), judges the results and writes a
+report that others can repeat (:class:`Evaluation`, :func:`report`,
+:func:`fill_template`).
 
 No 6G radio interface is specified yet. The bundled technology is 5G NR
 (:func:`nr_reference`), as a reference."""

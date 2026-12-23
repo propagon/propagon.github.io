@@ -1,0 +1,48 @@
+<p class="crumb-mod"><code>from propagon.imt2030 import linkbudget</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/linkbudget.py">propagon/imt2030/linkbudget.py</a></p>
+<p>Link budget tables of a submission (Report ITU-R M.2578-0 clause 5.2.3.2).</p>
+<p><a href="#link_budget_table"><code>link_budget_table</code></a> fills the template of one test environment, item by item with the formulas the template prints, for downlink and uplink. What M.2577-0 fixes (heights, powers, noise figures) comes from the test configuration, the antennas from the candidate; the rest are arguments.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#shadow_margin"><code>shadow_margin</code></a></td><td>Shadow fading margin (dB) at the cell edge that covers area_reliability (0 to 1) of the cell area, for the shadow fading standard deviation and the path loss exponent (footnote 1 of the template).</td></tr>
+<tr><td><a href="#link_budget_table"><code>link_budget_table</code></a></td><td>The template rows as dict(item, label, DL, UL). Pairs are (downlink, uplink). state: "LOS" or "NLOS"; for users inside buildings give the wall loss in penetration_db.</td></tr>
+<tr><td><a href="#format_link_budget"><code>format_link_budget</code></a></td><td>The rows of link_budget_table as a Markdown table.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="shadow_margin" class="api-h"><span class="k">def</span>shadow_margin</h2>
+<div class="api-sig"><b>shadow_margin</b>(area_reliability: float, sigma_db: float, exponent: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/linkbudget.py#L31">source</a></p>
+<p>Shadow fading margin (dB) at the cell edge that covers <code>area_reliability</code> (0 to 1) of the cell area, for the shadow fading standard deviation and the path loss exponent (footnote 1 of the template). Zero when the edge needs none.</p>
+</div>
+<div class="api-obj">
+<h2 id="link_budget_table" class="api-h"><span class="k">def</span>link_budget_table</h2>
+<div class="api-sig"><b>link_budget_table</b>(
+    environment: str = 'DU-IC',
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    state: str = 'NLOS',
+    rate_bps=(10000000.0, 1000000.0),
+    bandwidth_hz=(20000000.0, 1800000.0),
+    control_rate_bps=(20000.0, 2000.0),
+    control_bandwidth_hz=(1080000.0, 180000.0),
+    per=(0.1, 0.1),
+    control_per: float = 0.01,
+    area_reliability: float = 0.95,
+    speed_kmh: float = 3.0,
+    feeder_loss_db: float = 0.0,
+    losses_db=(3.0, 1.0),
+    interference_dbm_hz=(-169.3, -165.7),
+    implementation_margin_db: float = 2.0,
+    harq_gain_db=(0.0, 0.5),
+    penetration_db: float = 0.0,
+    other_gains_db: float = 0.0
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/linkbudget.py#L66">source</a></p>
+<p>The template rows as <code>dict(item, label, DL, UL)</code>. Pairs are (downlink, uplink). <code>state</code>: <code>"LOS"</code> or <code>"NLOS"</code>; for users inside buildings give the wall loss in <code>penetration_db</code>. <code>losses_db</code>: cable, connector and body losses (base station, phone). <code>harq_gain_db</code>: (control, data). The array gain of the transmitter is that of its sub-arrays, the combining gain of the receive chains is part of item 28. The required SNRs are the thresholds of the NR low-density parity-check codes in <a href="{{docs}}api/propagon.link/"><code>propagon.link</code></a> for one antenna in white noise; fading is not in them. Defaults of the arguments are this package's choices, not values of the ITU-R. The range follows from the path loss formula alone and can exceed the building.</p>
+</div>
+<div class="api-obj">
+<h2 id="format_link_budget" class="api-h"><span class="k">def</span>format_link_budget</h2>
+<div class="api-sig"><b>format_link_budget</b>(rows: list) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/linkbudget.py#L165">source</a></p>
+<p>The rows of <a href="#link_budget_table"><code>link_budget_table</code></a> as a Markdown table.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (e1acf25) by <code>tools/build_api.py</code>.</p>

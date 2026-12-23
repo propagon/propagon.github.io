@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>propagon.imt2030.simulate · Propagon docs</title>
+<meta name="description" content="IMT-2030 requirements that are simulated (Report ITU-R M.2577-0 clause 7.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="api" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs">Docs</a><a href="../../../docs/api/" data-nav="api" aria-current="page">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">API</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">simulate</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>96</i></summary>
+<a href="../../api/">API overview</a>
+<a href="../../api/genindex/">Index A to Z</a>
+<a href="../../api/propagon/">propagon</a>
+<span class="dtopic">Simulation and channels</span>
+<a href="../../api/propagon.simulation/">simulation</a>
+<a href="../../api/propagon.layout/">layout</a>
+<a href="../../api/propagon.network/">network</a>
+<a href="../../api/propagon.builder/">builder</a>
+<a href="../../api/propagon.config/">config</a>
+<a href="../../api/propagon.export/">export</a>
+<a href="../../api/propagon.backend/">backend</a>
+<span class="dtopic">Scenarios and path loss</span>
+<a href="../../api/propagon.scenarios/">scenarios</a>
+<a href="../../api/propagon.scenarios.d2d/">scenarios.d2d</a>
+<a href="../../api/propagon.scenarios.generic/">scenarios.generic</a>
+<a href="../../api/propagon.scenarios.m2135/">scenarios.m2135</a>
+<a href="../../api/propagon.scenarios.m2412/">scenarios.m2412</a>
+<a href="../../api/propagon.scenarios.measured_uma/">scenarios.measured_uma</a>
+<a href="../../api/propagon.scenarios.mmmagic/">scenarios.mmmagic</a>
+<a href="../../api/propagon.scenarios.tr36777/">scenarios.tr36777</a>
+<a href="../../api/propagon.scenarios.tr36873/">scenarios.tr36873</a>
+<a href="../../api/propagon.scenarios.tr37885/">scenarios.tr37885</a>
+<a href="../../api/propagon.scenarios.tr38811/">scenarios.tr38811</a>
+<a href="../../api/propagon.scenarios.tr38901/">scenarios.tr38901</a>
+<a href="../../api/propagon.scenarios.winner2/">scenarios.winner2</a>
+<a href="../../api/propagon.params/">params</a>
+<a href="../../api/propagon.pathloss/">pathloss</a>
+<a href="../../api/propagon.environment/">environment</a>
+<a href="../../api/propagon.absorption/">absorption</a>
+<a href="../../api/propagon.tcsl/">tcsl</a>
+<a href="../../api/propagon.tcsl_track/">tcsl_track</a>
+<a href="../../api/propagon.cost2100/">cost2100</a>
+<span class="dtopic">Terrain and planning models</span>
+<a href="../../api/propagon.itu/">itu</a>
+<a href="../../api/propagon.itu.clutter/">itu.clutter</a>
+<a href="../../api/propagon.itu.p1546/">itu.p1546</a>
+<a href="../../api/propagon.itu.p528/">itu.p528</a>
+<a href="../../api/propagon.itu.path_profile/">itu.path_profile</a>
+<a href="../../api/propagon.itu.terrestrial/">itu.terrestrial</a>
+<a href="../../api/propagon.longley_rice/">longley_rice</a>
+<a href="../../api/propagon.empirical/">empirical</a>
+<a href="../../api/propagon.dominant/">dominant</a>
+<a href="../../api/propagon.tunnel/">tunnel</a>
+<a href="../../api/propagon.trains/">trains</a>
+<span class="dtopic">Clusters and spatial consistency</span>
+<a href="../../api/propagon.clusters/">clusters</a>
+<a href="../../api/propagon.consistency/">consistency</a>
+<a href="../../api/propagon.drifting/">drifting</a>
+<a href="../../api/propagon.random_fields/">random_fields</a>
+<a href="../../api/propagon.sos/">sos</a>
+<a href="../../api/propagon.cdl/">cdl</a>
+<span class="dtopic">Antennas and geometry</span>
+<a href="../../api/propagon.antenna/">antenna</a>
+<a href="../../api/propagon.arrayant/">arrayant</a>
+<a href="../../api/propagon.geometry/">geometry</a>
+<span class="dtopic">Ray tracing</span>
+<a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.scattering/">scattering</a>
+<a href="../../api/propagon.materials/">materials</a>
+<a href="../../api/propagon.hybrid/">hybrid</a>
+<a href="../../api/propagon.difftrace/">difftrace</a>
+<a href="../../api/propagon.measurement/">measurement</a>
+<a href="../../api/propagon.rtcore/">rtcore</a>
+<a href="../../api/propagon.kernels/">kernels</a>
+<span class="dtopic">Scenes and maps</span>
+<a href="../../api/propagon.scene/">scene</a>
+<a href="../../api/propagon.sceneio/">sceneio</a>
+<a href="../../api/propagon.objects/">objects</a>
+<a href="../../api/propagon.terrain/">terrain</a>
+<a href="../../api/propagon.mesh/">mesh</a>
+<a href="../../api/propagon.viewer/">viewer</a>
+<a href="../../api/propagon.imaging/">imaging</a>
+<span class="dtopic">Radio maps and coverage</span>
+<a href="../../api/propagon.radiomap/">radiomap</a>
+<a href="../../api/propagon.sbr/">sbr</a>
+<a href="../../api/propagon.coverage/">coverage</a>
+<span class="dtopic">RIS and large arrays</span>
+<a href="../../api/propagon.ris/">ris</a>
+<a href="../../api/propagon.xlmimo/">xlmimo</a>
+<span class="dtopic">Satellites</span>
+<a href="../../api/propagon.ntn/">ntn</a>
+<a href="../../api/propagon.orbit/">orbit</a>
+<a href="../../api/propagon.lms/">lms</a>
+<span class="dtopic">Sensing and radar</span>
+<a href="../../api/propagon.isac/">isac</a>
+<a href="../../api/propagon.radar/">radar</a>
+<span class="dtopic">Metrics and calibration</span>
+<a href="../../api/propagon.metrics/">metrics</a>
+<a href="../../api/propagon.analysis/">analysis</a>
+<a href="../../api/propagon.calibration/">calibration</a>
+<a href="../../api/propagon.calibration_36873/">calibration_36873</a>
+<a href="../../api/propagon.isac_calibration/">isac_calibration</a>
+<a href="../../api/propagon.ntn_calibration/">ntn_calibration</a>
+<span class="dtopic">Import and export</span>
+<a href="../../api/propagon.interop/">interop</a>
+<a href="../../api/propagon.interop.aodt/">interop.aodt</a>
+<a href="../../api/propagon.interop.base/">interop.base</a>
+<a href="../../api/propagon.interop.detect/">interop.detect</a>
+<a href="../../api/propagon.interop.insite/">interop.insite</a>
+<a href="../../api/propagon.interop.mat73/">interop.mat73</a>
+<a href="../../api/propagon.interop.matlab_5g/">interop.matlab_5g</a>
+<a href="../../api/propagon.interop.matlab_rays/">interop.matlab_rays</a>
+<a href="../../api/propagon.interop.neoradium/">interop.neoradium</a>
+<a href="../../api/propagon.interop.sionna/">interop.sionna</a>
+<a href="../../api/propagon.interop.sionna_phy/">interop.sionna_phy</a>
+<a href="../../api/propagon.interop.usd/">interop.usd</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.builders/">builders</a>
+<a href="../../api/propagon.matfile/">matfile</a>
+<a href="../../api/propagon.plotting/">plotting</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>9</i></summary>
+<a href="../../api/propagon.ai/">propagon.ai</a>
+<a href="../../api/propagon.ai.bayes/">bayes</a>
+<a href="../../api/propagon.ai.calibration/">calibration</a>
+<a href="../../api/propagon.ai.csi/">csi</a>
+<a href="../../api/propagon.ai.datasets/">datasets</a>
+<a href="../../api/propagon.ai.diff/">diff</a>
+<a href="../../api/propagon.ai.generative/">generative</a>
+<a href="../../api/propagon.ai.hub/">hub</a>
+<a href="../../api/propagon.ai.radiomap/">radiomap</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<a href="../../api/propagon.atlas/">propagon.atlas</a>
+<a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.dataset/">dataset</a>
+<a href="../../api/propagon.atlas.format/">format</a>
+<a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.library/">library</a>
+<a href="../../api/propagon.atlas.special/">special</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.multimodal</code></span><i>7</i></summary>
+<a href="../../api/propagon.multimodal/">propagon.multimodal</a>
+<a href="../../api/propagon.multimodal.bodies/">bodies</a>
+<a href="../../api/propagon.multimodal.catalog/">catalog</a>
+<a href="../../api/propagon.multimodal.sensors/">sensors</a>
+<a href="../../api/propagon.multimodal.sequence/">sequence</a>
+<a href="../../api/propagon.multimodal.streets/">streets</a>
+<a href="../../api/propagon.multimodal.traffic/">traffic</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.benchmarks</code></span><i>5</i></summary>
+<a href="../../api/propagon.benchmarks/">propagon.benchmarks</a>
+<a href="../../api/propagon.benchmarks.cli/">cli</a>
+<a href="../../api/propagon.benchmarks.core/">core</a>
+<a href="../../api/propagon.benchmarks.entries/">entries</a>
+<a href="../../api/propagon.benchmarks.reference/">reference</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.link</code></span><i>50</i></summary>
+<a href="../../api/propagon.link/">propagon.link</a>
+<span class="dtopic">Links and channels</span>
+<a href="../../api/propagon.link.sim/">sim</a>
+<a href="../../api/propagon.link.channel/">channel</a>
+<a href="../../api/propagon.link.metrics/">metrics</a>
+<a href="../../api/propagon.link.conformance/">conformance</a>
+<a href="../../api/propagon.link.abstraction/">abstraction</a>
+<a href="../../api/propagon.link.discrete/">discrete</a>
+<a href="../../api/propagon.link.optical/">optical</a>
+<span class="dtopic">Modulation and waveforms</span>
+<a href="../../api/propagon.link.modulation/">modulation</a>
+<a href="../../api/propagon.link.constellations/">constellations</a>
+<a href="../../api/propagon.link.numerology/">numerology</a>
+<a href="../../api/propagon.link.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.waveforms/">waveforms</a>
+<a href="../../api/propagon.link.multicarrier/">multicarrier</a>
+<a href="../../api/propagon.link.widecarrier/">widecarrier</a>
+<a href="../../api/propagon.link.pulse/">pulse</a>
+<a href="../../api/propagon.link.sensing/">sensing</a>
+<span class="dtopic">Channel coding</span>
+<a href="../../api/propagon.link.sch/">sch</a>
+<a href="../../api/propagon.link.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.polar/">polar</a>
+<a href="../../api/propagon.link.control/">control</a>
+<a href="../../api/propagon.link.crc/">crc</a>
+<a href="../../api/propagon.link.turbo/">turbo</a>
+<a href="../../api/propagon.link.conv/">conv</a>
+<a href="../../api/propagon.link.linear/">linear</a>
+<a href="../../api/propagon.link.bp/">bp</a>
+<a href="../../api/propagon.link.interleaving/">interleaving</a>
+<a href="../../api/propagon.link.exitchart/">exitchart</a>
+<a href="../../api/propagon.link.tables/">tables</a>
+<span class="dtopic">Reference signals</span>
+<a href="../../api/propagon.link.dmrs/">dmrs</a>
+<a href="../../api/propagon.link.csirs/">csirs</a>
+<a href="../../api/propagon.link.srs/">srs</a>
+<a href="../../api/propagon.link.ssb/">ssb</a>
+<a href="../../api/propagon.link.sequences/">sequences</a>
+<a href="../../api/propagon.link.pilots/">pilots</a>
+<span class="dtopic">Receivers</span>
+<a href="../../api/propagon.link.estimation/">estimation</a>
+<a href="../../api/propagon.link.equalizer/">equalizer</a>
+<a href="../../api/propagon.link.detection/">detection</a>
+<a href="../../api/propagon.link.iterative/">iterative</a>
+<a href="../../api/propagon.link.neural/">neural</a>
+<a href="../../api/propagon.link.nn/">nn</a>
+<span class="dtopic">MIMO, beams and adaptation</span>
+<a href="../../api/propagon.link.precoding/">precoding</a>
+<a href="../../api/propagon.link.beams/">beams</a>
+<a href="../../api/propagon.link.adaptation/">adaptation</a>
+<span class="dtopic">Multiple access</span>
+<a href="../../api/propagon.link.noma/">noma</a>
+<a href="../../api/propagon.link.scma/">scma</a>
+<a href="../../api/propagon.link.ratesplitting/">ratesplitting</a>
+<span class="dtopic">Hardware, satellites and RIS</span>
+<a href="../../api/propagon.link.impairments/">impairments</a>
+<a href="../../api/propagon.link.ntn/">ntn</a>
+<a href="../../api/propagon.link.ris/">ris</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.link.engine</code></span><i>20</i></summary>
+<a href="../../api/propagon.link.engine/">propagon.link.engine</a>
+<span class="dtopic">Links and channels</span>
+<a href="../../api/propagon.link.engine.sim/">sim</a>
+<a href="../../api/propagon.link.engine.channel/">channel</a>
+<a href="../../api/propagon.link.engine.discrete/">discrete</a>
+<a href="../../api/propagon.link.engine.optical/">optical</a>
+<a href="../../api/propagon.link.engine.e2e/">e2e</a>
+<span class="dtopic">Modulation and waveforms</span>
+<a href="../../api/propagon.link.engine.mapping/">mapping</a>
+<a href="../../api/propagon.link.engine.ofdm/">ofdm</a>
+<a href="../../api/propagon.link.engine.pulse/">pulse</a>
+<span class="dtopic">Channel coding</span>
+<a href="../../api/propagon.link.engine.sch/">sch</a>
+<a href="../../api/propagon.link.engine.ldpc/">ldpc</a>
+<a href="../../api/propagon.link.engine.polar/">polar</a>
+<a href="../../api/propagon.link.engine.crc/">crc</a>
+<a href="../../api/propagon.link.engine.conv/">conv</a>
+<a href="../../api/propagon.link.engine.linear/">linear</a>
+<a href="../../api/propagon.link.engine.bp/">bp</a>
+<span class="dtopic">Receivers</span>
+<a href="../../api/propagon.link.engine.estimation/">estimation</a>
+<a href="../../api/propagon.link.engine.mimo/">mimo</a>
+<a href="../../api/propagon.link.engine.iterative/">iterative</a>
+<a href="../../api/propagon.link.engine.superimposed/">superimposed</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.system</code></span><i>33</i></summary>
+<a href="../../api/propagon.system/">propagon.system</a>
+<span class="dtopic">Networks and users</span>
+<a href="../../api/propagon.system.network/">network</a>
+<a href="../../api/propagon.system.stochastic/">stochastic</a>
+<a href="../../api/propagon.system.budget/">budget</a>
+<a href="../../api/propagon.system.fading/">fading</a>
+<a href="../../api/propagon.system.traffic/">traffic</a>
+<a href="../../api/propagon.system.rtnet/">rtnet</a>
+<a href="../../api/propagon.system.satellite/">satellite</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.system.simulation/">simulation</a>
+<a href="../../api/propagon.system.scheduler/">scheduler</a>
+<a href="../../api/propagon.system.abstraction/">abstraction</a>
+<a href="../../api/propagon.system.batched/">batched</a>
+<a href="../../api/propagon.system.scale/">scale</a>
+<a href="../../api/propagon.system.run_job/">run_job</a>
+<a href="../../api/propagon.system.kpi/">kpi</a>
+<span class="dtopic">RAN features</span>
+<a href="../../api/propagon.system.mobility/">mobility</a>
+<a href="../../api/propagon.system.mimo/">mimo</a>
+<a href="../../api/propagon.system.cellfree/">cellfree</a>
+<a href="../../api/propagon.system.duplex/">duplex</a>
+<a href="../../api/propagon.system.duplex_sim/">duplex_sim</a>
+<a href="../../api/propagon.system.carriers/">carriers</a>
+<a href="../../api/propagon.system.sidelink/">sidelink</a>
+<a href="../../api/propagon.system.mec/">mec</a>
+<a href="../../api/propagon.system.sensing/">sensing</a>
+<span class="dtopic">Planning, energy and AI</span>
+<a href="../../api/propagon.system.planning/">planning</a>
+<a href="../../api/propagon.system.energy/">energy</a>
+<a href="../../api/propagon.system.ai_ran/">ai_ran</a>
+<a href="../../api/propagon.system.twin/">twin</a>
+<span class="dtopic">Evaluations and export</span>
+<a href="../../api/propagon.system.calibration/">calibration</a>
+<a href="../../api/propagon.system.imt2020/">imt2020</a>
+<a href="../../api/propagon.system.imt2020_se/">imt2020_se</a>
+<a href="../../api/propagon.system.imt2030/">imt2030</a>
+<a href="../../api/propagon.system.ns3/">ns3</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.stack</code></span><i>32</i></summary>
+<a href="../../api/propagon.stack/">propagon.stack</a>
+<span class="dtopic">Running a simulation</span>
+<a href="../../api/propagon.stack.network/">network</a>
+<a href="../../api/propagon.stack.bench/">bench</a>
+<a href="../../api/propagon.stack.drive/">drive</a>
+<a href="../../api/propagon.stack.driver/">driver</a>
+<a href="../../api/propagon.stack.latency/">latency</a>
+<a href="../../api/propagon.stack.meter/">meter</a>
+<a href="../../api/propagon.stack.slices/">slices</a>
+<span class="dtopic">Protocols</span>
+<a href="../../api/propagon.stack.sdap/">sdap</a>
+<a href="../../api/propagon.stack.pdcp/">pdcp</a>
+<a href="../../api/propagon.stack.rlc/">rlc</a>
+<a href="../../api/propagon.stack.mac/">mac</a>
+<a href="../../api/propagon.stack.bearers/">bearers</a>
+<a href="../../api/propagon.stack.security/">security</a>
+<span class="dtopic">Connection control</span>
+<a href="../../api/propagon.stack.connection/">connection</a>
+<a href="../../api/propagon.stack.control/">control</a>
+<a href="../../api/propagon.stack.random_access/">random_access</a>
+<a href="../../api/propagon.stack.drx/">drx</a>
+<a href="../../api/propagon.stack.rach_load/">rach_load</a>
+<span class="dtopic">Internet and applications</span>
+<a href="../../api/propagon.stack.apps/">apps</a>
+<a href="../../api/propagon.stack.internet/">internet</a>
+<a href="../../api/propagon.stack.tcp/">tcp</a>
+<a href="../../api/propagon.stack.congestion/">congestion</a>
+<a href="../../api/propagon.stack.aqm/">aqm</a>
+<a href="../../api/propagon.stack.quality/">quality</a>
+<a href="../../api/propagon.stack.ip/">ip</a>
+<a href="../../api/propagon.stack.payloads/">payloads</a>
+<span class="dtopic">Messages, tables and captures</span>
+<a href="../../api/propagon.stack.rrc/">rrc</a>
+<a href="../../api/propagon.stack.asn1/">asn1</a>
+<a href="../../api/propagon.stack.asn1c/">asn1c</a>
+<a href="../../api/propagon.stack.tables/">tables</a>
+<a href="../../api/propagon.stack.pcap/">pcap</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.oran</code></span><i>10</i></summary>
+<a href="../../api/propagon.oran/">propagon.oran</a>
+<span class="dtopic">Controller and xApps</span>
+<a href="../../api/propagon.oran.ric/">ric</a>
+<a href="../../api/propagon.oran.xapps/">xapps</a>
+<a href="../../api/propagon.oran.a1/">a1</a>
+<span class="dtopic">The E2 interface</span>
+<a href="../../api/propagon.oran.e2node/">e2node</a>
+<a href="../../api/propagon.oran.kpm/">kpm</a>
+<a href="../../api/propagon.oran.control/">control</a>
+<a href="../../api/propagon.oran.messages/">messages</a>
+<a href="../../api/propagon.oran.common/">common</a>
+<a href="../../api/propagon.oran.capture/">capture</a>
+</details>
+<details class="dgroup dfold" open><summary><span><code>propagon.imt2030</code></span><i>12</i></summary>
+<a href="../../api/propagon.imt2030/">propagon.imt2030</a>
+<span class="dtopic">Evaluation and report</span>
+<a href="../../api/propagon.imt2030.evaluation/">evaluation</a>
+<a href="../../api/propagon.imt2030.candidate/">candidate</a>
+<a href="../../api/propagon.imt2030.spec/">spec</a>
+<a href="../../api/propagon.imt2030.report/">report</a>
+<a href="../../api/propagon.imt2030.cli/">cli</a>
+<span class="dtopic">Methods</span>
+<a href="../../api/propagon.imt2030.simulate/" aria-current="page">simulate</a>
+<a href="../../api/propagon.imt2030.uplink/">uplink</a>
+<a href="../../api/propagon.imt2030.factory/">factory</a>
+<a href="../../api/propagon.imt2030.analytic/">analytic</a>
+<a href="../../api/propagon.imt2030.linkbudget/">linkbudget</a>
+<a href="../../api/propagon.imt2030.channel/">channel</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.imt2030/">propagon.imt2030</a><span>/</span>Methods</p>
+<h1 class="mod">propagon.imt2030.simulate</h1>
+<p class="crumb-mod"><code>from propagon.imt2030 import simulate</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py">propagon/imt2030/simulate.py</a></p>
+<p>IMT-2030 requirements that are simulated (Report ITU-R M.2577-0 clause 7.1).</p>
+<p>The functions build the test environments of M.2577-0 Table 5 from <a href="../../api/propagon.imt2030.spec/#configuration"><code>propagon.imt2030.configuration</code></a>, simulate them and return <code>{requirement id: dict(value, how, inputs, samples, interval)}</code> for <a href="../../api/propagon.imt2030.evaluation/#Evaluation"><code>Evaluation</code></a>:</p>
+<ul><li><a href="#spectral_efficiency"><code>spectral_efficiency</code></a>: average and 5th percentile spectral efficiency, downlink with the multi-user MIMO simulator of <a href="../../api/propagon.system.imt2020_se/"><code>propagon.system.imt2020_se</code></a>, uplink with <a href="../../api/propagon.imt2030.uplink/#UplinkMIMO"><code>UplinkMIMO</code></a>;</li><li><a href="#uplink_sinr"><code>uplink_sinr</code></a>: the distribution of the uplink SINR per receive chain, the input of the link-level steps;</li><li><a href="#mobility"><code>mobility</code></a>: median SINR, then the coded link (LDPC, estimated channel, HARQ) at the speed of the mobility class;</li><li><a href="#reliability"><code>reliability</code></a>: 5th percentile SINR, then the error rate of a 32-byte packet within 1 ms over many fading states;</li><li><a href="#connection_density"><code>connection_density</code></a>: both methods of clause 7.1.3;</li><li><a href="#composite"><code>composite</code></a>: immersive video traffic in both directions, share of satisfied users;</li><li><a href="#energy_loaded"><code>energy_loaded</code></a>: network and device energy at light load;</li><li><a href="#positioning"><code>positioning</code></a>: round-trip times to the base stations with the absolute time of arrival of Table A-18;</li><li><a href="#sensing_uma"><code>sensing_uma</code></a> and <a href="#sensing_factory"><code>sensing_factory</code></a>: monostatic sensing of small drones and of vehicles or people on a factory floor.</li></ul>
+<p><code>interval</code> is a 95 % confidence interval: over the drops when there are at least three, else a bootstrap over users or cells.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#case"><code>case</code></a></td><td>The simulation case of a test configuration: layout, carrier, powers, noise figures, user drop and speeds of M.2577-0 Table 5 with the candidate's antennas (or ANTENNAS).</td></tr>
+<tr><td><a href="#interval"><code>interval</code></a></td><td>Bootstrap confidence interval of statistic over samples.</td></tr>
+<tr><td><a href="#spectral_efficiency"><code>spectral_efficiency</code></a></td><td>Average and 5th percentile user spectral efficiency (clauses 7.1.1 and 7.1.2), both from the same runs with full buffers and 10 users per TRxP over 20 MHz.</td></tr>
+<tr><td><a href="#uplink_user_rate"><code>uplink_user_rate</code></a></td><td>5th percentile uplink user data rate (clause 7.1.10): the dense urban simulation of spectral_efficiency over a wider carrier (bandwidth_hz, default the candidate's first carrier), with the phone's power spread over what …</td></tr>
+<tr><td><a href="#uplink_sinr"><code>uplink_sinr</code></a></td><td>Full-buffer uplink simulation with one user per resource block group: sinr_db (sorted, per receive chain, all users), prb (mean number of resource blocks per user), iot_db, chains.</td></tr>
+<tr><td><a href="#mobility"><code>mobility</code></a></td><td>Mobility (clause 7.1.4). Step 1 and 2: median uplink SINR of the full-buffer simulation at speed_kmh (or pass sinr of uplink_sinr).</td></tr>
+<tr><td><a href="#reliability"><code>reliability</code></a></td><td>Reliability (clause 7.1.5) in the uplink. Steps 1 and 2: 5th percentile SINR of the full-buffer simulation.</td></tr>
+<tr><td><a href="#connection_density"><code>connection_density</code></a></td><td>Connection density (clause 7.1.3) for 32-byte messages every interarrival_s seconds per device.</td></tr>
+<tr><td><a href="#composite"><code>composite</code></a></td><td>Composite requirement (clause 7.1.9, non-full buffer method): 30 Mbit/s down and 10 Mbit/s up of 60 frames per second video over 100 MHz TDD.</td></tr>
+<tr><td><a href="#energy_loaded"><code>energy_loaded</code></a></td><td>Energy at light load (clause 7.1.6): files of 0.5 Mbytes every 200 ms per user, users per TRxP.</td></tr>
+<tr><td><a href="#positioning"><code>positioning</code></a></td><td>Positioning (clause 7.1.7) with round-trip times: the arrival time of the first path at the nearest anchors TRxPs, from TR 38.901 channels with absolute time of arrival (the M.2577-0 Table A-18 delays), ideal muting …</td></tr>
+<tr><td><a href="#sensing_uma"><code>sensing_uma</code></a></td><td>Sensing in the urban macro environment (clause 7.1.8): small drones found by the base stations themselves (monostatic, 9 sectors together), the simulator of 3GPP TR 38.765 with the powers and noise figures of M.2577-0.</td></tr>
+<tr><td><a href="#sensing_factory"><code>sensing_factory</code></a></td><td>Sensing in the indoor factory (clause 7.1.8): moving vehicles on the floor (or target="human") found by the 18 ceiling stations themselves (FactorySensing, which takes the other keywords).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="case" class="api-h"><span class="k">def</span>case</h2>
+<div class="api-sig"><b>case</b>(
+    environment: str,
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    speed_kmh: float | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L86">source</a></p>
+<p>The simulation case of a test configuration: layout, carrier, powers, noise figures, user drop and speeds of M.2577-0 Table 5 with the candidate's antennas (or <code>ANTENNAS</code>). <code>speed_kmh</code> moves every user at that speed (mobility evaluation).</p>
+</div>
+<div class="api-obj">
+<h2 id="interval" class="api-h"><span class="k">def</span>interval</h2>
+<div class="api-sig"><b>interval</b>(
+    samples,
+    statistic=np.mean,
+    seed: int = 0,
+    level: float = 0.95,
+    draws: int = 400
+) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L148">source</a></p>
+<p>Bootstrap confidence interval of <code>statistic</code> over <code>samples</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="spectral_efficiency" class="api-h"><span class="k">def</span>spectral_efficiency</h2>
+<div class="api-sig"><b>spectral_efficiency</b>(
+    environment: str = 'DU-IC',
+    config: str = 'A',
+    direction: str = 'DL',
+    candidate: Candidate | None = None,
+    drops: int = 1,
+    seed: int = 0,
+    slots: int | None = None,
+    ues_per_trxp: int = 10,
+    **kw
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L190">source</a></p>
+<p>Average and 5th percentile user spectral efficiency (clauses 7.1.1 and 7.1.2), both from the same runs with full buffers and 10 users per TRxP over 20 MHz. <code>slots</code>: counted slots per drop (default 300 in the downlink, 40 uplink slots). Other keywords go to <a href="../../api/propagon.system.imt2020_se/#evaluate_se"><code>propagon.system.evaluate_se</code></a> or <a href="../../api/propagon.imt2030.uplink/#UplinkMIMO"><code>UplinkMIMO</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="uplink_user_rate" class="api-h"><span class="k">def</span>uplink_user_rate</h2>
+<div class="api-sig"><b>uplink_user_rate</b>(
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    bandwidth_hz: float | None = None,
+    drops: int = 1,
+    seed: int = 0,
+    slots: int = 40,
+    **kw
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L248">source</a></p>
+<p>5th percentile uplink user data rate (clause 7.1.10): the dense urban simulation of <a href="#spectral_efficiency"><code>spectral_efficiency</code></a> over a wider carrier (<code>bandwidth_hz</code>, default the candidate's first carrier), with the phone's power spread over what it is granted. The rate counts all the time, the downlink slots of the frame included.</p>
+</div>
+<div class="api-obj">
+<h2 id="uplink_sinr" class="api-h"><span class="k">def</span>uplink_sinr</h2>
+<div class="api-sig"><b>uplink_sinr</b>(
+    environment: str,
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    drops: int = 1,
+    seed: int = 0,
+    speed_kmh: float | None = None,
+    **kw
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L282">source</a></p>
+<p>Full-buffer uplink simulation with one user per resource block group: <code>sinr_db</code> (sorted, per receive chain, all users), <code>prb</code> (mean number of resource blocks per user), <code>iot_db</code>, <code>chains</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="mobility" class="api-h"><span class="k">def</span>mobility</h2>
+<div class="api-sig"><b>mobility</b>(
+    environment: str = 'RU-IC',
+    speed_kmh: float = 120.0,
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    los: bool = False,
+    drops: int = 1,
+    seed: int = 0,
+    link_slots: int = 60,
+    link_drops: int = 3,
+    max_rank: int = 2,
+    sinr: dict | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L352">source</a></p>
+<p>Mobility (clause 7.1.4). Step 1 and 2: median uplink SINR of the full-buffer simulation at <code>speed_kmh</code> (or pass <code>sinr</code> of <a href="#uplink_sinr"><code>uplink_sinr</code></a>). Step 3: a coded 10 MHz uplink at that SINR over <code>link_drops</code> channels of <code>link_slots</code> slots, with LDPC, channel estimation from the reference signals, link adaptation and up to four HARQ transmissions. The value is the data rate over the 10 MHz channel (every slot an uplink slot); it counts only if fewer than 1 % of the packets stay lost. Phase noise is not modelled (carriers up to 7 GHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="reliability" class="api-h"><span class="k">def</span>reliability</h2>
+<div class="api-sig"><b>reliability</b>(
+    environment: str = 'InF-HRLLC',
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    los: bool = False,
+    drops: int = 1,
+    seed: int = 0,
+    states: int = 1000,
+    packet_bytes: int = 32,
+    deadline_ms: float = 1.0,
+    sinr: dict | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L435">source</a></p>
+<p>Reliability (clause 7.1.5) in the uplink. Steps 1 and 2: 5th percentile SINR of the full-buffer simulation. Step 3: a packet of <code>packet_bytes</code> in mini-slots of the candidate's latency configuration; as many transmissions as finish within <code>deadline_ms</code> even for the worst arrival time, with soft combining. The error probability is the mean of the calibrated block error curve over <code>states</code> fading states, which resolves errors far below 1/states.</p>
+</div>
+<div class="api-obj">
+<h2 id="connection_density" class="api-h"><span class="k">def</span>connection_density</h2>
+<div class="api-sig"><b>connection_density</b>(
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    method: str = 'full-buffer',
+    interarrival_s: float = 7200.0,
+    bandwidth_hz: float = 10000000.0,
+    overhead: float = 0.2,
+    drops: int = 1,
+    seed: int = 0,
+    states: int = 200,
+    sinr: dict | None = None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L514">source</a></p>
+<p>Connection density (clause 7.1.3) for 32-byte messages every <code>interarrival_s</code> seconds per device.</p>
+<p><code>method="full-buffer"</code>: SINR distribution of the full-buffer uplink, the link rate at each percentile, then the number of devices whose mean demand fills <code>bandwidth_hz</code>; the 99th percentile of the transmission delay must stay below 10 s. <code>method="messages"</code>: Poisson messages wait for one of the parallel channels of a TRxP; the number of devices grows until 1 % of the messages need longer than 10 s (tested up to 100 times the requirement). <code>overhead</code>: share of the band for random access, control and synchronization, an assumption of this evaluation.</p>
+</div>
+<div class="api-obj">
+<h2 id="composite" class="api-h"><span class="k">def</span>composite</h2>
+<div class="api-sig"><b>composite</b>(
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    users=(6, 4, 2),
+    frame: str = 'DDDSU',
+    special=(10, 2, 2),
+    duration_s: float = 1.0,
+    warmup_s: float = 0.1,
+    latency_ms=(10.0, 30.0),
+    scheduler: str = 'pf',
+    seed: int = 0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L614">source</a></p>
+<p>Composite requirement (clause 7.1.9, non-full buffer method): 30 Mbit/s down and 10 Mbit/s up of 60 frames per second video over 100 MHz TDD. A user is satisfied when 99 % of its frames arrive within 10 ms (down) and 30 ms (up); frames of the first <code>warmup_s</code> seconds, in which the link adaptation settles, do not count. <code>users</code>: loads per TRxP, tried from the highest until 90 % of the users are satisfied; that load is the value of the <code>users</code> item (0 when none is). The other items describe the first load tried, as what 90 % of its users reach: the share of frames in time, the 99th percentile of the latency (a frame that never arrives counts until the end of the run) and the rate that arrives in time (the offered rate when at least 99 % of the frames do). <code>scheduler</code>: <code>"pf"</code>, <code>"rr"</code> or <code>"max-rate"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="energy_loaded" class="api-h"><span class="k">def</span>energy_loaded</h2>
+<div class="api-sig"><b>energy_loaded</b>(
+    config: str = 'A',
+    candidate: Candidate | None = None,
+    users: int = 2,
+    n_slots: int = 2000,
+    seed: int = 0,
+    monitor_ms: float = 10.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L668">source</a></p>
+<p>Energy at light load (clause 7.1.6): files of 0.5 Mbytes every 200 ms per user, <code>users</code> per TRxP. The base station sleeps between transmissions (power model of 3GPP TR 38.864); the phone looks for data every <code>monitor_ms</code> when it has none (TR 38.840 power model). Both relative to full use of the resources; the reported load is the mean share of the resource blocks used.</p>
+</div>
+<div class="api-obj">
+<h2 id="positioning" class="api-h"><span class="k">def</span>positioning</h2>
+<div class="api-sig"><b>positioning</b>(
+    environment: str = 'InF-ISAC',
+    config: str = 'A',
+    users: int = 200,
+    seed: int = 0,
+    bandwidth_hz: float | None = None,
+    anchors: int = 12
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L767">source</a></p>
+<p>Positioning (clause 7.1.7) with round-trip times: the arrival time of the first path at the nearest <code>anchors</code> TRxPs, from TR 38.901 channels with absolute time of arrival (the M.2577-0 Table A-18 delays), ideal muting between the stations and a reference signal over the whole band (default: the largest bandwidth of the configuration). Clocks do not matter for a round trip, and group delay errors are not modelled.</p>
+</div>
+<div class="api-obj">
+<h2 id="sensing_uma" class="api-h"><span class="k">def</span>sensing_uma</h2>
+<div class="api-sig"><b>sensing_uma</b>(
+    config: str = 'A',
+    drops: int = 40,
+    empty: int = 40,
+    seed: int = 0,
+    bandwidth_hz: float = 100000000.0,
+    trps: str = 'multiple',
+    **kw
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L858">source</a></p>
+<p>Sensing in the urban macro environment (clause 7.1.8): small drones found by the base stations themselves (monostatic, 9 sectors together), the simulator of 3GPP TR 38.765 with the powers and noise figures of M.2577-0. False alarms are type 1 (drops without a target).</p>
+</div>
+<div class="api-obj">
+<h2 id="sensing_factory" class="api-h"><span class="k">def</span>sensing_factory</h2>
+<div class="api-sig"><b>sensing_factory</b>(
+    config: str = 'A',
+    drops: int = 20,
+    empty: int = 20,
+    seed: int = 0,
+    bandwidth_hz: float = 100000000.0,
+    target: str = 'agv',
+    **kw
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py#L897">source</a></p>
+<p>Sensing in the indoor factory (clause 7.1.8): moving vehicles on the floor (or <code>target="human"</code>) found by the 18 ceiling stations themselves (<a href="../../api/propagon.imt2030.factory/#FactorySensing"><code>FactorySensing</code></a>, which takes the other keywords). False alarms are type 1 (drops without a target). Objects that stand still are invisible to this receiver, and the static background is taken to cancel completely.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="ANTENNAS"><td><code>ANTENNAS</code></td><td><code>{'InH-IC/A': dict(bs=(4, 8, 2), txru=(4, 8), spacing=(0.5, 0.5), tilt=90.0, ue=(1, 2, 2...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (e1acf25) by <code>tools/build_api.py</code>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/simulate.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.imt2030.cli/"><span>Previous</span>cli</a><a class="next" href="../../api/propagon.imt2030.uplink/"><span>Next</span>uplink</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#case">case</a><a href="#interval">interval</a><a href="#spectral_efficiency">spectral_efficiency</a><a href="#uplink_user_rate">uplink_user_rate</a><a href="#uplink_sinr">uplink_sinr</a><a href="#mobility">mobility</a><a href="#reliability">reliability</a><a href="#connection_density">connection_density</a><a href="#composite">composite</a><a href="#energy_loaded">energy_loaded</a><a href="#positioning">positioning</a><a href="#sensing_uma">sensing_uma</a><a href="#sensing_factory">sensing_factory</a><a href="#constants">Constants</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

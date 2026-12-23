@@ -1,0 +1,69 @@
+<p class="crumb-mod"><code>from propagon.imt2030 import uplink</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/uplink.py">propagon/imt2030/uplink.py</a></p>
+<p>Uplink multi-user MIMO of a whole network with full buffers.</p>
+<p>Report ITU-R M.2577-0 asks for uplink system-level simulation in seven of its evaluations: the average and 5th percentile spectral efficiency, the uplink user data rate, the SINR distribution of the mobility and connection density evaluations, and optionally reliability and the composite requirement. <a href="#UplinkMIMO"><code>UplinkMIMO</code></a> simulates it for every cell of a Propagon System network:</p>
+<ul><li><b>Users</b> send up to <code>max_rank</code> layers with a wideband precoder (the dominant eigenvectors of the channel to the serving cell, as non-codebook PUSCH does from reciprocity) and equal power per layer. Open-loop power control of TS 38.213 clause 7.1.1 (<code>p0_dbm</code> per 15 kHz PRB as there, <code>alpha</code>) up to <code>p_max_dbm</code>; the power is shared by the resource block groups (RBGs) a user may take.</li><li><b>Scheduler</b>: per slot, cell and RBG, users are added greedily while the proportional fair sum of the rates grows, up to <code>max_layers</code> layers and <code>max_users</code> users (<code>max_users=1</code> is single-user MIMO). Power-limited users get at most as many RBGs as their power supports at the target level, but at least <code>min_rbg</code>. The decision uses a running average of the measured interference covariance (weight <code>csi_im_weight</code> of the latest slot). <code>scheduler="rr"</code> instead gives every RBG to one user in turn, with the RBGs of a user moving through the band from slot to slot.</li><li><b>Receiver</b>: MMSE with interference rejection (MMSE-IRC) over all receive chains, against the users of all explicit cells. The interference covariance is estimated in every RBG from the resource elements of the demodulation reference signal, less those that the channel estimates use up (<code>covariance_re</code> sets another number, <code>inf</code> a covariance known exactly): a sample covariance, shrunk towards white noise. With 64 chains that costs a third of the spectral efficiency against an exact one. The channel estimate has the least-squares error of a delay window as long as the cyclic prefix, which raises noise plus interference by the factor 1 + L / G for L co-scheduled layers and the estimation gain G (<code>estimation_gain_db</code>; None: from the reference signal resource elements).</li><li><b>Link adaptation</b>: one transport block per user and slot, MCS from the predicted SINR, the mean difference between the SINR that the receiver measured in earlier slots and what was predicted for them, and an outer loop; block errors from the link abstraction. A lost block counts zero bits (its retransmission takes the resources of a new block, no soft combining gain is assumed).</li></ul>
+<p>The fading is evaluated at <code>snapshots</code> instants <code>snapshot_s</code> apart with <code>slots</code> uplink slots each. Not modelled: closed-loop power control, Doppler within a slot, precoder quantization, control channel errors.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#UplinkResult"><code>UplinkResult</code></a></td><td>class · user_bits per data resource element of the carrier (U,), cell_bits per data resource element (C,), sinr_rx_db: the user's mean received power per receive chain, without fading and precoding, over the interference plus …</td></tr>
+<tr><td><a href="#UplinkMIMO"><code>UplinkMIMO</code></a></td><td>class · See the module docstring. lb: a link budget (link_budget); bs_antenna / ue_antenna: arrays whose ports are the receive chains and the UE antennas; n_sites: sites with explicit fading per user (the users of all other …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="UplinkResult" class="api-h"><span class="k">class</span>UplinkResult</h2>
+<div class="api-sig"><b>UplinkResult</b>(
+    user_bits: np.ndarray,
+    cell_bits: np.ndarray,
+    sinr_rx_db: np.ndarray,
+    sinr_post_db: np.ndarray,
+    share: np.ndarray,
+    activity: np.ndarray,
+    iot_db: float,
+    bler: float,
+    mean_layers: float,
+    mean_users: float,
+    dmrs_re_per_prb: int,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/uplink.py#L61">source</a></p>
+<p><code>user_bits</code> per data resource element of the carrier (U,), <code>cell_bits</code> per data resource element (C,), <code>sinr_rx_db</code>: the user's mean received power per receive chain, without fading and precoding, over the interference plus noise where it was scheduled, averaged in dB over the slots (the SINR of the link-level steps of Report ITU-R M.2577-0, which add fading and precoding themselves), <code>sinr_post_db</code>: mean SINR per layer after the MMSE receiver, <code>share</code>: mean share of the band a user occupies in a slot where it is scheduled, <code>activity</code>: share of the slots with a grant, and run statistics.</p>
+</div>
+<div class="api-obj">
+<h2 id="UplinkMIMO" class="api-h"><span class="k">class</span>UplinkMIMO</h2>
+<div class="api-sig"><b>UplinkMIMO</b>(
+    lb: object,
+    bs_antenna: object = None,
+    ue_antenna: object = None,
+    n_prb: int = 51,
+    scs: float = 30000.0,
+    prb_per_rbg: int = 4,
+    p_max_dbm: float = 23.0,
+    p0_dbm: float = -90.0,
+    alpha: float = 0.8,
+    max_layers: int = 12,
+    max_users: int | None = None,
+    scheduler: str = 'pf',
+    max_rank: int = 2,
+    min_rbg: int = 1,
+    n_sites: int = 3,
+    snapshots: int = 4,
+    slots: int = 10,
+    warmup: int = 10,
+    snapshot_s: float = 0.02,
+    target_bler: float = 0.1,
+    csi_im_weight: float = 0.3,
+    estimation_gain_db: float | None = None,
+    covariance_re: float | None = None,
+    abstraction: object = None,
+    release: int = 19,
+    seed: int = 0,
+    channel: object = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/uplink.py#L87">source</a></p>
+<p>See the module docstring. <code>lb</code>: a link budget (<a href="{{docs}}api/propagon.system.budget/#link_budget"><code>link_budget</code></a>); <code>bs_antenna</code> / <code>ue_antenna</code>: arrays whose ports are the receive chains and the UE antennas; <code>n_sites</code>: sites with explicit fading per user (the users of all other cells add white interference of their mean power, which no receiver can suppress: too few sites make the uplink look worse than it is); <code>abstraction</code>: a <a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction"><code>LinkAbstraction</code></a> (default: MCS table 2, 256QAM).</p>
+<div class="api-meth">
+<h3 class="api-m" id="UplinkMIMO.run">run</h3>
+<div class="api-sig"><b>run</b>() -&gt; UplinkResult</div>
+<p>Simulate <code>warmup</code> + <code>snapshots x slots</code> uplink slots.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (e1acf25) by <code>tools/build_api.py</code>.</p>

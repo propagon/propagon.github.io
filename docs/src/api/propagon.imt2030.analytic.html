@@ -1,0 +1,61 @@
+<p class="crumb-mod"><code>from propagon.imt2030 import analytic</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py">propagon/imt2030/analytic.py</a></p>
+<p>IMT-2030 requirements that are calculated or inspected (Report ITU-R M.2577-0 clauses 7.2 and 7.3).</p>
+<p>Every function returns <code>{requirement id: dict(value=..., how=..., inputs=...)}</code> for <a href="{{docs}}api/propagon.imt2030.evaluation/#Evaluation"><code>Evaluation</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#peak"><code>peak</code></a></td><td>Peak spectral efficiency and peak data rate (clauses 7.2.1, 7.2.2) by the maximum data rate formula of 3GPP TS 38.306 clause 4.1.2, summed over the candidate's carriers.</td></tr>
+<tr><td><a href="#latency"><code>latency</code></a></td><td>User plane latency (clause 7.2.6; the slower of downlink and uplink, mean over the arrival time) and control plane latency (clause 7.2.5).</td></tr>
+<tr><td><a href="#interruption"><code>interruption</code></a></td><td>Mobility interruption time (clause 7.2.7), from the candidate's description.</td></tr>
+<tr><td><a href="#inspection"><code>inspection</code></a></td><td>Inspected requirements (clause 7.3): bandwidth, AI, resilience.</td></tr>
+<tr><td><a href="#user_data_rate"><code>user_data_rate</code></a></td><td>5th percentile downlink user data rate = bandwidth x 5th percentile spectral efficiency (clause 7.2.3).</td></tr>
+<tr><td><a href="#area_traffic_capacity"><code>area_traffic_capacity</code></a></td><td>Area traffic capacity = TRxP density x bandwidth x average spectral efficiency (clause 7.2.4) on the indoor hotspot floor.</td></tr>
+<tr><td><a href="#energy_unloaded"><code>energy_unloaded</code></a></td><td>Relative energy without load (clause 7.2.8) for the network (power model of 3GPP TR 38.864, a cell that only sends its synchronization signals and system information) and the device (TR 38.840 power model, idle with one …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="peak" class="api-h"><span class="k">def</span>peak</h2>
+<div class="api-sig"><b>peak</b>(c: Candidate) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L22">source</a></p>
+<p>Peak spectral efficiency and peak data rate (clauses 7.2.1, 7.2.2) by the maximum data rate formula of 3GPP TS 38.306 clause 4.1.2, summed over the candidate's carriers. The spectral efficiency is that of the best carrier.</p>
+</div>
+<div class="api-obj">
+<h2 id="latency" class="api-h"><span class="k">def</span>latency</h2>
+<div class="api-sig"><b>latency</b>(c: Candidate) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L39">source</a></p>
+<p>User plane latency (clause 7.2.6; the slower of downlink and uplink, mean over the arrival time) and control plane latency (clause 7.2.5).</p>
+</div>
+<div class="api-obj">
+<h2 id="interruption" class="api-h"><span class="k">def</span>interruption</h2>
+<div class="api-sig"><b>interruption</b>(c: Candidate) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L58">source</a></p>
+<p>Mobility interruption time (clause 7.2.7), from the candidate's description.</p>
+</div>
+<div class="api-obj">
+<h2 id="inspection" class="api-h"><span class="k">def</span>inspection</h2>
+<div class="api-sig"><b>inspection</b>(c: Candidate) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L65">source</a></p>
+<p>Inspected requirements (clause 7.3): bandwidth, AI, resilience.</p>
+</div>
+<div class="api-obj">
+<h2 id="user_data_rate" class="api-h"><span class="k">def</span>user_data_rate</h2>
+<div class="api-sig"><b>user_data_rate</b>(c: Candidate, p5_se: float) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L77">source</a></p>
+<p>5th percentile downlink user data rate = bandwidth x 5th percentile spectral efficiency (clause 7.2.3). The spectral efficiency refers to the downlink part of a TDD frame; <code>tdd_mbps</code> in the inputs is the rate over all slots.</p>
+</div>
+<div class="api-obj">
+<h2 id="area_traffic_capacity" class="api-h"><span class="k">def</span>area_traffic_capacity</h2>
+<div class="api-sig"><b>area_traffic_capacity</b>(
+    c: Candidate,
+    average_se: float,
+    trxp: int = 12,
+    area_m2: float = 120.0 * 50.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L88">source</a></p>
+<p>Area traffic capacity = TRxP density x bandwidth x average spectral efficiency (clause 7.2.4) on the indoor hotspot floor.</p>
+</div>
+<div class="api-obj">
+<h2 id="energy_unloaded" class="api-h"><span class="k">def</span>energy_unloaded</h2>
+<div class="api-sig"><b>energy_unloaded</b>(c: Candidate, ssb_period_ms: float = 20.0) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/analytic.py#L97">source</a></p>
+<p>Relative energy without load (clause 7.2.8) for the network (power model of 3GPP TR 38.864, a cell that only sends its synchronization signals and system information) and the device (TR 38.840 power model, idle with one paging occasion every 1.28 s), each relative to 100 % use of the resources.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (e1acf25) by <code>tools/build_api.py</code>.</p>

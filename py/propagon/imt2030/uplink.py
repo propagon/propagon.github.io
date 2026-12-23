@@ -20,15 +20,21 @@ evaluations, and optionally reliability and the composite requirement.
   interference covariance (weight ``csi_im_weight`` of the latest slot).
   ``scheduler="rr"`` instead gives every RBG to one user in turn, with the
   RBGs of a user moving through the band from slot to slot.
-* **Receiver**: MMSE with the full interference covariance of the users of
-  all explicit cells (MMSE-IRC) over all receive chains. The channel estimate
-  from the demodulation reference signal has the least-squares error of a
-  delay window as long as the cyclic prefix, which raises noise plus
-  interference by the factor 1 + L / G for L co-scheduled layers and the
-  estimation gain G (``estimation_gain_db``; None: from the reference signal
-  resource elements).
+* **Receiver**: MMSE with interference rejection (MMSE-IRC) over all receive
+  chains, against the users of all explicit cells. The interference covariance
+  is estimated in every RBG from the resource elements of the demodulation
+  reference signal, less those that the channel estimates use up
+  (``covariance_re`` sets another number, ``inf`` a covariance known exactly):
+  a sample covariance, shrunk towards white noise. With 64 chains that costs
+  a third of the spectral efficiency against an exact one. The channel estimate
+  has the least-squares error of a delay window as long as the cyclic prefix,
+  which raises noise plus interference by the factor 1 + L / G for L
+  co-scheduled layers and the estimation gain G (``estimation_gain_db``;
+  None: from the reference signal resource elements).
 * **Link adaptation**: one transport block per user and slot, MCS from the
-  predicted SINR and an outer loop, block errors from the link abstraction. A
+  predicted SINR, the mean difference between the SINR that the receiver
+  measured in earlier slots and what was predicted for them, and an outer
+  loop; block errors from the link abstraction. A
   lost block counts zero bits (its retransmission takes the resources of a
   new block, no soft combining gain is assumed).
 
@@ -83,7 +89,8 @@ class UplinkMIMO:
     (:func:`~propagon.system.link_budget`); ``bs_antenna`` / ``ue_antenna``:
     arrays whose ports are the receive chains and the UE antennas; ``n_sites``:
     sites with explicit fading per user (the users of all other cells add
-    white interference of their mean power); ``abstraction``: a
+    white interference of their mean power, which no receiver can suppress:
+    too few sites make the uplink look worse than it is); ``abstraction``: a
     :class:`~propagon.system.LinkAbstraction` (default: MCS table 2, 256QAM)."""
 
     lb: object
@@ -108,6 +115,7 @@ class UplinkMIMO:
     target_bler: float = 0.1
     csi_im_weight: float = 0.3
     estimation_gain_db: float | None = None
+    covariance_re: float | None = None
     abstraction: object = None
     release: int = 19
     seed: int = 0
@@ -202,19 +210,52 @@ class UplinkMIMO:
         R[..., idx, idx] += (white - own)[..., None].astype(np.float32)
         return R
 
-    def _gram(self, t, R):
-        """Whitened Gram matrices (C, F, n R, n R) of the users of every cell
-        with their powers, and the mean noise-plus-interference per chain."""
+    def _own(self, t):
+        """Channels (C, F, Nb, n R) of the users of every cell with their powers."""
         C, F, n, r, Nb = self.C, self.F, self.nmax, self.max_rank, self.Nb
         A = np.zeros((C, F, n * r, Nb), np.complex64)
         amp = np.sqrt(self.p_prb / self.rank)
         for c, m in enumerate(self.members):
             for i, u in enumerate(m):
                 A[c, :, i * r:(i + 1) * r] = self.G[(u, c)][t] * amp[u].astype(np.float32) * self.on[u][None, :, None]
-        X = np.swapaxes(A, -1, -2)
+        return np.swapaxes(A, -1, -2)
+
+    @staticmethod
+    def _gram(X, R):
+        """Whitened Gram matrices (C, F, n R, n R) of the channels ``X`` under the
+        covariance ``R``."""
         Q = np.swapaxes(X.conj(), -1, -2) @ np.linalg.solve(R, X)
-        ni = np.real(np.einsum("cfii->cf", R)) / Nb
-        return 0.5 * (Q + np.swapaxes(Q.conj(), -1, -2)).astype(np.complex128), ni
+        return 0.5 * (Q + np.swapaxes(Q.conj(), -1, -2)).astype(np.complex128)
+
+    def _estimate(self, R, samples):
+        """What a receiver measures over ``samples`` resource elements when
+        ``R`` (C, F, Nb, Nb) is the true covariance: (Y, d) with the estimate
+        Y Y^H + d I. It is the sample covariance, shrunk towards a multiple of
+        the identity with the weight that minimizes the expected squared error
+        for complex Gaussian samples (the two unknown traces in it are
+        estimated from the sample covariance)."""
+        Nb, K = self.Nb, int(samples)
+        Z = self.rng.standard_normal(R.shape[:-1] + (K, 2), dtype=np.float32)
+        Y = np.linalg.cholesky(R) @ (Z[..., 0] + 1j * Z[..., 1]) * np.float32(1 / math.sqrt(2 * K))
+        a = (np.abs(Y) ** 2).sum((-1, -2), dtype=float) ** 2                        # squared trace
+        YH = np.swapaxes(Y.conj(), -1, -2)
+        b = (np.abs(Y @ YH if K >= Nb else YH @ Y) ** 2).sum((-1, -2), dtype=float)           # trace of the square
+        a0, b0 = np.maximum(a - b / K, 0.0) / (1 - K ** -2.0), np.maximum(b - a / K, a / Nb) / (1 - K ** -2.0)
+        num = a0 - b0 / Nb
+        w = np.clip(num / np.maximum(num + K * (b0 - a0 / Nb), 1e-30), 1e-6, 1.0)
+        return Y * np.sqrt(1.0 - w)[..., None, None].astype(np.float32), (w * np.sqrt(a) / Nb).astype(np.float32)
+
+    @staticmethod
+    def _whiten(Y, d, X):
+        """(Y Y^H + d I)^-1 X, by the smaller of the two possible systems"""
+        YH = np.swapaxes(Y.conj(), -1, -2)
+        wide = Y.shape[-1] >= Y.shape[-2]
+        G = Y @ YH if wide else YH @ Y
+        idx = np.arange(G.shape[-1])
+        G[..., idx, idx] += d[..., None]
+        if wide:
+            return np.linalg.solve(G, X)
+        return (X - Y @ np.linalg.solve(G, YH @ X)) / d[..., None, None]
 
     def _greedy(self, Q, allowed, w, olla, layers_guess):
         """Greedy proportional fair pairing of every cell and RBG at once:
@@ -286,28 +327,55 @@ class UplinkMIMO:
                 sel[c, np.arange(F), i] = nth < self.M[m][i]
         return sel
 
-    def _sinr(self, Q, sel, layers):
+    def _sinr(self, Q, sel, layers, P0=None):
         """Layer SINRs (C, F, n, r) of the grants ``sel`` with ``layers`` (C, F)
-        co-scheduled layers."""
+        co-scheduled layers after the MMSE receiver. ``Q``: Gram matrices of
+        :meth:`_gram` for the covariance the receiver uses; ``P0``: the noise
+        and interference behind its whitening filter, H^H Q^-1 R Q^-1 H, when
+        that covariance is not the true R."""
         C, F, n, r = self.C, self.F, self.nmax, self.max_rank
         P, D = C * F, n * r
         act = (sel[..., None] & self.on_c[:, None]).reshape(P, D)
         s = max(1, int(act.sum(1).max()))
         idx = np.argsort(~act, axis=1, kind="stable")[:, :s]                        # the granted layers first
         m = np.take_along_axis(act, idx, 1)
-        B = Q.reshape(P, D, D)[np.arange(P)[:, None, None], idx[:, :, None], idx[:, None, :]]
-        B = B * m[:, :, None] * m[:, None, :] / (1.0 + layers.reshape(P) / self.gain)[:, None, None]
-        d = np.real(np.einsum("pii->pi", np.linalg.inv(B + np.eye(s))))
+        pick = (np.arange(P)[:, None, None], idx[:, :, None], idx[:, None, :])
+        scale = m[:, :, None] * m[:, None, :] / (1.0 + layers.reshape(P) / self.gain)[:, None, None]
+        B = Q.reshape(P, D, D)[pick] * scale
+        inv = np.linalg.inv(B + np.eye(s))
+        if P0 is None:
+            x = 1.0 / np.maximum(np.real(np.einsum("pii->pi", inv)), 1e-12) - 1.0
+        else:
+            T = inv @ B
+            own = np.abs(np.einsum("pii->pi", T)) ** 2
+            rest = (np.abs(T) ** 2).sum(2) - own + np.real(np.einsum("pij,pjk,pki->pi", inv, P0.reshape(P, D, D)[pick] * scale, inv,
+                                                                     optimize=True))
+            x = own / np.maximum(rest, 1e-30)
         out = np.zeros((P, D))
-        np.put_along_axis(out, idx, np.maximum(1.0 / np.maximum(d, 1e-12) - 1.0, 0.0) * m, 1)
+        np.put_along_axis(out, idx, np.maximum(x, 0.0) * m, 1)
         return out.reshape(C, F, n, r)
+
+    def _receive(self, X, R, sel, layers):
+        """Layer SINRs of the grants with the covariance ``R`` known exactly or
+        estimated (``covariance_re``)."""
+        K = self.covariance_re
+        if K is None:
+            # what the channel estimates leave of the reference signal of one RBG
+            K = self.prb_per_rbg * (self.dmrs - 12 * CP_FRACTION * float(np.mean(layers[layers > 0]) if (layers > 0).any() else 0))
+        if not math.isfinite(K):
+            return self._sinr(self._gram(X, R), sel, layers)
+        A = self._whiten(*self._estimate(R, max(int(K), 2)), X)
+        XH = np.swapaxes(X.conj(), -1, -2)
+        Q = (XH @ A).astype(np.complex128)
+        P0 = (np.swapaxes(A.conj(), -1, -2) @ (R @ A)).astype(np.complex128)
+        return self._sinr(0.5 * (Q + np.swapaxes(Q.conj(), -1, -2)), sel, layers, P0)
 
     def run(self) -> UplinkResult:
         """Simulate ``warmup`` + ``snapshots x slots`` uplink slots."""
         self._prepare()
         U, C, F, n, r, rng = self.U, self.C, self.F, self.nmax, self.max_rank, self.rng
         avg = np.full(U, 1e-3)
-        olla = np.zeros(U)
+        olla, gap, heard = np.zeros(U), np.zeros(U), np.zeros(U)
         bits, sched, share = np.zeros(U), np.zeros(U), np.zeros(U)
         rxi, rxn, post, postn = np.zeros(U), np.zeros(U), np.zeros(U), np.zeros(U)
         sent = lost = 0
@@ -339,10 +407,11 @@ class UplinkMIMO:
                 if R is None:
                     # start: a random third of the users of every cell
                     R = self._covariance(t, np.repeat((rng.random(U) < 0.34)[:, None], F, 1))
-            Q0, _ = self._gram(t, R)
+            X = self._own(t)
+            Q0 = self._gram(X, R)
             for c, m in enumerate(self.members):
                 w_c[c, :len(m)] = 1.0 / avg[m]
-                o_c[c, :len(m)] = olla[m]
+                o_c[c, :len(m)] = olla[m] + gap[m]
             # RBGs of power-limited users: their best ones
             q = np.real(np.einsum("cfii->cfi", Q0)).reshape(C, F, n, r).sum(3)
             M = np.zeros((C, n), int)
@@ -361,9 +430,9 @@ class UplinkMIMO:
             for c, m in enumerate(self.members):
                 act[m] = sel[c, :, :len(m)].T
             Rn = self._covariance(t, act)
-            Q1, ni = self._gram(t, Rn)
+            ni = np.real(np.einsum("cfii->cf", Rn)) / self.Nb
             R = Rn if s == 0 else (1 - self.csi_im_weight) * R + self.csi_im_weight * Rn
-            real = self._sinr(Q1, sel, L)
+            real = self._receive(X, Rn, sel, L)
             got = np.zeros(U)
             count = s >= self.warmup
             for u in np.flatnonzero(act.any(1)):
@@ -371,9 +440,12 @@ class UplinkMIMO:
                 fs = act[u]
                 nprb = int(fs.sum()) * self.prb_per_rbg
                 x = pred[c, fs, i, :k].ravel()
-                mcs, tb, _ = self.ab.select_mcs(x, nprb, self.target_bler, olla[u], layers=int(k))
+                mcs, tb, _ = self.ab.select_mcs(x, nprb, self.target_bler, olla[u] + gap[u], layers=int(k))
                 y = real[c, fs, i, :k].ravel()
                 eff = self.ab.effective_sinr(y, int(self.qm[mcs]))
+                miss = 10 * math.log10(max(eff, 1e-6) / max(self.ab.effective_sinr(x, int(self.qm[mcs])), 1e-6))
+                heard[u] += 1
+                gap[u] += (miss - gap[u]) / min(heard[u], 20)
                 pe = float(self.ab.bler(eff, mcs, tb, self.ab.n_re(nprb) * int(k)))
                 ok = rng.random() >= pe
                 olla[u] = np.clip(olla[u] + (0.1 * self.target_bler / (1 - self.target_bler) if ok else -0.1) * 5, -10, 6)
