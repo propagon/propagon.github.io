@@ -319,8 +319,9 @@ def write_outputs(res: dict, out_dir) -> list:
 # command line
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
-    """The ``propagon`` command line (run, example, check, version, dataset, benchmark, emulate, imt2030); returns the exit
-    code."""
+    """The ``propagon`` command line: run, example, check, version, dataset, benchmark, emulate, cosim.
+
+    ``propagon imt2030`` evaluates a radio technology. Returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")
@@ -337,13 +338,19 @@ def main(argv=None) -> int:
     g.add_argument("-n", "--samples", type=int, default=200, help="number of UEs")
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--out", default=None, help="output file (default <kind>.npz)")
+    from .imt2030.cli import add_parser as add_imt2030, run as run_imt2030
+    add_imt2030(sub)
     from .benchmarks.cli import add_parser as add_benchmark, run as run_benchmark
     add_benchmark(sub)
     from .stack.cli import add_parser as add_emulate, run as run_emulate
     add_emulate(sub)
-    from .imt2030.cli import add_parser as add_imt2030, run as run_imt2030
-    add_imt2030(sub)
-    a = ap.parse_args(argv)
+    from .cosim.cli import add_parser as add_cosim, run as run_cosim
+    add_cosim(sub)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    cut = argv.index("--") if argv[:1] == ["cosim"] and "--" in argv else len(argv)
+    a = ap.parse_args(argv[:cut])
+    if a.cmd == "cosim":
+        return run_cosim(a, argv[cut + 1:])
     if a.cmd == "emulate":
         return run_emulate(a)
     if a.cmd == "benchmark":

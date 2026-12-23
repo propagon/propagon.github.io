@@ -1,0 +1,72 @@
+<p class="crumb-mod"><code>from propagon.cosim import wire</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py">propagon/cosim/wire.py</a></p>
+<p>The messages between Propagon and another simulator.</p>
+<p>The other simulator is the client: it opens a TCP connection, sends a request and waits for the answer. Then it sends the next one. A message is a <code>uint32</code> with the number of bytes that follow, a <code>uint8</code> with its kind (<a href="#Kind"><code>Kind</code></a>), and the body. All numbers are little-endian, floating-point numbers are 64 bits wide, times are in seconds, positions in metres (x, y, z), and a string is its length in bytes (<code>uint16</code>) and UTF-8 text.</p>
+<p>================= ========================================================== Request           Body, and the body of the answer ================= ========================================================== <code>HELLO</code>         <code>uint32</code> magic number, <code>uint16</code> version, string: name of</p>
+<blockquote><p>the simulator. Answer: <code>uint16</code> version, string: version of Propagon, <code>uint8</code> what there is (1 a channel, 2 a network, 4 the network wants positions), <code>float64</code> carrier frequency (Hz), <code>float64</code> step (m) and <code>float64</code> period (s) for which paths hold, <code>float64</code> length of a slot and <code>float64</code> longest time that the network simulates (s), <code>uint32</code> numbers of phones and of cells, <code>uint16</code> number of flows and their names</p></blockquote>
+<p><code>GAINS</code>         <code>float64</code> time, <code>float64</code> carrier frequency (0: that of</p>
+<blockquote><p>the channel), <code>uint32</code> number of links, and for each <code>uint32</code> the two ends and <code>float64[6]</code> their positions. Answer: <code>float64[2]</code> for each: gain (dB), delay (s)</p></blockquote>
+<p><code>RAYS</code>          the same for one link. Answer: <code>uint32</code> number of rays, and</p>
+<blockquote><p>for each <code>RAY</code></p></blockquote>
+<p><code>ADVANCE</code>       <code>float64</code> time, <code>uint32</code> number of positions, for each</p>
+<blockquote><p><code>uint32</code> phone and <code>float64[3]</code> position, <code>uint32</code> number of packets, for each <code>PACKET</code> and its bytes. Answer: <code>float64</code> when the next exchange is due, <code>uint32</code> number of events, for each <code>EVENT</code></p></blockquote>
+<p><code>STATE</code>         empty. Answer: <code>uint32</code> number of phones, for each</p>
+<blockquote><p><code>STATE</code></p></blockquote>
+<p><code>BYE</code>           empty. Answer: empty; the connection ends ================= ==========================================================</p>
+<p><code>ERROR</code> can answer every request; its body is a string.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Kind"><code>Kind</code></a></td><td>class · The kinds of messages.</td></tr>
+<tr><td><a href="#ProtocolError"><code>ProtocolError</code></a></td><td>class · The other side sent something that has no place here, or reported an error.</td></tr>
+<tr><td><a href="#Stream"><code>Stream</code></a></td><td>class · Whole messages over a connected socket.</td></tr>
+<tr><td><a href="#pack_text"><code>pack_text</code></a></td><td>A string in a message.</td></tr>
+<tr><td><a href="#unpack_text"><code>unpack_text</code></a></td><td>(the string at at, where it ends).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Kind" class="api-h"><span class="k">class</span>Kind</h2>
+<div class="api-sig"><b>Kind</b>(...)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L53">source</a></p>
+<p>The kinds of messages.</p>
+</div>
+<div class="api-obj">
+<h2 id="ProtocolError" class="api-h"><span class="k">class</span>ProtocolError</h2>
+<div class="api-sig"><b>ProtocolError</b>(...)</div>
+<p class="api-bases">Bases: <code>RuntimeError</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L91">source</a></p>
+<p>The other side sent something that has no place here, or reported an error.</p>
+</div>
+<div class="api-obj">
+<h2 id="Stream" class="api-h"><span class="k">class</span>Stream</h2>
+<div class="api-sig"><b>Stream</b>(sock: socket.socket)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L110">source</a></p>
+<p>Whole messages over a connected socket.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Stream.write">write</h3>
+<div class="api-sig"><b>write</b>(kind: int, body: bytes = b'')</div>
+<p>Send a message.</p>
+<h3 class="api-m" id="Stream.read">read</h3>
+<div class="api-sig"><b>read</b>() -&gt; tuple[int, bytes] | None</div>
+<p>The next message: (kind, body); None: the other side has hung up.</p>
+<h3 class="api-m" id="Stream.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>Hang up.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="pack_text" class="api-h"><span class="k">def</span>pack_text</h2>
+<div class="api-sig"><b>pack_text</b>(text: str) -&gt; bytes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L96">source</a></p>
+<p>A string in a message.</p>
+</div>
+<div class="api-obj">
+<h2 id="unpack_text" class="api-h"><span class="k">def</span>unpack_text</h2>
+<div class="api-sig"><b>unpack_text</b>(body, at: int = 0) -&gt; tuple[str, int]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L102">source</a></p>
+<p>(the string at <code>at</code>, where it ends).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="RAY"><td><code>RAY</code></td><td><code>np.dtype([('a', '&lt;c16', (2, 2)), ('delay', '&lt;f8'), ('dod', '&lt;f8', 3), ('doa', '&lt;f8', 3)...</code></td></tr>
+<tr id="PACKET"><td><code>PACKET</code></td><td><code>struct.Struct('&lt;QdIBHI')</code></td></tr>
+<tr id="EVENT"><td><code>EVENT</code></td><td><code>struct.Struct('&lt;QddIBB')</code></td></tr>
+<tr id="STATE"><td><code>STATE</code></td><td><code>np.dtype([('cell', '&lt;i4'), ('rsrp_dbm', '&lt;f8'), ('sinr_db', '&lt;f8')])</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (4ddc149) by <code>tools/build_api.py</code>.</p>

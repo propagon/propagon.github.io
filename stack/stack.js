@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 let stackReady = null, tableReady = null;
 // the RRC messages of TS 38.331 (160 KB compressed) load with the first demo that needs them
-const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers', 'two_stations', 'phones', 'follow']);
+const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers', 'two_stations', 'phones', 'follow', 'partner_start']);
 async function loadMessages(py) {
   const file = 'propagon/stack/data/rrc_asn1.json';
   py.FS.writeFile('/home/pyodide/' + file, await window.propagonFile(file));
@@ -706,6 +706,7 @@ class PointerRun {
   async start() {
     const b = $('lv-run'); b.disabled = true; b.textContent = 'Starting…';
     try {
+      if (live) live.stop();
       await new Promise(r => setTimeout(r, 30));
       const down = num('lv-down'), about = await stackCall('pointer_start', { down }), py = await window.propagonRuntime();
       if (this.step) this.step.destroy();
@@ -784,3 +785,202 @@ class PointerRun {
 const pointer = new PointerRun();
 $('lv-run').addEventListener('click', () => pointer.on ? pointer.stop() : pointer.start());
 $('lv-down').addEventListener('change', () => { if (pointer.on) { pointer.stop(); pointer.start(); } });
+
+// ---- co-simulation: a simulator in JavaScript leads the 5G network ----
+// The two halves share nothing but the messages of propagon.cosim.wire, the same ones that ns-3 and OMNeT++ send.
+class Message {   // little-endian numbers, one after the other
+  constructor(bytes) { this.bytes = typeof bytes === 'number' ? new Uint8Array(bytes) : bytes; this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset); this.at = 0; }
+  put(...pairs) {
+    for (let i = 0; i < pairs.length; i += 2) { const [set, size] = Message.TYPE[pairs[i]], x = pairs[i + 1]; this.view['set' + set](this.at, size === 8 && set !== 'Float64' ? BigInt(x) : x, true); this.at += size; }
+    return this;
+  }
+  add(bytes) { this.bytes.set(bytes, this.at); this.at += bytes.length; return this; }
+  get(...types) { return types.map(t => { const [get, size] = Message.TYPE[t], x = this.view['get' + get](this.at, true); this.at += size; return Number(x); }); }
+  text() { const [n] = this.get('u16'), s = new TextDecoder().decode(this.bytes.subarray(this.at, this.at + n)); this.at += n; return s; }
+}
+Message.TYPE = { u8: ['Uint8', 1], u16: ['Uint16', 2], u32: ['Uint32', 4], i32: ['Int32', 4], u64: ['BigUint64', 8], f64: ['Float64', 8] };
+class Propagon {   // the client: what ns-3 has in C++
+  constructor(exchange, name) {
+    this.exchange = exchange; this.queue = []; this.number = 0; this.asked = 0; this.last = []; this.about = new Map();
+    const text = new TextEncoder().encode(name), hello = new Message(8 + text.length).put('u32', 0x4F434750, 'u16', 1, 'u16', text.length).add(text), b = this.ask(1, hello.bytes);
+    b.get('u16'); this.version = b.text();
+    [this.has, , , , this.slot, this.duration, this.phones, this.cells, this.flows] = b.get('u8', 'f64', 'f64', 'f64', 'f64', 'f64', 'u32', 'u32', 'u16');
+    this.flows = Array.from({ length: this.flows }, () => b.text());
+  }
+  ask(kind, body) {
+    const p = this.exchange(kind, body), raw = p.toJs(), b = new Message(raw); p.destroy(); this.asked++;
+    const [k] = b.get('u8');
+    if (k !== kind) throw new Error(k === 255 ? b.text() : 'an answer to another question');
+    return b;
+  }
+  send(phone, up, packet, time, flow) { this.queue.push([++this.number, time, phone, up ? 1 : 0, this.flows.indexOf(flow), packet]); this.about.set(this.number, packet.about); return this.number; }
+  advance(time, places) {   // everything up to this time; places: [phone, x, y, z] of those that have moved
+    const m = new Message(16 + 28 * places.length + this.queue.reduce((n, q) => n + 27 + q[5].length, 0)).put('f64', time, 'u32', places.length);
+    for (const [u, x, y, z] of places) m.put('u32', u, 'f64', x, 'f64', y, 'f64', z);
+    m.put('u32', this.queue.length);
+    for (const [k, t, u, up, f, packet] of this.queue) m.put('u64', k, 'f64', t, 'u32', u, 'u8', up, 'u16', f, 'u32', packet.length).add(packet);
+    const b = this.ask(4, m.bytes), [due, n] = b.get('f64', 'u32'), events = [];
+    for (let i = 0; i < n; i++) { const [number, at, delay, phone, up, what] = b.get('u64', 'f64', 'f64', 'u32', 'u8', 'u8'); events.push({ number, at, delay, phone, up, lost: what === 2, about: this.about.get(number) }); this.about.delete(number); }
+    this.last.push({ time, places, sent: this.queue, due, events, out: m.bytes.length + 5, back: b.bytes.length + 4 }); if (this.last.length > 400) this.last.splice(0, 200);
+    this.queue = [];
+    return [due, events];
+  }
+  state() { const b = this.ask(5, new Uint8Array(0)), [n] = b.get('u32'); return Array.from({ length: n }, () => b.get('i32', 'f64', 'f64')); }
+}
+function udpPacket(from, to, port, size, id) {   // an IPv4 packet with zeros in it
+  const m = new Message(28 + size), v = m.view, sum = (a, b, s) => { for (let i = a; i < b; i += 2) s += v.getUint16(i); while (s >> 16) s = (s & 0xffff) + (s >> 16); return ~s & 0xffff; };
+  v.setUint16(0, 0x4500); v.setUint16(2, 28 + size); v.setUint16(4, id & 0xffff); v.setUint16(6, 0x4000); v.setUint16(8, 0x4011); v.setUint32(12, from); v.setUint32(16, to);
+  v.setUint16(10, sum(0, 20, 0)); v.setUint16(20, port); v.setUint16(22, port); v.setUint16(24, 8 + size); v.setUint16(26, sum(12, 28, 17 + 8 + size) || 0xffff);
+  return m.bytes;
+}
+// the course: 220 m by 100 m with round corners, a point every half metre
+const COURSE = (() => {
+  const c = [[30, 30], [250, 30], [250, 130], [30, 130]], p = [];
+  c.forEach((q, i) => { const [a, b] = [-1, 1].map(k => c[(i + k + 4) % 4].map((v, j) => 15 * Math.sign(v - q[j]))); for (let k = 0; k <= 30; k++) { const t = k / 30; p.push([0, 1].map(j => q[j] + (1 - t) ** 2 * a[j] + t * t * b[j])); } });
+  p.push(p[0]);
+  const out = []; let left = 0;
+  for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); let s = left; for (; s < d; s += 0.5) out.push([0, 1].map(j => p[i - 1][j] + (p[i][j] - p[i - 1][j]) * s / d)); left = s - d; }
+  return out;
+})();
+class Vehicle {
+  constructor() { [this.x, this.y] = COURSE[0]; this.heading = Math.atan2(COURSE[1][1] - this.y, COURSE[1][0] - this.x); this.v = 0; this.wheel = 0; this.heard = -1; this.driven = 0; this.stood = 0; this.goal = null; this.trail = []; }
+  move(now, dt) {   // it obeys the last answer, slows down in bends, and brakes when the last answer is older than 0.3 s
+    const bend = Math.abs(Math.tan(this.wheel)) / 2.8, top = now - this.heard < 0.3 ? Math.min(10, Math.sqrt(5 / Math.max(bend, 1e-6))) : 0;
+    this.v = Math.max(0, this.v + Math.min(Math.max(top - this.v, -4 * dt), 1.5 * dt)); this.heading += this.v * Math.tan(this.wheel) / 2.8 * dt;
+    this.x += this.v * dt * Math.cos(this.heading); this.y += this.v * dt * Math.sin(this.heading); this.driven += this.v * dt; if (this.v < 0.1 && now > 2) this.stood += dt;
+    const e = this.trail[this.trail.length - 1]; if (!e || Math.hypot(e[0] - this.x, e[1] - this.y) > 1) { this.trail.push([this.x, this.y]); if (this.trail.length > 160) this.trail.shift(); }
+  }
+  steer(r) {   // the driver, far away: knows only what the report says
+    if (this.goal && Math.hypot(this.goal[0] - r.x, this.goal[1] - r.y) < 5) this.goal = null;
+    let to = this.goal;   // straight there, aiming at a point not far ahead
+    if (to) { const d = Math.hypot(to[0] - r.x, to[1] - r.y), k = Math.min(1, (5 + 0.6 * r.v) / d); to = [r.x + k * (to[0] - r.x), r.y + k * (to[1] - r.y)]; }
+    if (!to) { let best = 1e9, k = 0; COURSE.forEach(([x, y], i) => { const d = (x - r.x) ** 2 + (y - r.y) ** 2; if (d < best) { best = d; k = i; } }); to = COURSE[(k + Math.floor(6 + 1.2 * r.v)) % COURSE.length]; }
+    const turn = Math.atan2(to[1] - r.y, to[0] - r.x) - r.heading, side = Math.sin(turn);
+    return Math.cos(turn) < 0 ? 0.6 * Math.sign(side || 1) : Math.min(Math.max(Math.atan(5.6 * side / Math.max(Math.hypot(to[0] - r.x, to[1] - r.y), 1)), -0.6), 0.6);
+  }
+  get report() { return { x: this.x, y: this.y, v: this.v, heading: this.heading }; }
+}
+class Steering {   // the simulator that leads: a clock, events, the vehicle, its camera and its driver
+  constructor(net, set) {
+    this.net = net; this.set = set; this.now = 0; this.events = []; this.count = 0; this.then = new Map(); this.due = Infinity; this.answers = []; this.id = 0;
+    this.car = new Vehicle(); this.free = new Vehicle();   // the second one has no network in between
+    this.plan(0); this.at(0, () => this.move()); this.at(0, () => this.report()); this.at(0, () => this.picture());
+  }
+  at(t, f) { const e = { t, k: this.count++, f }; let i = this.events.length; while (i && (this.events[i - 1].t > t)) i--; this.events.splice(i, 0, e); }
+  run(until) { while (this.events.length && this.events[0].t <= until) { const e = this.events.shift(); this.now = e.t; e.f(); } this.now = until; }
+  // the network is one more source of events: it says when the next one is due
+  plan(t) { if (t < this.due) { this.due = t; this.at(t, () => { if (t === this.due) this.exchange(); }); } }
+  exchange() {
+    this.due = Infinity;
+    const [due, events] = this.net.advance(this.now, [[0, this.car.x, this.car.y, 1.5]]);
+    for (const e of events) { const f = this.then.get(e.number); this.then.delete(e.number); if (f && !e.lost) f(); }
+    this.plan(due);
+  }
+  send(up, size, flow, name, then) {
+    const [phone, driver] = [0x0A2D0002, 0xC6120001], packet = udpPacket(up ? phone : driver, up ? driver : phone, 5000, size, ++this.id); packet.about = name;
+    const k = this.net.send(0, up, packet, this.now, flow); if (then) this.then.set(k, then);
+    this.plan(Math.max(Math.ceil(this.now / this.net.slot - 1e-6) * this.net.slot, this.now));
+  }
+  move(dt = 0.01) { this.car.move(this.now, dt); this.free.move(this.now, dt); this.at(this.now + dt, () => this.move()); }
+  report() {   // 50 times a second: where am I? The answer: turn the wheel like this
+    const then = this.now, r = this.car.report, flow = this.set.flow;
+    this.send(true, 100, flow, 'report', () => { const wheel = this.car.steer(r); this.send(false, 60, flow, 'command', () => { if (then > this.car.heard) { this.car.heard = then; this.car.wheel = wheel; this.answers.push([this.now, 1e3 * (this.now - then)]); } }); });
+    this.free.heard = then; this.free.wheel = this.free.steer(this.free.report);
+    this.at(then + 0.02, () => this.report());
+  }
+  picture() { for (let i = 0; i < Math.round(this.set.camera / 30 / 8 / 1372); i++) this.send(true, 1372, 'camera', 'picture'); this.at(this.now + 1 / 30, () => this.picture()); }
+}
+class SteeringRun {
+  constructor() {
+    this.host = $('cs-map'); this.canvas = this.host.appendChild(document.createElement('canvas')); this.on = false; this.sim = null; this.shade = null;
+    this.host.addEventListener('click', e => { if (!this.on) return; const r = this.host.getBoundingClientRect(), [k, x0, y0] = this.scale(), goal = [(e.clientX - r.left - x0) / k, (y0 - e.clientY + r.top) / k];
+      this.sim.car.goal = goal; this.sim.free.goal = goal; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); });
+    addEventListener('resize', () => { if (!this.on) this.draw(); });
+    this.draw();
+  }
+  scale() { const W = this.host.clientWidth, H = this.host.clientHeight, k = Math.min(W / 300, H / 190); return [k, (W - 300 * k) / 2 + 20 * k, H - (H - 190 * k) / 2 - 15 * k]; }
+  settings() { return { flow: $('cs-flow').value, camera: 1e6 * num('cs-cam') }; }
+  async start() {
+    const b = $('cs-run'); b.disabled = true; b.textContent = 'Starting…';
+    try {
+      if (live) live.stop();
+      await new Promise(r => setTimeout(r, 30));
+      this.map = await stackCall('partner_start', {});
+      const py = await window.propagonRuntime(); if (this.answer) this.answer.destroy();
+      this.answer = py.runPython('stack_demos.partner_answer'); this.paint();
+      this.set = this.settings(); this.net = new Propagon(this.answer, 'JavaScript'); this.sim = new Steering(this.net, this.set);
+      this.on = true; live = this; this.host.classList.add('on'); this.shown = 0; this.told = 0; this.wall = performance.now(); this.pace = [[this.wall, 0, 0]]; this.busy = 0;
+      this.about = `The vehicle, its camera and its driver are a small event simulator in JavaScript. The 5G network is Propagon in Python: one site with ${this.net.cells} cells at 3.5 GHz, 20 MHz wide, TR 38.901 UMi, slots of ${1e3 * this.net.slot} ms. The vehicle reports its position 50 times a second and brakes when the last answer is older than 0.3 s. If this device is slow, both clocks run slower and the result stays the same. Propagon ${this.map.version}.`;
+      $('cs-src').textContent = this.about;
+      requestAnimationFrame(now => this.frame(now));
+    } catch (e) { this.fail(e); }
+    b.disabled = false; b.textContent = this.on ? 'Stop' : 'Start';
+  }
+  stop(why) {
+    if (!this.on) return;
+    this.on = false; live = null; this.host.classList.remove('on'); $('cs-run').textContent = 'Start'; this.numbers(); this.talk(); this.draw();
+    if (why) $('cs-src').textContent = why + ' ' + this.about;
+  }
+  fail(e) { console.error(e); this.stop(); document.querySelectorAll('[data-runtime-status]').forEach(x => x.textContent = 'Error: ' + e.message); }
+  frame(now) {
+    if (!this.on) return;
+    Object.assign(this.set, this.settings());
+    const a = performance.now(), to = Math.min(this.sim.now + Math.min(now - this.wall, 60) / 1000, this.net.duration); this.wall = now;
+    try { while (this.sim.now < to && performance.now() - a < 40) this.sim.run(Math.min(this.sim.now + 0.004, to)); } catch (e) { return this.fail(e); }
+    this.pace.push([now, this.sim.now, this.net.asked]); while (this.pace.length > 2 && this.pace[0][0] < now - 2000) this.pace.shift();
+    this.draw();
+    if (now - this.shown > 250) { this.shown = now; this.numbers(); const box = this.host.getBoundingClientRect(); if (box.bottom < 0 || box.top > innerHeight) return this.stop('It stopped when it was out of sight.'); }
+    if (now - this.told > 1000) { this.told = now; this.talk(); }
+    if (this.sim.now >= this.net.duration) return this.stop('Three minutes are over. Press Start for a new run.');
+    requestAnimationFrame(n => this.frame(n));
+  }
+  numbers() {
+    const s = this.sim, [[cell, dbm]] = s.net.state(), t = s.now; while (s.answers.length && s.answers[0][0] < t - 20) s.answers.shift();
+    const last = s.answers.filter(p => p[0] > t - 1).map(p => p[1]).sort((a, b) => a - b), ms = v => v == null ? 'none' : v < 1000 ? v.toFixed(0) + ' ms' : (v / 1000).toFixed(1) + ' s', a = this.pace[0], b = this.pace[this.pace.length - 1], wall = (b[0] - a[0]) / 1000;
+    kpi('cs-kpi', [[s.car.v.toFixed(1) + ' m/s', 'speed'], [ms(last[last.length >> 1]), 'until the driver answers (median)'], [cell < 0 ? 'none' : `${dbm.toFixed(0)} dBm`, cell < 0 ? 'no connection' : `signal of cell ${cell + 1}`],
+      [Math.max(0, s.free.driven - s.car.driven).toFixed(0) + ' m', 'behind the vehicle without a network'], [wall > 0 ? Math.round((b[2] - a[2]) / wall).toLocaleString('en-US') : '0', 'exchanges per second'], [wall > 0 ? ((b[1] - a[1]) / wall).toFixed(1) + ' x' : '0 x', 'the speed of your clock']]);
+    const end = Math.max(t, 20), top = Math.max(40, 1.15 * Math.max(0, ...s.answers.map(p => p[1]))), series = [{ name: 'Answer', x: s.answers.length ? s.answers.map(p => p[0]) : [0], y: s.answers.length ? s.answers.map(p => p[1]) : [NaN], color: '#338ced', scatter: true }];
+    if (top > 300) series.push({ name: 'The vehicle brakes', x: [end - 20, end], y: [300, 300], color: '#9aa3ae', dash: true });
+    lineChart($('cs-c1'), { title: 'Age of the answers over the last twenty seconds', xLabel: 'Simulated time (s)', yLabel: 'From the report to the answer (ms)', unit: 'ms', xRange: [end - 20, end], yRange: [0, top], directLabels: false, series });
+    if (this.on) $('cs-c1').querySelectorAll('details').forEach(d => d.remove());   // its rows would change four times a second
+  }
+  talk() {   // the last exchanges, in words
+    const group = q => { const g = {}; q.forEach(x => { g[x] = (g[x] || 0) + 1; }); return Object.entries(g).map(([k, n]) => n === 1 ? (k === 'picture' ? 'a piece of a picture' : `a ${k}`) : k === 'picture' ? `${n} pieces of a picture` : `${n} ${k}s`).join(' and '); };
+    const rows = this.net.last.slice(-60).map(x => {
+      const [, px, py] = x.places[0];
+      const ask = `Up to now, please. The vehicle is at ${px.toFixed(2)} m, ${py.toFixed(2)} m.` + (x.sent.length ? ` New: ${group(x.sent.map(q => q[5].about))}.` : ''), here = x.events.filter(e => !e.lost), lost = x.events.length - here.length;
+      const say = (here.length ? `Arrived: ${group(here.map(e => e.about))}, after ${here.length > 1 ? 'up to ' : ''}${(1e3 * Math.max(...here.map(e => e.delay))).toFixed(1)} ms. ` : '') + (lost ? `Lost: ${group(x.events.filter(e => e.lost).map(e => e.about))}. ` : '') + (isFinite(x.due) ? `Come back at ${x.due.toFixed(4)} s.` : 'Come back when you have something new.');
+      return { more: x.events.length + x.sent.length, html: `<tr><td class="n">${x.time.toFixed(4)} s</td><td>${ask}<small>${x.out.toLocaleString('en-US')} bytes</small></td><td>${say}<small>${x.back} bytes</small></td></tr>` };
+    });
+    $('cs-log').innerHTML = '<thead><tr><th>Time</th><th>The simulator in JavaScript</th><th>Propagon in Python</th></tr></thead><tbody>' + (rows.some(r => r.more) ? rows.filter(r => r.more) : rows).slice(-6).map(r => r.html).join('') + '</tbody>';
+  }
+  paint() {   // the signal, once
+    const m = this.map, c = document.createElement('canvas'); c.width = m.wide; c.height = m.high;
+    const g = c.getContext('2d'), im = g.createImageData(m.wide, m.high);
+    m.dbm.forEach((v, i) => { const x = i % m.wide, y = m.high - 1 - Math.floor(i / m.wide), s = Math.min(Math.max((v + 115) / 60, 0), 1), k = 4 * (y * m.wide + x); im.data[k] = 6 + 14 * s; im.data[k + 1] = 9 + 62 * s; im.data[k + 2] = 13 + 113 * s; im.data[k + 3] = 255; });
+    g.putImageData(im, 0, 0); this.shade = c;
+  }
+  draw() {
+    const W = this.host.clientWidth, H = this.host.clientHeight, d = Math.min(devicePixelRatio || 1, 2), c = this.canvas;
+    if (c.width !== Math.round(W * d) || c.height !== Math.round(H * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
+    const g = c.getContext('2d'), [k, x0, y0] = this.scale(), X = x => x0 + k * x, Y = y => y0 - k * y;
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+    if (this.shade) { const m = this.map, s = m.step; g.imageSmoothingEnabled = true; g.drawImage(this.shade, X(m.west - s / 2), Y(m.south + (m.high - 0.5) * s), k * s * m.wide, k * s * m.high); }
+    const line = (p, style, width, dash = []) => { g.strokeStyle = style; g.lineWidth = width; g.setLineDash(dash); g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke(); g.setLineDash([]); };
+    line([...COURSE, COURSE[0]], 'rgba(201,206,214,.45)', 1.5, [5, 5]);
+    g.fillStyle = '#f2f4f7'; g.beginPath(); g.moveTo(X(0), Y(0) - 9); g.lineTo(X(0) - 7, Y(0) + 5); g.lineTo(X(0) + 7, Y(0) + 5); g.fill();
+    g.font = '13px Barlow, sans-serif'; g.textAlign = 'left'; g.fillText('Base station', X(0) + 11, Y(0) + 5);
+    const s = this.sim;
+    if (!s) { g.textAlign = 'center'; g.font = '15px Barlow, sans-serif'; g.fillStyle = '#9aa3ae'; g.fillText('Press Start', X(140), Y(80)); return; }
+    line(s.car.trail, '#f2f4f7', 2);
+    const box = (v, fill) => { g.save(); g.translate(X(v.x), Y(v.y)); g.rotate(-v.heading); const L = Math.max(16, 4.6 * k), B = Math.max(8, 2.2 * k); if (fill) { g.fillStyle = fill; g.fillRect(-L / 2, -B / 2, L, B); g.strokeStyle = '#0a0c0f'; g.strokeRect(-L / 2, -B / 2, L, B); } else { g.strokeStyle = '#c9ced6'; g.lineWidth = 1.5; g.setLineDash([3, 2]); g.strokeRect(-L / 2, -B / 2, L, B); g.setLineDash([]); } g.restore(); };
+    if (s.car.goal || s.free.goal) { const [x, y] = s.car.goal || s.free.goal; g.strokeStyle = '#f2f4f7'; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(y), 8, 0, 2 * Math.PI); g.moveTo(X(x) - 12, Y(y)); g.lineTo(X(x) + 12, Y(y)); g.moveTo(X(x), Y(y) - 12); g.lineTo(X(x), Y(y) + 12); g.stroke(); }
+    box(s.free); box(s.car, s.now - s.car.heard > 0.3 ? '#eb6263' : '#338ced');
+    const quiet = s.now - s.car.heard;
+    if (quiet > 0.3 && s.now > 1) { const right = X(s.car.x) > W - 190; g.font = '14px "JetBrains Mono", monospace'; g.fillStyle = '#f2f4f7'; g.textAlign = right ? 'right' : 'left'; g.fillText(`no answer for ${quiet.toFixed(1)} s`, X(s.car.x) + (right ? -16 : 16), Y(s.car.y) - 12); }
+    g.font = '13px Barlow, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#c9ced6'; if (this.on && s.now < 8) g.fillText('Click where it should drive', 12, 20);
+  }
+}
+const steering = new SteeringRun();
+$('cs-run').addEventListener('click', () => steering.on ? steering.stop() : steering.start());

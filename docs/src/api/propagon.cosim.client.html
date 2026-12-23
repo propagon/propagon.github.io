@@ -1,0 +1,68 @@
+<p class="crumb-mod"><code>from propagon.cosim import client</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cosim/client.py">propagon/cosim/client.py</a></p>
+<p>The other end of a co-simulation, in Python: for simulators that are written in Python, and for tests. ns-3 and OMNeT++ have theirs in C++.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PacketEvent"><code>PacketEvent</code></a></td><td>class · What has become of a packet: number as given to send, time and delay (s), user, direction, what: "arrived", "marked" (arrived, with a mark for congestion) or "dropped".</td></tr>
+<tr><td><a href="#Client"><code>Client</code></a></td><td>class · Connects to a CoSimulation. address: "host:port", by default from the environment variable PROPAGON_COSIM, which run sets; name: of the simulator; exchange: instead of an address, a function that takes and gives (kind, …</td></tr>
+<tr><td><a href="#LiveNetwork"><code>LiveNetwork</code></a></td><td>class · The network as a part of an event simulator in Python: it carries packets, and comes along with the clock of the simulator.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PacketEvent" class="api-h"><span class="k">class</span>PacketEvent</h2>
+<div class="api-sig"><b>PacketEvent</b>(
+    number: int,
+    time: float,
+    delay: float,
+    user: int,
+    direction: str,
+    what: str
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/client.py#L20">source</a></p>
+<p>What has become of a packet: <code>number</code> as given to <a href="#Client.send"><code>Client.send</code></a>, <code>time</code> and <code>delay</code> (s), <code>user</code>, <code>direction</code>, <code>what</code>: <code>"arrived"</code>, <code>"marked"</code> (arrived, with a mark for congestion) or <code>"dropped"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="Client" class="api-h"><span class="k">class</span>Client</h2>
+<div class="api-sig"><b>Client</b>(
+    address: str | None = None,
+    name: str = 'Python',
+    exchange: object = None,
+    timeout: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/client.py#L34">source</a></p>
+<p>Connects to a <a href="{{docs}}api/propagon.cosim.server/#CoSimulation"><code>CoSimulation</code></a>. <code>address</code>: <code>"host:port"</code>, by default from the environment variable <code>PROPAGON_COSIM</code>, which <a href="{{docs}}api/propagon.cosim.server/#CoSimulation.run"><code>CoSimulation.run</code></a> sets; <code>name</code>: of the simulator; <code>exchange</code>: instead of an address, a function that takes and gives (kind, body).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Client.gains">gains</h3>
+<div class="api-sig"><b>gains</b>(links, time: float = 0.0, fc: float = 0.0) -&gt; np.ndarray</div>
+<p><code>links</code>: (first end, its position, second end, its position). Returns (links, 2): gain in dB and delay in s.</p>
+<h3 class="api-m" id="Client.rays">rays</h3>
+<div class="api-sig"><b>rays</b>(a: int, at_a, b: int, at_b, time: float = 0.0, fc: float = 0.0) -&gt; np.ndarray</div>
+<p>The rays from <code>a</code> to <code>b</code>, an array of <code>wire.RAY</code>.</p>
+<h3 class="api-m" id="Client.send">send</h3>
+<div class="api-sig"><b>send</b>(user: int, direction: str, packet: bytes, time: float, flow: str | int = 0) -&gt; int</div>
+<p>A packet that enters the network at <code>time</code>. It goes with the next <code>advance</code>; returns its number.</p>
+<h3 class="api-m" id="Client.advance">advance</h3>
+<div class="api-sig"><b>advance</b>(time: float, places: dict | None = None) -&gt; tuple[float, list[PacketEvent]]</div>
+<p>Let the network do everything up to and including <code>time</code>. <code>places</code>: phone -&gt; position (m) at <code>time</code> of those that have moved. Returns when the next exchange is due, if no packet is sent before, and what has happened to the packets.</p>
+<h3 class="api-m" id="Client.due">due</h3>
+<div class="api-sig"><b>due</b>(time: float, next_time: float) -&gt; float</div>
+<p>When to call <code>advance</code> after a packet was sent at <code>time</code>, while <code>next_time</code> was the next exchange: at the beginning of the next slot, if that is earlier.</p>
+<h3 class="api-m" id="Client.state">state</h3>
+<div class="api-sig"><b>state</b>() -&gt; np.ndarray</div>
+<p>Cell, RSRP and SINR of every phone, an array of <code>wire.STATE</code>.</p>
+<h3 class="api-m" id="Client.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>The simulation is over.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LiveNetwork" class="api-h"><span class="k">class</span>LiveNetwork</h2>
+<div class="api-sig"><b>LiveNetwork</b>(client: Client, clock, where=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/client.py#L156">source</a></p>
+<p>The network as a part of an event simulator in Python: it carries packets, and comes along with the clock of the simulator.</p>
+<p><code>client</code>: a <a href="#Client"><code>Client</code></a>; <code>clock</code>: a SimPy <code>Environment</code>, or an object with the time <code>now</code> (s) and a method <code>at(time, action)</code>, such as <a href="{{docs}}api/propagon.stack.internet/#EventClock"><code>propagon.stack.EventClock</code></a>; <code>where</code>: function that returns a dictionary phone -&gt; position (m) at this moment, for a network that asks for it (<a href="{{docs}}api/propagon.cosim.cells/#LiveCells"><code>propagon.cosim.LiveCells</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LiveNetwork.send">send</h3>
+<div class="api-sig"><b>send</b>(user: int, direction: str, packet: bytes, then=None, flow: str | int = 0) -&gt; int</div>
+<p>A packet, from its IP header on, that enters the network now, at the gateway (<code>"DL"</code>) or at the phone <code>user</code> (<code>"UL"</code>). <code>then(event)</code> is called when it has arrived or the network has given it up, with a <a href="#PacketEvent"><code>PacketEvent</code></a>; returns its number.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (4ddc149) by <code>tools/build_api.py</code>.</p>

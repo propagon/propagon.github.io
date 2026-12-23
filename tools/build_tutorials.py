@@ -107,7 +107,7 @@ TUTORIALS = [
     ("v4-5", "core", "4.5", "Two base stations, direct links and edge servers",
      ["examples/67_two_base_stations.py", "examples/68_direct_links.py", "examples/69_edge_servers.py"], "stack-dual", "stack/#dual-demo"),
     ("v4-6", "core", "4.6", "Real programs over the simulated network", ["examples/70_real_time_emulation.py"], "stack-emulation", "stack/#pointer-demo"),
-    ("v9-0", "core", "9.0", "Evaluate a radio technology for 6G", ["examples/90_imt2030_evaluation.py"], "imt2030", "system/#imt2030-toolkit"),
+    ("v5-0", "core", "5.0", "Co-simulation with ns-3 and OMNeT++", ["examples/71_cosimulation.py"], "cosim", "stack/#vehicle-demo"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),
@@ -142,6 +142,7 @@ TUTORIALS = [
     ("system-3-0", "system", "3.0", "6G evaluation and ns-3", ["examples/system/15_imt2030.py", "examples/system/16_ns3.py"], "system-imt2030", "system/#imt2030-demo"),
     ("system-3-1", "system", "3.1", "GPU and ray-traced networks", ["examples/system/17_gpu_rt.py"], "system-gpu-rt", "system/#rtnet-demo"),
     ("system-3-2", "system", "3.2", "Network planning and more RAN", ["examples/system/18_planning_ran.py"], "system-ran", "system/#ppp-demo"),
+    ("v9-0", "core", "9.0", "Evaluate a radio technology for 6G", ["examples/90_imt2030_evaluation.py"], "imt2030", "system/#imt2030-toolkit"),
 ]
 # command-line options the tutorial runs a script with (the long studies have a shorter --quick form)
 ARGV = {f"examples/system/{n}.py": ["--quick"] for n in (

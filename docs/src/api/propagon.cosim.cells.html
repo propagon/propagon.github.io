@@ -1,0 +1,36 @@
+<p class="crumb-mod"><code>from propagon.cosim import cells</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cosim/cells.py">propagon/cosim/cells.py</a></p>
+<p>Cells for phones that another simulator moves.</p>
+<p><a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> knows the ways of its phones in advance. <a href="#LiveCells"><code>LiveCells</code></a> is the same drive test with phones whose positions arrive while it runs: every 10 ms the received powers of all cells follow from where a phone is now, and measurements, handovers and lost connections follow from these.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RayTracedCells"><code>RayTracedCells</code></a></td><td>class · What the cells of net reach through the paths of tracer (a RayTracer, or a Scene), with the antennas of the cells: the propagation of LiveCells or of MobilitySimulation.</td></tr>
+<tr><td><a href="#LiveCells"><code>LiveCells</code></a></td><td>class · A DriveTest whose phones are where another simulator puts them, for CoSimulation.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RayTracedCells" class="api-h"><span class="k">class</span>RayTracedCells</h2>
+<div class="api-sig"><b>RayTracedCells</b>(net, tracer)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/cells.py#L24">source</a></p>
+<p>What the cells of <code>net</code> reach through the paths of <code>tracer</code> (a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>propagon.RayTracer</code></a>, or a <a href="{{docs}}api/propagon.scene/#Scene"><code>propagon.Scene</code></a>), with the antennas of the cells: the <code>propagation</code> of <a href="#LiveCells"><code>LiveCells</code></a> or of <a href="{{docs}}api/propagon.system.mobility/#MobilitySimulation"><code>propagon.system.MobilitySimulation</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RayTracedCells.coupling_db">coupling_db</h3>
+<div class="api-sig"><b>coupling_db</b>(xy: np.ndarray, h_ue: float = 1.5) -&gt; np.ndarray</div>
+<p>(N, C) coupling gain in dB at the points <code>xy</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LiveCells" class="api-h"><span class="k">class</span>LiveCells</h2>
+<div class="api-sig"><b>LiveCells</b>(step: float = 1.0)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>DriveTest</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/cells.py#L179">source</a></p>
+<p>A <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> whose phones are where another simulator puts them, for <a href="{{docs}}api/propagon.cosim.server/#CoSimulation"><code>propagon.cosim.CoSimulation</code></a>.</p>
+<p>All arguments are those of the drive test, except for <code>mobility</code>, <code>speed_kmh</code> and <code>traces</code>, which have no meaning here. In <code>radio</code> count: <code>propagation</code> (an object with <code>coupling_db(xy, height)</code>, such as <a href="#RayTracedCells"><code>RayTracedCells</code></a>, one for every network; default: TR 38.901 with spatial consistency), <code>fading</code> (default <code>"TDL-C"</code>; None: none), <code>n_rx</code> and <code>tracked</code> (number of the strongest cells that fade). Fast fading depends on the place: a phone that stands still keeps its channel.</p>
+<p><code>step</code>: the propagation is worked out at the points of a lattice with this distance (m), once for each, with straight lines in dB in between; 0: at every place where a phone is, as for phones that go up or down.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LiveCells.begin">begin</h3>
+<div class="api-sig"><b>begin</b>(positions: np.ndarray)</div>
+<p>(users, 3) positions at time 0 (m).</p>
+<h3 class="api-m" id="LiveCells.place">place</h3>
+<div class="api-sig"><b>place</b>(t: float, where: dict | None = None)</div>
+<p>It is <code>t</code> (s) now, and the phones in <code>where</code> (number -&gt; position in m) are there; the others have not moved.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (4ddc149) by <code>tools/build_api.py</code>.</p>
