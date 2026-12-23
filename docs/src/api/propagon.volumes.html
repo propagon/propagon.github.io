@@ -1,0 +1,208 @@
+<p class="crumb-mod"><code>from propagon import volumes</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py">propagon/volumes.py</a></p>
+<p>Volumes that waves pass through: tree crowns, forests, rain, snow, fog and air.</p>
+<p>A <a href="#Medium"><code>Medium</code></a> says what a cubic metre does to a wave (its <a href="{{docs}}api/propagon.particles/#Optics"><code>Optics</code></a>), a <a href="#Volume"><code>Volume</code></a> says where it is. Added to a scene (<a href="{{docs}}api/propagon.scene/#Scene.add_tree"><code>Scene.add_tree</code></a>, <a href="{{docs}}api/propagon.scene/#Scene.add_forest"><code>add_forest</code></a>, <a href="{{docs}}api/propagon.scene/#Scene.set_weather"><code>set_weather</code></a>, <a href="{{docs}}api/propagon.scene/#Scene.add_volume"><code>add_volume</code></a>), a volume changes what the ray tracer returns:</p>
+<ul><li>every traced path loses power along its way through the volume, for both polarizations, and gets a little more phase;</li><li>the lost power that is not turned into heat comes back as scattered paths (<code>Paths.kind == 10</code>). They follow the vector radiative transfer equation: random walks from the transmitter scatter once, twice or many times on the particles, each time with the directions and the polarization that the particles give, and send a part to every receiver. A few hundred thousand such parts are thinned to a fixed number of paths of the same total power, with the right delays, directions and polarization and with random phases.</li></ul>
+<p>A leaf that moves in the wind or a drop that falls changes the length of its paths: <a href="{{docs}}api/propagon.raytrace/#RayTracer.trace_series"><code>RayTracer.trace_series</code></a> gives the fading, <code>Paths.doppler</code> the shifts.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Medium"><code>Medium</code></a></td><td>class · A mixture of particles (anything with optics(fc)) that fills a volume.</td></tr>
+<tr><td><a href="#Fitted"><code>Fitted</code></a></td><td>class · The phase function of the radiative energy transfer model: a Gaussian lobe ahead with the share alpha and the 3 dB width beta_deg plus the same power in all directions, with the loss kappa (1/m) and the albedo.</td></tr>
+<tr><td><a href="#Air"><code>Air</code></a></td><td>class · Absorption by oxygen and water vapour (ITU-R P.676-12), no scattering.</td></tr>
+<tr><td><a href="#Volume"><code>Volume</code></a></td><td>class · A part of space filled with a Medium.</td></tr>
+<tr><td><a href="#air"><code>air</code></a></td><td>The gases of the atmosphere.</td></tr>
+<tr><td><a href="#rain"><code>rain</code></a></td><td>Rain of rate mm/h: oblate drops with an exponential spread of sizes (or spectrum, drops per m3 and metre of diameter).</td></tr>
+<tr><td><a href="#fog"><code>fog</code></a></td><td>Fog or cloud with water_g_m3 grams of droplets per m3 (0.05: about 300 m visibility, 0.5: 50 m, ITU-R P.840-9). The droplets are taken as 0.02 mm wide.</td></tr>
+<tr><td><a href="#foliage"><code>foliage</code></a></td><td>Leaves and branches of your own (Leaves, Branches).</td></tr>
+<tr><td><a href="#oak"><code>oak</code></a></td><td>The crown of an oak: five sizes of branches and the leaves as measured on a tree in Boxtel, the Netherlands (ITU-R P.833-10, Table 9). density: more or fewer of all.</td></tr>
+<tr><td><a href="#conifer"><code>conifer</code></a></td><td>The crown of a pine or cedar: needles with needle_area square metres of width times length per m3, on the thinner branches of oak.</td></tr>
+<tr><td><a href="#vegetation_species"><code>vegetation_species</code></a></td><td>Species and seasons with fitted parameters, with the frequencies in GHz.</td></tr>
+<tr><td><a href="#vegetation"><code>vegetation</code></a></td><td>The crown of one of twelve tree species with the parameters fitted to measurements from 1.3 to 61.5 GHz (ITU-R P.833-10, Tables 5 to 8), linear between the measured frequencies and constant outside.</td></tr>
+<tr><td><a href="#get_medium"><code>get_medium</code></a></td><td>A Medium from its name: "oak", "oak out of leaf", "conifer", a species such as "london plane", also with ", out of leaf".</td></tr>
+<tr><td><a href="#snowfall"><code>snowfall</code></a></td><td>Falling snow with the water equivalent rate in mm/h.</td></tr>
+<tr><td><a href="#ret_loss"><code>ret_loss</code></a></td><td>Loss (dB) after depth metres of vegetation by the radiative energy transfer model of ITU-R P.833-10, eq. (12)-(15).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Medium" class="api-h"><span class="k">class</span>Medium</h2>
+<div class="api-sig"><b>Medium</b>(name: str, *parts, sway: float = 0.0, falling=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L48">source</a></p>
+<p>A mixture of particles (anything with <code>optics(fc)</code>) that fills a volume.</p>
+<p><code>sway</code>: metres of random movement per m/s of wind (leaves and branches); <code>falling</code>: a function that turns random numbers into fall speeds (drops). Media can be added: <code>rain(20) + fog(0.1)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Medium.optics">optics</h3>
+<div class="api-sig"><b>optics</b>(fc: float) -&gt; Optics</div>
+<p>Loss, phase and scattering of a cubic metre at <code>fc</code> (Hz).</p>
+<h3 class="api-m" id="Medium.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(fc: float, polarization: str = 'V', elevation: float = 0.0) -&gt; float</div>
+<p>Loss of the direct wave in dB per metre.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Fitted" class="api-h"><span class="k">class</span>Fitted</h2>
+<div class="api-sig"><b>Fitted</b>(
+    kappa: float,
+    albedo: float,
+    alpha: float,
+    beta_deg: float,
+    cross_polar_db: float = -12.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L84">source</a></p>
+<p>The phase function of the radiative energy transfer model: a Gaussian lobe ahead with the share <code>alpha</code> and the 3 dB width <code>beta_deg</code> plus the same power in all directions, with the loss <code>kappa</code> (1/m) and the <code>albedo</code>. <code>cross_polar_db</code>: scattered power with turned polarization.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Fitted.optics">optics</h3>
+<div class="api-sig"><b>optics</b>(fc: float) -&gt; Optics</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Air" class="api-h"><span class="k">class</span>Air</h2>
+<div class="api-sig"><b>Air</b>(**atmosphere)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L102">source</a></p>
+<p>Absorption by oxygen and water vapour (ITU-R P.676-12), no scattering.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Air.optics">optics</h3>
+<div class="api-sig"><b>optics</b>(fc: float) -&gt; Optics</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Volume" class="api-h"><span class="k">class</span>Volume</h2>
+<div class="api-sig"><b>Volume</b>(
+    medium: Medium,
+    pieces,
+    name: str = '',
+    wind=0.0,
+    velocity=(0.0, 0.0, 0.0),
+    scatter: bool = True,
+    outline=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L310">source</a></p>
+<p>A part of space filled with a <a href="#Medium"><code>Medium</code></a>.</p>
+<p>Make one with <code>ellipsoid</code>, <a href="{{docs}}api/propagon.fullwave.shapes/#cylinder"><code>cylinder</code></a>, <code>cone</code>, <code>box</code>, <code>block</code> or <code>everywhere</code>. <code>wind</code> in m/s moves the particles; <code>velocity (3,)</code> moves the whole volume; <code>scatter=False</code> leaves only the loss.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Volume.moving"><span class="k">property</span>moving</h3>
+
+<h3 class="api-m" id="Volume.step">step</h3>
+<div class="api-sig"><b>step</b>(dt: float)</div>
+
+<h3 class="api-m" id="Volume.ellipsoid"><span class="k">classmethod</span>ellipsoid</h3>
+<div class="api-sig"><b>ellipsoid</b>(medium, center, size, **kw) -&gt; 'Volume'</div>
+<p>An ellipsoid with the full widths <code>size (x, y, z)</code> around <code>center</code>.</p>
+<h3 class="api-m" id="Volume.cylinder"><span class="k">classmethod</span>cylinder</h3>
+<div class="api-sig"><b>cylinder</b>(medium, center, width, base: float, top: float, **kw) -&gt; 'Volume'</div>
+<p>An upright cylinder with the axis at <code>center (x, y)</code> and the <code>width</code> across.</p>
+<h3 class="api-m" id="Volume.cone"><span class="k">classmethod</span>cone</h3>
+<div class="api-sig"><b>cone</b>(medium, center, width, base: float, top: float, **kw) -&gt; 'Volume'</div>
+<p>An upright cone, <code>width</code> across at the <code>base</code> and its tip at <code>top</code>.</p>
+<h3 class="api-m" id="Volume.box"><span class="k">classmethod</span>box</h3>
+<div class="api-sig"><b>box</b>(medium, low, high, **kw) -&gt; 'Volume'</div>
+<p>The box between the corners <code>low</code> and <code>high</code>.</p>
+<h3 class="api-m" id="Volume.block"><span class="k">classmethod</span>block</h3>
+<div class="api-sig"><b>block</b>(medium, footprint, base: float, top: float, **kw) -&gt; 'Volume'</div>
+<p>Everything above the polygon <code>footprint</code> between two heights: a forest, a hedge, a rain cell.</p>
+<h3 class="api-m" id="Volume.everywhere"><span class="k">classmethod</span>everywhere</h3>
+<div class="api-sig"><b>everywhere</b>(medium, base: float = -np.inf, top: float = np.inf, **kw) -&gt; 'Volume'</div>
+<p>All space between two heights: weather.</p>
+<h3 class="api-m" id="Volume.mesh">mesh</h3>
+<div class="api-sig"><b>mesh</b>(n: int = 24)</div>
+<p>The outline as triangles, to draw it: vertices <code>(V, 3)</code> and faces <code>(F, 3)</code>, <code>None</code> for weather that is everywhere.</p>
+<h3 class="api-m" id="Volume.depth">depth</h3>
+<div class="api-sig"><b>depth</b>(a, b) -&gt; np.ndarray</div>
+<p>Metres of the straight way from <code>a</code> to <code>b</code> <code>(.., 3)</code> inside the volume.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="air" class="api-h"><span class="k">def</span>air</h2>
+<div class="api-sig"><b>air</b>(
+    pressure_hpa: float = 1013.25,
+    temperature_k: float = 288.15,
+    humidity_gm3: float = 7.5
+) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L115">source</a></p>
+<p>The gases of the atmosphere.</p>
+</div>
+<div class="api-obj">
+<h2 id="rain" class="api-h"><span class="k">def</span>rain</h2>
+<div class="api-sig"><b>rain</b>(rate: float, temperature_c: float = 15.0, spectrum=None) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L120">source</a></p>
+<p>Rain of <code>rate</code> mm/h: oblate drops with an exponential spread of sizes (or <code>spectrum</code>, drops per m3 and metre of diameter).</p>
+</div>
+<div class="api-obj">
+<h2 id="fog" class="api-h"><span class="k">def</span>fog</h2>
+<div class="api-sig"><b>fog</b>(water_g_m3: float, temperature_c: float = 8.0) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L134">source</a></p>
+<p>Fog or cloud with <code>water_g_m3</code> grams of droplets per m3 (0.05: about 300 m visibility, 0.5: 50 m, ITU-R P.840-9). The droplets are taken as 0.02 mm wide.</p>
+</div>
+<div class="api-obj">
+<h2 id="foliage" class="api-h"><span class="k">def</span>foliage</h2>
+<div class="api-sig"><b>foliage</b>(leaves=(), branches=(), name: str = 'foliage', sway: float = 0.0007) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L157">source</a></p>
+<p>Leaves and branches of your own (<a href="{{docs}}api/propagon.particles/#Leaves"><code>Leaves</code></a>, <a href="{{docs}}api/propagon.particles/#Branches"><code>Branches</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="oak" class="api-h"><span class="k">def</span>oak</h2>
+<div class="api-sig"><b>oak</b>(in_leaf: bool = True, density: float = 1.0) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L164">source</a></p>
+<p>The crown of an oak: five sizes of branches and the leaves as measured on a tree in Boxtel, the Netherlands (ITU-R P.833-10, Table 9). <code>density</code>: more or fewer of all.</p>
+</div>
+<div class="api-obj">
+<h2 id="conifer" class="api-h"><span class="k">def</span>conifer</h2>
+<div class="api-sig"><b>conifer</b>(
+    needle_area: float = 0.3,
+    needle_length: float = 0.05,
+    needle_width: float = 0.001,
+    density: float = 1.0
+) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L175">source</a></p>
+<p>The crown of a pine or cedar: needles with <code>needle_area</code> square metres of width times length per m3, on the thinner branches of <a href="#oak"><code>oak</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="vegetation_species" class="api-h"><span class="k">def</span>vegetation_species</h2>
+<div class="api-sig"><b>vegetation_species</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L189">source</a></p>
+<p>Species and seasons with fitted parameters, with the frequencies in GHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="vegetation" class="api-h"><span class="k">def</span>vegetation</h2>
+<div class="api-sig"><b>vegetation</b>(species: str, season: str = 'in leaf') -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L213">source</a></p>
+<p>The crown of one of twelve tree species with the parameters fitted to measurements from 1.3 to 61.5 GHz (ITU-R P.833-10, Tables 5 to 8), linear between the measured frequencies and constant outside. See <a href="#vegetation_species"><code>vegetation_species</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="get_medium" class="api-h"><span class="k">def</span>get_medium</h2>
+<div class="api-sig"><b>get_medium</b>(m) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L220">source</a></p>
+<p>A <a href="#Medium"><code>Medium</code></a> from its name: <code>"oak"</code>, <code>"oak out of leaf"</code>, <code>"conifer"</code>, a species such as <code>"london plane"</code>, also with <code>", out of leaf"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="snowfall" class="api-h"><span class="k">def</span>snowfall</h2>
+<div class="api-sig"><b>snowfall</b>(
+    rate: float,
+    wetness: float = 0.0,
+    density: float = 0.1,
+    temperature_c: float = 0.0
+) -&gt; Medium</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L253">source</a></p>
+<p>Falling snow with the water equivalent <code>rate</code> in mm/h.</p>
+<p>Flakes are spheres with the dry <code>density</code> (g/cm3) and the share <code>wetness</code> of melted water by volume; their melted diameters follow the spread given by Sekhon and Srivastava (J. Atmos. Sci. 27, 1970).</p>
+</div>
+<div class="api-obj">
+<h2 id="ret_loss" class="api-h"><span class="k">def</span>ret_loss</h2>
+<div class="api-sig"><b>ret_loss</b>(
+    depth,
+    kappa: float,
+    albedo: float,
+    alpha: float,
+    beta_deg: float,
+    beamwidth_deg: float,
+    orders: int = 10,
+    directions: int = 21
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/volumes.py#L269">source</a></p>
+<p>Loss (dB) after <code>depth</code> metres of vegetation by the radiative energy transfer model of ITU-R P.833-10, eq. (12)-(15).</p>
+<p>The received wave is the direct one plus what small-angle and wide-angle scattering bring into the 3 dB <code>beamwidth_deg</code> of the receive antenna. <code>kappa</code>, <code>albedo</code>, <code>alpha</code>, <code>beta_deg</code>: see <a href="#Fitted"><code>Fitted</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="KIND_VOLUME"><td><code>KIND_VOLUME</code></td><td><code>10</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (a92558c) by <code>tools/build_api.py</code>.</p>

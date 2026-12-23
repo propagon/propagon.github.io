@@ -1,0 +1,85 @@
+<p class="lead-s">ns-3 and OMNeT++ simulate networks: applications, routers, cables, Wi-Fi. Propagon simulates radio channels and the 5G radio network. Here they run at the same time with one clock. The other simulator gets Propagon's channels for its radios, and Propagon's 5G network for its packets.</p>
+<h2 id="parts">What you can connect</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Simulator</th><th>What it gets from Propagon</th><th>Guide</th></tr></thead><tbody>
+  <tr><td>ns-3 3.49, also with 5G-LENA</td><td>Loss, delay and channel matrices for its radios; phones and a gateway in a 5G network</td><td><a href="../cosim-ns3/">With ns-3</a></td></tr>
+  <tr><td>OMNeT++ 6 with INET 4.8</td><td>Path loss and delay for its radios; 5G interfaces for its hosts and routers</td><td><a href="../cosim-omnetpp/">With OMNeT++</a></td></tr>
+  <tr><td>Your own</td><td>All of this, in Python, C++ or any other language</td><td><a href="../cosim-own/">Your own simulator</a></td></tr>
+</tbody></table></div>
+<h2 id="example">Example</h2>
+<p>Write the part that belongs into the other simulator once, and build it there:</p>
+<pre><code>propagon cosim ns3 ns-3.49        # a module for ns-3
+propagon cosim omnetpp .          # a project for OMNeT++ and INET</code></pre>
+<p>Then start both from Python. This runs a program of ns-3 on ray-traced channels, and after that one that sends its packets through a 5G cell:</p>
+<pre><code>from propagon import Scene
+from propagon.cosim import CoSimulation, RayTracedChannel
+from propagon.stack import ProtocolBench
+
+street = Scene()
+street.add_building([(15, 10), (70, 10), (70, 40), (15, 40)], 20.0)
+
+cosim = CoSimulation(channel=RayTracedChannel(street, fc=3.5e9))
+r = cosim.run(["./ns3", "run", "propagon-nr"], cwd="ns-3.49")
+print(r.output)               # what ns-3 has printed
+
+cell = ProtocolBench(duration=2.0, dl_bits=700.0, bler=0.1)
+r = CoSimulation(network=cell).run(
+    ["./ns3", "run", "propagon-phones --seconds=2"], cwd="ns-3.49")
+r.flows()                     # packets, rates and delays in the cell
+r.packets, r.network          # each packet; the result of the network</code></pre>
+<p>If one side stops with an error, so does the other, and <code>run</code> raises it with what the other simulator has printed. From the command line, with a file that sets <code>channel</code> or <code>network</code>:</p>
+<pre><code>propagon cosim run setup.py -- ./ns3 run propagon-nr
+propagon cosim run setup.py --port 5005    # waits for a program that
+                                           # you start in a debugger</code></pre>
+<h2 id="leads">The other simulator leads</h2>
+<p>Its events and its clock count. With every question it says where its nodes are now, so nothing has to be known in advance.</p>
+<p><b>Packets arrive at the right time.</b> While packets are under way, Propagon says when something can come out of its network next. The other simulator plans an event for that time and comes back. It learns of an arrival at the very moment at which it happens. Without packets nothing is exchanged.</p>
+<p><b>A channel holds for a while.</b> A new one is worked out when the two ends together have moved 0.1 m (<code>step</code>). In between, the phases and delays of the rays follow the nodes, so fading and Doppler shift are right at every moment.</p>
+<h2 id="vehicle">Why step by step</h2>
+<p>In the example script somebody steers a vehicle from far away, over the 5G network. The vehicle reports its position 50 times a second and brakes when the last answer is older than 0.3 s. Its camera sends 4 Mbit/s over the same radio.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>40 s on the same course</th><th>Distance</th><th>Stands still</th><th>Answers after (median, 99 %)</th></tr></thead><tbody>
+  <tr><td>Without a network in between</td><td>367 m</td><td>0 s</td><td>0 ms, 0 ms</td></tr>
+  <tr><td>Reports in the queue of the camera</td><td>236 m</td><td>11 s</td><td>14 ms, 7.9 s</td></tr>
+  <tr><td>Reports with a bearer of their own</td><td>366 m</td><td>0 s</td><td>6 ms, 56 ms</td></tr>
+</tbody></table></div>
+<p>In the second case the pictures pile up where the signal is weak. The reports wait behind them, the vehicle brakes, and it stands just where the signal is weak. If the course of the phone were fixed in advance, nobody would see that. <a href="../../stack/#vehicle-demo">Steer it yourself</a> in the live demo.</p>
+<h2 id="channels">Channels</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Channel</th><th>What it is</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>RayTracedChannel(tracer, fc)</code></span></td><td>Paths in a <code>Scene</code> or through a <code>RayTracer</code>, also with objects that move</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>StatisticalChannel(scenario, fc)</code></span></td><td>TR 38.901 and all other scenarios of Propagon, with spatial consistency: a node that comes back finds the same channel</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>FunctionChannel(function, fc)</code></span></td><td>A formula or a map of yours, <code>function(at_a, at_b, time, fc)</code> in dB</td></tr>
+</tbody></table></div>
+<p>A path gain is one for isotropic antennas; the other simulator adds the gains of its own antennas. Where it has antenna arrays, it gets every ray with its delay, both directions and a 2 x 2 polarization matrix. One question costs about 60 µs, a new position in a ray-traced street some milliseconds.</p>
+<h2 id="networks">5G networks</h2>
+<p><code>network</code> takes a <code>ProtocolBench</code> (one cell, scripted), a <a href="../stack-handover/"><code>DriveTest</code></a> (its phones know their ways), or <code>LiveCells</code>: a drive test whose phones are where the other simulator moves them.</p>
+<pre><code>from propagon.cosim import CoSimulation, LiveCells, RayTracedCells
+from propagon.system import Network
+
+sites = Network.hexagonal(200.0, n_rings=1, scenario="UMi")
+cells = LiveCells(net=sites, n_users=2, duration=20.0)   # TR 38.901
+cells = LiveCells(net=sites, n_users=2, duration=20.0,   # ray-traced
+                  radio={"propagation": RayTracedCells(sites, street)})
+cosim = CoSimulation(network=cells, flows={"data": 9, "voice": 1})</code></pre>
+<p><code>flows</code> are the names that the other simulator can give its packets, each with its quality of service. Everything else of the <a href="../stack/">network stack</a> goes on as usual: applications of other phones, handovers, sleep, slices, an <a href="../stack-oran/">O-RAN controller</a> with its xApps.</p>
+<h2 id="checks">Checks</h2>
+<p>The same signal levels, the same packets, the same times: both simulators were compared with Propagon alone.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>What</th><th>ns-3</th><th>OMNeT++ with INET</th></tr></thead><tbody>
+  <tr><td>Level of Wi-Fi packets, ray-traced and TR 38.901</td><td>within 0.003 dB</td><td>within 1e-13 dB</td></tr>
+  <tr><td>SINR that 5G-LENA reports, against the rays</td><td>within 0.001 dB</td><td></td></tr>
+  <tr><td>Times at which packets leave the 5G network, also with handovers</td><td>14,591 packets within 0.6 ns, its clock counts whole ns</td><td>13,848 packets within 0.6 ps, its clock counts whole ps</td></tr>
+  <tr><td>Downloads with its TCP, against that of Propagon</td><td>within 1 %</td><td>within 1 %</td></tr>
+</tbody></table></div>
+<p><code>tools/check_ns3.py</code> and <code>tools/check_omnetpp.py</code> repeat this in half a minute each.</p>
+<h2 id="limits">Limits and licences</h2>
+<ul>
+<li>The 5G network carries IPv4 only. Networks of <code>StackSimulation</code> can't be led from outside; use <code>LiveCells</code>.</li>
+<li>A <code>CoSimulation</code> is one run of the other simulator. Make a new one for the next run.</li>
+<li>The parts for the other simulators were tested on Linux. Under Windows they need WSL.</li>
+<li>The connection has no password. Propagon listens only to programs on the same computer.</li>
+<li>ns-3 and 5G-LENA are under the GPL, INET under the LGPL. OMNeT++ is free for use that is not commercial; companies need its commercial edition, <a href="https://omnest.com">OMNEST</a>. Propagon contains nothing of theirs. The parts that you compile together with them are under the MIT licence, which goes with all of these.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#vehicle-demo">Steer a vehicle, two simulators at once</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/71_cosimulation.py"><code>examples/71_cosimulation.py</code></a></li>
+<li>API reference: <a href="../api/propagon.cosim/"><code>propagon.cosim</code></a>, <a href="../api/propagon.cosim.server/"><code>server</code></a>, <a href="../api/propagon.cosim.channel/"><code>channel</code></a>, <a href="../api/propagon.cosim.cells/"><code>cells</code></a></li>
+</ul>

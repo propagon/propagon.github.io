@@ -1,0 +1,180 @@
+<p class="crumb-mod"><code>from propagon import particles</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/particles.py">propagon/particles.py</a></p>
+<p>How single particles scatter: raindrops, droplets, snowflakes, leaves, needles, branches.</p>
+<p>A cloud of particles weakens the direct wave and sends a part of it into all other directions. Both follow from the waves scattered by one particle:</p>
+<ul><li>spheres of any size and permittivity: Mie series (<a href="{{docs}}api/propagon.fullwave.mie/"><code>propagon.fullwave.mie</code></a>);</li><li>oblate raindrops: the T-matrix of a spheroid by the extended boundary condition (Waterman, Phys. Rev. D 3, 1971), with the mean shape measured by Brandes, Zhang and Vivekanandan (J. Appl. Meteorol. 41, 2002);</li><li>branches, twigs and needles: the exact series of an infinite dielectric cylinder at any incidence, cut to the length of the branch;</li><li>leaves: a thin round sheet with the reflection and transmission of a dielectric layer, the fields of which radiate over the area of the leaf.</li></ul>
+<p><a href="#Optics"><code>Optics</code></a> holds the sum over all particles of a cubic metre: the loss and phase of the direct wave for both polarizations and the directions and polarization of the scattered power. Media made from them are in <a href="{{docs}}api/propagon.volumes/"><code>propagon.volumes</code></a>. Time convention <code>exp(+j w t)</code>, permittivity <code>eps' - j eps''</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Optics"><code>Optics</code></a></td><td>class · What the particles of one cubic metre do to a wave of the frequency fc.</td></tr>
+<tr><td><a href="#Spheroid"><code>Spheroid</code></a></td><td>class · One drop: its amplitude matrix for any two directions.</td></tr>
+<tr><td><a href="#Drops"><code>Drops</code></a></td><td>class · A cloud of round or oblate drops.</td></tr>
+<tr><td><a href="#Leaves"><code>Leaves</code></a></td><td>class · Flat round leaves with random orientation.</td></tr>
+<tr><td><a href="#Branches"><code>Branches</code></a></td><td>class · Round branches, twigs or needles.</td></tr>
+<tr><td><a href="#spheroid_tmatrix"><code>spheroid_tmatrix</code></a></td><td>T-matrix of a spheroid that turns around the vertical axis.</td></tr>
+<tr><td><a href="#drop_axis_ratio"><code>drop_axis_ratio</code></a></td><td>Mean height over width of falling raindrops with the equivolume diameter in metres, measured from 0.1 to 8.1 mm (Brandes et al., 2002).</td></tr>
+<tr><td><a href="#fall_speed"><code>fall_speed</code></a></td><td>Speed of falling raindrops (m/s), 9.65 - 10.3 exp(-0.6 D) with D in mm (Atlas, Srivastava and Sekhon, 1973), times (1.2 / density)^0.4 in thinner air.</td></tr>
+<tr><td><a href="#marshall_palmer"><code>marshall_palmer</code></a></td><td>Raindrops per m3 and metre of diameter, 8000 exp(-4.1 R^-0.21 D) per mm, for the rain rate in mm/h (Marshall and Palmer, 1948).</td></tr>
+<tr><td><a href="#gamma_spectrum"><code>gamma_spectrum</code></a></td><td>Raindrops per m3 and metre of diameter that follow a gamma law with the median volume diameter (m) and shape, scaled to the rain rate (mm/h). Default median: that of the Marshall-Palmer drops of the same rate.</td></tr>
+<tr><td><a href="#cylinder_pattern"><code>cylinder_pattern</code></a></td><td>Scattering of a plane wave by an infinite dielectric cylinder.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Optics" class="api-h"><span class="k">class</span>Optics</h2>
+<div class="api-sig"><b>Optics</b>(
+    fc: float,
+    loss: np.ndarray,
+    phase: np.ndarray,
+    scatter: float,
+    p2: np.ndarray,
+    p1: np.ndarray,
+    p12: np.ndarray,
+    px: np.ndarray,
+    elevation: np.ndarray = lambda: _ELEVATIONS(),
+    angle: np.ndarray = lambda: SCATTER_ANGLES()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L49">source</a></p>
+<p>What the particles of one cubic metre do to a wave of the frequency <code>fc</code>.</p>
+<p><code>loss</code> and <code>phase</code> <code>(E, 2)</code>: power lost by the direct wave (1/m) and its extra phase (rad/m) for vertical and horizontal polarization at the <code>elevation</code> angles (degrees). <code>scatter</code>: the part of the loss that is scattered (1/m); the rest is heat. The scattered power per solid angle at the scattering <code>angle</code> follows <code>p2</code> and <code>p1</code> (polarization kept, in and across the scattering plane), their correlation <code>p12</code> and <code>px</code> (polarization turned); the mean of <code>(p1 + p2) / 2 + px</code> over the sphere is 1.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Optics.of"><span class="k">static</span>of</h3>
+<div class="api-sig"><b>of</b>(fc, loss, phase, s2, s1, s12, sx) -&gt; 'Optics'</div>
+<p>From scattering coefficients per solid angle <code>(A,)</code> in 1/(m sr).</p>
+<h3 class="api-m" id="Optics.scaled">scaled</h3>
+<div class="api-sig"><b>scaled</b>(factor: float) -&gt; 'Optics'</div>
+<p>The same particles, <code>factor</code> times as many.</p>
+<h3 class="api-m" id="Optics.extinction"><span class="k">property</span>extinction</h3>
+<p>Loss of the direct wave (1/m), mean of both polarizations at level paths.</p>
+<h3 class="api-m" id="Optics.albedo"><span class="k">property</span>albedo</h3>
+<p>Share of the lost power that is scattered, not turned into heat (at level paths).</p>
+<h3 class="api-m" id="Optics.phase_function"><span class="k">property</span>phase_function</h3>
+
+<h3 class="api-m" id="Optics.cross_polar_db"><span class="k">property</span>cross_polar_db</h3>
+<p>Power that leaves with its polarization turned, relative to the rest, over all directions (dB).</p>
+<h3 class="api-m" id="Optics.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(polarization: str = 'V', elevation: float = 0.0) -&gt; float</div>
+<p>Loss of the direct wave in dB per metre.</p>
+<h3 class="api-m" id="Optics.forward_share">forward_share</h3>
+<div class="api-sig"><b>forward_share</b>(beam: float = 5.0) -&gt; float</div>
+<p>Share of the scattered power within <code>beam</code> degrees of the direct wave.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Spheroid" class="api-h"><span class="k">class</span>Spheroid</h2>
+<div class="api-sig"><b>Spheroid</b>(radius: float, axis_ratio: float, eps_r, fc: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L231">source</a></p>
+<p>One drop: its amplitude matrix for any two directions.</p>
+<p><code>radius</code>: of the sphere of equal volume (m); <code>axis_ratio</code>: height over width.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Spheroid.amplitude">amplitude</h3>
+<div class="api-sig"><b>amplitude</b>(theta_in, theta_out, phi)</div>
+<p><code>S (.., 2, 2)</code> in metres for waves travelling towards the zenith angle <code>theta_in</code> that leave towards <code>theta_out</code>, turned by the azimuth <code>phi</code> (radians); rows and columns are the theta and phi polarization and the scattered field is <code>S E exp(-j k r) / r</code>.</p>
+<h3 class="api-m" id="Spheroid.cross_sections">cross_sections</h3>
+<div class="api-sig"><b>cross_sections</b>(theta_in)</div>
+<p><code>(extinction, scattering)</code> in m2, each for the two polarizations.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Drops" class="api-h"><span class="k">class</span>Drops</h2>
+<div class="api-sig"><b>Drops</b>(
+    spectrum,
+    permittivity,
+    axis_ratio=None,
+    smallest=0.0001,
+    largest=0.008,
+    canting_deg: float = 7.0,
+    sizes: int = 40,
+    classes=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L351">source</a></p>
+<p>A cloud of round or oblate drops.</p>
+<p><code>spectrum</code>: number per m3 and metre of diameter, a function of the diameter (m); <code>permittivity</code>: a function of the frequency or a number; <code>axis_ratio</code>: height over width as a function of the diameter, <code>None</code> for spheres; <code>smallest</code>, <code>largest</code>: range of diameters (m); <code>canting_deg</code>: spread of the tilt of the drops in the wind. <code>classes</code>: diameters and widths (m) of the size classes of an instrument that counts drops; <code>spectrum</code> can then be the measured numbers.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Drops.optics">optics</h3>
+<div class="api-sig"><b>optics</b>(fc: float) -&gt; Optics</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Leaves" class="api-h"><span class="k">class</span>Leaves</h2>
+<div class="api-sig"><b>Leaves</b>(
+    radius: float,
+    thickness: float,
+    number: float | None = None,
+    area: float | None = None,
+    permittivity=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L433">source</a></p>
+<p>Flat round leaves with random orientation.</p>
+<p><code>radius</code> and <code>thickness</code> in metres; <code>number</code> per m3 (or give <code>area</code>, the one-sided leaf area per m3, the leaf area index divided by the depth of the crown); <code>permittivity</code>: a function of the frequency or a number (default: <a href="{{docs}}api/propagon.dielectrics/#leaf"><code>propagon.dielectrics.leaf</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Leaves.amplitude">amplitude</h3>
+<div class="api-sig"><b>amplitude</b>(ki, ko, n, basis_in, basis_out, fc)</div>
+<p>Amplitude matrix <code>(.., 2, 2)</code> (m) of one leaf with the normal <code>n</code> between the polarizations <code>basis_in</code> and <code>basis_out</code> <code>(.., 2, 3)</code>.</p>
+<h3 class="api-m" id="Leaves.heat">heat</h3>
+<div class="api-sig"><b>heat</b>(fc, n=64)</div>
+<p>Absorption cross-section (m2), mean over all orientations and polarizations.</p>
+<h3 class="api-m" id="Leaves.optics">optics</h3>
+<div class="api-sig"><b>optics</b>(fc: float) -&gt; Optics</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Branches" class="api-h"><span class="k">class</span>Branches</h2>
+<div class="api-sig"><b>Branches</b>(
+    radius: float,
+    length: float,
+    number: float,
+    tilt_deg: float = 90.0,
+    permittivity=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L559">source</a></p>
+<p>Round branches, twigs or needles.</p>
+<p><code>radius</code> and <code>length</code> in metres; <code>number</code> per m3; <code>tilt_deg</code>: the largest angle to the vertical (90: every orientation), within which all directions are equally likely; <code>permittivity</code>: a function of the frequency or a number (default: <a href="{{docs}}api/propagon.dielectrics/#wood"><code>propagon.dielectrics.wood</code></a>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Branches.optics">optics</h3>
+<div class="api-sig"><b>optics</b>(fc: float) -&gt; Optics</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="spheroid_tmatrix" class="api-h"><span class="k">def</span>spheroid_tmatrix</h2>
+<div class="api-sig"><b>spheroid_tmatrix</b>(x: float, axis_ratio: float, eps_r, extra: int = 2)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L178">source</a></p>
+<p>T-matrix of a spheroid that turns around the vertical axis.</p>
+<p><code>x</code>: wavenumber times the radius of the sphere of equal volume; <code>axis_ratio</code>: height over width (below 1 for a flat drop); <code>eps_r</code>: <code>eps' - j eps''</code>. Returns one matrix per order <code>m = 0, 1, ..</code>, for the normalised spherical waves <code>M</code> and <code>N</code> in the time convention <code>exp(-i w t)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="drop_axis_ratio" class="api-h"><span class="k">def</span>drop_axis_ratio</h2>
+<div class="api-sig"><b>drop_axis_ratio</b>(diameter)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L290">source</a></p>
+<p>Mean height over width of falling raindrops with the equivolume <code>diameter</code> in metres, measured from 0.1 to 8.1 mm (Brandes et al., 2002).</p>
+</div>
+<div class="api-obj">
+<h2 id="fall_speed" class="api-h"><span class="k">def</span>fall_speed</h2>
+<div class="api-sig"><b>fall_speed</b>(diameter, air_density: float = 1.2)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L297">source</a></p>
+<p>Speed of falling raindrops (m/s), <code>9.65 - 10.3 exp(-0.6 D)</code> with <code>D</code> in mm (Atlas, Srivastava and Sekhon, 1973), times <code>(1.2 / density)^0.4</code> in thinner air.</p>
+</div>
+<div class="api-obj">
+<h2 id="marshall_palmer" class="api-h"><span class="k">def</span>marshall_palmer</h2>
+<div class="api-sig"><b>marshall_palmer</b>(rate: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L304">source</a></p>
+<p>Raindrops per m3 and metre of diameter, <code>8000 exp(-4.1 R^-0.21 D)</code> per mm, for the rain <code>rate</code> in mm/h (Marshall and Palmer, 1948).</p>
+</div>
+<div class="api-obj">
+<h2 id="gamma_spectrum" class="api-h"><span class="k">def</span>gamma_spectrum</h2>
+<div class="api-sig"><b>gamma_spectrum</b>(rate: float, median: float | None = None, shape: float = 3.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L311">source</a></p>
+<p>Raindrops per m3 and metre of diameter that follow a gamma law with the <code>median</code> volume diameter (m) and <code>shape</code>, scaled to the rain <code>rate</code> (mm/h). Default median: that of the Marshall-Palmer drops of the same rate.</p>
+</div>
+<div class="api-obj">
+<h2 id="cylinder_pattern" class="api-h"><span class="k">def</span>cylinder_pattern</h2>
+<div class="api-sig"><b>cylinder_pattern</b>(ka: float, eps, zeta, angles)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/particles.py#L520">source</a></p>
+<p>Scattering of a plane wave by an infinite dielectric cylinder.</p>
+<p><code>ka</code>: circumference over wavelength; <code>zeta (Z,)</code>: angle between the wave and the axis (radians); <code>angles (P,)</code>: turn around the axis from the direction of the wave to the direction of observation. Returns <code>f (Z, P, 2, 2)</code> between the theta (in the plane of the axis) and phi polarization, and the coefficients per order <code>(N, Z, 2, 2)</code>. The amplitude of a piece of length <code>L</code> is <code>j L / pi f sinc(k L (cos zeta - cos zeta') / 2)</code>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SCATTER_ANGLES"><td><code>SCATTER_ANGLES</code></td><td><code>np.deg2rad(np.r_[0.0, np.geomspace(0.05, 2.0, 33), np.arange(2.25, 10, 0.25), np.arange...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (a92558c) by <code>tools/build_api.py</code>.</p>

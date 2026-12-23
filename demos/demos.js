@@ -923,6 +923,40 @@ runner('mb-run', async () => {
   mbShow();
 });
 
+// 7.5: trees between a base station and a phone
+runner('tl-run', async () => {
+  const r = await pgCall('tree_link', { fc_ghz: Number($('tl-f').value), plan: $('tl-p').value, kind: $('tl-k').value, wind: num('tl-w') });
+  const lo = -5 * Math.ceil(Math.min(40, -Math.min(...r.along)) / 5 + 1), dB = v => v <= -199 ? 'none' : v.toFixed(1) + ' dB', low = Math.max(-70, Math.min(...r.along, ...r.alone));
+  kpi('tl-kpi', [[r.depth + ' m', 'of the direct way are inside a crown'], [r.loss + ' dB', 'lost per meter of it'], [r.scattered_share + ' %', 'of the lost power is scattered, the rest becomes heat'],
+    [dB(r.direct), 'left of the direct wave'], [dB(r.scattered), 'scattered by leaves and branches'], [r.spread + ' dB', 'spread of the level in the wind'], [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  heatmap($('tl-c1'), { z: r.z, x: r.x, y: r.y, hi: 0, lo, unit: 'dB', xLabel: 'Distance from the base station (m)', yLabel: 'Sideways (m)', polys: r.crowns, polyColor: '#e76624', polyWidth: 2,
+    points: { x: [r.tx[0], r.phone[0]], y: [r.tx[1], r.phone[1]], name: 'base station and phone' } });
+  lineChart($('tl-c2'), { xLabel: 'Distance from the base station (m)', yLabel: 'Level against open space (dB)', unit: 'dB', yRange: [low - 2, 4], directLabels: false, series: [
+    { name: 'Everything that arrives', x: r.x, y: r.along, color: '#338ced' }, { name: 'Direct wave alone', x: r.x, y: r.alone.map(v => v < low ? NaN : v), dash: true, color: '#fbb315' }] });
+  const mid = r.wave.reduce((a, b) => a + b, 0) / r.wave.length;
+  lineChart($('tl-c3'), { xLabel: 'Time (s)', yLabel: 'Level against open space (dB)', unit: 'dB', yRange: [Math.min(mid - 12, ...r.wave) - 1, Math.max(mid + 8, ...r.wave) + 1], directLabels: false, series: [{ name: 'Level at the phone', x: r.t, y: r.wave, color: '#338ced' }] });
+  const top = Math.max(...r.power, ...r.direct_power), use = r.power.map((v, i) => i).filter(i => r.power[i] > top - 45), keep = r.direct_power.map((v, i) => i).filter(i => r.direct_power[i] > top - 45);
+  const reach = Math.min(180, Math.max(20, ...use.map(i => Math.abs(r.az[i]))) * 1.05);
+  lineChart($('tl-c4'), { xLabel: 'Direction (degrees, 0 = towards the base station)', yLabel: 'Level of each path (dB)', unit: 'dB', xRange: [-reach, reach], directLabels: false, series: [
+    { name: 'Scattered paths', x: use.map(i => r.az[i]), y: use.map(i => r.power[i]), scatter: true, color: '#338ced' }].concat(keep.length ? [{ name: 'Direct wave, also around the trunk', x: keep.map(i => r.direct_az[i]), y: keep.map(i => r.direct_power[i]), scatter: true, color: '#e76624' }] : []) });
+});
+
+// 7.5: a recorded rain event on a link of any frequency and length
+let rlData = null;
+runner('rl-run', async () => {
+  if (!rlData) rlData = await (await fetch('../data/fullwave-volumes.json')).json();
+  const e = rlData.series[$('rl-e').value], km = num('rl-l'), f = num('rl-f'), margin = num('rl-m'), r = await pgCall('rain_link', { rate: e.rate, fc_ghz: f, km, margin_db: margin });
+  const t = e.rate.map((v, i) => i / 60), same = Math.abs(f - 38) <= 1 && Math.abs(km - 1.85) < 0.01, clean = a => a.map(v => v == null ? NaN : v);
+  kpi('rl-kpi', [[Math.max(...r.largest) + ' dB', 'largest loss'], [Math.max(...r.out) + ' min', 'with more than ' + margin + ' dB'], [r.rate_max + ' mm/h', 'strongest rain, mean over the link'], [r.mm + ' mm', 'of rain in ' + (e.rate.length / 60).toFixed(0) + ' hours'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  lineChart($('rl-c1'), { xLabel: 'Time (h)', yLabel: 'Loss (dB)', unit: 'dB', directLabels: false, series: [{ name: 'Computed, horizontal', x: t, y: r.h, color: '#338ced' }, { name: 'Computed, vertical', x: t, y: r.v, color: '#00a888' }]
+    .concat(same ? [{ name: 'Measured at 38 GHz, horizontal', x: t, y: clean(e.measured[0]), dash: true, color: '#fbb315' }] : []).concat([{ name: 'Margin', x: [0, t[t.length - 1]], y: [margin, margin], dash: true, color: '#808995' }]) });
+  lineChart($('rl-c2'), { xLabel: 'Time (h)', yLabel: 'Rain rate (mm/h)', unit: 'mm/h', directLabels: false, series: [{ name: 'Rain rate, mean over the link', x: t, y: e.rate, color: '#338ced' }] });
+  lineChart($('rl-c4'), { xLabel: 'Margin (dB)', yLabel: 'Minutes with more loss', unit: 'min', directLabels: false, series: [{ name: 'Horizontal', x: r.levels, y: r.minutes[1], color: '#338ced' }, { name: 'Vertical', x: r.levels, y: r.minutes[0], color: '#00a888' }] });
+  lineChart($('rl-c3'), { xLabel: 'Rain rate (mm/h)', yLabel: 'Loss (dB/km)', unit: 'dB/km', directLabels: false, series: [{ name: 'Horizontal', x: r.steps, y: r.db.map(v => v[1]), color: '#338ced' }, { name: 'Vertical', x: r.steps, y: r.db.map(v => v[0]), color: '#00a888' },
+    { name: 'ITU-R P.838, horizontal', x: r.steps, y: r.itu.map(v => v[1]), dash: true, color: '#fbb315' }] });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

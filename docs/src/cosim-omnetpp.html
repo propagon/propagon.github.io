@@ -1,0 +1,80 @@
+<p class="lead-s">The INET framework of OMNeT++ gets from Propagon path loss and delays for its radio medium, for Wi-Fi, IEEE 802.15.4 and every other INET radio, and a 5G network as interfaces of its hosts and routers. Both simulators run at the same time, see <a href="../cosim/">Co-simulation</a>.</p>
+<h2 id="install">Install</h2>
+<pre><code>pip install propagon
+propagon cosim omnetpp .      # writes the project "propagon" into this folder
+. omnetpp-6.5.0/setenv && . inet-4.8.0/setenv     # as always for INET
+make -C propagon</code></pre>
+<p>Tested with OMNeT++ 6.5 and INET 4.8. OMNeT++ is free for teaching and research that is not commercial (Academic Public License). Companies need its commercial edition, <a href="https://omnest.com">OMNEST</a>. Propagon has none of its code.</p>
+<p><code>propagon/run</code> starts a simulation with the modules of the project and of INET, in a terminal with the same settings:</p>
+<pre><code>from propagon.cosim import CoSimulation, StatisticalChannel
+
+channel = StatisticalChannel("UMi", fc=2.412e9)
+r = CoSimulation(channel=channel).run(
+    ["./run", "-u", "Cmdenv", "-c", "Walk", "simulations/wifi/omnetpp.ini"],
+    cwd="propagon", echo=True)</code></pre>
+<p>For a project of your own, load the library <code>propagon/src/propagon</code> and add <code>propagon/src</code> to the NED path. In the IDE, import the folder as a project, set <code>PROPAGON_COSIM=127.0.0.1:5005</code> in the run configuration, and let Propagon wait: <code>propagon cosim run setup.py --port 5005</code>.</p>
+<h2 id="channels">Channels</h2>
+<p>Every network has one module <code>Propagon</code>, the connection. The radio medium takes its parts from there:</p>
+<pre><code>import propagon.Propagon;
+
+network Factory
+{
+    submodules:
+        propagon: Propagon;
+        radioMedium: Ieee80211ScalarRadioMedium;
+        ...
+}</code></pre>
+<pre><code>*.radioMedium.pathLoss.typename = "PropagonPathLoss"
+*.radioMedium.propagation.typename = "PropagonPropagation"</code></pre>
+<p>The path loss is the one at the carrier. With <code>selective = true</code> it is the sum of all rays, so a signal fades from place to place. For fading over the bandwidth of a signal INET needs its dimensional radios and medium, and one more line, because it only looks at the carrier otherwise:</p>
+<pre><code>*.radioMedium.pathLoss.selective = true
+*.radioMedium.analogModel.attenuateWithCenterFrequency = false</code></pre>
+<p>The configuration <code>Fading</code> in <code>simulations/wifi/omnetpp.ini</code> has all of it. The antennas of INET stay as they are. Leave out its obstacle loss when Propagon knows the buildings.</p>
+<p>In the example script a phone with Wi-Fi walks past the end of a street, at 76 m from the station and with a packet every 10 ms. Between two houses it is in sight for about 22 m:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Beside the middle of the street</th><th>-15 m</th><th>-10 m</th><th>-5 to 5 m</th><th>10 m</th><th>15 m</th></tr></thead><tbody>
+  <tr><td>Packets that arrive, of 100</td><td>0</td><td>42</td><td>100</td><td>100</td><td>4</td></tr>
+  <tr><td>Signal to noise</td><td></td><td>49 dB</td><td>49 dB</td><td>48 dB</td><td>42 dB</td></tr>
+</tbody></table></div>
+<h2 id="phones">Phones in Propagon's 5G network</h2>
+<p><code>PropagonInterface</code> is a wireless interface for any host or router of INET. One router is the gateway to the internet:</p>
+<pre><code>*.gateway.numWlanInterfaces = 1
+*.gateway.wlan[0].typename = "PropagonInterface"
+*.gateway.wlan[0].gateway = true
+*.phone[*].numWlanInterfaces = 1
+*.phone[*].wlan[0].typename = "PropagonInterface"
+*.propagon.flows = {"5060": "voice"}     # packets of this port take
+                                         # the flow "voice" in Propagon</code></pre>
+<p>There have to be as many phones as the network in Propagon has. If that is <a href="../cosim/#networks"><code>LiveCells</code></a>, their mobility modules say where they are. The interfaces record the packets into and from the 5G network, how long each was in there and what was dropped.</p>
+<p><code>simulations/phones</code> has a server, a cable of 10 ms, the gateway and phones, which download with TCP (<code>-c Download</code>) or answer UDP packets (<code>-c Echo</code>):</p>
+<pre><code>from propagon.stack import ProtocolBench
+
+cell = ProtocolBench(n_users=2, duration=1.0)
+r = CoSimulation(network=cell).run(
+    ["./run", "-u", "Cmdenv", "-c", "Download", "--*.phones=2",
+     "simulations/phones/omnetpp.ini"], cwd="propagon")
+r.flows()["data"]["DL"]       # packets, rate and delay in the 5G network</code></pre>
+<h2 id="checks">Checked against Propagon alone</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>INET with Propagon</th><th>Largest difference</th></tr></thead><tbody>
+  <tr><td>Signal-to-noise ratio of 131 Wi-Fi packets, in a ray-traced street, UMi and InH-Office</td><td>1e-13 dB</td></tr>
+  <tr><td>The same of 66 packets with fading over 20 MHz</td><td>1e-13 dB</td></tr>
+  <tr><td>Times at which 13,848 packets leave the 5G network, also with handovers</td><td>0.6 ps, the clock of OMNeT++ counts whole ps</td></tr>
+</tbody></table></div>
+<p>Downloads with the TCP of INET and with that of Propagon, over the same radio:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Cell</th><th>INET</th><th>Propagon</th></tr></thead><tbody>
+  <tr><td>250 bits per resource block, no errors</td><td>5.90 Mbit/s</td><td>5.93 Mbit/s</td></tr>
+  <tr><td>700 bits, 10 % of the blocks sent twice</td><td>15.0 Mbit/s</td><td>15.1 Mbit/s</td></tr>
+  <tr><td>2,500 bits, 10 % of the blocks sent twice</td><td>53.1 Mbit/s</td><td>53.6 Mbit/s</td></tr>
+</tbody></table></div>
+<p>One second with two downloads takes 8 s of computing, 2 s of them in Propagon.</p>
+<h2 id="notes">Good to know</h2>
+<ul>
+<li>The 5G network carries IPv4 only. INET leaves out the checksums of its packets by default. Propagon then gets the headers with the right length and zeros instead of the data, which changes nothing.</li>
+<li>One <code>CoSimulation</code> goes with one run. If an ini file describes several, start each with a <code>CoSimulation</code> of its own and name it, such as <code>-r 3</code>.</li>
+<li>Two radios of the same node hear each other without loss. If that disturbs, give them different channels.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/71_cosimulation.py"><code>examples/71_cosimulation.py</code></a></li>
+<li>Example simulations: <a href="https://github.com/propagon/propagon/tree/main/propagon/cosim/omnetpp/simulations"><code>simulations/wifi</code>, <code>simulations/phones</code></a></li>
+<li>API reference: <a href="../api/propagon.cosim.connectors/"><code>propagon.cosim.connectors</code></a></li>
+</ul>

@@ -80,7 +80,8 @@ from .scene import Scene
 KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING = 0, 1, 2, 3, 4
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
               5: "random cluster", 6: "statistical",   # 5: propagon.hybrid, 6: propagon.tcsl
-              7: "object", 8: "grating", 9: "creeping"}               # 7 to 9: propagon.fullwave
+              7: "object", 8: "grating", 9: "creeping",                # 7 to 9: propagon.fullwave
+              10: "volume"}                                             # propagon.volumes
 GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
@@ -656,7 +657,9 @@ class Paths:
         segment passes through, in order (refraction).
     scatter_phase : (2.8) ``(N, P, 2)`` random unit phases of the co- and
         cross-polarized scattered field (1 for other paths).
-    These three let :mod:`propagon.difftrace` rebuild every path exactly.
+    sway : (7.5) ``(N, P)`` part of ``doppler`` that comes from moving leaves,
+        branches and drops (Hz), ``None`` without volumes.
+    ``tiles``, ``crossings`` and ``scatter_phase`` let :mod:`propagon.difftrace` rebuild every path exactly.
     """
 
     tx: np.ndarray
@@ -680,6 +683,7 @@ class Paths:
     tiles: np.ndarray | None = None
     crossings: np.ndarray | None = None
     scatter_phase: np.ndarray | None = None
+    sway: np.ndarray | None = None
 
     @property
     def n_rx(self):
@@ -911,7 +915,7 @@ class RayTracer:
                  engine: str = "bvh", refraction: bool = False, max_transmissions: int = 2,
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
-                 mixed_band: int = 360):
+                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -947,6 +951,8 @@ class RayTracer:
         if not 0.0 <= scattering_xpd <= 1.0:
             raise ValueError("scattering_xpd is in [0, 1]")
         self.scattering_xpd = float(scattering_xpd)
+        # 7.5 volumes: trees, forests, weather
+        self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
 
     # ------------------------------------------------------------------ #
     def _geometry(self):
@@ -1974,6 +1980,7 @@ class RayTracer:
                  for k, o in self.scene.objects.items()}
 
         axes = [(p, p.center.copy()) for p in self.scene.pillars.values()]
+        clouds = [(v, v.time, v.shift.copy()) for v in self.scene.volumes.values()]
 
         def reset():
             for k, (p, q, v) in saved.items():
@@ -1982,13 +1989,17 @@ class RayTracer:
                     o.position, o.orientation, o.velocity = p, q, v
             for p, c in axes:
                 p.center = c.copy()
+            for v, t0, x0 in clouds:
+                v.time, v.shift = t0, x0.copy()
         out = []
+        self._walk_from = (tx.copy(), rx.copy()) if clouds else None     # keep the leaves where they are while the antennas move
         try:
             for t in times:
                 reset()
                 self.scene.step(t)
                 out.append(self.trace(tx + vt * t, rx + vr * t, fc, vt, vr))
         finally:
+            self._walk_from = None
             if restore:
                 reset()
         return out
@@ -2002,6 +2013,8 @@ class RayTracer:
         p.tx_velocity, p.rx_velocity = vt.copy(), vr
         p.doppler = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, vt, vr,
                                  list(self.scene.objects.values()) + list(self.scene.pillars.values()))
+        if p.sway is not None:
+            p.doppler = p.doppler + p.sway
         return p
 
     def _trace_one(self, tx, rx, fc: float, launch=None) -> Paths:
@@ -2070,6 +2083,9 @@ class RayTracer:
         if self.scene.pillars:
             from .fullwave.creeping import around_pillars
             recs = around_pillars(self, tx, rx, fc, recs)
+        if self.scene.volumes:
+            from .volumes import through
+            recs = through(self, tx, rx, fc, recs)
         return self._assemble(tx, rx, fc, recs, dict(n_sequences=n_seq, n_lit_edges=n_edges,
                                                      n_faces=len(self.faces.normal),
                                                      n_edges=len(self.edges.length)))
@@ -2144,6 +2160,8 @@ class RayTracer:
                 r["ntrans"] = np.zeros(n, int)
             if "sphase" not in r:
                 r["sphase"] = np.ones((n, 2), complex)
+            if self.scene.volumes and "sway" not in r:
+                r["sway"] = np.zeros(n)
         D = max(D, max(r["points"].shape[1] for r in recs))
         T = max([max(self.max_transmissions, 1)] + [r["cross"].shape[2] for r in recs if "cross" in r])
         cat = lambda k: np.concatenate([r[k] for r in recs])     # noqa: E731
@@ -2182,7 +2200,8 @@ class RayTracer:
                      order=pad(cat("order"), 0), points=pad(pts, np.nan), faces=pad(fcs, -1),
                      valid=pad(np.ones(len(order), bool), False), info=info,
                      interactions=pad(its, 0), transmissions=pad(cat("ntrans"), 0),
-                     tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j))
+                     tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j),
+                     sway=pad(cat("sway"), 0.0) if self.scene.volumes else None)
 
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:

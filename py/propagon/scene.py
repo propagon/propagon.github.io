@@ -216,6 +216,7 @@ class Scene:
         self.terrain = None                  # a propagon.terrain.Terrain once added
         self.objects: dict = {}              # name -> propagon.objects.SceneObject (2.6)
         self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
+        self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
         self._version = 0                    # bumped on every geometry change
         self._obj_blocks = None
 
@@ -317,11 +318,87 @@ class Scene:
         self._touch()
         return p
 
+    def add_volume(self, volume, name: str | None = None):
+        """Add a :class:`propagon.volumes.Volume`: a tree crown, a forest, a rain
+        cell. Waves lose power inside and scatter on its particles. Returns the volume."""
+        from .volumes import Volume
+        if not isinstance(volume, Volume):
+            raise TypeError("add a propagon.volumes.Volume, for example Volume.box(rain(20), low, high)")
+        name = str(name or volume.name) or f"volume {len(self.volumes)}"
+        if name in self.volumes or name in self.pillars or name in self.objects:
+            raise ValueError(f"the scene already has something named {name!r}")
+        volume.name = name
+        self.volumes[name] = volume
+        self._touch()
+        return volume
+
+    def add_tree(self, position, height: float = 10.0, width: float = 6.0, crown_base: float | None = None, medium="oak",
+                 shape: str = "ellipsoid", trunk_radius: float | None = None, wind=0.0, name: str = ""):
+        """Add a tree at ``position (x, y)``: a crown of leaves and branches on a trunk.
+
+        ``width``: across the crown; ``crown_base``: height of its lower
+        end (default: a quarter of the ``height``); ``medium``: ``"oak"``,
+        ``"oak out of leaf"``, ``"conifer"``, a species of
+        :func:`propagon.volumes.vegetation_species` or a
+        :class:`propagon.volumes.Medium`; ``shape``: ``"ellipsoid"``, ``"cone"``
+        or ``"cylinder"``; ``trunk_radius``: in metres (default: 1/60 of the
+        height, 0 for none); ``wind``: m/s. Returns the crown."""
+        from . import volumes as v
+        x, y = map(float, np.asarray(position, float)[:2])
+        z0 = self.ground_z
+        base = z0 + (0.25 * height if crown_base is None else float(crown_base))
+        top = z0 + float(height)
+        name = str(name) or f"tree {len(self.volumes)}"
+        medium = v.get_medium(medium)
+        if shape == "ellipsoid":
+            crown = v.Volume.ellipsoid(medium, (x, y, (base + top) / 2), (width, width, top - base), name=name, wind=wind)
+        elif shape in ("cone", "cylinder"):
+            crown = getattr(v.Volume, shape)(medium, (x, y), width, base, top, name=name, wind=wind)
+        else:
+            raise ValueError("shape is 'ellipsoid', 'cone' or 'cylinder'")
+        self.add_volume(crown)
+        r = height / 60 if trunk_radius is None else float(trunk_radius)
+        if r > 0 and base > z0:
+            crown.trunk = self.add_pillar(f"{name} trunk", (x, y), r, base - z0 + 0.25 * (top - base), z0, v.living_wood())
+        return crown
+
+    def add_forest(self, footprint, height: float = 15.0, base: float = 0.0, medium="oak", wind=0.0, name: str = ""):
+        """Fill the space above the polygon ``footprint`` up to ``height`` with
+        leaves and branches, from ``base`` metres above the ground. ``medium`` as in :meth:`add_tree`."""
+        from . import volumes as v
+        z0 = self.ground_z
+        return self.add_volume(v.Volume.block(v.get_medium(medium), footprint, z0 + base, z0 + height,
+                                              name=str(name) or f"forest {len(self.volumes)}", wind=wind))
+
+    def set_weather(self, rain: float = 0.0, fog: float = 0.0, snow: float = 0.0, gases: bool = False, temperature_c: float = 15.0,
+                    wind=0.0, scatter: bool = False):
+        """Fill the whole scene with weather: ``rain`` in mm/h, ``fog`` in grams of
+        droplets per m3, ``snow`` in mm/h of melted water, ``gases``: oxygen and
+        water vapour. With ``scatter`` the drops also send scattered paths. Calling it again
+        replaces the weather, with no arguments it clears it. Returns the volume or ``None``."""
+        from . import volumes as v
+        self.volumes.pop("weather", None)
+        self._touch()
+        parts = ([v.rain(rain, temperature_c)] if rain > 0 else []) + ([v.fog(fog, temperature_c)] if fog > 0 else []) + (
+            [v.snowfall(snow, temperature_c=min(temperature_c, 0.0))] if snow > 0 else []) + (
+            [v.air(temperature_k=temperature_c + 273.15)] if gases else [])
+        if not parts:
+            return None
+        medium = parts[0]
+        for p in parts[1:]:
+            medium = medium + p
+        return self.add_volume(v.Volume.everywhere(medium, name="weather", wind=wind, scatter=scatter))
+
     def remove(self, *items):
-        """Remove objects, pillars or buildings, given as objects, buildings,
+        """Remove objects, pillars, volumes or buildings, given as objects, buildings,
         names or building indices."""
         drop_b = set()
         for it in items:
+            if self.volumes and (it if isinstance(it, str) else getattr(it, "name", None)) in self.volumes:
+                v = self.volumes.pop(it if isinstance(it, str) else it.name)
+                if getattr(v, "trunk", None) is not None:
+                    self.pillars.pop(v.trunk.name, None)
+                continue
             if self.pillars and (it if isinstance(it, str) else getattr(it, "name", None)) in self.pillars:
                 del self.pillars[it if isinstance(it, str) else it.name]
                 continue
@@ -399,7 +476,7 @@ class Scene:
 
     def step(self, dt: float):
         """Move every object along its velocity (and angular velocity) for ``dt`` seconds."""
-        for o in list(self.objects.values()) + list(self.pillars.values()):
+        for o in list(self.objects.values()) + list(self.pillars.values()) + list(self.volumes.values()):
             if o.moving:
                 o.step(dt)
 

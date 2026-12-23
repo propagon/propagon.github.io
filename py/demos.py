@@ -2842,6 +2842,84 @@ def moving_body(target="walk", speed=1.4, way="towards", street=False):
                 snr=float(s.db(0.0).max()), parts=len(body.parts), version=pg.__version__, view=["above", "radar", "side"][0 if drone else 1 if way == "across" else 2])
 
 
+def tree_link(fc_ghz=28.0, plan="one", kind="oak", wind=5.0):
+    """7.5: a base station 6 m high and a phone behind trees: a map of the loss, the level over the distance, the
+    fading in the wind, and the directions from which the power arrives."""
+    import time
+    from propagon import volumes
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc, wind = float(fc_ghz) * 1e9, float(np.clip(float(wind), 0, 25))
+    medium = volumes.get_medium(kind)
+    o = medium.optics(fc)
+    tx, phone = np.array([0.0, 0.0, 6.0]), np.array([[44.0, 0.0, 1.5]])
+    rng = np.random.default_rng(6)
+    if plan == "one":
+        spots = [(26.0, 0.7, 9.0, 7.0)]
+    elif plan == "row":
+        spots = [(14.0, 0.8, 8.0, 5.0), (22.0, -0.7, 9.0, 6.0), (31.0, 0.6, 9.0, 6.5)]
+    else:
+        spots = []
+        while len(spots) < 34:
+            x, y = rng.uniform((10, -17), (52, 17))
+            if np.hypot(x - 44, y) > 3.6 and all(np.hypot(x - p[0], y - p[1]) > 3.4 for p in spots):
+                spots.append((x, y, rng.uniform(8, 12), rng.uniform(4.0, 6.0)))
+    sc = pg.Scene()
+    sc.ground_plane = False                                                  # only the trees
+    for x, y, h, w in spots:
+        sc.add_tree((x, y), height=h, width=w, crown_base=1.2 if plan == "forest" else 2.0, medium=medium, wind=wind,
+                    shape="cone" if "conifer" in kind else "ellipsoid", trunk_radius=0 if plan == "forest" else None)
+    crowns = list(sc.volumes.values())
+    free = lambda r: 20 * np.log10(pg.wavelength(fc) / (4 * np.pi * np.linalg.norm(r - tx, axis=-1)))     # noqa: E731
+    dB = lambda v: np.maximum(10 * np.log10(np.maximum(v, 1e-30)), -200.0)     # noqa: E731
+    # the map: power of all paths, beyond free space
+    x, y = np.linspace(0, 60, 31), np.linspace(-16, 16, 17)
+    X, Y = np.meshgrid(x, y)
+    grid = np.stack([X, Y, np.full(X.shape, 1.5)], -1).reshape(-1, 3)
+    p = pg.RayTracer(sc, max_depth=0, volume_walks=400, volume_rays=8).trace(tx, grid, fc)
+    level = (dB(np.sum(np.where(p.valid, p.path_gain(), 0), 1)) - free(grid)).reshape(X.shape)
+    alone = -o.loss_db() * sum(v.depth(tx, grid) for v in crowns).reshape(X.shape)[len(y) // 2]
+    # the phone: directions, and the time in the wind
+    rt = pg.RayTracer(sc, max_depth=0, volume_walks=3000, volume_rays=64)
+    times, amp, first = np.arange(0, 4, 0.05), [], None
+    for q in rt.trace_series(tx, phone, fc, times):
+        amp.append(np.sum(q.a[0, :, 0, 0] * np.exp(-2j * np.pi * np.mod(fc * q.delay[0], 1.0)) * q.valid[0]))
+        first = q if first is None else first
+    on, scattered = first.valid[0], first.valid[0] & (first.kind[0] == 10)
+    P = dB(first.path_gain()[0]) - free(phone)[0]
+    az = np.degrees(np.arctan2(first.doa[0, :, 1], -first.doa[0, :, 0]))
+    total = lambda s: round(float(dB(np.sum(10 ** (P[s] / 10)))), 1)     # noqa: E731
+    wave = 20 * np.log10(np.abs(amp)) - free(phone)[0]
+    turn = np.linspace(0, 2 * np.pi, 25)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), x=x.tolist(), y=y.tolist(), z=np.round(level, 1).tolist(),
+                crowns=[[(a + w / 2 * np.cos(turn)).round(2).tolist(), (b + w / 2 * np.sin(turn)).round(2).tolist()] for a, b, _, w in spots],
+                tx=tx.tolist(), phone=phone[0].tolist(), depth=round(float(sum(v.depth(tx, phone)[0] for v in crowns)), 1),
+                loss=round(float(o.loss_db()), 2), scattered_share=round(float(100 * o.albedo)), direct=total(on & ~scattered), scattered=total(scattered),
+                all=total(on), along=np.round(level[len(y) // 2], 1).tolist(), alone=np.round(np.maximum(alone, -200), 1).tolist(),
+                t=times.round(2).tolist(), wave=np.round(wave, 2).tolist(), spread=round(float(np.std(wave)), 1),
+                az=np.round(az[scattered], 1).tolist(), power=np.round(P[scattered], 1).tolist(),
+                direct_az=np.round(az[on & ~scattered], 1).tolist(), direct_power=np.round(P[on & ~scattered], 1).tolist())
+
+
+def rain_link(rate, fc_ghz=38.0, km=1.85, margin_db=15.0, temperature_c=15.0):
+    """7.5: what a recorded rain event (mm/h, one value per minute) does to a radio link of ``km`` at ``fc_ghz``."""
+    import time
+    from propagon import volumes
+    t0 = time.perf_counter()
+    fc, km = float(np.clip(float(fc_ghz), 5, 200)) * 1e9, float(np.clip(float(km), 0.05, 30))
+    rate = np.asarray(rate, float)
+    steps = np.unique(np.r_[0.0, np.geomspace(0.2, max(rate.max(), 1.0), 12)])
+    db = np.array([[0.0, 0.0]] + [[1e3 * volumes.rain(float(r), temperature_c).optics(fc).loss_db(p) for p in "VH"] for r in steps[1:]])
+    loss = np.stack([np.interp(rate, steps, db[:, i]) for i in range(2)], 1) * km
+    itu = np.array([[float(pg.environment.rain_loss(fc, r, 1000.0, 0.0, p)) for p in "VH"] for r in steps])
+    levels = np.linspace(0, float(np.ceil(loss.max())), 41)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), v=np.round(loss[:, 0], 2).tolist(), h=np.round(loss[:, 1], 2).tolist(),
+                largest=[round(float(q), 1) for q in loss.max(0)], out=[int(np.sum(loss[:, i] > margin_db)) for i in range(2)],
+                rate_max=round(float(rate.max()), 1), mm=round(float(rate.sum() / 60), 1),
+                levels=levels.round(2).tolist(), minutes=[[int(np.sum(loss[:, i] > q)) for q in levels] for i in range(2)],
+                steps=steps.round(2).tolist(), db=np.round(db, 2).tolist(), itu=np.round(itu, 2).tolist())
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""

@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">radiomap</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.6.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v5.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>112</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>116</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -119,6 +119,11 @@
 <a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
 <a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
 <a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
+<span class="dtopic">Trees and weather</span>
+<a href="../../api/propagon.volumes/">volumes</a>
+<a href="../../api/propagon.particles/">particles</a>
+<a href="../../api/propagon.dielectrics/">dielectrics</a>
+<a href="../../api/propagon.pieces/">pieces</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -141,6 +146,8 @@
 <span class="dtopic">Sensing and radar</span>
 <a href="../../api/propagon.isac/">isac</a>
 <a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radarscene/">radarscene</a>
+<a href="../../api/propagon.movers/">movers</a>
 <span class="dtopic">Metrics and calibration</span>
 <a href="../../api/propagon.metrics/">metrics</a>
 <a href="../../api/propagon.analysis/">analysis</a>
@@ -166,9 +173,7 @@
 <span class="dtopic">More modules</span>
 <a href="../../api/propagon.builders/">builders</a>
 <a href="../../api/propagon.matfile/">matfile</a>
-<a href="../../api/propagon.movers/">movers</a>
 <a href="../../api/propagon.plotting/">plotting</a>
-<a href="../../api/propagon.radarscene/">radarscene</a>
 </details>
 <details class="dgroup dfold"><summary><span><code>propagon.ai</code></span><i>9</i></summary>
 <a href="../../api/propagon.ai/">propagon.ai</a>
@@ -407,6 +412,18 @@
 <a href="../../api/propagon.oran.capture/">capture</a>
 <a href="../../api/propagon.oran.remote/">remote</a>
 </details>
+<details class="dgroup dfold"><summary><span><code>propagon.cosim</code></span><i>8</i></summary>
+<a href="../../api/propagon.cosim/">propagon.cosim</a>
+<span class="dtopic">Propagon's end</span>
+<a href="../../api/propagon.cosim.server/">server</a>
+<a href="../../api/propagon.cosim.channel/">channel</a>
+<a href="../../api/propagon.cosim.cells/">cells</a>
+<a href="../../api/propagon.cosim.wire/">wire</a>
+<span class="dtopic">The other simulator</span>
+<a href="../../api/propagon.cosim.client/">client</a>
+<a href="../../api/propagon.cosim.connectors/">connectors</a>
+<a href="../../api/propagon.cosim.cli/">cli</a>
+</details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Radio maps and coverage</p>
@@ -631,7 +648,7 @@
 <p><code>precoders</code>: <code>None</code> (each site's antenna with its first port, as <a href="../../api/propagon.coverage/#coverage_map"><code>propagon.coverage.coverage_map</code></a>), one precoder <code>(ports,)</code> for all sites, or a list with one entry per site: <code>None</code>, a precoder <code>(ports,)</code> or a codebook <code>(B, ports)</code> for a beam sweep. Precoders are normalised to unit power. <code>rx_antenna</code>: an <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a> with one port (its pattern and polarization in the global frame, orientation (0, 0, 0)); <code>None</code> collects both polarizations isotropically. <code>coherent</code> adds the paths with their carrier phase (small-scale fading) instead of their powers. On surfaces with <code>samples</code> the gain is the mean over each cell's points.</p>
 <p><code>method="paths"</code> (default) traces the exact paths to every point. <code>method="sbr"</code> shoots <code>samples</code> rays per site instead and adds the power of every ray that crosses a cell (shoot and bounce, see <a href="../../api/propagon.sbr/"><code>propagon.sbr</code></a>): the mean gain over each cell, with Monte Carlo noise, at a cost that does not grow with the number of cells. It follows line of sight, reflections (<code>max_depth</code>) and wall crossings (<code>refraction=True</code>), on planar and flat ground grids and meshes; <code>coherent</code> and terrain need <code>"paths"</code>. <code>engine</code>: <code>"numba"</code> (all cores, <code>pip install propagon[fast]</code>), <code>"numpy"</code> or <code>"auto"</code>.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (048247b) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (a92558c) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/radiomap.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.imaging/"><span>Previous</span>imaging</a><a class="next" href="../../api/propagon.sbr/"><span>Next</span>sbr</a></nav>

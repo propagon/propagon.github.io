@@ -500,6 +500,9 @@ class DiffTracer:
         self.cdtype = torch.complex128 if self.dtype == torch.float64 else torch.complex64
         self.device = device
         sc = rt.scene
+        if sc.volumes or sc.pillars:
+            import warnings
+            warnings.warn("the differentiable tracer leaves out trees, weather and round pillars", stacklevel=2)
         mats = list(sc.materials) + [sc.ground_material]
         self.material_names = [m.name for m in mats]
         self._mats = mats
