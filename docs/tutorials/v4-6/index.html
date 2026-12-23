@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v4.6 · Real programs over the simulated network · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v4.6: real programs over the simulated network. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v4.6 · Real programs over the simulated network</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.6.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>60</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+<a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
+<a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
+<a href="../../tutorials/v4-6/" aria-current="page">v4.6 · Real programs over the simulated network</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v4.6 · Real programs over the simulated network</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-6.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Real programs over the simulated network, in real time (v4.6).</p>
+<p>Until now everything was simulated, the applications too. Here programs of this computer talk to each other, and each of their packets crosses the simulated radio network and comes out when it would have come out of a real one. The example takes about half a minute, because real time cannot be hurried. Parts 2 to 4 start programs in Linux network namespaces and are left out on other systems; part 5 works everywhere.</p>
+<p>python 70_real_time_emulation.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 30 s on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v4.6 added</h2>
+<p>Release 4.6 of the roadmap, the sixth part of the full network stack. The simulated network runs at the speed of the clock, and real programs use it. Guide <code>docs/stack-emulation.md</code>, example 70.</p>
+<ul><li><code>Emulation</code>: a <code>ProtocolBench</code> or <code>DriveTest</code> in real time, with packets from outside. A browser, <code>ping</code> or a program of your own notices what the user of a phone would: the delay, the queue behind a download, the gap of a handover. What the radio simulates by itself goes on next to it.</li><li>Ways in: <code>Proxy</code> (SOCKS5 and HTTP) for a browser on any system, <code>NetworkSpace</code> for whole programs on Linux, and <code>TunPort</code>, <code>UdpPort</code> and <code>Port</code> for a network device, another program or functions of your own.</li><li><code>PacketFilter</code> gives a service a bearer of its own (TS 23.501 Clause 5.7.6).</li><li>On the command line: <code>propagon emulate --proxy 1080 --down 20 --up 5</code>, or <code>propagon emulate --server "iperf3 -s" --phone "iperf3 -c 10.45.0.1"</code>.</li><li><code>RemoteRic</code>, <code>RicServer</code>: an O-RAN controller in a program of its own, with E2AP over TCP or SCTP. Neither end stops when the other one sends something that makes no sense.</li><li><code>Outside</code>: the simulation step by step, with packets from another program or simulator. <code>propagon.realtime</code> has the clock, the pacing and the record of delays for loops of your own.</li><li>An E2 message that lacks a mandatory element is now an error, and everything that cannot be read is one kind of error, <code>Unreadable</code>.</li><li>Checks (<code>tools/check_emulation.py</code>): 9,223 packets of an <code>iperf3</code> run, sent once more through a simulation without a clock, come out with the same bytes at the same times. <code>ping</code> takes 16.2 ms and 16.3 ms in the simulation. The TCP of Linux reaches 4.19, 17.0 and 42.6 Mbit/s in cells with a peak of 5, 20 and 50 Mbit/s, the simulation alone 4.17, 16.9 and 42.2. Above that, the speed of the computer decides.</li><li><code>RemoteRic</code> over SCTP was tried with Linux 6.8 in a virtual machine: 1,513 messages of up to 200,000 bytes arrive unchanged, and the loop of a controller works as over TCP.</li><li>Limits: IPv4 only, and TCP only through the proxy. No controller other than Propagon's has been tried.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import http.server
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+import numpy as np
+
+from propagon.oran import Label, Monitor, RemoteRic, RicServer, SliceAssurance
+from propagon.realtime import VirtualClock
+from propagon.stack import (Download, DriveTest, Emulation, NetworkSpace, NrCell, PacketFilter, Port, ProtocolBench,
+                            Proxy, RadioTrace, Slice, icmp_echo, ip_address, read_packet)
+from propagon.stack.cli import bench_for
+
+PHONE, SERVER = "10.45.0.2", "10.45.0.1"</code></pre>
+<h2 id="step-2">2. Packets of your own</h2>
+<p>A port is where packets enter and leave. This one belongs to a function. With a virtual clock nothing has to wait, and the result is the same every time.</p>
+<pre><code class="language-python">sent, back = {}, []
+server = Port(lambda p: server.send(icmp_echo(read_packet(p).dst, read_packet(p).src, 1, read_packet(p).seq, reply=True)))
+phone = Port(lambda p: back.append(1e3 * (emulation.now - sent[read_packet(p).seq])))
+emulation = Emulation(ProtocolBench(duration=10.0), [phone], server, clock=VirtualClock())
+
+
+def ask(i):
+    sent[i] = emulation.now
+    phone.send(icmp_echo(ip_address(PHONE), ip_address(SERVER), 1, i))
+
+
+for i in range(100):
+    emulation.at(0.0317 * i, lambda i=i: ask(i))
+emulation.run()
+print(f"{len(back)} echoes, {min(back):.1f} to {max(back):.1f} ms, median {np.median(back):.1f} ms")</code></pre>
+<pre class="out">100 echoes, 7.0 to 14.1 ms, median 10.0 ms</pre>
+<h2 id="step-3">3. Programs that know nothing about it</h2>
+<p>A NetworkSpace is a computer inside this one, whose only way out is the simulated network. Any program runs in it.</p>
+<pre><code class="language-python">try:
+    NetworkSpace(PHONE).close()
+    linux = True
+except OSError as e:
+    linux = False
+    print("no network namespaces here, parts 2 to 4 are left out:", e)
+
+SERVE = """
+import socket
+s = socket.create_server(("", 80))
+print("ready", flush=True)
+while True:
+    c, _ = s.accept()
+    try:
+        c.sendall(bytes(int(c.recv(100))))
+    except OSError:
+        pass
+    c.close()
+"""
+FETCH = """
+import socket, sys, time
+t = time.perf_counter()
+s = socket.create_connection(("10.45.0.1", 80))
+s.sendall(sys.argv[1].encode())
+n = 0
+while (x := s.recv(1 &lt;&lt; 20)):
+    n += len(x)
+print(8e-6 * n / (time.perf_counter() - t))
+"""
+
+
+def program(code, *args):
+    return [sys.executable, "-c", code, *args]
+
+
+if linux:
+    for down in (10.0, 50.0):
+        with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
+            with Emulation(bench_for(down, down / 5), [phone.port], server.port) as e:
+                p = server.popen(program(SERVE), stdout=subprocess.PIPE, text=True)
+                p.stdout.readline()
+                mbps = float(phone.run(program(FETCH, str(int(down * 4e5))), capture_output=True, text=True).stdout)
+                p.stdout.close()
+        late = e.summary()["slots"]
+        print(f"cell with a peak of {down:.0f} Mbit/s: Linux downloads with {mbps:.1f} Mbit/s; 99 % of the slots of "
+              f"the radio began less than {late['p99_ms'] + 0.01:.2f} ms late")</code></pre>
+<pre class="out">cell with a peak of 10 Mbit/s: Linux downloads with 8.4 Mbit/s; 99 % of the slots of the radio began less than 0.03 ms late
+cell with a peak of 50 Mbit/s: Linux downloads with 42.3 Mbit/s; 99 % of the slots of the radio began less than 0.14 ms late</pre>
+<h2 id="step-4">4. A call next to a download</h2>
+<p>Both are real programs. A PacketFilter gives the packets of the call a bearer of their own, as a mobile network does.</p>
+<pre><code class="language-python">TALK = """
+import socket, struct, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("", 5004))
+data, phone = s.recvfrom(100)
+for i in range(150):
+    s.sendto(struct.pack("d", time.perf_counter()) + bytes(60), phone)
+    time.sleep(0.02)
+"""
+LISTEN = """
+import socket, struct, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(1.0)
+s.sendto(b"hello", ("10.45.0.1", 5004))
+late = []
+try:
+    while len(late) &lt; 150:
+        packet = s.recv(100)
+        late.append(1e3 * (time.perf_counter() - struct.unpack("d", packet[:8])[0]))
+except TimeoutError:
+    pass
+late.sort()
+print(late[len(late) // 2], late[int(0.95 * len(late))])
+"""
+if linux:
+    for name, filters in (("one queue for all", []), ("5QI 1 for the call", [PacketFilter(1, "udp", 5004)])):
+        with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
+            radio = bench_for(20.0, 5.0)                              # 20 Mbit/s down, 5 up
+            radio.scheduler = "qos"
+            with Emulation(radio, [phone.port], server.port, filters) as e:
+                p = server.popen(program(SERVE), stdout=subprocess.PIPE, text=True)
+                p.stdout.readline()
+                server.popen(program(TALK))
+                load = phone.popen(program(FETCH, str(20_000_000)), stdout=subprocess.DEVNULL)
+                time.sleep(0.5)
+                a, b = map(float, phone.run(program(LISTEN), capture_output=True, text=True).stdout.split())
+                p.stdout.close()
+        print(f"{name}: a packet of the call takes {a:.0f} ms (95 %: {b:.0f} ms)")</code></pre>
+<pre class="out">one queue for all: a packet of the call takes 16 ms (95 %: 20 ms)
+5QI 1 for the call: a packet of the call takes 3 ms (95 %: 4 ms)</pre>
+<h2 id="step-5">5. On the move</h2>
+<p>The phone goes from one cell to the next while the programs talk: the interruption that they see is the one of the handover.</p>
+<pre><code class="language-python">if linux:
+    T = 700
+    level = np.stack([np.linspace(-80, -115, T), np.linspace(-115, -80, T)], 1)
+    drive = DriveTest([NrCell(pci=1), NrCell(pci=2, identity=17)], duration=T / 100, traces=[RadioTrace(level)])
+    with NetworkSpace(PHONE) as phone, NetworkSpace(SERVER) as server:
+        with Emulation(drive, [phone.port], server.port) as e:
+            server.popen(program(TALK.replace("150", "300").replace("0.02", "0.01")))
+            time.sleep(1.0)
+            code = LISTEN.replace("150", "300").replace("print(late[len(late) // 2], late[int(0.95 * len(late))])",
+                                                        "print(late[len(late) // 2], late[-1])")
+            time.sleep(1.0)
+            a, b = map(float, phone.run(program(code), capture_output=True, text=True).stdout.split())
+            e.join()
+    gap = 1e3 * e.result.moves()[0].interruption
+    print(f"handover of {gap:.0f} ms: of the packets sent every 10 ms half take less than {a:.1f} ms, the slowest {b:.0f} ms")</code></pre>
+<pre class="out">handover of 48 ms: of the packets sent every 10 ms half take less than 2.4 ms, the slowest 57 ms</pre>
+<h2 id="step-6">6. A browser behind a proxy</h2>
+<p>A proxy needs no rights and no Linux. Here a small web site on this computer takes the place of the Internet; leave out the two lines with "reach" and "resolve" and the phone sees the real one.</p>
+<pre><code class="language-python">PAGE = bytes(400_000)
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(PAGE)))
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def log_message(self, *a):
+        pass
+
+
+site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+threading.Thread(target=site.serve_forever, daemon=True).start()
+for down in (5.0, 40.0):
+    proxy = Proxy(0)
+    proxy.resolve = lambda name: "192.0.2.7"
+    proxy.reach = lambda target: socket.create_connection(site.server_address)
+    with Emulation(bench_for(down, down / 5), proxy.phones, proxy.server) as e:
+        way = urllib.request.ProxyHandler({"http": "http://%s:%d" % proxy.addresses[0]})
+        t = time.perf_counter()
+        with urllib.request.build_opener(way).open("http://www.example/") as r:
+            r.read()
+        print(f"400 kB over a cell with {down:.0f} Mbit/s: {time.perf_counter() - t:.2f} s")
+site.shutdown()</code></pre>
+<pre class="out">400 kB over a cell with 5 Mbit/s: 0.80 s
+400 kB over a cell with 40 Mbit/s: 0.15 s</pre>
+<h2 id="step-7">7. A controller in another program</h2>
+<p>The base station opens a real connection to the controller, which measures and sets the shares of the slices ten times a second.</p>
+<pre><code class="language-python">work = [Slice(1, i) for i in (1, 2, 3)]
+volume = "DRB.MacSduTransmittedVolumeDL"
+seen = Monitor({volume: [Label(slice=s) for s in work]}, every=0.25)
+with RicServer([seen, SliceAssurance(dict(zip(work, (6e6, 3e6, 1e6))))], ("127.0.0.1", 0)) as controller:
+    radio = ProtocolBench(apps=[Download(user=u, qos=(9, work[u])) for u in range(3)], n_users=3, duration=4.0, rbgs=16,
+                          rbg_prbs=4, dl_bits=500.0, ric=RemoteRic(controller.address))
+    Emulation(radio).run()
+rates = [float(np.mean(seen.series(volume, slice=s)[1][6:])) / 0.25 / 1e3 for s in work]
+print("promised 6, 3 and 1 Mbit/s, measured", " ".join(f"{x:.1f}" for x in rates),
+      f"with {radio.ric.messages['from']} messages from the controller")</code></pre>
+<pre class="out">promised 6, 3 and 1 Mbit/s, measured 6.3 3.2 1.3 with 14 messages from the controller</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../stack-emulation/">Real programs, live</a></li>
+<li>Try it in your browser: <a href="../../../stack/#pointer-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/70_real_time_emulation.py"><code>examples/70_real_time_emulation.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-6.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.stack.emulate/#Port"><code>Port</code></a> <a href="../../api/propagon.stack.ip/#icmp_echo"><code>icmp_echo</code></a> <a href="../../api/propagon.stack.ip/#read_packet"><code>read_packet</code></a> <a href="../../api/propagon.stack.emulate/#Emulation"><code>Emulation</code></a> <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a> <a href="../../api/propagon.realtime/#VirtualClock"><code>VirtualClock</code></a> <a href="../../api/propagon.stack.ip/#ip_address"><code>ip_address</code></a> <a href="../../api/propagon.stack.tunnel/#NetworkSpace"><code>NetworkSpace</code></a> <a href="../../api/propagon.stack.cli/#bench_for"><code>bench_for</code></a> <a href="../../api/propagon.stack.emulate/#PacketFilter"><code>PacketFilter</code></a> <a href="../../api/propagon.stack.drive/#DriveTest"><code>DriveTest</code></a> <a href="../../api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> <a href="../../api/propagon.stack.drive/#RadioTrace"><code>RadioTrace</code></a> <a href="../../api/propagon.stack.proxy/#Proxy"><code>Proxy</code></a> <a href="../../api/propagon.stack.slices/#Slice"><code>Slice</code></a> <a href="../../api/propagon.stack.apps/#Download"><code>Download</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v4-5/"><span>Previous</span>v4.5 · Two base stations, direct links and edge servers</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v4.6 added</a><a href="#step-1">Set up</a><a href="#step-2">2. Packets of your own</a><a href="#step-3">3. Programs that know nothing about it</a><a href="#step-4">4. A call next to a download</a><a href="#step-5">5. On the move</a><a href="#step-6">6. A browser behind a proxy</a><a href="#step-7">7. A controller in another program</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

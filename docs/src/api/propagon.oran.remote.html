@@ -1,0 +1,78 @@
+<p class="crumb-mod"><code>from propagon.oran import remote</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py">propagon/oran/remote.py</a></p>
+<p>The E2 interface over a real network: base stations of an emulation and a controller in another program, or on another computer.</p>
+<ul><li><a href="#RemoteRic"><code>RemoteRic</code></a> takes the place of a <code>propagon.oran.Ric</code> in a radio that runs in a <a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a>. Every simulated base station opens a connection to the address of a controller::</li></ul>
+<p>radio = ProtocolBench(duration=600, ric=RemoteRic(("127.0.0.1", 36421)))</p>
+<ul><li><a href="#RicServer"><code>RicServer</code></a> is a controller with xApps as a program of its own::</li></ul>
+<p>RicServer([SliceAssurance()], ("127.0.0.1", 36421)).serve()</p>
+<p>E2AP asks for SCTP (ETSI TS 104 038), which needs a kernel that has it. The default is TCP, which works everywhere, with the length of every message in front of it (four octets, the highest first); that is Propagon's own way, and a controller of somebody else will not understand it. Over SCTP a message can be as large as the send buffer of the system.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RemoteRic"><code>RemoteRic</code></a></td><td>class · The way to a controller in another program, for the ric of a ProtocolBench or DriveTest in an Emulation.</td></tr>
+<tr><td><a href="#RicServer"><code>RicServer</code></a></td><td>class · A near-RT RIC as a program of its own, for base stations that connect over the network. It works in real time.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RemoteRic" class="api-h"><span class="k">class</span>RemoteRic</h2>
+<div class="api-sig"><b>RemoteRic</b>(
+    address: tuple = ('127.0.0.1', PORT),
+    transport: str = 'tcp',
+    models=(KpmModel, ControlModel),
+    timeout: float = 5.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.emulate/#Port"><code>Port</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py#L145">source</a></p>
+<p>The way to a controller in another program, for the <code>ric</code> of a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> in an <a href="{{docs}}api/propagon.stack.emulate/#Emulation"><code>propagon.stack.Emulation</code></a>.</p>
+<p><code>address</code>: (name, port) of the controller; <code>transport</code>: <code>"tcp"</code> or <code>"sctp"</code>; <code>models</code>: the service models of the base stations; <code>timeout</code>: for the connection (s). A base station whose connection is lost goes on alone. <code>nodes</code>: identity -&gt; <a href="{{docs}}api/propagon.oran.e2node/#E2Node"><code>E2Node</code></a>; <code>messages</code>: number of messages to and from the controller.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RemoteRic.connect">connect</h3>
+<div class="api-sig"><b>connect</b>(radio)</div>
+<p>The radio calls this before its first slot.</p>
+<h3 class="api-m" id="RemoteRic.begin">begin</h3>
+<div class="api-sig"><b>begin</b>(emulation)</div>
+<p>The emulation starts.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.emulate/#Port.begin"><code>Port.begin</code></a>.</p>
+<h3 class="api-m" id="RemoteRic.readable">readable</h3>
+<div class="api-sig"><b>readable</b>(source)</div>
+<p>One of the <code>sockets</code> has something to read.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.emulate/#Port.readable"><code>Port.readable</code></a>.</p>
+<h3 class="api-m" id="RemoteRic.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>The emulation is over.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.emulate/#Port.close"><code>Port.close</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RicServer" class="api-h"><span class="k">class</span>RicServer</h2>
+<div class="api-sig"><b>RicServer</b>(
+    xapps=(),
+    address: tuple = ('127.0.0.1', PORT),
+    policies=(),
+    transport: str = 'tcp',
+    hold: float = 2.0,
+    timeout: float = 5.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.oran.ric/#Ric"><code>Ric</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/oran/remote.py#L238">source</a></p>
+<p>A near-RT RIC as a program of its own, for base stations that connect over the network. It works in real time.</p>
+<p><code>xapps</code>, <code>policies</code>, <code>hold</code> and <code>timeout</code> as for <a href="{{docs}}api/propagon.oran.ric/#Ric"><code>Ric</code></a>; <code>address</code>: (address, port) on which it listens (port 0: any free one, see <code>address</code> afterwards); <code>transport</code>: <code>"tcp"</code> or <code>"sctp"</code>. There is no password: keep the default address, which only this computer reaches, unless you trust the network. <code>strange</code>: number of messages that made no sense; the base station is told so.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RicServer.disconnect">disconnect</h3>
+<div class="api-sig"><b>disconnect</b>(node: int | None = None)</div>
+<p>Close the connection to a base station, or to all.</p>
+<h3 class="api-m" id="RicServer.subscribe">subscribe</h3>
+<div class="api-sig"><b>subscribe</b>(
+    xapp,
+    node: int,
+    oid: str,
+    trigger: bytes,
+    actions: list,
+    read,
+    call
+) -&gt; Subscription</div>
+<p>As <a href="{{docs}}api/propagon.oran.ric/#Ric.subscribe"><code>Ric.subscribe</code></a>, but a base station that has no such function, perhaps one of another maker, just refuses.</p>
+<h3 class="api-m" id="RicServer.serve">serve</h3>
+<div class="api-sig"><b>serve</b>(seconds: float = math.inf)</div>
+<p>Work for <code>seconds</code>, or until <code>stop</code>.</p>
+<h3 class="api-m" id="RicServer.stop">stop</h3>
+<div class="api-sig"><b>stop</b>()</div>
+<p>End it soon; may be called from any thread.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (bff3e43) by <code>tools/build_api.py</code>.</p>

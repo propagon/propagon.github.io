@@ -1,0 +1,122 @@
+<p class="crumb-mod"><code>from propagon.stack import emulate</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py">propagon/stack/emulate.py</a></p>
+<p>Real programs on simulated phones, in real time.</p>
+<p>An <a href="#Emulation"><code>Emulation</code></a> runs a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> in step with the clock on the wall and sends the packets of real programs through it. Every packet crosses SDAP, PDCP, RLC, MAC, the radio, the core network and the Internet of the simulation, and comes out when it would have come out of a real network:</p>
+<pre><code class="language-python">phone, server = NetworkSpace("10.45.0.2"), NetworkSpace("10.45.0.1")      # Linux
+with Emulation(ProtocolBench(duration=60), [phone.port], server.port):
+    web = server.popen(["python3", "-m", "http.server", "80"])
+    phone.run(["curl", "-O", "http://10.45.0.1/file"])</code></pre>
+<p>Packets come in through ports: a TUN device, UDP datagrams (<a href="{{docs}}api/propagon.stack.tunnel/"><code>propagon.stack.tunnel</code></a>), the sockets of a proxy (<a href="{{docs}}api/propagon.stack.proxy/#Proxy"><code>propagon.stack.Proxy</code></a>), or a function (<a href="#Port"><code>Port</code></a>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Port"><code>Port</code></a></td><td>class · Where packets enter and leave an emulation. This one is for programs that call it: deliver is a function that gets every packet that comes out, and send puts one in.</td></tr>
+<tr><td><a href="#PacketFilter"><code>PacketFilter</code></a></td><td>class · Which packets belong to a service (the packet filters of TS 23.501 Clause 5.7.6). qos: 5QI, or a BearerConfig; protocol: "udp", "tcp", "icmp" or a number; port: of the server, a number or (first, last); phone_port: the …</td></tr>
+<tr><td><a href="#FlowCount"><code>FlowCount</code></a></td><td>class · The packets of one phone in one direction. packets and bytes that entered; arrived and arrived_bytes; dropped: given up by the queues of the network; delay: a Lateness with the time that packets needed to cross the …</td></tr>
+<tr><td><a href="#Emulation"><code>Emulation</code></a></td><td>class · The packets of real programs on a simulated network.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Port" class="api-h"><span class="k">class</span>Port</h2>
+<div class="api-sig"><b>Port</b>(deliver=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L39">source</a></p>
+<p>Where packets enter and leave an emulation. This one is for programs that call it: <code>deliver</code> is a function that gets every packet that comes out, and <code>send</code> puts one in. Call <code>send</code> from <code>deliver</code> or from an action (<a href="#Emulation.at"><code>Emulation.at</code></a>), not from another thread.</p>
+<p>A subclass lists in <code>sockets</code> what the loop has to watch (sockets or file descriptors) and implements <code>readable</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Port.deliver">deliver</h3>
+<div class="api-sig"><b>deliver</b>(packet: bytes)</div>
+<p>A packet comes out of the simulated network.</p>
+<h3 class="api-m" id="Port.begin">begin</h3>
+<div class="api-sig"><b>begin</b>(emulation: 'Emulation')</div>
+<p>The emulation starts.</p>
+<h3 class="api-m" id="Port.readable">readable</h3>
+<div class="api-sig"><b>readable</b>(source)</div>
+<p>One of the <code>sockets</code> has something to read.</p>
+<h3 class="api-m" id="Port.close">close</h3>
+<div class="api-sig"><b>close</b>()</div>
+<p>The emulation is over.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PacketFilter" class="api-h"><span class="k">class</span>PacketFilter</h2>
+<div class="api-sig"><b>PacketFilter</b>(
+    qos: object,
+    protocol: str | int | None = None,
+    port: int | tuple | None = None,
+    phone_port: int | tuple | None = None,
+    address: str | None = None,
+    dscp: int | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L69">source</a></p>
+<p>Which packets belong to a service (the packet filters of TS 23.501 Clause 5.7.6). <code>qos</code>: 5QI, or a <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a>; <code>protocol</code>: <code>"udp"</code>, <code>"tcp"</code>, <code>"icmp"</code> or a number; <code>port</code>: of the server, a number or (first, last); <code>phone_port</code>: the same at the phone; <code>address</code>: of the server, for example <code>"10.45.0.1"</code> or <code>"192.0.2.0/24"</code>; <code>dscp</code>: class of service in the packet. What is None fits everything.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PacketFilter.fits">fits</h3>
+<div class="api-sig"><b>fits</b>(direction: str, packet: bytes) -&gt; bool</div>
+<p>Does it fit an IPv4 packet?</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FlowCount" class="api-h"><span class="k">class</span>FlowCount</h2>
+<div class="api-sig"><b>FlowCount</b>(
+    packets: int = 0,
+    bytes: int = 0,
+    arrived: int = 0,
+    arrived_bytes: int = 0,
+    dropped: int = 0,
+    delay: Lateness = lambda: Lateness(0.1)()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L115">source</a></p>
+<p>The packets of one phone in one direction. <code>packets</code> and <code>bytes</code> that entered; <code>arrived</code> and <code>arrived_bytes</code>; <code>dropped</code>: given up by the queues of the network; <code>delay</code>: a <a href="{{docs}}api/propagon.realtime/#Lateness"><code>propagon.realtime.Lateness</code></a> with the time that packets needed to cross the radio network (s).</p>
+<div class="api-meth">
+<h3 class="api-m" id="FlowCount.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>The numbers, delays in ms.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Emulation" class="api-h"><span class="k">class</span>Emulation</h2>
+<div class="api-sig"><b>Emulation</b>(
+    radio,
+    phones=(),
+    server=None,
+    filters=(),
+    qos=9,
+    internet: Internet | None = None,
+    clock=None,
+    tolerance: float = 0.001,
+    limit: float = 0.1,
+    capture: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L136">source</a></p>
+<p>The packets of real programs on a simulated network.</p>
+<p><code>radio</code>: a <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="{{docs}}api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a>; what it simulates by itself (traffic, apps, controllers) goes on, and its <code>duration</code> is the longest time that the emulation can last. <code>phones</code>: a <a href="#Port"><code>Port</code></a> for every phone, or {user: port}; phone <code>u</code> has the address 10.45.0.(2 + u). <code>server</code>: the port at the other end, which gets all packets that are not for a phone, or {address or network: port}, the closest network first. Phones reach each other, too.</p>
+<p><code>qos</code>: 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a> of all packets that no <a href="#PacketFilter"><code>PacketFilter</code></a> in <code>filters</code> fits (the first one that fits counts). <code>internet</code>: between the base station and the server; the default adds nothing but 1 ms for the core network, because real servers bring their own Internet along.</p>
+<p><code>clock</code>, <code>tolerance</code> and <code>limit</code> as for <a href="{{docs}}api/propagon.realtime/#Pacer"><code>propagon.realtime.Pacer</code></a>, whose steps are the slots of the radio (by default a wall clock that spends the last 0.3 ms of every wait in a busy loop: a program that sleeps until a slot begins often misses it by 0.1 ms, and a packet that misses its slot has to wait for the next one): <code>pace.late</code> tells how late they were, <code>pace.slips</code> when the computer was too slow and the simulated time stood still. <code>release</code> counts how long after the right time packets came out. <code>capture</code>: keep the packets for <a href="{{docs}}api/propagon.stack.pcap/#write_pcap"><code>write_pcap</code></a>.</p>
+<p>Use it in a <code>with</code> statement, where it runs in a thread of its own, or call <code>run</code>. Afterwards <code>result</code> is the result of the radio and <code>counts[user, direction]</code> a <a href="#FlowCount"><code>FlowCount</code></a>. An emulation runs once.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Emulation.address"><span class="k">static</span>address</h3>
+<div class="api-sig"><b>address</b>(user: int) -&gt; str</div>
+<p>The address of a phone.</p>
+<h3 class="api-m" id="Emulation.now"><span class="k">property</span>now</h3>
+<p>The simulated time (s).</p>
+<h3 class="api-m" id="Emulation.at">at</h3>
+<div class="api-sig"><b>at</b>(time: float, action)</div>
+<p>Call <code>action</code> at <code>time</code> (s) of the emulation. Before the start, from an action or from a port, not from another thread.</p>
+<h3 class="api-m" id="Emulation.run">run</h3>
+<div class="api-sig"><b>run</b>(seconds: float | None = None)</div>
+<p>Work for <code>seconds</code> (default: the duration of the radio) or until <code>stop</code>; returns the result.</p>
+<h3 class="api-m" id="Emulation.stop">stop</h3>
+<div class="api-sig"><b>stop</b>()</div>
+<p>End it soon; may be called from any thread.</p>
+<h3 class="api-m" id="Emulation.start">start</h3>
+<div class="api-sig"><b>start</b>()</div>
+<p>Run in a thread of its own, and return as soon as packets are taken.</p>
+<h3 class="api-m" id="Emulation.join">join</h3>
+<div class="api-sig"><b>join</b>()</div>
+<p>Wait for the end after <code>start</code>; returns the result.</p>
+<h3 class="api-m" id="Emulation.write_pcap">write_pcap</h3>
+<div class="api-sig"><b>write_pcap</b>(path, place: str = 'phone') -&gt; int</div>
+<p>Write the packets to a pcap file for Wireshark, as a capture shows them on the <code>"phone"</code> or at the <code>"server"</code>; needs <code>capture=True</code>. Returns their number.</p>
+<h3 class="api-m" id="Emulation.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>How punctual the emulation was, and the traffic by phone and direction.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.6.0 (bff3e43) by <code>tools/build_api.py</code>.</p>

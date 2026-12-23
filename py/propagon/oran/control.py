@@ -18,7 +18,7 @@ from ..stack.asn1 import Asn1
 from ..stack.asn1c import compile_asn1
 from ..stack.rrc import enum_number, rrc_asn1, rsrp_dbm
 from ..stack.slices import RrmPolicyRatio, Slice
-from .common import (Refused, _Identity, cell_id, phone_id, read_cell_id, read_phone_id, read_slice, read_time,
+from .common import (Refused, _Identity, cell_id, phone_id, read_cell_id, read_phone_id, read_slice, read_time, reader,
                      slice_id, time_stamp)
 from .e2node import NodeAction, NodeSubscription, ServiceModel
 from .messages import e2sm_asn1
@@ -146,12 +146,14 @@ def control_order(kind: str, **v) -> tuple[bytes, bytes]:
 
 
 # ------------------------------------------------------------------ what the controller reads
+@reader
 def read_function(definition: bytes, node: int) -> list[CellInfo]:
     """The cells in a RAN function definition."""
     v = control_asn1().decode("Control-Function", definition)
     return [CellInfo(read_cell_id(c["cell"]), c["pci"], c["carrier"], c["blocks"], c["on"], node) for c in v["cells"]]
 
 
+@reader
 def read_phones(header: bytes, message: bytes) -> dict:
     """A report about the phones of a base station: number -> :class:`PhoneInfo`."""
     a = control_asn1()
@@ -161,6 +163,7 @@ def read_phones(header: bytes, message: bytes) -> dict:
         [_plain(read_slice(s)) for s in p["slices"]], t) for p in a.decode("Indication-Message", message)["phones"]}
 
 
+@reader
 def read_question(message: bytes) -> tuple[int, int, list]:
     """The question about a handover: (phone, identity of its cell, [(identity
     of a candidate, RSRP in dBm)], best first)."""
@@ -169,6 +172,14 @@ def read_question(message: bytes) -> tuple[int, int, list]:
         (read_cell_id(x["cell"]), rsrp_dbm(x["rsrp"])) for x in v["candidates"]]
 
 
+@reader
+def read_outcome(outcome: bytes) -> dict:
+    """What a base station says when it has carried out an action: ``time``,
+    and ``moved`` for a cell that was switched off."""
+    return control_asn1().decode("Control-Outcome", outcome)
+
+
+@reader
 def read_states(outcome: bytes) -> dict:
     """The answer to a query: identity of a cell -> dict with ``on``,
     ``phones`` (connected), ``DL`` and ``UL`` (slice -> ratio) and
