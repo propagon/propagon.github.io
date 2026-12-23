@@ -1,7 +1,11 @@
-"""Scenario library (2.14): search the published scenarios and download them by name.
+"""Scenario library: search the published scenarios and download them by name.
+
+Library 1 (``atlas-1``, 2.14): 100 cities. Library 2 (``atlas-2``, 7.0.1): 508
+places in 136 countries, with urban cores, suburbs and rural towns.
 
 >>> from propagon import atlas
 >>> atlas.search(continent="Africa", environment="urban")
+>>> atlas.search(library="atlas-2", environment="rural")
 >>> sc = atlas.load("nairobi-cbd")          # downloads once, then opens from the cache
 
 The index of every library scenario (place, carriers, sizes, SHA-256 checksums,
@@ -65,12 +69,14 @@ def library_index(refresh: bool = False, url: str | None = None) -> dict:
         except ValueError:
             pass
     merged = {"libraries": [], "scenarios": {}}
+    libs = {}                                  # one entry per library: a later index replaces an earlier one
     for d in docs:
         lib = {k: v for k, v in d.items() if k != "scenarios"}
-        merged["libraries"].append(lib)
+        libs[d.get("library") or f"index-{len(libs)}"] = lib
         for name, e in d.get("scenarios", {}).items():
             e = dict(e, library=d.get("library"), base_url=d.get("base_url"))
             merged["scenarios"][name] = e
+    merged["libraries"] = list(libs.values())
     _INDEX = merged
     return merged
 

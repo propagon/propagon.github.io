@@ -10,6 +10,8 @@
   const pct = v => v == null ? '–' : Math.round(100 * v) + ' %';
   const envName = e => ({ 'dense-urban': 'dense urban', 'indoor-office': 'indoor office', 'indoor-factory': 'indoor factory' }[e] || e || '');
   let lib = null, libs = [], all = [], shown = [], sel = null, svg = null, tip = null;
+  const STEP = 50;                       // table rows shown at first, and added per click
+  let limit = STEP;
 
   function svgEl(tag, at, parent) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; }
 
@@ -56,12 +58,18 @@
       && (!lb || s.library === lb)
       && (!ct || s.continent === ct) && (!env || s.environment === env)
       && (!fc || (s.carriers_ghz || []).some(c => Math.abs(c - Number(fc)) < 1e-6)));
-    drawDots(); table();
-    $('a-note').textContent = `${shown.length} of ${all.length} scenarios shown.`;
+    limit = STEP; drawDots(); table();
+    $('a-note').textContent = `${shown.length} of ${all.length} scenarios match.`;
   }
 
   function table() {
-    const rows = shown.map(s => `<tr data-n="${esc(s.name)}" class="${sel === s.name ? 'sel' : ''}"><td><code>${esc(s.name)}</code></td><td>${esc(s.city)}</td><td>${esc(s.country)}</td><td>${esc(envName(s.environment))}</td>
+    const list = shown.slice(0, limit);
+    if (sel && !list.some(s => s.name === sel)) { const s = shown.find(x => x.name === sel); if (s) list.push(s); }
+    const rest = shown.length - Math.min(limit, shown.length);
+    $('a-more').hidden = rest <= 0;
+    $('a-more-btn').textContent = `Show ${Math.min(STEP, rest)} more`;
+    $('a-all-btn').textContent = `Show all ${shown.length}`;
+    const rows = list.map(s => `<tr data-n="${esc(s.name)}" class="${sel === s.name ? 'sel' : ''}"><td><code>${esc(s.name)}</code></td><td>${esc(s.city)}</td><td>${esc(s.country)}</td><td>${esc(envName(s.environment))}</td>
       <td>${s.n_buildings ?? ''}</td><td>${(s.rx_sets && s.rx_sets.grid) || ''}</td><td>${pct((s.los_share || {})['28GHz'])}</td><td>${s.bytes ? mb(s.bytes) : ''}</td>
       <td>${s.url ? `<a href="${esc(s.url)}" download>Download</a>` : ''}</td></tr>`).join('');
     $('a-rows').innerHTML = rows || '<tr><td colspan="9">No scenario matches.</td></tr>';
@@ -133,6 +141,8 @@ p = sc.paths("bs", "grid", 28e9)</code></pre></div><div class="prev" id="a-prev"
     $('a-stats').innerHTML = [[all.length, 'scenarios'], [countries, 'countries'], [cont, 'continents'], [paths.toLocaleString(), 'traced paths'], [(tot / 1e9).toFixed(1) + ' GB', 'in total']]
       .map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join('');
     ['a-q', 'a-cont', 'a-env', 'a-fc'].forEach(id => $(id).addEventListener('input', filter));
+    $('a-more-btn').addEventListener('click', () => { limit += STEP; table(); });
+    $('a-all-btn').addEventListener('click', () => { limit = Infinity; table(); });
     filter();
   })();
 })();

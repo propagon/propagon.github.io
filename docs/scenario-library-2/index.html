@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Library 2: 508 places · Propagon docs</title>
+<meta name="description" content="Propagon Atlas 2: 508 places in 136 countries, with urban cores, suburbs and rural towns (7.0.1). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="atlasdocs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Atlas docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Atlas menu</button><span class="dbar-t">Library 2: 508 places</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v7.0.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../atlas/">Browse the 608 places</a></div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../scenario-files/">Scenario files</a>
+<a href="../dataset-generator/">Dataset generator</a>
+<a href="../dataset-tools/">Dataset tools</a>
+<a href="../city-pipeline/">City pipeline</a>
+<a href="../scenario-library/">Library 1: 100 cities</a>
+<a href="../scenario-library-2/" aria-current="page">Library 2: 508 places</a>
+<a href="../multimodal/">Camera, LiDAR and traffic</a>
+<a href="../scenario-coverage/">Scenario coverage</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../scenario-library/">Atlas</a></p>
+<h1>Library 2: 508 places</h1> <span class="added">Added in v7.0.1</span>
+<p>Version 7.0.1 adds the second Propagon scenario library: <strong>Propagon Atlas 2</strong>, 508 real places in 136 countries on six continents (Asia 212, Europe 93, Africa 80, North America 56, South America 56, Oceania 11). It is traced exactly like <a href="../scenario-library/">library 1</a>, at 3.5, 7, 15, 28, 60 and 140 GHz, and goes beyond city centres: 400 urban cores (33 of them dense urban), 60 suburbs and 48 rural towns. Browse both libraries on the <a href="../../atlas/">scenario library page</a>, where the Library filter picks one of them.</p>
+<pre><code>from propagon import atlas
+
+hits = atlas.search(library="atlas-2", environment="rural")         # 48 towns, works offline
+hits = atlas.search(library="atlas-2", continent="Africa", min_buildings=200)
+hits = atlas.search(environment="suburban", carrier=28e9, sort="los")  # both libraries
+sc = atlas.load("macau")               # downloads once, checks SHA-256, then opens from the cache
+ds = atlas.generate(sc, "params.toml") # channels for your arrays and OFDM setting</code></pre>
+<h2 id="places">How the places were chosen</h2>
+<ul>
+  <li><strong>Urban cores</strong>: 400 cities of more than half a million people from Natural Earth's populated places, at most 12 per country. The 33 cities of more than 5 million are marked dense urban.</li>
+  <li><strong>Suburbs</strong>: 60 squares about 10 km from the centre of a large city.</li>
+  <li><strong>Rural towns</strong>: 48 towns of about 20,000 people, from Lodwar in Kenya to Narvik in Norway.</li>
+  <li>Many published city points sit on a park, a square or water. Every place was checked for buildings in its square. Where a place had too few, it was moved to the nearest built-up square within 3 km (<code>atlas.snap_to_buildings</code>, <code>tools/snap_places.py</code>), and the moved coordinates are in the place list. Where Overture has no buildings yet (parts of Iran, Venezuela, Russia, Morocco, Yemen, Vietnam and Peru), the buildings come from OpenStreetMap.</li>
+</ul>
+<h2 id="contents">What each place holds</h2>
+<ul>
+  <li>A 400 m square: buildings with ITU-R P.2040 materials and Copernicus terrain where the ground is not flat (see <a href="../city-pipeline/">City pipeline</a>).</li>
+  <li>Three base stations on roof corners, spread over the inner part of the area.</li>
+  <li>Users on a 5 m grid at 1.5 m above the ground, outside buildings: 2,025 to 6,560 per place, 2.56 million in all.</li>
+  <li>Base station to user and base station to base station links at all six carriers, with line of sight, up to two reflections, diffraction and diffuse scattering, keeping the 32 strongest paths of each link, with full polarimetric gains, delays, angles and interaction points.</li>
+  <li>The scene and tracer settings that made it, so <code>sc.retrace(fc)</code> traces it again at any other carrier, grid or base-station layout.</li>
+</ul>
+<p>Files are 6 to 196 MB, 38.4 GB in all, with 706 million paths. Across the places, a median 43 % of users are in line of sight of at least one base station. Each index entry also gives the population, the number of buildings and the line-of-sight share at every carrier, so <code>atlas.search</code> can pick open or dense places. The library index ships with the package (<code>propagon/atlas/data/library_atlas-2.json</code>), next to library 1's.</p>
+<h2 id="download">Downloads and citation</h2>
+<p>The files are on the GitHub release <a href="https://github.com/propagon/propagon/releases/tag/atlas-2">atlas-2</a>. <code>atlas.load</code> fetches them the same way as library 1. On Zenodo, library 2 is the second version of the Propagon Atlas record, with its own DOI, 10.5281/zenodo.25550774. There, the files are packed in zips of about 2.5 GB per continent, and <code>zenodo_parts.json</code> lists which places each zip holds.</p>
+<h2 id="licence">Licence</h2>
+<p>Buildings © Overture Maps Foundation and OpenStreetMap contributors, under the Open Database Licence (ODbL 1.0): the scenario files are shared under the same licence. Terrain: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places: Natural Earth (public domain). Every file names its sources.</p>
+<h2 id="next">Next</h2>
+<p>Part 3 traces the other kinds of scene into the library: indoor offices and factories, drone heights, vehicle routes, moving traffic and satellites above a city (the scene builders are already in <code>propagon.atlas.special</code>). It also brings the 3D viewer to every library scenario on this site.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/scenario-library-2.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../scenario-library/"><span>Previous</span>Library 1: 100 cities</a><a class="next" href="../multimodal/"><span>Next</span>Camera, LiDAR and traffic</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#places">How the places were chosen</a><a href="#contents">What each place holds</a><a href="#download">Downloads and citation</a><a href="#licence">Licence</a><a href="#next">Next</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<p>Version 7.0.1 adds the second Propagon scenario library: <strong>Propagon Atlas 2</strong>, 508 real places in 136 countries on six continents (Asia 212, Europe 93, Africa 80, North America 56, South America 56, Oceania 11). It is traced exactly like <a href="../scenario-library/">library 1</a>, at 3.5, 7, 15, 28, 60 and 140 GHz, and goes beyond city centres: 400 urban cores (33 of them dense urban), 60 suburbs and 48 rural towns. Browse both libraries on the <a href="../../atlas/">scenario library page</a>, where the Library filter picks one of them.</p>
+<pre><code>from propagon import atlas
+
+hits = atlas.search(library="atlas-2", environment="rural")         # 48 towns, works offline
+hits = atlas.search(library="atlas-2", continent="Africa", min_buildings=200)
+hits = atlas.search(environment="suburban", carrier=28e9, sort="los")  # both libraries
+sc = atlas.load("macau")               # downloads once, checks SHA-256, then opens from the cache
+ds = atlas.generate(sc, "params.toml") # channels for your arrays and OFDM setting</code></pre>
+<h2 id="places">How the places were chosen</h2>
+<ul>
+  <li><strong>Urban cores</strong>: 400 cities of more than half a million people from Natural Earth's populated places, at most 12 per country. The 33 cities of more than 5 million are marked dense urban.</li>
+  <li><strong>Suburbs</strong>: 60 squares about 10 km from the centre of a large city.</li>
+  <li><strong>Rural towns</strong>: 48 towns of about 20,000 people, from Lodwar in Kenya to Narvik in Norway.</li>
+  <li>Many published city points sit on a park, a square or water. Every place was checked for buildings in its square. Where a place had too few, it was moved to the nearest built-up square within 3 km (<code>atlas.snap_to_buildings</code>, <code>tools/snap_places.py</code>), and the moved coordinates are in the place list. Where Overture has no buildings yet (parts of Iran, Venezuela, Russia, Morocco, Yemen, Vietnam and Peru), the buildings come from OpenStreetMap.</li>
+</ul>
+<h2 id="contents">What each place holds</h2>
+<ul>
+  <li>A 400 m square: buildings with ITU-R P.2040 materials and Copernicus terrain where the ground is not flat (see <a href="../city-pipeline/">City pipeline</a>).</li>
+  <li>Three base stations on roof corners, spread over the inner part of the area.</li>
+  <li>Users on a 5 m grid at 1.5 m above the ground, outside buildings: 2,025 to 6,560 per place, 2.56 million in all.</li>
+  <li>Base station to user and base station to base station links at all six carriers, with line of sight, up to two reflections, diffraction and diffuse scattering, keeping the 32 strongest paths of each link, with full polarimetric gains, delays, angles and interaction points.</li>
+  <li>The scene and tracer settings that made it, so <code>sc.retrace(fc)</code> traces it again at any other carrier, grid or base-station layout.</li>
+</ul>
+<p>Files are 6 to 196 MB, 38.4 GB in all, with 706 million paths. Across the places, a median 43 % of users are in line of sight of at least one base station. Each index entry also gives the population, the number of buildings and the line-of-sight share at every carrier, so <code>atlas.search</code> can pick open or dense places. The library index ships with the package (<code>propagon/atlas/data/library_atlas-2.json</code>), next to library 1's.</p>
+<h2 id="download">Downloads and citation</h2>
+<p>The files are on the GitHub release <a href="https://github.com/propagon/propagon/releases/tag/atlas-2">atlas-2</a>. <code>atlas.load</code> fetches them the same way as library 1. On Zenodo, library 2 is the second version of the Propagon Atlas record, with its own DOI, 10.5281/zenodo.25550774. There, the files are packed in zips of about 2.5 GB per continent, and <code>zenodo_parts.json</code> lists which places each zip holds.</p>
+<h2 id="licence">Licence</h2>
+<p>Buildings © Overture Maps Foundation and OpenStreetMap contributors, under the Open Database Licence (ODbL 1.0): the scenario files are shared under the same licence. Terrain: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. Places: Natural Earth (public domain). Every file names its sources.</p>
+<h2 id="next">Next</h2>
+<p>Part 3 traces the other kinds of scene into the library: indoor offices and factories, drone heights, vehicle routes, moving traffic and satellites above a city (the scene builders are already in <code>propagon.atlas.special</code>). It also brings the 3D viewer to every library scenario on this site.</p>
