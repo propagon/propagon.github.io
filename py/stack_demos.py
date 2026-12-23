@@ -7,6 +7,7 @@ import ast
 import contextlib
 import io
 import math
+import struct
 import time
 import traceback
 
@@ -15,7 +16,10 @@ import numpy as np
 import propagon
 from propagon import oran
 from propagon import stack as st
+from propagon.realtime import Pacer, WallClock
 from propagon.scenarios import get_scenario
+from propagon.stack import ip
+from propagon.stack.cli import bench_for
 from propagon.stack.tables import l2_tables
 from propagon.system import FTPModel3, Packets, PeriodicTraffic, VoIPTraffic, XRTraffic
 
@@ -1258,3 +1262,96 @@ def shared(network="AlexNet", up=10, phone=10, load=0, transport="tls"):
     tries = [dict(name=x["split"], ms=round(1e3 * (x["done"] - x["made"]), 1)) for x in tries[:14]]
     return dict(rows=rows, tries=tries, work=round(ways[0].server / 1e9, 1), ms=round(1e3 * (time.time() - t0)),
                 version=propagon.__version__)
+
+
+# ------------------------------------------------ v4.6: the visitor's pointer crosses the network
+class _Tap(st.App):
+    """A download that the visitor turns on and off while the network runs."""
+    kind = "download"
+
+    def begin(self):
+        self.got, self.sender = 0, None
+        self.server.listen(80, self._accept, self.tcp)
+
+    def _accept(self, end):
+        self.sender = end
+        end.on_data = lambda _: end.write(1 << 40)
+
+    def _count(self, data):
+        self.got += len(data)
+
+    def turn(self, on: bool):
+        if on:
+            near = self.phone.connect(self.server.address, 80, self.tcp, on_data=self._count, on_open=lambda: near.write(100))
+        elif self.sender is not None:
+            self.sender.drop()                                        # what is on its way still arrives
+            self.sender.close()
+
+
+class _Pointer:
+    """Every position of the pointer is a UDP packet from the phone to a
+    server and back, at the speed of the visitor's clock."""
+    PORT, SECONDS = 5004, 120.0
+    QUEUE = 0.4                                                       # s at the highest rate, more is dropped
+
+    def __init__(self, down: float):
+        self.radio = bench_for(down, max(down / 4, 1.0), errors=0.1, seconds=self.SECONDS)
+        self.radio.scheduler = "qos"
+        self.radio.internet = st.Internet(distance_km=0.0, core_delay=0.001)
+        shared = st.bearer_for(9, queue=st.QueueConfig(limit=self.QUEUE * down * 1e6 / 8))
+        self.radio.apps = [_Tap(name="download", qos=shared)]
+        self.net = st.Outside(self.radio, {"same": shared, "own": 1}, on_packet=self._arrives)
+        self.tap = self.net.driver.gateway.apps["download"]
+        self.phone, self.server = ip.ip_address("10.45.0.2"), ip.ip_address("10.45.0.1")
+        self.clock = WallClock()
+        self.pace = Pacer(self.clock, limit=0.25)                     # a hidden page stops: do not catch up
+        self.n, self.back, self.sent, self.flow, self.way = 0, [], {}, "same", 0.001
+        self.loading, self.busy = False, 0.0
+
+    def _arrives(self, user, direction, packet, time, delay):
+        p = ip.read_packet(packet)
+        n, x, y = struct.unpack("!Iff", p.payload)
+        if direction == "UL":                                         # the server sends the position back
+            answer = ip.udp_packet(self.server, self.PORT, self.phone, p.sport, p.payload, ident=n & 0xFFFF)
+            self.net.send(user, "DL", answer, self.flow, at=time + 2 * self.way)
+        else:
+            t = self.sent.pop(n, None)
+            if t is not None:
+                self.back.append([round(x, 4), round(y, 4), round(t, 4), round(1e3 * (time - t), 1)])
+
+    def step(self, x: float, y: float, own: bool, load: bool, wall: bool, km: float) -> dict:
+        """The network catches up with the clock, then the phone sends the
+        position; returns what has come back."""
+        a = time.perf_counter()
+        self.flow, self.way = "own" if own else "same", st.Internet(distance_km=km, core_delay=0.001).delay
+        self.radio.block(0, wall)
+        if load != self.loading:
+            self.loading = load
+            self.net.driver.at(self.net.now, lambda: self.tap.turn(load))
+        if self.net.next_slot < math.inf:
+            self.pace.begin(self.net.next_slot)
+        t = min(self.clock.now(), self.SECONDS)
+        self.net.advance(t)
+        self.n += 1
+        self.sent[self.n] = t
+        data = struct.pack("!Iff", self.n, x, y)
+        self.net.send(0, "UL", ip.udp_packet(self.phone, 40000, self.server, self.PORT, data, ident=self.n & 0xFFFF),
+                      self.flow)
+        back, self.back = self.back, []
+        self.busy += time.perf_counter() - a
+        return dict(t=round(t, 4), back=back, sent=self.n, bytes=self.tap.got, busy=round(self.busy, 4),
+                    slipped=round(self.pace.slipped, 2), over=t >= self.SECONDS)
+
+
+_pointer = None
+
+
+def pointer_start(down=4.0):
+    """A new network for the pointer; its clock starts now."""
+    global _pointer
+    _pointer = _Pointer(float(down))
+    return dict(slot_ms=1e3 * _pointer.radio.slot_s, queue_kb=round(_pointer.QUEUE * down * 125), version=propagon.__version__)
+
+
+def pointer_step(**kw):
+    return _pointer.step(**kw)

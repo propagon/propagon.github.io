@@ -90,6 +90,9 @@
 .wrong{border-left:3px solid #eb6263;color:#fff;background:#11151a;margin:14px 0 0;padding:10px 14px;overflow-wrap:anywhere}
 .wrong code{display:block;color:#c9cfd6;margin-top:4px;white-space:pre-wrap}
 .says{font:12.5px/1.6 "JetBrains Mono",monospace;color:#c9cfd6;margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#lv-field{position:relative;height:340px;background:#06080a;border:1px solid #15191e;overflow:hidden}
+#lv-field.on{touch-action:none;cursor:crosshair}
+#lv-field canvas{position:absolute;inset:0;width:100%;height:100%}
 </style>
 </head>
 <body>
@@ -107,7 +110,7 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Phase 6 · v4.1 to v4.5</span>
+  <span class="cap">Phase 6 · v4.1 to v4.6</span>
   <h1 style="margin-top:12px">Network stack</h1>
   <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. A controller can watch the base stations and steer them, with programs that you write. A phone can use two base stations at once or talk to another phone directly, and servers next to the cells follow it. It ships inside the <code>propagon</code> package as <code>propagon.stack</code> and <code>propagon.oran</code>. The demos below run the real Python package in your browser.</p>
 
@@ -120,7 +123,7 @@
       <tr><td><a href="../docs/stack-internet/" style="text-decoration:underline">Internet and applications</a></td><td><span class="pill done">Done · v4.3</span></td><td>Web pages, video, calls, games and downloads on the phones, packet by packet over IP, UDP and TCP (CUBIC, BBR, Reno, L4S), with queues at the base station that can be kept short and the way through the core network and the internet to a server. Calls, web pages and games get the scores of ITU-T. Compared with the Linux kernel, which also talks to Propagon's TCP, with the tables of RFC 8312, the delay series of TS 26.114 and Wireshark.</td></tr>
       <tr><td><a href="../docs/stack-oran/" style="text-decoration:underline">O-RAN and xApps</a></td><td><span class="pill done">Done · v4.4</span></td><td>A controller for the simulated network with the E2 interface of O-RAN: control programs (xApps) get 106 measurements as 3GPP defines them and order handovers, shares of network slices and cells that sleep. Five ready-made xApps, policies of the operator (A1), and a base class for your own. Compared with two independent encoders, with Wireshark and with experiments on two published test beds.</td></tr>
       <tr><td><a href="../docs/stack-dual/" style="text-decoration:underline">Two base stations</a>, <a href="../docs/stack-sidelink/" style="text-decoration:underline">direct links</a> and <a href="../docs/stack-edge/" style="text-decoration:underline">edge servers</a></td><td><span class="pill done">Done · v4.5</span></td><td>Phones that use a wide and a small cell at the same time, with split or doubled packets, and go on when one of them breaks away. Phones and cars that talk to each other without a base station. Servers next to the cells that stay, are looked up again or move along when a phone drives away, and tasks that the two share. Compared with eight company simulations of cars and one of two base stations from 3GPP reports, with a private 5G network that was measured, and with Wireshark.</td></tr>
-      <tr><td>Real-time emulation</td><td><span class="pill plan">Planned · v4.6</span></td><td>Real applications send their traffic through the simulated network, live.</td></tr>
+      <tr><td><a href="../docs/stack-emulation/" style="text-decoration:underline">Real-time emulation</a></td><td><span class="pill done">Done · v4.6</span></td><td>Real programs use the simulated network live: a browser through a proxy on any system, or any program on a simulated phone under Linux. Controllers for O-RAN can run as programs of their own. Compared packet by packet with the exact simulation, and with ping and iperf3.</td></tr>
       <tr><td>Co-simulation</td><td><span class="pill plan">Planned · v5.0</span></td><td>Live runs together with ns-3 and OMNeT++.</td></tr>
     </tbody></table></div>
 
@@ -142,6 +145,7 @@
     <a class="dl-card" href="../docs/stack-v2x/"><span>Docs</span>Cars that warn each other</a>
     <a class="dl-card" href="../docs/stack-edge/"><span>Docs</span>Servers at the edge</a>
     <a class="dl-card" href="../docs/stack-offload/"><span>Docs</span>Tasks shared with a server</a>
+    <a class="dl-card" href="../docs/stack-emulation/"><span>Docs</span>Real programs, live</a>
     <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
   </div>
 
@@ -494,6 +498,25 @@
       <div class="card"><h4>The phone finds out by itself</h4><div class="seglist" style="max-height:none"><table id="nn-tab"></table></div></div>
     </div>
     <p style="color:var(--mute);margin-top:12px" id="nn-src"></p>
+  </section>
+
+  <section class="demo" id="pointer-demo" data-name="Your pointer in the network" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.6 · Real-time emulation</span><h2 style="margin-top:8px">Your pointer, by way of the network</h2>
+      <p>Move your pointer over the field. The phone in the simulation sends every position to a server as a real IP packet, and the server sends it back, through all protocols and over the radio, while your clock runs. The ring is what comes back. Then change something while you move: with a download on the same phone the ring falls behind, because your packets wait in the same queue. Give them a bearer of their own and it catches up. Step behind a wall and see which of the two forgets the positions that were lost, and which one plays them all back afterwards.</p></div></div>
+    <div class="controls">
+      <label>A download on the same phone<select id="lv-load"><option value="off" selected>Off</option><option value="on">On</option></select></label>
+      <label>Your packets<select id="lv-queue"><option value="same" selected>In the queue of the download</option><option value="own">On a bearer of their own (5QI 1)</option></select></label>
+      <label>The phone<select id="lv-wall"><option value="off" selected>Has a good signal</option><option value="on">Is behind a wall</option></select></label>
+      <label>The server<select id="lv-km"><option value="0" selected>Next to the base station</option><option value="1000">1,000 km away</option><option value="8000">8,000 km away</option></select></label>
+      <label>Cell, up to<select id="lv-down"><option value="2">2 Mbit/s</option><option value="4" selected>4 Mbit/s</option><option value="8">8 Mbit/s</option></select></label>
+      <button class="btn" type="button" id="lv-run">Start</button>
+    </div>
+    <div class="kpis" id="lv-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>You (dot) and what comes back (ring)</h4><div id="lv-field" role="img" aria-label="Field for the pointer: a dot where it is, a ring where the network says it is"></div></div>
+      <div class="card"><h4>Every position of the last ten seconds</h4><div id="lv-c1"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="lv-src">Nothing leaves your browser: phone, network and server are all in this page.</p>
   </section>
 </div>
 </main>

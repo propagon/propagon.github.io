@@ -319,7 +319,7 @@ def write_outputs(res: dict, out_dir) -> list:
 # command line
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
-    """The ``propagon`` command line (run, example, check, version, dataset, benchmark); returns the exit code."""
+    """The ``propagon`` command line (run, example, check, version, dataset, benchmark, emulate); returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")
@@ -338,7 +338,11 @@ def main(argv=None) -> int:
     g.add_argument("--out", default=None, help="output file (default <kind>.npz)")
     from .benchmarks.cli import add_parser as add_benchmark, run as run_benchmark
     add_benchmark(sub)
+    from .stack.cli import add_parser as add_emulate, run as run_emulate
+    add_emulate(sub)
     a = ap.parse_args(argv)
+    if a.cmd == "emulate":
+        return run_emulate(a)
     if a.cmd == "benchmark":
         return run_benchmark(a)
     if a.cmd == "version":

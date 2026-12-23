@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..stack.meter import measurements
 from ..stack.rrc import rsrp_dbm, rsrp_index
 from ..stack.slices import Slice
-from .common import (Refused, _Identity, cell_id, phone_id, read_cell_id, read_phone_id, read_slice, read_time,
+from .common import (Refused, _Identity, cell_id, phone_id, read_cell_id, read_phone_id, read_slice, read_time, reader,
                      slice_id, time_stamp)
 from .e2node import NodeAction, NodeSubscription, ServiceModel
 from .messages import e2sm_decode, e2sm_encode
@@ -212,6 +212,7 @@ class KpmAction:
         return cls(what, info["granulPeriod"] / 1e3, cell, phones, where, only)
 
     @classmethod
+    @reader
     def decode(cls, data: bytes) -> "KpmAction | KpmJobs":
         """From bytes; an integrated report (style 255) gives
         :class:`KpmJobs`."""
@@ -435,6 +436,7 @@ def _read_format1(v: dict, action: KpmAction) -> dict:
     return dict(zip(keys, _read_values(v["measData"])))
 
 
+@reader
 def read_reports(action: "KpmAction | KpmJobs", header: bytes, message: bytes) -> list[KpmReport]:
     """The reports in a RIC Indication that ``action`` has asked for."""
     v = e2sm_decode("E2SM-KPM-IndicationHeader", header)["indicationHeader-formats"]["indicationHeader-Format1"]

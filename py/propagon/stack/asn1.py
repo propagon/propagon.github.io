@@ -507,7 +507,9 @@ class Asn1:
 
     def _dec_x(self, t, r):
         name, v = self._read_element(t, r)
-        return v if len(t[3]) == 1 and name == t[3][0][0] else {name: v}
+        if len(t[3]) == 1 and name != t[3][0][0]:
+            raise ValueError(f"{name} instead of {t[3][0][0]}")
+        return v if len(t[3]) == 1 else {name: v}
 
     def _read_element(self, t, r) -> tuple:
         key, names = r.whole(0, t[1]), t[2].split()
@@ -518,7 +520,11 @@ class Asn1:
         return f"unknown{key}", dict(criticality=criticality, value=data)
 
     def _dec_f(self, t, r):
-        return dict(self._read_element(t[3], r) for _ in range(self._size(t, r)))
+        out = dict(self._read_element(t[3], r) for _ in range(self._size(t, r)))
+        for x in t[3][3]:
+            if x[4] == "mandatory" and x[0] not in out:
+                raise ValueError(f"element {x[0]!r} is missing")
+        return out
 
     def _dec_l(self, t, r):
         return [self._dec(t[3], r) for _ in range(self._size(t, r))]

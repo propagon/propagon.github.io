@@ -26,6 +26,15 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
     const ct = f.endsWith('.wasm') ? 'application/wasm' : f.endsWith('.js') || f.endsWith('.mjs') ? 'application/javascript' : f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
     route.fulfill({ body: fs.readFileSync(f), contentType: ct, headers: { 'access-control-allow-origin': '*' } });
   });
+  // REFUSE=20: the web server turns down every 20th file of the package once, as GitHub Pages does now and then
+  const refused = new Set();
+  let asked = 0;
+  if (process.env.REFUSE) await page.route('**/py/**', route => {
+    const url = route.request().url();
+    if (refused.has(url) || ++asked % process.env.REFUSE) return route.continue();
+    refused.add(url);
+    return route.fulfill({ status: 503, contentType: 'text/html', body: '<html>unavailable</html>' });
+  });
   await page.goto('http://localhost:8765/' + (process.env.PAGE || 'demos') + '/');
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : await page.$$eval('button[id$="-run"]', bs => bs.map(b => b.id));
   for (const arg of ids) {
