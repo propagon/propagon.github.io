@@ -564,7 +564,8 @@ def _on_triangles(Q, T, tol: float = 2e-3) -> np.ndarray:
     return hit
 
 
-def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_velocity, objects) -> np.ndarray:
+def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_velocity, objects,
+                 point_velocity=None) -> np.ndarray:
     """Doppler shift ``(N, P)`` in Hz of ray-traced paths.
 
     The path length ``L`` changes at ``dL/dt = -v_tx . s_0 + v_rx . s_K +
@@ -576,6 +577,9 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
     diffraction point along a moving edge adds nothing to first order, so this
     holds for reflection, diffraction and scattering alike; refraction keeps
     the direction and adds nothing either.
+
+    ``point_velocity (N, P, D, 3)``: velocities of the interaction points when
+    the caller knows them; otherwise they are looked up in ``objects``.
     """
     lam = wavelength(fc)
     N, P = valid.shape
@@ -583,13 +587,13 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
         return np.zeros((N, P))
     vr = np.broadcast_to(np.asarray(rx_velocity, float), (N, 3))
     f = (dod @ np.asarray(tx_velocity, float)) + np.einsum("npj,nj->np", doa, vr)   # v_tx.s0 - v_rx.sK
-    moving = [o for o in objects if o.moving]
+    moving = [o for o in objects if o.moving] if point_velocity is None else [None]
     if moving and points is not None and points.shape[2]:
         D = points.shape[2]
         inter = interactions if interactions is not None else (np.isfinite(points[..., 0]).astype(int))
         has = (inter > 0) & valid[..., None]
-        V = np.zeros(points.shape)
-        if has.any():
+        V = np.zeros(points.shape) if point_velocity is None else np.asarray(point_velocity, float)
+        if point_velocity is None and has.any():
             idx = np.nonzero(has)
             Q = points[idx]
             vq = np.zeros(Q.shape)

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Live digital twin · Propagon</title>
+<meta name="description" content="A live digital twin of a mobile network and a 3D scene editor, in your browser: draw buildings, turn antennas, and watch the twin learn from the reports of phones and notice when a cell changes. Runs on Propagon in Python. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/chrome.css">
+<link rel="stylesheet" href="../py/propagon/twin/data/studio.css">
+<style>
+.tw{height:min(860px,86vh);min-height:600px;margin:26px 0 12px;border:1px solid var(--line);background:#05070a}
+.tw .ps-root{height:100%}
+@media(max-width:860px){.tw{height:auto}}
+.tw-do{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;margin:44px 0 0;padding:0;list-style:none;counter-reset:n}
+.tw-do li{border-top:1px solid var(--line);padding-top:14px}
+.tw-do b{display:block;margin-bottom:6px}
+.tw-do span{color:var(--mute)}
+@media(max-width:1000px){.tw-do{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.tw-do{grid-template-columns:minmax(0,1fr)}}
+.tw-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);margin-top:64px}
+@media(max-width:900px){.tw-two{grid-template-columns:minmax(0,1fr)}}
+.tw-two h2{font-size:26px;margin-bottom:16px}
+.tw-two a{text-decoration:underline}
+</style>
+</head>
+<body>
+<header class="site" data-page="twin" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas">Atlas</a><a href="../demos/" data-nav="demos" aria-current="page">Demos</a><a href="../releases/" data-nav="releases">Releases</a><a href="../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Demos</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="band page">
+<div class="wrap">
+  <span class="cap">Live digital twin</span>
+  <h1 style="margin-top:12px">A network and its twin</h1>
+  <p class="lead">Draw buildings, turn antennas and see what it does to the coverage. Then start the practice network: phones and vehicles move through the streets and report what they measure, and the twin learns from every report and notices when a cell changes.</p>
+  <p class="status-line" data-runtime-status>The Python runtime loads as soon as you move.</p>
+  <div class="tw" id="studio"></div>
+  <p class="tick">A piece of Chicago's South Loop with three made-up masts. Buildings: <a href="https://docs.overturemaps.org/attribution/" style="text-decoration:underline">Overture Maps Foundation</a> and © <a href="https://www.openstreetmap.org/copyright" style="text-decoration:underline">OpenStreetMap contributors</a> (ODbL), including Microsoft Global ML Building Footprints (ODbL) and USGS 3DEP heights.</p>
+
+  <ol class="tw-do">
+    <li><b>Turn an antenna</b><span>Click a cell and pull its round handle. The map follows. Ctrl+Z takes it back.</span></li>
+    <li><b>Look at one place</b><span>Choose Look and click a street. You see the paths that reach a phone there, and the level of every cell.</span></li>
+    <li><b>Fool the twin</b><span>Start the practice network. Turn one of its cells by 60° without telling the twin, and wait a few seconds.</span></li>
+    <li><b>Ask “what if?”</b><span>Try a change without making it. The table and the map show who gains and who loses.</span></li>
+  </ol>
+
+  <div class="tw-two">
+    <div>
+      <h2>On your own computer</h2>
+      <div class="code"><pre data-lang="bash">pip install propagon
+
+propagon edit city.osm                  # draw, place cells, save a site
+propagon twin site.json --udp 9000      # follow a network that reports
+propagon twin site.json --practice 20   # or a practice network</pre></div>
+      <p style="margin-top:16px;color:var(--mute)">There it opens the same page in your browser, with larger cities, more phones and all processor cores or the GPU. No internet is needed and nothing leaves your computer.</p>
+    </div>
+    <div>
+      <h2>Checked against a real network</h2>
+      <p>On seven months of measurements from the POWDER testbed on the campus of the University of Utah, the twin predicts the level of the next minute with an error of 5.9 dB, against 8.3 dB for the same model without learning. At receivers that were installed later it is 5.1 dB against 8.7 dB.</p>
+      <p style="color:var(--mute)">On this page the network is a stand-in: it uses the same ray tracer as the twin, plus shadowing, cell and phone errors that the twin has to find out.</p>
+      <p><a href="../docs/live-twin/">How the twin works</a> · <a href="../docs/scene-editor/">The 3D scene editor</a> · <a href="../docs/twin-feeds/">Connect a network</a></p>
+    </div>
+  </div>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../py/propagon/twin/data/view3d.js"></script>
+<script src="../py/propagon/twin/data/studio.js"></script>
+<script src="twin.js"></script>
+<script src="../assets/chrome.js"></script>
+</body>
+</html>

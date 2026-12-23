@@ -257,9 +257,10 @@ class BVH:
                 K = self._dev["numba"] = kernels.bvh_arrays(self)
             args = (np.ascontiguousarray(o, float), np.ascontiguousarray(d, float),
                     np.ascontiguousarray(tmin, float), np.ascontiguousarray(tmax, float)) + K
-            if not closest:
-                return kernels.any_hit_kernel(*args)
-            t, i = kernels.closest_hit_kernel(*args)
+            with kernels.threads_for(N):
+                if not closest:
+                    return kernels.any_hit_kernel(*args)
+                t, i = kernels.closest_hit_kernel(*args)
             found = i >= 0
             return np.where(found, t, np.inf), np.where(found, i, -1)
         A = self._arrays(be)
