@@ -57,7 +57,8 @@ class SlotRadio:
     called before the first slot (see :mod:`propagon.oran`).
 
     ``actions``: (time in s, function) pairs; every function is called at its
-    time with the radio, for example to switch a cell off. While it runs,
+    time with the radio, for example to switch a cell off or to
+    :meth:`relocate` a server. While it runs,
     ``shares`` (:class:`SliceShares`) has the resource shares of the slices,
     ``asleep`` says which cells are switched off, ``turns`` counts the slots
     per direction, and ``used`` and ``avail`` the resource block groups per
@@ -66,6 +67,7 @@ class SlotRadio:
     actions: tuple = ()
     meter: Meter | None = None
     ric: object = None
+    n_cells = 1
 
     def _timing(self):
         """Slots, symbols and processing times from ``scs_khz``,
@@ -142,6 +144,10 @@ class SlotRadio:
         """(RSRP in dBm, SINR in dB) of cell ``c`` at a phone now, if
         there are such."""
 
+    def reaches(self, u: int) -> bool:
+        """Does phone ``u`` hear its cell now?"""
+        return not self.asleep[self._driver.group[u]]
+
     def _grant(self, d: str, cand, rate, avg: dict, last: dict, need, free: int, cap) -> np.ndarray:
         """Groups for every candidate when the scheduler shares ``free`` of
         them. ``rate``: bits per group, ``need``: bits that wait, ``cap``:
@@ -208,8 +214,31 @@ class SlotRadio:
             self.meter.switched(cell, not asleep)
         self.asleep[cell] = asleep
 
-    def _loop(self, drv, n_cells: int = 1) -> dict:
+    def relocate(self, app: str, site):
+        """Bring the server of an app to another site of its
+        :class:`propagon.stack.EdgeNetwork`, given by its name or number, for
+        example to one with less to do (TS 23.548 Clause 6.3.7)."""
+        self._driver.gateway.paths[app].relocate(site)
+
+    def _loop(self, drv) -> dict:
         """All slots; returns the share of the groups used by direction."""
+        for _ in self._slots(drv):
+            pass
+        return self._finish(drv)
+
+    def _finish(self, drv) -> dict:
+        """After the last slot; returns the share of the groups used by
+        direction."""
+        t = round(self.duration / self.slot_s) * self.slot_s
+        drv.finish(t)
+        if self.meter is not None:
+            self.meter.finish(t)
+        return {d: float(self.used[d].sum() / max(self.avail[d].sum(), 1)) for d in self.used}
+
+    def _slots(self, drv):
+        """A generator that simulates one slot after the other; before every
+        slot it gives the time at which the slot starts (s)."""
+        n_cells = self.n_cells
         self.clock = self._clock(n_cells)
         self.sched = QosScheduler() if self.scheduler == "qos" else make_scheduler(self.scheduler)
         self._driver, U, P, sym = drv, drv.n_users, len(self.pat), self.slot_s / 14
@@ -231,11 +260,12 @@ class SlotRadio:
             drv.at(when, lambda what=what: what(self))
         avg = {d: np.ones(U) for d in buf}
         last = {d: np.full(U, -1) for d in buf}
-        waiting: dict = {"DL": [], "UL": []}
+        self.waiting = waiting = {"DL": [], "UL": []}                 # blocks to send again
         beta = 1.0 / getattr(self.sched, "window", 100.0)
         ways = [[d for d, on in (("DL", "DSF"), ("UL", "UF")) if kind in on] for kind in self.pat]
         n, N = 0, int(round(self.duration / self.slot_s))
         while n < N:
+            yield n * self.slot_s
             t, kind = n * self.slot_s, self.pat[n % P]
             buf["DL"].arrive(t)
             buf["UL"].arrive(t)
@@ -302,10 +332,6 @@ class SlotRadio:
                         avg[d] *= 1 - beta
                         self.turns[d] += 1
                     n += 1
-        drv.finish(N * self.slot_s)
-        if meter is not None:
-            meter.finish(N * self.slot_s)
-        return {d: float(used[d].sum() / max(avail[d].sum(), 1)) for d in used}
 
 
 @dataclass
@@ -325,7 +351,8 @@ class ProtocolBench(SlotRadio):
     ``slices``: network slice (:class:`Slice`) -> its share of the resource
     blocks (:class:`RrmPolicyRatio`), for the bearers that name a slice;
     ``actions``: (time in s, function) pairs, each function is called with
-    the bench at its time, for example to change ``shares`` of the slices;
+    the bench at its time, for example to change ``shares`` of the slices or
+    to :meth:`block` a phone;
     ``apps``: applications on the phones (:mod:`propagon.stack.apps`), which
     can replace the traffic; ``internet``: the way to their servers;
     ``meter``: a :class:`Meter` for the measurements of the base station;
@@ -365,6 +392,7 @@ class ProtocolBench(SlotRadio):
     def __post_init__(self):
         self._timing()
         self.serving = np.zeros(self.n_users, int)
+        self.blocked = np.zeros(self.n_users, bool)
         if self.control is not None:
             if self.cell is None:
                 self.cell = self._nr_cell({15: 106, 30: 273}.get(self.scs_khz, 66))
@@ -385,16 +413,39 @@ class ProtocolBench(SlotRadio):
         return 8 * int(max(min(share * self._rate[d][u] * k, 8 * math.ceil(need / 8)), 24) // 8), None
 
     def _decoded(self, d, block, n):
-        return self._rng.random() >= self.bler / self.retx_gain ** (block.tx - 1)
+        return self._rng.random() >= self.bler / self.retx_gain ** (block.tx - 1) and not self.blocked[block.u]
 
-    def run(self) -> StackResult:
-        """Simulate ``duration`` seconds."""
+    def block(self, user: int, blocked: bool = True):
+        """Something stands between a phone and the cell, or no longer: they
+        do not hear each other. Call it while the bench runs, from
+        ``actions``."""
+        self.blocked[user] = blocked
+
+    def reaches(self, u):
+        return super().reaches(u) and not self.blocked[u]
+
+    def chance(self, u: int, c: int, what: str, **how) -> float:
+        """Probability that a message outside the data channel gets
+        through."""
+        return (0.9 if what == "msg3" else 0.99) if self.reaches(u) else 0.0
+
+    def _stacks(self, make=None) -> StackDriver:
+        """The protocol stacks for a run. ``make``: what takes the place of
+        :class:`StackDriver` or :class:`ConnectionDriver`."""
         self._rng = np.random.default_rng(self.seed)
+        self.blocked[:] = False
         U = self.n_users
         self._rate = {"DL": np.broadcast_to(np.asarray(self.dl_bits, float), (U,)),
                       "UL": np.broadcast_to(np.asarray(self.ul_bits, float), (U,))}
         kw = {**self._delays(), "apps": self.apps, "internet": self.internet, **self.stack}
-        drv = (StackDriver(self.traffic, self.flows, U, **kw) if self.control is None
-               else ConnectionDriver(self.traffic, self.flows, U, self.control, self.seed, **kw))
-        use = self._loop(drv)
+        if self.control is not None:
+            return (make or ConnectionDriver)(self.traffic, self.flows, U, self.control, self.seed, **kw)
+        return (make or StackDriver)(self.traffic, self.flows, U, **kw)
+
+    def _result(self, drv, use: dict) -> StackResult:
         return StackResult(drv, round(self.duration / self.slot_s) * self.slot_s, use)
+
+    def run(self) -> StackResult:
+        """Simulate ``duration`` seconds."""
+        drv = self._stacks()
+        return self._result(drv, self._loop(drv))

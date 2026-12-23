@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value);
 let stackReady = null, tableReady = null;
 // the RRC messages of TS 38.331 (160 KB compressed) load with the first demo that needs them
-const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers']);
+const WITH_RRC = new Set(['connect', 'sleeping', 'moving', 'streaming', 'carriers', 'two_stations', 'phones', 'follow']);
 async function loadMessages(py) {
   const file = 'propagon/stack/data/rrc_asn1.json', r = await fetch(new URL('../py/' + file, location.href));
   if (!r.ok) throw new Error('could not load the message table');
@@ -50,8 +50,8 @@ function ladder(e) {
   } else {
     // something that happens at one end: timers of the receiver and arriving packets at the far end, new packets at the near end
     const far = e.dir === 'UL' ? b : a, near = e.dir === 'UL' ? a : b;
-    const at = e.kind === 'phone' ? a : e.kind === 'packet' || /transmitter|user has data|too old/.test(e.text) ? near : far;
-    mark = e.kind === 'phone' ? `<circle cx="${at}" cy="${y}" r="4.5" fill="#0a0c0f" stroke="${e.bad ? '#eb6263' : '#d5dae1'}" stroke-width="2"/>`
+    const at = e.kind === 'phone' ? a : e.kind === 'far' ? b : e.kind === 'packet' || /transmitter|user has data|too old/.test(e.text) ? near : far;
+    mark = e.kind === 'phone' || e.kind === 'far' ? `<circle cx="${at}" cy="${y}" r="4.5" fill="#0a0c0f" stroke="${e.bad ? '#eb6263' : '#d5dae1'}" stroke-width="2"/>`
       : e.kind === 'timer' ? `<circle cx="${at}" cy="${y}" r="5" fill="#0a0c0f" stroke="#d5dae1" stroke-width="1.5"/><path d="M${at} ${y - 3}V${y}H${at + 2.5}" fill="none" stroke="#d5dae1" stroke-width="1.2"/>`
       : `<circle cx="${at}" cy="${y}" r="4.5" fill="${e.kind === 'packet' ? '#c9ced6' : '#0aac23'}"/>`;
   }
@@ -551,4 +551,137 @@ runner('es-run', async () => {
   night($('es-c1'), r);
   $('es-tab').innerHTML = '<thead><tr><th style="text-align:right;width:52px">s</th><th style="text-align:left">Order</th></tr></thead><tbody>' + (r.events.length ? r.events.map(e => `<tr><td>${e.t.toFixed(1)}</td><td style="text-align:left">${esc(e.text)}</td></tr>`).join('') : '<tr><td></td><td style="text-align:left">Nothing: no cell was quiet enough</td></tr>') + '</tbody>';
   $('es-src').textContent = `Three cells of 24 resource blocks at 3.50, 3.55 and 3.60 GHz; every call is a video of 1.5 Mbit/s with 30 pictures per second, and a picture is too late after 100 ms. Power in the relative units of TR 38.864. The xApps decide twice per second and wait for one second before a cell sleeps; in a real network it would be minutes. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- two base stations at once ----
+const span = (from, to, top, name) => ({ x: [from, to, to, from], y: [top[0], top[0], top[1], top[1]], color: '#9aa3ae', opacity: 0.22, name });
+const upright = (at, top, name, color = '#c9ced6') => ({ name, x: [at, at], y: top, dash: true, color });
+function story(id, events, time, ends, quiet = 100) {
+  // what was said, with the pauses; times in ms
+  let last = 0;
+  $(id).innerHTML = HEAD('ms', 'open a message to see its bytes and fields', ends) + events.map(e => {
+    const gap = e.t - last > quiet ? pause(`${many(e.t - last)} ms pass`) : ''; last = e.t;
+    return gap + row(e.t.toFixed(1), Object.assign({ ends: [ends[0].toLowerCase(), ends[2].toLowerCase()] }, e), false);
+  }).join('');
+}
+runner('dc-run', async () => {
+  const mode = $('dc-mode').value, r = await stackCall('two_stations', { mode, delay: num('dc-delay'), wide: num('dc-wide'), event: $('dc-event').value });
+  const speed = v => v == null ? 'n/a' : v.toFixed(1) + ' Mbit/s', items = [[speed(r.alone), 'with the wide cell alone'], [speed(r.both), 'when the small cell has joined']];
+  if (r.hand) items.push([speed(r.covered), 'while the hand is there']);
+  kpi('dc-kpi', [...items, [many(r.pause) + ' ms', 'longest pause of the download']]);
+  const top = [0, Math.max(...r.app, ...r.one, ...r.two) * 1.1], marks = [];
+  if (r.joins) marks.push(upright(r.joins, top, 'Second base station joins'));
+  if (r.leaves) marks.push(upright(r.leaves, top, 'It is released again', '#6b7480'));
+  const areas = high => r.hand ? [span(...r.hand, high, 'Hand in front of the antenna')] : [];
+  lineChart($('dc-c1'), { xLabel: 'Time (s)', yLabel: 'Speed (Mbit/s)', unit: 'Mbit/s', xRange: [0, r.seconds], yRange: top, directLabels: false, areas: areas(top),
+    series: [{ name: 'Over the wide cell', x: r.t, y: r.one, color: '#338ced' }, { name: 'Over the small cell', x: r.t, y: r.two, color: '#e76624' }, { name: 'The download', x: r.t, y: r.app, color: '#f2f4f7' }, ...marks] });
+  const low = [Math.min(...r.level.y) - 5, Math.max(...r.level.y) + 5];
+  lineChart($('dc-c2'), { xLabel: 'Time (s)', yLabel: 'Small cell, received power (dBm)', unit: 'dBm', xRange: [0, r.seconds], yRange: low, directLabels: false, areas: areas(low),
+    refs: [{ y: -108, name: 'Good enough' }], series: [{ name: 'Small cell', x: r.level.t, y: r.level.y, color: '#e76624' }] });
+  story('dc-list', r.events, 'ms', ['Phone', 'Phone', 'Network', 'Net']);
+  $('dc-src').textContent = `A cell with 30 kHz subcarriers for ${num('dc-wide')} Mbit/s and one at 28 GHz with 60 kHz that brings 26 Mbit/s at its best. The phone reports the small cell at -108 dBm or more, and the network releases it below -114 dBm. ` +
+    (r.across[0] ? `${plural(r.across[0], 'packet')} with ${many(r.across[1] / 1000)} kB crossed the link between the base stations, one way in ${num('dc-delay')} ms. ` : '') + `TCP sent ${plural(r.again, 'packet')} again. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- cars that warn each other ----
+const HEARS = [['Has the message', '#338ced'], ['Was sending itself', '#d28e05'], ['Lost among other signals', '#e76624'], ['Signal too weak', '#5b6470'], ['Not sent', '#9aa3ae']];
+let road = null, roadBefore = null;
+function highway() {
+  // the road from above, seen from the car that sends; drawn in real pixels
+  const r = road, host = $('cw-road'), m = r.shown[Math.min(num('cw-k'), r.shown.length) - 1], W = width(host), far = W < 600 ? 400 : r.half, X = v => W / 2 + v / far * (W / 2 - 14);
+  const lanes = [...new Set(r.lane)].sort((p, q) => q - p), h = 17, top = 22, Y = lanes.map((v, i) => top + i * h + (i >= lanes.length / 2 ? 10 : 0) + h / 2), bottom = Y[Y.length - 1] + h / 2, w = W < 600 ? 7 : 9;
+  let s = `<rect x="0" y="${top}" width="${W}" height="${bottom - top}" fill="#0e1216"/>`;
+  lanes.forEach((v, i) => { if (i && i !== lanes.length / 2) s += `<path d="M0 ${Y[i] - h / 2}H${W}" stroke="#2a3038" stroke-dasharray="14 12"/>`; });
+  s += `<path d="M0 ${(Y[lanes.length / 2 - 1] + Y[lanes.length / 2]) / 2}H${W}" stroke="#3a4048" stroke-width="3"/>`;
+  for (const v of W < 600 ? [-300, 300] : [-900, -600, -300, 300, 600, 900]) s += `<path d="M${X(v)} ${top}V${bottom}" stroke="#4a525c" stroke-dasharray="2 4"/><text x="${X(v)}" y="${bottom + 18}" text-anchor="middle" class="tick">${Math.abs(v)} m</text>`;
+  const count = [0, 0, 0, 0, 0];
+  m.x.forEach((x, i) => {
+    const c = m.what[i], me = i === r.who; if (!me && c < 5) count[c]++;
+    if (Math.abs(x) > far) return;
+    const y = Y[lanes.indexOf(r.lane[i])], d = r.way[i];
+    s += `<path d="M${(X(x) - d * w / 2).toFixed(1)} ${y - 4}h${d * (w - 3)}l${d * 3} 4l${-d * 3} 4h${-d * (w - 3)}z" fill="${me ? '#fff' : HEARS[c] ? HEARS[c][1] : '#9aa3ae'}"${me ? ' stroke="#fff" stroke-width="3" stroke-linejoin="round"' : ''}><title>${me ? 'The car that sends' : `${Math.round(Math.abs(x))} m away: ${HEARS[c][0].toLowerCase()}`}</title></path>`;
+  });
+  host.innerHTML = '<div class="legend"><span><i style="background:#fff;height:10px"></i>Sends</span>' + HEARS.map(([n, c], i) => count[i] ? `<span><i style="background:${c};height:10px"></i>${n}: ${count[i]}</span>` : '').join('') + '</div>' +
+    `<svg class="chart" viewBox="0 0 ${W} ${bottom + 26}" role="img" aria-label="Cars on six lanes and who of them has the message">${s}</svg>`;
+  $('cw-which').textContent = `Message ${num('cw-k')} of ${r.shown.length}, sent after ${m.t.toFixed(2)} s`;
+}
+$('cw-k').addEventListener('input', () => { if (road) highway(); });
+window.addEventListener('resize', () => { if (road) highway(); });
+runner('cw-run', async () => {
+  const pick = id => $(id).selectedOptions[0].textContent, set = [pick('cw-how'), pick('cw-size'), pick('cw-every'), pick('cw-times'), pick('cw-rx'), pick('cw-n')];
+  const r = await stackCall('highway', { choice: $('cw-how').value, size: num('cw-size'), every: num('cw-every'), repeat: num('cw-times'), receiver: $('cw-rx').value, speed: num('cw-n'), seed: num('cw-seed') });
+  kpi('cw-kpi', [[r.near.toFixed(1) + ' %', 'of the messages arrive within 300 m'], [r.reach == null ? 'over 690 m' : r.reach + ' m', 'as far as 9 of 10 arrive'], [r.busy.toFixed(0) + ' %', 'of the channel in use'],
+    [r.delay_ms.toFixed(0) + ' ms', 'typical delay'], [many(r.gap_ms) + ' ms', 'at most between two messages from a car nearby, 99 % of the time']]);
+  road = r; $('cw-k').max = r.shown.length; $('cw-k').value = 1; $('cw-pick').hidden = false;
+  highway();
+  const s = [{ name: 'This run', x: r.x, y: r.got, color: '#338ced' }];
+  if (roadBefore) { const changed = set.filter((v, i) => v !== roadBefore.set[i]).length, was = roadBefore.set.filter((v, i) => v !== set[i]); s.push({ name: 'Run before' + (changed ? ': ' + was.join(', ') : ''), x: roadBefore.x, y: roadBefore.got, color: '#9aa3ae', dash: true }); }
+  lineChart($('cw-c1'), { xLabel: 'Distance between the cars (m)', yLabel: 'Messages that arrive (%)', unit: '%', xRange: [0, 700], yRange: [0, 100], directLabels: false, series: s });
+  const most = Math.max(5, ...r.collided, ...r.weak, ...r.sending) * 1.1;
+  lineChart($('cw-c2'), { xLabel: 'Distance between the cars (m)', yLabel: 'Messages that do not arrive (%)', unit: '%', xRange: [0, 700], yRange: [0, most], directLabels: false,
+    series: [{ name: HEARS[2][0], x: r.x, y: r.collided, color: HEARS[2][1] }, { name: HEARS[1][0], x: r.x, y: r.sending, color: HEARS[1][1] }, { name: HEARS[3][0], x: r.x, y: r.weak, color: '#9aa3ae' }] });
+  roadBefore = { x: r.x, got: r.got, set };
+  $('cw-src').textContent = `The highway of TR 37.885: 2 km with three lanes in each direction whose ends are joined, ${r.cars} cars at ${num('cw-n')} km/h, 20 MHz at 5.9 GHz with 30 kHz subcarriers, 23 dBm. ${r.messages.toLocaleString('en-US')} messages count, from the time when the traffic is steady. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- from phone to phone ----
+runner('pp-run', async () => {
+  const app = $('pp-app').value, r = await stackCall('phones', { metres: num('pp-d'), app, mhz: num('pp-mhz'), wall: num('pp-wall') });
+  const items = [[r.setup_ms == null ? 'none' : r.setup_ms.toFixed(1) + ' ms', 'until they are connected'], app === 'download' ? [r.mbps.toFixed(1) + ' Mbit/s', 'speed of the download'] : [r.mos.toFixed(1), 'score of the game from 1 to 5 (ITU-T G.1072)'],
+    [r.ping_ms == null ? 'n/a' : r.ping_ms.toFixed(1) + ' ms', 'from one phone to the other and back']];
+  if (r.wall) items.push([many(r.hole_ms) + ' ms', `without an answer, for ${many(1000 * (r.wall[1] - r.wall[0]))} ms of the wall`]);
+  kpi('pp-kpi', items);
+  const areas = top => r.wall ? [span(...r.wall, top, 'Wall between the phones')] : [];
+  if (app === 'download') {
+    const top = [0, Math.max(...r.speed, 1) * 1.1];
+    $('pp-h').textContent = 'Speed of the download';
+    lineChart($('pp-c1'), { xLabel: 'Time (s)', yLabel: 'Speed (Mbit/s)', unit: 'Mbit/s', xRange: [0, r.seconds], yRange: top, directLabels: false, areas: areas(top), series: [{ name: 'Download', x: r.t, y: r.speed, color: '#338ced' }] });
+  } else {
+    const y = r.frames.ms.map(v => v == null ? NaN : v), top = [0, Math.max(20, ...y.filter(isFinite)) * 1.1];
+    $('pp-h').textContent = 'Delay of the pictures of the game';
+    lineChart($('pp-c1'), { xLabel: 'Time at which the picture is sent (s)', yLabel: 'Delay (ms)', unit: 'ms', xRange: [0, r.seconds], yRange: top, directLabels: false, areas: areas(top), series: [{ name: 'Pictures', x: r.frames.t, y, scatter: true, color: '#338ced' }] });
+  }
+  const y = r.ping.ms.map(v => v == null ? NaN : v), top = [0, Math.max(20, ...y.filter(isFinite)) * 1.1];
+  lineChart($('pp-c2'), { xLabel: 'Time at which phone A asks (s)', yLabel: 'Round trip (ms)', unit: 'ms', xRange: [0, r.seconds], yRange: top, directLabels: false, areas: areas(top), series: [{ name: 'Answers', x: r.ping.t, y, scatter: true, color: '#00a888' }] });
+  story('pp-list', r.events, 'ms', ['Phone A', 'A', 'Phone B', 'B']);
+  $('pp-src').textContent = `Two phones ${many(num('pp-d'))} m apart in the open, ${num('pp-mhz')} MHz at 5.9 GHz, 23 dBm. ` + (r.wall ? 'The wall takes 80 dB. A phone that waits for 32 answers in vain counts the connection as lost and tries again 0.3 s later. ' : '') +
+    (app === 'download' ? 'The other phone is the server of the download. ' : 'The other phone computes the game and sends 60 pictures per second with 5 Mbit/s. ') + `Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- a server that follows the phone ----
+const fsSync = () => { $('fs-mb').disabled = $('fs-how').value !== 'replace'; };
+$('fs-how').addEventListener('change', fsSync);
+fsSync();
+runner('fs-run', async () => {
+  const how = $('fs-how').value, r = await stackCall('follow', { how, between: num('fs-km'), megabytes: num('fs-mb') });
+  const items = [[r.before.toFixed(1) + ' ms', 'to the server and back, before'], [r.after.toFixed(1) + ' ms', 'at the end']];
+  if (r.used) items.push([many(1000 * (r.used - r.arrived)) + ' ms', 'from the new cell to the new server']);
+  if (how === 'replace') items.push([r.still_ms.toFixed(0) + ' ms', 'without a server']);
+  kpi('fs-kpi', [...items, [r.lost, r.lost === 1 ? 'question without an answer' : 'questions without an answer']]);
+  const y = r.ping.map(v => v == null ? NaN : v), top = [0, Math.max(...y.filter(isFinite)) * 1.1], marks = [upright(r.left, top, 'The phone changes the cell')];
+  if (r.used) marks.push(upright(r.used, top, 'The new server works', '#0aac23'));
+  lineChart($('fs-c1'), { xLabel: 'Time at which the phone asks (s)', yLabel: 'Round trip (ms)', unit: 'ms', xRange: [0.2, r.seconds], yRange: top, directLabels: false, series: [{ name: 'Answers', x: r.t, y, scatter: true, color: '#338ced' }, ...marks] });
+  const all = [...r.cells.a, ...r.cells.b], low = [Math.min(...all) - 3, Math.max(...all) + 3], from = r.cells.t.findIndex(v => v >= 0.2);
+  lineChart($('fs-c2'), { xLabel: 'Time (s)', yLabel: 'Received power (dBm)', unit: 'dBm', xRange: [0.2, r.seconds], yRange: low, directLabels: false,
+    series: [{ name: 'Cell of server A', x: r.cells.t.slice(from), y: r.cells.a.slice(from), color: '#e76624' }, { name: 'Cell of server B', x: r.cells.t.slice(from), y: r.cells.b.slice(from), color: '#00a888' }, upright(r.left, low, 'The phone changes the cell')] });
+  story('fs-list', r.events, 'ms', ['Phone', 'Phone', 'Network', 'Net']);
+  $('fs-src').textContent = `Each server is 1 ms from its cell, and ${num('fs-km')} ms from the other one. The network needs 30 ms to open the new way; 3GPP gives no value. ` + (how === 'replace' ? 'What the server knows travels with 10 Gbit/s. ' : '') +
+    `The long round trips at the start belong to a phone that has just switched on, those in the middle to the change of the cell. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
+});
+
+// ---- who computes? ----
+const WORK = [['Phone', '#338ced'], ['Way up', '#e76624'], ['Waits at the server', '#00a888'], ['Server', '#d28e05'], ['Way back', '#e24d8b']];
+const wayName = n => n === 'server' ? 'Server alone' : n === 'phone' ? 'Phone alone' : `Phone up to layer ${n}`;
+runner('nn-run', async () => {
+  const r = await stackCall('shared', { network: $('nn-net').value, up: num('nn-up'), phone: num('nn-chip'), load: num('nn-load'), transport: $('nn-way').value });
+  const best = r.rows.reduce((p, q) => q.ms < p.ms ? q : p), of = n => r.rows.find(x => x.name === n), last = r.tries[r.tries.length - 1], ms = v => v < 100 ? v.toFixed(1) + ' ms' : many(v) + ' ms';
+  kpi('nn-kpi', [[ms(best.ms), `per picture is the best: ${wayName(best.name).toLowerCase()}`], ...['server', 'phone'].filter(n => n !== best.name).map(n => [ms(of(n).ms), wayName(n).toLowerCase()]), ...(last ? [[wayName(last.name), 'is what the phone settles for']] : [])]);
+  const top = Math.max(...r.rows.map(x => x.ms)), used = WORK.filter((_, i) => r.rows.some(x => x.parts[i] / top > 0.002));
+  $('nn-c1').innerHTML = '<div class="legend">' + used.map(([n, c]) => `<span><i style="background:${c};height:10px"></i>${n}</span>`).join('') + '</div>' + r.rows.map(x => `<div class="phz wide${x === best ? ' on' : ''}"><span class="n">${wayName(x.name)}<small>${!x.kb ? 'nothing goes up' : x.share ? `${many(x.kb)} kB go up after ${x.share} % of the work` : `the picture goes up, ${many(x.kb)} kB`}</small></span>` +
+    `<span class="pb" style="width:calc((100% - var(--side))*${(x.ms / top).toFixed(4)})">` + x.parts.map((v, i) => v / top > 0.002 ? `<span style="flex:${v} 1 0;background:${WORK[i][1]}" title="${WORK[i][0]}: ${v} ms">${v / top > 0.09 ? Math.round(v) : ''}</span>` : '').join('') + `</span><span class="v">${ms(x.ms)}</span></div>`).join('');
+  // equal choices in a row share a line
+  const runs = []; r.tries.forEach((x, i) => { const p = runs[runs.length - 1]; if (p && p.name === x.name) { p.to = i + 1; p.ms.push(x.ms); } else runs.push({ name: x.name, from: i + 1, to: i + 1, ms: [x.ms] }); });
+  $('nn-tab').innerHTML = '<thead><tr><th style="text-align:left">Picture</th><th style="text-align:left">Way</th><th>Mean time</th></tr></thead><tbody>' + runs.map(p => `<tr><td style="text-align:left;white-space:nowrap">${p.from}${p.to > p.from ? ' to ' + p.to : ''}</td><td style="text-align:left">${wayName(p.name)}</td><td>${ms(p.ms.reduce((a, b) => a + b, 0) / p.ms.length)}</td></tr>`).join('') + '</tbody>';
+  $('nn-src').textContent = `${$('nn-net').value} needs ${r.work} billion multiplications with additions per picture. The bytes that go up after each layer are those of 3GPP TR 22.874. The server next to the cell does 1,000 billion per second and the phone ${num('nn-chip')} billion. ` +
+    `A new picture comes as soon as the last one is done. Propagon ${r.version}, ${(r.ms / 1000).toFixed(1)} s of computing.`;
 });

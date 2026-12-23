@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v4.5 · Two base stations, direct links and edge servers · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v4.5: two base stations, direct links and edge servers. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v4.5 · Two base stations, direct links and edge servers</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>59</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+<a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
+<a href="../../tutorials/v4-5/" aria-current="page">v4.5 · Two base stations, direct links and edge servers</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v4.5 · Two base stations, direct links and edge servers</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-5.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">The network stack, two base stations at once: a phone that keeps a connection to a large cell and uses a second base station next to it.</p>
+<p>Adds up the speeds of both, sends important packets twice, looks at what the two base stations tell each other and at the messages with which a second one joins, drives past two millimetre-wave cells, and holds a hand in front of the antenna. Runs in about 90 seconds; pass a file name to save the results as JSON.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 4 min on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v4.5 added</h2>
+<p>Two base stations at once.</p>
+<ul><li><code>DualConnectivity(master, secondary)</code>: a phone with two radios, any two of <code>ProtocolBench</code> and <code>DriveTest</code>, also at different frequencies and numerologies. <code>BearerPath</code> sends each packet over the faster way (<code>"split"</code>), over both (<code>"duplicate"</code>) or over one of them, in both directions (TS 38.323).</li><li><code>XnLink</code>: the link between the base stations, with delay, rate, jitter and loss. What crosses it are GTP-U packets with the frames of TS 38.425: flow control, reports of lost packets, and of a radio link that has failed.</li><li>With <code>ControlConfig</code> the network adds, changes and releases the second base station with the messages of TS 38.331. When the second link breaks, or lets hardly anything through, the first one carries on.</li><li>Checks: Wireshark reads 75,329 values of the link and 828 of the messages without a difference (<code>tools/check_xn_wireshark.py</code>). A simulation of TR 36.842 (Figure 8.1.1.11-3), repeated: large files get 13.3 Mbit/s over two links with 10 Mbit/s each, 13.2 there (<code>tools/check_dual_connectivity.py</code>).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="s1-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import math
+import sys
+
+import numpy as np
+
+from propagon.stack import (BearerPath, ControlConfig, Download, DriveTest, DualConnectivity, Internet, NrCell, Ping,
+                            ProtocolBench, RadioTrace, Upload, XnLink, rrc_decode, write_rrc_pcap, write_xn_pcap)
+from propagon.system import PeriodicTraffic
+
+OUT = {}
+NEAR = Internet(100)                                                  # servers 100 km away
+
+
+def station(down, up, seconds, **kw):
+    """A cell in TDD that carries ``down`` and ``up`` Mbit/s."""
+    group = 0.5e-3 * 1e6 / 17 * 1.11                                  # 17 groups per 0.5 ms, 1.11 transmissions a block
+    return ProtocolBench(duration=seconds, dl_bits=down * group / (53 / 70), ul_bits=up * group / (1 / 5), **kw)</code></pre>
+<h2 id="s1-2">2. The speeds add up, also when the two base stations are far apart</h2>
+<pre><code class="language-python">def speed(app, path=None, xn=0.005, seconds=2.5):
+    first = station(35, 5, seconds, apps=[app(), Ping(interval=0.05, qos=5)], internet=NEAR, seed=1)
+    if path is None:
+        r = first.run()
+    else:
+        r = DualConnectivity(first, station(70, 5, seconds, seed=2), path=path, xn=XnLink(xn)).run()
+    a = r.apps[app.kind]
+    return round(a.goodput(0.5, seconds) / 1e6, 1)
+
+
+OUT["speed"] = [dict(case=case, link_ms=1e3 * xn, down=speed(Download, path, xn), up=speed(Upload, path, xn))
+                for case, path, xn in (
+                    ("first base station alone", None, 0.005), ("second one alone", BearerPath("secondary"), 0.005),
+                    ("both", BearerPath(), 0.0), ("both", BearerPath(), 0.005), ("both", BearerPath(), 0.02),
+                    ("both", BearerPath(), 0.06), ("every packet twice", BearerPath("duplicate"), 0.005))]
+for row in OUT["speed"]:
+    print(row)</code></pre>
+<pre class="out">{'case': 'first base station alone', 'link_ms': 5.0, 'down': 33.3, 'up': 4.8}
+{'case': 'second one alone', 'link_ms': 5.0, 'down': 67.2, 'up': 4.8}
+{'case': 'both', 'link_ms': 0.0, 'down': 99.5, 'up': 9.7}
+{'case': 'both', 'link_ms': 5.0, 'down': 100.2, 'up': 9.8}
+{'case': 'both', 'link_ms': 20.0, 'down': 91.0, 'up': 9.8}
+{'case': 'both', 'link_ms': 60.0, 'down': 45.9, 'up': 8.9}
+{'case': 'every packet twice', 'link_ms': 5.0, 'down': 67.1, 'up': 4.9}</pre>
+<h2 id="s1-3">3. Every packet twice</h2>
+<p>A message of 100 bytes per millisecond, without time for a repetition.</p>
+<pre><code class="language-python">OUT["twice"] = []
+news = PeriodicTraffic(period_ms=1.0, size_bytes=100, direction="DL").arrivals(1, 20.0, seed=1).named("news")
+for errors in (0.1, 0.01):
+    kw = dict(bler=errors, harq_max_tx=1, scheduler="pf")
+    one = station(35, 5, 20.0, traffic=news, flows=dict(news=82), seed=1, **kw)
+    two = DualConnectivity(station(35, 5, 20.0, traffic=news, flows=dict(news=82), seed=1, **kw),
+                           station(70, 5, 20.0, seed=2, **kw), path=BearerPath("duplicate"), xn=XnLink(0.0005)).run()
+    lost = [float(np.mean(~np.isfinite(r.packets("DL")["done"][:-100]))) for r in (one.run(), two)]
+    OUT["twice"].append(dict(errors=errors, lost_one=round(lost[0], 5), lost_two=round(lost[1], 5)))
+    print(OUT["twice"][-1])</code></pre>
+<pre class="out">{'errors': 0.1, 'lost_one': 0.10196, 'lost_two': 0.01005}
+{'errors': 0.01, 'lost_one': 0.0093, 'lost_two': 0.0}</pre>
+<h2 id="s1-4">4. What the two base stations tell each other</h2>
+<p>Packets for the phone one way, reports of its state the other way.</p>
+<pre><code class="language-python">pair = DualConnectivity(station(35, 5, 1.5, apps=[Download(size=8e6)], internet=NEAR, seed=1),
+                        station(70, 5, 1.5, seed=2), xn=XnLink(0.005, capture=True))
+r = pair.run()
+OUT["between"] = dict(ways=r.ways(), link=r.xn(), packets=write_xn_pcap("xn.pcap", r))
+print(OUT["between"])</code></pre>
+<pre class="out">{'ways': {'DL': {'master': 3133582, 'secondary': 5209650}, 'UL': {'master': 172308, 'secondary': 0}}, 'link': {'to secondary': {'packets': 3825, 'bytes': 5393250, 'lost': 0, 'dropped': 0, 'marked': 0}, 'to master': {'packets': 146, 'bytes': 8708, 'lost': 0, 'dropped': 0, 'marked': 0}, 'tunnels': {'packets': 3825, 'reports': 146, 'lost': 0, 'discarded': 0}}, 'packets': 3971}</pre>
+<h2 id="s1-5">5. A second base station joins</h2>
+<p>A car comes into a 28 GHz cell and leaves it for the next one.</p>
+<pre><code class="language-python">def drive(points, seconds, app, second=True, seed=1, **control):
+    """``points``: for every cell the (time, level in dBm) pairs along the way."""
+    t = np.arange(round(100 * seconds)) / 100
+    levels = RadioTrace(np.stack([np.interp(t, *zip(*p)) for p in points], 1))
+    cells = [NrCell(pci=11 * (i + 1), identity=0x110 * (i + 1), fc=28e9, scs_khz=120, prbs=32)
+             for i in range(len(points))]                             # 50 MHz each
+    first = station(35, 5, seconds, apps=[app], internet=NEAR, seed=seed)
+    if not second:
+        return first.run()
+    return DualConnectivity(first, DriveTest(cells, duration=seconds, traces=[levels], load=0.0, seed=seed + 1,
+                                             control=ControlConfig(**control))).run()
+
+
+ROAD = [[(0, -125), (1.5, -85), (3, -85), (4.5, -125)], [(2.5, -125), (4, -85), (5.5, -85), (7, -125)]]
+r = drive(ROAD, 8.0, Download())
+OUT["messages"] = [dict(ms=round(1e3 * m.sent), to="phone" if m.direction == "DL" else "network", name=m.name,
+                        bytes=len(m.data)) for m in r.messages()]
+OUT["moves"] = [dict(kind=m.kind, source=m.source, target=m.target, left=round(m.left, 3),
+                     arrived=None if m.arrived is None else round(m.arrived, 3)) for m in r.moves()]
+for row in OUT["messages"] + OUT["moves"]:
+    print(row)
+print(write_rrc_pcap("second.pcap", r.second.driver), "messages in second.pcap. The one that adds the first cell says:")
+print(str(rrc_decode("DL-DCCH-Message", next(m for m in r.messages() if len(m.data) &gt; 100).data))[:700])</code></pre>
+<pre class="out">{'ms': 0, 'to': 'phone', 'name': 'rrcReconfiguration', 'bytes': 25}
+{'ms': 11, 'to': 'network', 'name': 'rrcReconfigurationComplete', 'bytes': 2}
+{'ms': 1160, 'to': 'network', 'name': 'measurementReport', 'bytes': 8}
+{'ms': 1215, 'to': 'phone', 'name': 'rrcReconfiguration', 'bytes': 136}
+{'ms': 1233, 'to': 'network', 'name': 'rrcReconfigurationComplete', 'bytes': 4}
+{'ms': 4080, 'to': 'network', 'name': 'ulInformationTransferMRDC', 'bytes': 14}
+{'ms': 4133, 'to': 'phone', 'name': 'rrcReconfiguration', 'bytes': 107}
+{'ms': 4150, 'to': 'network', 'name': 'rrcReconfigurationComplete', 'bytes': 4}
+{'ms': 7160, 'to': 'network', 'name': 'ulInformationTransferMRDC', 'bytes': 10}
+{'ms': 7168, 'to': 'phone', 'name': 'rrcReconfiguration', 'bytes': 16}
+{'ms': 7185, 'to': 'network', 'name': 'rrcReconfigurationComplete', 'bytes': 2}
+{'kind': 'addition', 'source': None, 'target': 11, 'left': 1.233, 'arrived': 1.295}
+{'kind': 'change', 'source': 11, 'target': 22, 'left': 4.15, 'arrived': 4.195}
+15 messages in second.pcap. The one that adds the first cell says:
+{'message': {'c1': {'rrcReconfiguration': {'rrc-TransactionIdentifier': 2, 'criticalExtensions': {'rrcReconfiguration': {'radioBearerConfig': {'drb-ToAddModList': [{'drb-Identity': 1, 'pdcp-Config': {'moreThanOneRLC': {'primaryPath': {'cellGroup': 0}, 'ul-DataSplitThreshold': 'b25600', 'pdcp-Duplication': False}, 't-Reordering': 'ms500', 'cipheringDisabled': 'true'}}]}, 'measConfig': {'measIdToRemoveList': [1]}, 'nonCriticalExtension': {'nonCriticalExtension': {'nonCriticalExtension': {'mrdc-SecondaryCellGroupConfig': {'setup': {'mrdc-SecondaryCellGroup': {'nr-SCG': {'rrc-TransactionIdentifier': 2, 'criticalExtensions': {'rrcReconfiguration': {'secondaryCellGroup': {'cellGroupId': 1, 'rlc-Be</pre>
+<h2 id="s1-6">6. The same drive in numbers</h2>
+<p>A download with and without the second base station.</p>
+<pre><code class="language-python">OUT["road"] = dict(time=np.arange(0.1, 8.0, 0.2).round(1).tolist())
+for name, second in (("one", False), ("two", True)):
+    a = (r if second else drive(ROAD, 8.0, Download(), second=False)).apps["download"]
+    OUT["road"][name] = [round(a.goodput(x - 0.1, x + 0.1) / 1e6, 1) for x in OUT["road"]["time"]]
+    print(name, "base station(s):", *OUT["road"][name], "Mbit/s")</code></pre>
+<pre class="out">one base station(s): 20.9 33.8 33.9 33.0 33.3 33.1 32.5 33.5 33.2 33.9 32.8 34.1 32.9 33.4 33.2 34.0 34.2 33.4 32.9 33.0 34.0 33.5 34.3 33.0 32.7 33.0 34.2 33.4 33.2 33.8 32.4 33.5 32.4 34.1 33.0 33.2 33.7 33.8 32.2 34.1 Mbit/s
+two base station(s): 19.9 33.5 34.2 33.1 34.0 33.0 85.3 165.0 166.9 166.9 166.4 166.3 167.6 166.7 166.8 167.2 162.5 129.1 96.6 68.0 53.3 160.4 167.5 166.3 166.3 166.2 168.0 166.5 166.9 146.7 113.1 81.1 56.7 41.7 26.6 34.4 45.1 33.4 33.1 33.0 Mbit/s</pre>
+<h2 id="s1-7">7. A hand in front of the antenna</h2>
+<p>How long should the phone wait before it gives the second way up?</p>
+<pre><code class="language-python">OUT["hand"] = []
+for gone in (0.1, 0.3, 1.0):
+    points = [[(0, -80), (1.0, -80), (1.02, -140), (1.0 + gone, -140), (1.02 + gone, -80), (9, -80)]]
+    row = dict(seconds=gone)
+    for name, patience in (("at once", 0.0), ("0.1 s", 0.1), ("never", math.inf)):
+        a = drive(points, 2.6, Upload(), patience=patience).apps["upload"]
+        row[name] = round(a.goodput(0.9, 2.4) / 1e6, 1)
+    OUT["hand"].append(row)
+    print(row)
+
+if len(sys.argv) &gt; 1:
+    with open(sys.argv[1], "w", encoding="utf-8") as f:
+        json.dump(OUT, f, indent=1)
+        f.write("\n")</code></pre>
+<pre class="out">{'seconds': 0.1, 'at once': 21.4, '0.1 s': 26.0, 'never': 26.0}
+{'seconds': 0.3, 'at once': 21.4, '0.1 s': 20.3, 'never': 22.5}
+{'seconds': 1.0, 'at once': 6.7, '0.1 s': 6.7, 'never': 5.6}</pre>
+<h2 id="part-2">Part 2: The network stack, direct links (v4</h2>
+<p>The network stack, direct links (v4.5): devices that talk to each other without a base station.</p>
+<h2 id="s2-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import sys
+
+import numpy as np
+
+from propagon.stack import (Call, DeviceChannel, Download, Game, HighwayChannel, Internet, Messages, Ping, QueueConfig,
+                            ResourcePool, Sidelink, SidelinkRadio, Upload, Video, WebPage, bearer_for, write_ip_pcap,
+                            write_rrc_pcap)
+
+OUT = {}</code></pre>
+<h2 id="s2-2">2. 150 cars on a highway, each with a message of 300 bytes for everybody, 20 times per second</h2>
+<pre><code class="language-python">OUT["cars"] = []
+for mode in ("sensing", "random"):
+    for receiver in ("irc", "mrc"):
+        r = Sidelink(HighwayChannel(seed=1), Messages(size=300, period=0.05), ResourcePool(periods_ms=(0, 50)),
+                     radio=SidelinkRadio(receiver=receiver), mode=mode, seed=1).run(3.0)
+        edges, ratio, _ = r.reception()
+        OUT["cars"].append(dict(choice=mode, receiver=receiver, distance=edges[1:].astype(int).tolist(),
+                                reception=ratio.round(4).tolist(), busy=round(float(r.busy.mean()), 3),
+                                losses={k: round(v, 4) for k, v in r.losses(320).items()},
+                                delay_ms=round(1e3 * float(np.median(r.delays(320))), 1)))
+        print(OUT["cars"][-1])</code></pre>
+<pre class="out">{'choice': 'sensing', 'receiver': 'irc', 'distance': [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520], 'reception': [0.9922, 0.9893, 0.9891, 0.9907, 0.9916, 0.9878, 0.9911, 0.9883, 0.9851, 0.9894, 0.9942, 0.9931, 0.9917, 0.9934, 0.9951, 0.9884, 0.9947, 0.9935, 0.9899, 0.992, 0.9893, 0.9852, 0.9842, 0.9828, 0.9753, 0.9841], 'busy': 0.481, 'losses': {'received': 0.9906, 'own transmission': 0.0089, 'interference': 0.0004, 'weak signal': 0.0001, 'not sent': 0.0}, 'delay_ms': 25.2}
+{'choice': 'sensing', 'receiver': 'mrc', 'distance': [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520], 'reception': [0.9854, 0.9905, 0.9944, 0.9904, 0.9869, 0.9923, 0.98, 0.9632, 0.9541, 0.9616, 0.9676, 0.9552, 0.9416, 0.9348, 0.9104, 0.9287, 0.8935, 0.8955, 0.8823, 0.8849, 0.8933, 0.8848, 0.9033, 0.8878, 0.8748, 0.8802], 'busy': 0.48, 'losses': {'received': 0.965, 'own transmission': 0.0073, 'interference': 0.0276, 'weak signal': 0.0, 'not sent': 0.0}, 'delay_ms': 26.9}
+{'choice': 'random', 'receiver': 'irc', 'distance': [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520], 'reception': [0.9922, 0.9901, 0.9889, 0.9864, 0.9921, 0.9926, 0.9958, 0.9918, 0.9934, 0.9851, 0.9881, 0.9842, 0.9901, 0.9884, 0.9879, 0.9884, 0.9869, 0.9817, 0.9843, 0.9839, 0.9778, 0.9768, 0.9766, 0.9747, 0.9657, 0.9669], 'busy': 0.449, 'losses': {'received': 0.9897, 'own transmission': 0.0092, 'interference': 0.0011, 'weak signal': 0.0, 'not sent': 0.0}, 'delay_ms': 25.4}
+{'choice': 'random', 'receiver': 'mrc', 'distance': [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520], 'reception': [0.9878, 0.9669, 0.9391, 0.9205, 0.9044, 0.9, 0.8727, 0.8527, 0.8448, 0.8149, 0.806, 0.79, 0.7718, 0.7897, 0.7653, 0.7708, 0.768, 0.7389, 0.7379, 0.7392, 0.7361, 0.7325, 0.7241, 0.7113, 0.7039, 0.6952], 'busy': 0.449, 'losses': {'received': 0.8562, 'own transmission': 0.0092, 'interference': 0.1346, 'weak signal': 0.0, 'not sent': 0.0}, 'delay_ms': 25.5}</pre>
+<h2 id="s2-3">3. Groups of five cars</h2>
+<p>Say everything several times, or answer and repeat only what is missing.</p>
+<pre><code class="language-python">OUT["groups"] = []
+for name, how in (("sent once", dict(attempts=1)), ("sent twice", dict(attempts=2)), ("sent 4 times", dict(attempts=4)),
+                  ("everybody confirms", dict(feedback="ack", attempts=4)),
+                  ("who misses it complains", dict(feedback="nack", attempts=4))):
+    cars = HighwayChannel(seed=1)
+    order = np.argsort(cars.x)[:cars.n // 5 * 5]                      # five neighbours each
+    r = Sidelink(cars, Messages(size=400, period=0.1, cast="groupcast", groups=order.reshape(-1, 5).tolist(), **how),
+                 ResourcePool(psfch_period=1), seed=1).run(2.5)
+    OUT["groups"].append(dict(how=name, reception=round(r.ratio(), 5), busy=round(float(r.busy.mean()), 3)))
+    print(OUT["groups"][-1])</code></pre>
+<pre class="out">{'how': 'sent once', 'reception': 0.99797, 'busy': 0.385}
+{'how': 'sent twice', 'reception': 1.0, 'busy': 0.697}
+{'how': 'sent 4 times', 'reception': 1.0, 'busy': 0.915}
+{'how': 'everybody confirms', 'reception': 1.0, 'busy': 0.518}
+{'how': 'who misses it complains', 'reception': 0.99826, 'busy': 0.36}</pre>
+<h2 id="s2-4">4. From phone to phone</h2>
+<p>How fast is a download, and how far does it reach?</p>
+<pre><code class="language-python">def phones(apps, metres=40.0, seconds=2.0, walls=(), **kw):
+    channel = DeviceChannel([0, metres], k_db=10.0)
+    for start, stop in walls:
+        channel.block(0, 1, start, stop, 80.0)
+    return Sidelink(channel, apps=apps, seed=1, **kw).run(seconds)
+
+
+OUT["distance"] = []
+for metres in (40, 500, 1000, 1500, 2000, 3000, 4500, 6000):
+    r = phones([Download(user=0, peer=1), Ping(user=0, peer=1, interval=0.05, qos=1)], metres)
+    OUT["distance"].append(dict(metres=metres, mbps=round(r.apps["download"].goodput(0.5, 2.0) / 1e6, 1),
+                                ping_ms=round(r.apps["ping"].summary()["median_ms"], 1)))
+    print(OUT["distance"][-1])
+short = bearer_for(9, queue=QueueConfig(aqm="codel"))                 # confirmations do not wait behind the other file
+r = phones([Download(user=0, peer=1, qos=short), Upload(user=0, peer=1, qos=short)])
+OUT["both_ways"] = {k: round(a.goodput(0.5, 2.0) / 1e6, 1) for k, a in r.apps.items()}
+OUT["setup_ms"] = round(1e3 * r.links[0].setup, 1)
+print(OUT["both_ways"], "connected after", OUT["setup_ms"], "ms")
+print([(round(1e3 * t, 1), "phone" if who == 0 else "peer", name, f"{len(message)} bytes")
+       for t, who, name, message in r.links[0].signals])</code></pre>
+<pre class="out">{'metres': 40, 'mbps': 30.9, 'ping_ms': 8.4}
+{'metres': 500, 'mbps': 30.9, 'ping_ms': 8.4}
+{'metres': 1000, 'mbps': 24.7, 'ping_ms': 7.4}
+{'metres': 1500, 'mbps': 19.8, 'ping_ms': 9.2}
+{'metres': 2000, 'mbps': 16.7, 'ping_ms': 9.7}
+{'metres': 3000, 'mbps': 11.9, 'ping_ms': 6.7}
+{'metres': 4500, 'mbps': 7.4, 'ping_ms': 7.4}
+{'metres': 6000, 'mbps': 5.1, 'ping_ms': 10.2}
+{'download': 19.4, 'upload': 18.5} connected after 16.5 ms
+[(0.2, 'phone', 'rrcReconfigurationSidelink', '11 bytes'), (14.2, 'peer', 'rrcReconfigurationCompleteSidelink', '2 bytes')]</pre>
+<h2 id="s2-5">5. A wall between the phones for a second</h2>
+<pre><code class="language-python">r = phones([Download(user=0, peer=1), Ping(user=0, peer=1, interval=0.05)], seconds=4.0, walls=[(1.0, 2.0)],
+           capture=True)
+x = np.arange(0.05, 4.0, 0.1)
+OUT["wall"] = dict(events=[(round(t, 3), who, what) for t, who, what in r.links[0].log], time=x.round(2).tolist(),
+                   mbps=[round(r.apps["download"].goodput(a - 0.05, a + 0.05) / 1e6, 1) for a in x])
+print(*OUT["wall"]["events"], sep="\n")
+print(*OUT["wall"]["mbps"])
+print(write_rrc_pcap("pc5.pcap", r), "RRC messages in pc5.pcap,", write_ip_pcap("peer.pcap", r),
+      "IP packets in peer.pcap")</code></pre>
+<pre class="out">(0.0, 0, 'opens')
+(0.014, 1, 'connected')
+(0.017, 0, 'connected')
+(1.024, 1, 'lost: no answers')
+(1.081, 0, 'lost: no answers')
+(2.024, 1, 'opens')
+(2.037, 0, 'connected')
+(2.042, 1, 'connected')
+20.4 31.4 31.7 31.2 32.1 31.2 30.7 31.2 30.6 31.2 0.2 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.6 28.6 31.2 25.5 31.3 27.8 31.2 30.6 30.8 29.9
+4 RRC messages in pc5.pcap, 8332 IP packets in peer.pcap</pre>
+<h2 id="s2-6">6. Apps</h2>
+<p>With the other phone itself, and with the internet that it shares (servers 500 km away)</p>
+<pre><code class="language-python">OUT["apps"] = {}
+for name, internet in (("between the phones", None), ("shared internet", Internet(500))):
+    r = phones([WebPage(user=0, peer=1), Ping(user=0, peer=1)], seconds=2.0, internet=internet)
+    call = phones([Call(user=0, peer=1)], seconds=8.0, internet=internet).apps["call"].quality()
+    game = phones([Game(user=0, peer=1)], seconds=2.5, internet=internet).apps["game"].quality()
+    video = phones([Video(user=0, peer=1)], seconds=6.0, internet=internet).apps["video"].summary()
+    OUT["apps"][name] = dict(page_ms=round(1e3 * r.apps["web"].load_time),
+                             ping_ms=round(r.apps["ping"].summary()["median_ms"], 1),
+                             call_mos=round(call["mos"], 2), call_ms=round(1e3 * call["delay"]),
+                             game_mos=round(game["mos"], 2), game_ms=round(1e3 * (game["up"] + game["down"]), 1),
+                             video_start_s=round(video["startup"], 2), video_mbps=round(video["average_mbps"], 1))
+    print(name, OUT["apps"][name])</code></pre>
+<pre class="out">between the phones {'page_ms': 190, 'ping_ms': 7.4, 'call_mos': 4.3, 'call_ms': 79, 'game_mos': 4.13, 'game_ms': 19.1, 'video_start_s': 0.33, 'video_mbps': 10.5}
+shared internet {'page_ms': 263, 'ping_ms': 24.9, 'call_mos': 4.3, 'call_ms': 79, 'game_mos': 3.88, 'game_ms': 38.2, 'video_start_s': 0.56, 'video_mbps': 9.2}</pre>
+<h2 id="s2-7">7. A video from car to car, in the middle of everybody's messages</h2>
+<pre><code class="language-python">OUT["video"] = []
+for link in (False, True):
+    cars = HighwayChannel(seed=1)
+    d = np.where(np.eye(cars.n, dtype=bool), np.inf, cars.distance)
+    pool = ResourcePool(psfch_period=1, periods_ms=(0, 2, 5, 10, 20, 50, 100))
+    r = Sidelink(cars, Messages(size=300, period=0.1), pool, seed=1,
+                 apps=[Video(user=20, peer=int(np.argmin(d[20])))] if link else ()).run(4.0)
+    OUT["video"].append(dict(link=link, reception=round(r.prr_at(310), 4), busy=round(float(r.busy.mean()), 3),
+                             **({"mbps": round(r.apps["video"].average_rate / 1e6, 1)} if link else {})))
+    print(OUT["video"][-1])
+
+if len(sys.argv) &gt; 1:
+    with open(sys.argv[1], "w", encoding="utf-8") as f:
+        json.dump(OUT, f, indent=1)
+        f.write("\n")</code></pre>
+<pre class="out">{'link': False, 'reception': 0.9896, 'busy': 0.263}
+{'link': True, 'reception': 0.9595, 'busy': 0.815, 'mbps': 8.7}</pre>
+<h2 id="part-3">Part 3: The network stack, servers at the edge (v4</h2>
+<p>The network stack, servers at the edge (v4.5): computers next to the cells that work for the phones.</p>
+<h2 id="s3-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import json
+import sys
+
+import numpy as np
+
+from propagon.stack import (Download, DriveTest, EdgeNetwork, EdgeSite, NrCell, Offload, Ping, Processor, ProtocolBench,
+                            RadioTrace, WebPage, ip_text, network_splits, read_message, read_session_message,
+                            write_ip_pcap)
+
+OUT = {}</code></pre>
+<h2 id="s3-2">2. From the cell of one server to the cell of another, 10 ms away. What happens to the apps?</h2>
+<pre><code class="language-python">def drive(apps, seconds=4.6, **network):
+    t = np.arange(round(100 * seconds)) / 100
+    f = np.clip((t - 0.8) / 2.0, 0, 1)                                # on the way between 0.8 and 2.8 s
+    levels = RadioTrace(np.stack([-80 - 25 * f, -105 + 25 * f], 1))
+    cells = [NrCell(pci=11 * (i + 1), identity=0x110 * (i + 1), fc=3.5e9, scs_khz=30, prbs=106) for i in range(2)]
+    sites = [EdgeSite("west", cells=(0,)), EdgeSite("east", cells=(1,))]
+    return DriveTest(cells, duration=seconds, traces=[levels], load=0.0, seed=1, apps=apps, p0_dbm=-90.0,
+                     internet=EdgeNetwork(sites, between=0.010, **network), stack=dict(capture=True)).run()
+
+
+time = np.arange(0.55, 4.6, 0.1)
+OUT["drive"] = dict(time=time.round(2).tolist())
+for follow in ("stay", "rediscover", "replace"):
+    r = drive([Ping(interval=0.02, start=0.5), Offload(size=8000, work=5e9, period=0.05, start=0.5),
+               WebPage(start=0.5, pages=40, reading=0.05, main=50e3, objects=[20e3] * 4, parsing=0.02)], follow=follow)
+    ping, tasks, web = (r.apps[k] for k in ("ping", "offload", "web"))
+    sent, rtt = np.array(ping.sent), 1e3 * np.array(ping.rtt)
+    row = dict(ping_ms=[round(float(np.nanmedian(rtt[abs(sent - x) &lt; 0.05])), 1) for x in time],
+               before={k: round(1e3 * v, 1) for k, v in tasks.parts(0.7, 1.7).items()},
+               after={k: round(1e3 * v, 1) for k, v in tasks.parts(3.0, 4.5).items()},
+               page_ms=[round(1e3 * x) for x in web.loads if x == x],
+               changes=[dict(source=c.source, target=c.target,
+                             **{k: getattr(c, k) and round(getattr(c, k), 4)
+                                for k in ("asked", "opened", "stopped", "ready", "used")}) for c in ping.changes])
+    OUT["drive"][follow] = row
+    print(follow, row)
+    if follow == "rediscover":
+        news = [m for m in r.messages() if m.name.endswith("InformationTransfer")]
+        for m in news:                                                # from the core network to the phone, and back
+            say = read_session_message(read_message(f"{m.direction}-DCCH", m.data)[1]["dedicatedNAS-Message"])
+            print(round(m.sent, 4), say["name"], [tuple(map(ip_text, x)) for x in say.get("servers", ())])
+        print("the server is now", ip_text(ping.server.address), "-", write_ip_pcap("edge.pcap", r.driver),
+              "packets in edge.pcap")</code></pre>
+<pre class="out">stay {'ping_ms': [18.2, 10.7, 8.2, 8.2, 13.2, 8.2, 8.7, 13.2, 8.2, 13.2, 11.2, 13.2, 8.2, 8.2, 8.2, 13.7, 15.7, 28.2, 53.2, 108.7, 35.7, 30.7, 31.2, 28.2, 28.2, 28.2, 28.2, 28.2, 28.2, 28.2, 28.2, 28.2, 28.7, 28.2, 28.2, 28.2, 31.9, 28.2, 33.2, 30.7, 28.2], 'before': {'phone': 0.0, 'up': 20.9, 'queue': 0.0, 'server': 5.0, 'down': 2.6}, 'after': {'phone': 0.0, 'up': 29.0, 'queue': 0.0, 'server': 5.0, 'down': 12.1}, 'page_ms': [181, 40, 46, 55, 53, 53, 46, 51, 46, 47, 50, 60, 46, 43, 53, 53, 69, 111, 201, 87, 87, 99, 95, 88, 88, 98, 88, 85, 97, 95, 91, 94], 'changes': []}
+rediscover {'ping_ms': [18.2, 10.7, 8.2, 8.2, 13.2, 8.2, 8.7, 13.2, 8.2, 13.2, 11.2, 13.2, 8.2, 8.2, 8.2, 13.7, 15.7, 28.2, 53.2, 108.7, 35.7, 8.2, 11.2, 13.2, 8.7, 8.2, 10.7, 9.6, 10.7, 8.2, 8.2, 10.7, 8.2, 8.7, 8.2, 8.2, 13.4, 13.2, 8.2, 8.2, 11.9], 'before': {'phone': 0.0, 'up': 20.9, 'queue': 0.0, 'server': 5.0, 'down': 2.6}, 'after': {'phone': 0.0, 'up': 18.8, 'queue': 0.0, 'server': 5.0, 'down': 2.0}, 'page_ms': [181, 40, 46, 55, 53, 53, 46, 51, 46, 47, 50, 60, 46, 43, 53, 53, 69, 111, 203, 136, 66, 51, 59, 53, 58, 52, 63, 58, 53, 76, 60, 56, 56, 52, 45, 51, 53], 'changes': [{'source': 'west', 'target': 'east', 'asked': 2.5252, 'opened': 2.5552, 'stopped': None, 'ready': 2.566, 'used': 2.6212}]}
+2.5602 PDU session modification command [('198.19.0.0', '198.19.0.0'), ('198.19.0.1', '198.19.0.1'), ('198.19.0.2', '198.19.0.2')]
+2.5612 PDU session modification complete []
+the server is now 198.19.4.0 - 7348 packets in edge.pcap
+replace {'ping_ms': [18.2, 10.7, 8.2, 8.2, 13.2, 8.2, 8.7, 13.2, 8.2, 13.2, 11.2, 13.2, 8.2, 8.2, 8.2, 13.7, 15.7, 28.2, 53.2, 108.7, 28.2, 10.7, 10.7, 13.7, 10.7, 8.2, 11.2, 8.2, 8.2, 11.2, 8.2, 10.7, 8.2, 8.2, 11.2, 11.2, 12.2, 13.7, 15.7, 8.2, 8.2], 'before': {'phone': 0.0, 'up': 20.9, 'queue': 0.0, 'server': 5.0, 'down': 2.6}, 'after': {'phone': 0.0, 'up': 18.4, 'queue': 0.0, 'server': 5.0, 'down': 2.1}, 'page_ms': [181, 40, 46, 55, 53, 53, 46, 51, 46, 47, 50, 60, 46, 43, 53, 53, 69, 111, 181, 47, 60, 58, 49, 56, 43, 52, 48, 50, 49, 46, 53, 51, 51, 49, 55, 51, 53, 50], 'changes': [{'source': 'west', 'target': 'east', 'asked': 2.5252, 'opened': 2.5552, 'stopped': 2.5562, 'ready': 2.567, 'used': 2.5737}]}</pre>
+<h2 id="s3-3">3. A server moves along with what it knows about the phone</h2>
+<p>How long does it stand still, and who notices?</p>
+<pre><code class="language-python">OUT["context"] = []
+for megabytes in (1, 10, 50):
+    r = drive([Download(start=0.5, size=float("inf")), Ping(start=0.5, interval=0.005, qos=1)], follow="replace",
+              context=1e6 * megabytes)
+    a, ping = r.apps["download"], r.apps["ping"]
+    change = ping.changes[0]
+    arrived, sent, rtt = np.array([x[0] for x in a.arrivals]), np.array(ping.sent), np.array(ping.rtt)
+    there = (sent &gt; change.stopped - 0.012) &amp; (sent &lt; change.ready)   # pings that find nobody
+    gaps = np.diff(arrived[abs(arrived - change.stopped) &lt; 0.1])
+    OUT["context"].append(dict(megabytes=megabytes, still_ms=round(1e3 * change.interruption, 1),
+                               longest_ping_ms=round(1e3 * float(rtt[there].max()), 1),
+                               lost_pings=int(np.isnan(rtt[there]).sum()),
+                               download_gap_ms=round(1e3 * float(gaps.max()), 1),
+                               repeated=a.summary()["retransmissions"]))
+    print(OUT["context"][-1])</code></pre>
+<pre class="out">{'megabytes': 1, 'still_ms': 10.8, 'longest_ping_ms': 21.7, 'lost_pings': 0, 'download_gap_ms': 19.5, 'repeated': 0}
+{'megabytes': 10, 'still_ms': 18.0, 'longest_ping_ms': 28.7, 'lost_pings': 0, 'download_gap_ms': 19.5, 'repeated': 0}
+{'megabytes': 50, 'still_ms': 50.0, 'longest_ping_ms': 60.7, 'lost_pings': 0, 'download_gap_ms': 19.5, 'repeated': 0}</pre>
+<h2 id="s3-4">4. Where the time of a task goes</h2>
+<p>A busy computer nearby or a free one far away?</p>
+<pre><code class="language-python">def bench(app, seconds=6.0, up=50.0, **kw):
+    """A cell in TDD that carries ``up`` Mbit/s from the phone."""
+    return ProtocolBench(apps=[app], duration=seconds, ul_bits=1e6 * up * 2.5e-3 / 17, dl_bits=3000.0, bler=0.0, seed=1,
+                         **kw).run()
+
+
+OUT["tasks"] = []
+for load in (0.0, 0.5, 0.8, 0.95):
+    for name, sites in (("near", [EdgeSite("near", computer=Processor(1e12, load=load))]),
+                        ("far", [EdgeSite("near", cells=(9,)), EdgeSite("far", cells=(0,), delay=0.021)])):
+        if name == "far" and load:
+            continue
+        r = bench(Offload(size=50e3, work=5e9, period=0.1, deadline=0.05), 20.0, internet=EdgeNetwork(sites))
+        a = r.apps["offload"]
+        OUT["tasks"].append(dict(site=name, load=load, in_time=round(a.quality(0.5)["in_time"], 3),
+                                 parts={k: round(1e3 * v, 1) for k, v in a.parts(0.5).items()}))
+        print(OUT["tasks"][-1])</code></pre>
+<pre class="out">{'site': 'near', 'load': 0.0, 'in_time': 1.0, 'parts': {'phone': 0.0, 'up': 16.2, 'queue': 0.0, 'server': 5.0, 'down': 2.0}}
+{'site': 'far', 'load': 0.0, 'in_time': 0.0, 'parts': {'phone': 0.0, 'up': 36.2, 'queue': 0.0, 'server': 5.0, 'down': 22.0}}
+{'site': 'near', 'load': 0.5, 'in_time': 0.892, 'parts': {'phone': 0.0, 'up': 16.2, 'queue': 9.3, 'server': 5.0, 'down': 2.1}}
+{'site': 'near', 'load': 0.8, 'in_time': 0.538, 'parts': {'phone': 0.0, 'up': 16.2, 'queue': 35.3, 'server': 5.0, 'down': 2.2}}
+{'site': 'near', 'load': 0.95, 'in_time': 0.159, 'parts': {'phone': 0.0, 'up': 16.2, 'queue': 153.4, 'server': 5.0, 'down': 2.2}}</pre>
+<h2 id="s3-5">5. The computer is too busy, and somebody moves the server to another one</h2>
+<pre><code class="language-python">r = bench(Offload(size=8000, work=5e9, period=0.05), 6.0,
+          actions=[(3.0, lambda net: net.relocate("offload", "second"))],
+          internet=EdgeNetwork([EdgeSite("first", computer=Processor(1e12, load=0.95)),
+                                EdgeSite("second", cells=(1,))]))
+a = r.apps["offload"]
+OUT["moved"] = {k: {n: round(1e3 * x, 1) for n, x in a.parts(*t).items()}
+                for k, t in (("before", (0.5, 3)), ("after", (3.1, 6)))}
+print(OUT["moved"])</code></pre>
+<pre class="out">{'before': {'phone': 0.0, 'up': 8.7, 'queue': 202.0, 'server': 5.0, 'down': 2.2}, 'after': {'phone': 0.0, 'up': 13.7, 'queue': 0.0, 'server': 5.0, 'down': 7.0}}</pre>
+<h2 id="s3-6">6. A neural network finds out what is in a picture. Who computes which layers?</h2>
+<pre><code class="language-python">OUT["splits"] = dict(ways={n: [dict(name=s.name, phone=round(s.device), bytes=round(s.size), server=round(s.server))
+                               for s in network_splits(n)] for n in ("AlexNet", "VGG-16")}, rows=[])
+for up in (2, 5, 10, 20, 50, 100):
+    row = dict(up=up)
+    for use in ("server", "pool5", "phone", "auto"):
+        app = Offload(splits=network_splits("AlexNet"), use=use, period=0.1, window=1, start=0.1,
+                      device=Processor(1e10))
+        q = bench(app, 4.0, up).apps["offload"].quality(1.0)
+        row[use] = round(1e3 * q["median"], 1)
+    row["chosen"] = max(q["use"], key=q["use"].get)
+    OUT["splits"]["rows"].append(row)
+    print(row)</code></pre>
+<pre class="out">{'up': 2, 'server': 664.6, 'pool5': 178.7, 'phone': 72.4, 'auto': 72.4, 'chosen': 'phone'}
+{'up': 5, 'server': 279.6, 'pool5': 128.7, 'phone': 72.4, 'auto': 72.4, 'chosen': 'phone'}
+{'up': 10, 'server': 152.1, 'pool5': 111.2, 'phone': 72.4, 'auto': 72.4, 'chosen': 'phone'}
+{'up': 20, 'server': 89.6, 'pool5': 103.7, 'phone': 72.4, 'auto': 72.4, 'chosen': 'phone'}
+{'up': 50, 'server': 52.1, 'pool5': 98.7, 'phone': 72.4, 'auto': 52.1, 'chosen': 'server'}
+{'up': 100, 'server': 39.6, 'pool5': 96.2, 'phone': 72.4, 'auto': 39.6, 'chosen': 'server'}</pre>
+<h2 id="s3-7">7. One picture now and then</h2>
+<p>TCP starts with a small window again after every pause, a burst of UDP packets does not.</p>
+<pre><code class="language-python">OUT["pause"] = {}
+for transport in ("tls", "udp"):
+    for period in (0.1, 1.0):
+        r = bench(Offload(size=150e3, work=7e8, period=period, transport=transport, start=0.1), 10 * period + 0.5, 100)
+        OUT["pause"][f"{transport}, every {period:g} s"] = round(1e3 * r.apps["offload"].quality(0.15)["median"], 1)
+print(OUT["pause"])
+
+if len(sys.argv) &gt; 1:
+    with open(sys.argv[1], "w", encoding="utf-8") as f:
+        json.dump(OUT, f, indent=1)
+        f.write("\n")</code></pre>
+<pre class="out">{'tls, every 0.1 s': 39.6, 'tls, every 1 s': 104.6, 'udp, every 0.1 s': 37.1, 'udp, every 1 s': 37.1}</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../stack-dual/">Two base stations</a></li>
+<li>Try it in your browser: <a href="../../../stack/#dual-demo">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/67_two_base_stations.py"><code>examples/67_two_base_stations.py</code></a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/68_direct_links.py"><code>examples/68_direct_links.py</code></a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/69_edge_servers.py"><code>examples/69_edge_servers.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v4-5.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.stack.internet/#Internet"><code>Internet</code></a> <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a> <a href="../../api/propagon.stack.apps/#Ping"><code>Ping</code></a> <a href="../../api/propagon.stack.dual/#DualConnectivity"><code>DualConnectivity</code></a> <a href="../../api/propagon.stack.dual/#XnLink"><code>XnLink</code></a> <a href="../../api/propagon.stack.apps/#Download"><code>Download</code></a> <a href="../../api/propagon.stack.apps/#Upload"><code>Upload</code></a> <a href="../../api/propagon.stack.dual/#BearerPath"><code>BearerPath</code></a> <a href="../../api/propagon.system.traffic/#PeriodicTraffic"><code>PeriodicTraffic</code></a> <a href="../../api/propagon.stack.dual/#write_xn_pcap"><code>write_xn_pcap</code></a> <a href="../../api/propagon.stack.drive/#RadioTrace"><code>RadioTrace</code></a> <a href="../../api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> <a href="../../api/propagon.stack.drive/#DriveTest"><code>DriveTest</code></a> <a href="../../api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a> <a href="../../api/propagon.stack.pcap/#write_rrc_pcap"><code>write_rrc_pcap</code></a> <a href="../../api/propagon.stack.asn1/#rrc_decode"><code>rrc_decode</code></a> <a href="../../api/propagon.stack.sidelink/#Sidelink"><code>Sidelink</code></a> <a href="../../api/propagon.stack.v2x/#HighwayChannel"><code>HighwayChannel</code></a> <a href="../../api/propagon.stack.sidelink/#Messages"><code>Messages</code></a> <a href="../../api/propagon.stack.pc5/#ResourcePool"><code>ResourcePool</code></a> <a href="../../api/propagon.stack.v2x/#SidelinkRadio"><code>SidelinkRadio</code></a> <a href="../../api/propagon.stack.v2x/#DeviceChannel"><code>DeviceChannel</code></a> <a href="../../api/propagon.stack.bearers/#bearer_for"><code>bearer_for</code></a> <a href="../../api/propagon.stack.aqm/#QueueConfig"><code>QueueConfig</code></a> <a href="../../api/propagon.stack.pcap/#write_ip_pcap"><code>write_ip_pcap</code></a> <a href="../../api/propagon.stack.apps/#WebPage"><code>WebPage</code></a> <a href="../../api/propagon.stack.apps/#Call"><code>Call</code></a> <a href="../../api/propagon.stack.apps/#Game"><code>Game</code></a> <a href="../../api/propagon.stack.apps/#Video"><code>Video</code></a> <a href="../../api/propagon.stack.edge/#EdgeSite"><code>EdgeSite</code></a> <a href="../../api/propagon.stack.edge/#EdgeNetwork"><code>EdgeNetwork</code></a> <a href="../../api/propagon.stack.offload/#Offload"><code>Offload</code></a> <a href="../../api/propagon.stack.nas/#read_session_message"><code>read_session_message</code></a> <a href="../../api/propagon.stack.rrc/#read_message"><code>read_message</code></a> <a href="../../api/propagon.stack.ip/#ip_text"><code>ip_text</code></a> <a href="../../api/propagon.stack.compute/#Processor"><code>Processor</code></a> <a href="../../api/propagon.stack.offload/#network_splits"><code>network_splits</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v4-4/"><span>Previous</span>v4.4 · O-RAN: xApps that steer the network</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v4.5 added</a><a href="#s1-1">Set up</a><a href="#s1-2">2. The speeds add up, also when the two base stations are far apart</a><a href="#s1-3">3. Every packet twice</a><a href="#s1-4">4. What the two base stations tell each other</a><a href="#s1-5">5. A second base station joins</a><a href="#s1-6">6. The same drive in numbers</a><a href="#s1-7">7. A hand in front of the antenna</a><a href="#part-2">Part 2: The network stack, direct links (v4</a><a href="#s2-1">Set up</a><a href="#s2-2">2. 150 cars on a highway, each with a message of 300 bytes for everybody, 20 times per second</a><a href="#s2-3">3. Groups of five cars</a><a href="#s2-4">4. From phone to phone</a><a href="#s2-5">5. A wall between the phones for a second</a><a href="#s2-6">6. Apps</a><a href="#s2-7">7. A video from car to car, in the middle of everybody's messages</a><a href="#part-3">Part 3: The network stack, servers at the edge (v4</a><a href="#s3-1">Set up</a><a href="#s3-2">2. From the cell of one server to the cell of another, 10 ms away. What happens to the apps?</a><a href="#s3-3">3. A server moves along with what it knows about the phone</a><a href="#s3-4">4. Where the time of a task goes</a><a href="#s3-5">5. The computer is too busy, and somebody moves the server to another one</a><a href="#s3-6">6. A neural network finds out what is in a picture. Who computes which layers?</a><a href="#s3-7">7. One picture now and then</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

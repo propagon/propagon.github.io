@@ -357,9 +357,9 @@ class _WatchedBench(st.ProtocolBench):
     sent after ``begin`` and notes what the random access does."""
     lose, begin = 0, 0.0
 
-    def _loop(self, drv, n_cells=1):
+    def _loop(self, drv):
         self.drv, self.seen = drv, []
-        return super()._loop(drv, n_cells)
+        return super()._loop(drv)
 
     def chance(self, u, cell, what, **how):
         d, ok = self.drv, True
@@ -678,11 +678,15 @@ def moving(speed=90, offset=3.0, ttt=160, shadow=0.0, dedicated=True, seed=1):
 _PAGES = {"small": (10_000, [8_000] * 5), "usual": (30_000, [20_000] * 20), "heavy": (80_000, [40_000] * 60)}
 
 
-def _cell(apps, seconds, mbps, **kw):
+def _bench(apps, seconds, mbps, **kw):
     """One cell (30 kHz, DDDSU) that carries ``mbps`` Mbit/s in the downlink
     and half of it in the uplink; 10 % of the blocks fail at first."""
     bits = mbps * 1e6 * 0.5e-3 / 17 / (53 / 70) * 1.11                # 17 groups, 53 of 70 symbols, 1.11 transmissions
-    return st.ProtocolBench(apps=apps, duration=seconds, dl_bits=bits, ul_bits=bits / 2, scheduler="qos", **kw).run()
+    return st.ProtocolBench(apps=apps, duration=seconds, dl_bits=bits, ul_bits=bits / 2, scheduler="qos", **kw)
+
+
+def _cell(apps, seconds, mbps, **kw):
+    return _bench(apps, seconds, mbps, **kw).run()
 
 
 def _page(page, http, km, mbps, idle=False, twice=False, capture=False):
@@ -1005,3 +1009,252 @@ def carriers(few=4, more=12, xapps="saver", sleep_below=30, wake_above=60, secon
     return dict(t=_f((np.arange(len(run["power"])) + 0.5) * 0.2, 2), runs=[base, run], rush=rush, events=events,
                 saved=round(100 * (1 - sum(run["power"]) / sum(base["power"])), 1), seconds=seconds,
                 ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+# ----------------------------------------------------- two base stations at once
+def _say(t, direction, data, text, note="", tree=None, **more):
+    """A message as the lists of the page show it; ``t``: ms."""
+    return dict(t=round(t, 1), kind="message", dir=direction, size=len(data), hex=_hex(data, 120), text=text, note=note,
+                tree=_tree(tree) if isinstance(tree, dict) else [], **more)
+
+
+def two_stations(mode="split", delay=5, wide=10, event="none", seconds=3.6):
+    """A download through a wide cell while the phone passes a small one."""
+    t0 = time.time()
+    t = np.arange(round(100 * seconds)) / 100
+    level = np.interp(t, (0, 0.9, 2.3, 3.0), (-125, -80, -80, -125))
+    hand = (1.5, 2.0) if event == "hand" else None                    # it takes 45 dB
+    if hand:
+        level[(t >= hand[0]) & (t < hand[1])] -= 45
+    first = _bench([st.Download()], seconds, float(wide), internet=st.Internet(100), seed=1)
+    second = st.DriveTest([st.NrCell(pci=7, fc=28e9, scs_khz=60, prbs=12)], traces=[st.RadioTrace(level[:, None])],
+                          duration=seconds, load=0.0, seed=2)
+    step, seen = 0.05, []
+
+    def look(net):                                                    # packets that came to the phone over each radio
+        seen.append([sum(e.stats["rx_sdus"] for e in d.stacks[0].rlc["UL"].values()) for d in (net.first, net.second)])
+    at = np.arange(round(seconds / step) + 1) * step
+    at[-1] -= 1e-3
+    r = st.DualConnectivity(first, second, path=st.BearerPath(mode), xn=st.XnLink(delay=1e-3 * float(delay)),
+                            actions=[(x, look) for x in at]).run()
+    a = r.apps["download"]
+    each = np.diff(np.array(seen), axis=0).T * (a.sender.mss + 52) * 8e-6 / step
+    came = np.array([x[0] for x in a.arrivals])
+    pause = np.diff(came[came > 0.3])
+    ev = []
+    for m in r.messages():
+        name, v, _ = st.read_message(_CHANNEL[m.direction, m.channel], m.data)
+        tree = _tree(v) if isinstance(v, dict) else []
+        text, note = {"rrcReconfiguration": ("What to look for", "a second cell with at least -108 dBm"),
+                      "rrcReconfigurationComplete": ("Done", ""),
+                      "ulInformationTransferMRDC": ("Report for the second base station",
+                                                    "its cell has become too weak"),
+                      "scgFailureInformation": ("The second link is lost", "")}.get(name, (name, ""))
+        if name == "measurementReport":
+            best = v["measResults"]["measResultNeighCells"]["measResultListNR"][0]
+            text = f"Report: a cell at {_dbm(best['measResult']['cellResults']['resultsSSB-Cell']['rsrp'])} dBm"
+        elif any("secondaryCellGroup" in x for x in tree):
+            text, note = "Use a second base station as well", "its whole configuration, in a message of the first one"
+        elif any(x.strip().startswith("release") for x in tree):
+            text, note = "Go on without the second base station", ""
+        ev.append(_say(1e3 * (m.received or m.sent), m.direction, m.data, text, note, v))
+    near = None
+    for m in r.moves():
+        if m.arrived is not None:
+            near = near or m.arrived
+            ev.append(dict(t=round(1e3 * m.arrived, 1), kind="phone",
+                           text="The phone has reached the second base station"))
+    gone = next((x for x, what in r.states() if what == "alone" and near and x > near), None)
+    ev += [dict(t=round(1e3 * x, 1), kind="phone", bad=True, text="The phone has lost the second base station")
+           for x, _, _ in r.failures()]
+    ev.sort(key=lambda e: e["t"])
+    mean = lambda x, y: round(a.goodput(x, y) / 1e6, 1)  # noqa: E731
+    across = r.xn()["to secondary"]
+    return dict(t=_f(at[:-1] + step / 2, 3), one=_f(each[0], 1), two=_f(each[1], 1),
+                app=[mean(x, x + step) for x in at[:-1]], level=dict(t=_f(t[::3], 2), y=_f(level[::3], 1)),
+                alone=mean(0.3, 0.8), both=mean(near + 0.15, 1.45) if near else None, joins=near and round(near, 3),
+                leaves=gone and round(gone, 3), hand=hand, covered=mean(*hand) if hand else None,
+                pause=round(1e3 * float(pause.max())), events=ev, across=[across["packets"], across["bytes"]],
+                again=a.summary()["retransmissions"], seconds=seconds, ms=round(1e3 * (time.time() - t0)),
+                version=propagon.__version__)
+
+
+# --------------------------------------------------------- cars that warn each other
+def highway(choice="sensing", size=300, every=100, repeat=1, receiver="mrc", speed=140, seconds=2.0, seed=1):
+    """Cars on 2 km of the highway of TR 37.885 send messages to everybody."""
+    t0 = time.time()
+    road, period = st.Highway(speed_kmh=float(speed)), 1e-3 * float(every)
+    cars = st.HighwayChannel(road, seed=int(seed))
+    x, v = cars.x.copy(), cars.v[:, 0]
+    r = st.Sidelink(cars, st.Messages(size=int(size), period=period, attempts=int(repeat)),
+                    st.ResourcePool(periods_ms=(0, int(every))), radio=st.SidelinkRadio(receiver=receiver), mode=choice,
+                    seed=int(seed)).run(float(seconds))
+    # the messages of the car in the middle, and who hears them
+    who, side, shown = int(np.argmin(abs(cars.x - road.length / 2))), road.length / 2, []
+    for k in np.flatnonzero(r.sender == who)[:20]:
+        now = x + v * cars.step * math.floor(r.born[k] / cars.step + 1e-9)
+        at = (now - now[who] + side) % road.length - side
+        shown.append(dict(t=round(float(r.born[k]), 3), x=[round(float(q)) for q in at],
+                          what=[int(c) for c in r.cause[k]]))
+    # what happens to a message over the distance
+    edges = np.arange(0.0, 701.0, 25.0)
+    meant = r.cause < 255
+    d, c = r.distance[meant], r.cause[meant]
+    n = np.maximum(np.histogram(d, edges)[0], 1)
+    share = lambda *what: 100 * np.histogram(d[np.isin(c, what)], edges)[0] / n  # noqa: E731
+    got, mid = share(0), edges[:-1] + 12.5
+    low = np.flatnonzero(got < 90)
+    reach = None if not len(low) else 0.0 if not low[0] else float(np.interp(-90, -got[[low[0] - 1, low[0]]],
+                                                                             mid[[low[0] - 1, low[0]]]))
+    return dict(cars=cars.n, half=side, lane=_f(cars.y, 1), way=[int(s) for s in np.sign(v)], who=who, shown=shown,
+                x=_f(mid, 1), got=_f(got, 2), collided=_f(share(2), 2), weak=_f(share(3), 2),
+                sending=_f(share(1, 4), 2), near=round(100 * r.ratio(300.0), 1), reach=reach and round(reach),
+                messages=len(r.born), busy=round(100 * float(r.busy.mean()), 1),
+                delay_ms=round(1e3 * float(np.median(r.delays(300.0))), 1),
+                gap_ms=round(1e3 * float(np.quantile(r.gaps(300.0), 0.99))), ms=round(1e3 * (time.time() - t0)),
+                version=propagon.__version__)
+
+
+# ------------------------------------------------------------------ phone to phone
+_AGREE = {"rrcReconfigurationSidelink": "the bearers and flows that one phone wants to use",
+          "rrcReconfigurationCompleteSidelink": "the other phone agrees, and data can go"}
+_CARRIER = {10: (2, 12), 20: (5, 10)}                                 # MHz -> sub-channels, their resource blocks
+
+
+def phones(metres=40, app="download", mhz=10, wall=0.5, seconds=2.6):
+    """An app between two phones without a base station; for ``wall`` seconds
+    something stands between them."""
+    t0 = time.time()
+    begin, wall, again = 0.8, float(wall), 0.3
+    channel = st.DeviceChannel([0.0, float(metres)], k_db=10.0)
+    if wall:
+        channel.block(0, 1, begin, begin + wall, 80.0)
+    n, prb = _CARRIER[int(mhz)]
+    pool = st.ResourcePool(scs_khz=30, subchannels=n, subchannel_prb=prb, psfch_period=1,
+                           periods_ms=(0, 2, 5, 10, 20, 50, 100))
+    main = st.Download(user=0, peer=1) if app == "download" else st.Game(user=0, peer=1, rate=5e6)
+    r = st.Sidelink(channel, apps=[main, st.Ping(user=0, peer=1, interval=0.01, qos=1)], pool=pool, seed=1,
+                    peers=st.PeerConfig(again=again)).run(float(seconds))
+    a, ping, link = r.apps[app], r.apps["ping"], r.links[0]
+    ev = [_say(1e3 * t, "UL" if who == 0 else "DL", data, "RRC" + name[3:], _AGREE.get(name, ""),
+               st.read_message("SCCH", data)[1]) for t, who, name, data in link.signals]
+    for t, who, what in link.log:
+        if what != "opens":
+            ev.append(dict(t=round(1e3 * t, 1), kind="phone" if who == 0 else "far", bad=what != "connected",
+                           text=f"Phone {'AB'[who]}: " + what.replace("lost: ", "connection lost, ")))
+    ev.sort(key=lambda e: e["t"])
+    step = 0.05
+    edges = np.arange(round(seconds / step)) * step
+    speed = [round(a.goodput(x, x + step) / 1e6, 1) for x in edges] if app == "download" else None
+    # without a connection: from the last thing that arrived to the first one after it
+    sent, rtt = np.array(ping.sent), np.array(ping.rtt)
+    back = np.sort((sent + rtt)[np.isfinite(rtt)])
+    hole = float(np.diff(back).max()) if len(back) > 1 else float(seconds)
+    usual = rtt[np.isfinite(rtt) & (sent > 0.1)]
+    out = dict(events=ev, setup_ms=None if math.isnan(link.setup) else round(1e3 * link.setup, 1),
+               t=_f(edges + step / 2, 3), speed=speed, ping=dict(t=_f(sent, 3), ms=_f(1e3 * rtt, 1)),
+               ping_ms=round(1e3 * float(np.median(usual)), 1) if len(usual) else None, hole_ms=round(1e3 * hole),
+               lost=int((np.isnan(rtt) & (sent < seconds - 0.1)).sum()), wall=[begin, begin + wall] if wall else None,
+               seconds=seconds)
+    if app == "download":
+        out.update(mbps=round(a.goodput(0.2, begin) / 1e6, 1))
+    else:
+        q = a.quality(0.2, begin)
+        out.update(mos=round(q["mos"], 1), game_ms=round(1e3 * (q["up"] + q["down"])),
+                   frames=dict(t=_f([x[0] for x in a.frames], 3),
+                               ms=_f([1e3 * (x[2] - x[0]) if x[2] is not None else math.nan for x in a.frames], 1)))
+    return dict(out, ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+# ------------------------------------------------------- a server that follows a phone
+def follow(how="rediscover", between=10, megabytes=10, seconds=3.0):
+    """A phone drives from the cell of one server to the cell of another."""
+    t0 = time.time()
+    t = np.arange(round(100 * seconds)) / 100
+    f = np.clip((t - 0.5) / 1.4, 0, 1)                                # on the way between 0.5 and 1.9 s
+    level = np.stack([-80 - 25 * f, -105 + 25 * f], 1)
+    cells = [st.NrCell(pci=11 * (i + 1), identity=0x110 * (i + 1), fc=3.5e9, scs_khz=30, prbs=24) for i in range(2)]
+    r = st.DriveTest(cells, duration=float(seconds), traces=[st.RadioTrace(level)], load=0.0, seed=1, p0_dbm=-90.0,
+                     apps=[st.Ping(interval=0.01, start=0.2, qos=1)], stack=dict(capture=True),
+                     internet=st.EdgeNetwork([st.EdgeSite("A", cells=(0,)), st.EdgeSite("B", cells=(1,))],
+                                             between=1e-3 * float(between), follow=how,
+                                             context=1e6 * float(megabytes))).run()
+    ping, move = r.apps["ping"], r.moves()[0]
+    c = ping.changes[0] if ping.changes else None
+    ev = [dict(t=1e3 * move.left, kind="phone", text="The phone leaves the cell of server A"),
+          dict(t=1e3 * move.arrived, kind="phone", text="The phone is in the cell of server B")]
+    for m in r.messages():
+        name, v, _ = st.read_message(_CHANNEL[m.direction, m.channel], m.data)
+        if name.endswith("InformationTransfer"):
+            nas = v["dedicatedNAS-Message"]
+            say = st.read_session_message(nas)
+            tree = {k: x for k, x in say.items() if k not in ("name", "servers")}
+            if say.get("servers"):
+                tree["servers that have moved"] = [" to ".join(map(st.ip_text, x)) for x in say["servers"]]
+            ev.append(_say(1e3 * m.received, m.direction, nas, say["name"],
+                           "the core network: ask for the address of your server again" if m.direction == "DL" else "",
+                           tree))
+        elif m.sent > move.left - 0.1:
+            text = {"measurementReport": "Report: the other cell is stronger", "rrcReconfiguration": "Handover command",
+                    "rrcReconfigurationComplete": "Handover complete"}[name]
+            ev.append(_say(1e3 * m.received, m.direction, m.data, text, tree=v))
+    if c is not None:
+        ev.append(dict(t=1e3 * c.opened, kind="far", text="The network opens a way to server B"))
+        if c.stopped is not None:
+            ev += [dict(t=1e3 * c.stopped, kind="far", bad=True,
+                        text=f"Server A stops, and what it knows goes to server B: {megabytes:g} MB"),
+                   dict(t=1e3 * c.ready, kind="far", text="Server B goes on in its place. The network changes the "
+                                                          "address in every packet, and the phone does not notice")]
+        else:
+            for when, at, data in r.driver.gateway.log:               # the question for the address, and its answer
+                p = st.read_packet(data)
+                if when > move.arrived and p.protocol == 17 and 53 in (p.sport, p.dport) and at == "phone":
+                    asks = p.dport == 53
+                    ev.append(_say(1e3 * when, "UL" if asks else "DL", p.payload, "Where is my server?" if asks else
+                                   f"At {st.ip_text(int.from_bytes(p.payload[-4:], 'big'))}, next to you",
+                                   "a question to the name server" if asks else ""))
+            ev.append(dict(t=1e3 * c.used, kind="far", text="Server B gets the first packet"))
+    ev.sort(key=lambda e: e["t"])
+    for e in ev:
+        e["t"] = round(e["t"], 1)
+    sent, rtt = np.array(ping.sent), 1e3 * np.array(ping.rtt)
+    k = sent < seconds - 0.1
+    typical = lambda x, y: round(float(np.nanmedian(rtt[(sent >= x) & (sent < y)])), 1)  # noqa: E731
+    end = c.used if c is not None and c.used else move.arrived
+    return dict(t=_f(sent[k], 3), ping=_f(rtt[k], 1), before=typical(0.4, move.left - 0.1),
+                after=typical(end + 0.05, seconds - 0.1),
+                left=round(move.left, 3), arrived=round(move.arrived, 3), used=c and round(c.used, 3),
+                still_ms=round(1e3 * c.interruption, 1) if c is not None else 0.0, lost=int(np.isnan(rtt[k]).sum()),
+                cells=dict(t=_f(t[::5], 2), a=_f(level[::5, 0], 1), b=_f(level[::5, 1], 1)), events=ev, seconds=seconds,
+                ms=round(1e3 * (time.time() - t0)), version=propagon.__version__)
+
+
+# ---------------------------------------------------- a neural network for two computers
+def shared(network="AlexNet", up=10, phone=10, load=0, transport="tls"):
+    """Who computes which layers? One run for every way to share the task,
+    and one in which the phone finds out by itself."""
+    t0 = time.time()
+    ways, up, chip, rows = st.network_splits(network), float(up), 1e9 * float(phone), []
+    guess = {s.name: s.device / chip + s.size * 8e-6 / up + 0.01 for s in ways}
+
+    def run(use, seconds):
+        site = st.EdgeSite("near", computer=st.Processor(1e12, load=1e-2 * float(load)))
+        app = st.Offload(splits=ways, use=use, period=0.02, window=1, start=0.05, transport=transport,
+                         device=st.Processor(chip))
+        r = st.ProtocolBench(apps=[app], duration=seconds, ul_bits=1e6 * up * 2.5e-3 / 17, dl_bits=3000.0, bler=0.0,
+                             seed=1, internet=st.EdgeNetwork([site])).run()
+        return [x for x in r.apps["offload"].rows if x["done"] == x["done"]]
+    steps = ("made", "sent", "arrived", "started", "computed", "done")
+    for s in ways:
+        n = 3 if guess[s.name] > 0.5 else 8
+        done = run(s.name, 0.15 + n * (1.1 * guess[s.name] + 0.02))[1:]
+        times = np.array([[x[b] - x[a] for a, b in zip(steps, steps[1:])] if s.size else
+                          [x["done"] - x["made"], 0.0, 0.0, 0.0, 0.0] for x in done])
+        rows.append(dict(name=s.name, parts=_f(1e3 * times.mean(0), 1), ms=round(1e3 * float(times.sum(1).mean()), 1),
+                         kb=round(s.size / 1e3), share=round(100 * s.device / (s.device + s.server)), tasks=len(done)))
+    # it begins alone, then tries the way with the fewest bytes
+    least, quick = min((s for s in ways if s.size), key=lambda s: s.size), min(r["ms"] for r in rows) / 1e3
+    tries = run("auto", 0.15 + 1.1 * (guess["phone"] + guess[least.name]) + 12 * (quick + 0.02))
+    tries = [dict(name=x["split"], ms=round(1e3 * (x["done"] - x["made"]), 1)) for x in tries[:14]]
+    return dict(rows=rows, tries=tries, work=round(ways[0].server / 1e9, 1), ms=round(1e3 * (time.time() - t0)),
+                version=propagon.__version__)

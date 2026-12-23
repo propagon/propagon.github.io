@@ -14,11 +14,12 @@ async function propagon() {
     pgStatus('Loading Propagon…');
     const base = PG_BASE;
     const manifest = await (await fetch(new URL('manifest.json', base))).json();
-    for (const f of manifest.files) {
-      const txt = await (await fetch(new URL(f, base))).text();
+    // all files at once: one after the other, 350 round trips take longer than everything else
+    const texts = await Promise.all(manifest.files.map(async f => (await fetch(new URL(f, base))).text()));
+    for (const [i, f] of manifest.files.entries()) {
       const dir = f.split('/').slice(0, -1).join('/');
       if (dir) py.FS.mkdirTree('/home/pyodide/' + dir);
-      py.FS.writeFile('/home/pyodide/' + f, txt);
+      py.FS.writeFile('/home/pyodide/' + f, texts[i]);
     }
     py.runPython('import sys; sys.path.insert(0, "/home/pyodide"); import demos, propagon');
     pgStatus(`Propagon ${py.runPython('propagon.__version__')} running in your browser (Pyodide + NumPy).`);

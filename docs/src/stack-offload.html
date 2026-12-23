@@ -1,0 +1,58 @@
+<p class="lead-s">An app wants to know what is in a picture. The phone can compute it, send the picture to a server, or do the first part and send what comes out of it. Which way is fastest depends on the network, the chip and the radio. Here you compare them, or let the phone find out by itself.</p>
+<h2 id="example">Example</h2>
+<p>AlexNet, a neural network that recognizes pictures, on a phone with a chip that does 10 billion multiplications per second, next to a server with a hundred times as many:</p>
+<pre><code>from propagon.stack import (EdgeNetwork, EdgeSite, Offload, Processor,
+                            ProtocolBench, network_splits)
+
+ways = network_splits("AlexNet")       # where to divide it (TR 22.874)
+for way in ways:
+    print(way.name, way.device, way.size, way.server)
+
+def run(use, uplink=20e6):
+    app = Offload(splits=ways, use=use, period=0.1, deadline=0.1,
+                  device=Processor(10e9))
+    edge = EdgeNetwork([EdgeSite("edge", computer=Processor(1e12))])
+    r = ProtocolBench(apps=[app], internet=edge, duration=3.0,
+                      dl_bits=3000.0,  # one uplink slot in 2.5 ms:
+                      ul_bits=uplink * 2.5e-3 / 17).run()
+    return r.apps["offload"]
+
+run("server").quality(1.0)             # done, in time, median and mean (s)
+run("pool5").parts(1.0)                # where the time went (s)
+run("auto").rows[-1]["split"]          # what the phone settles for</code></pre>
+<p>A <code>Split</code> says how many operations the phone does, how many bytes go up, and how much is left for the server. <code>network_splits</code> has the ways of 3GPP to divide AlexNet and VGG-16 between their layers. For work of your own, <code>Offload(size, work, period, deadline)</code> is a task with so many bytes and operations, and <code>splits=[...]</code> lists the ways to do it.</p>
+<h2 id="uplink">Who computes the neural network?</h2>
+<p>Ten pictures per second. Median time until the phone knows what is in the picture, in ms:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Speed from the phone, Mbit/s</th><th>2</th><th>5</th><th>10</th><th>20</th><th>50</th><th>100</th></tr></thead><tbody>
+  <tr><td>The server does everything</td><td>665</td><td>280</td><td>152</td><td>90</td><td>52</td><td>40</td></tr>
+  <tr><td>The phone computes up to the last pooling layer</td><td>179</td><td>129</td><td>111</td><td>104</td><td>99</td><td>96</td></tr>
+  <tr><td>The phone does everything</td><td>72</td><td>72</td><td>72</td><td>72</td><td>72</td><td>72</td></tr>
+  <tr><td><code>use="auto"</code></td><td>72</td><td>72</td><td>72</td><td>72</td><td>52</td><td>40</td></tr>
+</tbody></table></div>
+<p>Between 20 and 50 Mbit/s it becomes better to send the picture. Sharing never wins here: up to the last pooling layer the phone has done nine tenths of the work, and could as well do the rest. With other chips, other speeds and VGG-16 you can try it in the <a href="../../stack/#split-demo">demo</a>.</p>
+<h2 id="auto">How the phone finds out</h2>
+<p>With <code>use="auto"</code> the phone takes the way with the shortest expected time. It knows its own chip and learns the rest from the answers, in which the server tells when the first and the last byte came and how long the task waited. While it knows nothing, one task goes the way with the fewest bytes, as a trial.</p>
+<p>Now and then it tries a way with more bytes, up to three tasks in a row, because TCP needs a few transfers until it is fast. This rule is Propagon's own.</p>
+<p><code>rows</code> has the times of every task, <code>parts()</code> says where the time went, <code>quality()</code> how many were done within <code>deadline</code>.</p>
+<h2 id="tcp">TCP does not like pauses</h2>
+<p>A picture of 150 kB over 100 Mbit/s takes 40 ms if ten come per second, but 105 ms if one comes per second, because TCP starts with a small window again after every pause. As a burst of UDP packets (<code>transport="udp"</code>) it takes 37 ms both times. But then a task is lost with every single packet that does not arrive.</p>
+<h2 id="busy">The server has other work</h2>
+<p>The computer of a site is shared by all apps there, and <code>Processor(load=0.8)</code> is busy for 80 % of its time with tasks of others. <a href="../stack-edge/#computers">A busy computer nearby or a free one far away?</a> has the numbers, and what happens to a task when the phone drives away from its server.</p>
+<h2 id="checks">Checks</h2>
+<ul>
+<li>TR 22.874 lists the speed that 30 pictures per second need: 36 Mbit/s for whole pictures, 65 and 41 Mbit/s behind the first and second pooling layer of AlexNet. With 1.25 times as much all pictures arrive in time, with 0.9 times as much fewer than one in five.</li>
+<li>The layers of both networks have the numbers of operations of <a href="https://arxiv.org/abs/1506.02626">arXiv 1506.02626</a>, and their sums are those of TR 22.874: 0.72 billion for AlexNet and 15.5 billion for VGG-16.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>What a split does to the accuracy of a neural network is not modelled, and neither is the energy that the phone needs.</li>
+<li>A chip has one speed for all layers. Real chips are faster with some of them.</li>
+<li>Tasks are not put together in batches at the server.</li>
+<li>Which phones of a whole network should send their tasks away is a question for the planning tools of <a href="../system-ran/">Propagon System</a>.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#split-demo">Who computes?</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/69_edge_servers.py"><code>examples/69_edge_servers.py</code></a>, and its <a href="../tutorials/v4-5/">tutorial</a></li>
+<li>API reference: <a href="../api/propagon.stack.offload/"><code>propagon.stack.offload</code></a>, <a href="../api/propagon.stack.compute/"><code>propagon.stack.compute</code></a></li>
+</ul>

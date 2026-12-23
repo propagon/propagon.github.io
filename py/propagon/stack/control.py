@@ -72,9 +72,11 @@ class Connection:
 
 @dataclass
 class Move:
-    """A connection that went on after its radio link had ended. ``user``;
-    ``kind``: ``"handover"`` or ``"reestablishment"``; ``source`` and
-    ``target``: physical cell identities (``target`` None: no cell found);
+    """A connection that went on after its radio link had ended, or a second
+    base station that was found. ``user``; ``kind``: ``"handover"``,
+    ``"reestablishment"``, or for the second base station ``"addition"`` or
+    ``"change"``; ``source`` and ``target``: physical cell identities
+    (``target`` None: no cell found; ``source`` None: there was none);
     ``left``: when the phone stopped to listen to the source cell (s);
     ``arrived``: when its random access in the target cell succeeded, or
     None; ``last`` and ``first``: the last user packet that one end got
@@ -250,10 +252,12 @@ class Link:
     ``served``: the cell in which the network schedules the phone; data flow
     when both are the same. ``states``: (time, state) of the phone;
     ``signals``: its messages (:class:`Signal`); ``held``: packets that wait
-    for a connection."""
+    for a connection; ``over``: the driver whose radio carries the
+    messages."""
 
     def __init__(self, driver: "ConnectionDriver", u: int, bearers, tmsi: int, k_amf: bytes):
         self.driver, self.u, self.cfg = driver, u, driver.control
+        self.over: StackDriver = driver
         self.stack: UserStack = driver.stacks[u]
         self.rng = driver.rng
         self.held = {"DL": deque(), "UL": deque()}
@@ -283,9 +287,13 @@ class Link:
         self._pos = 0                                                 # slots before are in the activity record
         self.ue_id = 0                                                # number in the capture, new with every key
         self.stack.ue_mac.on_sr_failure = self._no_grant
-        self.phone = PhoneRrc(self, self.cfg, self.best(), tmsi, k_amf, self.rng)
-        self.network = NetworkRrc(self, self.cfg, bearers, tmsi, k_amf)
+        self.phone, self.network = self._ends(bearers, tmsi, k_amf)
         self._camp()
+
+    def _ends(self, bearers, tmsi: int, k_amf: bytes) -> tuple:
+        """The two ends of the connection control."""
+        return (PhoneRrc(self, self.cfg, self.best(), tmsi, k_amf, self.rng),
+                NetworkRrc(self, self.cfg, bearers, tmsi, k_amf))
 
     # -- time ------------------------------------------------------------------------
     @property
@@ -469,11 +477,11 @@ class Link:
         if self.driver.meter is not None:
             self.driver.meter.count(self.driver.cell(cell.pci).index, self.u, name)
 
-    def send(self, side: str, name: str, message: bytes):
-        """Send a message on SRB1."""
+    def send(self, side: str, name: str, message: bytes, srb: int = 1):
+        """Send a message on SRB1 or, for the core network, on SRB2."""
         self.signals.append(Signal(self.u, side, "DCCH", name, message, self.now))
-        self.stack.pdcp[side][1].submit(message, self.now)
-        self.driver._busy.add(self.u)
+        self.over.stacks[self.u].pdcp[side][srb].submit(message, self.now)
+        self.over._busy.add(self.u)
 
     def control(self, d: str, lcid: int, message: bytes, now: float):
         """A message has arrived."""
@@ -488,15 +496,29 @@ class Link:
         else:
             self.network.receive(0, message, cell=self._from[0].cell, rnti=self._from[1])
 
+    def routed(self):
+        """The core network sends the data to the cell that serves the phone
+        now."""
+        self.driver.routed(self.u)
+
+    def rediscover(self, servers):
+        """The phone has to look for its servers again: a list of (lowest,
+        highest) address, None for all."""
+        g = self.driver.gateway
+        if g is not None:
+            g.rediscover(self.u, [a for a, app in g.servers.items() if app.user == self.u and (
+                servers is None or any(low <= a <= high for low, high in servers))])
+
     def grant_after(self, seconds: float):
         """The network knows when the phone must have its answer ready and
         grants the uplink then, without waiting for a request."""
-        epoch = self.driver.epoch[self.u]
+        d = self.over
+        epoch = d.epoch[self.u]
 
         def grant():
-            if self.driver.linked[self.u] and self.driver.epoch[self.u] == epoch:
-                self.driver.views[self.u].request(self.now)
-                self.driver._busy.add(self.u)
+            if d.linked[self.u] and d.epoch[self.u] == epoch:
+                d.views[self.u].request(self.now)
+                d._busy.add(self.u)
 
         self.after(seconds, grant)
 
@@ -893,6 +915,7 @@ class ConnectionDriver(StackDriver):
     :class:`Link` for every user, ``activity``
     (users, slots) what its phone does in every slot, in the bits of
     :class:`propagon.stack.PowerModel`."""
+    link_type: type = Link
 
     def __init__(self, traffic, flows: dict, n_users: int, control: ControlConfig | None = None, seed=0, **kw):
         self.control = control or ControlConfig()
@@ -930,7 +953,7 @@ class ConnectionDriver(StackDriver):
                 self.record_pdu(0, "DL", None, 0, c.sib1, 4, c.cell.rnti("SI-RNTI"))
         for u in range(self.n_users):
             tmsi = 1 << 38 | 1 << 32 | int(self.rng.integers(1 << 32))
-            self.links.append(Link(self, u, plan, tmsi, self.rng.bytes(32)))
+            self.links.append(self.link_type(self, u, plan, tmsi, self.rng.bytes(32)))
         return side
 
     # -- what the radio knows -------------------------------------------------------
@@ -1042,6 +1065,13 @@ class ConnectionDriver(StackDriver):
     def _got(self, u: int, d: str, packet: bytes, now: float):
         self.links[u].got(now)
         self._deliver(d, packet, now)
+
+    def where(self, u: int) -> int:
+        link = self.links[u]
+        return self.cell((link.best() if link.phone.state in ("idle", "inactive") else link.phone.cell).pci).index
+
+    def inform(self, u: int, addresses, delay: float = 0.0):
+        self.at(self.now + delay, lambda: self.links[u].network.inform(addresses))
 
     def finish(self, t_end: float):
         super().finish(t_end)

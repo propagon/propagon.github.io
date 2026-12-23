@@ -25,11 +25,12 @@ class LCID:
     SHORT_TRUNCATED_BSR, LONG_TRUNCATED_BSR, SHORT_BSR, LONG_BSR, PADDING = 59, 60, 61, 62, 63
     CCCH, CCCH_48, C_RNTI = 0, 52, 58
     LONG_DRX, DRX, TIMING_ADVANCE, CONTENTION_RESOLUTION = 59, 60, 61, 62          # downlink control elements
+    DUPLICATION = 56                                                  # one octet, a bit per bearer (Clause 6.1.3.11)
 
 
 # payload bytes of the fixed-size control elements a parser may meet
 _FIXED_UL = {52: 6, 0: 8, 53: 2, 55: 0, 57: 2, 58: 2, 59: 1, 61: 1}
-_FIXED_DL = {47: 2, 59: 0, 60: 0, 61: 1, 62: 6}
+_FIXED_DL = {47: 2, 56: 1, 59: 0, 60: 0, 61: 1, 62: 6}
 
 
 @dataclass(eq=False)
@@ -59,7 +60,7 @@ class LogicalChannel:
         v = self.rlc.data_volume(now) + 8 * self.rlc.pieces(now)
         src = self.rlc.source
         if src is not None and src.waiting() and not self.rlc.stalled():
-            v += src.data_volume() + 6 * len(src.control) + (6 + src.overhead) * len(src.queue)
+            v += src.room()
         return v
 
     def refill(self, now: float):
