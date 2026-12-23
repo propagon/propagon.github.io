@@ -569,7 +569,7 @@
       if (this.trial) return;
       this.trial = { ops: [], undo: [], result: null };
       this.before = this.layer;
-      this._banner(); this._layers(); this._panel(); this._bar();
+      this._banner(); this._layers(); this._panel(); this._bar(); this._toMap();
     }
 
     async endTrial(keep) {
@@ -649,6 +649,13 @@
       this._things(); this._marks(); this._panel();
       if (this.layer === "areas") this._paint();
       if (s && (s.what === "place" || s.what === "phone")) { this.seen = null; this._look(); }
+    }
+
+    // what a button in the panel has done shows on the map and at the top of the panel; on a phone both can be out of sight
+    _toMap() {
+      this.ui.panel.scrollTop = 0;
+      const r = this.ui.view.getBoundingClientRect(), seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+      if (seen < 0.6 * Math.min(r.height, innerHeight)) this.ui.view.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
     }
 
     setTool(name) {
@@ -1273,7 +1280,7 @@
       if (box.hidden) return;
       const body = h("tbody");
       for (const id of ids) {
-        const st = h("span.ps-state"), off = h("td"), n = h("td"), tr = h("tr.ps-pick" + (this.sel && this.sel.what === "cell" && this.sel.id === id ? ".ps-on" : ""), { onclick: () => { this.select({ what: "cell", id }); } },
+        const st = h("span.ps-state"), off = h("td"), n = h("td"), tr = h("tr.ps-pick" + (this.sel && this.sel.what === "cell" && this.sel.id === id ? ".ps-on" : ""), { onclick: () => { this.select({ what: "cell", id }); this._toMap(); } },
           h("td", {}, h("button", { type: "button" }, id)), h("td", {}, st), live ? off : null, live ? n : null);
         this.rows[id] = { st, off, n };
         body.append(tr);
@@ -1337,6 +1344,7 @@
       this._liveFor = null;
       this._panel(); this._legend();
       if (this.layer === "none") this.setLayer("level");
+      this._toMap();
     }
 
     // the network that only pretends: change it, and see whether the twin notices
@@ -1378,7 +1386,7 @@
       box.append(h("ul.ps-events", {}, this.events.slice(-12).reverse().map(e => {
         const i = icon(e.kind === "power" && e.change < 0 ? "weaker" : e.kind);
         i.setAttribute("class", e.kind === "silent" ? "ps-badc" : e.kind === "back" ? "ps-good" : "ps-warnc");
-        return h("li", {}, i, h("button", { type: "button", title: "Show this cell", onclick: () => { if (this.doc.cell[e.cell]) { this.select({ what: "cell", id: e.cell }); this.frame(this.sel); } } }, e.text.replace(/degrees/g, "degrees") + "."),
+        return h("li", {}, i, h("button", { type: "button", title: "Show this cell", onclick: () => { if (this.doc.cell[e.cell]) { this.select({ what: "cell", id: e.cell }); this.frame(this.sel); this._toMap(); } } }, e.text + "."),
           h("time", {}, `at ${time(e.time)}${e.corrected ? ", the twin has corrected itself" : ""}`));
       })));
     }
