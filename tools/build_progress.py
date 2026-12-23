@@ -15,9 +15,15 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASES = ROOT / "releases" / "index.html"
 
 
+def _link(m):
+    to = m[2] if m[2].startswith("https:") else "https://github.com/propagon/propagon/blob/main/" + m[2]
+    return f'<a href="{to}" style="text-decoration:underline">{m[1]}</a>'
+
+
 def md_inline(s):
     s = html.escape(s, quote=False)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\[([^\]]+)\]\((https://[^)\s]+|(?:docs|examples|tools)/[^)\s]+)\)", _link, s)
     return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
 
 

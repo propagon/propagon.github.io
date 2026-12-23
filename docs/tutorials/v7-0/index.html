@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v7.0 · Hardware in the loop, without the hardware · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v7.0: hardware in the loop, without the hardware. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v7.0 · Hardware in the loop, without the hardware</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v7.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>63</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+<a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
+<a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
+<a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
+<a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
+<a href="../../tutorials/v6-0/">v6.0 · A twin that follows a live network</a>
+<a href="../../tutorials/v7-0/" aria-current="page">v7.0 · Hardware in the loop, without the hardware</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v7.0 · Hardware in the loop, without the hardware</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Hardware in the loop (7.0) without any hardware: a channel for a stream of samples, the test signals of 3GPP on a software radio, a channel that is measured and played back, a trained receiver next to a classical one, and a phone in a test chamber.</p>
+<p>With a real radio, <code>SoapyRadio("driver=uhd", ...)</code> takes the place of <code>LoopbackRadio</code>. Writes to the folder <code>hil_files</code>.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 16 s on a 4-core CPU without a GPU, with Propagon 7.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.0 added</h2>
+<p>The new package <code>propagon.hil</code> connects Propagon's channels and receivers with radios, lab equipment and the programs of real base stations and phones. It was tested with software radios, OpenAirInterface and srsRAN, not yet with a real radio.</p>
+<ul><li><code>ChannelEmulator</code>: a stream of samples through any Propagon channel (3GPP delay lines, scenarios, ray tracing, measurements). C code that is compiled on first use, NumPy without a compiler; how the stream is cut makes no difference. On one processor core, one antenna pair at 30.72 MS/s runs at 2.4 times real time, 2 x 2 antennas at 7.68 MS/s at 3 times.</li><li>Radios with the same few methods: <code>LoopbackRadio</code>, <code>FileRadio</code>, <code>LiveRadio</code> (loses late samples, as hardware does), <code>ZmqRadio</code> (srsRAN, OpenAirInterface) and <code>SoapyRadio</code> (USRP, bladeRF, LimeSDR and others through SoapySDR). <code>EmulatorBox</code> is a channel emulator between two of them.</li><li><code>RfsimBridge</code> and <code>ZmqBridge</code> put a channel between a real gNB and a real UE. OpenAirInterface's gNB and UE ran over both, with several antennas, and srsRAN's gNB with OpenAirInterface's UE.</li><li><code>Listener</code> decodes the data channel of a running stack with Propagon's receivers, and can hand the stack a clean copy of every decoded block. <code>export_c</code> and <code>export_onnx</code> write trained receivers as C code without dependencies and as ONNX files; <code>NativeReceiver</code> runs them.</li><li><code>test_model</code> and <code>reference_channel</code>: the 15 test models of TS 38.141-1 and -2 and the 141 reference channels of TS 38.104. <code>measure</code> gives EVM, frequency and clock error, and power as a signal analyser does.</li><li><code>Chamber</code>: a phone in a ring of 16 probe antennas, within every limit of TS 38.151 at its nine test frequencies.</li><li><code>Sounder</code> measures a channel through any radio, <code>PlaybackSource</code> plays it back; <code>save_iq</code> and <code>load_iq</code> for SigMF, Rohde &amp; Schwarz, Keysight, UHD and GNU Radio files, <code>save_taps</code> for channel emulators.</li><li><code>python -m propagon.hil</code> for the command line, extra <code>propagon[hil]</code>, guide [docs/hil.md](docs/hil.md), example 75.</li><li>Checks: the emulator differs from Propagon Link's channel by -73 dB; <code>tools/compare_oai_receivers.py</code> compares the receivers on the signals of a running OpenAirInterface link.</li><li>Propagon Link: <code>phase_compensation</code>, the phase of every OFDM symbol after TS 38.211 clause 5.4, which real gNBs apply.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from pathlib import Path
+
+import numpy as np
+
+from propagon import AntennaArray
+from propagon.hil import (Chamber, ChannelEmulator, DataChannel, FadingSource, LoopbackRadio, NativeReceiver, Sounder,
+                          export_c, native, play_and_measure, save_iq, save_taps, speed_test, test_model)
+from propagon.link import Carrier, DMRSConfig, SharedChannel, load_receiver
+
+out = Path("hil_files")
+out.mkdir(exist_ok=True)
+fs = 7.68e6</code></pre>
+<h2 id="step-2">2. A channel for a stream of samples</h2>
+<pre><code class="language-python">rng = np.random.default_rng(1)
+emulator = ChannelEmulator(FadingSource("A", max_doppler=70.0, delay_spread=100e-9, rng=1), fs, noise_power=1e-5)
+stream = 0.1 * (rng.normal(size=(1, 768000, 2)) @ [1, 1j]).astype(np.complex64)
+received = [emulator.process(block) for block in np.split(stream, 100, axis=1)]       # blocks of 1 ms
+print(f"{emulator.processed / fs * 1e3:.0f} ms of signal, engine '{emulator.engine}', the output is "
+      f"{emulator.latency} samples late")
+for (n_tx, n_rx), times in speed_test(fs).items():
+    print(f"  {n_tx} x {n_rx} antennas at {fs / 1e6:g} MS/s: {times:.1f} times as fast as real time")</code></pre>
+<pre class="out">100 ms of signal, engine 'fir', the output is 16 samples late
+  1 x 1 antennas at 7.68 MS/s: 9.2 times as fast as real time
+  2 x 2 antennas at 7.68 MS/s: 3.9 times as fast as real time
+  4 x 4 antennas at 7.68 MS/s: 1.1 times as fast as real time</pre>
+<h2 id="step-3">3. The test signal of a base station on a radio</h2>
+<pre><code class="language-python">tm = test_model("NR-FR1-TM3.1", bandwidth_mhz=5, scs_khz=15)
+tm.save(out / "tm31.wv")                                              # for a signal generator
+with LoopbackRadio(None, tm.sample_rate, gain_db=-30, noise_power=2e-8, cfo=250.0, rng=1) as radio:
+    print(play_and_measure(radio, tm))</code></pre>
+<pre class="out">EVM 64QAM 1.66 % (limit 9 %); frequency error 250.0 Hz; clock error -0.001 ppm</pre>
+<h2 id="step-4">4. Measure a channel, and play it back</h2>
+<pre><code class="language-python">with LoopbackRadio(FadingSource("B", 30.0, 2, 2, 200e-9, rng=2), fs, gain_db=-40, noise_power=1e-10, rng=1) as radio:
+    measured = Sounder(fs, n_tx=2, bandwidth=6e6).measure(radio, seconds=0.2)
+print(f"gain {measured.gain_db:.1f} dB, delay spread {measured.delay_spread() * 1e9:.0f} ns, "
+      f"Doppler spread {measured.doppler_spread():.0f} Hz, {len(measured.times)} snapshots")
+channel = measured.channel()
+again = LoopbackRadio(channel, fs)                                     # the same street, as often as you like
+save_taps(out / "measured.csv", channel, channel.times)                # a table for a channel emulator in a lab
+save_iq(out / "sounder.sigmf-meta", Sounder(fs).waveform(4), fs)</code></pre>
+<pre class="out">gain -40.2 dB, delay spread 217 ns, Doppler spread 21 Hz, 750 snapshots</pre>
+<h2 id="step-5">5. A trained receiver next to a classical one, on foot and in a very fast train</h2>
+<pre><code class="language-python">pdsch = DataChannel(Carrier(n_rb=25, scs_khz=30), SharedChannel(dmrs=DMRSConfig(additional_position=1)), mcs=13,
+                    frequency=3.6e9)
+trained = load_receiver("16qam")
+trained = NativeReceiver(trained) if native.compiler() else trained     # the same receiver as C code
+for name, doppler, snr in (("3 km/h", 10.0, 6.0), ("500 km/h", 1667.0, 14.0)):
+    air = ChannelEmulator(FadingSource("A", doppler, 2, 1, 100e-9, rng=3), pdsch.carrier.sample_rate,
+                          noise_power=10 ** (-snr / 10), rng=4)        # every subcarrier is sent with power 1
+    lost = np.zeros(2, int)
+    for k in range(100):
+        bits = rng.integers(0, 2, pdsch.tbs)
+        x = np.pad(pdsch.waveform(bits, slot=k), ((0, 0), (0, air.latency)))
+        y = air.process(x, at=k * 5 * x.shape[1])[:, air.latency:]
+        grid = pdsch.demodulate(y, slot=k)
+        lost += [not pdsch.decode_grid(grid, k, receiver, rvs=(0,)).ok for receiver in (None, trained)]
+    print(f"{name}, {snr:g} dB: the classical receiver loses {lost[0]} of 100 blocks, the trained one {lost[1]}")</code></pre>
+<pre class="out">3 km/h, 6 dB: the classical receiver loses 7 of 100 blocks, the trained one 8
+500 km/h, 14 dB: the classical receiver loses 31 of 100 blocks, the trained one 7</pre>
+<h2 id="step-6">6. The trained receiver for a program that is not written in Python</h2>
+<pre><code class="language-python">for path in export_c(load_receiver("16qam"), out):
+    print(path, f"{path.stat().st_size / 1e3:.0f} kB")</code></pre>
+<pre class="out">hil_files/propagon_rx.h 1 kB
+hil_files/propagon_rx.c 2629 kB
+hil_files/propagon_rx_check.c 129 kB</pre>
+<h2 id="step-7">7. A phone in a ring of 16 probe antennas (TS 38.151)</h2>
+<pre><code class="language-python">chamber = Chamber("UMi", frequency=3.6e9)
+for check in chamber.check():
+    print(check)
+phone = AntennaArray(rows=1, cols=2)
+over_the_air = ChannelEmulator(chamber.source(phone), fs)              # what the two antennas of the phone receive
+probes = ChannelEmulator(chamber.source(), fs)                         # what the 16 probes send, each in two polarizations
+print(over_the_air.n_rx, "antennas in the phone,", probes.n_rx, "signals for the probes")
+for n in (16, 8, 6):
+    worst = max(Chamber("UMi", 3.6e9, probes=n).check(), key=lambda c: c.worst if "spatial" in c.name else 0)
+    print(f"{n:2d} probes: the correlation between two places is wrong by up to {worst.worst:.2f},",
+          "allowed" if worst.passed else "not allowed")</code></pre>
+<pre class="out">pass  delay profile: 4 values, worst 0.0338 dB, rms 0.0198 dB
+pass  temporal correlation: 51 values, worst 0.00166, rms 0.000794
+pass  vertical to horizontal power: 1 values, worst 0 dB, rms 0 dB
+pass  spatial correlation: 30 values, worst 0.0306, rms 0.00907
+2 antennas in the phone, 32 signals for the probes
+16 probes: the correlation between two places is wrong by up to 0.03, allowed
+ 8 probes: the correlation between two places is wrong by up to 0.84, not allowed
+ 6 probes: the correlation between two places is wrong by up to 0.83, not allowed</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../hardware/">Radios and the channel emulator</a></li>
+<li>Try it in your browser: <a href="../../../demos/#chamber">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/75_hardware_in_the_loop.py"><code>examples/75_hardware_in_the_loop.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a> <a href="../../api/propagon.hil.emulator/#FadingSource"><code>FadingSource</code></a> <a href="../../api/propagon.hil.loop/#speed_test"><code>speed_test</code></a> <a href="../../api/propagon.hil.testmodels/#test_model"><code>test_model</code></a> <a href="../../api/propagon.hil.radio/#LoopbackRadio"><code>LoopbackRadio</code></a> <a href="../../api/propagon.hil.ota/#play_and_measure"><code>play_and_measure</code></a> <a href="../../api/propagon.hil.ota/#Sounder"><code>Sounder</code></a> <a href="../../api/propagon.hil.files/#save_taps"><code>save_taps</code></a> <a href="../../api/propagon.hil.files/#save_iq"><code>save_iq</code></a> <a href="../../api/propagon.hil.listener/#DataChannel"><code>DataChannel</code></a> <a href="../../api/propagon.link.numerology/#Carrier"><code>Carrier</code></a> <a href="../../api/propagon.link.dmrs/#SharedChannel"><code>SharedChannel</code></a> <a href="../../api/propagon.link.dmrs/#DMRSConfig"><code>DMRSConfig</code></a> <a href="../../api/propagon.link.neural/#load_receiver"><code>load_receiver</code></a> <a href="../../api/propagon.hil.deploy/#NativeReceiver"><code>NativeReceiver</code></a> <a href="../../api/propagon.hil.native/#compiler"><code>native.compiler</code></a> <a href="../../api/propagon.hil.native/"><code>native</code></a> <a href="../../api/propagon.hil.deploy/#export_c"><code>export_c</code></a> <a href="../../api/propagon.hil.chamber/#Chamber"><code>Chamber</code></a> <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v6-0/"><span>Previous</span>v6.0 · A twin that follows a live network</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v7.0 added</a><a href="#step-1">Set up</a><a href="#step-2">2. A channel for a stream of samples</a><a href="#step-3">3. The test signal of a base station on a radio</a><a href="#step-4">4. Measure a channel, and play it back</a><a href="#step-5">5. A trained receiver next to a classical one, on foot and in a very fast train</a><a href="#step-6">6. The trained receiver for a program that is not written in Python</a><a href="#step-7">7. A phone in a ring of 16 probe antennas (TS 38.151)</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

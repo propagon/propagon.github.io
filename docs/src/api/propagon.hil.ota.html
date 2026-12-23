@@ -1,0 +1,112 @@
+<p class="crumb-mod"><code>from propagon.hil import ota</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/ota.py">propagon/hil/ota.py</a></p>
+<p>Measurements over the air (or a cable) with any radio.</p>
+<p><a href="#Sounder"><code>Sounder</code></a> measures a channel: it repeats a short signal of many tones, different ones for every transmit antenna, and finds the channel at every tone from what comes back. The result, a <a href="#Sounding"><code>Sounding</code></a>, gives the delay profile, the Doppler spectrum and the correlation of the antennas, and turns into a <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> that the emulator, the link simulator or a channel emulator in a lab can play again:</p>
+<pre><code class="language-python">sounder = Sounder(sample_rate=30.72e6, n_tx=2)
+m = sounder.measure(radio, seconds=0.5)
+print(m)
+emulator = ChannelEmulator(m.channel())</code></pre>
+<p><a href="#play_and_measure"><code>play_and_measure</code></a> sends a test waveform and measures its quality at the receiver.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Sounding"><code>Sounding</code></a></td><td>class · A measured channel. response: the channel at frequencies (Hz from the centre, (n_tx, n_tones)), an array (n_snapshots, n_rx, n_tx, n_tones); times (s); noise_power of one value of the response; frequency_offset (Hz): …</td></tr>
+<tr><td><a href="#Sounder"><code>Sounder</code></a></td><td>class · Measures the channel between the antennas of a radio, or of two.</td></tr>
+<tr><td><a href="#play_and_measure"><code>play_and_measure</code></a></td><td>Send a TestWaveform repeats times and measure its quality at the first antenna of the receiver. level_db: mean power below full scale. Use smoothing=1 when there are echoes on the way.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Sounding" class="api-h"><span class="k">class</span>Sounding</h2>
+<div class="api-sig"><b>Sounding</b>(
+    response: np.ndarray,
+    frequencies: np.ndarray,
+    times: np.ndarray,
+    noise_power: float,
+    frequency_offset: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/ota.py#L29">source</a></p>
+<p>A measured channel. <code>response</code>: the channel at <code>frequencies</code> (Hz from the centre, <code>(n_tx, n_tones)</code>), an array <code>(n_snapshots, n_rx, n_tx, n_tones)</code>; <code>times</code> (s); <code>noise_power</code> of one value of the response; <code>frequency_offset</code> (Hz): what was taken out.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sounding.spacing"><span class="k">property</span>spacing</h3>
+<p>Distance of the tones of one antenna (Hz).</p>
+<h3 class="api-m" id="Sounding.bandwidth"><span class="k">property</span>bandwidth</h3>
+<p>Hz.</p>
+<h3 class="api-m" id="Sounding.max_delay"><span class="k">property</span>max_delay</h3>
+<p>Echoes later than this (s) would appear at the wrong delay.</p>
+<h3 class="api-m" id="Sounding.gain_db"><span class="k">property</span>gain_db</h3>
+<p>Mean power gain of an antenna pair, without the noise.</p>
+<h3 class="api-m" id="Sounding.snr_db"><span class="k">property</span>snr_db</h3>
+<p>Signal to noise of the response at one tone.</p>
+<h3 class="api-m" id="Sounding.impulse">impulse</h3>
+<div class="api-sig"><b>impulse</b>(delays, window: bool = False) -&gt; np.ndarray</div>
+<p>The impulse response at <code>delays</code> (s): <code>(n_snapshots, n_rx, n_tx, n_delays)</code>. A path of gain 1 has its peak 1. <code>window</code>: weaken the side lobes of the paths to -43 dB, which makes them twice as wide.</p>
+<h3 class="api-m" id="Sounding.delay_profile">delay_profile</h3>
+<div class="api-sig"><b>delay_profile</b>(over: int = 1)</div>
+<p><code>(delays (s), power (dB))</code>: the mean over time and antennas. The strongest path stands at 0 s and 0 dB; <code>over</code> values in every 1 / bandwidth.</p>
+<h3 class="api-m" id="Sounding.delay_spread">delay_spread</h3>
+<div class="api-sig"><b>delay_spread</b>(threshold_db: float = 30.0) -&gt; float</div>
+<p>Root mean square delay spread (s) of the paths at most <code>threshold_db</code> below the strongest.</p>
+<h3 class="api-m" id="Sounding.doppler_spectrum">doppler_spectrum</h3>
+<div class="api-sig"><b>doppler_spectrum</b>()</div>
+<p><code>(shifts (Hz), power (dB))</code> of all antennas and tones together, the strongest 0 dB.</p>
+<h3 class="api-m" id="Sounding.doppler_spread">doppler_spread</h3>
+<div class="api-sig"><b>doppler_spread</b>() -&gt; float</div>
+<p>Root mean square Doppler spread (Hz).</p>
+<h3 class="api-m" id="Sounding.correlation">correlation</h3>
+<div class="api-sig"><b>correlation</b>(side: str = 'rx') -&gt; np.ndarray</div>
+<p>Correlation matrix of the <code>"rx"</code> or <code>"tx"</code> antennas.</p>
+<h3 class="api-m" id="Sounding.channel">channel</h3>
+<div class="api-sig"><b>channel</b>(threshold_db: float = 40.0, fc: float = 0.0)</div>
+<p>A <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> with one path at every 1 / bandwidth of delay, from the first to the last one that is stronger than the noise and at most <code>threshold_db</code> below the strongest. Their strengths are those that fit the measured response best. The first path gets the delay 0; <code>path_info["start"]</code> (s) is what was taken off.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Sounder" class="api-h"><span class="k">class</span>Sounder</h2>
+<div class="api-sig"><b>Sounder</b>(
+    sample_rate: float = 30720000.0,
+    n_tx: int = 1,
+    length: int = 2048,
+    bandwidth: float | None = None,
+    average: int = 1,
+    level_db: float = -12.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/ota.py#L195">source</a></p>
+<p>Measures the channel between the antennas of a radio, or of two.</p>
+<p><code>length</code>: samples in one period of the signal. The channel must be shorter than <code>length / n_tx</code> samples. <code>bandwidth</code> (Hz): 80 % of the sample rate without it, because the filters of radios cut the edges. <code>average</code>: periods in one snapshot. <code>level_db</code>: power of the signal below full scale.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sounder.interval"><span class="k">property</span>interval</h3>
+<p>Seconds between two snapshots. Doppler shifts must be below half of its inverse.</p>
+<h3 class="api-m" id="Sounder.waveform">waveform</h3>
+<div class="api-sig"><b>waveform</b>(periods: int) -&gt; np.ndarray</div>
+<p>The signal <code>(n_tx, periods x length)</code>.</p>
+<h3 class="api-m" id="Sounder.measure">measure</h3>
+<div class="api-sig"><b>measure</b>(
+    radio,
+    seconds: float = 0.1,
+    receiver=None,
+    find_offset: bool = False,
+    calibration: Sounding | None = None
+) -&gt; Sounding</div>
+<p>Send and receive for so many <code>seconds</code>. <code>receiver</code>: another radio that receives. The other arguments as in <code>evaluate</code>.</p>
+<h3 class="api-m" id="Sounder.evaluate">evaluate</h3>
+<div class="api-sig"><b>evaluate</b>(
+    samples,
+    first: int = 0,
+    find_offset: bool = False,
+    calibration: Sounding | None = None
+) -&gt; Sounding</div>
+<p>The channel in a recording <code>(n_rx, n)</code> of the repeated signal.</p>
+<p><code>first</code>: number of the first sample, counted from any beginning of a period; delays are relative to it. <code>find_offset</code>: take out the frequency offset between two radios with their own oscillators, and with it the mean Doppler shift. <code>calibration</code>: the same measurement over a cable; the delay and the filters of the electronics are taken out.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="play_and_measure" class="api-h"><span class="k">def</span>play_and_measure</h2>
+<div class="api-sig"><b>play_and_measure</b>(
+    radio,
+    waveform,
+    receiver=None,
+    repeats: int = 2,
+    level_db: float = -15.0,
+    smoothing: int = 19
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/ota.py#L301">source</a></p>
+<p>Send a <a href="{{docs}}api/propagon.hil.testmodels/#TestWaveform"><code>TestWaveform</code></a> <code>repeats</code> times and <a href="{{docs}}api/propagon.hil.testmodels/#measure"><code>measure</code></a> its quality at the first antenna of the receiver. <code>level_db</code>: mean power below full scale. Use <code>smoothing=1</code> when there are echoes on the way.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (dbb79a6) by <code>tools/build_api.py</code>.</p>

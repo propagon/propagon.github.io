@@ -1,0 +1,155 @@
+<p class="crumb-mod"><code>from propagon.hil import testmodels</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py">propagon/hil/testmodels.py</a></p>
+<p>Standard test waveforms: NR test models and reference channels.</p>
+<p><a href="#test_model"><code>test_model</code></a> makes the signals with which 3GPP tests the transmitter of a base station, NR-FR1-TM1.1 to TM3.3 (TS 38.141-1 clause 4.9.2) and NR-FR2-TM1.1 to TM3.1a (TS 38.141-2 clause 4.9.2), for every channel bandwidth and subcarrier spacing, FDD and TDD. <a href="#reference_channel"><code>reference_channel</code></a> makes the uplink signals with which it tests the receiver, the fixed reference channels of TS 38.104 Annex A. Play them with a radio (<a href="{{docs}}api/propagon.hil.radio/"><code>propagon.hil.radio</code></a>) or save them for a signal generator (<a href="{{docs}}api/propagon.hil.files/#save_iq"><code>save_iq</code></a>):</p>
+<pre><code class="language-python">w = test_model("NR-FR1-TM3.1", bandwidth_mhz=20, scs_khz=30)
+w.save("tm31.wv")</code></pre>
+<p><a href="#measure"><code>measure</code></a> does what a signal analyser does with a recording of one of them: frequency error, clock error, and the error vector magnitude (EVM) as Annex H of TS 38.141-1 defines it, next to the limit.</p>
+<p>The numbers come from the documents (<code>tools/extract_38141_test_models.py</code>). Not included: the test models for subband full duplex and for NB-IoT inside the band.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Part"><code>Part</code></a></td><td>class · One channel of a test waveform. data and dmrs: masks (n_sc, n_symbols) of its resource elements; measured: its EVM counts for the test.</td></tr>
+<tr><td><a href="#TestWaveform"><code>TestWaveform</code></a></td><td>class · A signal that is known sample by sample.</td></tr>
+<tr><td><a href="#Quality"><code>Quality</code></a></td><td>class · What measure found. evm: percent for every modulation; limits: what the test allows; frequency_error in Hz; clock_error in ppm (both of the recording against the waveform); delay: samples from the start of the recording …</td></tr>
+<tr><td><a href="#pn23"><code>pn23</code></a></td><td>Bits start to start + n - 1 of the PN23 sequence of ITU-T O.150, x^23 + x^18 + 1, from a register full of ones.</td></tr>
+<tr><td><a href="#test_models"><code>test_models</code></a></td><td>{name: what the documents use it for}</td></tr>
+<tr><td><a href="#test_model"><code>test_model</code></a></td><td>An NR test model. name may leave out NR-FR1-.</td></tr>
+<tr><td><a href="#reference_channels"><code>reference_channels</code></a></td><td>{name: description} of the uplink reference channels: sensitivity (A1), dynamic range (A2) and performance (A3 and above).</td></tr>
+<tr><td><a href="#reference_channel"><code>reference_channel</code></a></td><td>One frame of an uplink reference channel (TS 38.104 Annex A) with CP-OFDM, redundancy version 0, in the uplink slots of duplex.</td></tr>
+<tr><td><a href="#measure"><code>measure</code></a></td><td>Find waveform in a recording and measure its quality (TS 38.141-1 Annex H).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Part" class="api-h"><span class="k">class</span>Part</h2>
+<div class="api-sig"><b>Part</b>(
+    name: str,
+    scheme: str,
+    level_db: float,
+    measured: bool,
+    data: np.ndarray,
+    dmrs: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L73">source</a></p>
+<p>One channel of a test waveform. <code>data</code> and <code>dmrs</code>: masks <code>(n_sc, n_symbols)</code> of its resource elements; <code>measured</code>: its EVM counts for the test.</p>
+</div>
+<div class="api-obj">
+<h2 id="TestWaveform" class="api-h"><span class="k">class</span>TestWaveform</h2>
+<div class="api-sig"><b>TestWaveform</b>(
+    name: str,
+    carrier: Carrier,
+    grid: np.ndarray,
+    parts: list,
+    duplex: str = 'FDD',
+    frequency: float | None = None,
+    period: int = 0,
+    limits: dict = dict(),
+    channel: object = None,
+    blocks: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L86">source</a></p>
+<p>A signal that is known sample by sample.</p>
+<p><code>grid</code>: the resource grid <code>(ports, n_sc, n_symbols)</code> with 0 dB for a resource element without boost; <code>parts</code>: the channels in it; <code>frequency</code>: the carrier frequency (Hz) whose phase the symbols carry (TS 38.211 clause 5.4), or None. The signal repeats after its end without a break. A reference channel also has <code>channel</code>, the <a href="{{docs}}api/propagon.hil.listener/#DataChannel"><code>DataChannel</code></a> that decodes it, and <code>blocks</code>, <code>{slot: bits}</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TestWaveform.sample_rate"><span class="k">property</span>sample_rate</h3>
+
+<h3 class="api-m" id="TestWaveform.n_slots"><span class="k">property</span>n_slots</h3>
+
+<h3 class="api-m" id="TestWaveform.duration"><span class="k">property</span>duration</h3>
+<p>Length in seconds.</p>
+<h3 class="api-m" id="TestWaveform.samples"><span class="k">property</span>samples</h3>
+<p>The signal <code>(ports, n)</code>, complex64.</p>
+<h3 class="api-m" id="TestWaveform.waveform">waveform</h3>
+<div class="api-sig"><b>waveform</b>(window: int = 0) -&gt; np.ndarray</div>
+<p>The signal with <code>window</code> samples of overlap between the symbols, which lowers what it sends beside its band.</p>
+<h3 class="api-m" id="TestWaveform.save">save</h3>
+<div class="api-sig"><b>save</b>(path, **kw)</div>
+<p>Write the signal to a file, see <a href="{{docs}}api/propagon.hil.files/#save_iq"><code>propagon.hil.save_iq</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Quality" class="api-h"><span class="k">class</span>Quality</h2>
+<div class="api-sig"><b>Quality</b>(
+    evm: dict,
+    limits: dict,
+    frequency_error: float,
+    clock_error: float,
+    delay: int,
+    power_db: float,
+    equalizer: np.ndarray,
+    constellation: dict
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L372">source</a></p>
+<p>What <a href="#measure"><code>measure</code></a> found. <code>evm</code>: percent for every modulation; <code>limits</code>: what the test allows; <code>frequency_error</code> in Hz; <code>clock_error</code> in ppm (both of the recording against the waveform); <code>delay</code>: samples from the start of the recording to the start of the waveform; <code>power_db</code>: mean power of a resource element without boost, in dB of the unit of the samples; <code>constellation</code>: <code>{scheme: received data symbols}</code> after the equaliser.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Quality.passed"><span class="k">property</span>passed</h3>
+<p>Is every EVM inside its limit? None without a limit.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="pn23" class="api-h"><span class="k">def</span>pn23</h2>
+<div class="api-sig"><b>pn23</b>(n: int, start: int = 0) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L56">source</a></p>
+<p>Bits <code>start</code> to <code>start + n - 1</code> of the PN23 sequence of ITU-T O.150, x^23 + x^18 + 1, from a register full of ones.</p>
+</div>
+<div class="api-obj">
+<h2 id="test_models" class="api-h"><span class="k">def</span>test_models</h2>
+<div class="api-sig"><b>test_models</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L141">source</a></p>
+<p><code>{name: what the documents use it for}</code></p>
+</div>
+<div class="api-obj">
+<h2 id="test_model" class="api-h"><span class="k">def</span>test_model</h2>
+<div class="api-sig"><b>test_model</b>(
+    name: str = 'NR-FR1-TM3.1',
+    bandwidth_mhz: float = 20,
+    scs_khz: float | None = None,
+    duplex: str = 'TDD',
+    scheme: str | None = None,
+    layers: int = 1,
+    cell_id: int = 1,
+    periods: int | None = None,
+    frequency: float | None = None,
+    nfft: int | None = None,
+    fr: str | None = None
+) -&gt; TestWaveform</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L218">source</a></p>
+<p>An NR test model. <code>name</code> may leave out <code>NR-FR1-</code>.</p>
+<p><code>scs_khz</code>: 30 kHz in FR1 and 120 kHz in FR2 unless given. <code>scheme</code>: the modulation where the model leaves a choice (NR-FR2-TM2 and TM3.1). <code>layers=2</code>: TM1.1 with two layers, one for each antenna connector, for the test of the time alignment. <code>cell_id</code>: 1 for the lowest carrier of a test, 2 for the next. <code>periods</code>: how many frames (blocks of 80 slots in FR2-2); the documents say one for FDD and two for TDD, and all are the same. <code>fr</code>: <code>"FR2-2"</code> for a bandwidth that FR2-1 has too.</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_channels" class="api-h"><span class="k">def</span>reference_channels</h2>
+<div class="api-sig"><b>reference_channels</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L315">source</a></p>
+<p><code>{name: description}</code> of the uplink reference channels: sensitivity (A1), dynamic range (A2) and performance (A3 and above).</p>
+</div>
+<div class="api-obj">
+<h2 id="reference_channel" class="api-h"><span class="k">def</span>reference_channel</h2>
+<div class="api-sig"><b>reference_channel</b>(
+    name: str = 'G-FR1-A1-5',
+    bandwidth_mhz: float | None = None,
+    rb_start: int = 0,
+    duplex: str = 'TDD',
+    mapping: str = 'A',
+    table: str | None = None,
+    cell_id: int = 0,
+    rnti: int = 1,
+    bits=None,
+    frequency: float | None = None,
+    nfft: int | None = None
+) -&gt; TestWaveform</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L325">source</a></p>
+<p>One frame of an uplink reference channel (TS 38.104 Annex A) with CP-OFDM, redundancy version 0, in the uplink slots of <code>duplex</code>.</p>
+<p><code>bandwidth_mhz</code>: put it in a wider carrier, from the resource block <code>rb_start</code>. <code>mapping</code> and <code>table</code> as in <a href="{{docs}}api/propagon.link.conformance/#pusch_slot"><code>propagon.link.conformance.pusch_slot</code></a> and <a href="{{docs}}api/propagon.link.conformance/#frc"><code>propagon.link.conformance.frc</code></a>. <code>bits</code>: <code>{slot: bits}</code> of the transport blocks, or None for PN23. What it returns can decode a recording: <code>w.channel.decode(samples of a slot, slot)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="measure" class="api-h"><span class="k">def</span>measure</h2>
+<div class="api-sig"><b>measure</b>(
+    samples,
+    waveform: TestWaveform,
+    loop: bool = False,
+    smoothing: int = 19,
+    subcarriers: int = 3
+) -&gt; Quality</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/testmodels.py#L451">source</a></p>
+<p>Find <code>waveform</code> in a recording and measure its quality (TS 38.141-1 Annex H).</p>
+<p><code>samples</code>: one antenna, at the sample rate of the waveform. <code>loop</code>: the transmitter repeats the waveform without a break, so the recording may begin anywhere in it. <code>smoothing</code>: how many reference subcarriers the equaliser averages, 19 in the test; use 1 when the signal came through a channel with echoes. <code>subcarriers</code>: search for frequency offsets of up to so many subcarrier spacings.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 7.0.0 (dbb79a6) by <code>tools/build_api.py</code>.</p>
