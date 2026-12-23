@@ -1,0 +1,71 @@
+<p class="crumb-mod"><code>from propagon.twin import follow</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/twin/follow.py">propagon/twin/follow.py</a></p>
+<p>Keep a prediction in step with measurements (6.0).</p>
+<p>A model (a ray tracer, or anything else that predicts levels) is never exact: a cell sends a little more or less than its data sheet, walls are not quite the material on the map, and trees are missing. <a href="#Follower"><code>Follower</code></a> learns the difference from every measurement as it comes, for one cell:</p>
+<blockquote><p>measured - predicted = offset of the cell + local difference + noise</p></blockquote>
+<p>The offset and the local difference are Gaussian processes in time and space: a measurement counts fully where and when it was taken, less further away, and fades with age. So the corrected prediction has an honest standard deviation: small where phones have just been, and the model's own error where nobody has measured.</p>
+<p><a href="#Follower.test"><code>Follower.test</code></a> asks whether the newest measurements still fit the cell as the twin knows it. It compares explanations (the power changed, the antenna was turned or tilted) by their likelihood, with the correlation of nearby measurements taken into account: ten phones behind the same tree are not ten witnesses.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#FollowConfig"><code>FollowConfig</code></a></td><td>class · What the follower expects of a cell (standard deviations in dB, distances in metres, times in seconds).</td></tr>
+<tr><td><a href="#Finding"><code>Finding</code></a></td><td>class · An explanation of the newest measurements: what ("power", "azimuth" or "tilt"), the change (dB or degrees), since which measurement, and the evidence: twice the log-likelihood ratio against "nothing changed", less the …</td></tr>
+<tr><td><a href="#Follower"><code>Follower</code></a></td><td>class · The difference between a cell's measured and predicted levels.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="FollowConfig" class="api-h"><span class="k">class</span>FollowConfig</h2>
+<div class="api-sig"><b>FollowConfig</b>(
+    offset_db: float = 4.0,
+    offset_time: float = 7 * 86400.0,
+    local_db: float = 7.0,
+    local_los_db: float = 3.0,
+    distance: float = 40.0,
+    local_time: float = 86400.0,
+    noise_db: float = 2.5,
+    memory: int = 4000,
+    near: int = 40,
+    window: int = 80,
+    evidence: float = 25.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/follow.py#L32">source</a></p>
+<p>What the follower expects of a cell (standard deviations in dB, distances in metres, times in seconds).</p>
+<p><code>offset_db</code>: how far a cell's power may be from what the twin knows; <code>offset_time</code>: how long an offset stays as it is. <code>local_db</code>: the local error of the model where it is blocked (<code>local_los_db</code> in line of sight), alike within <code>distance</code> metres and for <code>local_time</code> seconds. <code>noise_db</code>: what is left, fading and measurement error. <code>memory</code>: measurements kept. <code>near</code>: how many of them a prediction uses. <code>window</code>: how many of the newest <a href="#Follower.test"><code>Follower.test</code></a> looks at, and <code>evidence</code>: how sure it must be that a cell changed. A lower value finds smaller changes with fewer phones, and raises false alarms sooner.</p>
+</div>
+<div class="api-obj">
+<h2 id="Finding" class="api-h"><span class="k">class</span>Finding</h2>
+<div class="api-sig"><b>Finding</b>(what: str, change: float, since: float, n: int, evidence: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/follow.py#L59">source</a></p>
+<p>An explanation of the newest measurements: <code>what</code> (<code>"power"</code>, <code>"azimuth"</code> or <code>"tilt"</code>), the change (dB or degrees), since which measurement, and the <code>evidence</code>: twice the log-likelihood ratio against "nothing changed", less the price of its free parameters.</p>
+</div>
+<div class="api-obj">
+<h2 id="Follower" class="api-h"><span class="k">class</span>Follower</h2>
+<div class="api-sig"><b>Follower</b>(config: FollowConfig | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/follow.py#L71">source</a></p>
+<p>The difference between a cell's measured and predicted levels.</p>
+<pre><code class="language-python">&gt;&gt;&gt; f = Follower()
+&gt;&gt;&gt; f.add(t, xy, measured - predicted, los=los)
+&gt;&gt;&gt; mean, sd = f.predict(xy_new, t_now, los=los_new)      # add mean to the prediction</code></pre>
+<div class="api-meth">
+<h3 class="api-m" id="Follower.forget">forget</h3>
+<div class="api-sig"><b>forget</b>()</div>
+<p>Start over, without any measurement.</p>
+<h3 class="api-m" id="Follower.add">add</h3>
+<div class="api-sig"><b>add</b>(t, xy, difference, los=None, noise_db=None)</div>
+<p>Measurements: times, positions (N, 2) and measured minus predicted level (dB); <code>los</code>: whether the model sees the cell from there.</p>
+<h3 class="api-m" id="Follower.offset">offset</h3>
+<div class="api-sig"><b>offset</b>(t: float | None = None) -&gt; tuple[float, float]</div>
+<p>The cell's offset at time <code>t</code> (default: the last measurement, and no earlier than that) and its standard deviation, dB.</p>
+<h3 class="api-m" id="Follower.predict">predict</h3>
+<div class="api-sig"><b>predict</b>(xy, t: float, los=None, chunk: int = 2048) -&gt; tuple[np.ndarray, np.ndarray]</div>
+<p>What to add to the model's level at <code>xy (N, 2)</code> at time <code>t</code>, and the standard deviation of the corrected level (without the noise of a single measurement), both <code>(N,)</code> in dB.</p>
+<h3 class="api-m" id="Follower.test">test</h3>
+<div class="api-sig"><b>test</b>(shifts=None, min_power_db: float = 3.0) -&gt; Finding | None</div>
+<p>Has the cell changed? Looks at the newest <code>window</code> measurements, given all earlier ones. While there are no more than that, a data sheet that was wrong from the beginning shows as well.</p>
+<p><code>shifts</code>: other explanations, <code>{what: (values, D)}</code> with <code>D (V, W)</code> the change (dB) of the model's level at the last <code>W</code> measurements for each value (an antenna turned by 5, 10, ... degrees), or a function that returns this dict, called only when the measurements do look odd. Returns the best <a href="#Finding"><code>Finding</code></a> whose evidence exceeds that of the configuration, or <code>None</code>.</p>
+<h3 class="api-m" id="Follower.gain">gain</h3>
+<div class="api-sig"><b>gain</b>(D) -&gt; np.ndarray</div>
+<p>How much better the newest <code>W</code> measurements would fit all earlier ones if the model's levels there were <code>D (V, W)</code> dB higher: twice the log-likelihood ratio for each of the <code>V</code> rows.</p>
+<h3 class="api-m" id="Follower.shift">shift</h3>
+<div class="api-sig"><b>shift</b>(change, last: int)</div>
+<p>The model's level at the last <code>last</code> measurements went up by <code>change</code> (dB, one or one per measurement): the twin has been corrected.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (47e0bc4) by <code>tools/build_api.py</code>.</p>
