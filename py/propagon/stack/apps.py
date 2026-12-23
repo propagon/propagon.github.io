@@ -27,7 +27,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .internet import RESOLVER, Internet
-from .payloads import dns_query, rtp_packet, tls_client_hello, tls_records, tls_server_hello
+from .payloads import dns_query, dns_read, rtp_packet, tls_client_hello, tls_records, tls_server_hello
 from .quality import CODECS, JitterBuffer, burst_ratio, call_quality, gaming_quality, web_quality
 from .tcp import TcpConfig
 
@@ -43,14 +43,17 @@ class App:
     directions; apps with the same value share a bearer. ``internet``: the
     way to its server, by default that of the simulation; ``tcp``:
     :class:`TcpConfig` of its connections, at both ends; ``seed``: of its
-    random numbers.
+    random numbers. ``peer``: another device that takes the place of the
+    server, over a direct link (:class:`propagon.stack.Sidelink` only).
 
     To write another one, make a subclass with a method ``begin``. It is
     called at ``start`` and finds the time and a timer in ``clock``, and the
     :class:`Host` objects ``phone`` and ``server``; ``finish(t_end)`` is
-    called at the end. ``counts`` has the packets that were sent, that
-    arrived and that were dropped, by direction, and ``sessions`` the
-    :class:`TlsSession` objects by the port of the phone."""
+    called at the end, and ``nearer()`` when the network offers a better
+    server. ``counts`` has the packets that were sent, that arrived and that
+    were dropped, by direction, ``sessions`` the :class:`TlsSession` objects
+    by the port of the phone, and ``changes`` the :class:`ServerChange`
+    objects of an :class:`EdgeNetwork`."""
     user: int = 0
     start: float = 0.0
     name: str | None = None
@@ -58,7 +61,9 @@ class App:
     internet: Internet | None = None
     tcp: TcpConfig | None = None
     seed: int = 0
+    peer: int | None = None
     kind = "app"
+    computer = None                                                   # the Processor of its server
 
     def begin(self):
         """The user starts the app."""
@@ -66,6 +71,12 @@ class App:
 
     def finish(self, t_end: float):
         """The simulation has ended."""
+
+    def nearer(self):
+        """The network has told the phone that there is a better server now.
+        The app looks it up and takes it for everything that is new;
+        connections that are open stay with the old one."""
+        self.look_up(lambda: None)
 
     def summary(self) -> dict:
         """The main results."""
@@ -92,9 +103,10 @@ class App:
         call ``then``."""
         port, open_ = self.phone.port(), [True]
 
-        def answer(*_):
+        def answer(_, __, data):
             if open_:
                 open_.clear()
+                self.server = self.hosts[dns_read(data)[2]]
                 then()
 
         def ask():
@@ -104,6 +116,12 @@ class App:
         self.phone.udp[port] = answer
         ask()
 
+    def compute(self, work: float, done, host=None) -> tuple:
+        """The server, or another ``host`` of the app, works on ``work``
+        operations and then calls ``done``. Returns when the task came, when
+        its turn begins and when it ends (s)."""
+        return self.gateway.paths[self.name].submit(host or self.server, work, done)
+
 
 class TlsSession:
     """A TCP connection with TLS 1.3 between the phone and the server of an
@@ -111,10 +129,11 @@ class TlsSession:
     sent, two round trips after the start. ``certificate``: bytes that the
     server sends to prove who it is (depends on the site, typically 2 to
     5 kbytes). ``times``: when it was ``asked`` for, and when it was
-    ``open`` (TCP) and ``secure`` (TLS)."""
+    ``open`` (TCP) and ``secure`` (TLS); ``host``: the server's
+    :class:`Host`."""
 
     def __init__(self, app: App, ready, certificate: int = 3000):
-        self.app, self.ready, self.certificate = app, ready, certificate
+        self.app, self.ready, self.certificate, self.host = app, ready, certificate, app.server
         self.times = dict(asked=app.now)
         self._marks = {"UL": deque(), "DL": deque()}                  # (position in the stream, action)
         self._got, self._sent = {"UL": 0, "DL": 0}, {"UL": 0, "DL": 0}
@@ -306,9 +325,16 @@ class WebPage(App):
         self._sessions: list = []
         self._free: list = []
         self._queue: deque = deque()
+        self._old = False                                             # the connections lead to an old server
         self._click()
 
+    def nearer(self):
+        """The next page comes from the new server, over new connections."""
+        self._old = True
+
     def _click(self):
+        if self._old:
+            self._sessions, self._free, self._old = [], [], False
         main, objects = web_page(self._rng) if self.main is None else (self.main, [])
         self._objects = list(self.objects) if self.objects is not None else objects
         self._t0, self._left = self.now, 1 + len(self._objects)
@@ -426,6 +452,13 @@ class Video(App):
     def _connect(self):                                               # the list of qualities and segments comes first
         self._session = TlsSession(self, lambda: self._session.fetch(self.request, 2000, self._next))
 
+    def nearer(self):
+        """A connection to the new server opens next to the old one, and the
+        segments after that come over it."""
+        def connect():
+            new = TlsSession(self, lambda: setattr(self, "_session", new))
+        self.look_up(connect)
+
     def played(self, t: float) -> float:
         """Seconds of video that were shown until ``t``."""
         return sum(min(b, t) - a for a, b in self.plays if a < t)
@@ -457,7 +490,7 @@ class Video(App):
         store = self._stored - self.played(now)
         if self.plays and not dry:
             self.plays[-1][1] = now + store
-        elif store >= min(self.enough, self.length - self.played(now)) - 1e-9:
+        elif store >= min(self.enough, self.ahead, self.length - self.played(now)) - 1e-9:
             if self.plays:
                 self.stalls.append((self.plays[-1][1], now - self.plays[-1][1]))
             else:

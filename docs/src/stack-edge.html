@@ -1,0 +1,103 @@
+<p class="lead-s">A server next to the cell answers within a few milliseconds. But phones move, and when one reaches a cell of another site, its server is suddenly far away. This page has the three answers that 5G gives, step by step and with the messages that they need, and a comparison with a private 5G network that was measured.</p>
+<h2 id="example">Example</h2>
+<p>A camera sends ten pictures per second to a server that finds out what is in them. The phone drives from the cells of one site to those of another, 10 ms away:</p>
+<pre><code>import numpy as np
+from propagon.stack import (DriveTest, EdgeNetwork, EdgeSite, NrCell,
+                            Offload, Processor, RadioTrace)
+
+t = np.arange(400) / 100
+f = np.clip((t - 1) / 2, 0, 1)         # from the first cell to the second
+levels = RadioTrace(np.stack([-75 - 25 * f, -100 + 25 * f], axis=1))
+cells = [NrCell(pci=11, identity=0x110),
+         NrCell(pci=22, identity=0x220)]
+edge = EdgeNetwork([
+    EdgeSite("west", cells=[0], computer=Processor(1e12)),
+    EdgeSite("east", cells=[1], computer=Processor(1e12))],
+    between=0.010, follow="rediscover")
+camera = Offload(size=50e3, work=5e9, period=0.1, deadline=0.05)
+r = DriveTest(cells, traces=[levels], duration=4.0, load=0.0,
+              apps=[camera], internet=edge).run()
+
+a = r.apps["offload"]
+a.quality(3.0)                         # after the move: all in time
+a.parts(3.0)                           # way up, queue, computing, way down
+a.changes                              # when the server changed, by steps</code></pre>
+<p>After the move half of the answers are there within 21 ms: 15 ms on the way up, 5 ms at the server, 2 ms down. An <code>EdgeNetwork</code> takes the place of the <code>Internet</code> in every simulation of the stack, and all <a href="../stack-internet/">applications</a> work with it. The <a href="../../stack/#follow-demo">demo</a> shows the same drive with 100 pings per second.</p>
+<h2 id="follow">Three ways to follow a phone</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th><code>follow=</code></th><th>What happens</th><th>What the phone notices</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>"stay"</code></span></td><td>The server stays where it is</td><td>The way gets longer by the distance between the sites</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>"rediscover"</code></span></td><td>The network opens a way to the new site next to the old one and tells the phone to ask for its servers again</td><td>New requests go to the new server, over new connections. What is under way ends at the old one</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>"replace"</code></span></td><td>The server moves with its state and gets another address, which the network exchanges in every packet</td><td>A pause while the state is under way. Packets wait for the server</td></tr>
+</tbody></table></div>
+<p>A phone drives away from its server, to the cell of a site 10 ms away. Median on the old cell and on the new one:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th></th><th><code>"stay"</code></th><th><code>"rediscover"</code></th><th><code>"replace"</code></th></tr></thead><tbody>
+  <tr><td>Ping</td><td><span style="white-space:nowrap">11 / 28 ms</span></td><td><span style="white-space:nowrap">11 / 8 ms</span></td><td><span style="white-space:nowrap">11 / 9 ms</span></td></tr>
+  <tr><td>Task of 8 kB with 5 ms of computing</td><td><span style="white-space:nowrap">28 / 46 ms</span></td><td><span style="white-space:nowrap">28 / 26 ms</span></td><td><span style="white-space:nowrap">28 / 26 ms</span></td></tr>
+  <tr><td>Web page</td><td><span style="white-space:nowrap">47 / 92 ms</span></td><td><span style="white-space:nowrap">47 / 54 ms</span></td><td><span style="white-space:nowrap">47 / 51 ms</span></td></tr>
+</tbody></table></div>
+<p>A server that stays costs 20 ms for every round trip. Close to the handover all three have pings of up to 109 ms, since the signal is weak there. The servers cannot help with that.</p>
+<p>Apps decide for themselves what they do with the news. Videos, web pages and shared tasks change over when the new connection stands, a download goes on with the old server. Your own app overrides <code>nearer()</code>.</p>
+<h2 id="steps">Step by step</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th><code>"rediscover"</code></th><th>What happens</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">2.525 s</span></td><td>The network sees the phone in the new cell, and takes 30 ms to decide</td></tr>
+  <tr><td><span style="white-space:nowrap">2.560 s</span></td><td>The phone has the message: look for your servers again (TS 24.501)</td></tr>
+  <tr><td><span style="white-space:nowrap">2.584 s</span></td><td>The name server has answered. The question had to wait behind other data</td></tr>
+  <tr><td><span style="white-space:nowrap">Next ping</span></td><td>It goes to the new server</td></tr>
+</tbody></table></div>
+<p>With <code>"replace"</code> the phone gets no message at all. How long its server stands still depends on what it takes along:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>State</th><th>The server stands still</th><th>Longest ping</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap">1 MB</span></td><td><span style="white-space:nowrap">11 ms</span></td><td><span style="white-space:nowrap">22 ms</span></td></tr>
+  <tr><td><span style="white-space:nowrap">10 MB</span></td><td><span style="white-space:nowrap">18 ms</span></td><td><span style="white-space:nowrap">29 ms</span></td></tr>
+  <tr><td><span style="white-space:nowrap">50 MB</span></td><td><span style="white-space:nowrap">50 ms</span></td><td><span style="white-space:nowrap">61 ms</span></td></tr>
+</tbody></table></div>
+<p>No ping is lost, since the packets wait at the new site. A download does not notice, because its packets still queue at the base station.</p>
+<p><code>decision</code> is the time until the network acts (30 ms), <code>context</code> what a server has to know about a phone (1 MB for each app) and <code>rate</code> how fast that travels (10 Gbit/s). 3GPP gives no values for them. With <code>latency=0.012</code> a server only moves when the way to it would be longer than 12 ms.</p>
+<h2 id="computers">A busy computer nearby or a free one far away?</h2>
+<p><code>Processor(speed=1e12, workers=1, load=0.0)</code> works on one task per worker, and the others wait. <code>load</code> is the share of its time that tasks of others take. Tasks of 50 kB with 5 ms of computing, wanted within 50 ms:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Computer</th><th>Way up</th><th>Queue</th><th>Computing</th><th>Way down</th><th>Together</th><th>In time</th></tr></thead><tbody>
+  <tr><td>Nearby, free</td><td><span style="white-space:nowrap">16.2 ms</span></td><td><span style="white-space:nowrap">0.0 ms</span></td><td><span style="white-space:nowrap">5 ms</span></td><td><span style="white-space:nowrap">2.0 ms</span></td><td><span style="white-space:nowrap">23.2 ms</span></td><td><span style="white-space:nowrap">100 %</span></td></tr>
+  <tr><td>20 ms farther away, free</td><td><span style="white-space:nowrap">36.2 ms</span></td><td><span style="white-space:nowrap">0.0 ms</span></td><td><span style="white-space:nowrap">5 ms</span></td><td><span style="white-space:nowrap">22.0 ms</span></td><td><span style="white-space:nowrap">63.2 ms</span></td><td><span style="white-space:nowrap">0 %</span></td></tr>
+  <tr><td>Nearby, 50 % busy with other tasks</td><td><span style="white-space:nowrap">16.2 ms</span></td><td><span style="white-space:nowrap">9.3 ms</span></td><td><span style="white-space:nowrap">5 ms</span></td><td><span style="white-space:nowrap">2.1 ms</span></td><td><span style="white-space:nowrap">32.6 ms</span></td><td><span style="white-space:nowrap">89 %</span></td></tr>
+  <tr><td>Nearby, 80 % busy with other tasks</td><td><span style="white-space:nowrap">16.2 ms</span></td><td><span style="white-space:nowrap">35.3 ms</span></td><td><span style="white-space:nowrap">5 ms</span></td><td><span style="white-space:nowrap">2.2 ms</span></td><td><span style="white-space:nowrap">58.7 ms</span></td><td><span style="white-space:nowrap">54 %</span></td></tr>
+  <tr><td>Nearby, 95 % busy with other tasks</td><td><span style="white-space:nowrap">16.2 ms</span></td><td><span style="white-space:nowrap">153.4 ms</span></td><td><span style="white-space:nowrap">5 ms</span></td><td><span style="white-space:nowrap">2.2 ms</span></td><td><span style="white-space:nowrap">176.8 ms</span></td><td><span style="white-space:nowrap">16 %</span></td></tr>
+</tbody></table></div>
+<p>Half busy, the near computer is still the better choice. At 80 % almost every second answer comes too late. An operator can move the server of an app by hand: <code>actions=[(2.0, lambda net: net.relocate("offload", "east"))]</code>. From a computer that is 95 % busy to a free one 5 ms away, the time in the queue falls from 202 ms to 0.</p>
+<p>A phone can also do a part of the work itself: <a href="../stack-offload/">Tasks shared with a server</a>.</p>
+<h2 id="measured">A measured private 5G network</h2>
+<p>In <a href="https://arxiv.org/abs/2403.19729">arXiv 2403.19729</a> a drone sends 30 pictures per second over a private 5G network. A server looks for a person in them and answers with a command: once a server at the site of the base station, once one in a data centre in Paris. Propagon repeats it (all times in ms):</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th></th><th>Server</th><th>Mean: measured</th><th>Propagon</th><th>Median: measured</th><th>Propagon</th><th>10 to 90 %: measured</th><th>Propagon</th></tr></thead><tbody>
+  <tr><td>A picture on its way up</td><td><span style="white-space:nowrap">Near</span></td><td><span style="white-space:nowrap">12.6</span></td><td><span style="white-space:nowrap">12.3</span></td><td><span style="white-space:nowrap">12.1</span></td><td><span style="white-space:nowrap">12.4</span></td><td><span style="white-space:nowrap">9.5 to 16.7</span></td><td><span style="white-space:nowrap">8.3 to 15.5</span></td></tr>
+  <tr><td>A picture on its way up</td><td><span style="white-space:nowrap">Paris</span></td><td><span style="white-space:nowrap">25.8</span></td><td><span style="white-space:nowrap">25.8</span></td><td><span style="white-space:nowrap">25.6</span></td><td><span style="white-space:nowrap">25.7</span></td><td><span style="white-space:nowrap">23.2 to 28.7</span></td><td><span style="white-space:nowrap">23.2 to 28.8</span></td></tr>
+  <tr><td>A command on its way down</td><td><span style="white-space:nowrap">Near</span></td><td><span style="white-space:nowrap">9.8</span></td><td><span style="white-space:nowrap">10.1</span></td><td><span style="white-space:nowrap">9.9</span></td><td><span style="white-space:nowrap">10.1</span></td><td><span style="white-space:nowrap">9.8 to 9.9</span></td><td><span style="white-space:nowrap">8.9 to 11.1</span></td></tr>
+  <tr><td>A command on its way down</td><td><span style="white-space:nowrap">Paris</span></td><td><span style="white-space:nowrap">22.6</span></td><td><span style="white-space:nowrap">22.5</span></td><td><span style="white-space:nowrap">22.3</span></td><td><span style="white-space:nowrap">22.5</span></td><td><span style="white-space:nowrap">22.2 to 24.7</span></td><td><span style="white-space:nowrap">20.8 to 23.9</span></td></tr>
+  <tr><td>From the picture to the command, with computing</td><td><span style="white-space:nowrap">Near</span></td><td><span style="white-space:nowrap">57.4</span></td><td><span style="white-space:nowrap">57.5</span></td><td><span style="white-space:nowrap">57.1</span></td><td><span style="white-space:nowrap">57.8</span></td><td><span style="white-space:nowrap">53.3 to 61.9</span></td><td><span style="white-space:nowrap">52.8 to 61.7</span></td></tr>
+  <tr><td>From the picture to the command, with computing</td><td><span style="white-space:nowrap">Paris</span></td><td><span style="white-space:nowrap">107.0</span></td><td><span style="white-space:nowrap">107.1</span></td><td><span style="white-space:nowrap">105.6</span></td><td><span style="white-space:nowrap">107.3</span></td><td><span style="white-space:nowrap">101.7 to 114.0</span></td><td><span style="white-space:nowrap">99.8 to 114.0</span></td></tr>
+</tbody></table></div>
+<p>One number was adjusted: the time that this network needs beyond the processing times of 3GPP, 6.2 ms each way, from the commands of the near server. The way to Paris follows from the pings, and the computing times are the measured ones. The delays of the pictures and all numbers for Paris are predictions.</p>
+<p>The pings to the near server do not fit, 11.5 ms measured and 7.9 with Propagon. A picture and a command of that network take 8 ms longer than its pings would suggest, for which the paper gives no reason.</p>
+<h2 id="parts">What it contains</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Part</th><th>Document</th><th>What it does here</th></tr></thead><tbody>
+  <tr><td>Sites with servers: <code>EdgeNetwork</code>, <code>EdgeSite</code></td><td>TS 23.548</td><td>Every app has a server at each site and talks to the one next to its phone</td></tr>
+  <tr><td>Servers that follow a phone: <code>follow=</code></td><td>TS 23.548</td><td>A new search by the phone, a server that keeps its address, packets that wait for it, a limit for the delay, a move that an operator orders</td></tr>
+  <tr><td>Messages to the phone</td><td>TS 24.501, TS 24.008</td><td>PDU session modification with the indication to look for the servers again, encoded and with integrity protection</td></tr>
+  <tr><td>Computers: <code>Processor</code>, <code>Computer</code></td><td>Queueing theory</td><td>Workers, one queue, tasks of others</td></tr>
+</tbody></table></div>
+<h2 id="checks">Checks</h2>
+<ul>
+<li><a href="../stack-checks/#links">Wireshark</a> reads 2,000 random messages of the core network with 33,424 values, and the packets of a phone that drives there and back with seven apps, 1,775,926 values. All of them are as they were written, and every checksum is right, also where the network has exchanged an address.</li>
+<li>The mean waiting times of tasks agree with queueing theory (M/M/1, Erlang C) within 6 %.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>IPv4 only. The phone keeps its address when the server changes; a new session with a new address is not included.</li>
+<li>The network knows where the servers are. The messages between an application and the core network, and their time, are part of <code>decision</code>.</li>
+<li>Phones ask for a name every time and do not keep the answers.</li>
+<li>Computers work first come, first served. Tasks are not put together in batches, and energy is not counted.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demos in your browser: <a href="../../stack/#follow-demo">A server that follows the phone</a>, <a href="../../stack/#split-demo">Who computes?</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/69_edge_servers.py"><code>examples/69_edge_servers.py</code></a>, and its <a href="../tutorials/v4-5/">tutorial</a></li>
+<li>The measured network: <a href="https://github.com/propagon/propagon/blob/main/tools/check_edge_testbed.py"><code>tools/check_edge_testbed.py</code></a></li>
+<li>API reference: <a href="../api/propagon.stack.edge/"><code>propagon.stack.edge</code></a>, <a href="../api/propagon.stack.compute/"><code>propagon.stack.compute</code></a>, <a href="../api/propagon.stack.nas/"><code>propagon.stack.nas</code></a></li>
+</ul>

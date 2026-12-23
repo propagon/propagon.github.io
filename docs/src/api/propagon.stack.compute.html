@@ -1,0 +1,40 @@
+<p class="crumb-mod"><code>from propagon.stack import compute</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/compute.py">propagon/stack/compute.py</a></p>
+<p>Computers that work on tasks: the chip of a phone, a server at the edge of the network or one in a data centre.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Processor"><code>Processor</code></a></td><td>class · What computes, in a phone or at a site.</td></tr>
+<tr><td><a href="#Computer"><code>Computer</code></a></td><td>class · A Processor during a simulation. clock: has the time now (s) and at(time, action); log: (arrived, started, finished) of every task; busy: seconds of work so far, with the tasks of others.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Processor" class="api-h"><span class="k">class</span>Processor</h2>
+<div class="api-sig"><b>Processor</b>(
+    speed: float = 1000000000000.0,
+    workers: int = 1,
+    overhead: float = 0.0,
+    load: float = 0.0,
+    other: float = 0.01
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/compute.py#L15">source</a></p>
+<p>What computes, in a phone or at a site.</p>
+<p><code>speed</code>: operations per second of one worker, counted like the work of the tasks (CPU cycles, or multiply-accumulate operations of a neural network); <code>workers</code>: tasks that it works on at the same time; <code>overhead</code>: time that every task takes besides (s); <code>load</code>: share of its time that others use already. Their tasks come at random (a Poisson process) and take <code>other</code> seconds on average, exponentially distributed. Tasks wait in one queue, first come, first served.</p>
+<p>Apps and sites with the same object share it.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Processor.time">time</h3>
+<div class="api-sig"><b>time</b>(work: float) -&gt; float</div>
+<p>Time for a task of <code>work</code> operations (s), without waiting.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Computer" class="api-h"><span class="k">class</span>Computer</h2>
+<div class="api-sig"><b>Computer</b>(clock, processor: Processor, seed=0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/compute.py#L42">source</a></p>
+<p>A <a href="#Processor"><code>Processor</code></a> during a simulation. <code>clock</code>: has the time <code>now</code> (s) and <code>at(time, action)</code>; <code>log</code>: (arrived, started, finished) of every task; <code>busy</code>: seconds of work so far, with the tasks of others.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Computer.waiting"><span class="k">property</span>waiting</h3>
+<p>Time a new task would wait now until its work begins (s).</p>
+<h3 class="api-m" id="Computer.submit">submit</h3>
+<div class="api-sig"><b>submit</b>(work: float, done) -&gt; tuple[float, float, float]</div>
+<p>A task of <code>work</code> operations arrives; <code>done</code> is called when it is finished. Returns when it arrived, when its work begins and when it ends (s).</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (be03b50) by <code>tools/build_api.py</code>.</p>

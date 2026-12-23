@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Network stack · Propagon</title>
-<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, hand a call over to the next cell, open a web page over TCP and write an O-RAN xApp that steers the cell, running in your browser. Powered by JuliaSpace LLC.">
+<meta name="description" content="The 5G NR protocol stack on Propagon channels, in Python: RRC, SDAP, PDCP, RLC and MAC byte for byte, over a simulated network. Follow a packet through the layers, connect a phone message by message, hand a call over to the next cell, open a web page over TCP, write an O-RAN xApp that steers the cell, use two base stations at once and let cars warn each other, running in your browser. Powered by JuliaSpace LLC.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -49,6 +49,14 @@
 .phz .pb span{display:flex;align-items:center;justify-content:center;font:12.5px "JetBrains Mono",monospace;color:#0a0c0f;min-width:0;overflow:hidden}
 .phz .pb span:last-child{border-radius:0 4px 4px 0}
 .phz .v{font:13px "JetBrains Mono",monospace;white-space:nowrap}
+.phz.wide{--side:356px;margin:14px 0}
+.phz.wide .n{flex:0 0 242px;line-height:1.3}
+.phz .n small{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:10px;color:var(--mute);font-size:14px}
+.pick[hidden]{display:none}
+.pick span{min-width:240px}
+.pick input{flex:0 1 420px;accent-color:#c9ced6;min-width:0}
+@media(min-width:1001px){.uneven{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}}
 @media(max-width:760px){
 .jny .row{grid-template-columns:44px 74px minmax(0,1fr);gap:0 8px}
 .jny .lad{width:74px}
@@ -66,8 +74,9 @@
 .jny .nt{font-size:13.5px}
 .long-t pre,.long-t .hexs{margin-left:-138px}
 .jny:not(.long-t) pre,.jny:not(.long-t) .hexs{margin-left:-134px}
-.phz{--side:0px;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:14px 0}
+.phz,.phz.wide{--side:0px;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:14px 0}
 .phz .n{flex:0 0 auto}
+.phz.wide .n{flex:0 0 calc(100% - 96px)}
 .phz .pb{order:3;flex:0 0 auto}
 .phz::after{content:"";flex:1 0 0;order:4}
 }
@@ -98,9 +107,9 @@
 </header>
 <main class="band page">
 <div class="wrap">
-  <span class="cap">Phase 6 · v4.1 to v4.4</span>
+  <span class="cap">Phase 6 · v4.1 to v4.5</span>
   <h1 style="margin-top:12px">Network stack</h1>
-  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. A controller can watch the base stations and steer them, with programs that you write. It ships inside the <code>propagon</code> package as <code>propagon.stack</code> and <code>propagon.oran</code>. The demos below run the real Python package in your browser.</p>
+  <p class="lead">The protocols of 5G on top of Propagon's radio. Real IP packets go in at one end, real transport blocks cross the simulated channel, and the packets come out at the other end with the delay and the losses that the protocols cause. Phones connect, sleep, get paged and move between cells with the real messages of the standard, and they open web pages, play videos and make calls over a real TCP and UDP. A controller can watch the base stations and steer them, with programs that you write. A phone can use two base stations at once or talk to another phone directly, and servers next to the cells follow it. It ships inside the <code>propagon</code> package as <code>propagon.stack</code> and <code>propagon.oran</code>. The demos below run the real Python package in your browser.</p>
 
   <h2 style="margin-top:56px" id="status">Phase 6 · full network stack</h2>
   <div class="status" style="overflow-x:auto;margin-top:16px"><table>
@@ -110,7 +119,7 @@
       <tr><td><a href="../docs/stack-connection/" style="text-decoration:underline">Connection control</a></td><td><span class="pill done">Done · v4.2</span></td><td>The RRC layer with all messages of TS 38.331 in the bits of the air interface: system information, paging, random access, connection setup, security, release and suspension, handover, lost links and sleep cycles (DRX) with the battery they save. Phones start without a connection, in one cell or on their way through a network. Compared with the numbers of four 3GPP reports, 19 conformance test cases, an independent ASN.1 encoder and Wireshark.</td></tr>
       <tr><td><a href="../docs/stack-internet/" style="text-decoration:underline">Internet and applications</a></td><td><span class="pill done">Done · v4.3</span></td><td>Web pages, video, calls, games and downloads on the phones, packet by packet over IP, UDP and TCP (CUBIC, BBR, Reno, L4S), with queues at the base station that can be kept short and the way through the core network and the internet to a server. Calls, web pages and games get the scores of ITU-T. Compared with the Linux kernel, which also talks to Propagon's TCP, with the tables of RFC 8312, the delay series of TS 26.114 and Wireshark.</td></tr>
       <tr><td><a href="../docs/stack-oran/" style="text-decoration:underline">O-RAN and xApps</a></td><td><span class="pill done">Done · v4.4</span></td><td>A controller for the simulated network with the E2 interface of O-RAN: control programs (xApps) get 106 measurements as 3GPP defines them and order handovers, shares of network slices and cells that sleep. Five ready-made xApps, policies of the operator (A1), and a base class for your own. Compared with two independent encoders, with Wireshark and with experiments on two published test beds.</td></tr>
-      <tr><td>Edge, sidelink and dual connectivity</td><td><span class="pill plan">Planned · v4.5</span></td><td>Edge servers, direct links between devices, split bearers and packet duplication.</td></tr>
+      <tr><td><a href="../docs/stack-dual/" style="text-decoration:underline">Two base stations</a>, <a href="../docs/stack-sidelink/" style="text-decoration:underline">direct links</a> and <a href="../docs/stack-edge/" style="text-decoration:underline">edge servers</a></td><td><span class="pill done">Done · v4.5</span></td><td>Phones that use a wide and a small cell at the same time, with split or doubled packets, and go on when one of them breaks away. Phones and cars that talk to each other without a base station. Servers next to the cells that stay, are looked up again or move along when a phone drives away, and tasks that the two share. Compared with eight company simulations of cars and one of two base stations from 3GPP reports, with a private 5G network that was measured, and with Wireshark.</td></tr>
       <tr><td>Real-time emulation</td><td><span class="pill plan">Planned · v4.6</span></td><td>Real applications send their traffic through the simulated network, live.</td></tr>
       <tr><td>Co-simulation</td><td><span class="pill plan">Planned · v5.0</span></td><td>Live runs together with ns-3 and OMNeT++.</td></tr>
     </tbody></table></div>
@@ -128,6 +137,11 @@
     <a class="dl-card" href="../docs/stack-oran/"><span>Docs</span>O-RAN and xApps</a>
     <a class="dl-card" href="../docs/stack-measurements/"><span>Docs</span>Measurements and slices</a>
     <a class="dl-card" href="../docs/stack-xapps/"><span>Docs</span>Ready-made xApps</a>
+    <a class="dl-card" href="../docs/stack-dual/"><span>Docs</span>Two base stations at once</a>
+    <a class="dl-card" href="../docs/stack-sidelink/"><span>Docs</span>Direct links between devices</a>
+    <a class="dl-card" href="../docs/stack-v2x/"><span>Docs</span>Cars that warn each other</a>
+    <a class="dl-card" href="../docs/stack-edge/"><span>Docs</span>Servers at the edge</a>
+    <a class="dl-card" href="../docs/stack-offload/"><span>Docs</span>Tasks shared with a server</a>
     <a class="dl-card" href="../docs/stack-checks/"><span>Docs</span>Checks and Wireshark</a>
   </div>
 
@@ -382,6 +396,104 @@
     <div class="card"><h4>Load of the cells and power of the base station</h4><div id="es-c1"></div></div>
     <div class="card" style="margin-top:28px"><h4>What the xApps do</h4><div class="seglist" style="max-height:none"><table id="es-tab"></table></div></div>
     <p style="color:var(--mute);margin-top:12px" id="es-src"></p>
+  </section>
+
+  <section class="demo" id="dual-demo" data-name="Two base stations at once" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.5 · Two base stations</span><h2 style="margin-top:8px">Two base stations at once</h2>
+      <p>A phone downloads a file through a wide cell while it passes a small, fast one of another base station. It uses both: every packet takes the faster way, or both ways at once, and the phone puts them back in order. A hand in front of the antenna is enough to block the small cell at 28 GHz. What becomes of the download then? A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>The packets go<select id="dc-mode"><option value="split" selected>The faster way</option><option value="duplicate">Both ways</option><option value="secondary">Over the small cell alone</option></select></label>
+      <label>On the way<select id="dc-event"><option value="none">Nothing happens</option><option value="hand" selected>A hand for half a second</option></select></label>
+      <label>Between the base stations<select id="dc-delay"><option value="1">1 ms</option><option value="5" selected>5 ms</option><option value="20">20 ms</option><option value="60">60 ms</option></select></label>
+      <label>Speed of the wide cell<select id="dc-wide"><option value="5">5 Mbit/s</option><option value="10" selected>10 Mbit/s</option><option value="20">20 Mbit/s</option></select></label>
+      <button class="btn" type="button" id="dc-run">Run</button>
+    </div>
+    <div class="kpis" id="dc-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>Which way the download takes</h4><div id="dc-c1"></div></div>
+      <div class="card"><h4>Signal of the small cell</h4><div id="dc-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>What was said</h4><div class="jny long-t" id="dc-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="dc-src"></p>
+  </section>
+
+  <section class="demo" id="cars-demo" data-name="Cars that warn each other" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.5 · Cars</span><h2 style="margin-top:8px">Cars that warn each other</h2>
+      <p>On a highway every car tells all the others where it is, ten times per second and without a base station. There is no one to hand out the channel, so each car listens for a while and picks a moment that nobody else has announced. The figure follows the messages of one car: who has them, and why the others do not. Let the cars pick at random and compare. A run takes about 5 s, and up to 30 s in a full channel.</p></div></div>
+    <div class="controls">
+      <label>Moment to send<select id="cw-how"><option value="sensing" selected>After listening</option><option value="random">At random</option></select></label>
+      <label>Message<select id="cw-size"><option value="300" selected>300 bytes</option><option value="800">800 bytes</option><option value="1200">1,200 bytes</option></select></label>
+      <label>Sent every<select id="cw-every"><option value="50">50 ms</option><option value="100" selected>100 ms</option></select></label>
+      <label>How often<select id="cw-times"><option value="1" selected>Once</option><option value="2">Twice</option><option value="3">Three times</option></select></label>
+      <label>Receiver<select id="cw-rx"><option value="mrc" selected>Simple</option><option value="irc">Rejects interference</option></select></label>
+      <label>Traffic<select id="cw-n"><option value="140" selected>150 cars, 140 km/h</option><option value="100">200 cars, 100 km/h</option></select></label>
+      <label>Seed<input id="cw-seed" type="number" value="1" min="0" max="999" step="1"></label>
+      <button class="btn" type="button" id="cw-run">Run</button>
+    </div>
+    <div class="kpis" id="cw-kpi"></div>
+    <div class="card"><h4>Who has the message (from above, not to scale across the road)</h4><div id="cw-road"></div>
+      <label class="pick" id="cw-pick" hidden><span id="cw-which"></span><input id="cw-k" type="range" min="1" max="9" step="1" value="1" aria-label="Message to show"></label></div>
+    <div class="grid2" style="margin-top:28px">
+      <div class="card"><h4>How far the messages reach</h4><div id="cw-c1"></div></div>
+      <div class="card"><h4>What stops the others</h4><div id="cw-c2"></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="cw-src"></p>
+  </section>
+
+  <section class="demo" id="direct-demo" data-name="From phone to phone" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.5 · Direct links</span><h2 style="margin-top:8px">From phone to phone</h2>
+      <p>Two phones open a connection between them, with messages that 3GPP made for it, and no base station takes part. One loads a file from the other, or plays a game that runs there. Then something comes between them. The phones notice it after a few hundredths of a second, give up, and call until the other one answers again. A run takes about 10 s.</p></div></div>
+    <div class="controls">
+      <label>App<select id="pp-app"><option value="download" selected>Download</option><option value="game">Game</option></select></label>
+      <label>Distance<select id="pp-d"><option value="40" selected>40 m</option><option value="500">500 m</option><option value="1500">1,500 m</option><option value="3000">3,000 m</option></select></label>
+      <label>Bandwidth<select id="pp-mhz"><option value="10" selected>10 MHz</option><option value="20">20 MHz</option></select></label>
+      <label>A wall between them<select id="pp-wall"><option value="0">No wall</option><option value="0.05">For 50 ms</option><option value="0.5" selected>For 500 ms</option><option value="1">For 1,000 ms</option></select></label>
+      <button class="btn" type="button" id="pp-run">Run</button>
+    </div>
+    <div class="kpis" id="pp-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4 id="pp-h">Speed of the download</h4><div id="pp-c1"></div></div>
+      <div class="card"><h4>There and back, 100 times per second</h4><div id="pp-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>What was said</h4><div class="jny long-t" id="pp-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="pp-src"></p>
+  </section>
+
+  <section class="demo" id="follow-demo" data-name="A server that follows the phone" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.5 · Edge</span><h2 style="margin-top:8px">A server that follows the phone</h2>
+      <p>A server next to the cell answers within a few milliseconds, until the phone drives into the next cell. Then the way back to it gets longer. The network can tell the phone to look for the server that is close now, or the old one can move there with all that it knows about the phone, which does not notice. A run takes a few seconds.</p></div></div>
+    <div class="controls">
+      <label>The server<select id="fs-how"><option value="stay">Stays where it is</option><option value="rediscover" selected>Is looked up again</option><option value="replace">Moves along</option></select></label>
+      <label>From one server to the other<select id="fs-km"><option value="5">5 ms</option><option value="10" selected>10 ms</option><option value="20">20 ms</option><option value="40">40 ms</option></select></label>
+      <label>It knows about the phone<select id="fs-mb"><option value="1">1 MB</option><option value="10" selected>10 MB</option><option value="50">50 MB</option><option value="200">200 MB</option></select></label>
+      <button class="btn" type="button" id="fs-run">Run</button>
+    </div>
+    <div class="kpis" id="fs-kpi"></div>
+    <div class="grid2">
+      <div class="card"><h4>To the server and back, 100 times per second</h4><div id="fs-c1"></div></div>
+      <div class="card"><h4>What the phone hears</h4><div id="fs-c2"></div></div>
+    </div>
+    <div class="card" style="margin-top:28px"><h4>What was said</h4><div class="jny long-t" id="fs-list"></div></div>
+    <p style="color:var(--mute);margin-top:12px" id="fs-src"></p>
+  </section>
+
+  <section class="demo" id="split-demo" data-name="Who computes?" style="margin-top:56px">
+    <div class="demo-head"><div><span class="cap">v4.5 · Edge</span><h2 style="margin-top:8px">Who computes?</h2>
+      <p>An app looks at pictures with a neural network. The phone can do all of it, send the picture to a server next to the cell, or compute the first layers and send what comes out, which is more than the picture after some layers and much less after others. The fastest way depends on the network, the chip and the radio. In the table the phone finds it by itself. A run takes 5 to 20 s.</p></div></div>
+    <div class="controls">
+      <label>Neural network<select id="nn-net"><option selected>AlexNet</option><option>VGG-16</option></select></label>
+      <label>Speed from the phone<select id="nn-up"><option value="5">5 Mbit/s</option><option value="10" selected>10 Mbit/s</option><option value="20">20 Mbit/s</option><option value="50">50 Mbit/s</option><option value="100">100 Mbit/s</option></select></label>
+      <label>Chip of the phone<select id="nn-chip"><option value="2">2 billion per s</option><option value="5" selected>5 billion per s</option><option value="10">10 billion per s</option><option value="50">50 billion per s</option></select></label>
+      <label>Others use the server<select id="nn-load"><option value="0" selected>Not at all</option><option value="80">80 % of the time</option><option value="95">95 % of the time</option></select></label>
+      <label>The data travel<select id="nn-way"><option value="tls" selected>Over TCP with TLS</option><option value="udp">As a burst of UDP packets</option></select></label>
+      <button class="btn" type="button" id="nn-run">Run</button>
+    </div>
+    <div class="kpis" id="nn-kpi"></div>
+    <div class="grid2 uneven">
+      <div class="card"><h4>Where the time goes for one picture</h4><div id="nn-c1"></div></div>
+      <div class="card"><h4>The phone finds out by itself</h4><div class="seglist" style="max-height:none"><table id="nn-tab"></table></div></div>
+    </div>
+    <p style="color:var(--mute);margin-top:12px" id="nn-src"></p>
   </section>
 </div>
 </main>

@@ -6,8 +6,9 @@ its cell.
 
 SDUs wait in the entity until the RLC transmitter asks for the next PDU, so
 that a packet that expires leaves no gap in the numbering (Clause 5.3 NOTE
-2). Not implemented: ROHC, EHC and UDC compression, duplication, split
-bearers, PDU sets and the Rel-19 SN gap report.
+2). Bearers that use two base stations are in :mod:`propagon.stack.dual`.
+Not implemented: ROHC, EHC and UDC compression, PDU sets and the Rel-19 SN
+gap report.
 """
 from __future__ import annotations
 
@@ -66,6 +67,7 @@ class PdcpEntity:
     ``uplink``: this end transmits in the uplink (the UE); it sets the
     DIRECTION input of the security algorithms. ``acknowledged``: the bearer
     uses RLC AM, so SDUs are kept until :meth:`acknowledge`."""
+    always_mac = True                                                 # a signalling bearer: a MAC-I also without keys
 
     def __init__(self, config: PdcpConfig, uplink: bool = False, acknowledged: bool = False):
         self.cfg, self.uplink, self.acknowledged = config, uplink, acknowledged
@@ -76,11 +78,13 @@ class PdcpEntity:
         self.queue: deque = deque()                                   # (SDU, arrival time)
         self.queued = 0
         self.manager = None if config.queue is None else BearerQueue(config.queue, config.sdap_header)
-        self.control: deque = deque()                                 # control and recovered PDUs go first
+        self.control: deque = deque()                                 # control PDUs go first
+        self.again: deque = deque()                                   # then the PDUs to send again: (COUNT, PDU)
         self.tx_next = 0
         self.unacked: dict[int, bytes] = {}                           # COUNT -> PDU
         self.on_discard = None                                        # called with (SDU, time) for expired SDUs
         self.on_lost = None                                           # called with the number of missing SDUs
+        self.on_confirmed = None                                      # called with the COUNT of a delivered PDU
         self.born: float | None = None                                # when the SDU of the last PDU arrived
         # receiver
         self.rx: dict[int, bytes] = {}
@@ -96,7 +100,10 @@ class PdcpEntity:
         """The same keys for every COUNT in both directions."""
         self._tx_keys = [(0, security)]                               # (first COUNT, keys)
         self._rx_keys = [(0, security)]
-        self.overhead = self.header + (4 if self.cfg.srb or (security is not None and security.integrity) else 0)
+        self.overhead = self.header + (4 if self._has_mac(security) else 0)
+
+    def _has_mac(self, security: Security | None) -> bool:
+        return self.cfg.srb and self.always_mac or security is not None and security.integrity
 
     @staticmethod
     def _keys(stages, count: int) -> Security | None:
@@ -131,6 +138,7 @@ class PdcpEntity:
         srb, out = self.cfg.srb, []
         again = {} if srb else {c: self._sdu(c, p) for c, p in sorted(self.unacked.items())}
         self.control.clear()
+        self.again.clear()
         self.unacked.clear()
         if srb:
             self.queue.clear()
@@ -155,6 +163,7 @@ class PdcpEntity:
         self.queue.extendleft(reversed(back))
         self.queued += sum(len(sdu) for sdu, _ in back)
         self.control.clear()
+        self.again.clear()
         self.unacked.clear()
         return self._restart()
 
@@ -196,24 +205,43 @@ class PdcpEntity:
         """Arrival time of the oldest SDU that waits, or None."""
         return self.queue[0][1] if self.queue else None
 
-    def waiting(self) -> bool:
-        """Something waits for the RLC entity and may be sent."""
-        return bool(self.control) or (bool(self.queue) and not self._blocked())
+    def waiting(self, control: bool = True) -> bool:
+        """Something waits for the RLC entity and may be sent; without
+        ``control``, control PDUs do not count, here and below."""
+        return bool(self.again or (control and self.control)) or (bool(self.queue) and not self._blocked())
+
+    def busy(self) -> bool:
+        """Something waits, or t-Reordering runs."""
+        return bool(self.queue or self.control or self.again) or self.t_reordering < math.inf
 
     def _blocked(self) -> bool:
         return self.acknowledged and self.tx_next - next(iter(self.unacked), self.tx_next) >= self.window
 
-    def data_volume(self) -> int:
+    def data_volume(self, control: bool = True) -> int:
         """Bytes waiting (Clause 5.6)."""
-        return self.queued + sum(map(len, self.control))
+        return self.queued + sum(len(p) for _, p in self.again) + (sum(map(len, self.control)) if control else 0)
+
+    def room(self, control: bool = True) -> int:
+        """The same with room for the PDCP, RLC and MAC headers."""
+        return (self.data_volume(control) + 6 * (len(self.again) + (len(self.control) if control else 0))
+                + (6 + self.overhead) * len(self.queue))
 
     def next_pdu(self, now: float) -> bytes | None:
-        """The next PDU for the RLC entity, or None. The transmitter never
+        """The next PDU for the RLC entity, or None."""
+        if self.control:
+            self._drop_expired(now)
+            self.born = None
+            return self.control.popleft()
+        x = self.next_data(now)
+        return None if x is None else x[1]
+
+    def next_data(self, now: float) -> tuple | None:
+        """(COUNT, PDU) of the next data PDU, or None. The transmitter never
         has more than half of the SN space outstanding (Clause 5.2.1)."""
         self._drop_expired(now)
         self.born = None
-        if self.control:
-            return self.control.popleft()
+        if self.again:
+            return self.again.popleft()
         while True:
             if not self.queue or self._blocked():
                 return None
@@ -232,12 +260,13 @@ class PdcpEntity:
         if self.acknowledged:
             self.unacked[count] = pdu
         self.stats["tx_pdus"] += 1
-        return pdu
+        return count, pdu
 
     def _head(self, count: int) -> bytes:
         sn = count & ((1 << self.cfg.sn_bits) - 1)
         dc = 0 if self.cfg.srb else 0x80
-        return bytes([dc | sn >> 8, sn & 255]) if self.header == 2 else bytes([dc | sn >> 16, (sn >> 8) & 255, sn & 255])
+        return bytes([dc | sn >> 8, sn & 255]) if self.cfg.sn_bits == 12 else (
+            bytes([dc | sn >> 16, (sn >> 8) & 255, sn & 255]))
 
     def _build(self, count: int, sdu: bytes) -> bytes:
         h, s = self._head(count), self._keys(self._tx_keys, count)
@@ -245,7 +274,7 @@ class PdcpEntity:
         mac = b""
         if s is not None and s.integrity:
             mac = nia2(s.key_int, count, s.bearer, d, h + sdu)
-        elif self.cfg.srb:
+        elif self._has_mac(s):
             mac = bytes(4)
         if s is not None and s.ciphering:
             k = self.cfg.sdap_header
@@ -258,7 +287,7 @@ class PdcpEntity:
         if s is not None and s.ciphering:
             k = self.cfg.sdap_header
             body = body[:k] + nea2(s.key_enc, count, s.bearer, d, body[k:])
-        if self.cfg.srb or (s is not None and s.integrity):
+        if self._has_mac(s):
             return body[:-4], body[-4:]
         return body, b""
 
@@ -275,16 +304,24 @@ class PdcpEntity:
         return low + ((sn - low) & ((1 << self.cfg.sn_bits) - 1))
 
     def _sn(self, pdu: bytes) -> int:
-        return ((pdu[0] & 0x0F) << 8 | pdu[1]) if self.header == 2 else ((pdu[0] & 3) << 16 | pdu[1] << 8 | pdu[2])
+        return ((pdu[0] & 15) << 8 | pdu[1]) if self.cfg.sn_bits == 12 else ((pdu[0] & 3) << 16 | pdu[1] << 8 | pdu[2])
 
     def acknowledge(self, pdu: bytes):
         """The RLC AM entity confirmed the delivery of ``pdu``."""
-        self.unacked.pop(self._count(pdu), None)
+        self.confirm(self._count(pdu))
 
-    def recover(self):
+    def confirm(self, count: int | None):
+        """The receiver has the PDU with this COUNT."""
+        if self.unacked.pop(count, None) is not None and self.on_confirmed is not None:
+            self.on_confirmed(count)
+
+    def recover(self, counts=None):
         """Data recovery (Clause 5.5): send every PDU again whose delivery
-        was not confirmed, in ascending COUNT order."""
-        self.control.extend(self.unacked[c] for c in sorted(self.unacked))
+        was not confirmed, in ascending COUNT order. ``counts``: only these,
+        which were given to an RLC entity that is no longer there."""
+        waits = {c for c, _ in self.again}
+        more = [c for c in (self.unacked if counts is None else counts) if c in self.unacked and c not in waits]
+        self.again = deque(sorted([*self.again, *((c, self.unacked[c]) for c in more)]))
 
     # -- receiver ---------------------------------------------------------------
     def receive(self, pdu: bytes, now: float) -> list:
@@ -399,5 +436,6 @@ class PdcpEntity:
         fmc = int.from_bytes(pdu[1:5], "big")
         got = {fmc + 1 + 8 * i + j for i, b in enumerate(pdu[5:]) for j in range(8) if b & (0x80 >> j)}
         gone = {c for c in self.unacked if c < fmc or c in got}
-        drop = {self.unacked.pop(c) for c in gone}
-        self.control = deque(p for p in self.control if p not in drop)
+        for c in gone:
+            self.confirm(c)
+        self.again = deque(x for x in self.again if x[0] not in gone)
