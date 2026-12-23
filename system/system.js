@@ -797,7 +797,7 @@ runner('tw-run', async () => {
 
 // 6G evaluation toolkit (propagon.imt2030)
 let ivReport = null;
-const ivReference = fetch('../data/imt2030-reference.json').then(r => r.ok ? r.json() : null).catch(() => null);
+let ivReference = null;
 runner('iv-run', async () => {
   const r = await sysCall('imt2030_toolkit', { carriers: num('iv-n'), bw_mhz: num('iv-bw'), dl_layers: num('iv-dl'), dl_qm: num('iv-dq'),
     ul_layers: num('iv-ul'), ul_qm: num('iv-uq'), slot: $('iv-slot').value, duplex: $('iv-dup').value, users: num('iv-users') });
@@ -814,7 +814,8 @@ runner('iv-run', async () => {
   lineChart($('iv-c2'), { xLabel: 'Horizontal error (m)', yLabel: 'Share of phones', unit: 'm', yRange: [0, 1], directLabels: false,
     series: [{ name: `${n} phones`, x: e, y: e.map((_, i) => (i + 1) / n), color: '#338ced' },
              { name: 'Required for 90 %: 0.75 m', x: [0.75, 0.75], y: [0, 1], color: '#e76624', dash: true }] });
-  const nr = await ivReference;
+  ivReference = ivReference || await window.propagonFile('../data/imt2030-reference.json').then(JSON.parse).catch(() => null);
+  const nr = ivReference;
   const word = m => m == null ? '' : m ? '<span class="pill done">met</span>' : '<span class="pill wip">not met</span>';
   const full = x => { const y = nr && nr.rows[x.id]; return y ? `${y.value} ${word(y.met)}` : ''; };
   const body = r.rows.map(x => `<tr><td>${x.name}</td><td>${x.where}</td><td>${x.required} ${x.unit}</td>` +
