@@ -40,7 +40,8 @@ class WallSurface:
 
     ``axis``: ``"horizontal"`` when the ``x`` axis of the cell runs along the
     ground and its ``y`` axis up (hollow blocks, studs), ``"vertical"`` when
-    ``x`` points up (corrugated sheets with horizontal waves, blinds). The wave
+    ``x`` points up (corrugated sheets with horizontal waves, blinds). On roofs
+    and floors "along the ground" is along the longest side. The wave
     always meets the upper face of the cell first. ``detail``: phase step (radians)
     between the directions solved in advance; rays between them are
     interpolated. ``orders=False`` leaves out the extra directions.
@@ -102,11 +103,12 @@ class WallSurface:
                 out += (wa * wb)[:, None, None] * np.array([T[i + p, j + q] for i, j in zip(ia.tolist(), ib.tolist())])
         return out
 
-    def frame(self, normal):
-        """Axes ``(S, 3, 3)`` (rows x, y, z) of the cell on a wall seen from the side of ``normal (S, 3)``."""
+    def frame(self, normal, along=(1.0, 0.0, 0.0)):
+        """Axes ``(S, 3, 3)`` (rows x, y, z) of the cell on a wall seen from the
+        side of ``normal (S, 3)``; ``along``: the longest side, for level faces."""
         z = np.atleast_2d(normal)
         flat = np.abs(z[:, 2:]) > 0.9
-        up = np.where(flat, [[0.0, 1.0, 0.0]], [[0.0, 0.0, 1.0]])
+        up = np.where(flat, np.cross([0.0, 0.0, 1.0], np.atleast_2d(along)), [[0.0, 0.0, 1.0]])
         up = _unit(up - np.sum(up * z, 1, keepdims=True) * z)
         if self.axis == "horizontal":
             return np.stack([np.cross(up, z), up, z], 1)
@@ -117,11 +119,11 @@ class WallSurface:
         lam = SPEED_OF_LIGHT / fc
         return np.array([lam / p * n if p else 0.0 for p, n in zip(self.cell.period, order)])
 
-    def apply(self, M, ki, normal, fc, side="reflected", order=(0, 0)):
+    def apply(self, M, ki, normal, fc, side="reflected", order=(0, 0), along=(1.0, 0.0, 0.0)):
         """Field vectors ``M (S, 3, C)`` of waves along ``ki (S, 3)`` after the
-        wall, and the directions they leave in."""
+        wall, and the directions they leave in. ``along``: see :meth:`frame`."""
         n = np.where(np.sum(ki * normal, 1, keepdims=True) > 0, -normal, normal)
-        F = self.frame(n)
+        F = self.frame(n, along)
         u = np.einsum("sij,sj->si", F, ki)
         T = self.tensors(fc, u, order, side)
         t = T @ np.einsum("sij,sjc->sic", F[:, :2], M)
@@ -232,7 +234,8 @@ def grating_paths(rt, tx, rx, fc):
             h1 = tx @ n - off
             if abs(h1) < 1e-6 or not orders:
                 continue
-            F = surf.frame((n * np.sign(h1))[None])[0]
+            along = rt._longest_sides(np.array([f]))
+            F = surf.frame((n * np.sign(h1))[None], along)[0]
             origin = n * off
             corner = np.min((rt.tris[faces.tri[f][faces.tri[f] >= 0]].reshape(-1, 3) - origin) @ F[:2].T, axis=0)
             q1, q2 = (tx - origin) @ F.T, (rx - origin) @ F.T
@@ -255,7 +258,7 @@ def grating_paths(rt, tx, rx, fc):
                 for side, w in (("reflected", same), ("transmitted", ~same)):
                     if w.any() and not (side == "transmitted" and surf.cell.backing == METAL):
                         M0 = np.stack([theta_hat(th[w], ph[w]), phi_hat(ph[w])], -1)
-                        M[w], ko[w] = surf.apply(M0, ki[w], np.repeat(n[None], w.sum(), 0), fc, side, order)
+                        M[w], ko[w] = surf.apply(M0, ki[w], np.repeat(n[None], w.sum(), 0), fc, side, order, along)
                 t1, t2 = ki @ F[:2].T, ((rx[i] - P[i]) / d2[:, None]) @ F[:2].T
                 H = ((np.eye(2) - t1[:, :, None] * t1[:, None]) / d1[:, None, None]
                      + (np.eye(2) - t2[:, :, None] * t2[:, None]) / d2[:, None, None])

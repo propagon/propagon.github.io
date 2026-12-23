@@ -372,7 +372,7 @@ def _grating_orders(rt, p, i, j):
     for q, (a, b) in enumerate(zip(i, j)):
         f = p.faces[a, b, 0]
         surf, n = rt.scene.materials[rt.faces.material[f]].surface, rt.faces.normal[f]
-        F = surf.frame((n * np.sign(p.tx @ n - rt.faces.offset[f]))[None])[0]
+        F = surf.frame((n * np.sign(p.tx @ n - rt.faces.offset[f]))[None], rt._longest_sides(np.array([f])))[0]
         bend = F[:2] @ (p.doa[a, b] - p.dod[a, b])                           # the two directions and the grating add to nothing
         P = p.points[a, b, 0]
         t1, t2 = (P - p.tx) / np.linalg.norm(P - p.tx), (P - p.rx[a]) / np.linalg.norm(P - p.rx[a])

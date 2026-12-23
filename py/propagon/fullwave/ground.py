@@ -380,7 +380,7 @@ class GroundSurface:
         up = up / np.linalg.norm(up, axis=1, keepdims=True)
         return np.stack([np.cross(up, z), up, z], 1)
 
-    def apply(self, M, ki, normal, fc, side="reflected", order=(0, 0)):
+    def apply(self, M, ki, normal, fc, side="reflected", order=(0, 0), along=None):
         """Field vectors ``M (S, 3, C)`` of waves along ``ki (S, 3)`` after the ground."""
         if side != "reflected":
             return np.zeros_like(M), ki

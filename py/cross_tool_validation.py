@@ -44,7 +44,9 @@ SAVED = 4                              # transport blocks per link whose coded b
 LIMITS = dict(grid=1e-5, waveform=1e-5, channel=1e-9, channel_neoradium=1e-3, snr_db=0.1)
 #: Where a tool differs, and why. The comparison allows for these and the report lists them.
 NOTES = dict(
-    sionna=["Its 3 dB power boost of the DM-RS is rounded to a factor sqrt(2); the comparison uses 10^(3/20)."],
+    sionna=["Its 3 dB power boost of the DM-RS is rounded to a factor sqrt(2); the comparison uses 10^(3/20).",
+            "Its LDPC decoder always runs all iterations, where Propagon and MATLAB stop as soon as all parity checks hold. A block "
+            "can be right at that point and wrong again after the last iteration."],
     matlab=["nrEqualizeMMSE returns symbols that are scaled down by the MMSE bias and nrPDSCHDecode does not undo it, which costs "
             "block errors with 16QAM and above. The comparison divides the bias out and also lists the result without that."],
     neoradium=["It always adds a 24-bit CRC to a transport block; TS 38.212 Section 7.2.1 has 16 bits for blocks of 3,824 bits or less.",

@@ -497,7 +497,7 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
 )</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L38">source</a></p>
 <p>What a periodic wall does to rays from any direction.</p>
-<p><code>axis</code>: <code>"horizontal"</code> when the <code>x</code> axis of the cell runs along the ground and its <code>y</code> axis up (hollow blocks, studs), <code>"vertical"</code> when <code>x</code> points up (corrugated sheets with horizontal waves, blinds). The wave always meets the upper face of the cell first. <code>detail</code>: phase step (radians) between the directions solved in advance; rays between them are interpolated. <code>orders=False</code> leaves out the extra directions. <code>order</code>, <code>per_wave</code> and <code>grade</code> go to <a href="../../api/propagon.fullwave.cell/#Cell.solve"><code>solve</code></a>.</p>
+<p><code>axis</code>: <code>"horizontal"</code> when the <code>x</code> axis of the cell runs along the ground and its <code>y</code> axis up (hollow blocks, studs), <code>"vertical"</code> when <code>x</code> points up (corrugated sheets with horizontal waves, blinds). On roofs and floors "along the ground" is along the longest side. The wave always meets the upper face of the cell first. <code>detail</code>: phase step (radians) between the directions solved in advance; rays between them are interpolated. <code>orders=False</code> leaves out the extra directions. <code>order</code>, <code>per_wave</code> and <code>grade</code> go to <a href="../../api/propagon.fullwave.cell/#Cell.solve"><code>solve</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="WallSurface.solution">solution</h3>
 <div class="api-sig"><b>solution</b>(fc, u)</div>
@@ -506,14 +506,14 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
 <div class="api-sig"><b>tensors</b>(fc, u, order=(0, 0), side='reflected')</div>
 <p>2 x 2 matrices <code>(S, 2, 2)</code> from the tangential field <code>(E_x, E_y)</code> of waves along <code>u (S, 3)</code> to that of the outgoing <code>order</code>.</p>
 <h3 class="api-m" id="WallSurface.frame">frame</h3>
-<div class="api-sig"><b>frame</b>(normal)</div>
-<p>Axes <code>(S, 3, 3)</code> (rows x, y, z) of the cell on a wall seen from the side of <code>normal (S, 3)</code>.</p>
+<div class="api-sig"><b>frame</b>(normal, along=(1.0, 0.0, 0.0))</div>
+<p>Axes <code>(S, 3, 3)</code> (rows x, y, z) of the cell on a wall seen from the side of <code>normal (S, 3)</code>; <code>along</code>: the longest side, for level faces.</p>
 <h3 class="api-m" id="WallSurface.shift">shift</h3>
 <div class="api-sig"><b>shift</b>(order, fc)</div>
 <p>What an order adds to the direction cosines along x and y.</p>
 <h3 class="api-m" id="WallSurface.apply">apply</h3>
-<div class="api-sig"><b>apply</b>(M, ki, normal, fc, side='reflected', order=(0, 0))</div>
-<p>Field vectors <code>M (S, 3, C)</code> of waves along <code>ki (S, 3)</code> after the wall, and the directions they leave in.</p>
+<div class="api-sig"><b>apply</b>(M, ki, normal, fc, side='reflected', order=(0, 0), along=(1.0, 0.0, 0.0))</div>
+<p>Field vectors <code>M (S, 3, C)</code> of waves along <code>ki (S, 3)</code> after the wall, and the directions they leave in. <code>along</code>: see <code>frame</code>.</p>
 </div>
 </div>
 <div class="api-obj">
@@ -526,7 +526,7 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
     register: bool = True,
     **options
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L135">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L137">source</a></p>
 <p>A <a href="../../api/propagon.materials/#Material"><code>Material</code></a> with the inside of <code>cell</code>.</p>
 <p><code>base</code>: the plain material used where only a homogeneous one is possible (diffraction at edges, <code>wall_model="half-space"</code>); by default the one that fills the cell. <code>axis</code> and <code>options</code>: see <a href="#WallSurface"><code>WallSurface</code></a>.</p>
 </div>
@@ -540,7 +540,7 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
     rows: int = 1,
     material='itu-concrete'
 ) -&gt; Cell</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L152">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L154">source</a></p>
 <p>A wall of hollow blocks or bricks with upright <code>holes</code> along the <code>length</code> of a block and <code>rows</code> of them through its <code>thickness</code>; <code>web</code> is the thickness of the material between them (all in metres).</p>
 </div>
 <div class="api-obj">
@@ -555,7 +555,7 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
     filling=1.0,
     material='itu-plasterboard'
 ) -&gt; Cell</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L164">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L166">source</a></p>
 <p>A partition wall: a board on both sides of upright studs. <code>stud</code> is <code>"metal"</code> for C-shaped sheet-metal studs with <code>flange</code> and <code>gauge</code> (sheet thickness), or a material for solid ones <code>flange</code> wide. <code>filling</code>: air or insulation.</p>
 </div>
 <div class="api-obj">
@@ -568,7 +568,7 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
     layers: int = 2,
     material='itu-concrete'
 ) -&gt; Cell</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L181">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L183">source</a></p>
 <p>Concrete with upright steel bars in one or two <code>layers</code>. A real mesh also has horizontal bars, which mostly act on horizontal polarisation.</p>
 </div>
 <div class="api-obj">
@@ -580,16 +580,16 @@ rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
     line: float = 0.0002,
     glass='itu-glass'
 ) -&gt; Cell</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L192">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L194">source</a></p>
 <p>Double glazing (<code>panes</code>: glass, gap, glass in metres) with an energy-saving coating of <code>resistance</code> ohm per square on the inner side of the outer pane. <code>pitch</code>: with a grid of uncoated lines <code>line</code> wide every <code>pitch</code> metres, as in windows made to let radio through.</p>
 </div>
 <div class="api-obj">
 <h2 id="corrugated_sheet" class="api-h"><span class="k">def</span>corrugated_sheet</h2>
 <div class="api-sig"><b>corrugated_sheet</b>(period: float = 0.076, depth: float = 0.018, steps: int = 6) -&gt; Cell</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L206">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L208">source</a></p>
 <p>Corrugated metal: a sine wave of <code>period</code> and <code>depth</code> (crest to trough), in <code>steps</code> steps per flank.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0f59250) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (f59db98) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.shapes/"><span>Previous</span>fullwave.shapes</a><a class="next" href="../../api/propagon.volumes/"><span>Next</span>volumes</a></nav>

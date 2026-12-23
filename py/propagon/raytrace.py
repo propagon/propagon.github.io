@@ -1034,6 +1034,7 @@ class RayTracer:
             raise ValueError("this scene has a terrain without triangles: use RayTracer(scene, terrain_waves=True)")
         self._edge_fan_cache = None
         self._tile_cache = None
+        self._sides = {}
         self._scene_version = scene.version
 
     def update(self):
@@ -1339,7 +1340,7 @@ class RayTracer:
                         te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             rough = np.exp(-2 * (k0_ * sig_u[mj] * cos_i) ** 2) * np.sqrt(1 - scat_u[mj] ** 2)
             te, tm = te * rough, tm * rough
-            M = self._through_surfaces(M, ki, nn, mats[:, j], fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te, tm))
+            M = self._through_surfaces(M, ki, seqs[pk, j], fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te, tm))
         if trans is not None:
             M = trans(M, m, kdir[:, m])
         doa = -kdir[:, -1]
@@ -1428,7 +1429,7 @@ class RayTracer:
                 w = mat == mu
                 _, _, tte[w], ttm[w] = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             M = M.astype(complex)
-            M[sel] = self._through_surfaces(M[sel], k[sel], nn, mat, fc, "transmitted", 1.0, _transmit_field(M[sel], k[sel], nn, tte, ttm))
+            M[sel] = self._through_surfaces(M[sel], k[sel], f[sel], fc, "transmitted", 1.0, _transmit_field(M[sel], k[sel], nn, tte, ttm))
         return M
 
     def _los(self, tx, rx, fc):
@@ -1613,10 +1614,10 @@ class RayTracer:
                     te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
         k0_ = 2 * np.pi * fc / SPEED_OF_LIGHT
         rough = np.exp(-2 * (k0_ * self._sigma(u_m)[inv] * cos_i) ** 2) * np.sqrt(1 - self._scat(u_m)[inv] ** 2)
-        return self._through_surfaces(M, ki, nn, mat, fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te * rough, tm * rough))
+        return self._through_surfaces(M, ki, faces, fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te * rough, tm * rough))
 
-    def _through_surfaces(self, M, ki, nn, mat, fc, side, factor, out):
-        """``out`` with the field vectors of walls that have an inner structure
+    def _through_surfaces(self, M, ki, faces, fc, side, factor, out):
+        """``out`` with the field vectors of ``faces`` that have an inner structure
         (:mod:`propagon.fullwave.walls`, 7.2) in place of those of plain layers."""
         def of(mu):                                                         # layered ground (8.0) always counts
             surf = getattr(self.scene.materials[mu] if mu >= 0 else self.scene.ground_material, "surface", None)
@@ -1624,12 +1625,30 @@ class RayTracer:
             return surf if slab or getattr(surf, "always", False) else None
         if not any(of(mu) is not None for mu in range(-1, len(self.scene.materials))):
             return out
+        nn, _, mat = self._face_geom(faces)
         for mu in np.unique(mat):
             surf = of(mu)
             if surf is not None:
                 w = mat == mu
                 out = out.astype(complex)
-                out[w] = surf.apply(M[w], ki[w], nn[w], fc, side)[0] * np.broadcast_to(factor, len(w))[w][:, None, None]
+                out[w] = surf.apply(M[w], ki[w], nn[w], fc, side, along=self._longest_sides(faces[w]))[0] * np.broadcast_to(factor, len(w))[w][:, None, None]
+        return out
+
+    def _longest_sides(self, faces):
+        """Unit vectors ``(S, 3)`` along the longest side of each of ``faces``
+        (the ground: east), which the inside of roofs and floors follows."""
+        out = np.tile([1.0, 0.0, 0.0], (len(faces), 1))
+        for f in np.unique(faces[faces >= 0]):
+            if f not in self._sides:
+                count, tri = {}, self.faces.tri[f]
+                for T in self.tris[tri[tri >= 0]]:
+                    for a, b in zip(T, np.roll(T, -1, axis=0)):
+                        count.setdefault(frozenset((tuple(np.round(a, 4)), tuple(np.round(b, 4)))), []).append(b - a)
+                sides = np.array([v[0] for v in count.values() if len(v) == 1] or [[1.0, 0.0, 0.0]])       # not those between two triangles
+                size = np.linalg.norm(sides, axis=1)
+                k = np.argmax(size > size.max() * (1 - 1e-6))
+                self._sides[f] = sides[k] / size[k]
+            out[faces == f] = self._sides[f]
         return out
 
     def _image(self, P, faces):
