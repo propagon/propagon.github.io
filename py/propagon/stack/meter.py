@@ -236,7 +236,7 @@ class Meter:
         """Do SDUs of a bearer, or parts of them, wait at the sending end?"""
         s = self.driver.stacks[u]
         r, p = s.rlc[d].get(lcid), s.pdcp[d].get(lcid)
-        return r is not None and (r.holds() or (p is not None and bool(p.control or p.queue)))
+        return r is not None and (r.holds() or (p is not None and p.data_volume() > 0))
 
     def built(self, d: str, block, t: float):
         """A block with new data was built for the slot that starts at

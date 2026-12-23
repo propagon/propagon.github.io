@@ -1,6 +1,6 @@
 <p class="crumb-mod"><code>from propagon.stack import pdcp</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py">propagon/stack/pdcp.py</a></p>
 <p>Packet data convergence protocol (TS 38.323 V19.1.0) of a data or signalling radio bearer: numbering, optional ciphering and integrity protection, discard timer, reordering, duplicate detection, status report, data recovery, and the re-establishment with new keys when a phone changes its cell.</p>
-<p>SDUs wait in the entity until the RLC transmitter asks for the next PDU, so that a packet that expires leaves no gap in the numbering (Clause 5.3 NOTE 2). Not implemented: ROHC, EHC and UDC compression, duplication, split bearers, PDU sets and the Rel-19 SN gap report.</p>
+<p>SDUs wait in the entity until the RLC transmitter asks for the next PDU, so that a packet that expires leaves no gap in the numbering (Clause 5.3 NOTE 2). Bearers that use two base stations are in <a href="{{docs}}api/propagon.stack.dual/"><code>propagon.stack.dual</code></a>. Not implemented: ROHC, EHC and UDC compression, PDU sets and the Rel-19 SN gap report.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#Security"><code>Security</code></a></td><td>class · Keys of a bearer. bearer: radio bearer identity minus one; ciphering / integrity switch 128-NEA2 and 128-NIA2 on.</td></tr>
@@ -16,7 +16,7 @@
     ciphering: bool = True,
     integrity: bool = True
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L27">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L28">source</a></p>
 <p>Keys of a bearer. <code>bearer</code>: radio bearer identity minus one; <code>ciphering</code> / <code>integrity</code> switch 128-NEA2 and 128-NIA2 on.</p>
 </div>
 <div class="api-obj">
@@ -31,14 +31,14 @@
     sdap_header: int = 0,
     queue: QueueConfig | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L38">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L39">source</a></p>
 <p>Parameters of one PDCP entity (names of TS 38.331 PDCP-Config).</p>
 <p><code>sn_bits</code>: 12 or 18; <code>discard_timer</code> and <code>t_reordering</code> in seconds (<code>inf</code> = never; <code>t_reordering = 0</code> delivers at once); <code>out_of_order</code>: outOfOrderDelivery; <code>srb</code>: signalling bearer (12-bit SN, always a MAC-I, no D/C bit); <code>sdap_header</code>: bytes of SDAP header that are left out of the ciphering; <code>queue</code>: limit and management of the queue in front of the transmitter (<a href="{{docs}}api/propagon.stack.aqm/#QueueConfig"><code>QueueConfig</code></a>).</p>
 </div>
 <div class="api-obj">
 <h2 id="PdcpEntity" class="api-h"><span class="k">class</span>PdcpEntity</h2>
 <div class="api-sig"><b>PdcpEntity</b>(config: PdcpConfig, uplink: bool = False, acknowledged: bool = False)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L63">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pdcp.py#L64">source</a></p>
 <p>Transmitting and receiving PDCP entity of one bearer at one end.</p>
 <p><code>uplink</code>: this end transmits in the uplink (the UE); it sets the DIRECTION input of the security algorithms. <code>acknowledged</code>: the bearer uses RLC AM, so SDUs are kept until <code>acknowledge</code>.</p>
 <div class="api-meth">
@@ -64,20 +64,32 @@
 <div class="api-sig"><b>head_time</b>() -&gt; float | None</div>
 <p>Arrival time of the oldest SDU that waits, or None.</p>
 <h3 class="api-m" id="PdcpEntity.waiting">waiting</h3>
-<div class="api-sig"><b>waiting</b>() -&gt; bool</div>
-<p>Something waits for the RLC entity and may be sent.</p>
+<div class="api-sig"><b>waiting</b>(control: bool = True) -&gt; bool</div>
+<p>Something waits for the RLC entity and may be sent; without <code>control</code>, control PDUs do not count, here and below.</p>
+<h3 class="api-m" id="PdcpEntity.busy">busy</h3>
+<div class="api-sig"><b>busy</b>() -&gt; bool</div>
+<p>Something waits, or t-Reordering runs.</p>
 <h3 class="api-m" id="PdcpEntity.data_volume">data_volume</h3>
-<div class="api-sig"><b>data_volume</b>() -&gt; int</div>
+<div class="api-sig"><b>data_volume</b>(control: bool = True) -&gt; int</div>
 <p>Bytes waiting (Clause 5.6).</p>
+<h3 class="api-m" id="PdcpEntity.room">room</h3>
+<div class="api-sig"><b>room</b>(control: bool = True) -&gt; int</div>
+<p>The same with room for the PDCP, RLC and MAC headers.</p>
 <h3 class="api-m" id="PdcpEntity.next_pdu">next_pdu</h3>
 <div class="api-sig"><b>next_pdu</b>(now: float) -&gt; bytes | None</div>
-<p>The next PDU for the RLC entity, or None. The transmitter never has more than half of the SN space outstanding (Clause 5.2.1).</p>
+<p>The next PDU for the RLC entity, or None.</p>
+<h3 class="api-m" id="PdcpEntity.next_data">next_data</h3>
+<div class="api-sig"><b>next_data</b>(now: float) -&gt; tuple | None</div>
+<p>(COUNT, PDU) of the next data PDU, or None. The transmitter never has more than half of the SN space outstanding (Clause 5.2.1).</p>
 <h3 class="api-m" id="PdcpEntity.acknowledge">acknowledge</h3>
 <div class="api-sig"><b>acknowledge</b>(pdu: bytes)</div>
 <p>The RLC AM entity confirmed the delivery of <code>pdu</code>.</p>
+<h3 class="api-m" id="PdcpEntity.confirm">confirm</h3>
+<div class="api-sig"><b>confirm</b>(count: int | None)</div>
+<p>The receiver has the PDU with this COUNT.</p>
 <h3 class="api-m" id="PdcpEntity.recover">recover</h3>
-<div class="api-sig"><b>recover</b>()</div>
-<p>Data recovery (Clause 5.5): send every PDU again whose delivery was not confirmed, in ascending COUNT order.</p>
+<div class="api-sig"><b>recover</b>(counts=None)</div>
+<p>Data recovery (Clause 5.5): send every PDU again whose delivery was not confirmed, in ascending COUNT order. <code>counts</code>: only these, which were given to an RLC entity that is no longer there.</p>
 <h3 class="api-m" id="PdcpEntity.receive">receive</h3>
 <div class="api-sig"><b>receive</b>(pdu: bytes, now: float) -&gt; list</div>
 <p>SDUs delivered to the upper layer by a received PDU.</p>
@@ -92,4 +104,4 @@
 <p>Queue a status report as the first PDU to transmit.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (da9e549) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (bb064b9) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,77 @@
+<p class="crumb-mod"><code>from propagon.stack import offload</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/offload.py">propagon/stack/offload.py</a></p>
+<p>Tasks that a phone shares with a server: it sends a picture and gets back what is in it, or it computes the first layers of a neural network itself and sends what comes out of them (TR 22.874 Clause 5.1).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Split"><code>Split</code></a></td><td>class · One way to share a task: the phone does device operations and sends size bytes, and the server does server operations. With size 0 the phone does everything.</td></tr>
+<tr><td><a href="#Offload"><code>Offload</code></a></td><td>class · The phone makes a task every period seconds, such as a picture in which something has to be found, and shares it with a server.</td></tr>
+<tr><td><a href="#network_splits"><code>network_splits</code></a></td><td>The ways to share the recognition of one picture by a neural network, "AlexNet" or "VGG-16", between a phone and a server, as list of Split: the "server" does everything, the phone goes up to layer "pool1", "pool2" ..., …</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Split" class="api-h"><span class="k">class</span>Split</h2>
+<div class="api-sig"><b>Split</b>(name: str, device: float, size: float, server: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/offload.py#L21">source</a></p>
+<p>One way to share a task: the phone does <code>device</code> operations and sends <code>size</code> bytes, and the server does <code>server</code> operations. With <code>size</code> 0 the phone does everything.</p>
+</div>
+<div class="api-obj">
+<h2 id="Offload" class="api-h"><span class="k">class</span>Offload</h2>
+<div class="api-sig"><b>Offload</b>(
+    size: float = 100000.0,
+    work: float = 1000000000.0,
+    result: int = 200,
+    period: float = 0.1,
+    deadline: float = 0.1,
+    splits: list | None = None,
+    use: str = 'server',
+    device: Processor = lambda: Processor(10000000000.0)(),
+    computer: Processor | None = None,
+    transport: str = 'tls',
+    payload: int = 1200,
+    random: bool = False,
+    count: float = math.inf,
+    window: float = math.inf,
+    again: float = 2.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.apps/#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/offload.py#L76">source</a></p>
+<p>The phone makes a task every <code>period</code> seconds, such as a picture in which something has to be found, and shares it with a server.</p>
+<p>A task has <code>size</code> bytes and needs <code>work</code> operations, and its <code>result</code> has as many bytes; it is worth something only within <code>deadline</code> (s). <code>splits</code>: the ways to do it, a list of <a href="#Split"><code>Split</code></a>, by default <code>"server"</code> (all bytes go up) and <code>"phone"</code>. <code>use</code>: the name of one of them, or <code>"auto"</code>. <code>device</code>: the <a href="{{docs}}api/propagon.stack.compute/#Processor"><code>Processor</code></a> of the phone; <code>computer</code>: that of the server, unless an <a href="{{docs}}api/propagon.stack.edge/#EdgeNetwork"><code>EdgeNetwork</code></a> has computers at its sites.</p>
+<p><code>transport</code>: <code>"tls"</code> for one connection that stays open, <code>"udp"</code> for a burst of packets with <code>payload</code> bytes each, where a task is lost with one of them (and given up after 1 s); <code>random</code>: tasks come at random times, <code>period</code> seconds apart on average; <code>count</code>: how many; <code>window</code>: a new one is skipped when so many are under way.</p>
+<p>With <code>"auto"</code> the phone takes the way with the shortest expected time (Propagon's own rule). It knows how much its own processor has to do, and learns the rest from the last answers, in which the server tells when the first and the last byte came and how long the task waited and took. While it knows nothing, and after <code>again</code> seconds without news, one task goes the way with the fewest bytes, as a trial. Small transfers look slower than larger ones, and TCP gets faster with every task: a way with at least twice as many bytes, if it is expected to take at most four times as long as the best one, gets up to three tasks in a row, until one of them takes twice as long as the best way.</p>
+<p><code>rows</code>: one dictionary per task with the way (<code>split</code>, None if it was skipped) and the times (s) when it was <code>made</code>, <code>sent</code>, had <code>arrived</code> with the last byte, was <code>started</code> and <code>computed</code> at the server and <code>done</code>, with the result at the phone; NaN where that did not happen.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Offload.begin">begin</h3>
+<div class="api-sig"><b>begin</b>()</div>
+<p>The user starts the app.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.apps/#App.begin"><code>App.begin</code></a>.</p>
+<h3 class="api-m" id="Offload.nearer">nearer</h3>
+<div class="api-sig"><b>nearer</b>()</div>
+<p>New tasks go to the new server as soon as there is a connection.</p>
+<h3 class="api-m" id="Offload.expected">expected</h3>
+<div class="api-sig"><b>expected</b>(s: Split) -&gt; float</div>
+<p>Time that the phone expects a task to take now (s).</p>
+<h3 class="api-m" id="Offload.finish">finish</h3>
+<div class="api-sig"><b>finish</b>(t_end)</div>
+<p>The simulation has ended.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.apps/#App.finish"><code>App.finish</code></a>.</p>
+<h3 class="api-m" id="Offload.delays">delays</h3>
+<div class="api-sig"><b>delays</b>(t0: float = 0.0, t1: float = math.inf) -&gt; np.ndarray</div>
+<p>Time from the start of every task until the phone had the result (s), NaN if it never had it, for the tasks made between <code>t0</code> and <code>t1</code>.</p>
+<h3 class="api-m" id="Offload.quality">quality</h3>
+<div class="api-sig"><b>quality</b>(t0: float = 0.0, t1: float = math.inf) -&gt; dict</div>
+<p>The tasks made between <code>t0</code> and <code>t1</code>: how many (<code>tasks</code>), the share <code>in_time</code>, <code>mean</code>, <code>median</code> and <code>p95</code> of the delay (s), and the <code>use</code> of every way (shares).</p>
+<h3 class="api-m" id="Offload.parts">parts</h3>
+<div class="api-sig"><b>parts</b>(t0: float = 0.0, t1: float = math.inf) -&gt; dict</div>
+<p>Where the time goes on average (s), for the tasks that a server had a part in: at the <code>phone</code>, on the way <code>up</code>, waiting in the <code>queue</code>, at the <code>server</code> and on the way <code>down</code>.</p>
+<h3 class="api-m" id="Offload.summary">summary</h3>
+<div class="api-sig"><b>summary</b>()</div>
+<p>The main results.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.apps/#App.summary"><code>App.summary</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="network_splits" class="api-h"><span class="k">def</span>network_splits</h2>
+<div class="api-sig"><b>network_splits</b>(name: str = 'AlexNet') -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/offload.py#L48">source</a></p>
+<p>The ways to share the recognition of one picture by a neural network, <code>"AlexNet"</code> or <code>"VGG-16"</code>, between a phone and a server, as list of <a href="#Split"><code>Split</code></a>: the <code>"server"</code> does everything, the phone goes up to layer <code>"pool1"</code>, <code>"pool2"</code> ..., or the <code>"phone"</code> does everything.</p>
+<p>The bytes that go up are those of TR 22.874 Tables 5.1.1-1 and 5.1.1-2. The operations are multiply-accumulate operations (MAC), counted from the sizes of the layers: 0.72 billion for AlexNet and 15.5 billion for VGG-16, as in Clause 5.1.1.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (bb064b9) by <code>tools/build_api.py</code>.</p>

@@ -104,6 +104,8 @@ TUTORIALS = [
     ("v4-2", "core", "4.2", "Connection control", ["examples/64_connection_control.py"], "stack-connection", "stack/#connect-demo"),
     ("v4-3", "core", "4.3", "The internet and applications", ["examples/65_internet_and_applications.py"], "stack-internet", "stack/#web-demo"),
     ("v4-4", "core", "4.4", "O-RAN: xApps that steer the network", ["examples/66_oran_xapps.py"], "stack-oran", "stack/#xapp-demo"),
+    ("v4-5", "core", "4.5", "Two base stations, direct links and edge servers",
+     ["examples/67_two_base_stations.py", "examples/68_direct_links.py", "examples/69_edge_servers.py"], "stack-dual", "stack/#dual-demo"),
     ("v7-0", "core", "7.0", "Hardware in the loop, without the hardware", ["examples/75_hardware_in_the_loop.py"], "hardware", "demos/#chamber"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),

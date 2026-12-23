@@ -1,0 +1,60 @@
+<p class="crumb-mod"><code>from propagon.stack import scg</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/scg.py">propagon/stack/scg.py</a></p>
+<p>A second base station that comes and goes: how the network adds, changes and releases it while a phone moves (TS 37.340 V19.4.0 Clauses 7.7 and 10, TS 38.331 V19.5.0 Clauses 5.3.5, 5.3.10.3 and 5.7.3).</p>
+<p>The phone is connected to the master node and measures the cells of the second radio. When one of them is good enough (event A4) the network sends its configuration, inside an RRCReconfiguration of the master node. The phone reaches the cell by random access, and its bearers have two ways. From then on the secondary node decides what the phone measures: a better cell (event A3) replaces the old one, a cell that has become too weak (event A2) is released. When the radio link to the second base station fails, the phone does not look for a new connection. It goes on with the master node, tells it what happened and what it hears, and the network chooses.</p>
+<p>All messages take signalling bearer 1 of the master node. <a href="#ScgPhone"><code>ScgPhone</code></a> and <a href="#ScgNetwork"><code>ScgNetwork</code></a> are the two ends; the network's end speaks for both base stations. Not implemented: SRB3, conditional addition and change, a second base station that is configured but asleep, and a change of the master node.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#ScgPhone"><code>ScgPhone</code></a></td><td>class · The phone's end. bearers: the data bearers that it has with the master node.</td></tr>
+<tr><td><a href="#ScgNetwork"><code>ScgNetwork</code></a></td><td>class · The network's end, which speaks for both base stations. bearers: the data bearers of the phone.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="ScgPhone" class="api-h"><span class="k">class</span>ScgPhone</h2>
+<div class="api-sig"><b>ScgPhone</b>(link, config: ControlConfig, bearers, rng)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.connection/#PhoneRrc"><code>PhoneRrc</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/scg.py#L92">source</a></p>
+<p>The phone's end. <code>bearers</code>: the data bearers that it has with the master node.</p>
+<p><code>state</code> is <code>"alone"</code> (only the master node), <code>"connected"</code> (to a second base station) or <code>"failed"</code> (the radio link to it is lost, and the network has not yet said what follows); <code>procedure</code> is <code>"addition"</code> or <code>"change"</code> until the phone has reached the cell, or None; <code>failures</code> lists (time, cause).</p>
+<div class="api-meth">
+<h3 class="api-m" id="ScgPhone.measure">measure</h3>
+<div class="api-sig"><b>measure</b>(levels: dict)</div>
+<p>Filtered RSRP (dBm) of the cells by physical identity: send the periodic reports, and look for the events A2 to A5 (Clauses 5.5.4.3 to 5.5.4.6).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.connection/#PhoneRrc.measure"><code>PhoneRrc.measure</code></a>.</p>
+<h3 class="api-m" id="ScgPhone.arrived">arrived</h3>
+<div class="api-sig"><b>arrived</b>()</div>
+<p>The random access succeeded: the second way is open.</p>
+<h3 class="api-m" id="ScgPhone.access_problem">access_problem</h3>
+<div class="api-sig"><b>access_problem</b>()</div>
+<p>Random access reached its largest number of preambles (Clause 5.3.10.3); while one of these timers runs, they decide.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.stack.connection/#PhoneRrc.access_problem"><code>PhoneRrc.access_problem</code></a>.</p>
+<h3 class="api-m" id="ScgPhone.fail">fail</h3>
+<div class="api-sig"><b>fail</b>(cause: str)</div>
+<p>The radio link to the second base station has failed (Clause 5.3.10.3), or the phone did not reach it in time (Clause 5.3.5.8.3): stop to use it and tell the master node (Clause 5.7.3).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ScgNetwork" class="api-h"><span class="k">class</span>ScgNetwork</h2>
+<div class="api-sig"><b>ScgNetwork</b>(link, config: ControlConfig, bearers)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.connection/#NetworkRrc"><code>NetworkRrc</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/scg.py#L256">source</a></p>
+<p>The network's end, which speaks for both base stations. <code>bearers</code>: the data bearers of the phone.</p>
+<p><code>state</code> is <code>"alone"</code> or <code>"connected"</code> (the phone has the configuration of a second base station); <code>procedure</code> is <code>"addition"</code>, <code>"change"</code>, <code>"release"</code> or None; <code>failures</code> lists (time, failureType) of what the phone reported.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ScgNetwork.begin">begin</h3>
+<div class="api-sig"><b>begin</b>()</div>
+<p>Tell the phone what to look for (event A4).</p>
+<h3 class="api-m" id="ScgNetwork.prepare">prepare</h3>
+<div class="api-sig"><b>prepare</b>(target: NrCell) -&gt; bool</div>
+<p>Ask a cell to become the second one of the phone, or to replace it. Returns False when this is not possible now.</p>
+<h3 class="api-m" id="ScgNetwork.arrives">arrives</h3>
+<div class="api-sig"><b>arrives</b>()</div>
+<p>The phone reached the cell, which serves it from now on.</p>
+<h3 class="api-m" id="ScgNetwork.release">release</h3>
+<div class="api-sig"><b>release</b>()</div>
+<p>Go on without a second base station (TS 37.340 Clause 10.4.2).</p>
+<h3 class="api-m" id="ScgNetwork.unreachable">unreachable</h3>
+<div class="api-sig"><b>unreachable</b>(out: bool = True)</div>
+<p>The secondary node does not reach the phone any more, or again.</p>
+<h3 class="api-m" id="ScgNetwork.exhausted">exhausted</h3>
+<div class="api-sig"><b>exhausted</b>()</div>
+<p>RLC gave up: start the radio link again in the same cell.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (bb064b9) by <code>tools/build_api.py</code>.</p>

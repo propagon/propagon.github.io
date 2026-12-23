@@ -25,12 +25,13 @@
     qos: object = 9,
     internet: Internet | None = None,
     tcp: TcpConfig | None = None,
-    seed: int = 0
+    seed: int = 0,
+    peer: int | None = None
 )</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L38">source</a></p>
 <p>An application on the phone of <code>user</code> that starts at <code>start</code> (s).</p>
-<p><code>name</code>: for the results, by default the kind of the app; <code>qos</code>: 5QI, <a href="{{docs}}api/propagon.stack.tables/#FiveQI"><code>FiveQI</code></a> or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a> of its packets in both directions; apps with the same value share a bearer. <code>internet</code>: the way to its server, by default that of the simulation; <code>tcp</code>: <a href="{{docs}}api/propagon.stack.tcp/#TcpConfig"><code>TcpConfig</code></a> of its connections, at both ends; <code>seed</code>: of its random numbers.</p>
-<p>To write another one, make a subclass with a method <code>begin</code>. It is called at <code>start</code> and finds the time and a timer in <code>clock</code>, and the <a href="{{docs}}api/propagon.stack.internet/#Host"><code>Host</code></a> objects <code>phone</code> and <code>server</code>; <code>finish(t_end)</code> is called at the end. <code>counts</code> has the packets that were sent, that arrived and that were dropped, by direction, and <code>sessions</code> the <a href="#TlsSession"><code>TlsSession</code></a> objects by the port of the phone.</p>
+<p><code>name</code>: for the results, by default the kind of the app; <code>qos</code>: 5QI, <a href="{{docs}}api/propagon.stack.tables/#FiveQI"><code>FiveQI</code></a> or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a> of its packets in both directions; apps with the same value share a bearer. <code>internet</code>: the way to its server, by default that of the simulation; <code>tcp</code>: <a href="{{docs}}api/propagon.stack.tcp/#TcpConfig"><code>TcpConfig</code></a> of its connections, at both ends; <code>seed</code>: of its random numbers. <code>peer</code>: another device that takes the place of the server, over a direct link (<a href="{{docs}}api/propagon.stack.sidelink/#Sidelink"><code>propagon.stack.Sidelink</code></a> only).</p>
+<p>To write another one, make a subclass with a method <code>begin</code>. It is called at <code>start</code> and finds the time and a timer in <code>clock</code>, and the <a href="{{docs}}api/propagon.stack.internet/#Host"><code>Host</code></a> objects <code>phone</code> and <code>server</code>; <code>finish(t_end)</code> is called at the end, and <code>nearer()</code> when the network offers a better server. <code>counts</code> has the packets that were sent, that arrived and that were dropped, by direction, <code>sessions</code> the <a href="#TlsSession"><code>TlsSession</code></a> objects by the port of the phone, and <code>changes</code> the <a href="{{docs}}api/propagon.stack.edge/#ServerChange"><code>ServerChange</code></a> objects of an <a href="{{docs}}api/propagon.stack.edge/#EdgeNetwork"><code>EdgeNetwork</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="App.begin">begin</h3>
 <div class="api-sig"><b>begin</b>()</div>
@@ -38,6 +39,9 @@
 <h3 class="api-m" id="App.finish">finish</h3>
 <div class="api-sig"><b>finish</b>(t_end: float)</div>
 <p>The simulation has ended.</p>
+<h3 class="api-m" id="App.nearer">nearer</h3>
+<div class="api-sig"><b>nearer</b>()</div>
+<p>The network has told the phone that there is a better server now. The app looks it up and takes it for everything that is new; connections that are open stay with the old one.</p>
 <h3 class="api-m" id="App.summary">summary</h3>
 <div class="api-sig"><b>summary</b>() -&gt; dict</div>
 <p>The main results.</p>
@@ -52,13 +56,16 @@
 <h3 class="api-m" id="App.look_up">look_up</h3>
 <div class="api-sig"><b>look_up</b>(then)</div>
 <p>Ask the name server of the operator for the address of the server, again every 2 s without an answer (RFC 1035 Section 4.2.1), then call <code>then</code>.</p>
+<h3 class="api-m" id="App.compute">compute</h3>
+<div class="api-sig"><b>compute</b>(work: float, done, host=None) -&gt; tuple</div>
+<p>The server, or another <code>host</code> of the app, works on <code>work</code> operations and then calls <code>done</code>. Returns when the task came, when its turn begins and when it ends (s).</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="TlsSession" class="api-h"><span class="k">class</span>TlsSession</h2>
 <div class="api-sig"><b>TlsSession</b>(app: App, ready, certificate: int = 3000)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L108">source</a></p>
-<p>A TCP connection with TLS 1.3 between the phone and the server of an <code>app</code>; <code>ready</code> is called at the phone when the first request can be sent, two round trips after the start. <code>certificate</code>: bytes that the server sends to prove who it is (depends on the site, typically 2 to 5 kbytes). <code>times</code>: when it was <code>asked</code> for, and when it was <code>open</code> (TCP) and <code>secure</code> (TLS).</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L126">source</a></p>
+<p>A TCP connection with TLS 1.3 between the phone and the server of an <code>app</code>; <code>ready</code> is called at the phone when the first request can be sent, two round trips after the start. <code>certificate</code>: bytes that the server sends to prove who it is (depends on the site, typically 2 to 5 kbytes). <code>times</code>: when it was <code>asked</code> for, and when it was <code>open</code> (TCP) and <code>secure</code> (TLS); <code>host</code>: the server's <a href="{{docs}}api/propagon.stack.internet/#Host"><code>Host</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="TlsSession.send">send</h3>
 <div class="api-sig"><b>send</b>(way: str, size: int, done=None, first=None)</div>
@@ -71,7 +78,7 @@
 <div class="api-obj">
 <h2 id="Download" class="api-h"><span class="k">class</span>Download</h2>
 <div class="api-sig"><b>Download</b>(size: float = math.inf, until: float = math.inf)</div>
-<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L173">source</a></p>
+<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L192">source</a></p>
 <p>One file from the server over one TCP connection, without TLS. <code>size</code>: bytes (default: until the simulation ends); <code>until</code>: the sender stops at this time (s) even if there is more, as in a speed test.</p>
 <p><code>finished</code> (s), <code>arrivals</code>: (time, bytes) at the receiver, <code>sender</code> and <code>receiver</code>: the <a href="{{docs}}api/propagon.stack.tcp/#TcpEndpoint"><code>TcpEndpoint</code></a> objects.</p>
 <div class="api-meth">
@@ -98,7 +105,7 @@
 <div class="api-obj">
 <h2 id="Upload" class="api-h"><span class="k">class</span>Upload</h2>
 <div class="api-sig"><b>Upload</b>()</div>
-<p class="api-bases">Bases: <a href="#Download"><code>Download</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L250">source</a></p>
+<p class="api-bases">Bases: <a href="#Download"><code>Download</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L269">source</a></p>
 <p>One file to the server; as <a href="#Download"><code>Download</code></a>.</p>
 </div>
 <div class="api-obj">
@@ -114,7 +121,7 @@
     thinking: float = 0.0,
     patience: float = 6.0
 )</div>
-<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L274">source</a></p>
+<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L293">source</a></p>
 <p>A browser that opens <code>pages</code> web pages of one site, with a <code>reading</code> time (mean, s) in between.</p>
 <p><code>main</code>: bytes of the page itself, <code>objects</code>: bytes of what is embedded in it; without them every page is drawn by <a href="#web_page"><code>web_page</code></a>. <code>http</code>: 2 (all objects over one connection) or 1 (one after the other on up to six connections). <code>parsing</code>: time until the browser knows what is embedded (s; the 3GPP model has a mean of 0.13 s); <code>request</code>: bytes of a request; <code>thinking</code>: time the server needs for the main object (s); <code>patience</code>: the longest waiting time a user expects, for <a href="{{docs}}api/propagon.stack.quality/#web_quality"><code>web_quality</code></a>.</p>
 <p><code>loads</code>: loading time of every page (s, NaN when it did not finish), from the click to the last byte; <code>rows</code>: what happened to every object, as times after the click.</p>
@@ -123,6 +130,9 @@
 <div class="api-sig"><b>begin</b>()</div>
 <p>The user starts the app.</p>
 <p class="api-inh">Description from <a href="#App.begin"><code>App.begin</code></a>.</p>
+<h3 class="api-m" id="WebPage.nearer">nearer</h3>
+<div class="api-sig"><b>nearer</b>()</div>
+<p>The next page comes from the new server, over new connections.</p>
 <h3 class="api-m" id="WebPage.load_time"><span class="k">property</span>load_time</h3>
 <p>Mean loading time of the pages that finished (s).</p>
 <h3 class="api-m" id="WebPage.mos"><span class="k">property</span>mos</h3>
@@ -144,7 +154,7 @@
     length: float = math.inf,
     request: int = 400
 )</div>
-<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L396">source</a></p>
+<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L422">source</a></p>
 <p>Video streaming: the player loads <code>segment</code> seconds after another over TLS, in the best quality that the connection carries.</p>
 <p><code>ladder</code>: the qualities, (name, bit/s) or just bit/s, by default from the typical rates of TR 26.925 Clause 5.1 for HEVC. <code>ahead</code>: the player stops loading with this much in store (s); <code>enough</code>: it starts to play, and goes on after a stall, with this much; <code>safety</code>: it takes the best quality below this share of the mean (harmonic) speed of the last five segments, and one step less while less than two segments are in store (Propagon's own rule); <code>length</code>: of the video (s).</p>
 <p>Results in the terms of TS 26.247 Clause 10.2: <code>startup</code>, the initial playout delay (s), <code>stalls</code>: (start, length) and <code>segments</code>: one dictionary per segment.</p>
@@ -153,6 +163,9 @@
 <div class="api-sig"><b>begin</b>()</div>
 <p>The user starts the app.</p>
 <p class="api-inh">Description from <a href="#App.begin"><code>App.begin</code></a>.</p>
+<h3 class="api-m" id="Video.nearer">nearer</h3>
+<div class="api-sig"><b>nearer</b>()</div>
+<p>A connection to the new server opens next to the old one, and the segments after that come over it.</p>
 <h3 class="api-m" id="Video.played">played</h3>
 <div class="api-sig"><b>played</b>(t: float) -&gt; float</div>
 <p>Seconds of video that were shown until <code>t</code>.</p>
@@ -183,7 +196,7 @@
     jitter: JitterBuffer | None = None,
     users: str = 'default'
 )</div>
-<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L517">source</a></p>
+<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L550">source</a></p>
 <p>A telephone call. Both sides talk and pause in turn as in the voice model of the 3GPP evaluations (R1-070674): after every frame the state changes with probability <code>change</code>. A packet leaves every 20 ms while somebody talks and every 160 ms in a pause.</p>
 <p><code>codec</code>: a name in <code>CODECS</code>; <code>length</code> (s); <code>jitter</code>: the <a href="{{docs}}api/propagon.stack.quality/#JitterBuffer"><code>JitterBuffer</code></a> of the listener; <code>users</code>: their sensitivity to delay, for <a href="{{docs}}api/propagon.stack.quality/#call_quality"><code>call_quality</code></a>. The other side is at the server.</p>
 <div class="api-meth">
@@ -219,7 +232,7 @@
     input_bytes: int = 100,
     length: float = math.inf
 )</div>
-<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L597">source</a></p>
+<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L630">source</a></p>
 <p>A game that runs in the cloud: the server sends the pictures as a video stream over RTP, the phone what the player does.</p>
 <p><code>rate</code> (bit/s), <code>frame_rate</code> and <code>size</code> (pixels) of the video; the sizes of the pictures vary by 10.5 % (TR 38.838 Clause 5.1.1). <code>payload</code>: media bytes in a packet; <code>inputs</code> per second with <code>input_bytes</code> each (TR 38.838 Clause 5.2: 100 bytes every 4 ms); <code>length</code> (s). A picture is shown when all its packets are there, unless a later one was shown before.</p>
 <div class="api-meth">
@@ -243,7 +256,7 @@
 <div class="api-obj">
 <h2 id="Ping" class="api-h"><span class="k">class</span>Ping</h2>
 <div class="api-sig"><b>Ping</b>(interval: float = 0.2, size: int = 56, count: float = math.inf)</div>
-<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L691">source</a></p>
+<p class="api-bases">Bases: <a href="#App"><code>App</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L724">source</a></p>
 <p>Echo requests from the phone, one every <code>interval</code> seconds, with <code>size</code> bytes of data. <code>rtt</code>: round-trip times (s, NaN without an answer).</p>
 <div class="api-meth">
 <h3 class="api-m" id="Ping.begin">begin</h3>
@@ -259,7 +272,7 @@
 <div class="api-obj">
 <h2 id="web_page" class="api-h"><span class="k">def</span>web_page</h2>
 <div class="api-sig"><b>web_page</b>(seed=0) -&gt; tuple[int, list]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L257">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/apps.py#L276">source</a></p>
 <p>Bytes of the main object and of the embedded objects of a web page, drawn from the web browsing model of the 3GPP evaluations (R1-070674): small pages by today's standard, about 56 kbytes on average.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (da9e549) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (bb064b9) by <code>tools/build_api.py</code>.</p>

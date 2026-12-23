@@ -27,7 +27,7 @@
     duration: float = 30.0,
     mobility: object = None,
     speed_kmh: float = 60.0,
-    control: ControlConfig = ControlConfig(),
+    control: ControlConfig | None = ControlConfig(),
     cell: object = None,
     load: object = 0.5,
     mutual: bool = False,
@@ -56,13 +56,18 @@
 )</div>
 <p class="api-bases">Bases: <code>SlotRadio</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py#L267">source</a></p>
 <p>Phones with the whole stack in a network of cells.</p>
-<p><code>net</code>: a <a href="{{docs}}api/propagon.system.network/#Network"><code>propagon.system.Network</code></a>, or a list of them, one for every carrier; <code>traffic</code>: <a href="{{docs}}api/propagon.system.traffic/#Packets"><code>propagon.system.Packets</code></a>; <code>flows</code>: flow name -&gt; 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; <code>mobility</code>: a <a href="{{docs}}api/propagon.system.mobility/#Path"><code>propagon.system.Path</code></a>, <a href="{{docs}}api/propagon.system.mobility/#WrapAround"><code>propagon.system.WrapAround</code></a> (default in a network with wrap-around) or <a href="{{docs}}api/propagon.system.mobility/#Hotspot"><code>propagon.system.Hotspot</code></a> (default elsewhere, a circle around the sites) with <code>speed_kmh</code>; <code>control</code>: <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a>, which sets event A3 and all timers; <code>cell</code>: an <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> with what the cells of the network have in common (duplex pattern, numerology, random access, paging, timers; default: FDD at 15 kHz below 3 GHz, DDDSU at 30 kHz above), or a list with one for every network, all with the same duplex pattern and numerology; every cell gets its own identities, and the cells of a site are one base station.</p>
+<p><code>net</code>: a <a href="{{docs}}api/propagon.system.network/#Network"><code>propagon.system.Network</code></a>, or a list of them, one for every carrier; <code>traffic</code>: <a href="{{docs}}api/propagon.system.traffic/#Packets"><code>propagon.system.Packets</code></a>; <code>flows</code>: flow name -&gt; 5QI or <a href="{{docs}}api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; <code>mobility</code>: a <a href="{{docs}}api/propagon.system.mobility/#Path"><code>propagon.system.Path</code></a>, <a href="{{docs}}api/propagon.system.mobility/#WrapAround"><code>propagon.system.WrapAround</code></a> (default in a network with wrap-around) or <a href="{{docs}}api/propagon.system.mobility/#Hotspot"><code>propagon.system.Hotspot</code></a> (default elsewhere, a circle around the sites) with <code>speed_kmh</code>; <code>control</code>: <a href="{{docs}}api/propagon.stack.connection/#ControlConfig"><code>ControlConfig</code></a>, which sets event A3 and all timers (None: phones are connected to their strongest cell from the start and stay there); <code>cell</code>: an <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> with what the cells of the network have in common (duplex pattern, numerology, random access, paging, timers; default: FDD at 15 kHz below 3 GHz, DDDSU at 30 kHz above), or a list with one for every network, all with the same duplex pattern and numerology; every cell gets its own identities, and the cells of a site are one base station.</p>
 <p>Radio: <code>load</code>: share of the time in which the other cells transmit, one number or one per cell; <code>mutual</code>: a cell transmits more than that when the simulated phones need it, so they disturb each other (what a cell sent in the last 10 ms counts for the next); <code>link</code>: <a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction"><code>propagon.system.LinkAbstraction</code></a> for transport block sizes and errors; <code>csi_delay</code>: age of the channel state the base station works with (s); <code>target_bler</code>: of a first transmission; <code>p0_dbm</code> (per resource block at 15 kHz), <code>alpha</code> and <code>p_max_dbm</code>: uplink power control; <code>ul_rise_db</code>: uplink interference over noise. One layer, two receive branches at both ends, the whole band has one SINR. Assignments and grants on the control channel get lost with the error rates that define the thresholds of radio link monitoring in TS 38.133: 10 % at <code>rlm.q_out_db</code>, 2 % at <code>rlm.q_in_db</code>. <code>measurement</code>: <a href="{{docs}}api/propagon.system.mobility/#Handover"><code>propagon.system.Handover</code></a>, of which the L1 and layer 3 periods and the measurement error count; <code>rlm</code>: <a href="{{docs}}api/propagon.system.mobility/#RadioLinkMonitoring"><code>propagon.system.RadioLinkMonitoring</code></a>, of which the thresholds and windows count; <code>radio</code>: further arguments of <a href="{{docs}}api/propagon.system.mobility/#MobilitySimulation"><code>propagon.system.MobilitySimulation</code></a> (<code>fading</code>, <code>propagation</code>, <code>tracked</code>, <code>ue_height</code> ...). With the same seed the phones have the same ways and channels as there. With <code>traces</code> (a <a href="#RadioTrace"><code>RadioTrace</code></a> for every user) <code>net</code> is the list of the <a href="{{docs}}api/propagon.stack.rrc/#NrCell"><code>NrCell</code></a> in them, and nothing else is simulated.</p>
 <p><code>scheduler</code>, <code>slices</code>, <code>harq_max_tx</code>, <code>capability</code>, <code>apps</code>, <code>internet</code>, <code>actions</code>, <code>meter</code>, <code>ric</code> and <code>stack</code> as in <a href="{{docs}}api/propagon.stack.bench/#ProtocolBench"><code>ProtocolBench</code></a>. <code>sleep</code> switches a cell off while the test runs. Not modelled: beams, errors of the uplink control channel (scheduling requests, HARQ feedback), uplink interference that follows the traffic, and the gaps that a phone may need to measure other carriers.</p>
 <div class="api-meth">
+<h3 class="api-m" id="DriveTest.n_cells"><span class="k">property</span>n_cells</h3>
+
 <h3 class="api-m" id="DriveTest.sleep">sleep</h3>
 <div class="api-sig"><b>sleep</b>(cell: int, asleep: bool = True)</div>
 <p>Switch a cell off, or on again: it sends nothing, not even its broadcast, so phones do not find it, and a phone that it serves loses its connection.</p>
+<h3 class="api-m" id="DriveTest.reaches">reaches</h3>
+<div class="api-sig"><b>reaches</b>(u)</div>
+
 <h3 class="api-m" id="DriveTest.camp">camp</h3>
 <div class="api-sig"><b>camp</b>(u: int) -&gt; int</div>
 <p>The strongest cell of a phone.</p>
@@ -87,7 +92,7 @@
 <div class="api-obj">
 <h2 id="DriveResult" class="api-h"><span class="k">class</span>DriveResult</h2>
 <div class="api-sig"><b>DriveResult</b>(test: DriveTest | None = None)</div>
-<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py#L619">source</a></p>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/drive.py#L644">source</a></p>
 <p>What a <a href="#DriveTest"><code>DriveTest</code></a> produced, on top of <a href="{{docs}}api/propagon.stack.driver/#StackResult"><code>StackResult</code></a>. <code>test</code>: the drive test with its cells.</p>
 <div class="api-meth">
 <h3 class="api-m" id="DriveResult.times"><span class="k">property</span>times</h3>
@@ -110,4 +115,4 @@
 <p>Times (s) and, per cell index, the RSRP (dBm) that layer 3 of a phone has measured.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (da9e549) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (bb064b9) by <code>tools/build_api.py</code>.</p>
