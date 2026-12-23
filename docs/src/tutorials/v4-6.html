@@ -25,8 +25,8 @@ from propagon.stack import (Download, DriveTest, Emulation, NetworkSpace, NrCell
 from propagon.stack.cli import bench_for
 
 PHONE, SERVER = "10.45.0.2", "10.45.0.1"</code></pre>
-<h2 id="step-2">2. Packets of your own A port is where packets enter and leave</h2>
-<p>This one belongs to a function. With a virtual clock nothing has to wait, and the result is the same every time.</p>
+<h2 id="step-2">2. Packets of your own</h2>
+<p>A port is where packets enter and leave. This one belongs to a function. With a virtual clock nothing has to wait, and the result is the same every time.</p>
 <pre><code class="language-python">sent, back = {}, []
 server = Port(lambda p: server.send(icmp_echo(read_packet(p).dst, read_packet(p).src, 1, read_packet(p).seq, reply=True)))
 phone = Port(lambda p: back.append(1e3 * (emulation.now - sent[read_packet(p).seq])))
@@ -43,8 +43,8 @@ for i in range(100):
 emulation.run()
 print(f"{len(back)} echoes, {min(back):.1f} to {max(back):.1f} ms, median {np.median(back):.1f} ms")</code></pre>
 <pre class="out">100 echoes, 7.0 to 14.1 ms, median 10.0 ms</pre>
-<h2 id="step-3">3. Programs that know nothing about it A NetworkSpace is a computer inside this</h2>
-<p>Programs that know nothing about it A NetworkSpace is a computer inside this one, whose only way out is the simulated network. Any program runs in it.</p>
+<h2 id="step-3">3. Programs that know nothing about it</h2>
+<p>A NetworkSpace is a computer inside this one, whose only way out is the simulated network. Any program runs in it.</p>
 <pre><code class="language-python">try:
     NetworkSpace(PHONE).close()
     linux = True
@@ -93,8 +93,8 @@ if linux:
               f"the radio began less than {late['p99_ms'] + 0.01:.2f} ms late")</code></pre>
 <pre class="out">cell with a peak of 10 Mbit/s: Linux downloads with 8.4 Mbit/s; 99 % of the slots of the radio began less than 0.03 ms late
 cell with a peak of 50 Mbit/s: Linux downloads with 42.3 Mbit/s; 99 % of the slots of the radio began less than 0.14 ms late</pre>
-<h2 id="step-4">4. A call next to a download Both are real programs</h2>
-<p>A PacketFilter gives the packets of the call a bearer of their own, as a mobile network does.</p>
+<h2 id="step-4">4. A call next to a download</h2>
+<p>Both are real programs. A PacketFilter gives the packets of the call a bearer of their own, as a mobile network does.</p>
 <pre><code class="language-python">TALK = """
 import socket, struct, time
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -135,8 +135,8 @@ if linux:
         print(f"{name}: a packet of the call takes {a:.0f} ms (95 %: {b:.0f} ms)")</code></pre>
 <pre class="out">one queue for all: a packet of the call takes 16 ms (95 %: 20 ms)
 5QI 1 for the call: a packet of the call takes 3 ms (95 %: 4 ms)</pre>
-<h2 id="step-5">5. On the move The phone goes from one cell to the next while the programs talk:</h2>
-<p>On the move The phone goes from one cell to the next while the programs talk: the interruption that they see is the one of the handover.</p>
+<h2 id="step-5">5. On the move</h2>
+<p>The phone goes from one cell to the next while the programs talk: the interruption that they see is the one of the handover.</p>
 <pre><code class="language-python">if linux:
     T = 700
     level = np.stack([np.linspace(-80, -115, T), np.linspace(-115, -80, T)], 1)
@@ -153,8 +153,8 @@ if linux:
     gap = 1e3 * e.result.moves()[0].interruption
     print(f"handover of {gap:.0f} ms: of the packets sent every 10 ms half take less than {a:.1f} ms, the slowest {b:.0f} ms")</code></pre>
 <pre class="out">handover of 48 ms: of the packets sent every 10 ms half take less than 2.4 ms, the slowest 57 ms</pre>
-<h2 id="step-6">6. A browser behind a proxy A proxy needs no rights and no Linux</h2>
-<p>Here a small web site on this computer takes the place of the Internet; leave out the two lines with "reach" and "resolve" and the phone sees the real one.</p>
+<h2 id="step-6">6. A browser behind a proxy</h2>
+<p>A proxy needs no rights and no Linux. Here a small web site on this computer takes the place of the Internet; leave out the two lines with "reach" and "resolve" and the phone sees the real one.</p>
 <pre><code class="language-python">PAGE = bytes(400_000)
 
 
@@ -184,8 +184,8 @@ for down in (5.0, 40.0):
 site.shutdown()</code></pre>
 <pre class="out">400 kB over a cell with 5 Mbit/s: 0.80 s
 400 kB over a cell with 40 Mbit/s: 0.15 s</pre>
-<h2 id="step-7">7. A controller in another program The base station opens a real connection to the</h2>
-<p>A controller in another program The base station opens a real connection to the controller, which measures and sets the shares of the slices ten times a second.</p>
+<h2 id="step-7">7. A controller in another program</h2>
+<p>The base station opens a real connection to the controller, which measures and sets the shares of the slices ten times a second.</p>
 <pre><code class="language-python">work = [Slice(1, i) for i in (1, 2, 3)]
 volume = "DRB.MacSduTransmittedVolumeDL"
 seen = Monitor({volume: [Label(slice=s) for s in work]}, every=0.25)
