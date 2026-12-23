@@ -108,9 +108,10 @@ class Track:
         """Random sequence of scenarios along the track: segment lengths are
         normal (at least ``min_length``) and each segment draws a scenario
         (name, or ``(name, state)``) with the given probabilities, never the
-        same twice in a row when there is a choice. Returns ``self``."""
+        same twice in a row when there is a choice. One name alone sets the
+        whole track to it. Returns ``self``."""
         rng = np.random.default_rng(rng)
-        sc = list(scenarios)
+        sc = [scenarios] if isinstance(scenarios, str) else list(scenarios)
         p = np.full(len(sc), 1 / len(sc)) if probabilities is None else np.asarray(probabilities, float)
         p = p / p.sum()
         s = self.distances
