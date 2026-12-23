@@ -179,6 +179,7 @@ class UserStack:
     arrive on the common control channel (0) and the signalling bearers (1 to
     3), ``element`` with (direction, LCID, body, time) for MAC control
     elements other than buffer status reports."""
+    pdcp_entity = PdcpEntity
 
     def __init__(self, bearers, flow_bearer=None, mac: UeMacConfig | None = None, deliver=None, sdap: bool = True,
                  connect: bool = True, control=None, element=None):
@@ -205,18 +206,20 @@ class UserStack:
                     self.configure(d, b)
 
     # -- bearers ------------------------------------------------------------
-    def configure(self, end: str, b: RadioBearer, security: Security | None = None, on_failure=None):
+    def configure(self, end: str, b: RadioBearer, security: Security | None = None, on_failure=None, upper=None):
         """Set up a bearer at one ``end``. ``on_failure``: called when an
-        SDU reached the largest number of RLC retransmissions."""
+        SDU reached the largest number of RLC retransmissions; ``upper``:
+        takes the place of the PDCP entity, for a bearer whose PDCP entity is
+        in another base station."""
         if b.lcid in self.rlc[end]:
             raise ValueError(f"logical channel {b.lcid} is in use")
         am = b.rlc.mode == "AM"
         cfg = replace(b.pdcp, sdap_header=int(b.sdap and b.kind == "DRB"), security=security or b.pdcp.security)
-        p = PdcpEntity(cfg, uplink=end == "UL", acknowledged=am)
+        p = upper or self.pdcp_entity(cfg, uplink=end == "UL", acknowledged=am)
         r = make_rlc(b.rlc, p, **(dict(on_ack=p.acknowledge, on_failure=on_failure) if am else {}))
         self.pdcp[end][b.lcid], self.rlc[end][b.lcid] = p, r
         self.channels[end].append(LogicalChannel(b.lcid, r, b.group, b.priority, b.pbr, b.bsd))
-        if b.kind == "DRB":
+        if b.kind == "DRB" and upper is None:
             head = int(b.sdap)
             p.on_discard = lambda sdu, now: self._discarded(sdu[head:], now)
             s = self.sdap[end]
@@ -374,7 +377,6 @@ class UserStack:
         except ValueError:
             self.stats["malformed"] += 1
             return None
-        other = _OTHER[d]                                             # the receiving end's entities
         bsr = None
         for lcid, body in ces:
             if d == "UL" and LCID.SHORT_TRUNCATED_BSR <= lcid <= LCID.LONG_BSR:
@@ -384,16 +386,21 @@ class UserStack:
         for lcid, s in sdus:
             if lcid in (LCID.CCCH, LCID.CCCH_48):
                 self.control(d, 0, s, now)
-                continue
-            r = self.rlc[other].get(lcid)
-            if r is None:
-                self.stats["malformed"] += 1
-                continue
-            for x in r.receive(s, now):
-                p = self.pdcp[other].get(lcid)                         # a message before may have released it
-                if p is not None:
-                    self._up(d, lcid, p.receive(x, now), now)
+            else:
+                self._take(d, lcid, s, now)
         return bsr
+
+    def _take(self, d: str, lcid: int, sdu: bytes, now: float):
+        """A MAC SDU of direction ``d`` goes up at the other end."""
+        end = _OTHER[d]
+        r = self.rlc[end].get(lcid)
+        if r is None:
+            self.stats["malformed"] += 1
+            return
+        for x in r.receive(sdu, now):
+            p = self.pdcp[end].get(lcid)                               # a message before may have released it
+            if p is not None:
+                self._up(d, lcid, p.receive(x, now), now)
 
     def _up(self, d, lcid, sdus, now):
         if lcid < 4:
@@ -417,7 +424,8 @@ class UserStack:
                 out = p.tick(now)
                 if out:
                     self._up(d, lcid, out, now)
-        self.ue_mac.tick(now)
+        if self.ue_mac is not None:
+            self.ue_mac.tick(now)
 
     def idle(self) -> bool:
         """Nothing is buffered and no timer runs, so :meth:`tick` would do
@@ -426,14 +434,13 @@ class UserStack:
         if self.elements:
             return False
         for d in ("DL", "UL"):
-            for p in self.pdcp[d].values():
-                if p.queue or p.control or p.t_reordering < inf:
-                    return False
+            if any(p.busy() for p in self.pdcp[d].values()):
+                return False
             for r in self.rlc[d].values():
                 if r.pieces() or getattr(r, "t_reassembly", inf) < inf or getattr(r, "t_poll", inf) < inf:
                     return False
         m = self.ue_mac
-        return not (m._had or m.sr_pending or m.t_periodic < inf or m.t_retx < inf)
+        return m is None or not (m._had or m.sr_pending or m.t_periodic < inf or m.t_retx < inf)
 
     def head_delay(self, d: str, now: float) -> list:
         """(bearer, waiting time of its oldest packet) for every data bearer
@@ -448,7 +455,8 @@ class UserStack:
     def totals(self) -> dict:
         """Statistics summed over the bearers: ``rlc`` and ``pdcp`` by
         transmitting direction, ``mac``."""
-        out = dict(mac=dict(self.stats, **{"ue_" + k: v for k, v in self.ue_mac.stats.items()}))
+        ue = {} if self.ue_mac is None else self.ue_mac.stats
+        out = dict(mac=dict(self.stats, **{"ue_" + k: v for k, v in ue.items()}))
         for name in ("rlc", "pdcp"):
             for d in ("DL", "UL"):
                 t: dict = {}

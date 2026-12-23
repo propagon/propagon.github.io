@@ -28,7 +28,7 @@ from ..system.scheduler import OuterLoop
 from .bench import SlotRadio
 from .connection import ControlConfig
 from .control import ConnectionDriver
-from .driver import StackResult
+from .driver import StackDriver, StackResult
 from .internet import Internet
 from .meter import Meter
 from .rrc import NrCell
@@ -274,7 +274,8 @@ class DriveTest(SlotRadio):
     :class:`propagon.system.WrapAround` (default in a network with
     wrap-around) or :class:`propagon.system.Hotspot` (default elsewhere, a
     circle around the sites) with ``speed_kmh``; ``control``: :class:`ControlConfig`, which
-    sets event A3 and all timers; ``cell``: an :class:`NrCell` with what the
+    sets event A3 and all timers (None: phones are connected to their
+    strongest cell from the start and stay there); ``cell``: an :class:`NrCell` with what the
     cells of the network have in common (duplex pattern, numerology, random
     access, paging, timers; default: FDD at 15 kHz below 3 GHz, DDDSU at
     30 kHz above), or a list with one for every network, all with the same
@@ -317,7 +318,7 @@ class DriveTest(SlotRadio):
     duration: float = 30.0
     mobility: object = None
     speed_kmh: float = 60.0
-    control: ControlConfig = field(default_factory=ControlConfig)
+    control: ControlConfig | None = field(default_factory=ControlConfig)
     cell: object = None
     load: object = 0.5
     mutual: bool = False
@@ -384,9 +385,13 @@ class DriveTest(SlotRadio):
         prbs = 273 if (c.bandwidth, scs) == (100e6, 30) else int(0.9 * c.bandwidth // (12e3 * scs))
         return NrCell(fc=c.fc, scs_khz=scs, pattern=pattern, prbs=min(prbs, 273))
 
+    @property
+    def n_cells(self) -> int:
+        return len(self.cells)
+
     # -- the channel ---------------------------------------------------------------
     def _prepare(self):
-        c = self.control
+        c = self.control or ControlConfig()
         self.measurement = replace(self.measurement or Handover(), filter_k=c.filter_k, a3_offset_db=c.offset_db,
                                    hysteresis_db=c.hysteresis_db, ttt=0.0)
         self.rlm = m = self.rlm or RadioLinkMonitoring()
@@ -520,6 +525,10 @@ class DriveTest(SlotRadio):
     def _reception(self, u, c):
         return self.level(u, c), 10 * math.log10(max(self.ways[u].at(c, self._frame(self.drv.now)), 1e-30))
 
+    def reaches(self, u):
+        c = int(self.drv.group[u])
+        return super().reaches(u) and bool(self._rng.random() < self._heard(u, c, self._frame(self.drv.now)))
+
     # -- what connection control asks -------------------------------------------------
     def _levels(self, u: int) -> np.ndarray:
         w = self.ways[u]
@@ -576,7 +585,7 @@ class DriveTest(SlotRadio):
             self._count(k - 1)
             if self.mutual:
                 self.air.load[k] = self.air.on[k] * np.maximum(self._base, self.use["DL"][k - 1])
-        for u, link in enumerate(self.drv.links):
+        for u, link in enumerate(getattr(self.drv, "links", ())):
             w, here = self.ways[u], link.tuned
             self.trace[u, k] = -1 if here is None else here.index
             if here is not self._at[u][0]:
@@ -595,8 +604,9 @@ class DriveTest(SlotRadio):
             self.drv.at((k + 1) * DT, lambda: self._measure(k + 1))
 
     # -- run --------------------------------------------------------------------------------
-    def run(self) -> "DriveResult":
-        """Simulate ``duration`` seconds."""
+    def _stacks(self, make=None):
+        """The channels and the protocol stacks for a run; ``make`` as in
+        :class:`propagon.stack.ProtocolBench`."""
         self._prepare()
         self._rng = np.random.default_rng([0 if self.seed is None else self.seed, 0xD21])
         self._loop_filter = OuterLoop(self.target_bler)
@@ -606,13 +616,28 @@ class DriveTest(SlotRadio):
         self.use = {d: np.zeros((self.frames, len(self.cells))) for d in ("DL", "UL")}
         self._counted = {d: np.zeros((2, len(self.cells))) for d in self.use}
         self.serving = np.array([w.cells[int(np.argmax(w.level[0]))] for w in self.ways])
-        self.drv = drv = ConnectionDriver(self.traffic, self.flows, self.n_users, self.control, self.seed,
-                                          **{**self._delays(), "apps": self.apps, "internet": self.internet,
-                                             **self.stack})
+        kw = {**self._delays(), "apps": self.apps, "internet": self.internet, **self.stack}
+        if self.control is not None:
+            drv = (make or ConnectionDriver)(self.traffic, self.flows, self.n_users, self.control, self.seed, **kw)
+        else:
+            drv = (make or StackDriver)(self.traffic, self.flows, self.n_users, **kw)
+            self.trace[:] = self.serving[:, None]
+        self.drv = drv
         drv.at(0.0, lambda: self._measure(0))
-        use = self._loop(drv, len(self.cells))
+        return drv
+
+    def _finish(self, drv) -> dict:
+        use = super()._finish(drv)
         self._count(self.frames - 1)
+        return use
+
+    def _result(self, drv, use: dict) -> "DriveResult":
         return DriveResult(drv, round(self.duration / self.slot_s) * self.slot_s, use, None, self)
+
+    def run(self) -> "DriveResult":
+        """Simulate ``duration`` seconds."""
+        drv = self._stacks()
+        return self._result(drv, self._loop(drv))
 
 
 @dataclass

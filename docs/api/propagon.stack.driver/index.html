@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">driver</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v4.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -314,7 +314,7 @@
 <a href="../../api/propagon.system.imt2030/">imt2030</a>
 <a href="../../api/propagon.system.ns3/">ns3</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>32</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.stack</code></span><i>44</i></summary>
 <a href="../../api/propagon.stack/">propagon.stack</a>
 <span class="dtopic">Running a simulation</span>
 <a href="../../api/propagon.stack.network/">network</a>
@@ -346,6 +346,21 @@
 <a href="../../api/propagon.stack.quality/">quality</a>
 <a href="../../api/propagon.stack.ip/">ip</a>
 <a href="../../api/propagon.stack.payloads/">payloads</a>
+<span class="dtopic">Two base stations at once</span>
+<a href="../../api/propagon.stack.dual/">dual</a>
+<a href="../../api/propagon.stack.scg/">scg</a>
+<a href="../../api/propagon.stack.nru/">nru</a>
+<span class="dtopic">Direct links between devices</span>
+<a href="../../api/propagon.stack.sidelink/">sidelink</a>
+<a href="../../api/propagon.stack.peer/">peer</a>
+<a href="../../api/propagon.stack.mode2/">mode2</a>
+<a href="../../api/propagon.stack.v2x/">v2x</a>
+<a href="../../api/propagon.stack.pc5/">pc5</a>
+<span class="dtopic">Servers at the edge</span>
+<a href="../../api/propagon.stack.edge/">edge</a>
+<a href="../../api/propagon.stack.offload/">offload</a>
+<a href="../../api/propagon.stack.compute/">compute</a>
+<a href="../../api/propagon.stack.nas/">nas</a>
 <span class="dtopic">Messages, tables and captures</span>
 <a href="../../api/propagon.stack.rrc/">rrc</a>
 <a href="../../api/propagon.stack.asn1/">asn1</a>
@@ -432,6 +447,15 @@
 <h3 class="api-m" id="StackDriver.attach">attach</h3>
 <div class="api-sig"><b>attach</b>(radio) -&gt; dict</div>
 <p>Connect to a radio; called by it before the first slot. The radio gives a <code>clock</code> (<a href="#SlotClock"><code>SlotClock</code></a>) and <code>serving</code> (cell per user), or the frames of a <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>.</p>
+<h3 class="api-m" id="StackDriver.where">where</h3>
+<div class="api-sig"><b>where</b>(u: int) -&gt; int</div>
+<p>The cell in which user <code>u</code> is now.</p>
+<h3 class="api-m" id="StackDriver.routed">routed</h3>
+<div class="api-sig"><b>routed</b>(u: int)</div>
+<p>The core network sends the data of user <code>u</code> to the cell that serves it now.</p>
+<h3 class="api-m" id="StackDriver.inform">inform</h3>
+<div class="api-sig"><b>inform</b>(u: int, addresses, delay: float = 0.0)</div>
+<p>The core network tells the phone that it should look for servers in place of those with the <code>addresses</code>, <code>delay</code> seconds after it has decided so.</p>
 <h3 class="api-m" id="StackDriver.next_event">next_event</h3>
 <div class="api-sig"><b>next_event</b>() -&gt; float</div>
 <p>No slot that starts before this time (s) changes anything: 0 while some user has data or timers at work.</p>
@@ -455,7 +479,7 @@
 <div class="api-obj">
 <h2 id="QosScheduler" class="api-h"><span class="k">class</span>QosScheduler</h2>
 <div class="api-sig"><b>QosScheduler</b>(gain: float = 10.0, driver: object = None)</div>
-<p class="api-bases">Bases: <a href="../../api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L468">source</a></p>
+<p class="api-bases">Bases: <a href="../../api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L493">source</a></p>
 <p>Proportional fair weighted by urgency (the M-LWDF rule): the metric of a user grows with the waiting time of its oldest packet relative to the delay budget and with the error rate the 5QI asks for. Works with a <a href="#StackDriver"><code>StackDriver</code></a>, which knows the bearers; users without a deadline keep the proportional fair metric. <code>gain</code>: weight of the urgency.</p>
 <div class="api-meth">
 <h3 class="api-m" id="QosScheduler.begin">begin</h3>
@@ -476,7 +500,7 @@
     use: dict = dict(),
     radio: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L519">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L544">source</a></p>
 <p>What a protocol stack run produced. <code>driver</code>: the <a href="#StackDriver"><code>StackDriver</code></a> with all entities; <code>duration</code> (s); <code>use</code>: share of the resource blocks used per direction; <code>radio</code>: the <a href="../../api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a> of a network simulation (else None).</p>
 <div class="api-meth">
 <h3 class="api-m" id="StackResult.packets">packets</h3>
@@ -524,10 +548,10 @@
     budgets: dict | None = None,
     warmup: float = 0.0
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L489">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L514">source</a></p>
 <p>Quality of every traffic flow: per flow name the number of packets, the share delivered within the delay budget, the latency (mean and percentiles, ms) of the delivered packets and the goodput (Mbit/s). <code>packets</code>: from <a href="#StackDriver.packets"><code>StackDriver.packets</code></a>; <code>budgets</code>: flow name -&gt; delay budget (s), default the packets' own. Packets that arrived before <code>warmup</code>, or so late that their budget ends after <code>t_end</code>, are left out.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (41b5fc1) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (be03b50) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.drive/"><span>Previous</span>drive</a><a class="next" href="../../api/propagon.stack.latency/"><span>Next</span>latency</a></nav>

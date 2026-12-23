@@ -63,10 +63,12 @@ def write_pcap(path, driver, tdd: bool = True) -> int:
 
 def write_ip_pcap(path, driver, place: str = "phone", user: int | None = None) -> int:
     """Write the IP packets of the apps to a pcap file, as a capture at
-    ``place`` shows them: on the ``"phone"`` or at the ``"server"``. Run the
-    simulation with ``stack=dict(capture=True)`` or with a list of users;
-    ``user``: only this one. DNS, TCP, the TLS handshake and RTP can be read
-    in Wireshark; keys and data are zeros. Returns the number of packets."""
+    ``place`` shows them: on the ``"phone"`` or at the ``"server"``, which on
+    a direct link is the other device. Run the simulation with
+    ``stack=dict(capture=True)`` or with a list of users
+    (``Sidelink(capture=True)``); ``user``: only this one. DNS, TCP, the TLS
+    handshake and RTP can be read in Wireshark; keys and data are zeros.
+    Returns the number of packets."""
     if place not in ("phone", "server"):
         raise ValueError("place is 'phone' or 'server'")
     if driver.gateway is None:
@@ -76,18 +78,37 @@ def write_ip_pcap(path, driver, place: str = "phone", user: int | None = None) -
                          if at == place and phone in (None, p[12:16], p[16:20])), 101)
 
 
+def _address(user: int) -> bytes:
+    return bytes([10, 0, *divmod(user + 1, 256)])
+
+
+def _exported(name: str, source: bytes, to: bytes, data: bytes) -> bytes:
+    """An RRC message as an exported PDU for the dissector ``name``."""
+    f = b""
+    for tag, value in ((12, b"nr-rrc." + name.encode()), (20, source), (21, to)):                 # 12: the dissector
+        value += b"\0" * (-len(value) % 4)
+        f += struct.pack(">HH", tag, len(value)) + value
+    return f + bytes(4) + data
+
+
 def write_rrc_pcap(path, driver) -> int:
     """Write the RRC messages of a run with connection control to a pcap
     file, in the clear, one packet per message in the format of exported PDUs
     (LINKTYPE_WIRESHARK_UPPER_PDU). Wireshark opens it without settings or
     keys. Phone ``u`` has the address 10.0.0.(u + 1), the network 10.1.0.1;
     pages and the broadcast of every cell (once, at the start) go to
-    255.255.255.255. Returns the number of messages."""
+    255.255.255.255. For a run with direct links (:class:`SidelinkRun`) it
+    writes the messages between the devices. Returns the number of
+    messages."""
+    if not hasattr(driver, "cells"):
+        rows = [(t, _exported("scch", _address(u), _address(sum(x.devices) - u), data))
+                for x in driver.links for t, u, _, data in x.signals]
+        return _write(path, sorted(rows, key=lambda r: r[0]), 252)
     net, all_ = b"\x0a\1\0\1", b"\xff" * 4
     rows = [(0.0, name, net, all_, data) for c in driver.cells
             for name, data in (("bcch.bch", c.mib), ("bcch.dl.sch", c.sib1))]
     for s in driver.signals():
-        phone = bytes([10, 0, *divmod(s.user + 1, 256)])
+        phone = _address(s.user)
         if s.channel == "PCCH":
             rows.append((s.sent, "pcch", net, all_, s.data))
         elif s.direction == "DL":
@@ -95,13 +116,7 @@ def write_rrc_pcap(path, driver) -> int:
         else:                                                         # the longer resume request has its own channel
             long = s.channel == "CCCH" and len(s.data) == 8
             rows.append((s.sent, f"ul.{s.channel.lower()}{'1' if long else ''}", phone, net, s.data))
-    def packet(name, source, to, data):
-        f = b""
-        for tag, value in ((12, b"nr-rrc." + name.encode()), (20, source), (21, to)):             # 12: the dissector
-            value += b"\0" * (-len(value) % 4)
-            f += struct.pack(">HH", tag, len(value)) + value
-        return f + bytes(4) + data
-    return _write(path, ((t, packet(*row)) for t, *row in rows), 252)
+    return _write(path, ((t, _exported(*row)) for t, *row in rows), 252)
 
 
 def wireshark_options(driver) -> list[str]:

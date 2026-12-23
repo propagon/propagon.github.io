@@ -1,0 +1,141 @@
+<p class="crumb-mod"><code>from propagon.stack import sidelink</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/sidelink.py">propagon/stack/sidelink.py</a></p>
+<p>Devices that talk to each other directly: a simulation of the NR sidelink, slot by slot.</p>
+<p>There is no base station. Every device finds its resources by itself (Mode 2, <a href="{{docs}}api/propagon.stack.mode2/"><code>propagon.stack.mode2</code></a>): it reads the control messages of the others, leaves out what they have reserved, picks at random among the rest and announces its next transmissions in turn. Two devices can still pick the same resource, a device that sends cannot listen, and far away the signal is too weak: the simulation counts who gets what, when, and why not.</p>
+<ul><li><a href="#Messages"><code>Messages</code></a>: what the devices send: to everybody, to a group or to one other device, with or without confirmations;</li><li><a href="#Sidelink"><code>Sidelink</code></a>: the simulation, with the radio of <a href="{{docs}}api/propagon.stack.v2x/"><code>propagon.stack.v2x</code></a>;</li><li><a href="#SidelinkRun"><code>SidelinkRun</code></a>: its results, with the measures of TR 37.885 V15.3.0 Clause 6.1.6.</li></ul>
+<pre><code class="language-python">&gt;&gt;&gt; r = Sidelink(HighwayChannel(), Messages(size=300, period=0.1)).run(3.0)
+&gt;&gt;&gt; r.prr_at(310)</code></pre>
+<p>Apps can run between two devices as well (<a href="{{docs}}api/propagon.stack.peer/"><code>propagon.stack.peer</code></a>):</p>
+<blockquote><pre><code class="language-python">&gt;&gt;&gt; Sidelink(DeviceChannel([0, 40]), apps=[Download(size=5e6, user=0, peer=1)])</code></pre></blockquote>
+<p>Every transmission carries real control information, whose bits set its size and its chance to be read. Not simulated: synchronization signals, the set-up of keys between devices, power control, sleeping devices with partial sensing, and devices that coordinate their choices.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Messages"><code>Messages</code></a></td><td>class · Messages that devices send again and again.</td></tr>
+<tr><td><a href="#Sent"><code>Sent</code></a></td><td>class · A transmission, for those who want to look at each of them: slot, time (s), device, both stages of the control information sci1 and sci2, attempt (from 0), receivers and which of them have the block after it (got), …</td></tr>
+<tr><td><a href="#Sidelink"><code>Sidelink</code></a></td><td>class · A simulation of devices with direct links.</td></tr>
+<tr><td><a href="#SidelinkRun"><code>SidelinkRun</code></a></td><td>class · What happened to the messages.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Messages" class="api-h"><span class="k">class</span>Messages</h2>
+<div class="api-sig"><b>Messages</b>(
+    size: object = 300,
+    share: tuple | None = None,
+    pattern: bool = False,
+    period: float = 0.1,
+    random: float = 0.0,
+    senders: object = None,
+    cast: str = 'broadcast',
+    groups: tuple | None = None,
+    within: float | None = None,
+    feedback: str | None = None,
+    range_m: int = 320,
+    qos: int | None = None,
+    priority: int | None = None,
+    budget: float | None = None,
+    repeat: bool | None = None,
+    attempts: int | None = None,
+    start: float = 0.0,
+    spread: float = 1.0,
+    name: str = 'messages'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sidelink.py#L56">source</a></p>
+<p>Messages that devices send again and again.</p>
+<p><code>size</code>: bytes, one number or several; <code>share</code>: their probabilities (None: all alike); <code>pattern</code>: they come in turn, from a random one on. <code>period</code>: time between two messages (s), to which an exponentially distributed time with the mean <code>random</code> is added. <code>senders</code>: the share of the devices that send (0 to 1), a list of their numbers, or None: all.</p>
+<p><code>cast</code>: <code>"broadcast"</code> (for everybody), <code>"groupcast"</code> or <code>"unicast"</code>. <code>groups</code>: lists of devices; each one sends to the others of its list, or in a unicast the first one to the second. <code>within</code>: instead of groups, a unicast goes to one device drawn at the start among those within this distance (m), a groupcast to all that are within it.</p>
+<p><code>feedback</code>: None (every message is sent <code>attempts</code> times), <code>"ack"</code> (every receiver confirms, the sender repeats until all have it) or <code>"nack"</code> (receivers within <code>range_m</code> complain when they miss it); the pool needs a feedback channel for it.</p>
+<p><code>priority</code>: 1 (most urgent) to 8, <code>budget</code>: time in which a message must have been sent (s), by default its period; <code>qos</code>: a PC5 QoS identifier that gives both. <code>repeat</code>: reserve the same resources for the next messages (default: when the time between them is constant and one of the periods of the pool); <code>attempts</code>: transmissions of a message at most, by default as in <a href="{{docs}}api/propagon.stack.pc5/#TxSettings"><code>TxSettings</code></a>. Devices begin at random times between <code>start</code> and <code>start + spread</code> (s), so that everyone has heard those that were there before.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Messages.study"><span class="k">classmethod</span>study</h3>
+<div class="api-sig"><b>study</b>(model: str, **changes) -&gt; 'Messages'</div>
+<p>A traffic model of TR 37.885 Clause 6.1.5: <code>"periodic 1"</code> to <code>"periodic 3"</code>, <code>"aperiodic 1"</code> or <code>"aperiodic 2"</code>; the budget is its latency.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Sent" class="api-h"><span class="k">class</span>Sent</h2>
+<div class="api-sig"><b>Sent</b>(
+    slot: int,
+    time: float,
+    device: int,
+    sci1: Sci1,
+    sci2: Sci2,
+    attempt: int,
+    receivers: np.ndarray,
+    got: np.ndarray,
+    bytes: int
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sidelink.py#L302">source</a></p>
+<p>A transmission, for those who want to look at each of them: <code>slot</code>, <code>time</code> (s), <code>device</code>, both stages of the control information <code>sci1</code> and <code>sci2</code>, <code>attempt</code> (from 0), <code>receivers</code> and which of them have the block after it (<code>got</code>), <code>bytes</code> of the block.</p>
+</div>
+<div class="api-obj">
+<h2 id="Sidelink" class="api-h"><span class="k">class</span>Sidelink</h2>
+<div class="api-sig"><b>Sidelink</b>(
+    channel: DeviceChannel | None = None,
+    messages=(),
+    pool: ResourcePool | None = None,
+    settings: TxSettings | None = None,
+    radio: SidelinkRadio | None = None,
+    mode: str = 'sensing',
+    t1: int = 2,
+    t2: int | None = None,
+    reevaluate: bool = True,
+    versions: tuple = (0, 3),
+    log: bool = False,
+    seed=0,
+    apps=(),
+    internet=None,
+    peers: PeerConfig | None = None,
+    capture=()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sidelink.py#L319">source</a></p>
+<p>A simulation of devices with direct links.</p>
+<p><code>channel</code>: a <a href="{{docs}}api/propagon.stack.v2x/#DeviceChannel"><code>DeviceChannel</code></a> or <a href="{{docs}}api/propagon.stack.v2x/#HighwayChannel"><code>HighwayChannel</code></a>; <code>messages</code>: one <a href="#Messages"><code>Messages</code></a> or a list; <code>pool</code>: the resource pool; <code>settings</code>: how devices may use it; <code>radio</code>: their radio.</p>
+<p><code>mode</code>: <code>"sensing"</code> or <code>"random"</code>, which picks among all resources without listening. <code>t1</code>: slots from the decision to the first possible resource; <code>t2</code>: to the last one (None: the whole delay budget). <code>reevaluate</code>: shortly before a device announces a resource it checks once more whether it is still free. <code>versions</code>: redundancy versions of messages that are repeated without feedback; version 3 decodes alone like version 0 and brings new parity bits. <code>log</code>: keep every transmission in <code>result.log</code>.</p>
+<p><code>apps</code>: applications between two devices, <a href="{{docs}}api/propagon.stack.apps/#App"><code>propagon.stack.App</code></a> objects with a <code>user</code> and a <code>peer</code>. The peer takes the place of the server; an app with an <code>internet</code> of its own, or all of them with <code>internet</code>, reach a server behind the peer, which shares its connection. <code>peers</code>: how they run their connections (<a href="{{docs}}api/propagon.stack.peer/#PeerConfig"><code>PeerConfig</code></a>); <code>capture</code>: devices whose IP packets are kept for <a href="{{docs}}api/propagon.stack.pcap/#write_ip_pcap"><code>propagon.stack.write_ip_pcap</code></a> (True: all).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sidelink.time">time</h3>
+<div class="api-sig"><b>time</b>(slot: int) -&gt; float</div>
+<p>Begin of a slot of the pool (s).</p>
+<h3 class="api-m" id="Sidelink.index">index</h3>
+<div class="api-sig"><b>index</b>(t: float) -&gt; int</div>
+<p>First slot of the pool that begins at or after <code>t</code>.</p>
+<h3 class="api-m" id="Sidelink.request">request</h3>
+<div class="api-sig"><b>request</b>(flow, packet)</div>
+<p>A message waits: keep the reserved resources if they come in time and are large enough, otherwise choose new ones.</p>
+<h3 class="api-m" id="Sidelink.select">select</h3>
+<div class="api-sig"><b>select</b>(flow, size: int, last: int, period_ms: int = 0, block=None, avoid=())</div>
+<p>Choose resources for a block of <code>size</code> bytes that must be sent until slot <code>last</code>, or for one more attempt of <code>block</code>.</p>
+<h3 class="api-m" id="Sidelink.run">run</h3>
+<div class="api-sig"><b>run</b>(duration: float = 3.0, warmup: float | None = None) -&gt; 'SidelinkRun'</div>
+<p>Simulate <code>duration</code> seconds. Messages count that arrive after <code>warmup</code> (s) and early enough to be sent before the end. By default it is 1.5 s, or half of a shorter time: at the beginning the devices have not heard each other yet, and collide more often.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SidelinkRun" class="api-h"><span class="k">class</span>SidelinkRun</h2>
+<div class="api-sig"><b>SidelinkRun</b>(sim: Sidelink, duration: float, warmup: float, busy, used)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/sidelink.py#L889">source</a></p>
+<p>What happened to the messages.</p>
+<p>Arrays with one row per message: <code>born</code> (s), <code>sender</code>, <code>size</code>, <code>sent</code> (first transmission, s), <code>name</code>; with a column per device: <code>delay</code> (s; infinite when it did not arrive, not a number for devices it was not meant for), <code>distance</code> (m, when the message was born) and <code>cause</code> (index in <code>REASONS</code>: received, own transmission, interference, weak signal, not sent). <code>busy</code>: channel busy ratio and <code>used</code>: channel occupancy ratio [time, device], every 100 ms; <code>stats</code>: counters of the simulation; <code>log</code>: the transmissions. <code>apps</code>: the applications by name, with their results; <code>links</code>: the connections between devices (<a href="{{docs}}api/propagon.stack.peer/#PeerLink"><code>propagon.stack.PeerLink</code></a>); <code>gateway</code>: where the IP packets of the apps are kept, for <a href="{{docs}}api/propagon.stack.pcap/#write_ip_pcap"><code>propagon.stack.write_ip_pcap</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SidelinkRun.reception">reception</h3>
+<div class="api-sig"><b>reception</b>(edges=None, name: str | None = None) -&gt; tuple</div>
+<p>Packet reception ratio of type 1: (edges, ratio, number of cases) over the distance from the sender, by default every 20 m up to 520 m.</p>
+<h3 class="api-m" id="SidelinkRun.prr_at">prr_at</h3>
+<div class="api-sig"><b>prr_at</b>(distance: float, name: str | None = None) -&gt; float</div>
+<p>Packet reception ratio in the 20 m around <code>distance</code> as TR 38.885 counts them (0 to 20 m, 20 to 40 m and so on).</p>
+<h3 class="api-m" id="SidelinkRun.ratio">ratio</h3>
+<div class="api-sig"><b>ratio</b>(within: float = math.inf, name: str | None = None) -&gt; float</div>
+<p>Share of the messages that arrived at the devices they were meant for (type 2), at most <code>within</code> metres away.</p>
+<h3 class="api-m" id="SidelinkRun.losses">losses</h3>
+<div class="api-sig"><b>losses</b>(within: float = math.inf, name: str | None = None) -&gt; dict</div>
+<p>Share of the messages by what happened to them.</p>
+<h3 class="api-m" id="SidelinkRun.delays">delays</h3>
+<div class="api-sig"><b>delays</b>(within: float = math.inf, name: str | None = None) -&gt; np.ndarray</div>
+<p>Times from the birth of a message to its reception (s).</p>
+<h3 class="api-m" id="SidelinkRun.gaps">gaps</h3>
+<div class="api-sig"><b>gaps</b>(within: float = 320.0, name: str | None = None) -&gt; np.ndarray</div>
+<p>Packet inter-reception times (s): from one message that a device received from another to the next one, while they are at most <code>within</code> metres apart.</p>
+<h3 class="api-m" id="SidelinkRun.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>The main numbers.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.5.0 (be03b50) by <code>tools/build_api.py</code>.</p>
