@@ -130,40 +130,56 @@
       cv.className = "ps-canvas"; cv.tabIndex = 0;
       el.appendChild(cv);
       const gl = this.gl = cv.getContext("webgl2", { antialias: true, preserveDrawingBuffer: !!opts.preserve });
-      this.ok = !!gl;
-      this.onframe = null;
+      this.ok = false;                                        // whether it can draw now
+      this.onframe = this.onswitch = null;
       this.lift = 0;                                          // ground level
       this.target = [0, 0, 0]; this.dist = 500; this.az = -110 * RAD; this.tilt = 48 * RAD; this.radius = 300;
       this.solids = []; this.boxes = []; this.meshes = []; this.phones = []; this.cells = [];
       if (!gl) return;
-      this._init();
-      cv.addEventListener("webglcontextlost", e => e.preventDefault());
-      cv.addEventListener("webglcontextrestored", () => { this._init(); if (this._restore) this._restore(); this.draw(); });
+      this._switch(this._init());
+      // the graphics of a computer can fail at any time, also before the first picture, and come back
+      cv.addEventListener("webglcontextlost", e => { e.preventDefault(); this._switch(false); });
+      cv.addEventListener("webglcontextrestored", () => this._switch(this._init()));
       if (root.ResizeObserver) new ResizeObserver(() => this.draw()).observe(el);
     }
 
+    // false when the graphics are gone; then nothing can be made
     _init() {
       const gl = this.gl;
-      this.prog = {};
+      this.prog = {}; this.buf = {}; this.texture = null;
       for (const [name, src] of Object.entries(SHADERS)) {
         const p = gl.createProgram();
-        [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, i) => {
+        for (const [i, kind] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) {
           const s = gl.createShader(kind);
+          if (!p || !s) return false;
           gl.shaderSource(s, src[i]); gl.compileShader(s);
           if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + ": " + gl.getShaderInfoLog(s));
           gl.attachShader(p, s);
-        });
+        }
         gl.linkProgram(p);
         const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
-        for (let i = 0; i < n; i++) { const q = gl.getActiveUniform(p, i).name; u[q] = gl.getUniformLocation(p, q); }
+        for (let i = 0; i < n; i++) { const q = gl.getActiveUniform(p, i); if (q) u[q.name] = gl.getUniformLocation(p, q.name); }
         this.prog[name] = { p, u };
       }
-      this.buf = {};
       const quad = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
       this.quad = quad;
-      this.texture = null;
+      return !gl.isContextLost();
+    }
+
+    // the graphics went away, or came back with nothing in them
+    _switch(ok) {
+      this.ok = ok;
+      this.canvas.style.opacity = ok ? "" : 0;                // browsers paint a canvas without graphics white
+      if (ok) {
+        this.setStatic(this.solids, this.meshes);
+        this.setMoving(this.moving);
+        this.setMap(this.map);
+        for (const [name, lines] of Object.entries(this.lines || {})) this.setLines(name, lines);
+        this._things = true; this._dpr = 0;
+      }
+      if (this.onswitch) this.onswitch(ok);
     }
 
     // one buffer with its attributes: [name, size, offset] in floats
@@ -424,6 +440,7 @@
     }
 
     render() {
+      if (!this.ok) return;
       const gl = this.gl, cv = this.canvas, dpr = Math.min(root.devicePixelRatio || 1, 2);
       const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }

@@ -152,11 +152,13 @@
         this.opts.expand ? $.expand = this._button("Use the whole window", "expand", () => this.expand(), ".ps-icon.ps-plain") : null);
       const viewEl = h("div.ps-view");
       const v = this.view = new root.PropagonView3D(viewEl, { preserve: this.opts.preserve });
-      if (!v.ok) viewEl.append(h("div.ps-empty", {}, "This browser cannot draw in 3D (WebGL 2 is missing or switched off)."));
+      const none = h("div.ps-empty", { hidden: v.ok }, v.gl ? "This computer cannot draw in 3D now." : "This browser cannot draw in 3D (WebGL 2 is missing or switched off).");
+      viewEl.append(none);
       v.canvas.setAttribute("aria-label", "3D view of the site. Arrow keys move the selected thing, or the view.");
       this.over = svg("svg", { class: "ps-overlay" }, viewEl);
       this.gTags = svg("g", {}, this.over); this.gMarks = svg("g", {}, this.over); this.gHandles = svg("g", {}, this.over);
       v.onframe = cam => this._overlay(cam);
+      v.onswitch = ok => { none.hidden = ok; this.over.style.display = ok ? "" : "none"; };
       $.tools = h("div.ps-card.ps-tools", { role: "toolbar", "aria-label": "Tools" }, TOOLS.map(([id, name, key]) =>
         h("button", { type: "button", "aria-pressed": "false", title: `${name} (${key})`, "data-tool": id, onclick: () => this.setTool(id) }, icon(id), name)));
       $.more = h("div.ps-card.ps-more", { hidden: true });
