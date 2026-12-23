@@ -8,7 +8,9 @@
 //   python -m http.server 8765        # from the repository root
 //   PYODIDE_DIR=/tmp/pyodist/pyodide node tools/test_demos.js [button ids...]
 //   PAGE=link node tools/test_demos.js        # the Propagon Link demos at /link/
-// Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors.
+// Without a local copy the page gets Pyodide from the CDN, as a visitor does; the workflow
+// .github/workflows/demos.yml runs the new demos of a pull request that way.
+// Prints OK/FAIL, the run time and the KPIs of each demo, then any console errors. Exit code 1 when one failed.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
@@ -18,7 +20,7 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push('pageerror ' + e.message));
-  await page.route('https://cdn.jsdelivr.net/pyodide/v0.29.5/full/**', async route => {
+  if (fs.existsSync(DIST)) await page.route('https://cdn.jsdelivr.net/pyodide/v0.29.5/full/**', async route => {
     const f = path.join(DIST, new URL(route.request().url()).pathname.split('/full/')[1]);
     if (!fs.existsSync(f)) { console.log('missing', f); return route.abort(); }
     const ct = f.endsWith('.wasm') ? 'application/wasm' : f.endsWith('.js') || f.endsWith('.mjs') ? 'application/javascript' : f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
@@ -41,7 +43,7 @@ const DIST = process.env.PYODIDE_DIR || '/tmp/pyodist/pyodide';
       await page.waitForFunction(p => { const c = document.querySelector('#' + p + '-c1') || document.querySelector('[id^="' + p + '-c"]'); return c && c.querySelector('svg, canvas'); }, pre, { timeout: 240000 });
       const kpi = await page.$eval('#' + pre + '-kpi', e => e.innerText).catch(() => '');
       console.log('OK', arg, ((Date.now() - t0) / 1000).toFixed(1) + 's', kpi.replace(/\n/g, ' | ').slice(0, 300));
-    } catch (e) { console.log('FAIL', arg, e.message.split('\n')[0]); }
+    } catch (e) { console.log('FAIL', arg, e.message.split('\n')[0]); process.exitCode = 1; }
     const st = await page.$eval('[data-runtime-status]', e => e.textContent);
     if (/error|Error/.test(st)) console.log('status:', st);
   }

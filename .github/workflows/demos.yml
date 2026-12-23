@@ -1,0 +1,43 @@
+# Runs demos in a real browser, with the Python runtime that visitors get: on a pull request those that it
+# adds or whose controls it changes, by hand any others. tools/test_demos.js does the work.
+name: Demos
+on:
+  pull_request:
+    paths: ["demos/**", "link/**", "system/**", "stack/**", "py/**", "assets/*.js", "tools/test_demos.js", ".github/workflows/demos.yml"]
+  workflow_dispatch:
+    inputs:
+      page:
+        description: "demos, link, system or stack"
+        default: "demos"
+      buttons:
+        description: "ids of their Run buttons, such as oc-run sq-run; empty for the whole page"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  demos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Run the demos
+        env:
+          BASE: ${{ github.base_ref }}
+          PAGE_ASKED: ${{ inputs.page }}
+          BUTTONS: ${{ inputs.buttons }}
+        run: |
+          python3 -m http.server 8765 > /dev/null 2>&1 &
+          sleep 1
+          if [ -z "$BASE" ]; then PAGE="$PAGE_ASKED" node tools/test_demos.js $BUTTONS; exit; fi
+          status=0
+          for page in demos link system stack; do
+            ids=$(git diff -U0 "origin/$BASE...HEAD" -- "$page/index.html" | grep '^+' | grep -o 'id="[a-z0-9]*-run"' | cut -d'"' -f2 | sort -u || true)
+            if [ -n "$ids" ]; then echo "/$page/:" $ids; PAGE=$page node tools/test_demos.js $ids || status=1; fi
+          done
+          exit $status
