@@ -1,0 +1,114 @@
+<p class="lead-s">A live digital twin: a model of a network that follows the real one.</p>
+<p>The twin traces its streets again whenever a vehicle moves, learns from every measurement report where it is wrong, and notices when a cell no longer does what the plan says. A practice network stands in for a real one here.</p>
+<p>Runs on the CPU in about a minute; the site and a recording are written to the current folder.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 15 s on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
+</div>
+
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import time
+
+import numpy as np
+
+import propagon as pg
+from propagon.twin import (LiveTracer, LiveTwin, PracticeNetwork, Recorder, Replay, SiteModel, read_reports,
+                           report_from_rrc, report_to_rrc)</code></pre>
+<h2 id="step-2">2. A site</h2>
+<p>Buildings and cells in one document, with operations that can be undone.</p>
+<pre><code class="language-python">site = SiteModel.from_scene(pg.city_grid(4, 4, height=(12, 28), seed=1), name="sample city")
+for name, x in (("west", -80), ("east", 80)):
+    for i, azimuth in enumerate((30, 150, 270), 1):
+        site.add("cell", f"{name}-{i}", position=[x, 0, 32], azimuth_deg=azimuth, downtilt_deg=8, power_dbm=43)
+tower = site.add("building", footprint=[[-8, -8], [8, -8], [8, 8], [-8, 8]], height=45, material="itu-glass")
+site.undo()
+print(site, "| the tower is gone again:", tower not in site.things["building"])
+site.save("sample-city.json")</code></pre>
+<pre class="out">SiteModel('sample city': 16 buildings, 6 cells) | the tower is gone again: True</pre>
+<h2 id="step-3">3. Paths that keep up with the traffic</h2>
+<p>Only what a moving bus changes is traced again.</p>
+<pre><code class="language-python">streets = site.copy()
+streets.add("object", "bus 7", kind="bus", position=[-60, 0, 0], velocity=[12, 0, 0])
+phones = np.c_[np.linspace(-90, 90, 60), np.full(60, 6.0), np.full(60, 1.5)]
+live = LiveTracer(streets.scene)
+live.trace([-80, 0, 32], phones, 3.5e9)
+first = live.stats["seconds"]
+for k in range(5):
+    streets.set("object", "bus 7", position=[-60 + 12 * k, 0, 0])
+    paths = live.trace([-80, 0, 32], phones, 3.5e9)
+print(f"first trace {1e3 * first:.0f} ms, an update {1e3 * live.stats['seconds']:.0f} ms:", {k: live.stats[k] for k in ("retraced", "kept", "blocked", "on_objects")})
+t = time.perf_counter()
+full = pg.RayTracer(streets.scene).trace([-80, 0, 32], phones, 3.5e9)
+print(f"the ray tracer needs {1e3 * (time.perf_counter() - t):.0f} ms for the same paths: {int(paths.valid.sum())} and {int(full.valid.sum())}")</code></pre>
+<pre class="out">first trace 464 ms, an update 5 ms: {'retraced': 0, 'kept': 1060, 'blocked': 6, 'on_objects': 4}
+the ray tracer needs 30 ms for the same paths: 1058 and 1058</pre>
+<h2 id="step-4">4. Follow a network</h2>
+<p>20 phones report every 2 seconds, vehicles send their tracks.</p>
+<pre><code class="language-python">network = PracticeNetwork(site, phones=20, vehicles=6, seed=1)
+twin = LiveTwin(site, feeds=Recorder(network, "monday.jsonl"))
+twin.run(until=60, interval=2)
+a = twin.accuracy(1000)
+print(f"after a minute: {twin.stats['used']} reports, {a['rms_db']:.1f} dB between forecast and measurement, "
+      f"{a['within_2sd']:.0%} within two standard deviations; events: {len(twin.events)}")</code></pre>
+<pre class="out">after a minute: 620 reports, 2.9 dB between forecast and measurement, 98% within two standard deviations; events: 0</pre>
+<h2 id="step-5">5. Change something and tell nobody</h2>
+<p>A storm turns one antenna, another cell falls silent.</p>
+<pre><code class="language-python">network.change("east-1", azimuth_deg=90.0)
+network.change("west-2", on=False)
+twin.run(until=90, interval=2)
+for e in twin.events:
+    print(f"  {e.time - 60:4.0f} s later: {e.text}")</code></pre>
+<pre class="out">     2 s later: east-1: antenna direction changed by about +60 degrees
+     4 s later: west-2 is silent: 12 reports in a row lack it where it should be strong</pre>
+<h2 id="step-6">6. Ask the twin</h2>
+<p>Coverage now, a change before anybody climbs the mast, and users with real schedulers.</p>
+<pre><code class="language-python">now = twin.map(spacing=10).summary()
+print(f"map: {now['covered']:.0%} of the streets above -100 dBm, median {now['rate_p50'] / 1e6:.0f} Mbit/s for one user")
+plan = twin.what_if(dict(op="set", what="cell", id="west-1", value=dict(downtilt_deg=2)),
+                    dict(op="set", what="cell", id="west-3", value=dict(power_dbm=46)))
+for k, (before, after) in plan.table().items():
+    print(f"  {k:12s}{before / (1e6 if 'rate' in k else 1):9.2f} -&gt; {after / (1e6 if 'rate' in k else 1):.2f}")
+users = [r.position for r in list(twin.last_reports.values())[:6]]
+served = twin.simulate(users, n_slots=200)
+print("six phones, everybody downloading:", np.round(served.throughput_bps() / 1e6, 0), "Mbit/s")</code></pre>
+<pre class="out">map: 98% of the streets above -100 dBm, median 201 Mbit/s for one user
+  covered          0.98 -&gt; 0.97
+  sinr_p5          0.57 -&gt; 1.00
+  sinr_p50        11.30 -&gt; 10.79
+  rate_p5         57.36 -&gt; 57.36
+  rate_p50       200.78 -&gt; 192.39
+  rate_mean      242.64 -&gt; 229.23
+six phones, everybody downloading: [235. 369. 307. 369. 165. 179.] Mbit/s</pre>
+<h2 id="step-7">7. Real messages</h2>
+<p>An RRC MeasurementReport (TS 38.331) with the position of the phone in it (TS 37.355)</p>
+<pre><code class="language-python">home = (41.8757, -87.6243)
+pci = {101 + i: c for i, c in enumerate(site.things["cell"])}
+report = list(twin.last_reports.values())[0]
+message = report_to_rrc(report, pci, origin=home)
+back = report_from_rrc(message, pci, time=report.time, phone=report.phone, origin=home)
+print(f"{len(message)} bytes on the air: {message[:12].hex()}...  serving {back.serving}, {len(back.levels)} cells, "
+      f"position off by {np.hypot(*np.subtract(back.position, report.position[:2])):.1f} m")</code></pre>
+<pre class="out">37 bytes on the air: 00c000046552c9a34a93d1a9...  serving west-1, 5 cells, position off by 0.8 m</pre>
+<h2 id="step-8">8. Play the recording again, as fast as the computer can</h2>
+<p>The same twin comes out.</p>
+<pre><code class="language-python">again = LiveTwin("sample-city.json", feeds=Replay(read_reports("monday.jsonl")))
+t = time.perf_counter()
+again.run(interval=2)
+print(f"{again.now:.0f} s of the network in {time.perf_counter() - t:.1f} s:", [e.text for e in again.events])</code></pre>
+<pre class="out">90 s of the network in 4.6 s: ['east-1: antenna direction changed by about +60 degrees', 'west-2 is silent: 12 reports in a row lack it where it should be strong']</pre>
+<h2 id="step-9">9. The same in the browser</h2>
+<p>A 3D editor and the live view.</p>
+<pre><code class="language-python">print("try: propagon twin sample-city.json --replay monday.jsonl --speed 5")
+print(" or: propagon edit sample-city.json")</code></pre>
+<pre class="out">try: propagon twin sample-city.json --replay monday.jsonl --speed 5
+ or: propagon edit sample-city.json</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}live-twin/">The live twin</a></li>
+<li>Try it in your browser: <a href="{{root}}twin/">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/73_live_twin.py"><code>examples/73_live_twin.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v6-0.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.twin.document/#SiteModel.from_scene"><code>SiteModel.from_scene</code></a> <a href="{{docs}}api/propagon.twin.document/#SiteModel"><code>SiteModel</code></a> <a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.twin.livetracer/#LiveTracer"><code>LiveTracer</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.twin.practice/#PracticeNetwork"><code>PracticeNetwork</code></a> <a href="{{docs}}api/propagon.twin.live/#LiveTwin"><code>LiveTwin</code></a> <a href="{{docs}}api/propagon.twin.feed/#Recorder"><code>Recorder</code></a> <a href="{{docs}}api/propagon.twin.feed/#report_to_rrc"><code>report_to_rrc</code></a> <a href="{{docs}}api/propagon.twin.feed/#report_from_rrc"><code>report_from_rrc</code></a> <a href="{{docs}}api/propagon.twin.feed/#Replay"><code>Replay</code></a> <a href="{{docs}}api/propagon.twin.feed/#read_reports"><code>read_reports</code></a></p>

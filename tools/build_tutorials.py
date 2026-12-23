@@ -106,6 +106,7 @@ TUTORIALS = [
     ("v4-4", "core", "4.4", "O-RAN: xApps that steer the network", ["examples/66_oran_xapps.py"], "stack-oran", "stack/#xapp-demo"),
     ("v4-5", "core", "4.5", "Two base stations, direct links and edge servers",
      ["examples/67_two_base_stations.py", "examples/68_direct_links.py", "examples/69_edge_servers.py"], "stack-dual", "stack/#dual-demo"),
+    ("v6-0", "core", "6.0", "A twin that follows a live network", ["examples/73_live_twin.py"], "live-twin", "twin/"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),

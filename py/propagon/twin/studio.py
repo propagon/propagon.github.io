@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..backend import set_backend
 from .document import OBJECT_KINDS, SiteModel
 from .feed import Inbox, Recorder, Replay
 from .live import LiveTwin
@@ -627,13 +628,17 @@ def add_parsers(sub):
     for p in (e, t):
         p.add_argument("--port", type=int, default=0, help="port of the page (default: any free one)")
         p.add_argument("--no-browser", action="store_true", help="only print the address")
+        p.add_argument("--backend", choices=["numpy", "torch", "cupy"], help="what the ray tracer computes with: "
+                       "numpy (default) on the processor, torch or cupy on a GPU")
 
 
 def run_command(a) -> int:
     """Carry out ``propagon edit`` or ``propagon twin``."""
     try:
+        if a.backend:
+            set_backend(a.backend)
         _studio(a).serve(a.port, not a.no_browser)
-    except (OSError, ValueError) as e:                      # a wrong name, a broken file, a port that is taken
+    except (OSError, ValueError, ImportError) as e:         # a wrong name, a broken file, a port that is taken
         print(f"propagon {a.cmd}: {e}", file=sys.stderr)
         return 2
     return 0
