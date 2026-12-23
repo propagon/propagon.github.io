@@ -961,3 +961,36 @@ runner('xt-run', async () => {
     `<p>Numbers are blocks out of ${n}. The last column compares a fingerprint (SHA-256) of the first four coded blocks, here ${r.sha.slice(0, 8)}…</p><p>Published run of ${d.date}: ` +
     ['propagon', 'sionna', 'matlab', 'neoradium'].map(t => d.tools[t].name + ' ' + d.tools[t].version).join(', ') + '.</p>';
 });
+
+// ---- 7.0: a phone in a ring of probe antennas, and the quality of a test signal ----
+runner('oc-run', async () => {
+  const r = await pgCall('test_chamber', { model: $('oc-m').value, mhz: Number($('oc-f').value), probes: Number($('oc-n').value) });
+  kpi('oc-kpi', [[r.passed ? 'yes' : 'no', 'within the limits of TS 38.151'], [r.worst.toFixed(2), 'largest error against the standard'], [r.street_error.toFixed(2), 'largest error against the street'],
+    [2 * r.angles.length, 'signals from the channel emulator'], ['v' + r.version, 'Propagon']]);
+  const S = 340, c = S / 2, R = 128, top = Math.max(...r.power), at = (a, d) => [c + d * Math.cos(a * Math.PI / 180), c - d * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(1));
+  const [tx, ty] = at(r.travel, 52);
+  $('oc-c1').innerHTML = `<svg viewBox="0 0 ${S} ${S}" class="chart" role="img" aria-label="Ring of ${r.angles.length} probe antennas around a phone; the size of a dot is the power it sends" style="max-width:${S}px;display:block;margin:auto">
+    <defs><marker id="oc-ar" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#e76624"/></marker></defs>
+    <circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#5f6b7a" stroke-dasharray="3 5"/><circle cx="${c}" cy="${c}" r="26" fill="none" stroke="#9aa3ae"/>
+    <rect x="${c - 7}" y="${c - 13}" width="14" height="26" rx="3" fill="#ffffff"/>
+    <line x1="${at(r.travel, 28)[0]}" y1="${at(r.travel, 28)[1]}" x2="${tx}" y2="${ty}" stroke="#e76624" stroke-width="2" marker-end="url(#oc-ar)"/>` +
+    r.angles.map((a, i) => { const [x, y] = at(a, R); return `<circle cx="${x}" cy="${y}" r="${(3 + 17 * Math.sqrt(r.power[i] / top)).toFixed(1)}" fill="#338ced" fill-opacity="0.85"><title>${a} degrees: ${(100 * r.power[i]).toFixed(1)} % of the power</title></circle>`; }).join('') +
+    `</svg><p class="tick" style="text-align:center">Arrow: the way the phone seems to move. Small circle: 20 cm.</p>`;
+  const [x, low, high] = r.limits;
+  lineChart($('oc-c2'), { title: 'Correlation between two places on a circle of 20 cm', xLabel: 'Angle between the two places (degrees)', yLabel: 'Correlation', xRange: [0, 360], yRange: [0, 1.05], directLabels: false,
+    areas: [{ x: [...x, ...[...x].reverse()], y: [...high, ...[...low].reverse()], color: '#00a888', name: 'allowed' }],
+    series: [{ name: 'in the ring', x: r.along, y: r.ring, color: '#338ced' }, { name: 'in the street', x: r.along, y: r.street, color: '#ffffff', dash: true }] });
+});
+
+runner('sq-run', async () => {
+  const r = await pgCall('signal_quality', { model: $('sq-m').value, snr_db: num('sq-s'), backoff_db: Number($('sq-b').value), offset_hz: num('sq-o') });
+  kpi('sq-kpi', [[r.evm + ' %', 'EVM'], [r.limit + ' %', 'limit for ' + r.scheme.toUpperCase()], [r.passed ? 'passed' : 'failed', 'test'], [r.offset + ' Hz', 'oscillator error found'],
+    [r.ms + ' ms', 'measured in your browser'], ['v' + r.version, 'Propagon']]);
+  const S = 340, m = 1.35, p = v => ((v + m) / (2 * m) * S).toFixed(1), k = { qpsk: 1, '16qam': 2, '64qam': 4, '256qam': 8 }[r.scheme], a = Math.sqrt(1.5 / (4 * k * k - 1));
+  const grid = Array.from({ length: 2 * k }, (_, i) => (2 * i + 1 - 2 * k) * a);
+  $('sq-c1').innerHTML = `<svg viewBox="0 0 ${S} ${S}" class="chart" role="img" aria-label="Constellation of ${r.re.length} received points" style="max-width:${S}px;display:block;margin:auto">` +
+    r.re.map((v, i) => `<circle cx="${p(v)}" cy="${p(-r.im[i])}" r="1.6" fill="#338ced" fill-opacity="0.75"/>`).join('') +
+    grid.flatMap(u => grid.map(v => `<path d="M${p(u) - 3} ${p(v)}h6M${p(u)} ${p(v) - 3}v6" stroke="#e76624" stroke-width="1"/>`)).join('') + '</svg><p class="tick" style="text-align:center">Orange: where the points belong.</p>';
+  lineChart($('sq-c2'), { title: 'Spectrum of the test signal', xLabel: 'Frequency from the carrier (MHz)', yLabel: 'Power density (dB)', unit: 'dB', yRange: [-45, 5], directLabels: false,
+    series: [{ name: 'measured', x: r.f, y: r.psd, color: '#338ced' }, { name: 'before the amplifier', x: r.f, y: r.clean, color: '#ffffff', dash: true }] });
+});

@@ -1,0 +1,117 @@
+<p class="crumb-mod"><code>from propagon.hil import listener</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/listener.py">propagon/hil/listener.py</a></p>
+<p>Propagon's receivers on the signals of a running 5G network.</p>
+<p><a href="#DataChannel"><code>DataChannel</code></a> says where a PDSCH or PUSCH lies and how it is coded. It turns bits into the samples of a slot and the samples of a slot into bits, with the classical receiver of Propagon Link or a trained one.</p>
+<p><a href="#Listener"><code>Listener</code></a> does that to everything that crosses a bridge (<a href="{{docs}}api/propagon.hil.stacks/"><code>propagon.hil.stacks</code></a>): it decodes each block before and after the channel, so it knows which ones a receiver gets wrong. With <code>help=True</code> it hands the stack a clean copy of every block that it could decode. A trained receiver then works for a real gNB or UE, without a change in the stack:</p>
+<pre><code class="language-python">pusch = DataChannel(carrier, SharedChannel(link="uplink", ...), mcs=13, frequency=3619.2e6)
+ear = Listener(pusch, load_receiver("16qam"), help=True)
+RfsimBridge(down, up, tap=ear.tap("up"))</code></pre>
+<p>The place and the format of the channel must be known, as they are in the test modes of the stacks: the listener does not read the control channel.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Block"><code>Block</code></a></td><td>class · One transport block: ok (its CRC), bits, redundancy version rv, the signal-to-noise ratio snr_db measured on the reference symbols (all antennas together) and the slot it came in.</td></tr>
+<tr><td><a href="#DataChannel"><code>DataChannel</code></a></td><td>class · A PDSCH or PUSCH with one codeword.</td></tr>
+<tr><td><a href="#Listener"><code>Listener</code></a></td><td>class · Decodes a DataChannel in a stream of samples.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Block" class="api-h"><span class="k">class</span>Block</h2>
+<div class="api-sig"><b>Block</b>(ok: bool, bits: np.ndarray, rv: int, snr_db: float, slot: int = 0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/listener.py#L41">source</a></p>
+<p>One transport block: <code>ok</code> (its CRC), <code>bits</code>, redundancy version <code>rv</code>, the signal-to-noise ratio <code>snr_db</code> measured on the reference symbols (all antennas together) and the <code>slot</code> it came in.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Block.data"><span class="k">property</span>data</h3>
+<p>The bits as bytes.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="DataChannel" class="api-h"><span class="k">class</span>DataChannel</h2>
+<div class="api-sig"><b>DataChannel</b>(
+    carrier: Carrier,
+    channel: SharedChannel,
+    mcs: int | tuple = 0,
+    table: str = 'qam64',
+    frequency: float | None = None,
+    cell_id: int = 0,
+    slots: tuple | None = None,
+    advance: int = 0,
+    max_layers: int | None = None,
+    max_qm: int = 6
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/listener.py#L58">source</a></p>
+<p>A PDSCH or PUSCH with one codeword.</p>
+<p><code>carrier</code> and <code>channel</code>: <a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>propagon.link.Carrier</code></a> and <a href="{{docs}}api/propagon.link.dmrs/#SharedChannel"><code>propagon.link.SharedChannel</code></a> (resource blocks, symbols, reference symbols, RNTI). <code>mcs</code> with <code>table</code> as in <a href="{{docs}}api/propagon.link.sch/#mcs"><code>propagon.link.mcs</code></a>, or the bits per symbol and the code rate, <code>(4, 490 / 1024)</code>. <code>frequency</code>: the centre of the carrier (Hz), for the phase that real transmitters put on every symbol; None when there is none. <code>slots</code>: numbers of the slots in a frame that may hold the channel, None for all. <code>advance</code>: samples by which the sender is ahead of the slots, as a UE is in the uplink. <code>max_layers</code> and <code>max_qm</code>: the most that the cell allows, which limit the soft buffer (TS 38.212 5.4.2.1); None for no limit.</p>
+<div class="api-meth">
+<h3 class="api-m" id="DataChannel.grid">grid</h3>
+<div class="api-sig"><b>grid</b>(slot: int = 0)</div>
+<p>The <a href="{{docs}}api/propagon.link.dmrs/#SlotGrid"><code>propagon.link.SlotGrid</code></a> of slot <code>slot</code> of a frame.</p>
+<h3 class="api-m" id="DataChannel.tbs"><span class="k">property</span>tbs</h3>
+<p>Bits in a transport block.</p>
+<h3 class="api-m" id="DataChannel.slot_samples"><span class="k">property</span>slot_samples</h3>
+<p>Samples in a slot.</p>
+<h3 class="api-m" id="DataChannel.symbols">symbols</h3>
+<div class="api-sig"><b>symbols</b>(bits, slot: int = 0, rv: int = 0) -&gt; np.ndarray</div>
+<p>The resource grid <code>(n_layers, n_sc, n_symbols)</code> that carries <code>bits</code>, with reference symbols.</p>
+<h3 class="api-m" id="DataChannel.waveform">waveform</h3>
+<div class="api-sig"><b>waveform</b>(bits=None, slot: int = 0, rv: int = 0, rng=None) -&gt; np.ndarray</div>
+<p>The samples <code>(n_layers, n)</code> of a slot. Without <code>bits</code> they are random.</p>
+<h3 class="api-m" id="DataChannel.demodulate">demodulate</h3>
+<div class="api-sig"><b>demodulate</b>(samples, slot: int = 0) -&gt; np.ndarray</div>
+<p>The resource grid <code>(n_rx, n_sc, n_symbols)</code> of the samples of a slot.</p>
+<h3 class="api-m" id="DataChannel.llr">llr</h3>
+<div class="api-sig"><b>llr</b>(y, slot: int = 0, receiver=None, estimator: str = 'lmmse', detector: str = 'mmse')</div>
+<p><code>(LLRs of the codeword, SNR in dB)</code> of a received grid <code>y</code>.</p>
+<p><code>receiver</code>: a trained one (<a href="{{docs}}api/propagon.link.neural/#NeuralReceiver"><code>propagon.link.NeuralReceiver</code></a>), or None for <code>estimator</code> and <code>detector</code> of Propagon Link.</p>
+<h3 class="api-m" id="DataChannel.decode">decode</h3>
+<div class="api-sig"><b>decode</b>(
+    samples,
+    slot: int = 0,
+    receiver=None,
+    rvs=(0, 2, 3, 1),
+    estimator: str = 'lmmse',
+    detector: str = 'mmse',
+    max_iter: int = 20
+) -&gt; Block</div>
+<p>The transport block in the samples <code>(n_rx, n)</code> of a slot. The redundancy versions <code>rvs</code> are tried in this order.</p>
+<h3 class="api-m" id="DataChannel.decode_grid">decode_grid</h3>
+<div class="api-sig"><b>decode_grid</b>(
+    y,
+    slot: int = 0,
+    receiver=None,
+    rvs=(0, 2, 3, 1),
+    estimator: str = 'lmmse',
+    detector: str = 'mmse',
+    max_iter: int = 20
+) -&gt; Block</div>
+<p>Like <code>decode</code>, from the resource grid <code>(n_rx, n_sc, n_symbols)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Listener" class="api-h"><span class="k">class</span>Listener</h2>
+<div class="api-sig"><b>Listener</b>(
+    channel: DataChannel,
+    receiver=None,
+    truth: bool = True,
+    help: bool = False,
+    clean_snr: float = 30.0,
+    every: int = 1,
+    max_iter: int = 20,
+    rng=0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/listener.py#L190">source</a></p>
+<p>Decodes a <a href="#DataChannel"><code>DataChannel</code></a> in a stream of samples.</p>
+<p><code>receiver</code>: a trained receiver, or None for the classical one. <code>truth</code>: decode the signal before the channel too. Then the listener knows what was sent, <code>errors</code> counts the blocks that were lost, and slots in which the stack sent nothing do not count.</p>
+<p><code>help</code>: give the stack a clean copy of every block that was decoded, at <code>clean_snr</code> dB above the noise, in place of what came through the channel; everything else in the slot stays as it was received. <code>every</code>: look at one of so many slots only.</p>
+<p><code>sent</code>, <code>decoded</code> and <code>errors</code> count blocks, <code>first</code> those that were sent for the first time (redundancy version 0) and <code>first_errors</code> the lost ones among them. <code>repeated</code>: how many of the <code>first</code> were sent again with the same bits, because the receiver of the stack had lost them (needs <code>truth</code>). <code>blocks</code> keeps the last 1000 received blocks.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Listener.bler"><span class="k">property</span>bler</h3>
+<p>Share of the blocks that were lost.</p>
+<h3 class="api-m" id="Listener.first_bler"><span class="k">property</span>first_bler</h3>
+<p>The same for blocks that were sent for the first time.</p>
+<h3 class="api-m" id="Listener.tap">tap</h3>
+<div class="api-sig"><b>tap</b>(way: str)</div>
+<p>The function to give a bridge as its <code>tap</code>: listens to the direction <code>"down"</code> or <code>"up"</code>.</p>
+<h3 class="api-m" id="Listener.hear">hear</h3>
+<div class="api-sig"><b>hear</b>(at: int, x, y)</div>
+<p>Samples <code>x</code> before and <code>y</code> after the channel, the first of them with number <code>at</code>; <code>x</code> may be None without <code>truth</code>. Returns what the stack should get instead of <code>y</code>, or None.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (da9e549) by <code>tools/build_api.py</code>.</p>

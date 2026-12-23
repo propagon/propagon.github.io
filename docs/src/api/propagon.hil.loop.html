@@ -1,0 +1,92 @@
+<p class="crumb-mod"><code>from propagon.hil import loop</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/loop.py">propagon/hil/loop.py</a></p>
+<p>A channel emulator in real time, made of a computer and a radio.</p>
+<p><a href="#EmulatorBox"><code>EmulatorBox</code></a> takes what comes in at the receivers of a radio, sends it through a <a href="{{docs}}api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a> and out at the transmitters, always the same time later. Two devices with a cable to each side then hear each other through a Propagon channel:</p>
+<pre><code class="language-python">link = ChannelEmulator(FadingSource("A", max_doppler=5), 7.68e6)
+with SoapyRadio("driver=uhd", 7.68e6, 2.45e9) as radio:
+    print(EmulatorBox(radio, link).run(10.0))</code></pre>
+<p>The computer has to keep up: <a href="#speed_test"><code>speed_test</code></a> tells how large the margin is, and <a href="#LiveRadio"><code>LiveRadio</code></a> is a radio without hardware that is as strict as a real one, to try a program before there is a radio.</p>
+<p>The delay of the box, a millisecond or more, is the price of doing this on a computer. A measuring device does not mind, and neither do receivers of one-way signals (broadcast, positioning, sensors). A running 5G link does: a gNB expects the answer of a phone within microseconds of its slot. For 5G software use the bridges of <a href="{{docs}}api/propagon.hil.stacks/"><code>propagon.hil.stacks</code></a>, where time waits.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LiveRadio"><code>LiveRadio</code></a></td><td>class · A software radio in real time: a sample can be received once its time has come, and one that is handed over for sending after its time is lost and counted in late, as in a real radio.</td></tr>
+<tr><td><a href="#BoxReport"><code>BoxReport</code></a></td><td>class · How a run of an EmulatorBox went. seconds of signal, blocks, busy: share of the time spent computing; margin: seconds that the tightest block had left; late: blocks that came too late; overflows: times that received …</td></tr>
+<tr><td><a href="#EmulatorBox"><code>EmulatorBox</code></a></td><td>class · A real-time channel emulator around a radio.</td></tr>
+<tr><td><a href="#speed_test"><code>speed_test</code></a></td><td>How fast this computer emulates: {(n_tx, n_rx): seconds of signal per second}. It keeps up with a radio above 1, better above 2.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LiveRadio" class="api-h"><span class="k">class</span>LiveRadio</h2>
+<div class="api-sig"><b>LiveRadio</b>(
+    source=None,
+    sample_rate: float = 7680000.0,
+    n_tx: int = 1,
+    n_rx: int = 1,
+    clock=None,
+    buffer: float = 0.1,
+    keep: bool = False
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.hil.radio/#Radio"><code>Radio</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/loop.py#L36">source</a></p>
+<p>A software radio in real time: a sample can be received once its time has come, and one that is handed over for sending after its time is lost and counted in <code>late</code>, as in a real radio.</p>
+<p><code>source</code>: what its antennas hear: an array <code>(n_rx, n)</code> that repeats, a function <code>f(first, n)</code>, or None for silence. The sent samples are kept in <code>sent</code> when <code>keep</code> is set. <code>clock</code>: see <a href="{{docs}}api/propagon.realtime/"><code>propagon.realtime</code></a>; <code>buffer</code> (s): a program that reads this much too late has lost samples, which <code>overflows</code> counts.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LiveRadio.now">now</h3>
+<div class="api-sig"><b>now</b>()</div>
+<p>The counter of the radio (samples).</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.hil.radio/#Radio.now"><code>Radio.now</code></a>.</p>
+<h3 class="api-m" id="LiveRadio.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(n, at=None)</div>
+<p><code>(samples (n_rx, n), number of the first)</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.hil.radio/#Radio.receive"><code>Radio.receive</code></a>.</p>
+<h3 class="api-m" id="LiveRadio.transmit">transmit</h3>
+<div class="api-sig"><b>transmit</b>(x, at=None)</div>
+<p>Send samples <code>(n_tx, n)</code>.</p>
+<p class="api-inh">Description from <a href="{{docs}}api/propagon.hil.radio/#Radio.transmit"><code>Radio.transmit</code></a>.</p>
+<h3 class="api-m" id="LiveRadio.sent"><span class="k">property</span>sent</h3>
+<p>Everything that left the antennas, from sample 0 on.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="BoxReport" class="api-h"><span class="k">class</span>BoxReport</h2>
+<div class="api-sig"><b>BoxReport</b>(
+    seconds: float,
+    blocks: int,
+    busy: float,
+    margin: float,
+    late: int,
+    overflows: int,
+    lateness: Lateness = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/loop.py#L99">source</a></p>
+<p>How a run of an <a href="#EmulatorBox"><code>EmulatorBox</code></a> went. <code>seconds</code> of signal, <code>blocks</code>, <code>busy</code>: share of the time spent computing; <code>margin</code>: seconds that the tightest block had left; <code>late</code>: blocks that came too late; <code>overflows</code>: times that received samples were lost.</p>
+<div class="api-meth">
+<h3 class="api-m" id="BoxReport.ok"><span class="k">property</span>ok</h3>
+<p>Did every sample leave in time?</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="EmulatorBox" class="api-h"><span class="k">class</span>EmulatorBox</h2>
+<div class="api-sig"><b>EmulatorBox</b>(radio, links, block: int = 0, delay: int | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/loop.py#L123">source</a></p>
+<p>A real-time channel emulator around a <code>radio</code>.</p>
+<p><code>links</code>: one <a href="{{docs}}api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a>, or a list of <code>(emulator, receivers, transmitters)</code> with the numbers of the radio's antennas, for example one link down and one up. <code>block</code>: samples that are worked on at a time; <code>delay</code>: samples between the input and the output, four blocks without it. The delays of the channel and <code>emulator.latency</code> come on top.</p>
+<div class="api-meth">
+<h3 class="api-m" id="EmulatorBox.run">run</h3>
+<div class="api-sig"><b>run</b>(seconds: float) -&gt; BoxReport</div>
+<p>Emulate for so many <code>seconds</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="speed_test" class="api-h"><span class="k">def</span>speed_test</h2>
+<div class="api-sig"><b>speed_test</b>(
+    sample_rate: float = 30720000.0,
+    antennas=((1, 1), (2, 2), (4, 4)),
+    channel='A',
+    delay_spread: float = 1e-07,
+    max_doppler: float = 10.0,
+    workers: int = 1,
+    noise: bool = True,
+    seconds: float = 0.05
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/loop.py#L175">source</a></p>
+<p>How fast this computer emulates: <code>{(n_tx, n_rx): seconds of signal per second}</code>. It keeps up with a radio above 1, better above 2.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (da9e549) by <code>tools/build_api.py</code>.</p>

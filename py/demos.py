@@ -3255,3 +3255,45 @@ def cross_tool(link=0, snr=-4.5, decoder="okfl", per_user=12):
     return dict(blocks=blocks.tolist(), ok=ok.astype(int).tolist(), los=case["los"].astype(int).tolist(), per_user=per,
                 sha=hashlib.sha256(np.packbits(bits[:ct.SAVED].astype(np.uint8))).hexdigest(),
                 seconds=[round(b - a, 1) for a, b in zip(t, t[1:])], version=pg.__version__)
+
+
+def test_chamber(model="UMi", mhz=3600.0, probes=16):
+    """7.0: a phone in a ring of probe antennas (TS 38.151)."""
+    from propagon.hil import Chamber
+    from propagon.hil.chamber import _data
+    c = Chamber(model, float(mhz) * 1e6, probes=int(probes), rng=1)
+    along = np.arange(0.0, 360.1, 3.0)                      # degrees between the two places on the circle
+    ring, street = (np.abs(c.spatial_correlation((270.0 - along) % 360, chamber=k)) for k in (True, False))
+    limits = sorted([(270.0 - a) % 360, low, high] for a, _, low, high in
+                    _data()["reference"]["spatial_correlation"][model][f"{float(mhz):g}"])
+    power = (np.abs(c._probe_gains()) ** 2).sum((0, 2, 3, 4))
+    checks = c.check()
+    return dict(version=pg.__version__, along=_f(along, 0), ring=_f(ring, 3), street=_f(street, 3),
+                limits=[_f(v, 3) for v in np.array(limits).T], angles=_f(c.probes, 1), power=_f(power / power.sum(), 4),
+                travel=float(c.travel), passed=all(k.passed for k in checks),
+                worst=round(next(k.worst for k in checks if "spatial" in k.name), 2), street_error=round(float(np.abs(ring - street).max()), 2))
+
+
+def signal_quality(model="NR-FR1-TM3.1", snr_db=30.0, backoff_db=12.0, offset_hz=300.0):
+    """7.0: a test model of TS 38.141-1 through an amplifier and noise, and what a signal analyser makes of it."""
+    import time
+    from propagon.hil import measure, test_model
+    from propagon.link.impairments import PowerAmplifier, spectrum
+    rng = np.random.default_rng()
+    w = test_model(model, 5, 15, duplex="FDD")
+    clean = w.waveform()[0]
+    x = clean if float(backoff_db) > 90 else PowerAmplifier("rapp", backoff_db=float(backoff_db))(clean)
+    n, used = x.size, np.abs(w.grid[0]) ** 2
+    noise = np.sqrt(used[used > 0].mean() / 10 ** (float(snr_db) / 10) / 2) * (rng.normal(size=(n, 2)) @ [1, 1j])
+    y = np.roll(x, int(rng.integers(n))) * np.exp(2j * np.pi * float(offset_hz) * np.arange(n) / w.sample_rate) + noise
+    t = time.perf_counter()
+    q = measure(y, w, loop=True)
+    ms = round(1e3 * (time.perf_counter() - t))
+    scheme = max(q.evm, key=lambda s: len(q.constellation[s]))
+    points = rng.permutation(q.constellation[scheme])[:1500]
+    f, psd = spectrum(y, w.sample_rate, nfft=256)
+    ref = spectrum(clean, w.sample_rate, nfft=256)[1]
+    psd, ref = (10 * np.log10(np.maximum(v / ref.max(), 1e-9)) for v in (psd, ref))
+    return dict(version=pg.__version__, scheme=scheme, evm=round(q.evm[scheme], 2), limit=q.limits[scheme],
+                passed=bool(q.passed), offset=round(q.frequency_error, 1), ms=ms, re=_f(points.real, 3),
+                im=_f(points.imag, 3), f=_f(f / 1e6, 3), psd=_f(psd, 1), clean=_f(ref, 1))

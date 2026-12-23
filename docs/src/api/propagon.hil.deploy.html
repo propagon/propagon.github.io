@@ -1,0 +1,41 @@
+<p class="crumb-mod"><code>from propagon.hil import deploy</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/deploy.py">propagon/hil/deploy.py</a></p>
+<p>Trained models for programs that are not written in Python.</p>
+<p><a href="#export_c"><code>export_c</code></a> turns a trained receiver (<a href="{{docs}}api/propagon.link.neural/#NeuralReceiver"><code>propagon.link.NeuralReceiver</code></a>) or any network of <a href="{{docs}}api/propagon.link.nn/"><code>propagon.link.nn</code></a> into C99 source code with its weights in it: two files without any dependency that can be compiled into OpenAirInterface, srsRAN or a program of your own, and a third that checks on the target machine that the numbers are the same as here.</p>
+<p><a href="#export_onnx"><code>export_onnx</code></a> writes the network as an ONNX file for ONNX Runtime, TensorRT, OpenVINO and others (needs <code>pip install onnx</code>).</p>
+<p><a href="#NativeReceiver"><code>NativeReceiver</code></a> is a receiver that runs the exported C code from Python, some times faster than NumPy.</p>
+<p>The C function takes what a stack has after its own channel estimation: the received grid, the channel estimate, the noise variance, and where the reference symbols and the data lie. It gives log-likelihood ratios, ready for descrambling and the LDPC decoder.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#NativeReceiver"><code>NativeReceiver</code></a></td><td>class · A trained receiver that runs as compiled C code: the files of export_c, compiled on this machine. Use it wherever a NeuralReceiver fits, for example in Listener. The channel estimate still comes from Propagon Link.</td></tr>
+<tr><td><a href="#export_c"><code>export_c</code></a></td><td>Write model as C99 source code: name.h, name.c and name_check.c in folder. Returns the paths.</td></tr>
+<tr><td><a href="#export_onnx"><code>export_onnx</code></a></td><td>Write model as an ONNX file (needs the package onnx).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="NativeReceiver" class="api-h"><span class="k">class</span>NativeReceiver</h2>
+<div class="api-sig"><b>NativeReceiver</b>(receiver: NeuralReceiver, threads: int = 1)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/deploy.py#L337">source</a></p>
+<p>A trained receiver that runs as compiled C code: the files of <a href="#export_c"><code>export_c</code></a>, compiled on this machine. Use it wherever a <a href="{{docs}}api/propagon.link.neural/#NeuralReceiver"><code>propagon.link.NeuralReceiver</code></a> fits, for example in <a href="{{docs}}api/propagon.hil.listener/#Listener"><code>Listener</code></a>. The channel estimate still comes from Propagon Link. <code>threads</code> needs a compiler with OpenMP.</p>
+<div class="api-meth">
+<h3 class="api-m" id="NativeReceiver.grid_llr">grid_llr</h3>
+<div class="api-sig"><b>grid_llr</b>(y, H, n0, sg) -&gt; np.ndarray</div>
+<p>LLRs <code>(n_sc, n_symbols, Qm)</code> of the allocation, from a grid and a channel estimate.</p>
+<h3 class="api-m" id="NativeReceiver.llr">llr</h3>
+<div class="api-sig"><b>llr</b>(y, sg, n0=None) -&gt; np.ndarray</div>
+<p>Like <a href="{{docs}}api/propagon.link.neural/#NeuralReceiver.llr"><code>propagon.link.NeuralReceiver.llr</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="export_c" class="api-h"><span class="k">def</span>export_c</h2>
+<div class="api-sig"><b>export_c</b>(model, folder, name: str = 'propagon_rx') -&gt; list[Path]</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/deploy.py#L284">source</a></p>
+<p>Write <code>model</code> as C99 source code: <code>name.h</code>, <code>name.c</code> and <code>name_check.c</code> in <code>folder</code>. Returns the paths.</p>
+<p><code>model</code>: a <a href="{{docs}}api/propagon.link.neural/#NeuralReceiver"><code>propagon.link.NeuralReceiver</code></a> or a network of <a href="{{docs}}api/propagon.link.nn/"><code>propagon.link.nn</code></a> (<a href="{{docs}}api/propagon.link.nn/#Sequential"><code>Sequential</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="export_onnx" class="api-h"><span class="k">def</span>export_onnx</h2>
+<div class="api-sig"><b>export_onnx</b>(model, path) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/deploy.py#L394">source</a></p>
+<p>Write <code>model</code> as an ONNX file (needs the package <code>onnx</code>).</p>
+<p>A receiver gets the input <code>features</code> <code>(batch, subcarriers, symbols, 6 n_rx + 9)</code> of <a href="{{docs}}api/propagon.link.neural/#NeuralReceiver.features"><code>propagon.link.NeuralReceiver.features</code></a> and gives <code>llr</code> <code>(batch, subcarriers, symbols, Qm)</code>, with both stages in the file; a network has the input <code>x</code> and the output <code>y</code>. The first three dimensions may have any size.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 4.4.0 (da9e549) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,35 @@
+<p class="lead-s">Tests with antennas in place of cables: a phone in a ring of probe antennas as 3GPP prescribes it, and measuring a channel with any radio. <a href="../../demos/#chamber">Try the ring in the browser</a>.</p>
+<h2 id="chamber">A phone in a test chamber</h2>
+<p>A phone has no sockets for its antennas, so TS 38.151 tests it in the middle of 16 probe antennas. A channel emulator feeds every probe with its own faded copy of the signal, and in the middle the waves add up to the channel of a street. <code>Chamber</code> computes these copies:</p>
+<pre><code>from propagon import AntennaArray
+from propagon.hil import Chamber, ChannelEmulator
+
+chamber = Chamber("UMi", frequency=3.6e9)       # or "UMa"
+print(*chamber.check(), sep="\n")               # against the limits of TS 38.151
+
+probes = ChannelEmulator(chamber.source())      # 32 outputs: 16 probes, two polarizations
+phone = ChannelEmulator(chamber.source(AntennaArray(rows=1, cols=2)))
+                                                # what a phone in the ring receives</code></pre>
+<p>With <code>phone</code> the test runs without a chamber. <code>save_taps</code> writes the signals of the probes for a channel emulator in a lab.</p>
+<h2 id="limits">Within the limits of 3GPP</h2>
+<p>TS 38.151 Annex C gives reference values for both models at nine test frequencies, and how far a chamber may be off. Propagon meets all of them. The largest differences:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Check</th><th>UMi</th><th>UMa</th></tr></thead><tbody>
+  <tr><td>Delay profile</td><td>0.05 dB</td><td>0.59 dB</td></tr>
+  <tr><td>Doppler (correlation in time)</td><td>0.002</td><td>0.002</td></tr>
+  <tr><td>Correlation between places in the ring</td><td>0.09</td><td>0.05</td></tr>
+</tbody></table></div>
+<p>A passed test does not mean that the signal behaves as in the street everywhere in the test zone. Sixteen probes are too few for short waves, and at 3.6 and 4.7 GHz the reference values are those of a ring with 16 probes, not those of the channel model itself. At 3.6 GHz, two places on opposite sides of the 20 cm zone have a correlation of 0.93 in the ring and 0.14 in the street. With <code>probes=24</code> the ring follows the street within 0.07, and is then outside the limits.</p>
+<p>Only the channel models for FR1 (410 MHz to 7.125 GHz) are there.</p>
+<h2 id="sounder">Measure a channel</h2>
+<pre><code>from propagon.hil import LoopbackRadio, Sounder
+
+s = Sounder(fs, n_tx=2, bandwidth=6e6).measure(radio, seconds=0.2)
+s.delay_spread(), s.doppler_spread(), s.correlation(), s.gain_db
+
+LoopbackRadio(s.channel(), fs)                  # play the measured channel back</code></pre>
+<p>It works with every <a href="../hardware/#radios">radio</a>, and with two radios that do not share a clock (<code>find_offset=True</code>). A measurement over a cable takes out the delay and the filters of the electronics (<code>calibration=</code>). In a simulated channel with a delay spread of 201 ns and a Doppler spread of 141 Hz it finds 201 ns and 143 Hz.</p>
+<h2 id="play">Test signals over the air</h2>
+<pre><code>from propagon.hil import play_and_measure, test_model
+
+print(play_and_measure(radio, test_model("NR-FR1-TM3.1", 5, 15), smoothing=1))</code></pre>
+<p>sends a <a href="../test-signals/">test signal</a> and measures its quality at the receiver.</p>
