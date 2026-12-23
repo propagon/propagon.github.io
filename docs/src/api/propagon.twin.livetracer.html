@@ -1,0 +1,51 @@
+<p class="crumb-mod"><code>from propagon.twin import livetracer</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/twin/livetracer.py">propagon/twin/livetracer.py</a></p>
+<p>Ray tracing that keeps up with a moving scene (6.0).</p>
+<p>In a city only a few things move. <a href="#LiveTracer"><code>LiveTracer</code></a> traces the still part of the scene once, keeps its paths, and at every update</p>
+<ul><li>drops the kept paths that a moving object blocks now (and brings them back when the object has gone),</li><li>traces the paths that touch a moving object: reflections on it, before or after reflections on buildings and the ground, and diffraction at its edges,</li><li>traces the still scene again only for the receivers and transmitters that moved.</li></ul>
+<p>The paths are the ones that <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> finds in the whole scene, with the same field equations (the code of the ray tracer itself computes them), not an approximation. Reflections on objects are searched with rays aimed at every face of every object, so distant or small objects are not missed, as they can be by rays launched evenly in all directions.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LiveTracer"><code>LiveTracer</code></a></td><td>class · Paths of a scene with moving objects, updated step by step.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LiveTracer" class="api-h"><span class="k">class</span>LiveTracer</h2>
+<div class="api-sig"><b>LiveTracer</b>(scene: Scene, max_depth: int = 2, object_rays: int = 16, **kw)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/livetracer.py#L230">source</a></p>
+<p>Paths of a scene with moving objects, updated step by step.</p>
+<p><code>scene</code> is the <a href="{{docs}}api/propagon.scene/#Scene"><code>Scene</code></a>; its movable <a href="{{docs}}api/propagon.objects/#SceneObject"><code>SceneObject</code></a> are the part expected to move. The other arguments are those of <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> (<code>max_depth</code>, <code>reflection</code>, <code>diffraction</code>, <code>ground</code>, <code>n_rays</code>, <code>roughness</code>, <code>wall_model</code>, ...). Scattering, refraction, penetration and mixed paths are not available here; use the ray tracer for them.</p>
+<p><code>object_rays</code> rays are aimed at every object face from the transmitter and from each of its images, to find the walls behind a reflection on the object.</p>
+<pre><code class="language-python">&gt;&gt;&gt; live = LiveTracer(scene, max_depth=2)
+&gt;&gt;&gt; paths = live.trace(tx, rx, 3.5e9)          # the first call traces everything
+&gt;&gt;&gt; scene.objects["bus 7"].position = [12, 3, 0]
+&gt;&gt;&gt; paths = live.trace(tx, rx, 3.5e9)          # later calls only what changed
+&gt;&gt;&gt; live.stats                                  # what the last call did, and its time
+&gt;&gt;&gt; live.save("city.npz")                       # LiveTracer(scene).load("city.npz") goes on from here</code></pre>
+<div class="api-meth">
+<h3 class="api-m" id="LiveTracer.trace">trace</h3>
+<div class="api-sig"><b>trace</b>(tx, rx, fc: float, tx_velocity=None, rx_velocity=None, group: str = '') -&gt; Paths</div>
+<p>The paths from <code>tx</code> (3,) to the receivers <code>rx</code> (N, 3) now, as <a href="{{docs}}api/propagon.raytrace/#RayTracer.trace"><code>RayTracer.trace</code></a> returns them (Doppler shifts included).</p>
+<h3 class="api-m" id="LiveTracer.trace_many">trace_many</h3>
+<div class="api-sig"><b>trace_many</b>(
+    txs,
+    rx,
+    fc: float,
+    tx_velocity=None,
+    rx_velocity=None,
+    group: str = ''
+) -&gt; list</div>
+<p>One <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> per transmitter in <code>txs</code> (M, 3). Paths are kept per <code>group</code>: give phones and the points of a map different groups, and neither pushes out the other's.</p>
+<h3 class="api-m" id="LiveTracer.bounds">bounds</h3>
+<div class="api-sig"><b>bounds</b>()</div>
+<p><code>(min xyz, max xyz)</code> of everything that stands still.</p>
+<h3 class="api-m" id="LiveTracer.save">save</h3>
+<div class="api-sig"><b>save</b>(path, small: bool = False) -&gt; Path</div>
+<p>Write down the paths of the still scene that are known now, so that <code>load</code> need not trace them again after a restart. <code>small</code>: rounded to single precision, in half the space.</p>
+<h3 class="api-m" id="LiveTracer.load">load</h3>
+<div class="api-sig"><b>load</b>(path) -&gt; LiveTracer</div>
+<p>Take up what <code>save</code> wrote for the same scene and settings.</p>
+<h3 class="api-m" id="LiveTracer.take_over">take_over</h3>
+<div class="api-sig"><b>take_over</b>(other: LiveTracer) -&gt; bool</div>
+<p>Start with what <code>other</code> found out about its scene, when this one is the same (a copy of it, say) but for the objects: which walls and edges its transmitters light up. Returns whether it could.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>

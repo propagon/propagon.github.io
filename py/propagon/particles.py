@@ -359,6 +359,8 @@ class Drops:
     ``classes``: diameters and widths (m) of the size classes of an instrument that counts
     drops; ``spectrum`` can then be the measured numbers."""
 
+    costly = True                       # worth interpolating over a band
+
     def __init__(self, spectrum, permittivity, axis_ratio=None, smallest=0.1e-3, largest=8e-3, canting_deg: float = 7.0,
                  sizes: int = 40, classes=None):
         self.spectrum, self.permittivity, self.axis_ratio = spectrum, permittivity, axis_ratio
@@ -437,6 +439,8 @@ class Leaves:
     ``area``, the one-sided leaf area per m3, the leaf area index divided by the
     depth of the crown); ``permittivity``: a function of the frequency or a number
     (default: :func:`propagon.dielectrics.leaf`)."""
+
+    costly = True                       # worth interpolating over a band
 
     def __init__(self, radius: float, thickness: float, number: float | None = None, area: float | None = None, permittivity=None):
         from .dielectrics import leaf
@@ -563,6 +567,8 @@ class Branches:
     largest angle to the vertical (90: every orientation), within which all
     directions are equally likely; ``permittivity``: a function of the frequency
     or a number (default: :func:`propagon.dielectrics.wood`)."""
+
+    costly = True                       # worth interpolating over a band
 
     def __init__(self, radius: float, length: float, number: float, tilt_deg: float = 90.0, permittivity=None):
         from .dielectrics import wood

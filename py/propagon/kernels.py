@@ -18,7 +18,7 @@ import numpy as np
 try:
     if os.environ.get("PROPAGON_NUMBA", "1") == "0":
         raise ImportError("turned off by PROPAGON_NUMBA=0")
-    from numba import njit, prange
+    from numba import get_num_threads, njit, prange, set_num_threads
     HAVE_NUMBA = True
 except Exception:                       # pragma: no cover - no numba
     HAVE_NUMBA = False
@@ -30,6 +30,26 @@ def bvh_arrays(bvh):
             np.ascontiguousarray(bvh.child[:, 0]), np.ascontiguousarray(bvh.child[:, 1]),
             np.ascontiguousarray(bvh.leaf), np.ascontiguousarray(bvh.leaf_tris),
             np.ascontiguousarray(bvh.v0), np.ascontiguousarray(bvh.e1), np.ascontiguousarray(bvh.e2))
+
+
+class threads_for:
+    """``with threads_for(n):`` one thread for few rays (6.0). Waking the others
+    takes longer than the rays, up to 15 ms when a BLAS library keeps threads
+    of its own spinning."""
+
+    FEW = 5000
+
+    def __init__(self, n: int):
+        self.few = n < self.FEW
+
+    def __enter__(self):
+        if self.few:
+            self.before = get_num_threads()
+            set_num_threads(1)
+
+    def __exit__(self, *a):
+        if self.few:
+            set_num_threads(self.before)
 
 
 if HAVE_NUMBA:

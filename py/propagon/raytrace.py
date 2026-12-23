@@ -566,7 +566,8 @@ def _on_triangles(Q, T, tol: float = 2e-3) -> np.ndarray:
     return hit
 
 
-def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_velocity, objects) -> np.ndarray:
+def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_velocity, objects,
+                 point_velocity=None) -> np.ndarray:
     """Doppler shift ``(N, P)`` in Hz of ray-traced paths.
 
     The path length ``L`` changes at ``dL/dt = -v_tx . s_0 + v_rx . s_K +
@@ -578,6 +579,9 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
     diffraction point along a moving edge adds nothing to first order, so this
     holds for reflection, diffraction and scattering alike; refraction keeps
     the direction and adds nothing either.
+
+    ``point_velocity (N, P, D, 3)``: velocities of the interaction points when
+    the caller knows them; otherwise they are looked up in ``objects``.
     """
     lam = wavelength(fc)
     N, P = valid.shape
@@ -585,13 +589,13 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
         return np.zeros((N, P))
     vr = np.broadcast_to(np.asarray(rx_velocity, float), (N, 3))
     f = (dod @ np.asarray(tx_velocity, float)) + np.einsum("npj,nj->np", doa, vr)   # v_tx.s0 - v_rx.sK
-    moving = [o for o in objects if o.moving]
+    moving = [o for o in objects if o.moving] if point_velocity is None else [None]
     if moving and points is not None and points.shape[2]:
         D = points.shape[2]
         inter = interactions if interactions is not None else (np.isfinite(points[..., 0]).astype(int))
         has = (inter > 0) & valid[..., None]
-        V = np.zeros(points.shape)
-        if has.any():
+        V = np.zeros(points.shape) if point_velocity is None else np.asarray(point_velocity, float)
+        if point_velocity is None and has.any():
             idx = np.nonzero(has)
             Q = points[idx]
             vq = np.zeros(Q.shape)
@@ -953,6 +957,8 @@ class RayTracer:
         self.scattering_xpd = float(scattering_xpd)
         # 7.5 volumes: trees, forests, weather
         self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
+        # 7.6 bands: the band of trace_band and the answers kept between its frequencies
+        self._memo = self._band = None
 
     # ------------------------------------------------------------------ #
     def _geometry(self):
@@ -976,6 +982,11 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     def _blocked(self, a, b, margin: float = 1e-3):
         """Any-hit test of segments on the active backend (BVH or brute force)."""
+        if self._memo is not None:
+            return self._memo("blocked", self._ask_blocked, np.atleast_2d(np.asarray(a, float)), np.atleast_2d(np.asarray(b, float)), margin)
+        return self._ask_blocked(a, b, margin)
+
+    def _ask_blocked(self, a, b, margin):
         if self.bvh is not None:
             a = np.atleast_2d(np.asarray(a, float))
             b = np.atleast_2d(np.asarray(b, float))
@@ -986,6 +997,11 @@ class RayTracer:
 
     def _cast(self, o, d, t_max=None):
         """Closest hit ``(t, triangle)`` of rays (unit directions) closer than ``t_max``."""
+        if self._memo is not None:
+            return self._memo("cast", self._ask_cast, np.asarray(o, float), np.asarray(d, float), t_max)
+        return self._ask_cast(o, d, t_max)
+
+    def _ask_cast(self, o, d, t_max):
         if self.bvh is not None:
             return self.bvh.closest_hit(o, d, t_max=t_max)
         return self.scene.cast(o, d, t_max=t_max)
@@ -1063,7 +1079,8 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     def _reflection_sequences(self, tx):
         """Candidate face sequences of order >= 2 from a shoot-and-bounce launch."""
-        return self._launch(np.asarray(tx, float).reshape(1, 3))[0]
+        tx = np.asarray(tx, float).reshape(1, 3)
+        return self._launch(tx)[0] if self._memo is None else self._memo("launch", self._launch, tx)[0]
 
     def _launch(self, txs):
         """Shoot-and-bounce launch of ``n_rays`` rays from every transmitter in
@@ -1349,13 +1366,15 @@ class RayTracer:
         lim = nw * np.pi
         sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
         Lp = s * sp / (s + sp) * sin_b0 ** 2
-        # Luebbers: Fresnel coefficients of the two faces at the grazing angles
+        # Luebbers: Fresnel coefficients of the two faces, at the angle of the arriving ray for the face next to
+        # the source and of the leaving ray for the other one, whichever of them the scene calls the first
+        far = phi_p > 0.5 * lim
         u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
         un, i_n = np.unique(E.matn[pe], return_inverse=True)
         eps0 = self._eps(u0, fc)[i0]
         epsn = self._eps(un, fc)[i_n]
-        r0 = fresnel_coefficients(eps0, np.sin(phi_p))         # grazing phi' on face 0
-        rn = fresnel_coefficients(epsn, np.sin(np.clip(lim - phi, 0, np.pi)))
+        r0 = fresnel_coefficients(eps0, np.sin(np.where(far, phi, phi_p)))
+        rn = fresnel_coefficients(epsn, np.sin(np.where(far, lim - phi_p, lim - phi)))
         Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
         phi_i = -_unit(np.cross(ev, ki))
         beta_i = np.cross(phi_i, ki)
@@ -1943,6 +1962,18 @@ class RayTracer:
         with the velocities of the scene's objects, give :attr:`Paths.doppler`."""
         p = self._trace_one(tx, rx, fc)
         return self._with_doppler(p, tx_velocity, rx_velocity)
+
+    def trace_band(self, tx, rx, band, tol: float = 0.01, nodes: int | None = None, max_nodes: int = 257,
+                   tx_velocity=None, rx_velocity=None):
+        """(7.6) Trace once for a whole band ``band = (lowest, highest)`` in Hz.
+
+        The search for paths runs once; materials, edges, walls with an inside, trees and weather answer
+        at Chebyshev points of the band, 5 at first and then twice as many until the
+        fields in between are known within ``tol`` of the field at a receiver (``nodes`` fixes the number, ``max_nodes`` limits it).
+        Returns :class:`~propagon.wideband.BandPaths`: the :class:`Paths` at the middle of the band
+        that also gives responses over frequency, received pulses and channels whose paths change over the band."""
+        from .wideband import trace_band
+        return trace_band(self, tx, rx, band, tol, nodes, max_nodes, tx_velocity, rx_velocity)
 
     def trace_many(self, txs, rx, fc: float, tx_velocity=None, rx_velocity=None) -> list:
         """Trace from several transmitters ``txs (M, 3)`` at once: one

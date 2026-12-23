@@ -865,8 +865,9 @@ class DiffTracer:
                 Lp = so * sp / (so + sp) * sin_b0 ** 2
                 m0 = torch.as_tensor(E.mat0[e], device=dev)
                 mn = torch.as_tensor(E.matn[e], device=dev)
-                r0 = _fresnel(eps[m0], torch.sin(phi_p))
-                rn = _fresnel(eps[mn], torch.sin((lim - phi).clamp(0.0, np.pi)))
+                far = phi_p > 0.5 * lim
+                r0 = _fresnel(eps[m0], torch.sin(torch.where(far, phi, phi_p)).abs())
+                rn = _fresnel(eps[mn], torch.sin(torch.where(far, lim - phi_p, lim - phi)).abs())
                 Ds, Dh = _utd(phi + 1e-7, phi_p, nw, k0, Lp, sin_b0, r0, rn)
                 phi_i = -_unit(_cross(ev, ki))
                 beta_i = _cross(phi_i, ki)

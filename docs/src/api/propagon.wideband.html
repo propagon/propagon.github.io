@@ -1,0 +1,144 @@
+<p class="crumb-mod"><code>from propagon import wideband</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/wideband.py">propagon/wideband.py</a></p>
+<p>Ray tracing over a whole band (7.6).</p>
+<p><a href="{{docs}}api/propagon.raytrace/#RayTracer.trace"><code>RayTracer.trace</code></a> gives every path one amplitude, that of the carrier. Over a wide band this is not enough: a wall of plaster reflects 8 GHz and hides from 10 GHz, edges bend low frequencies further, oxygen takes 60 GHz and leaves 70 GHz, and antennas change their patterns. <a href="{{docs}}api/propagon.raytrace/#RayTracer.trace_band"><code>RayTracer.trace_band</code></a> searches the paths once and works out their amplitudes at as many frequencies as they need. The result, <a href="#BandPaths"><code>BandPaths</code></a>, is a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> at the middle of the band that also knows the amplitudes everywhere else in it:</p>
+<pre><code class="language-python">paths = tracer.trace_band(tx, rx, (57e9, 64e9))
+paths.response(np.linspace(57e9, 64e9, 1001))      # (receivers, frequencies, rx ports, tx ports)
+t, h = paths.impulse_response()                    # what a receiver with this bandwidth sees
+channel = paths.to_channel(taps=7)[0]              # for every other part of Propagon</code></pre>
+<p>The frequencies are Chebyshev points of the band. Their number is doubled until the amplitudes in between are known within <code>tol</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#BandAntenna"><code>BandAntenna</code></a></td><td>class · An antenna with a pattern of its own at every frequency.</td></tr>
+<tr><td><a href="#BandPaths"><code>BandPaths</code></a></td><td>class · Paths whose amplitudes are known over a band.</td></tr>
+<tr><td><a href="#chebyshev"><code>chebyshev</code></a></td><td>n Chebyshev points from lo to hi, both ends included. The points for 2 n - 1 contain those for n.</td></tr>
+<tr><td><a href="#interpolation"><code>interpolation</code></a></td><td>Matrix (F, K) that takes values at the points of chebyshev to the frequencies f: the polynomial through all of them (barycentric formula).</td></tr>
+<tr><td><a href="#trace_band"><code>trace_band</code></a></td><td>See trace_band&gt;.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="BandAntenna" class="api-h"><span class="k">class</span>BandAntenna</h2>
+<div class="api-sig"><b>BandAntenna</b>(arrays)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/wideband.py#L81">source</a></p>
+<p>An antenna with a pattern of its own at every frequency.</p>
+<p><code>arrays</code>: the same antenna (<a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a>, each with its <code>fc</code>) at several frequencies. In between, the complex fields are interpolated by cubic polynomials. <code>over</code> finds out by itself how many frequencies it takes. Every simulator of Propagon gets the pattern at its own carrier (<code>with_fc</code>).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BandAntenna.over"><span class="k">classmethod</span>over</h3>
+<div class="api-sig"><b>over</b>(band, pattern, tol: float = 0.02, most: int = 129) -&gt; 'BandAntenna'</div>
+<p>The antenna over <code>band = (lowest, highest)</code> (Hz) from a function that gives it at one frequency.</p>
+<p>Example: <code>BandAntenna.over((2e9, 11e9), lambda f: model.solve(f).pattern_array())</code> with a model of <a href="{{docs}}api/propagon.fullwave/"><code>propagon.fullwave</code></a>. It starts with five frequencies and adds more wherever the fields in between are off by more than <code>tol</code> of the strongest field, up to <code>most</code>.</p>
+<h3 class="api-m" id="BandAntenna.n_elements"><span class="k">property</span>n_elements</h3>
+
+<h3 class="api-m" id="BandAntenna.with_fc">with_fc</h3>
+<div class="api-sig"><b>with_fc</b>(fc: float)</div>
+<p>The antenna at one frequency, a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a>.</p>
+<h3 class="api-m" id="BandAntenna.fields">fields</h3>
+<div class="api-sig"><b>fields</b>(directions, orientation, freqs)</div>
+<p><code>(F_theta, F_phi)</code>, each <code>(F, P, elements)</code>, for the <code>P</code> directions at <code>freqs</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="BandPaths" class="api-h"><span class="k">class</span>BandPaths</h2>
+<div class="api-sig"><b>BandPaths</b>(
+    nodes: np.ndarray | None = None,
+    a_nodes: np.ndarray | None = None,
+    late: np.ndarray | None = None,
+    error: float = 0.0
+)</div>
+<p class="api-bases">Bases: <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/wideband.py#L150">source</a></p>
+<p>Paths whose amplitudes are known over a band.</p>
+<p>Everything of <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> holds at <code>fc</code>, the middle of the band.</p>
+<p>nodes : <code>(K,)</code> the traced frequencies (Hz). a_nodes : <code>(K, N, P, 2, 2)</code> the amplitudes <code>a</code> there. late : <code>(N, P)</code> how much later than <code>delay</code> the energy of a path arrives (s): waves are slower inside a wall, and echoes inside it take longer. error : largest error of the amplitudes between the nodes when only every other node is used, as a share of the field at a receiver (with all of them it is far smaller).</p>
+<div class="api-meth">
+<h3 class="api-m" id="BandPaths.band"><span class="k">property</span>band</h3>
+<p>Lowest and highest frequency (Hz).</p>
+<h3 class="api-m" id="BandPaths.arrival"><span class="k">property</span>arrival</h3>
+<p>When the energy of each path arrives (s), <code>(N, P)</code>: <code>delay + late</code>.</p>
+<h3 class="api-m" id="BandPaths.a_at">a_at</h3>
+<div class="api-sig"><b>a_at</b>(freqs) -&gt; np.ndarray</div>
+<p>Field transfer <code>(F, N, P, 2, 2)</code> of every path at <code>freqs</code> (as <code>a</code>).</p>
+<h3 class="api-m" id="BandPaths.at">at</h3>
+<div class="api-sig"><b>at</b>(f: float) -&gt; Paths</div>
+<p>The paths at one frequency of the band, as <a href="{{docs}}api/propagon.raytrace/#RayTracer.trace"><code>RayTracer.trace</code></a> gives them.</p>
+<h3 class="api-m" id="BandPaths.power">power</h3>
+<div class="api-sig"><b>power</b>(freqs, tx_pol: str = 'V') -&gt; np.ndarray</div>
+<p>Sum of the path powers <code>(N, F)</code> for isotropic antennas.</p>
+<h3 class="api-m" id="BandPaths.response">response</h3>
+<div class="api-sig"><b>response</b>(
+    freqs,
+    tx_array=None,
+    rx_array=None,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    rx_index=None,
+    excess_delay: bool = False
+) -&gt; np.ndarray</div>
+<p>Frequency response <code>(N, F, n_rx, n_tx)</code> at <code>freqs</code> (Hz, inside the band).</p>
+<p>Amplitudes, antenna patterns (<a href="#BandAntenna"><code>BandAntenna</code></a>) and the phases across the arrays all follow the frequency: elements keep their places in metres, those of the design frequency <code>fc</code> of the array or of the middle of the band. <code>excess_delay</code> takes away the delay of the first path.</p>
+<h3 class="api-m" id="BandPaths.impulse_response">impulse_response</h3>
+<div class="api-sig"><b>impulse_response</b>(
+    tx_array=None,
+    rx_array=None,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    rx_index=None,
+    window: str = 'hann',
+    oversample: int = 4
+)</div>
+<p>What receivers with the whole band see over time.</p>
+<p>Returns the delays <code>t (M,)</code> in seconds and the complex response <code>h (N, M, n_rx, n_tx)</code> around <code>fc</code>. A single path that does not change with frequency gives a peak of the height of its amplitude. <code>window</code>: <code>"hann"</code>, <code>"blackman"</code> or <code>"none"</code> over the band; <code>oversample</code>: samples per <code>1 / bandwidth</code>.</p>
+<h3 class="api-m" id="BandPaths.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(
+    signal,
+    sample_rate: float,
+    tx_array=None,
+    rx_array=None,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    rx_index=None
+)</div>
+<p>The received waveforms for the transmitted <code>signal (n,)</code> or <code>(n, n_tx)</code>, complex samples around <code>fc</code>.</p>
+<p>Returns the times <code>t (M,)</code> after the first sent sample and the samples <code>y (N, M, n_rx)</code>. What the signal has outside the band is cut off.</p>
+<h3 class="api-m" id="BandPaths.to_channel">to_channel</h3>
+<div class="api-sig"><b>to_channel</b>(
+    tx_array=None,
+    rx_array=None,
+    tx_orientation=(0.0, 0.0, 0.0),
+    rx_orientation=(0.0, 0.0, 0.0),
+    rx_index=None,
+    times=None,
+    taps: int | None = 1,
+    bandwidth: float | None = None,
+    tol: float = 0.03
+) -&gt; list</div>
+<p>One <a href="{{docs}}api/propagon.simulation/#Channel"><code>Channel</code></a> per receiver, as <a href="{{docs}}api/propagon.raytrace/#Paths.to_channel"><code>Paths.to_channel</code></a>.</p>
+<p>The delays are those of the energy (<code>delay + late</code>). With <code>taps</code> larger than one each path becomes that many copies close to each other in time that together have its frequency response over <code>bandwidth</code> (default: the whole band): the changes of its amplitude, of the antenna patterns and of the phases across the arrays. The channel then works in every part of Propagon. <code>taps=None</code> takes as many as an error of <code>tol</code> needs, at most 65. <code>path_info["fit_error"]</code> is the largest difference from <a href="{{docs}}api/propagon.cosim.channel/#response"><code>response</code></a> in the band, as a share of the mean field.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="chebyshev" class="api-h"><span class="k">def</span>chebyshev</h2>
+<div class="api-sig"><b>chebyshev</b>(lo: float, hi: float, n: int) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/wideband.py#L38">source</a></p>
+<p><code>n</code> Chebyshev points from <code>lo</code> to <code>hi</code>, both ends included. The points for <code>2 n - 1</code> contain those for <code>n</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="interpolation" class="api-h"><span class="k">def</span>interpolation</h2>
+<div class="api-sig"><b>interpolation</b>(nodes, f) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/wideband.py#L46">source</a></p>
+<p>Matrix <code>(F, K)</code> that takes values at the points of <a href="#chebyshev"><code>chebyshev</code></a> to the frequencies <code>f</code>: the polynomial through all of them (barycentric formula).</p>
+</div>
+<div class="api-obj">
+<h2 id="trace_band" class="api-h"><span class="k">def</span>trace_band</h2>
+<div class="api-sig"><b>trace_band</b>(
+    tracer,
+    tx,
+    rx,
+    band,
+    tol: float = 0.01,
+    nodes: int | None = None,
+    max_nodes: int = 257,
+    tx_velocity=None,
+    rx_velocity=None
+) -&gt; BandPaths</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/wideband.py#L501">source</a></p>
+<p>See <a href="{{docs}}api/propagon.raytrace/#RayTracer.trace_band"><code>RayTracer.trace_band</code></a>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>

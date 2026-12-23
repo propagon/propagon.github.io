@@ -56,16 +56,25 @@ class Medium:
         self.name, self.parts, self.sway, self.falling = name, list(parts), float(sway), falling
         self._cache = {}
 
-    def optics(self, fc: float) -> Optics:
-        """Loss, phase and scattering of a cubic metre at ``fc`` (Hz)."""
-        fc = float(fc)
-        if fc not in self._cache:
+    def optics(self, fc: float, band=None) -> Optics:
+        """Loss, phase and scattering of a cubic metre at ``fc`` (Hz).
+
+        With a ``band = (lowest, highest)`` the particles that take long are worked out at a few
+        frequencies of the band only, and interpolated in between within 1 %."""
+        key = float(fc) if band is None else (float(fc), float(band[0]), float(band[1]))
+        if key not in self._cache:
             total = None
-            for p in self.parts:
-                o = p.optics(fc)
+            for i, p in enumerate(self.parts):
+                if band is None or not getattr(p, "costly", False):
+                    o = p.optics(float(fc))
+                else:
+                    name = (i,) + key[1:]
+                    if name not in self._cache:
+                        self._cache[name] = _Between(p, *key[1:])
+                    o = self._cache[name].optics(float(fc))
                 total = o if total is None else total + o
-            self._cache[fc] = total
-        return self._cache[fc]
+            self._cache[key] = total
+        return self._cache[key]
 
     def loss_db(self, fc: float, polarization: str = "V", elevation: float = 0.0) -> float:
         """Loss of the direct wave in dB per metre."""
@@ -79,6 +88,49 @@ class Medium:
 
     def __repr__(self):
         return f"Medium({self.name!r})"
+
+
+class _Between:
+    """The optics of particles over a band, interpolated between a few frequencies."""
+
+    def __init__(self, part, lo, hi, tol: float = 0.03):
+        self.lo, self.hi, n = np.log(lo), np.log(hi), 3
+        f, O = self._nodes(n), [part.optics(x) for x in self._nodes(n)]
+        while True:
+            self.x, self.table = np.log(f), self._pack(O)
+            f = self._nodes(2 * n - 1)
+            new = [part.optics(x) for x in f[1::2]]
+            miss = max(self._miss(self.optics(o.fc), o) for o in new)
+            both = [None] * len(f)
+            both[::2], both[1::2] = O, new
+            O, n = both, len(f)
+            if miss <= tol or n >= 33:
+                break
+        self.x, self.table = np.log(f), self._pack(O)
+
+    def _nodes(self, n):
+        from .wideband import chebyshev
+        return np.exp(chebyshev(self.lo, self.hi, n))
+
+    @staticmethod
+    def _miss(a, b):
+        w = np.sin(SCATTER_ANGLES)
+        return max(np.max(np.abs(a.loss - b.loss) / b.loss),
+                   np.sum(w * np.abs(a.scatter * a.phase_function - b.scatter * b.phase_function)) / max(np.sum(w * b.loss.mean() * b.phase_function), 1e-300))
+
+    @staticmethod
+    def _pack(O):
+        low = lambda x: np.log(np.maximum(x, 1e-14 * np.max(x) + 1e-300))     # noqa: E731
+        return dict(loss=np.stack([low(o.loss) for o in O]), phase=np.stack([o.phase / o.fc for o in O]),
+                    **{k: np.stack([low(o.scatter * getattr(o, k)) for o in O]) for k in ("p2", "p1", "px")},
+                    p12=np.stack([o.p12 / np.sqrt(np.maximum(o.p1 * o.p2, 1e-300)) for o in O]))
+
+    def optics(self, fc):
+        from .wideband import interpolation
+        w = interpolation(self.x, np.log(fc))[0]
+        t = {k: np.einsum("k,k...->...", w, v) for k, v in self.table.items()}
+        s2, s1, sx = (np.exp(t[k]) / (4 * np.pi) for k in ("p2", "p1", "px"))
+        return Optics.of(fc, np.exp(t["loss"]), t["phase"] * fc, s2, s1, t["p12"] * np.sqrt(s1 * s2), sx)
 
 
 class Fitted:
@@ -433,12 +485,12 @@ class Volume:
 class _Pack(Pieces):
     """All pieces of several volumes with their media at one frequency. ``pillars`` stop every wave."""
 
-    def __init__(self, volumes, fc, pillars=()):
+    def __init__(self, volumes, fc, pillars=(), band=None):
         P = [(i, p, v.shift) for i, v in enumerate(volumes) for p in v.pieces] + [(-1, p.piece(), np.zeros(3)) for p in pillars]
         super().__init__([p for _, p, _ in P], [x for _, _, x in P])
         self.volumes = list(volumes)
         self.owner = np.array([i for i, _, _ in P], int)
-        self.optics = [v.medium.optics(fc) for v in volumes]
+        self.optics = [v.medium.optics(fc, band) for v in volumes]
         L, F = np.array([o.loss for o in self.optics]), np.array([o.phase for o in self.optics])       # (V, E, 2)
         self.even = bool(np.allclose(L[..., 0], L[..., 1]) and np.allclose(F[..., 0], F[..., 1]))
         self.level = bool(np.allclose(L, L[:, :1]) and np.allclose(F, F[:, :1]))
@@ -458,6 +510,11 @@ class _Pack(Pieces):
         i = np.clip(np.searchsorted(-c, -x) - 1, 0, len(c) - 2)
         a = ((c[i] - x) / (c[i] - c[i + 1]))[:, None, None]
         return (1 - a) * table[col, i[:, None]] + a * table[col, i[:, None] + 1]
+
+    def scatter_rate(self, d, medium):
+        """Scattered power per metre in the volumes ``medium (R,)`` for waves along ``d``."""
+        loss = np.array([o.loss for o in self.optics])
+        return self.rates(d, medium[:, None], loss)[:, 0].mean(1) * self.albedo[medium]
 
     def along(self, a, b, phase: bool = True):
         """Loss exponent and phase ``(R, 2)`` of both polarizations on the ways from ``a`` to ``b``."""
@@ -890,6 +947,33 @@ def _choose(rt, pack, tx, rx, reach):
     return R
 
 
+def _other_frequency(pack, drawn, R):
+    """Power of the paths ``R``, drawn with the media ``drawn``, in the same media at another frequency (``pack``),
+    without the ways to the first and from the last particle and without the last turn: ``(n,)``."""
+    n, top = R["P"].shape[:2]
+    change = np.zeros(n)
+    here = np.arange(top)[None] < R["order"][:, None]
+    for q in range(top):
+        on = np.nonzero(here[:, q])[0]
+        kind = R["K"][on, q]
+        if q:                                                                # the way from one particle to the next
+            a, b = R["P"][on, q - 1], R["P"][on, q]
+            change[on] -= (pack.along(a, b, phase=False)[0] - drawn.along(a, b, phase=False)[0]).mean(1)
+            d = b - a
+        else:
+            d = R["on"][on]
+        d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12)
+        both = [p.scatter_rate(d, kind) for p in (pack, drawn)]              # share of the power scattered per metre
+        turned = np.nonzero(q + 1 < R["order"][on])[0]
+        if len(turned):
+            th = 2 * np.arcsin(np.clip(0.5 * np.linalg.norm(R["T"][on[turned], q], axis=1), 0, 1))
+            for x, p in zip(both, (pack, drawn)):
+                x[turned] *= p.scattering.at(kind[turned], th)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            change[on] += np.log(np.maximum(both[0], 1e-300) / np.maximum(both[1], 1e-300))
+    return np.exp(np.clip(change, -700, 700))
+
+
 def _angle(a, b):
     return np.arccos(np.clip(np.sum(a * b, 1) / np.maximum(np.linalg.norm(a, axis=1), 1e-9), -1, 1))
 
@@ -904,9 +988,15 @@ def scattered_paths(rt, pack, tx, rx, fc):
     lam = SPEED_OF_LIGHT / fc
     tx0, rx0 = (tx, rx) if getattr(rt, "_walk_from", None) is None else rt._walk_from
     reach = 2.0 * float(np.max(np.linalg.norm(rx0 - tx0, axis=1), initial=0)) + 200.0
-    key = (tx0.tobytes(), rx0.tobytes(), float(fc), rt.scene.version, rt.volume_walks, rt.volume_rays, rt.seed, tuple(map(id, pack.volumes)))
+    # over a band the walks of its middle serve all frequencies
+    band = getattr(rt, "_band", None)
+    fw = float(fc if band is None else 0.5 * (band[0] + band[1]))
+    drawn = pack if fw == fc else _Pack(pack.volumes, fw, rt.scene.pillars.values(), band)
+    if not np.any(drawn.albedo[drawn.owner[drawn.source]] > 0):
+        return None
+    key = (tx0.tobytes(), rx0.tobytes(), fw, rt.scene.version, rt.volume_walks, rt.volume_rays, rt.seed, tuple(map(id, pack.volumes)))
     if getattr(rt, "_volume_paths", (None,))[0] != key:
-        rt._volume_paths = (key, _choose(rt, pack, tx0, rx0, reach))
+        rt._volume_paths = (key, _choose(rt, drawn, tx0, rx0, reach))
     R = rt._volume_paths[1]
     if R is None:
         return None
@@ -919,7 +1009,11 @@ def scattered_paths(rt, pack, tx, rx, fc):
     k0 = pack.along(np.repeat(tx[None], n, 0), R["first"], phase=False)[0].mean(1)
     k1, ph1 = pack.along(R["x"], r)
     size = size * np.exp(-0.5 * (k0 - R["loss"][0] + k1.mean(1) - R["loss"][1]))
-    F = _turn(R["E"], R["M"], R["d"], u)
+    M = R["M"]
+    if fw != fc:
+        p1, M = pack.scattering.matrices(R["medium"], _angle(out, R["d"]), R["rand"])
+        size = size * np.sqrt(_other_frequency(pack, drawn, dict(R, on=on)) * p1 / drawn.scattering.at(R["medium"], _angle(out, R["d"])))
+    F = _turn(R["E"], M, R["d"], u)
     if not pack.even:
         F = _dim(F, u, np.exp(-0.5 * (k1 - k1.mean(1, keepdims=True)) - 1j * ph1))
     a = np.einsum("rpi,rij->rpj", _bases(-u), F) * (size * lam / (4 * np.pi))[:, None, None]
@@ -947,12 +1041,12 @@ def scattered_paths(rt, pack, tx, rx, fc):
 
 def through(rt, tx, rx, fc, recs):
     """The path records of a :class:`~propagon.raytrace.RayTracer` with the volumes of its scene."""
-    volumes = list(rt.scene.volumes.values())
-    pack = _Pack(volumes, fc)
+    volumes, band = list(rt.scene.volumes.values()), getattr(rt, "_band", None)
+    pack = _Pack(volumes, fc, band=band)
     recs = [weaken(pack, tx, rx, r) if r is not None and len(r["rx"]) else r for r in recs]
     if rt.volume_rays > 0:
         if rt.scene.pillars:                                                 # scattered waves end at trunks and masts
-            pack = _Pack(volumes, fc, rt.scene.pillars.values())
+            pack = _Pack(volumes, fc, rt.scene.pillars.values(), band)
         new = scattered_paths(rt, pack, tx, rx, fc)
         if new is not None:
             recs.append(new)

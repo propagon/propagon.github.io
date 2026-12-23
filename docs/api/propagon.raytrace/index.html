@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">raytrace</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v5.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v6.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>116</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>117</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -98,6 +98,7 @@
 <a href="../../api/propagon.geometry/">geometry</a>
 <span class="dtopic">Ray tracing</span>
 <a href="../../api/propagon.raytrace/" aria-current="page">raytrace</a>
+<a href="../../api/propagon.wideband/">wideband</a>
 <a href="../../api/propagon.scattering/">scattering</a>
 <a href="../../api/propagon.materials/">materials</a>
 <a href="../../api/propagon.hybrid/">hybrid</a>
@@ -203,6 +204,20 @@
 <a href="../../api/propagon.multimodal.sequence/">sequence</a>
 <a href="../../api/propagon.multimodal.streets/">streets</a>
 <a href="../../api/propagon.multimodal.traffic/">traffic</a>
+</details>
+<details class="dgroup dfold"><summary><span><code>propagon.twin</code></span><i>9</i></summary>
+<a href="../../api/propagon.twin/">propagon.twin</a>
+<span class="dtopic">The twin</span>
+<a href="../../api/propagon.twin.live/">live</a>
+<a href="../../api/propagon.twin.follow/">follow</a>
+<a href="../../api/propagon.twin.livetracer/">livetracer</a>
+<a href="../../api/propagon.twin.diffuse/">diffuse</a>
+<span class="dtopic">The site and its editor</span>
+<a href="../../api/propagon.twin.document/">document</a>
+<a href="../../api/propagon.twin.studio/">studio</a>
+<span class="dtopic">Feeds</span>
+<a href="../../api/propagon.twin.feed/">feed</a>
+<a href="../../api/propagon.twin.practice/">practice</a>
 </details>
 <details class="dgroup dfold"><summary><span><code>propagon.benchmarks</code></span><i>5</i></summary>
 <a href="../../api/propagon.benchmarks/">propagon.benchmarks</a>
@@ -473,7 +488,7 @@
     scatter_phase: np.ndarray | None = None,
     sway: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L628">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L632">source</a></p>
 <p>Traced paths for one transmitter and <code>N</code> receivers, padded to <code>P</code> paths per receiver (<code>valid</code> marks real entries, sorted by delay).</p>
 <p class="api-sec">Attributes</p>
 <dl class="api-params">
@@ -558,7 +573,7 @@
     volume_rays: int = 48,
     volume_walks: int = 4000
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L860">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L864">source</a></p>
 <p>Ray tracer for a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a>.</p>
 <p class="api-sec">Parameters</p>
 <dl class="api-params">
@@ -591,6 +606,19 @@
 <div class="api-sig"><b>trace</b>(tx, rx, fc: float, tx_velocity=None, rx_velocity=None) -&gt; Paths</div>
 <p>Trace all paths from <code>tx</code> (3,) to receivers <code>rx</code> (N, 3) at carrier <code>fc</code> [Hz].</p>
 <p><code>tx_velocity</code> (3,) and <code>rx_velocity</code> (3,) or (N, 3) in m/s, together with the velocities of the scene's objects, give <code>Paths.doppler</code>.</p>
+<h3 class="api-m" id="RayTracer.trace_band">trace_band</h3>
+<div class="api-sig"><b>trace_band</b>(
+    tx,
+    rx,
+    band,
+    tol: float = 0.01,
+    nodes: int | None = None,
+    max_nodes: int = 257,
+    tx_velocity=None,
+    rx_velocity=None
+)</div>
+<p>(7.6) Trace once for a whole band <code>band = (lowest, highest)</code> in Hz.</p>
+<p>The search for paths runs once; materials, edges, walls with an inside, trees and weather answer at Chebyshev points of the band, 5 at first and then twice as many until the fields in between are known within <code>tol</code> of the field at a receiver (<code>nodes</code> fixes the number, <code>max_nodes</code> limits it). Returns <a href="../../api/propagon.wideband/#BandPaths"><code>BandPaths</code></a>: the <a href="#Paths"><code>Paths</code></a> at the middle of the band that also gives responses over frequency, received pulses and channels whose paths change over the band.</p>
 <h3 class="api-m" id="RayTracer.trace_many">trace_many</h3>
 <div class="api-sig"><b>trace_many</b>(txs, rx, fc: float, tx_velocity=None, rx_velocity=None) -&gt; list</div>
 <p>Trace from several transmitters <code>txs (M, 3)</code> at once: one <a href="#Paths"><code>Paths</code></a> per transmitter. <code>rx</code> is one <code>(N, 3)</code> array shared by all transmitters or a list of <code>M</code> arrays. The shoot-and-bounce launches of all transmitters run as one batch of <code>M * n_rays</code> rays; results equal <code>[trace(t, rx, fc) for t in txs]</code>. <code>tx_velocity</code> is <code>(3,)</code> or <code>(M, 3)</code>; <code>rx_velocity</code> as in <code>trace</code> (or a list, one per transmitter).</p>
@@ -650,11 +678,13 @@
     fc,
     tx_velocity,
     rx_velocity,
-    objects
+    objects,
+    point_velocity=None
 ) -&gt; np.ndarray</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py#L569">source</a></p>
 <p>Doppler shift <code>(N, P)</code> in Hz of ray-traced paths.</p>
 <p>The path length <code>L</code> changes at <code>dL/dt = -v_tx . s_0 + v_rx . s_K + sum_i v_i . (s_{i-1} - s_i)</code>, with <code>s_i</code> the unit direction of segment <code>i</code> (<code>s_0 = dod</code>, <code>s_K = -doa</code>) and <code>v_i</code> the velocity of the material point of interaction <code>i</code> (zero on static geometry). The shift is <code>-dL/dt / lambda</code>. Because each path is stationary in its interaction points (Fermat), the sliding of a reflection point along a moving face or a diffraction point along a moving edge adds nothing to first order, so this holds for reflection, diffraction and scattering alike; refraction keeps the direction and adds nothing either.</p>
+<p><code>point_velocity (N, P, D, 3)</code>: velocities of the interaction points when the caller knows them; otherwise they are looked up in <code>objects</code>.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
@@ -662,10 +692,10 @@
 <tr id="GROUND"><td><code>GROUND</code></td><td><code>-2</code></td></tr>
 <tr id="NO_FACE"><td><code>NO_FACE</code></td><td><code>-9</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 5.0.0 (a92558c) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/raytrace.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.geometry/"><span>Previous</span>geometry</a><a class="next" href="../../api/propagon.scattering/"><span>Next</span>scattering</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.geometry/"><span>Previous</span>geometry</a><a class="next" href="../../api/propagon.wideband/"><span>Next</span>wideband</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Paths">Paths</a><a href="#RayTracer">RayTracer</a><a href="#fresnel_coefficients">fresnel_coefficients</a><a href="#transition_function">transition_function</a><a href="#utd_coefficients">utd_coefficients</a><a href="#path_doppler">path_doppler</a><a href="#constants">Constants</a></nav>
 </div>

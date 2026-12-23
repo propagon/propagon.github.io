@@ -2920,6 +2920,86 @@ def rain_link(rate, fc_ghz=38.0, km=1.85, margin_db=15.0, temperature_c=15.0):
                 steps=steps.round(2).tolist(), db=np.round(db, 2).tolist(), itu=np.round(itu, 2).tolist())
 
 
+def band_room(band="57-66", walls="itu-glass", place="room", antennas=16):
+    """7.6: an access point and a phone in a room or behind the corner of a corridor, traced once for a whole band:
+    impulse response, level of the strongest paths over the band, beam of the antennas, frequency response."""
+    import dataclasses
+    import time
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    lo, hi = (float(x) * 1e9 for x in band.split("-"))
+    fc, B, n = 0.5 * (lo + hi), hi - lo, int(antennas)
+    sc = pg.Scene(ground_material="itu-concrete")
+    if place == "room":
+        outline, ceiling = [(0, 0), (8, 0), (8, 5), (0, 5), (0, 0)], [(0, 0, 8, 5)]
+        ap, phone, depth = np.array([0.6, 0.7, 2.6]), np.array([6.2, 3.6, 1.2]), 2
+    else:                                                                      # a corridor, 2 m wide, around a solid block
+        outline, ceiling = [(0, 2), (0, 0), (12, 0), (12, 10), (10, 10)], [(0, 0, 12, 2), (10, 2, 12, 10)]
+        ap, phone, depth = np.array([2.5, 1.2, 2.6]), np.array([11.2, 3.5, 1.2]), 3
+        sc.add_building([(0, 2), (10, 2), (10, 10), (0, 10)], 3.0, material=walls)
+    sheet = lambda *p, m: sc.add_mesh(np.array(p, float), np.array([[0, 1, 2], [0, 2, 3]]), material=m)     # noqa: E731
+    for a, b in zip(outline[:-1], outline[1:]):
+        sheet((*a, 0), (*b, 0), (*b, 3), (*a, 3), m=walls)
+    for x0, y0, x1, y1 in ceiling:
+        sheet((x0, y0, 3), (x0, y1, 3), (x1, y1, 3), (x1, y0, 3), m="itu-plasterboard")
+    p = pg.RayTracer(sc, max_depth=depth, wall_model="slab", n_rays=4000).trace_band(ap, phone[None], (lo, hi), tol=0.02)
+    on = np.nonzero(p.valid[0])[0]
+    # the strongest paths, against open space of the same length, vertical polarization
+    f = np.linspace(lo, hi, 181)
+    level = lambda x: np.abs(p.a_at(x)[:, 0, on, 0, 0]) * 4 * np.pi * x[:, None] * p.delay[0, on]     # noqa: E731
+    curve, order = 20 * np.log10(np.maximum(level(f), 1e-9)), on[np.argsort(-p.path_gain()[0, on])][:4]
+
+    def name(j):
+        z = p.points[0, j, :, 2][np.isfinite(p.points[0, j, :, 2])]
+        what = ["floor" if v < 1e-3 else "ceiling" if v > 2.999 else "wall" for v in z]
+        if p.kind[0, j] != 1:
+            what = {0: "direct", 2: "around the corner"}.get(int(p.kind[0, j]), "corner and wall")
+        else:
+            what = " and ".join({1: w, 2: f"two {w}s", 3: f"three {w}s"}[what.count(w)] for w in dict.fromkeys(what))
+        return f"{what.capitalize()}, {p.delay[0, j] * pg.SPEED_OF_LIGHT:.1f} m"
+    # phase shifters that point the antennas along the strongest path in the middle of the band
+    array = pg.AntennaArray(rows=1, cols=n, polarization="V", fc=fc)
+    first = dataclasses.replace(p, valid=p.valid & (np.arange(p.valid.shape[1]) == order[0]))
+    w = np.conj(first.response(np.array([fc]), array)[0, 0, 0])
+    w = w / np.abs(w) / np.sqrt(n)
+    # the whole channel over the band, and with one amplitude per path
+    F = int(np.ceil(B * max(60e-9, 1.6 * float(np.ptp(p.delay[0, on])))))
+    g = lo + (np.arange(F) + 0.5) * B / F
+    H = p.response(g, array)[0, :, 0] @ w
+    one, many = (p.to_channel(array, taps=k)[0] for k in (1, None))
+    G, M = (c.frequency_response(1.0, carriers=g - fc, excess_delay=False)[0][:, 0] @ w for c in (one, many))
+    miss = lambda x: 100 * float(np.sqrt(np.mean(np.abs(x - H) ** 2) / np.mean(np.abs(H) ** 2)))     # noqa: E731
+    start = float(p.delay[0, on].min()) - 3e-9
+    window = np.hanning(F + 2)[1:-1]
+    t = np.arange(4 * F) / (4 * B)
+
+    echoes = lambda x: np.abs(np.fft.ifft(x * np.exp(2j * np.pi * g * start) * window, 4 * F))     # noqa: E731
+    a, b = echoes(H), echoes(G)
+    keep = t < min(60e-9, float(p.delay[0, on].max()) - start + 6e-9)
+    step = max(1, int(keep.sum() // 700))                                      # strongest value of every few samples
+    pool = lambda x: np.maximum.reduceat(x[keep], np.arange(0, keep.sum(), step))     # noqa: E731
+    top = max(a.max(), b.max())
+    dB = lambda x: np.round(20 * np.log10(np.maximum(x / top, 1e-4)), 1).tolist()     # noqa: E731
+    # the beam over the band
+    turn, ff = np.arange(-60, 61, 2.0), np.linspace(lo, hi, 31)
+    look = p.dod[0, order[0]]
+    y = (np.arange(n) - (n - 1) / 2) * 0.5 * pg.wavelength(fc)
+    phase = 2 * np.pi / pg.SPEED_OF_LIGHT * y
+    beam = np.abs(np.exp(1j * phase * (ff[:, None, None] * np.sin(np.radians(turn))[:, None] - fc * look[1])).sum(-1)) / np.sqrt(n)
+    ahead = 20 * np.log10(np.abs(np.exp(1j * phase * ((ff - fc)[:, None] * look[1])).sum(-1)) / np.sqrt(n))
+    near = np.linspace(hi - min(0.12 * B, 0.6e9), hi, 241)                    # a close look at the upper end of the band
+    fine = p.response(near, array)[0, :, 0] @ w
+    coarse = one.frequency_response(1.0, carriers=near - fc, excess_delay=False)[0][:, 0] @ w
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), paths=len(on), used=len(p.nodes), copies=int(many.path_info["taps"]),
+                miss_one=round(miss(G)), miss_many=round(miss(M), 1), slope=round(float(10 * np.log10(p.power([lo])[0, 0] / p.power([hi])[0, 0])), 1),
+                f=(f / 1e9).round(3).tolist(), strongest=[name(j) for j in order], curves=[curve[:, list(on).index(j)].round(1).tolist() for j in order],
+                t=(1e9 * (t[keep][::step] + start)).round(3).tolist(), band=dB(pool(a)), one=dB(pool(b)),
+                turn=turn.tolist(), ff=(ff / 1e9).round(3).tolist(), beam=np.round(20 * np.log10(np.maximum(beam, 1e-2)), 1).T.tolist(),
+                look=round(float(np.degrees(np.arcsin(look[1]))), 1), edge=round(float(min(ahead[0], ahead[-1]) - ahead[len(ff) // 2]), 1),
+                g=(near / 1e9).round(4).tolist(), H=np.round(20 * np.log10(np.abs(fine) + 1e-12), 1).tolist(),
+                G=np.round(20 * np.log10(np.abs(coarse) + 1e-12), 1).tolist())
+
+
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
     """2.13.1: a perfect absorber, a shoot-and-bounce radio map and a
     ray-traced image of the city (with the map or the paths drawn in it)."""

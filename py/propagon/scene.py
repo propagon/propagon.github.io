@@ -218,6 +218,7 @@ class Scene:
         self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
         self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
         self._version = 0                    # bumped on every geometry change
+        self._static_version = 0             # bumped when anything but the movable objects changes (6.0)
         self._obj_blocks = None
 
     # ------------------------------------------------------------------ #
@@ -277,8 +278,10 @@ class Scene:
         """Counter that changes whenever the geometry or a material changes."""
         return self._version
 
-    def _touch(self):
+    def _touch(self, static: bool = True):
         self._version += 1
+        if static:
+            self._static_version += 1
         self._packed = None
         self._obj_blocks = None
 
@@ -299,7 +302,7 @@ class Scene:
         object.__setattr__(obj, "_scene", self)
         self.objects[obj.name] = obj
         self._mat(obj.material)
-        self._touch()
+        self._touch(static=False)
         return obj
 
     def add_pillar(self, name: str = "", center=(0.0, 0.0), radius=0.3, height: float = 3.0, base: float | None = None,
@@ -432,7 +435,7 @@ class Scene:
                     blk = dict(blk, building=remap[blk["building"]])
                 blocks.append(blk)
             self._blocks, self.buildings = blocks, keep
-        self._touch()
+        self._touch(static=bool(drop_b))
 
     def edit(self, add=(), remove=()):
         """Add and remove several things in one change: ``add`` objects (or

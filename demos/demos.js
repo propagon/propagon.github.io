@@ -957,6 +957,21 @@ runner('rl-run', async () => {
     { name: 'ITU-R P.838, horizontal', x: r.steps, y: r.itu.map(v => v[1]), dash: true, color: '#fbb315' }] });
 });
 
+// 7.6: a room or a corridor traced once for a whole band
+runner('wv-run', async () => {
+  const n = Number($('wv-n').value), r = await pgCall('band_room', { band: $('wv-b').value, walls: $('wv-w').value, place: $('wv-p').value, antennas: n }), few = v => v > 100 ? 'over 100 %' : v + ' %';
+  kpi('wv-kpi', [[r.paths, 'paths, searched once'], [r.used, 'frequencies traced'], [few(r.miss_one), 'error with one strength per path'], [r.miss_many + ' %', 'error with ' + r.copies + ' copies of each path'],
+    [r.slope + ' dB', 'more power at the low end'], ...(n > 1 ? [[-r.edge + ' dB', 'lost by the beam at the worse end']] : []), [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
+  lineChart($('wv-c1'), { xLabel: 'Time after the pulse is sent (ns)', yLabel: 'Level (dB)', unit: 'dB', yRange: [-60, 2], directLabels: false, series: [
+    { name: 'Whole band', x: r.t, y: r.band, color: '#338ced' }, { name: 'One strength per path', x: r.t, y: r.one, dash: true, color: '#fbb315' }] });
+  const colors = ['#338ced', '#e76624', '#00a888', '#fbb315'];
+  lineChart($('wv-c2'), { xLabel: 'Frequency (GHz)', yLabel: 'Level against open space (dB)', unit: 'dB', yRange: [Math.max(-60, Math.min(...r.curves.flat()) - 2), 5], directLabels: false, series: r.curves.map((c, i) => ({ name: r.strongest[i], x: r.f, y: c, color: colors[i] })) });
+  if (n > 1) heatmap($('wv-c3'), { z: r.beam, x: r.ff, y: r.turn, hi: 10 * Math.log10(n), lo: 10 * Math.log10(n) - 25, unit: 'dB', xLabel: 'Frequency (GHz)', yLabel: 'Direction (degrees)' });
+  else $('wv-c3').innerHTML = '<p class="tick">One antenna sends in all directions. Choose 16 or 64 antennas to see how the beam turns over the band.</p>';
+  lineChart($('wv-c4'), { xLabel: 'Frequency (GHz)', yLabel: 'Channel gain (dB)', unit: 'dB', directLabels: false, series: [
+    { name: 'Whole band', x: r.g, y: r.H, color: '#338ced' }, { name: 'One strength per path', x: r.g, y: r.G, dash: true, color: '#fbb315' }] });
+});
+
 runner('rd-run', async () => {
   const r = await pgCall('radar_targets', { target: $('rd-t').value, fc_ghz: Number($('rd-f').value), speed_kmh: num('rd-s'), max_depth: Number($('rd-d').value) });
   kpi('rd-kpi', [[r.peak_rcs + ' dBsm', 'largest cross section'], [r.median_rcs + ' dBsm', 'median over angles'], [r.n_echo, 'echoes'],

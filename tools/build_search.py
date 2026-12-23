@@ -171,7 +171,14 @@ def main():
     for sid, r in releases.items():
         recs.append({"k": "section", "s": "Releases", "a": aliases.get("releases:" + sid, {}).get("a", []), **r})
 
+    # The live twin, a page with one large demo
+    tw = (ROOT / "twin" / "index.html").read_text()
+    recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
+                 "d": strip(re.search(r'<p class="lead">(.*?)</p>', tw, re.S)[1]), "x": prose(tw[tw.index("<main"):])[:900]})
+
     def demo_link(u):
+        if u == "twin/":
+            return ["demo", "Live demo: a piece of Chicago and its twin", u]
         page, _, sid = u.partition("#")
         table = {"demos/": demos, "link/": link_secs, "system/": sys_secs, "stack/": stack_secs}.get(page)
         if table is None or sid not in table:
@@ -228,7 +235,7 @@ def main():
             links = []
             if p.get("colab"):
                 links.append(nb_link(p["colab"], p.get("title")))
-            for m in re.finditer(r'href="\.\./\.\./((?:demos|link|system|stack)/#[a-z0-9-]+)"', body):
+            for m in re.finditer(r'href="\.\./\.\./((?:demos|link|system|stack)/#[a-z0-9-]+|twin/)"', body):
                 links.append(demo_link(m.group(1)))
             for key in examples_by_doc.get(slug, []):
                 links.append(ex_link(key))

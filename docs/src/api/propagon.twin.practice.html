@@ -1,0 +1,41 @@
+<p class="crumb-mod"><code>from propagon.twin import practice</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/twin/practice.py">propagon/twin/practice.py</a></p>
+<p>A stand-in for a real network (6.0), to try a live twin without one.</p>
+<p><a href="#PracticeNetwork"><code>PracticeNetwork</code></a> is a feed like any other: phones walk and vehicles drive through the site and report what they receive. The network behind it is not the one the twin knows: every cell is a little stronger or weaker than its data sheet, the streets add shadowing that no map shows, phones differ and levels fade. And you can change it behind the twin's back (<a href="#PracticeNetwork.change"><code>PracticeNetwork.change</code></a>), to see whether the twin notices.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#PracticeNetwork"><code>PracticeNetwork</code></a></td><td>class · Phones and vehicles in a copy of site, reporting as a real network would.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="PracticeNetwork" class="api-h"><span class="k">class</span>PracticeNetwork</h2>
+<div class="api-sig"><b>PracticeNetwork</b>(
+    site,
+    phones: int = 20,
+    vehicles: int = 0,
+    area=None,
+    interval: float = 2.0,
+    seed: int = 0,
+    cell_sd_db: float = 3.0,
+    shadow_sd_db: float = 6.0,
+    shadow_distance: float = 40.0,
+    fading_db: float = 2.0,
+    phone_sd_db: float = 1.5,
+    best: int = 8,
+    weakest_dbm: float = -125.0,
+    max_depth: int = 2
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/practice.py#L38">source</a></p>
+<p>Phones and vehicles in a copy of <code>site</code>, reporting as a real network would.</p>
+<p><code>phones</code> walk (1.4 m/s) and report every <code>interval</code> seconds; <code>vehicles</code> drive (8 to 14 m/s) and send their tracks at the same pace. <code>cell_sd_db</code>: how far cells are from their data sheet; <code>shadow_sd_db</code> and <code>shadow_distance</code>: shadowing without line of sight (a quarter of its variance with); <code>fading_db</code>: error of a single level; <code>phone_sd_db</code>: differences between phones; <code>best</code>: cells per report; <code>weakest_dbm</code>: what a phone still hears. Its clock starts at 0.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PracticeNetwork.change">change</h3>
+<div class="api-sig"><b>change</b>(cell: str, **value)</div>
+<p>Change a cell of the real network, and tell nobody: <code>change("north-1", azimuth_deg=150)</code>, <code>change("north-2", on=False)</code>.</p>
+<h3 class="api-m" id="PracticeNetwork.levels">levels</h3>
+<div class="api-sig"><b>levels</b>(points) -&gt; np.ndarray</div>
+<p>The true mean levels <code>(C, N)</code> at <code>points</code>, dBm (without fading).</p>
+<h3 class="api-m" id="PracticeNetwork.poll">poll</h3>
+<div class="api-sig"><b>poll</b>(now: float) -&gt; list</div>
+<p>Everything that was reported until <code>now</code>.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 6.0.0 (6dddc97) by <code>tools/build_api.py</code>.</p>
